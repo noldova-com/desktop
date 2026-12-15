@@ -11,6 +11,8 @@ An app must act on one point:
 
 A module needs no change.
 Code that implements `IWebViewSession` of `@noldova/desktop.electron` itself now gets the download, an `IWebViewDownloadItem`, instead of its address in the `will-download` listener (#766).
+A test double that implements `IWindowWebViews` of `@noldova/desktop.window` itself now needs `onDownload`, `downloadsAsync`, `pauseDownloadAsync`, `resumeDownloadAsync`, `cancelDownloadAsync`, `openDownloadAsync` and `showDownloadAsync`, or it no longer compiles (#766, #791).
+`FakeWindowWebViews` of `@noldova/desktop.window/testing` already has them.
 
 - What a window stores in `localStorage` is now always saved (#796).
   In about 1 of 100 starts on macOS, and sometimes on Linux, nothing stored during that run was kept, and no error said so.

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { IWebViewDownloadItem, IWebViewPermissionRequest, IWebViewRedirect, IWebViewRequest, IWebViewSession } from "@noldova/desktop.electron";
+import type { IWebViewDownloadItem, IWebViewHeadersAnswer, IWebViewPermissionRequest, IWebViewRedirect, IWebViewRequest, IWebViewSession } from "@noldova/desktop.electron";
 
 import { Resources } from "../../src/resources.js";
 import { FakePreventableEvent } from "./fake-preventable-event.fixture.js";
@@ -18,7 +18,7 @@ export class FakeWebViewSession implements IWebViewSession {
     request: IWebViewPermissionRequest) => void) | null = null;
   private displayHandler: ((webContentsId: number | null, refuse: () => void) => void) | null = null;
   private requestListener: ((request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void) | null = null;
-  private headersListener: ((request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void) | null = null;
+  private headersListener: ((request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void) | null = null;
   private responseListener: ((request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void) | null = null;
   private redirectListener: ((redirect: IWebViewRedirect) => void) | null = null;
   public checkHandler: (() => boolean) | null = null;
@@ -37,6 +37,8 @@ export class FakeWebViewSession implements IWebViewSession {
   public readonly iconSignals: AbortSignal[] = [];
   public ignoresIconAborts: boolean = false;
   public clears: number = 0;
+  public readonly clearedSites: string[] = [];
+  public folder: string | null = null;
   public readonly spellCalls: string[] = [];
   public isSpellChecking: boolean = true;
   public takesWords: boolean = true;
@@ -72,7 +74,7 @@ export class FakeWebViewSession implements IWebViewSession {
     this.requestListener = listener;
   }
 
-  public onBeforeSendHeaders(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void {
+  public onBeforeSendHeaders(listener: (request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void): void {
     this.headersListener = listener;
   }
 
@@ -142,6 +144,15 @@ export class FakeWebViewSession implements IWebViewSession {
     return Object.isNull(this.clearFailure) ? Promise.resolve() : Promise.reject(this.clearFailure);
   }
 
+  public clearSiteDataAsync(origin: string): Promise<void> {
+    this.clearedSites.push(origin);
+    return Object.isNull(this.clearFailure) ? Promise.resolve() : Promise.reject(this.clearFailure);
+  }
+
+  public locateFolder(): string | null {
+    return this.folder;
+  }
+
   public requestAsync(request: IWebViewRequest): Promise<boolean> {
     return new Promise<boolean>(resolve => {
       if (Object.isNull(this.requestListener))
@@ -161,11 +172,13 @@ export class FakeWebViewSession implements IWebViewSession {
   }
 
   public sendHeaders(request: IWebViewRequest): boolean {
-    let isCancelled = true;
-    this.headersListener?.(request, t => {
-      isCancelled = t.cancel;
-    });
-    return !isCancelled;
+    return this.answerHeaders(request)?.cancel === false;
+  }
+
+  public answerHeaders(request: IWebViewRequest): IWebViewHeadersAnswer | null {
+    const answers: IWebViewHeadersAnswer[] = [];
+    this.headersListener?.(request, t => answers.push(t));
+    return answers[0] ?? null;
   }
 
   public redirect(redirect: IWebViewRedirect): void {

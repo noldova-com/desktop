@@ -146,6 +146,8 @@ export class WebViewDownloadRegistry {
     }
     catch (error) {
       this.log(Resources.formatWebViewDownloadNotSaved(String(error)));
+      if (!Object.isNull(store.keptPath))
+        this.log(Resources.formatWebViewDownloadKept(store.keptPath));
       return null;
     }
   }
@@ -167,7 +169,7 @@ export class WebViewDownloadRegistry {
 
   private createStore(folder: string, name: WebViewDownloadName): WebViewDownloadStore | null {
     try {
-      const store = WebViewDownloadStore.create(folder, name, this.files);
+      const store = WebViewDownloadStore.create(folder, name, this.files, this.waitAsync);
       this.stores.add(store);
       return store;
     }

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { WebViewAction, WebViewEvent, WebViewInfo, WebViewNavigation } from "@noldova/desktop.protocol";
+import type { WebViewAction, WebViewEvent, WebViewInfo, WebViewNavigation, WebViewPrivacy } from "@noldova/desktop.protocol";
 
 import type { IWebViewFilter } from "./i-web-view-filter.js";
 import type { IWebViewRelay } from "./i-web-view-relay.js";
@@ -29,6 +29,10 @@ export interface IRuntimeWebViews {
   filter(filter: IWebViewFilter): () => void;
 
   setFilteredAsync(id: string, isFiltered: boolean): Promise<void>;
+
+  setPrivacyAsync(profileKey: string, privacy: WebViewPrivacy): Promise<void>;
+
+  clearSiteDataAsync(profileKey: string, origin: string): Promise<void>;
 
   clearProfileAsync(profileKey: string): Promise<void>;
 

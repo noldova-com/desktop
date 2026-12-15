@@ -1363,6 +1363,23 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  public async partitionsTheEnginesConnectionsBeforeReadyOnlyWhenAModuleAsksAndLogsDeclarationsItCantRead(): Promise<void> {
+    const features = async (partitioned: boolean | Error, platform: string, enabled: string = String.empty): Promise<string> => {
+      const electron = new FakeElectron(true, true);
+      electron.app.switches.set("enable-features", enabled);
+      const process = new FakeMainProcessEnvironment(platform);
+      process.partitioned = partitioned;
+      await MainProcessStartFixture.startAsync(electron, process);
+      return `${electron.app.calls.filter(t => t.startsWith("appendSwitch enable-features")).join(",")}|${process.errors.includes("so it runs without partitioned connections: Error: unreadable")}`;
+    };
+
+    Assert.areEqual("appendSwitch enable-features PartitionConnectionsByNetworkIsolationKey|false", await features(true, "win32"));
+    Assert.areEqual("appendSwitch enable-features Own,GlobalShortcutsPortalPreferredTrigger,PartitionConnectionsByNetworkIsolationKey|false",
+      await features(true, "linux", "Own"));
+    Assert.areEqual("|true", await features(new Error("unreadable"), "darwin"));
+  }
+
+  @TestMethod
   @TestData("linux")
   @TestData("win32")
   @TestData("darwin")

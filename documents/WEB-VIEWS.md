@@ -16,14 +16,14 @@ The window part reaches its views through `context.webViews`.
 
 | Call | Does |
 |---|---|
-| `openAsync(pane, profileKey, { name, downloads })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads). |
+| `openAsync(pane, profileKey, { name, downloads, sessionKey })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads). `sessionKey`, optional too, keeps the view's [session](#a-kept-session) for the next start. |
 | `onDownload(listener)` | Reports each change of a [download](#downloads) the module's views in this window started, also once its view closed, and returns a release. |
 | `downloadsAsync()` | Lists those downloads, the ended ones too, in the order they started. |
 | `pauseDownloadAsync(id)`, `resumeDownloadAsync(id)`, `cancelDownloadAsync(id)`, `openDownloadAsync(id)`, `showDownloadAsync(id)` | Pause, resume, cancel, open or show one in its folder; return whether the host did it. |
 | `handle.mount(host)` | Puts the view in the part's element, which it fills, so that element is positioned, such as with `position: relative`; views mounted in one element lie over each other, and mounting a view in another element moves it there. |
 | `handle.show()`, `handle.hide()` | Shows or hides the view, at once; showing it hides the pane's other views, and the host also hides it while its pane is hidden, with its tab, in the frame that draws the tab chosen next ([WINDOW.md](WINDOW.md#workspace)). |
 | `handle.openLayerAsync(load)` | Shows the part's component over the live view, in the view's [layer](#layers-over-a-view); returns `{ componentRef, closed, close() }`. |
-| `handle.navigateAsync(url)` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin. |
+| `handle.navigateAsync(url, { isOpening })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. |
 | `handle.goBackAsync()`, `handle.goForwardAsync()`, `handle.reloadAsync()`, `handle.stopAsync()` | Move through the view's history, reload or stop it; returns `Started`, `Refused` with the origin, or `NoHistory`. |
 | `handle.isFullScreen`, `handle.leaveFullScreenAsync()` | Tells whether the view's page is in [full screen](#full-screen), and ends it; does nothing when it isn't. |
 | `handle.getZoomAsync()`, `handle.setZoomAsync(factor)` | Read or set the view's zoom as a factor, 1 for 100%, held between 0.25 and 5; returns the zoom the view took. |
@@ -89,6 +89,32 @@ An agent drives views the person doesn't look at, so while a view is marked cont
   A reload of the window closes its views, and the mark with them.
   When the span ends, a hidden view hides again as it did before.
 - Only the views an agent controls pay for painting; a hidden view nobody controls stays hidden.
+
+### A kept session
+
+A view opened with a `sessionKey` comes back after a restart as a browser's tab does: with its Back and Forward entries, its scroll position and, where the page allows it, the text of its form fields.
+
+- The key is 1 to 64 letters, digits, hyphens and underscores, and names one view among its pane's open ones, such as a browser tab's id; a second view under a key that is open in the pane doesn't open.
+- When a session is kept under the key, the opening navigation, `handle.navigateAsync(url, { isOpening: true })`, restores it and answers `Started`; the URL it names doesn't load.
+  So the window part calls it once for each view it opens, with the address it wants when there is nothing to restore, such as a browser tab's saved one.
+  A call of the relay's `sendAsync` before that also restores it.
+- Only an opening navigation is ever passed over: once the view restored its session or started any navigation, it changes nothing and answers `Started`, however late it comes.
+  Every other `navigateAsync`, from either part, always loads its address: an address a person types or an agent asks for after the restore loads on top of the restored entries, and one that comes before it loads instead of the session, which then isn't restored.
+  An address the origin check refuses is answered `Refused` by itself: it takes the place of neither the session nor a waiting opening navigation.
+- The origin check judges the kept page first, so the runtime part sets the view's allowed origins before either call.
+  When the page may not open any more, the asked URL loads instead; when the engine can't restore the entries, the kept page's address loads without them.
+  The main log says which.
+  Back and Forward to a restored entry are judged as any other navigation.
+- The main process saves the session two seconds after the page commits a navigation or a person's input, and when the window closes or the app quits.
+  It keeps the 50 entries around the current one; a session over 1 MiB keeps only its current page's address, title and scroll position, and a module keeps its 200 last saved sessions.
+- A session lives in its profile's folder, encrypted with the system's secret storage, since a page's state can hold what a person typed.
+  Where the system protects no secrets, as on a Linux desktop without a keyring, nothing is kept, and the main log says so once.
+  No window, module or page can read one.
+- The session is dropped when the module closes the view with `close()`, when its pane closes, when its window closes while others stay open, and when the module clears the profile; after a clear, the entries from before it are never saved again, whatever page the view showed then.
+  A page from before the clear that the view navigates to again is saved from then on, with its address and title and without its page state, which can't be told from the old one.
+  When the sessions can't be removed, the clear fails as `Unavailable`, and the main log says why.
+  It stays when the window reloads, when the app quits and when the module's window part ends.
+  On start, the window names its open panes once its layout is read, and the sessions of any other pane are dropped.
 
 ### Layers over a view
 
@@ -193,7 +219,9 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `leaveFullScreenAsync(id)` | Ends the [full screen](#full-screen) of the view's page; does nothing when it isn't in it. |
 | `filter(filter)` | Registers the module's [filter](#the-filter) for its views' pages, in place of any it had, and returns a release. |
 | `setFilteredAsync(id, isFiltered)` | Turns the filter on or off for one view, such as for a site the person trusts; it is on when a view opens. |
-| `clearProfileAsync(profileKey)` | Clears the profile's cookies, storage and cache, and ends the pending calls of its views. |
+| `setPrivacyAsync(profileKey, privacy)` | Sets the profile's [privacy settings](#privacy), in place of any it had. |
+| `clearSiteDataAsync(profileKey, origin)` | Clears what one site stored in the profile, as [Privacy](#privacy) says. |
+| `clearProfileAsync(profileKey)` | Clears the profile's cookies, storage, cache and [kept sessions](#a-kept-session), and ends the pending calls of its views. |
 | `onViewEvent(listener)` | Reports every event of the module's views but the relay's, with the view's id, and returns a release. |
 
 - The list follows the main process's `Opened` and `Closed` events, and the runtime asks the main process for it again whenever one connects, so a runtime that restarts finds the views the window kept.
@@ -291,11 +319,19 @@ A view is opened with one of three choices for the files its page downloads, a `
 | `ToDownloads` | Saves each file in the person's downloads folder without asking, under a free name, such as `report (1).pdf`, so it never replaces a file. When the system names no downloads folder, or the folder can't take a file, the download is refused. |
 
 - With `ToDownloads`, the engine writes into a folder of the download's own inside the downloads folder, whose name starts with `.download-`.
-  The host puts the finished file under its final name only when that name is free at that moment, and tries the next number otherwise, so it never replaces a file, even one another program creates meanwhile.
-  The folder goes once the download ends, and at the latest when the app quits; only a crash, or a file the system won't let go, leaves one behind.
+  The host puts the finished file under its final name only when that name is free at that moment, and tries the next number otherwise.
+  It does so with a hard link, which never replaces a file, even one another program creates meanwhile; a folder that takes none, such as on an exFAT drive, gets the file moved instead, never copied, so a file under its final name is always whole.
+  Before that move the host writes the file through to the disk, then takes the free name with an empty file of its own and moves the download over it at once, since a move would replace a file already there.
+  While another program holds either file, the host tries again for about 2 seconds, and takes the next number when what is at the name is no longer its empty file.
+  A file another program writes over the empty one just before the move can still be lost, and so can one it writes just before the host removes the empty one.
+  A crash or a power cut before the move can leave that empty file behind; the whole one is then still in the download's own folder.
   Once its window closes or the app quits, the host puts no further file in place.
   A file the system was already putting in place at that moment stays, since another program may already be using it.
   When the file can't be put in place, the download is `Failed`, and the app's log says why.
+  The downloaded file then stays in the download's own folder, and both the download's `reason` and the log say where it is.
+  Otherwise the folder goes once the download ends, and at the latest when the app quits; only a crash, or a file the system won't let go, leaves one behind.
+  The host removes only the download's own file by its name, then the folder only when it's empty, so whatever else is in it stays.
+  It remembers the folder it made by its device, file number and creation time, and touches nothing once another folder, or a link to one, is in its place; the download then is `Failed`.
 - A page starts up to 5 downloads a second, and up to 3 in all without a press of the person's in its view, a key, mouse button or touch.
   Each press lets it start up to 3 more within 5 seconds of it, and what it leaves unused then expires; a held key counts once, when it goes down, and input sent through the relay doesn't count.
   With `Ask`, a view has one save dialog open at a time, and a download refused for that counts toward both limits.
@@ -396,6 +432,38 @@ The filter runs in the module's runtime part, so it works on while the window pa
   The runtime's log names the module once for each of the two, and again only after it has answered in between.
 - A request goes on, too, while no runtime is connected, before the module registers its filter, and when the runtime doesn't answer within 500 ms, or 1.5 seconds for an injection, which the main process logs the same way.
 
+## Privacy
+
+A module whose `webViews.json` says `"privacy": { "settings": true }` sets how its profiles treat the sites that follow a person around, one `WebViewPrivacy` per profile.
+The main process applies them to every page of the profile's views; no setting changes anything until the module sets it.
+
+| Setting | What it does |
+|---|---|
+| `thirdPartyCookies` | `Block` keeps the cookies of another site than the page's out of requests, frames, sockets and scripts; a site the person opens itself keeps its own. `Allow` is the default. |
+| `referrer` | `OriginAcrossOrigins` cuts the `Referer` header of a request to another origin to the sender's origin, whatever the page's policy says, and drops it from `https:` to `http:`. `Default` leaves it to the engine and the page. |
+| `hyperlinkAuditing` | `false` stops the pings a link's `ping` attribute sends; `navigator.sendBeacon` goes on. `true` is the default. |
+| `globalPrivacyControl` | `true` sends `Sec-GPC: 1` with every request and sets `navigator.globalPrivacyControl` in every page and frame. `false` is the default. |
+| `exemptSites` | Up to 1,000 lower-case host names, such as `example.com`; a page on one of them, or on a host under it, loads without these settings, with everything in it. |
+
+- The runtime keeps the settings while the module is active and gives them to each main process that connects, so a module sets them once, as it activates, and again when the person changes one; they are never stored.
+- A page that is already open takes the cookie setting and `navigator.globalPrivacyControl` at its next load, so the module reloads the view.
+- When the host attaches to a view's page again, such as after something else detached it, it applies the settings to that page again at once, without waiting for its next load.
+- `clearSiteDataAsync(profileKey, origin)` clears the cookies of the origin's whole site and the origin's own storage, cache and service workers, such as for bounce-tracking protection.
+  The origin is `http:` or `https:` written as a URL's `origin` gives it, such as `https://example.com` or `http://sub.example.com:8080`, lower-case and without a default port; the call refuses any other text, such as a malformed IPv6 address or another spelling of a host, as `https://127.1` is of `https://127.0.0.1`.
+  What the site stored inside other sites' pages, which the engine keeps apart for each of them, stays until the profile is cleared.
+  The [kept sessions](#a-kept-session) of views that showed the site stay too, with the text of their form fields, until they are dropped as that section says, such as when the profile is cleared or the view closes.
+- `"partitionConnections": true` beside `settings` keeps the connections that pages of one site use apart from those of another, so a third party can't recognise the person by a connection.
+  The engine takes it only as the app starts and for the whole app, so it is a declaration and no setting, and one module that declares it is enough.
+- The host already keeps no HTTP cache for a view's profile, and [its WebRTC policy](#the-hosts-defaults) already sends nothing around a proxy, so neither has a setting.
+
+The limits:
+
+- For a WebSocket's cookies the main process takes a host's site from the public suffix list that `tldts` brings, private suffixes such as `github.io` included, so `one.co.uk` and `two.co.uk` are two sites; a socket to another host whose site it can't tell, an IP address or a name without a known suffix, such as `intranet` or `a.localhost`, goes without them.
+- A page's script reads `document.referrer` as the page before it allowed, uncut.
+- A page loads without the cookie setting and `navigator.globalPrivacyControl` when the engine doesn't take them within 2 seconds, which the main process logs.
+  The host then can't tell which of them the engine took, so the view's next page sends the engine each setting again, turning off what that page goes without, such as on an exempt site.
+- Names a module looks up itself aren't part of this, such as for a check of its own.
+
 ## The relay
 
 The runtime part sends its views calls of the window's web engine's debugging protocol, such as taking a screenshot, through `context.webViews.relay`.
@@ -440,7 +508,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 
 ### webViews.json
 
-The file is an object with seven optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }` or both; and `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default.
+The file is an object with eight optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }` or both; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, has the app partition its connections, `{ "partitionConnections": true }`, or both; and `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default.
 
 ```json
 {
@@ -464,7 +532,8 @@ The file is an object with seven optional fields: `methods`, each `{ "name": "<D
     { "name": "Page.handleJavaScriptDialog", "parameters": { "accept": { "required": true, "values": [false] } } }
   ],
   "events": ["Page.loadEventFired"],
-  "filter": { "requests": true, "inject": true }
+  "filter": { "requests": true, "inject": true },
+  "privacy": { "settings": true, "partitionConnections": true }
 }
 ```
 
@@ -589,6 +658,7 @@ The file is an object with seven optional fields: `methods`, each `{ "name": "<D
 - A crash, a cleared profile or a closed view ends every pending call with its kind.
 - A reply or an event that doesn't have the expected shape is a failure, never a guess.
 - The module's [filter](#the-filter) fails open, on purpose: it only adds to the checks above, which run before it and still refuse what they refuse.
+- The [privacy settings](#privacy) fail open, on purpose, and the main process logs it: a page loads without those the engine doesn't take in time.
 - A method, an event or a parameter outside `webViews.json` is refused, and so is a view for a module without the file.
 
 ## What stays product-neutral

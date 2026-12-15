@@ -9,6 +9,7 @@
 import type { RmOptions } from "node:fs";
 
 import "@noldova/context.core";
+import type { JsonObject } from "@noldova/context.json";
 import { ShellClients, ShellMethods, WebViewResourceType } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
 import type { KeyboardInputEvent, MouseInputEvent } from "electron";
@@ -79,6 +80,7 @@ export class Resources {
   public static readonly webViewNavigateChannel: string = "desktop:webViewNavigate";
   public static readonly webViewActChannel: string = "desktop:webViewAct";
   public static readonly webViewCloseChannel: string = "desktop:webViewClose";
+  public static readonly webViewPanesChannel: string = "desktop:webViewPanes";
   public static readonly webViewKeepChannel: string = "desktop:webViewKeep";
   public static readonly fileOriginStorageChannel: string = "desktop:fileOriginStorage";
   public static readonly fileOriginStorageFile: string = "./file-origin-storage.js";
@@ -397,6 +399,25 @@ export class Resources {
     + "'hidden', 'image', 'radio', 'range', 'reset', 'submit'].includes(element.type); })()";
   public static readonly menuFocusTimeout: number = 1000;
   public static readonly webViewScrollReadTimeout: number = 500;
+  public static readonly webViewSessionKeyPattern: RegExp = /^[A-Za-z0-9_-]{1,64}$/;
+  public static readonly webViewSessionsFolder: string = "noldova-web-view-sessions";
+  public static readonly webViewSessionExtension: string = ".session";
+  public static readonly webViewSessionSeparator: string = "-";
+  public static readonly webViewSessionDigest: string = "sha256";
+  public static readonly webViewSessionDigestLength: number = 32;
+  public static readonly webViewSessionEntryLimit: number = 50;
+  public static readonly webViewSessionByteLimit: number = 1024 * 1024;
+  public static readonly webViewSessionLimit: number = 200;
+  public static readonly webViewSessionSaveInterval: number = 2000;
+  public static readonly webViewSessionsFolderRemoval: RmOptions = { recursive: true, force: true, maxRetries: 10, retryDelay: 50 };
+  public static readonly sessionDataPath: "sessionData" = "sessionData";
+  public static readonly partitionsFolder: string = "Partitions";
+  public static readonly entriesField: string = "entries";
+  public static readonly indexField: string = "index";
+  public static readonly scrollField: string = "scroll";
+  public static readonly pageStateField: string = "pageState";
+  public static readonly webViewSessionsUnprotected: string =
+    "This system protects no secrets, so no web view's session is kept for the next start.";
   public static readonly webViewScrollUnread: string = "its restored page did not answer where it was scrolled";
   public static readonly webViewScrollUnbound: string = "its page was replaced or closed while it loaded";
   public static readonly webViewScrollNavigated: string = "a navigation came while its page loaded";
@@ -423,6 +444,32 @@ export class Resources {
   public static readonly serviceWorkerHeader: string = "Service-Worker";
   public static readonly serviceWorkerScript: string = "script";
   public static readonly nullOrigin: string = "null";
+  public static readonly webSocketResource: string = "webSocket";
+  public static readonly pingToHeader: string = "ping-to";
+  public static readonly cookieHeader: string = "cookie";
+  public static readonly refererHeader: string = "referer";
+  public static readonly globalPrivacyControlHeader: string = "Sec-GPC";
+  public static readonly globalPrivacyControlOn: string = "1";
+  public static readonly globalPrivacyControlScript: string =
+    "Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', { get: () => true, configurable: true, enumerable: true })";
+  public static readonly plainProtocols: readonly string[] = ["http:", "ws:"];
+  public static readonly secureScheme: string = "https:";
+  public static readonly siteDataTypes: readonly ("cookies" | "localStorage" | "indexedDB" | "cache" | "serviceWorkers" | "fileSystems" | "webSQL")[] =
+    ["cookies", "localStorage", "indexedDB", "cache", "serviceWorkers", "fileSystems", "webSQL"];
+  public static readonly privacyField: string = "privacy";
+  public static readonly webViewPrivacyTimeout: number = 2_000;
+  public static readonly webViewPrivacyLate: string = "the engine did not answer in time";
+  public static readonly networkDomain: string = "Network";
+  public static readonly networkDomainPrefix: string = "Network.";
+  public static readonly networkEnableMethod: string = "Network.enable";
+  public static readonly networkDisableMethod: string = "Network.disable";
+  public static readonly quietNetworkBuffers: JsonObject = { maxTotalBufferSize: 0, maxResourceBufferSize: 0, maxPostDataSize: 0 };
+  public static readonly setCookieControlsMethod: string = "Network.setCookieControls";
+  public static readonly setAutoAttachMethod: string = "Target.setAutoAttach";
+  public static readonly attachedToTargetEvent: string = "Target.attachedToTarget";
+  public static readonly sessionIdField: string = "sessionId";
+  public static readonly runIfWaitingMethod: string = "Runtime.runIfWaitingForDebugger";
+  public static readonly goneFrameErrors: readonly string[] = ["Session with given id not found", "target closed", "No target available"];
   public static readonly willFrameNavigateEvent: "will-frame-navigate" = "will-frame-navigate";
   public static readonly didStopLoadingEvent: "did-stop-loading" = "did-stop-loading";
   public static readonly domReadyEvent: "dom-ready" = "dom-ready";
@@ -448,7 +495,9 @@ export class Resources {
   public static readonly webViewDownloadInterrupted: string = "The download was interrupted.";
   public static readonly webViewDownloadNotSaved: string = "The download couldn't be saved in the downloads folder.";
   public static readonly webViewDownloadFolderPrefix: string = ".download-";
-  public static readonly webViewDownloadFolderRemoval: RmOptions = { recursive: true, force: true, maxRetries: 10, retryDelay: 50 };
+  public static readonly webViewDownloadFileRemoval: RmOptions = { force: true };
+  public static readonly webViewDownloadMoveAttempts: number = 40;
+  public static readonly webViewDownloadMoveDelay: number = 50;
   public static readonly webViewDownloadProgressInterval: number = 250;
   public static readonly detachEvent: "detach" = "detach";
   public static readonly webViewReplyNotObject: string = "The engine's reply is not an object.";
@@ -737,6 +786,7 @@ export class Resources {
   public static readonly deviceFileName: string = "device.json";
   public static readonly deviceIdField: string = "id";
   public static readonly createOnlyFlag: string = "wx";
+  public static readonly readWriteFlag: string = "r+";
   public static readonly textEncoding: BufferEncoding = "utf8";
   public static readonly appearanceFile: string = "appearance.json";
   public static readonly deviceStateFile: string = "device-state.json";
@@ -854,6 +904,7 @@ export class Resources {
   public static readonly ozonePlatformSwitch: string = "ozone-platform";
   public static readonly waylandPlatform: string = "wayland";
   public static readonly globalShortcutsPortalFeature: string = "GlobalShortcutsPortalPreferredTrigger";
+  public static readonly partitionConnectionsFeature: string = "PartitionConnectionsByNetworkIsolationKey";
   public static readonly disableBlinkFeaturesSwitch: string = "disable-blink-features";
   public static readonly webBluetoothFeature: string = "WebBluetooth";
   public static readonly windowsIcon: string = "icon-dark.ico";
@@ -952,6 +1003,7 @@ export class Resources {
     webViewAct: Resources.webViewActChannel,
     webViewAttach: Resources.webViewAttachChannel,
     webViewClose: Resources.webViewCloseChannel,
+    webViewPanes: Resources.webViewPanesChannel,
     webViewDownloadAct: Resources.webViewDownloadActChannel,
     webViewDownloads: Resources.webViewDownloadsChannel,
     webViewKeep: Resources.webViewKeepChannel,
@@ -1061,7 +1113,9 @@ export class Resources {
   public static readonly occupiedExitCode: string = "(3)";
   public static readonly missingErrorCode: string = "ENOENT";
   public static readonly existingErrorCode: string = "EEXIST";
+  public static readonly filledFolderErrorCodes: readonly string[] = ["ENOTEMPTY", "EEXIST"];
   public static readonly errorCodeField: "code" = "code";
+  public static readonly busyFileErrorCodes: readonly string[] = ["EPERM", "EACCES", "EBUSY"];
   public static readonly deniedErrorCodes: readonly string[] = ["EACCES", "EPERM"];
   public static readonly missingFolderCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
   public static readonly unreadablePathCodes: readonly string[] = ["ENOENT", "ENOTDIR", "ELOOP", "EINVAL", "EACCES", "EPERM"];
@@ -1739,6 +1793,30 @@ export class Resources {
     return `Web view ${view} of ${module} could not keep its history, so its page will not be restored once it moves and loads its address again: ${message}`;
   }
 
+  public static formatWebViewSessionUnread(module: string, error: string): string {
+    return `A web view session of ${module} could not be read, so it was dropped: ${error}`;
+  }
+
+  public static formatWebViewSessionCut(module: string, limit: number): string {
+    return `A web view session of ${module} is over ${limit} bytes, so only its current page's address, title and scroll position were kept.`;
+  }
+
+  public static formatWebViewSessionFailed(owner: string, error: string): string {
+    return `A web view session of ${owner} could not be written or dropped: ${error}`;
+  }
+
+  public static formatWebViewSessionNotRead(module: string, view: string, error: string): string {
+    return `Web view ${view} of ${module} could not read its history to keep its session, so a restart brings back what was saved before: ${error}`;
+  }
+
+  public static formatWebViewSessionRefused(module: string, view: string): string {
+    return `Web view ${view} of ${module} did not restore its kept session, as its page is not one the view may open now.`;
+  }
+
+  public static formatWebViewSessionNotRestored(module: string, view: string, error: string): string {
+    return `Web view ${view} of ${module} could not restore its history, so it loads its last address instead: ${error}`;
+  }
+
   public static formatWebViewScrollNotKept(module: string, view: string): string {
     return `Web view ${view} of ${module} kept no scroll position: its page did not answer where it was scrolled within ${Resources.webViewScrollReadTimeout} ms, or answered no position, so it will not be scrolled back once it moves.`;
   }
@@ -1777,6 +1855,22 @@ export class Resources {
 
   public static formatWebViewDownloadNotSaved(error: string): string {
     return `A web view's download could not be saved in the Downloads folder: ${error}`;
+  }
+
+  public static formatFolderIdentity(device: bigint, inode: bigint, created: bigint): string {
+    return `${device}:${inode}:${created}`;
+  }
+
+  public static formatWebViewDownloadFolderReplaced(folder: string): string {
+    return `Another folder is in the place of the download's own: ${folder}`;
+  }
+
+  public static formatWebViewDownloadKept(path: string): string {
+    return `The web view's download is kept at ${path}`;
+  }
+
+  public static formatWebViewDownloadNotSavedButKept(path: string): string {
+    return `${Resources.webViewDownloadNotSaved} It's kept at ${path}`;
   }
 
   public static formatWebViewDownloadFolderLeft(error: string): string {
@@ -2419,6 +2513,26 @@ export class Resources {
 
   public static formatLogLine(time: string, text: string): string {
     return `${time} ${text}${Resources.logLineSeparator}`;
+  }
+
+  public static createCookieControls(isBlocking: boolean): JsonObject {
+    return { enableThirdPartyCookieRestriction: isBlocking, disableThirdPartyCookieMetadata: isBlocking, disableThirdPartyCookieHeuristics: isBlocking };
+  }
+
+  public static createFrameAttachment(isOn: boolean): JsonObject {
+    return { autoAttach: isOn, waitForDebuggerOnStart: isOn, flatten: true, ...isOn ? { filter: [{ type: "iframe" }] } : {} };
+  }
+
+  public static formatOriginReferrer(origin: string): string {
+    return `${origin}/`;
+  }
+
+  public static formatWebViewPrivacyNotApplied(view: string, reason: string): string {
+    return `Web view ${view} loads a page without its profile's privacy settings: ${reason}`;
+  }
+
+  public static formatPartitionUnread(reason: string): string {
+    return `The module declarations could not be read before the engine started, so it runs without partitioned connections: ${reason}`;
   }
 
   public static formatFeatureList(features: string, feature: string): string {

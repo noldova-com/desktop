@@ -23,7 +23,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AppShortcut, AppShortcutList, AppWindow, AppWindowList, BuildIdentity, CommandInfo, CommandList, Event, Failure, FailureCode, FileGrant, KeyChord, MainWindow, ModuleStatus, ModuleStatusList, Notification, NotificationList, NotificationPost, PreShellData, ProgramStatus, ProgramStatusList, QualifiedName, Response,
   RunningWork, RuntimeHandover, SettingChange, SettingDefinition, SettingEntry, SettingKey, SettingScope, SettingValue, SettingsSnapshot, StopPolicy, UpdateProcess, WebViewAction,
-  WebViewAnswered, WebViewBlockedPorts, WebViewDeclaration, WebViewDocument, WebViewEvent, WebViewEvents, WebViewFailure, WebViewInfo, WebViewInjection, WebViewNavigation, WebViewRequest, WebViewVerdict, WorkReport
+  WebViewAnswered, WebViewBlockedPorts, WebViewDeclaration, WebViewDocument, WebViewEvent, WebViewEvents, WebViewFailure, WebViewInfo, WebViewInjection, WebViewNavigation, WebViewPrivacy, WebViewRequest, WebViewVerdict, WorkReport
 } from "@noldova/desktop.protocol";
 
 /**
@@ -8666,9 +8666,10 @@ export interface IModuleLog {
  * nothing, a work item is already cancelled and isn't reported, and
  * `tools.openSession`, `startProcessAsync`, `startPseudoTerminalAsync`, the web
  * views' `navigateAsync`, `actAsync`, `setAllowedOriginsAsync`,
- * `setControlledAsync`, `leaveFullScreenAsync`, `setFilteredAsync` and
- * `clearProfileAsync`, and their relay's `sendAsync` throw
- * {@link ModuleDeactivatedException} and send nothing. So the part's next activation registers the same names again.
+ * `setControlledAsync`, `leaveFullScreenAsync`, `setFilteredAsync`,
+ * `setPrivacyAsync`, `clearSiteDataAsync` and `clearProfileAsync`, and their relay's `sendAsync`
+ * throw {@link ModuleDeactivatedException} and send nothing. So the part's next
+ * activation registers the same names again.
  */
 export interface IRuntimePartContext {
   /**
@@ -13781,6 +13782,15 @@ export declare class ModuleDeclarationReader {
   public static locate(runtimeEntryPath: string): string;
 
   /**
+   * Reads the declarations file at once, for the main process's choices that can't wait, such as the engine's features.
+   *
+   * @param file The file, as the build writes it.
+   * @returns The declarations, in the build's order.
+   * @throws {DeclarationsFormatException} When the file cannot be read, as {@link readAsync} is rejected.
+   */
+  public static read(file: string): readonly ModuleDeclaration[];
+
+  /**
    * Reads the declarations file.
    *
    * @param file The file, as the build writes it.
@@ -17999,6 +18009,45 @@ export interface IRuntimeWebViews {
   leaveFullScreenAsync(id: string): Promise<void>;
 
   /**
+   * Sets the privacy settings of one of the module's profiles, in place of any it had, for its open views and those that open
+   * later. A page that is already open takes all of them at its next load. The runtime keeps the settings and gives them to
+   * each main process that connects, so a module sets them once, as it activates.
+   *
+   * @param profileKey The profile's key.
+   * @param privacy The settings; `new WebViewPrivacy()` restores the engine's defaults.
+   * @returns A promise that settles once the main process applied them, or at once while none is connected.
+   * @throws {WebViewFailureException} The promise rejects as `NotAllowed` when the module's `webViews.json` declares no
+   * `privacy.settings`, and when the main process can't apply them.
+   * @throws {ModuleDeactivatedException} The promise rejects once the part has
+   * deactivated, and nothing is sent.
+   * @example
+   * ```ts
+   * import { WebViewPrivacy, WebViewThirdPartyCookies } from "@noldova/desktop.protocol";
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export async function protectAsync(context: IRuntimePartContext): Promise<void> {
+   *   await context.webViews.setPrivacyAsync("default", new WebViewPrivacy(WebViewThirdPartyCookies.Block));
+   * }
+   * ```
+   */
+  setPrivacyAsync(profileKey: string, privacy: WebViewPrivacy): Promise<void>;
+
+  /**
+   * Clears what one site stored in one of the module's profiles, such as for bounce-tracking protection: the cookies of the
+   * origin's whole site, and the origin's own storage, cache and service workers. What it stored inside other sites' pages,
+   * which the engine keeps apart for each of them, stays.
+   *
+   * @param profileKey The profile's key.
+   * @param origin The site's origin, such as `https://example.com`.
+   * @returns A promise that settles once it is cleared.
+   * @throws {WebViewFailureException} The promise rejects as `NotAllowed` when the module's `webViews.json` declares no
+   * `privacy.settings`, and when the main process fails the call or can't be reached.
+   * @throws {ModuleDeactivatedException} The promise rejects once the part has
+   * deactivated, and nothing is sent.
+   */
+  clearSiteDataAsync(profileKey: string, origin: string): Promise<void>;
+
+  /**
    * Clears a profile's cookies, storage and cache, and ends the pending calls
    * of its views.
    *
@@ -19096,6 +19145,17 @@ export declare class WebViewCenter {
    * @returns A release.
    */
   public filter(moduleId: string, filter: IWebViewFilter): () => void;
+
+  /**
+   * Keeps a module's privacy settings for one profile, and gives them to the main process now and whenever another connects.
+   *
+   * @param moduleId The module's id; those of one that isn't attached are sent but not kept.
+   * @param profileKey The profile's key.
+   * @param privacy The settings.
+   * @returns A promise that settles once the main process applied them, or at once while none is connected.
+   * @throws {WebViewFailureException} The promise rejects when the main process can't apply them.
+   */
+  public setPrivacyAsync(moduleId: string, profileKey: string, privacy: WebViewPrivacy): Promise<void>;
 
   /**
    * Asks the filter of the module that owns a view about one request.

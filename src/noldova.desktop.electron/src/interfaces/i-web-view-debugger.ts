@@ -10,7 +10,7 @@ export interface IWebViewDebugger {
   attach(protocolVersion: string): void;
   isAttached(): boolean;
   detach(): void;
-  sendCommand(method: string, params: object): Promise<unknown>;
+  sendCommand(method: string, params: object, sessionId?: string): Promise<unknown>;
   on(event: "message", listener: (event: unknown, method: string, params: unknown, sessionId: string) => void): unknown;
   on(event: "detach", listener: (event: unknown, reason: string) => void): unknown;
 }

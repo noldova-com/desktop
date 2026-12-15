@@ -352,8 +352,8 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   public async openWebViewAsync(moduleId: string, pane: WebViewPane, profileKey: string, name: string | null,
-    downloads: WebViewDownloads): Promise<IOpenedWebView | null> {
-    const answer = await this.bridge.openWebView(moduleId, pane.toJson(), profileKey, name, downloads);
+    downloads: WebViewDownloads, sessionKey: string | null): Promise<IOpenedWebView | null> {
+    const answer = await this.bridge.openWebView(moduleId, pane.toJson(), profileKey, name, downloads, sessionKey);
     if (Object.isNull(answer))
       return null;
     const json = JsonReader.fromValue(answer);
@@ -362,7 +362,7 @@ export class PreloadBridgeService extends ClipboardWriter {
     const keys = json.hasField(Resources.webViewKeysField) ? json.readStringArray(Resources.webViewKeysField).map(t => KeyChord.parse(t)) : [];
     if (!String.isNullOrWhitespace(partition))
       return { view, partition, keys };
-    this.bridge.closeWebView(moduleId, view.id);
+    this.bridge.closeWebView(moduleId, view.id, true);
     return null;
   }
 
@@ -385,8 +385,8 @@ export class PreloadBridgeService extends ClipboardWriter {
     }
   }
 
-  public async navigateWebViewAsync(moduleId: string, view: string, url: string): Promise<WebViewNavigation | null> {
-    const answer = await this.bridge.navigateWebView(moduleId, view, url);
+  public async navigateWebViewAsync(moduleId: string, view: string, url: string, isOpening: boolean): Promise<WebViewNavigation | null> {
+    const answer = await this.bridge.navigateWebView(moduleId, view, url, isOpening);
     return Object.isNull(answer) ? null : WebViewNavigation.fromJson(answer);
   }
 
@@ -415,8 +415,12 @@ export class PreloadBridgeService extends ClipboardWriter {
     }
   }
 
-  public closeWebView(moduleId: string, view: string): void {
-    this.bridge.closeWebView(moduleId, view);
+  public closeWebView(moduleId: string, view: string, keepsSession: boolean): void {
+    this.bridge.closeWebView(moduleId, view, keepsSession);
+  }
+
+  public keepWebViewPanes(panes: readonly JsonObject[]): void {
+    this.bridge.keepWebViewPanes(panes);
   }
 
   public keepWebViews(views: readonly (readonly [string, string])[]): void {
@@ -667,6 +671,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.zoomWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.findInWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.closeWebView))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.keepWebViewPanes))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.keepWebViews))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.expectWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.setWebViewShortcuts))) &&

@@ -6,12 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Failure, FailureCode, Response } from "@noldova/desktop.protocol";
+import { FolderCreation } from "@noldova/desktop.runtime";
 import type { IIpcEvent } from "@noldova/desktop.electron";
 
 import { Condition } from "../fixtures/condition.fixture.js";
@@ -208,6 +211,26 @@ export class WindowListTests {
       MainProcessStartFixture.readErrors(refusing, "The runtime was not told the window keys").join("|"));
     Assert.isTrue(lost.calls.includes("desktop.windowKeys"));
     Assert.areEqual(0, MainProcessStartFixture.readErrors(losing, "The runtime was not told the window keys").length);
+  }
+
+  @TestMethod
+  public async logsThatTheSessionsOfForgottenWindowsCouldNotBeDroppedWhenTheProfilesCannotBeListed(): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-window-list-");
+    try {
+      await writeFile(join(folder, "Partitions"), String.empty);
+      const electron = new FakeElectron();
+      electron.app.sessionData = folder;
+      const process = new FakeMainProcessEnvironment("linux");
+
+      await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(), electron, new FakeDeviceIdentity(), process);
+      await Condition.waitAsync(() => MainProcessStartFixture.readErrors(process, "A web view session of ").length > 0);
+
+      const [line] = MainProcessStartFixture.readErrors(process, "A web view session of ");
+      Assert.isTrue(line?.includes("could not be written or dropped: Error: ENOTDIR") === true, String(line));
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true });
+    }
   }
 
   @TestMethod

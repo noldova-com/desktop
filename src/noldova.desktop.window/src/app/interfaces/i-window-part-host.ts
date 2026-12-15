@@ -32,10 +32,10 @@ import type { IFileChoiceOptions } from "./i-file-choice-options.js";
 import type { IFilePathChoiceOptions } from "./i-file-path-choice-options.js";
 import type { IFolderChoiceOptions } from "./i-folder-choice-options.js";
 import type { IFileGrantOptions } from "./i-file-grant-options.js";
+import type { IOwnedWebView } from "./i-owned-web-view.js";
 import type { ISelectionSource } from "./i-selection-source.js";
 import type { IUndoProvider } from "./i-undo-provider.js";
 import type { IWebViewDownloadsHost } from "./i-web-view-downloads-host.js";
-import type { IWebViewHandle } from "./i-web-view-handle.js";
 import type { IWindowPalette } from "./i-window-palette.js";
 import type { IWindowPartContext } from "./i-window-part-context.js";
 
@@ -122,7 +122,7 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
   openFileAsync(path: string): Promise<void>;
 
   openWebViewAsync(context: IWindowPartContext, moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null,
-    downloads: WebViewDownloads): Promise<IWebViewHandle>;
+    downloads: WebViewDownloads, sessionKey: string | null): Promise<IOwnedWebView>;
 
   chooseFolderAsync(options: IFolderChoiceOptions): Promise<string | null>;
 
