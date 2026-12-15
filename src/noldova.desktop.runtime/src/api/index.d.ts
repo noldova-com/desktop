@@ -14951,16 +14951,17 @@ export declare class NotificationCenter {
    * then clear is told twice; one its module removes, or that a later post replaces or drops, isn't told.
    *
    * @param listener Receives the notification.
+   * @returns The registration; disposing it removes the listener.
    * @example
    * ```ts
-   * import type { NotificationCenter } from "@noldova/desktop.runtime";
+   * import type { NotificationCenter, Registration } from "@noldova/desktop.runtime";
    *
-   * export function logSeen(notifications: NotificationCenter): void {
-   *   notifications.onSeen(t => console.log(t.post.title));
+   * export function logSeen(notifications: NotificationCenter): Registration {
+   *   return notifications.onSeen(t => console.log(t.post.title));
    * }
    * ```
    */
-  public onSeen(listener: (notification: Notification) => void): void;
+  public onSeen(listener: (notification: Notification) => void): Registration;
 
   /**
    * Finds a notification by its id.

@@ -10,6 +10,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, rename, rm, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import type { Writable } from "node:stream";
 import { mock } from "node:test";
 
 import "@noldova/context.core";
@@ -20,6 +21,7 @@ import type { IBackupCheck } from "../../../src/interfaces/i-backup-check.js";
 import type { DamagedBackup } from "../../../src/models/damaged-backup.js";
 import { BackupChecks } from "../../../src/services/database/backup-checks.js";
 import { BackupRecord } from "../../../src/services/database/backup-record.js";
+import { BackupRetention } from "../../../src/services/database/backup-retention.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { BackupCheckStarterFixture } from "../../fixtures/backup-check-starter.fixture.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
@@ -27,6 +29,7 @@ import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 
 @TestClass
 export class BackupChecksTests {
+  private static readonly MOMENT: Date = new Date("2026-10-19T12:00:00Z");
   private static readonly OLDER: string = "notes-before-migration-2-20261001T080910Z.sqlite";
   private static readonly NEWER: string = "notes-before-migration-2-20261002T080910Z.sqlite";
 
@@ -152,6 +155,41 @@ export class BackupChecksTests {
     Assert.isTrue(existsSync(`${file}-damaged`));
     Assert.isFalse(existsSync(`${file}-unreported`));
     Assert.areEqual(logged, settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async keepsADamagedBackupNobodyHasSeenOverALaterOneThatPassesUntilAWindowHasShownIt(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, BackupChecksTests.OLDER);
+    const later = path.join(folder.path, BackupChecksTests.NEWER);
+    await BackupChecksTests.writeAsync(folder.path, BackupChecksTests.OLDER);
+    await CorruptDatabaseFixture.damageAsync(file);
+    const first = new BackupChecks(folder.path, settings.processes, settings.diagnostics, () => undefined, () => BackupChecksTests.trimAsync(folder.path, settings.diagnostics));
+    first.start();
+    await first.running;
+    await first.endAsync();
+
+    await BackupChecksTests.writeAsync(folder.path, BackupChecksTests.NEWER);
+    const second = new BackupChecks(folder.path, settings.processes, settings.diagnostics, () => undefined, () => BackupChecksTests.trimAsync(folder.path, settings.diagnostics));
+    second.start();
+    await second.running;
+    await second.endAsync();
+
+    const kept = [".backup-guard", BackupChecksTests.OLDER, `${BackupChecksTests.OLDER}-unreported`, BackupChecksTests.NEWER, `${BackupChecksTests.NEWER}-record`];
+    Assert.areEqual(kept.join(), (await readdir(folder.path)).sort().join());
+    const shown: DamagedBackup[] = [];
+    const window = new BackupChecks(folder.path, new BackupCheckStarterFixture(BackupChecksTests.refuseAsync), settings.diagnostics, t => shown.push(t), () => BackupChecksTests.trimAsync(folder.path, settings.diagnostics));
+    window.start();
+    await window.running;
+    window.settle("notes");
+    await window.endAsync();
+    Assert.areEqual(["notes", file, later].join(), shown.map(t => [t.owner, t.file, t.checkedFile].join()).join(";"));
+    Assert.isTrue(existsSync(`${file}-damaged`));
+
+    await BackupChecksTests.trimAsync(folder.path, settings.diagnostics);
+
+    Assert.areEqual([".backup-guard", BackupChecksTests.NEWER, `${BackupChecksTests.NEWER}-record`].join(), (await readdir(folder.path)).sort().join());
   }
 
   @TestMethod
@@ -409,6 +447,10 @@ export class BackupChecksTests {
       database.close();
     }
     await writeFile(`${file}-unchecked`, String.empty);
+  }
+
+  private static trimAsync(folder: string, diagnostics: Writable): Promise<void> {
+    return BackupRetention.trimAsync(folder, [], BackupChecksTests.MOMENT, diagnostics, new Set(["notes"]));
   }
 
   private static refuseAsync(): Promise<IBackupCheck> {

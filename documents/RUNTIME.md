@@ -330,7 +330,8 @@ SQLite holds every durable record.
   When the check finds damage, the database itself was damaged before the migration: the clone stays with a `<name>-unreported` file in place of `-unchecked`, the older backups stay too, the module keeps running, and nothing is restored by itself.
   The runtime then posts `desktop.databaseDamaged`, an error that says which database is damaged and where its last checked backup is, of a migration or an update, and writes the same with SQLite's first findings to its log.
   Each start posts it again, without a new check, until the person has read, dismissed or cleared it in a window, since a runtime that only the command line uses stops with nobody having seen it; then `<name>-unreported` becomes `<name>-damaged`, and it isn't posted again.
-  A later backup that passes its check replaces a damaged clone like any older backup.
+  Until then no removal of older backups touches the clone or its `<name>-unreported` file, however many later backups passed their check, so the person always hears of it.
+  Once it is `<name>-damaged`, a later backup that passes its check replaces it like any older backup.
   A runtime that stops ends the check at once, and the next start checks the clone from the beginning, as it does when the check couldn't read the clone or the clone changed meanwhile; the log says why.
   A clone that fails with an error other than a file system's refusal is also written to the runtime's log.
   The online backup reads through a connection of its own in one read transaction, so it copies the database as it was when the copy started: without it, SQLite starts over whenever another connection saves, and may never finish.

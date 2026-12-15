@@ -114,8 +114,10 @@ export class NotificationCenterTests {
   @TestMethod
   public tellsOfEachNotificationThePersonReadDismissedOrClearedButOfNoneAModuleRemoved(): void {
     const { center } = NotificationCenterTests.create();
+    const others: string[] = [];
     const seen: string[] = [];
-    center.onSeen(t => seen.push(t.post.title));
+    const registration = center.onSeen(t => seen.push(t.post.title));
+    center.onSeen(t => others.push(t.post.title));
     center.post(NotificationCenterTests.post("notes.saved", null, "Read"));
     center.markAllRead();
     center.markAllRead();
@@ -129,6 +131,13 @@ export class NotificationCenterTests {
     center.clearFinished();
 
     Assert.areEqual("Read,Dismissed,Cleared,Read", seen.join());
+
+    registration[Symbol.dispose]();
+    center.post(NotificationCenterTests.post("notes.saved", null, "Later"));
+    center.clearFinished();
+
+    Assert.areEqual("Read,Dismissed,Cleared,Read", seen.join());
+    Assert.areEqual("Read,Dismissed,Cleared,Read,Later", others.join());
   }
 
   @TestMethod

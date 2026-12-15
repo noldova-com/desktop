@@ -10,13 +10,14 @@ import "@noldova/context.core";
 import { Notification, NotificationList, NotificationPost } from "@noldova/desktop.protocol";
 
 import { NotificationKindChangedException } from "../../exceptions/notification-kind-changed.exception.js";
+import { Registration } from "../../models/registration.js";
 import { Resources } from "../../resources.js";
 
 export class NotificationCenter {
   private readonly publish: (list: NotificationList) => void;
   private readonly now: () => Date;
   private readonly createId: () => string;
-  private readonly seenListeners: ((notification: Notification) => void)[] = [];
+  private readonly seenListeners: Set<(notification: Notification) => void> = new Set<(notification: Notification) => void>();
   private entries: readonly Notification[] = [];
   private lastSequence: number = 0;
 
@@ -34,8 +35,10 @@ export class NotificationCenter {
     return this.lastSequence;
   }
 
-  public onSeen(listener: (notification: Notification) => void): void {
-    this.seenListeners.push(listener);
+  public onSeen(listener: (notification: Notification) => void): Registration {
+    const entry = (notification: Notification): void => listener(notification);
+    this.seenListeners.add(entry);
+    return new Registration(() => this.seenListeners.delete(entry));
   }
 
   public find(id: string): Notification | undefined {
