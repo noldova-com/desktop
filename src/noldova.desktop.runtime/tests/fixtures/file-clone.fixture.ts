@@ -33,7 +33,11 @@ export class FileCloneFixture implements Disposable {
         throw failure;
       return isSupported;
     });
-    this.restore = () => cloning.mock.restore();
+    const supporting = mock.getter(FileClone.prototype, "isSupported", () => true);
+    this.restore = () => {
+      supporting.mock.restore();
+      cloning.mock.restore();
+    };
   }
 
   public [Symbol.dispose](): void {

@@ -432,6 +432,25 @@ export class ModuleDatabaseTests {
   }
 
   @TestMethod
+  public async keepsFilesAndFoldersItDidNotMakeAmongTheBackupsWhenItOpensAndMigrates(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
+    const staging = path.join(directory.backupsFolder, "notes-before-migration-2-20261002T080910Z.sqlite.tmp-clone");
+    const foreign = [path.join(staging, "recovered.sqlite"), path.join(staging, "inner", "notes.txt"), path.join(directory.backupsFolder, "recovered.sqlite.tmp"),
+      path.join(directory.backupsFolder, "notes-before-migration-2-20261003T080910Z.sqlite.tmp", "inside"), path.join(directory.backupsFolder, "notes--before-update-20261003T080910Z.sqlite.tmp")];
+    for (const file of foreign) {
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, "foreign");
+    }
+
+    using _database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.MOMENT, new TextOutputFixture());
+
+    for (const file of foreign)
+      Assert.areEqual("foreign", await readFile(file, "utf8"));
+  }
+
+  @TestMethod
   public async refusesADatabaseFromANewerBuildWithoutChangingIt(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);

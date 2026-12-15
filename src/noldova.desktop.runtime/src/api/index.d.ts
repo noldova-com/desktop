@@ -168,15 +168,16 @@ export declare class DataDirectoryOwnedException extends RuntimeException {
 }
 
 /**
- * The exception a database's `reclaimSpaceAsync` rejects with when another
- * connection kept the database until the connection's wait ran out: a writer,
- * so a step couldn't free pages, or a reader or writer, so the write-ahead log
- * couldn't be written back into the file. The freed space, and a deleted
- * row's zeroed pages, stay until a later call succeeds.
+ * The exception thrown when another connection kept a database until the wait
+ * ran out. A database's `reclaimSpaceAsync` rejects with it when a writer kept
+ * a step from freeing pages, or a reader or writer kept the write-ahead log
+ * from being written back into the file; the freed space, and a deleted row's
+ * zeroed pages, then stay until a later call succeeds. A backup rejects with it
+ * when the database stayed locked against reading.
  */
 export declare class DatabaseBusyException extends RuntimeException {
   /**
-   * The database file whose log stayed unwritten.
+   * The database file that stayed busy.
    */
   public readonly file: string;
 
@@ -1614,9 +1615,16 @@ export declare class DatabaseBackup {
    * until either file changes; that needs macOS and a file system that clones
    * files, such as APFS, with the folder on the same volume. Nothing opens the
    * database file outside SQLite, since closing it would drop SQLite's locks.
+   * A clone starts with the mode of its file, so it is made in
+   * `<name>.tmp-clone`, a folder only the owner can open, and gets the
+   * owner-only mode there; the database file keeps its own mode.
    * Otherwise, or when the clone fails, which it writes to the diagnostics
    * unless the file system only refused it, it copies the
-   * database with SQLite's online backup. Before that copy it checks the free
+   * database with SQLite's online backup, through a connection of its own that
+   * keeps one read transaction open, so the copy holds the database as it was
+   * when it started and a write meanwhile neither shows in it nor starts it
+   * over. An in-memory database is copied through the given connection.
+   * Before that copy it checks the free
    * space of the folder's drive: when it holds less than the database file
    * and its `-wal` together, plus a tenth, it copies nothing; a clone skips
    * that check. When no file has the given name yet, it first removes any `-wal`,
@@ -1634,7 +1642,8 @@ export declare class DatabaseBackup {
    * @param folder The folder for the backup; it is created when missing.
    * @param name The backup's file name.
    * @param waitMilliseconds How long it waits for a removal of leftovers to
-   * release the folder; 1 second by default.
+   * release the folder, and then for another connection to release its
+   * exclusive lock on the database; 1 second by default.
    * @param series The name's start that the backups of the same owner and
    * kind share, such as `notes-before-update-`; null by default, which
    * removes nothing. Once the backup is published and its shared hold
@@ -1664,9 +1673,12 @@ export declare class DatabaseBackup {
    * lacks the space; nothing was copied.
    * @throws {BackupVerificationException} The promise rejects when the copy
    * fails its integrity check.
+   * @throws {DatabaseBusyException} The promise rejects when another
+   * connection kept the database locked against reading until the wait ran
+   * out; nothing was copied.
    * @throws {DatabaseIoException} The promise rejects when SQLite fails to
-   * read the database or write its copy; the message names the copy's file
-   * and SQLite's code.
+   * read the database or write its copy; the message names the file and
+   * SQLite's code.
    * @throws {Error} The promise rejects when a backup with that name already
    * exists, the copy fails, or a removal of leftovers holds the folder for
    * longer than the wait.
@@ -1712,7 +1724,13 @@ export declare class DatabaseBackup {
 
   /**
    * Removes the leftovers of interrupted backups from a backups folder: each
-   * `<name>.sqlite.tmp` and its `-journal`, `-wal` and `-shm`. It holds the
+   * file named exactly `<owner>-before-migration-<position>-<time>.sqlite.tmp`
+   * or `<owner>-before-update-<time>.sqlite.tmp`, as the runtime names its own
+   * backups, and its `-journal`, `-wal` and `-shm`. In the folder a clone was
+   * made in, named like that file with `-clone` after it, it removes only the
+   * one file of that name, and then the folder when nothing else is in it.
+   * Every other file and folder stays, whatever its name, and it follows no
+   * link. It holds the
    * folder's {@link BackupGuard} alone while it lists and removes them, and
    * removes nothing while a backup in this or another process holds the guard;
    * a later call removes them then. It is best effort and never throws: when

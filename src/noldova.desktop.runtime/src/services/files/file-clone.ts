@@ -26,6 +26,10 @@ export class FileClone {
       : null);
   }
 
+  public get isSupported(): boolean {
+    return !Object.isNull(this.addon);
+  }
+
   public clone(file: string, target: string): boolean {
     if (Object.isNull(this.addon))
       return false;

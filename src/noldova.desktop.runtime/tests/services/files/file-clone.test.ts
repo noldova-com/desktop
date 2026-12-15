@@ -31,12 +31,14 @@ export class FileCloneTests {
     const file = path.join(folder.path, "source");
     await writeFile(file, "held");
 
+    Assert.isFalse(FileClone.create(platform).isSupported);
     Assert.isFalse(FileClone.create(platform).clone(file, path.join(folder.path, "target")));
     Assert.areEqual("source", (await readdir(folder.path)).join());
   }
 
   @TestMethod
   public asksTheAddonOnMacOs(): void {
+    Assert.isTrue(FileClone.create("darwin").isSupported);
     Assert.throws(() => FileClone.create("darwin").clone("missing", "target"), Error);
   }
 

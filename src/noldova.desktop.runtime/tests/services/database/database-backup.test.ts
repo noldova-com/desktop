@@ -7,7 +7,7 @@
  */
 
 import fs, { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -16,7 +16,7 @@ import { Worker } from "node:worker_threads";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { BackupGuard, BackupSpaceException, BackupVerificationException, DatabaseBackup, DatabaseIoException, StartProgress } from "@noldova/desktop.runtime";
+import { BackupGuard, BackupSpaceException, BackupVerificationException, DatabaseBackup, DatabaseBusyException, DatabaseIoException, StartProgress } from "@noldova/desktop.runtime";
 
 import { BackupHolderFixture } from "../../fixtures/backup-holder.fixture.js";
 import { BackupVerification } from "../../../src/services/database/backup-verification.js";
@@ -33,6 +33,8 @@ import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 @TestClass
 export class DatabaseBackupTests {
   private static readonly REFUSAL_WAIT: number = 5;
+  private static readonly RELEASE_WAIT: number = 10_000;
+  private static readonly SAVES: number = 100;
 
   @TestMethod
   public async copiesCommittedWriteAheadLogDataIntoAVerifiedOwnerOnlyBackup(): Promise<void> {
@@ -290,20 +292,23 @@ export class DatabaseBackupTests {
   @TestMethod
   public async removesTheLeftoversOfAnInterruptedBackupAndNothingElse(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
-    const kept = ["notes-before-migration-2-20261002T080910Z.sqlite", "notes.tmp", "notes.sqlite.tmp-old"];
+    const kept = ["notes-before-migration-2-20261002T080910Z.sqlite", "notes.tmp", "notes.sqlite.tmp-old", "recovered.sqlite.tmp",
+      "notes-before-migration-3-20261003T080910Z.sqlite.tmp.sqlite.tmp", "my notes-before-update-20261003T080910Z.sqlite.tmp",
+      "notes--before-update-20261003T080910Z.sqlite.tmp", "my--notes-before-update-20261003T080910Z.sqlite.tmp", "-notes-before-update-20261003T080910Z.sqlite.tmp"];
     const leftovers = ["notes-before-migration-3-20261003T080910Z.sqlite.tmp", "notes-before-migration-3-20261003T080910Z.sqlite.tmp-journal",
       "notes-before-migration-3-20261003T080910Z.sqlite.tmp-shm", "notes-before-migration-3-20261003T080910Z.sqlite.tmp-wal"];
     const clone = "notes-before-migration-3-20261003T080910Z.sqlite.tmp-clone";
+    const empty = "my-notes-before-update-20261003T080910Z.sqlite.tmp-clone";
     for (const name of [...kept, ...leftovers])
       await writeFile(path.join(folder.path, name), "partial");
-
     await mkdir(path.join(folder.path, clone));
+    await mkdir(path.join(folder.path, empty));
     await writeFile(path.join(folder.path, clone, "notes-before-migration-3-20261003T080910Z.sqlite.tmp"), "whole", { mode: 0o644 });
     const output = new TextOutputFixture();
 
     const removed = await DatabaseBackup.removeLeftoversAsync(folder.path, output);
 
-    Assert.areEqual([...leftovers, clone].sort().join(","), removed.join(","));
+    Assert.areEqual([...leftovers, clone, empty].sort().join(","), removed.join(","));
     Assert.areEqual([".backup-guard", ...kept].sort().join(","), (await readdir(folder.path)).sort().join(","));
     Assert.areEqual(0, (await DatabaseBackup.removeLeftoversAsync(path.join(folder.path, "missing"))).length);
     Assert.areEqual(String.empty, output.text);
@@ -578,6 +583,7 @@ export class DatabaseBackupTests {
     try {
       source.exec("PRAGMA journal_mode = WAL; CREATE TABLE notes (text BLOB) STRICT; INSERT INTO notes VALUES (randomblob(8000000));");
       source.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get();
+      await chmod(file, 0o644);
 
       copy = await DatabaseBackup.createAsync(source, path.join(folder.path, "backups"), "copy.sqlite", 1000, null, process.stderr, StartProgress.none, true);
     }
@@ -586,6 +592,7 @@ export class DatabaseBackupTests {
     }
     await writeFile(plain, await readFile(file), { flush: true });
 
+    Assert.areEqual("600,644", [(await stat(copy)).mode, (await stat(file)).mode].map(t => (t & 0o777).toString(8)).join());
     Assert.areEqual(DiskPlaceFixture.read(file), DiskPlaceFixture.read(copy));
     Assert.areNotEqual(DiskPlaceFixture.read(file), DiskPlaceFixture.read(plain));
   }
@@ -637,6 +644,109 @@ export class DatabaseBackupTests {
   }
 
   @TestMethod
+  public async keepsWhatItDidNotMakeInACloneFolderAndFollowsNoLinkToOne(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const backups = path.join(folder.path, "backups");
+    const target = path.join(folder.path, "target");
+    const name = "notes-before-migration-3-20261003T080910Z.sqlite.tmp";
+    const linked = "notes-before-migration-4-20261003T080910Z.sqlite.tmp";
+    const staging = path.join(backups, `${name}-clone`);
+    const foreign = [path.join(staging, "recovered.sqlite"), path.join(staging, "inner", name), path.join(target, linked)];
+    for (const file of [...foreign, path.join(staging, name)]) {
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, "foreign");
+    }
+    await symlink(target, path.join(backups, `${linked}-clone`), "junction");
+    const output = new TextOutputFixture();
+
+    const removed = await DatabaseBackup.removeLeftoversAsync(backups, output);
+
+    Assert.areEqual(0, removed.length);
+    Assert.areEqual("foreign,foreign,foreign", (await Promise.all(foreign.map(t => readFile(t, "utf8")))).join());
+    Assert.areEqual("inner,recovered.sqlite", (await readdir(staging)).sort().join());
+    Assert.areEqual(String.empty, output.text);
+  }
+
+  @TestMethod
+  public async copiesOnlineWhenItCannotMakeTheCloneFolderAndKeepsTheOneThatIsThere(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const foreign = path.join(folder.path, "copy.sqlite.tmp-clone", "copy.sqlite.tmp");
+    const output = new TextOutputFixture();
+    using source = new DatabaseSync(path.join(folder.path, "source.sqlite"));
+    source.exec("CREATE TABLE notes (text TEXT) STRICT; INSERT INTO notes VALUES ('copied')");
+    await mkdir(path.dirname(foreign));
+    await writeFile(foreign, "foreign");
+    using clone = new FileCloneFixture();
+
+    const copy = await DatabaseBackup.createAsync(source, folder.path, "copy.sqlite", 1000, null, output, StartProgress.none, true);
+
+    Assert.areEqual(0, clone.clones.length);
+    Assert.areEqual("copied", DatabaseBackupTests.readText(copy));
+    Assert.areEqual("foreign", await readFile(foreign, "utf8"));
+    Assert.isTrue(output.text.startsWith(`The runtime could not clone ${String(source.location())} for its backup, so it copies it: Error: EEXIST`), output.text);
+  }
+
+  @TestMethod
+  public async saysTheSpaceNeededWhenTheCloneFolderCannotBeMadeOnAFullDrive(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const backups = path.join(folder.path, "backups");
+    using source = new DatabaseSync(path.join(folder.path, "source.sqlite"));
+    source.exec("CREATE TABLE notes (text TEXT) STRICT");
+    await mkdir(path.join(backups, "copy.sqlite.tmp-clone"), { recursive: true });
+    using _space = new DriveSpaceFixture(folder.path, () => 2);
+    using _clone = new FileCloneFixture();
+
+    const exception = await Assert.throwsAsync(() => DatabaseBackup.createAsync(source, backups, "copy.sqlite", 1000, null, new TextOutputFixture(), StartProgress.none, true),
+      BackupSpaceException);
+
+    Assert.areEqual(2, exception.freeBytes);
+    Assert.areEqual(".backup-guard,copy.sqlite.tmp-clone", (await readdir(backups)).sort().join());
+  }
+
+  @TestMethod
+  public async keepsTheCloneAndSaysSoWhenItsFolderCannotBeRemoved(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const staging = path.join(folder.path, "copy.sqlite.tmp-clone");
+    const output = new TextOutputFixture();
+    using source = new DatabaseSync(path.join(folder.path, "source.sqlite"));
+    source.exec("CREATE TABLE notes (text TEXT) STRICT; INSERT INTO notes VALUES ('cloned')");
+    using _clone = new FileCloneFixture();
+    const removing = mock.method(fs.promises, "rmdir", (): Promise<void> => Promise.reject(new Error("EBUSY: the folder is in use")));
+    syncBuiltinESMExports();
+    let copy: string;
+    try {
+      copy = await DatabaseBackup.createAsync(source, folder.path, "copy.sqlite", 1000, null, output, StartProgress.none, true);
+    }
+    finally {
+      removing.mock.restore();
+      syncBuiltinESMExports();
+    }
+
+    Assert.areEqual("cloned", DatabaseBackupTests.readText(copy));
+    Assert.areEqual(0, (await readdir(staging)).length);
+    Assert.areEqual(`The runtime could not remove ${staging}, where it cloned a database for its backup, so it is left: Error: EBUSY: the folder is in use\n`, output.text);
+  }
+
+  @TestMethod
+  public async keepsAFileItDidNotMakeWhereItsTemporaryFileGoes(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const foreign = path.join(folder.path, "copy.sqlite.tmp");
+    const output = new TextOutputFixture();
+    using source = new DatabaseSync(path.join(folder.path, "source.sqlite"));
+    source.exec("CREATE TABLE notes (text TEXT) STRICT");
+    await writeFile(foreign, "foreign");
+    using clone = new FileCloneFixture();
+
+    const exception = await Assert.throwsAsync(() => DatabaseBackup.createAsync(source, folder.path, "copy.sqlite", 1000, null, output, StartProgress.none, true), Error);
+
+    Assert.areEqual(1, clone.clones.length);
+    Assert.isTrue(output.text.includes("Error: EEXIST"), output.text);
+    Assert.isTrue(exception.message.startsWith("EEXIST"), exception.message);
+    Assert.areEqual("foreign", await readFile(foreign, "utf8"));
+    Assert.isFalse(existsSync(`${foreign}-clone`));
+  }
+
+  @TestMethod
   public async reportsItsProgressWhileItCopiesAndEndsItsChecksLongerWaitOnceTheCheckIsDone(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const progressFile = path.join(folder.path, "start-progress.txt");
@@ -656,6 +766,58 @@ export class DatabaseBackupTests {
     Assert.isTrue(Number(count) >= 4, String(count));
     Assert.areEqual(0, wait.length);
     Assert.areEqual(String.empty, output.text);
+  }
+
+  @TestMethod
+  public async copiesTheDatabaseAsItWasWhileAnotherConnectionKeepsSaving(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "source.sqlite");
+    const progress = new StartProgress(null);
+    using source = new DatabaseSync(file);
+    using writer = new DatabaseSync(file);
+    source.exec("PRAGMA journal_mode = WAL; CREATE TABLE notes (text TEXT) STRICT; INSERT INTO notes VALUES (hex(zeroblob(8000000)))");
+    let saves = 0;
+    const report = mock.method(progress, "report", () => {
+      saves++;
+      if (saves > DatabaseBackupTests.SAVES)
+        throw new Error("The copy started over with every save.");
+      writer.exec("INSERT INTO notes VALUES ('Meanwhile')");
+    });
+
+    const copy = await DatabaseBackup.createAsync(source, path.join(folder.path, "backups"), "copy.sqlite", 1000, null, process.stderr, progress);
+    report.mock.restore();
+
+    using copied = new DatabaseSync(copy, { readOnly: true });
+    Assert.isTrue(saves > 2, String(saves));
+    Assert.areEqual(saves + 1, Number(source.prepare("SELECT count(*) AS count FROM notes").get()?.["count"]));
+    Assert.areEqual(2, Number(copied.prepare("SELECT count(*) AS count FROM notes").get()?.["count"]));
+  }
+
+  @TestMethod
+  public async refusesADatabaseThatStaysLockedAndCopiesItOnceItIsReleased(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "source.sqlite");
+    const backups = path.join(folder.path, "backups");
+    using source = new DatabaseSync(file);
+    using holder = new DatabaseSync(file);
+    source.exec("CREATE TABLE notes (text TEXT) STRICT; INSERT INTO notes VALUES ('Kept')");
+    holder.exec("BEGIN EXCLUSIVE");
+
+    const refused = await Assert.throwsAsync(() => DatabaseBackup.createAsync(source, backups, "copy.sqlite", 0), DatabaseBusyException);
+    const left = (await readdir(backups)).join(",");
+    const progress = new StartProgress(null);
+    const reports: string[] = [];
+    const report = mock.method(progress, "report", (activity: string) => {
+      reports.push(activity);
+      if (reports.length === 2)
+        holder.exec("COMMIT");
+    });
+    const copy = await DatabaseBackup.createAsync(source, backups, "copy.sqlite", DatabaseBackupTests.RELEASE_WAIT, null, process.stderr, progress);
+    report.mock.restore();
+
+    Assert.areEqual(path.basename(file), path.basename(refused.file));
+    Assert.areEqual(".backup-guard", left);
+    Assert.areEqual("Kept", DatabaseBackupTests.readText(copy));
   }
 
   private static async backUpAsync(folder: string, name: string, series: string, output: TextOutputFixture): Promise<string> {
