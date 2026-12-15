@@ -319,6 +319,8 @@ SQLite holds every durable record.
   Every other file and folder in `backups` stays, and the removal follows no link.
   Where the clone fails for any reason, or the log couldn't be emptied, a drive too full for it included, the migration copies the database with SQLite's online backup, as an update always does; both copies get the same integrity check.
   A clone that fails with an error other than a file system's refusal is also written to the runtime's log.
+  The online backup reads through a connection of its own in one read transaction, so it copies the database as it was when the copy started: without it, SQLite starts over whenever another connection saves, and may never finish.
+  It waits a second for another connection that locked the database against reading and then fails with `DatabaseBusyException`, since Node.js retries a locked database without end.
   Before every online backup, a migration's or an update's, the runtime checks the free space of the `backups` folder's drive: when it holds less than the database and its write-ahead log, plus a tenth, it copies nothing and fails with `BackupSpaceException`, whose message names the space needed and the space free, and leaves the database as it was; a migration then never runs, so the module fails to start until there is room, and an update stops before it installs.
   A migration that runs out of disk space is rolled back and fails with `MigrationSpaceException`, and the next start runs it again.
   The runtime closes the database before it measures the free space, since the failed migration's write-ahead log fills the drive until then.
