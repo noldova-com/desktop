@@ -8,7 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
-import { readdir, rename, rm } from "node:fs/promises";
+import { lstat, readdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import type { Writable } from "node:stream";
 
@@ -78,6 +78,10 @@ export class StartProgress {
   private async retireAsync(file: string): Promise<void> {
     const retired = `${file}.${randomUUID()}`;
     try {
+      if ((await lstat(file)).isDirectory()) {
+        this.diagnostics.write(Resources.formatStartProgressNotWritten(file, Resources.startProgressIsFolder));
+        return;
+      }
       await rename(file, retired);
       await rm(retired, { force: true });
     }

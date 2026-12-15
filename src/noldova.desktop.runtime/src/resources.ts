@@ -2290,6 +2290,8 @@ export class Resources {
     return `The launcher could not withdraw permission to migrate using the backup permit in ${file}: ${reason}\n`;
   }
 
+  public static readonly startProgressIsFolder: string = "a folder stands in its place.";
+
   public static formatStartProgressNotWritten(file: string, reason: string): string {
     return `The runtime could not write its start progress to ${file}, so a launcher waits only its usual limit: ${reason}\n`;
   }

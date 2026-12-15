@@ -15,6 +15,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { StartProgress } from "@noldova/desktop.runtime";
 
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
+import { FileOpenerFixture } from "../../fixtures/file-opener.fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
 @TestClass
@@ -167,10 +168,36 @@ export class StartProgressTests {
 
     const lines = output.text.split("\n");
     Assert.isTrue(String(lines[0]).startsWith(`The runtime could not write its start progress to ${unwritable}, so a launcher waits only its usual limit: Error: ENOENT`), output.text);
-    Assert.isTrue(String(lines[1]).startsWith(`The runtime could not write its start progress to ${unremovable}, so a launcher waits only its usual limit: `), output.text);
+    Assert.isTrue(String(lines[1]).startsWith(`The runtime could not write its start progress to ${unremovable}, so a launcher waits only its usual limit: a folder stands in its place.`), output.text);
     Assert.areEqual(3, lines.length);
-    const left = await readdir(folder.path, { recursive: true });
-    Assert.isTrue(left.some(t => path.basename(t) === "inside.txt"), left.join(", "));
+    Assert.areEqual("kept", await readFile(path.join(unremovable, "inside.txt"), "utf8"));
+    Assert.areEqual(1, (await readdir(folder.path)).length);
+  }
+
+  @TestMethod
+  public async isMissingAtOnceForALauncherThatStillHoldsItOpenAndFreeForTheNextStart(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "start-progress.txt");
+    const output = new TextOutputFixture();
+    const ending = new StartProgress(file, output, 0);
+    ending.report("copy");
+    const held = await open(file, "r");
+    try {
+      await ending.endAsync();
+
+      const refusal = await Assert.throwsAsync(() => open(file, "r"), Error);
+      const next = new StartProgress(file, output, 0);
+      next.report();
+      next.report("verify");
+
+      Assert.isTrue(refusal.message.startsWith("ENOENT"), refusal.message);
+      Assert.areEqual(`${process.pid} 1 copy`, await held.readFile("utf8"));
+      Assert.areEqual(`${process.pid} 2 verify`, await readFile(file, "utf8"));
+    }
+    finally {
+      await held.close();
+    }
+    Assert.areEqual(String.empty, output.text);
   }
 
   @TestMethod
@@ -178,32 +205,17 @@ export class StartProgressTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const file = path.join(folder.path, "start-progress.txt");
     const output = new TextOutputFixture();
-    const ending = new AbortController();
-    const reading = StartProgressTests.openUntilAsync(file, ending.signal);
+    await using launcher = new FileOpenerFixture(file);
 
-    for (let round = 0; round < 500; round++) {
+    for (let round = 0; round < 500 || !launcher.hasOpened || launcher.refusals.length === 0; round++) {
       const progress = new StartProgress(file, output, 0);
       progress.report();
       await progress.endAsync();
     }
-    ending.abort();
-    const failures = await reading;
+    await launcher.stopAsync();
 
-    Assert.areEqual(String.empty, [...failures].filter(t => !t.startsWith("Error: ENOENT")).join("\n"));
+    Assert.areEqual(String.empty, launcher.refusals.filter(t => !t.startsWith("Error: ENOENT")).join("\n"));
     Assert.areEqual(String.empty, output.text);
     Assert.areEqual(0, (await readdir(folder.path)).length);
-  }
-
-  private static async openUntilAsync(file: string, signal: AbortSignal): Promise<ReadonlySet<string>> {
-    const failures = new Set<string>();
-    while (!signal.aborted)
-      try {
-        const handle = await open(file, "r");
-        await handle.close();
-      }
-      catch (error) {
-        failures.add(String(error));
-      }
-    return failures;
   }
 }
