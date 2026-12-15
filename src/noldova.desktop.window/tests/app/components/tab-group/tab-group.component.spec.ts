@@ -39,6 +39,7 @@ import { TabDragService } from "../../../../src/app/services/tab-drag.service";
 import { TabStripService } from "../../../../src/app/services/tab-strip.service";
 import { WindowTranslucencyService } from "../../../../src/app/services/window-translucency.service";
 import { AppearanceFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
+import { AllTabsFixture } from "../../../fixtures/all-tabs.fixture";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
 import { LayoutFixture } from "../../../fixtures/layout.fixture";
 import { LayoutServiceFixture } from "../../../fixtures/layout-service.fixture";
@@ -553,31 +554,29 @@ describe("TabGroupComponent", () => {
     update();
     await fixture.whenStable();
     update();
-    const row = (): HTMLElement => find(document.body, `.cdk-overlay-container .nol-tab-group-overflow-tab[data-tab="${named.key}"]`);
-    const openAsync = async (): Promise<void> => {
-      DomFixture.oneOf(group(0), ".nol-tab-group-overflow", HTMLButtonElement).focus();
-      await userEvent.keyboard("{Enter}");
-      update();
-      await fixture.whenStable();
-    };
+    const list = new AllTabsFixture(fixture);
 
-    await openAsync();
-    const label = find(row(), ".nol-menu-item-label");
+    await list.openByKeyAsync();
+    const label = find(list.row(named), ".nol-menu-item-label");
     AppearanceFixture.expectTruncates(label);
     await PointerFixture.hoverAsync(label);
     await vi.waitFor(() => expect(TooltipFixture.find("Garden, Notes")).toBeDefined());
     const hovered = TooltipFixture.find(title);
 
-    await userEvent.keyboard("{Escape}{Escape}");
-    await vi.waitFor(() => expect(document.querySelector(".nol-tab-group-overflow-menu")).toBeNull());
-    await openAsync();
-    const rows = [...document.querySelectorAll(".cdk-overlay-container .nol-tab-group-overflow-menu > button")];
-    for (let index = 0; index < rows.indexOf(row()); index++)
-      await userEvent.keyboard("{ArrowDown}");
+    await list.closeByKeyAsync();
+    const park = await AppearanceFixture.parkPointerAsync();
+    try {
+      await list.openByKeyAsync();
+      expect(TooltipFixture.find("Garden, Notes")).toBeUndefined();
+      await list.moveToAsync(named);
 
-    expect(document.activeElement).toBe(row());
-    await vi.waitFor(() => expect(TooltipFixture.find("Garden, Notes")).toBeDefined());
-    expect([hovered, TooltipFixture.find(title)]).toEqual([undefined, undefined]);
+      expect(document.activeElement).toBe(list.row(named));
+      await vi.waitFor(() => expect(TooltipFixture.find("Garden, Notes")).toBeDefined());
+      expect([hovered, TooltipFixture.find(title)]).toEqual([undefined, undefined]);
+    }
+    finally {
+      park.remove();
+    }
   });
 
   for (const theme of AppearanceFixture.themes)
