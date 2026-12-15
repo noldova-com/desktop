@@ -461,6 +461,7 @@ The main process applies them to every page of the profile's views; no setting c
 | `hyperlinkAuditing` | `false` stops the pings a link's `ping` attribute sends; `navigator.sendBeacon` goes on. `true` is the default. |
 | `globalPrivacyControl` | `true` sends `Sec-GPC: 1` with every request and sets `navigator.globalPrivacyControl` in every page and frame. `false` is the default. |
 | `exemptSites` | Up to 1,000 lower-case host names, such as `example.com`; a page on one of them, or on a host under it, loads without these settings, with everything in it. |
+| `script` | A script that runs before a page's own in every frame, as [A script in every frame](#a-script-in-every-frame) says. `null`, none, is the default. |
 
 - The runtime keeps the settings while the module is active and gives them to each main process that connects, so a module sets them once, as it activates, and again when the person changes one; they are never stored.
 - A page that is already open takes the cookie setting and `navigator.globalPrivacyControl` at its next load, so the module reloads the view.
@@ -484,7 +485,29 @@ The limits:
   The wait doesn't cover the settings of those frames: the host sends them to each frame once it is attached, before the frame runs, and logs a refusal.
 - The host sends the engine the script behind `navigator.globalPrivacyControl` before the page loads too, but doesn't wait for the answer, since the engine gives it only once the page loads.
   When the engine refuses to add or remove that script, the page loads as it is, and the view's next page asks for it again.
+- The engine holds each new frame until the host has sent its settings, except a sandboxed `srcdoc` frame without `allow-same-origin`, which starts at once and takes them a moment later, so its first scripts can run without them.
 - Names a module looks up itself aren't part of this, such as for a check of its own.
+
+### A script in every frame
+
+A [filter's script](#the-filter) runs in a page and its frames of the same origin only.
+A module that has to change what any script of a page reads, such as the readings that tell one browser from another, declares `"script": true` beside `settings` and gives its `WebViewPrivacy` a `script`, at most 1,048,576 characters.
+
+- It runs before the page's own scripts in the page, in its frames of any site, and in the workers these start, except shared ones, so it can't count on `window` or `document`.
+- It runs as the body of a function with one parameter, `pageOrigin`, the origin of the view's page, such as `https://example.com`; the frame's own is `self.origin`.
+  A page sees none of its names, only what it changes or sets on an object the page can reach.
+  The text of a function it puts in the page's reach is readable there, with `toString`, so it holds no secret and no way to call the module.
+- It runs on no page of an exempt site, nor in anything inside that page.
+- The host logs when the engine refuses it, and the page or frame loads without it.
+
+What it doesn't reach, or can't change, since the engine works that way:
+
+- A shared worker gets no script: the engine offers one only to whoever controls the whole browser.
+  The host refuses a worker's script that no view's page asked for, so only a shared worker whose code the page holds itself, such as in a `blob:` address, runs at all.
+- A service worker never starts, with or without a script: the host refuses its code.
+- The sandboxed `srcdoc` frame that [the limits](#privacy) name can run its first scripts before this one.
+- The engine itself stays the same: the order and values of its request headers, how it opens a TLS connection, how long drawing and computing take, and layout, such as a text's width, which shows which fonts are installed.
+- A page can look for what the script replaced, and an unusual replacement can itself tell a browser apart.
 
 ## The relay
 
@@ -530,7 +553,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 
 ### webViews.json
 
-The file is an object with eight optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, has the app partition its connections, `{ "partitionConnections": true }`, or both; and `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default.
+The file is an object with eight optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, or any of these together; and `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default.
 
 ```json
 {
@@ -555,7 +578,7 @@ The file is an object with eight optional fields: `methods`, each `{ "name": "<D
   ],
   "events": ["Page.loadEventFired"],
   "filter": { "requests": true, "inject": true, "pages": true },
-  "privacy": { "settings": true, "partitionConnections": true }
+  "privacy": { "settings": true, "partitionConnections": true, "script": true }
 }
 ```
 

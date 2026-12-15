@@ -45,6 +45,7 @@ const titles = new Map([["/first", "First page"], ["/second", "Second page"], ["
 const iconRequests: string[] = [];
 const filterRequests: string[] = [];
 const privacyRequests: string[] = [];
+const markedPlaces: Map<string, string> = new Map();
 const privacySockets: Map<Socket, Set<string>> = new Map();
 const filteredPage = "<!doctype html><title>Filtered</title><style>#ad { display: block !important; }</style><script>globalThis.seen = String(globalThis.fixed);</script><p id=\"ad\">Ad</p><p id=\"text\">Text</p><script src=\"/ads/unwanted.js\" onerror=\"globalThis.failed = true\"></script><script src=\"/wanted.js\"></script><iframe src=\"/filtered-frame\"></iframe>";
 const filteredScript = "globalThis.seen === undefined ? null : [String(globalThis.seen), String(globalThis.failed === true), (globalThis.loaded ?? []).join(\" \"), getComputedStyle(document.getElementById(\"ad\")).display, getComputedStyle(document.getElementById(\"text\")).display, String(frames[0].seen)]";
@@ -718,6 +719,10 @@ async function startServerAsync(hasDefaultIcon: boolean = false): Promise<Server
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(iconPage("Foreign icon page", `${decodeURIComponent(request.url.slice("/foreign-icon?".length))}/small.png`, "/small.png"));
       return;
     }
+    if (request.url?.startsWith("/marked-") === true) {
+      serveMarked(request, response);
+      return;
+    }
     if (request.url?.startsWith("/privacy") === true) {
       servePrivacy(request, response);
       return;
@@ -796,6 +801,31 @@ function servePrivacy(request: IncomingMessage, response: ServerResponse): void 
     return;
   }
   response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Set-Cookie": "own=b; SameSite=None; Secure" }).end("<!doctype html><title>Own</title>");
+}
+
+function serveMarked(request: IncomingMessage, response: ServerResponse): void {
+  const url = new URL(request.url ?? String.empty, `http://${request.headers.host ?? String.empty}`);
+  const kind = url.pathname.slice("/marked-".length);
+  const name = url.searchParams.get("name") ?? String.empty;
+  const port = String(request.socket.localPort);
+  const read = "[self.markedPage, typeof hidden, typeof pageOrigin].join(\" \")";
+  const tell = (place: string, value: string = read): string => `fetch("http://a.localhost:${port}/marked-place?name=${place}&value=" + encodeURIComponent(${value}), { mode: "no-cors" });`;
+  const held = (code: string): string => `URL.createObjectURL(new Blob([${JSON.stringify(code)}]))`;
+  const script = (place: string): string => `<script>${tell(place)}</script>`;
+  if (kind === "place") {
+    markedPlaces.set(name, url.searchParams.get("value") ?? String.empty);
+    response.writeHead(204).end();
+    return;
+  }
+  if (kind === "worker") {
+    response.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8" }).end(tell(name) + (name === "worker" ? `new Worker(${held(`postMessage(${read})`)}).onmessage = event => ${tell("nestedWorker", "event.data")}` : String.empty));
+    return;
+  }
+  const inner = kind === "frame"
+    ? `<script>new Worker("/marked-worker?name=${name}Worker");</script>`
+    : `<iframe src="/marked-frame?name=sameFrame"></iframe><iframe src="http://b.localhost:${port}/marked-frame?name=otherFrame"></iframe><iframe srcdoc='${script("textFrame")}'></iframe>
+      <script>new Worker("/marked-worker?name=worker"); new Worker(${held(tell("blobWorker"))}); new SharedWorker(${held(`onconnect = event => event.ports[0].postMessage(${read})`)}).port.onmessage = event => ${tell("sharedWorker", "event.data")}</script>`;
+  response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>Marked</title>${script(kind === "frame" ? name : "page")}${inner}`);
 }
 
 async function stopServerAsync(server: Server): Promise<void> {
@@ -3243,6 +3273,38 @@ test.describe("web views", () => {
       expect([direct, cleared, kept]).toEqual([["own own=b; kept=b - 1"], ["own - - 1"], ["own own=a - 1"]]);
       const sharing = [...privacySockets.values()].filter(t => t.size > 1);
       expect([privacySockets.size > 1, sharing]).toEqual([true, []]);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a profile's script runs before a page's own scripts in the page, its frames of any site and their workers but a shared one, is told the page's origin, hides its own names, and stays out of an exempt site with everything in it", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const port = portOf(server);
+      const [first, second, exempt] = ["a", "b", "c"].map(t => `http://${t}.localhost:${port}`);
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [first ?? null, second ?? null, exempt ?? null]);
+      await requestAsync(window, "pages.privacy", { exemptSites: ["c.localhost"], script: "const hidden = 1; self.markedPage = pageOrigin + hidden;" });
+      const places = ["blobWorker", "nestedWorker", "otherFrame", "otherFrameWorker", "page", "sameFrame", "sameFrameWorker", "sharedWorker", "textFrame", "worker"];
+      const showAsync = async (site: string | undefined): Promise<unknown> => {
+        markedPlaces.clear();
+        expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${site ?? String.empty}/marked-page` })).toEqual({ kind: "Started", origin: null });
+        await expect.poll(() => [...markedPlaces.keys()].sort()).toEqual(places);
+        return Object.fromEntries(markedPlaces);
+      };
+      const all = (value: string): Record<string, string> => Object.fromEntries(places.map(t => [t, value]));
+      const without = " undefined undefined";
+
+      expect(await showAsync(first)).toEqual({ ...all(`${first ?? String.empty}1 undefined undefined`), sharedWorker: without });
+      expect(await showAsync(exempt)).toEqual(all(without));
+      expect(await showAsync(second)).toEqual({ ...all(`${second ?? String.empty}1 undefined undefined`), sharedWorker: without });
     }
     finally {
       await stopServerAsync(server);

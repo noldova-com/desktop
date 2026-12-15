@@ -86,7 +86,7 @@ export class ModuleWebViews implements IRuntimeWebViews {
 
   public async setPrivacyAsync(profileKey: string, privacy: WebViewPrivacy): Promise<void> {
     this.requireActive();
-    ModuleWebViews.requireDeclared(this.declaration?.privacy?.settings === true);
+    ModuleWebViews.requireDeclared(this.declaration?.privacy?.settings === true && (Object.isNull(privacy.script) || this.declaration.privacy.script));
     await this.center.setPrivacyAsync(this.moduleId, profileKey, privacy);
   }
 

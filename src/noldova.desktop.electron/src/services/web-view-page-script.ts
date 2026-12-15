@@ -16,6 +16,7 @@ export class WebViewPageScript {
   private readonly view: string;
   private readonly log: (text: string) => void;
   private script: WebViewScript | null = null;
+  private source: string = String.empty;
   private isFailed: boolean = false;
   private leftovers: string[] = [];
 
@@ -35,6 +36,7 @@ export class WebViewPageScript {
   public add(guest: IWebViewContents, source: string): void {
     const script = new WebViewScript();
     this.script = script;
+    this.source = source;
     this.isFailed = false;
     void guest.debugger.sendCommand(Resources.addScriptMethod, { [Resources.sourceField]: source }).then(reply => {
       const id: unknown = Object.isPlainObject(reply) ? Reflect.get(reply, Resources.identifierField) : null;
@@ -48,8 +50,10 @@ export class WebViewPageScript {
   }
 
   public ensure(guest: IWebViewContents, source: string): void {
-    if (Object.isNull(this.script) || this.isFailed)
-      this.add(guest, source);
+    if (!Object.isNull(this.script) && !this.isFailed && this.source === source)
+      return;
+    this.drop(guest);
+    this.add(guest, source);
   }
 
   public removeLeftovers(guest: IWebViewContents): void {

@@ -301,6 +301,9 @@ export class Resources {
   public static readonly executionContextIdField: string = "executionContextId";
   public static readonly contextIdField: string = "contextId";
   public static readonly expressionField: string = "expression";
+  public static readonly silentField: string = "silent";
+  public static readonly targetInfoField: string = "targetInfo";
+  public static readonly waitingForDebuggerField: string = "waitingForDebugger";
   public static readonly awaitPromiseField: string = "awaitPromise";
   public static readonly returnByValueField: string = "returnByValue";
   public static readonly resultField: string = "result";
@@ -452,6 +455,8 @@ export class Resources {
   public static readonly globalPrivacyControlOn: string = "1";
   public static readonly globalPrivacyControlScript: string =
     "Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', { get: () => true, configurable: true, enumerable: true })";
+  public static readonly frameTarget: string = "iframe";
+  public static readonly workerTarget: string = "worker";
   public static readonly plainProtocols: readonly string[] = ["http:", "ws:"];
   public static readonly secureScheme: string = "https:";
   public static readonly siteDataTypes: readonly ("cookies" | "localStorage" | "indexedDB" | "cache" | "serviceWorkers" | "fileSystems" | "webSQL")[] =
@@ -469,7 +474,7 @@ export class Resources {
   public static readonly attachedToTargetEvent: string = "Target.attachedToTarget";
   public static readonly sessionIdField: string = "sessionId";
   public static readonly runIfWaitingMethod: string = "Runtime.runIfWaitingForDebugger";
-  public static readonly goneFrameErrors: readonly string[] = ["Session with given id not found", "target closed", "No target available"];
+  public static readonly goneFrameErrors: readonly string[] = ["Session with given id not found", "target closed", "No target available", "Inspected target navigated or closed"];
   public static readonly willFrameNavigateEvent: "will-frame-navigate" = "will-frame-navigate";
   public static readonly didStopLoadingEvent: "did-stop-loading" = "did-stop-loading";
   public static readonly domReadyEvent: "dom-ready" = "dom-ready";
@@ -2519,8 +2524,12 @@ export class Resources {
     return { enableThirdPartyCookieRestriction: isBlocking, disableThirdPartyCookieMetadata: isBlocking, disableThirdPartyCookieHeuristics: isBlocking };
   }
 
-  public static createFrameAttachment(isOn: boolean): JsonObject {
-    return { autoAttach: isOn, waitForDebuggerOnStart: isOn, flatten: true, ...isOn ? { filter: [{ type: "iframe" }] } : {} };
+  public static createAttachment(isOn: boolean, reachesWorkers: boolean): JsonObject {
+    return { autoAttach: isOn, waitForDebuggerOnStart: isOn, flatten: true, ...isOn ? { filter: [Resources.frameTarget, ...reachesWorkers ? [Resources.workerTarget] : []].map(type => ({ type })) } : {} };
+  }
+
+  public static formatPrivacyScript(script: string, page: string): string {
+    return `((pageOrigin) => {\n${script}\n})(${JSON.stringify(page)});`;
   }
 
   public static formatOriginReferrer(origin: string): string {

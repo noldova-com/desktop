@@ -379,6 +379,55 @@ export class WebViewPrivacyGuardTests {
     Assert.areEqual("Web view 1 loads a page without its profile's privacy settings: Error: refused", this.logs.join("|"));
   }
 
+  @TestMethod
+  public async runsTheProfilesScriptWithThePagesOriginInThePageItsFramesAndWorkersButNotOnAnExemptSite(): Promise<void> {
+    const guard = this.create();
+    const guest = this.createGuest();
+    this.privacy = new WebViewPrivacy(undefined, undefined, undefined, undefined, ["exempt.org"], "void 0;");
+    const prepareAsync = async (url: string): Promise<string> => {
+      const sent = guest.debugger.sent.length;
+      await guard.prepareAsync(guest, url, true);
+      await yieldTurn();
+      return JSON.stringify(guest.debugger.sent.slice(sent).map(t => Object.values(t.params).filter(u => !Object.isBoolean(u))));
+    };
+    const attachAsync = async (type: string, waitingForDebugger: boolean): Promise<string> => {
+      guard.receive(guest, "Target.attachedToTarget", { sessionId: "s", targetInfo: { type }, waitingForDebugger });
+      await Condition.waitAsync(() => guest.debugger.framed.includes("s Runtime.runIfWaitingForDebugger"));
+      return guest.debugger.framed.splice(0).map(t => t.slice(2)).join(",");
+    };
+    const source = (origin: string): string => `((pageOrigin) => {\nvoid 0;\n})("${origin}");`;
+    const targets = [{ type: "iframe" }, { type: "worker" }];
+
+    const first = await prepareAsync(WebViewPrivacyGuardTests.PAGE);
+    const same = await prepareAsync(`${WebViewPrivacyGuardTests.PAGE}next`);
+    const attached = [await attachAsync("iframe", true), await attachAsync("worker", true), await attachAsync("worker", false)];
+    const other = await prepareAsync("https://example.net/");
+    const exempt = await prepareAsync("https://exempt.org/");
+    const after = await attachAsync("worker", true);
+
+    Assert.areEqual(JSON.stringify([[targets], [source("https://example.com")]]), first);
+    Assert.areEqual("[]", same);
+    Assert.areEqual(["Target.setAutoAttach,Page.enable,Page.addScriptToEvaluateOnNewDocument,Runtime.runIfWaitingForDebugger",
+      "Target.setAutoAttach,Runtime.evaluate,Runtime.runIfWaitingForDebugger", "Target.setAutoAttach,Runtime.runIfWaitingForDebugger"].join("|"), attached.join("|"));
+    Assert.areEqual(JSON.stringify([["script-1"], [source("https://example.net")]]), other);
+    Assert.areEqual(JSON.stringify([[], ["script-1"]]), exempt);
+    Assert.areEqual("Runtime.runIfWaitingForDebugger", after);
+    Assert.areEqual(String.empty, this.logs.join("|"));
+  }
+
+  @TestMethod
+  public async attachesToWorkersOnlyOnceAProfileHasAScript(): Promise<void> {
+    const guard = this.create();
+    const guest = this.createGuest();
+    const filters = (): string => JSON.stringify(guest.debugger.sent.filter(t => t.method === "Target.setAutoAttach").map(t => Reflect.get(t.params, "filter")));
+
+    await guard.prepareAsync(guest, WebViewPrivacyGuardTests.PAGE, false);
+    this.privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block, undefined, undefined, true, [], "void 0;");
+    await guard.prepareAsync(guest, WebViewPrivacyGuardTests.PAGE, false);
+
+    Assert.areEqual(JSON.stringify([[{ type: "iframe" }], [{ type: "iframe" }, { type: "worker" }]]), filters());
+  }
+
   private create(): WebViewPrivacyGuard {
     return new WebViewPrivacyGuard("1", () => this.privacy, (t, signal) => this.clock.waitAsync(t, signal), t => this.logs.push(t));
   }

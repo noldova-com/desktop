@@ -41,6 +41,23 @@ export class WebViewPageScriptTests {
   }
 
   @TestMethod
+  public async keepsTheScriptThatIsSetAndPutsAnotherInItsPlace(): Promise<void> {
+    const script = this.create();
+    const guest = WebViewPageScriptTests.createGuest(() => Promise.resolve({ identifier: "first" }));
+
+    script.ensure(guest, "1;");
+    await yieldTurn();
+    script.ensure(guest, "1;");
+    script.ensure(guest, "2;");
+
+    Assert.areEqual(JSON.stringify([
+      { method: WebViewPageScriptTests.ADD, params: { source: "1;" } },
+      { method: WebViewPageScriptTests.REMOVE, params: { identifier: "first" } },
+      { method: WebViewPageScriptTests.ADD, params: { source: "2;" } }
+    ]), JSON.stringify(guest.debugger.sent));
+  }
+
+  @TestMethod
   public async removesAScriptDroppedBeforeItsIdentifierCameOnceItComes(): Promise<void> {
     const script = this.create();
     const added = Promise.withResolvers<unknown>();
@@ -101,7 +118,7 @@ export class WebViewPageScriptTests {
     const isRefused = script.isRefused;
     script.ensure(guest, "void 2;");
     await yieldTurn();
-    script.ensure(guest, "void 3;");
+    script.ensure(guest, "void 2;");
     script.forget();
     script.ensure(guest, "void 4;");
     await yieldTurn();
