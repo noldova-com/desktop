@@ -4,6 +4,28 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.58
+
+An app or module needs no change.
+
+**Databases**
+
+- Once a database is closed, its folder can be removed at once (#924).
+  In 0.0.56 and 0.0.57, the background flush of a new database could still make its `-wal` and `-shm` files there after the close, so removing the folder failed now and then.
+  On a drive that takes longer than 5 seconds for that flush, the close goes on without it; only then can the files still be in use for a moment.
+- A new database whose creation fails, or that closes right after it opens, is flushed to the drive when it closes (#889).
+- A module's migration can no longer keep a new database from being flushed (#890).
+
+**Modules**
+
+- A window part can cancel a request it sent to the runtime: `requestAsync` takes an optional `AbortSignal` as its third argument (#904).
+  The request then rejects at once with a `RuntimeRequestException` whose `code` is `Cancelled`, and the handler's own signal aborts.
+
+**Packaging**
+
+- This repository packages with the fixed versions of tar and minimatch (#805).
+  They are overrides in its own `package.json`, so an app that packages with `@noldova/desktop.build` needs the same two in its own.
+
 ## 0.0.57
 
 This version also replaces 0.0.56, whose `@noldova/desktop.runtime` the registry hadn't made available when this version was prepared.
