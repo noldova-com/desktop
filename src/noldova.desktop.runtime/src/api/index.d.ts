@@ -23,7 +23,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AppShortcut, AppShortcutList, AppWindow, AppWindowList, BuildIdentity, CommandInfo, CommandList, Event, Failure, FailureCode, FileGrant, KeyChord, MainWindow, ModuleStatus, ModuleStatusList, Notification, NotificationList, NotificationPost, PreShellData, ProgramStatus, ProgramStatusList, QualifiedName, Response,
   RunningWork, RuntimeHandover, SettingChange, SettingDefinition, SettingEntry, SettingKey, SettingScope, SettingValue, SettingsSnapshot, StopPolicy, UpdateProcess, WebViewAction,
-  WebViewAnswered, WebViewBlockedPorts, WebViewDeclaration, WebViewDocument, WebViewEvent, WebViewEvents, WebViewFailure, WebViewInfo, WebViewInjection, WebViewNavigation, WebViewPrivacy, WebViewRequest, WebViewVerdict, WorkReport
+  WebViewAnswered, WebViewBlockedPorts, WebViewCutAddress, WebViewDeclaration, WebViewDocument, WebViewEvent, WebViewEvents, WebViewFailure, WebViewInfo, WebViewInjection, WebViewNavigation, WebViewPrivacy, WebViewRequest, WebViewVerdict, WorkReport
 } from "@noldova/desktop.protocol";
 
 /**
@@ -1906,13 +1906,13 @@ export declare class MigratedDatabase implements Disposable {
   /**
    * Runs an action in one transaction: it commits when the action returns and rolls back when it throws. The action
    * must finish synchronously; an action that returns a promise does not compile, and one that returns a thenable at
-   * run time is rolled back and refused, because an awaited step would run after the commit. Its first `run` on a
-   * database this opening created waits for the file's flush, as a `run` outside a transaction does.
+   * run time is rolled back and refused, because an awaited step would run after the commit. On a database this
+   * opening created, it first waits for the file's flush, as a `run` outside a transaction does.
    *
    * @param action The work; it may read and change the database.
    * @returns What the action returned.
    * @throws {ArgumentException} When the action returned a thenable; nothing was committed.
-   * @throws Error synchronously as the action threw it, a first write's failed flush included, after rolling back.
+   * @throws Error synchronously as the action threw it, after rolling back, or when that flush fails, before the action runs.
    * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
@@ -12536,7 +12536,9 @@ export declare class StartProgress {
   /**
    * Ends the progress once the runtime has published its discovery file or
    * stopped: it removes the file and reports nothing more. Ending again does
-   * nothing.
+   * nothing. The file is renamed before it is deleted, since Windows refuses
+   * with `EPERM` to open a file that is being deleted, so a launcher that
+   * opens it finds it there or missing.
    *
    * @returns A promise that settles once the file is removed, or the failure
    * to remove it is written to the diagnostics.
@@ -18145,13 +18147,15 @@ export interface IRuntimeWebViews {
  */
 export interface IWebViewFilter {
   /**
-   * Judges one request of a view's page, which waits for the answer. A filter that throws, answers anything but a verdict, or
-   * takes over 250 ms lets the request through, and the runtime's log says so once until it answers again.
+   * Judges one request of a view's page, which waits for the answer. A filter that throws, answers anything but a verdict or the
+   * request's address without some of its query parameters, or takes over 250 ms lets the request through, and the runtime's log
+   * says so once until it answers again. It is asked about a view's own page, of the kind `Page`, only when the module's
+   * `webViews.json` declares `pages`, and can't block that.
    *
    * @param request The request.
-   * @returns The verdict, at once or as a promise; at once costs the page least.
+   * @returns The verdict, or the cut address the request goes to instead, at once or as a promise; at once costs the page least.
    */
-  judge(request: WebViewRequest): WebViewVerdict | Promise<WebViewVerdict>;
+  judge(request: WebViewRequest): WebViewVerdict | WebViewCutAddress | Promise<WebViewVerdict | WebViewCutAddress>;
 
   /**
    * Gives the stylesheet and the script for a page a view is about to load, which waits for the answer; the host asks it again
@@ -19218,10 +19222,10 @@ export declare class WebViewCenter {
    *
    * @param connection The connection that asks.
    * @param request The request.
-   * @returns A promise of the verdict: `Allow` for any connection but the main process's, for a view no module has and for a
+   * @returns A promise of the verdict or of the cut address: `Allow` for any connection but the main process's, for a view no module has and for a
    * module without a filter.
    */
-  public judgeAsync(connection: number, request: WebViewRequest): Promise<WebViewVerdict>;
+  public judgeAsync(connection: number, request: WebViewRequest): Promise<WebViewVerdict | WebViewCutAddress>;
 
   /**
    * Asks the filter of the module that owns a view what to put in a page the view is about to load.

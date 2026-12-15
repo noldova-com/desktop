@@ -16,6 +16,7 @@ import { JsonReader } from "@noldova/context.json";
 import type { Locator, Page } from "@playwright/test";
 
 import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
+import { CutServerFixture } from "./fixtures/cut-server.fixture.ts";
 import { FramedPage } from "./fixtures/framed-page.ts";
 import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
@@ -3276,6 +3277,55 @@ test.describe("web views", () => {
     finally {
       await stopServerAsync(server);
     }
+  });
+
+  test("a module's filter cuts parameters from a page's own address, a link's, a redirect's, a frame's and a script's request, which back, forward and reload keep, leaves a form's POST as it is and cuts an address a site needs whole only once", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    await using server = await CutServerFixture.startAsync();
+    const origin = server.origin;
+    await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+    await CommandSearchFixture.searchAsync(window, "Open the page");
+    await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+    await window.keyboard.press("Enter");
+    await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+    await requestAsync(window, "pages.allow", [origin]);
+    await requestAsync(window, "pages.filter", { blocked: [], cut: ["fbclid"], isFiltered: true });
+    const showsAsync = async (address: string, ...requests: string[]): Promise<void> => {
+      await expect(view(window, 0)).toHaveAttribute("data-address", `${origin}${address}`);
+      await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: `${origin}${address}`, isLoading: false });
+      await expect.poll(() => server.readNew()).toEqual(requests);
+      server.passNew(requests.length);
+    };
+    const openAsync = async (path: string): Promise<void> => {
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}${path}` })).toEqual({ kind: "Started", origin: null });
+    };
+    const runAsync = (script: string): Promise<unknown> => readFirstViewAsync(mainProcess, `${script}; null`);
+
+    await openAsync("/cut?id=1&fbclid=1&text=a%20+b#part");
+    await showsAsync("/cut?id=1&text=a%20+b#part", "GET /cut?id=1&text=a%20+b", "GET /cut-frame?f=1");
+    const entries = Number(await readFirstViewAsync(mainProcess, "history.length"));
+    await runAsync("document.getElementById(\"link\").click()");
+    await showsAsync("/cut?id=link#part", "GET /cut?id=link", "GET /cut-frame?f=1");
+    await openAsync("/cut-moved?fbclid=1");
+    await showsAsync("/cut?id=moved", "GET /cut-moved", "GET /cut?id=moved", "GET /cut-frame?f=1");
+    expect(await readFirstViewAsync(mainProcess, "history.length")).toBe(entries + 2);
+    await runAsync("history.back()");
+    await showsAsync("/cut?id=link#part", "GET /cut?id=link", "GET /cut-frame?f=1");
+    await runAsync("history.forward()");
+    await showsAsync("/cut?id=moved", "GET /cut?id=moved", "GET /cut-frame?f=1");
+    await runAsync("location.reload()");
+    await showsAsync("/cut?id=moved", "GET /cut?id=moved", "GET /cut-frame?f=1");
+    await runAsync("void fetch(\"/cut-data?a=1&fbclid=1\")");
+    await showsAsync("/cut?id=moved", "GET /cut-data?a=1");
+    await runAsync("document.forms[0].submit()");
+    await showsAsync("/cut?id=form&fbclid=2", "POST /cut?id=form&fbclid=2 field=kept", "GET /cut-frame?f=1");
+    await openAsync("/cut-needed?fbclid=1");
+    await showsAsync("/cut-needed?fbclid=2", "GET /cut-needed", "GET /cut-needed?fbclid=2");
+
+    await requestAsync(window, "pages.filter", { blocked: [], cut: ["fbclid"], isFiltered: false });
+    await openAsync("/cut-whole?fbclid=1");
+    await showsAsync("/cut-whole?fbclid=1", "GET /cut-whole?fbclid=1");
+    expect(mainProcess.diagnostics).toEqual([]);
   });
 
   test("a profile's privacy settings keep another site's cookies from its requests, frames and sockets, cut the referrer, send Global Privacy Control and stop pings, leave an exempt site alone, clear one site's data, and no two sites' pages share a connection", async ({ mainProcess }) => {

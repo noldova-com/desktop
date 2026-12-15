@@ -13,6 +13,7 @@ import type { IWebViewHeadersAnswer } from "./i-web-view-headers-answer.js";
 import type { IWebViewPermissionRequest } from "./i-web-view-permission-request.js";
 import type { IWebViewRedirect } from "./i-web-view-redirect.js";
 import type { IWebViewRequest } from "./i-web-view-request.js";
+import type { IWebViewRequestAnswer } from "./i-web-view-request-answer.js";
 
 export interface IWebViewSession extends ISpellCheckHost {
   setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void,
@@ -20,7 +21,7 @@ export interface IWebViewSession extends ISpellCheckHost {
   setPermissionCheckHandler(handler: () => boolean): void;
   setDevicePermissionHandler(handler: () => boolean): void;
   setDisplayMediaRequestHandler(handler: (webContentsId: number | null, refuse: () => void) => void): void;
-  onBeforeRequest(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void;
+  onBeforeRequest(listener: (request: IWebViewRequest, callback: (response: IWebViewRequestAnswer) => void) => void): void;
   onBeforeSendHeaders(listener: (request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void): void;
   onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void;
   onBeforeRedirect(listener: (redirect: IWebViewRedirect) => void): void;

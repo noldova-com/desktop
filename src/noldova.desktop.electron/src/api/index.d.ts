@@ -4810,6 +4810,21 @@ export interface IWebViewDownloadItem {
 }
 
 /**
+ * What becomes of a request before it goes out.
+ */
+export interface IWebViewRequestAnswer {
+  /**
+   * Whether the request is cancelled.
+   */
+  readonly cancel: boolean;
+
+  /**
+   * The address the request goes to instead, as if the server had redirected it there; left out, it goes to its own.
+   */
+  readonly redirectURL?: string;
+}
+
+/**
  * What becomes of a request whose headers are known.
  */
 export interface IWebViewHeadersAnswer {
@@ -4883,7 +4898,7 @@ export interface IWebViewSession extends ISpellCheckHost {
   /**
    * Judges every request of the session before it goes out.
    *
-   * @param listener Receives the request and the callback that lets it go or cancels it.
+   * @param listener Receives the request and the callback that lets it go, sends it to another address or cancels it.
    * @example
    * ```ts
    * import type { IWebViewSession } from "@noldova/desktop.electron";
@@ -4893,7 +4908,7 @@ export interface IWebViewSession extends ISpellCheckHost {
    * }
    * ```
    */
-  onBeforeRequest(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void;
+  onBeforeRequest(listener: (request: IWebViewRequest, callback: (response: IWebViewRequestAnswer) => void) => void): void;
 
   /**
    * Judges every request of the session once its headers are known.
@@ -5083,6 +5098,11 @@ export interface IWebViewRequest {
    * What it loads, such as `mainFrame`, `subFrame`, `script` or `image`.
    */
   readonly resourceType: string;
+
+  /**
+   * Its method, such as `GET`.
+   */
+  readonly method?: string;
 
   /**
    * The frame that asked, which for a `subFrame` load is the frame that navigates; `null` once it is gone.

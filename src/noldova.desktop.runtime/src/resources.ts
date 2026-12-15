@@ -166,11 +166,17 @@ export class Resources {
   public static readonly readFreePagesStatement: string = "PRAGMA freelist_count";
   public static readonly freePagesColumn: string = "freelist_count";
   public static readonly reclaimPagesPerStep: number = 1_024;
+  public static readonly flushDatabaseStatement: string = "PRAGMA wal_checkpoint(FULL)";
+  public static readonly fullFlushStatement: string = "PRAGMA checkpoint_fullfsync = ON";
+  public static readonly plainFlushStatement: string = "PRAGMA checkpoint_fullfsync = OFF";
+  public static readonly keepLogStatement: string = "PRAGMA wal_autocheckpoint = 0";
+  public static readonly emptyLogAtTimesStatement: string = "PRAGMA wal_autocheckpoint = 1000";
+  public static readonly readBusyTimeoutStatement: string = "PRAGMA busy_timeout";
+  public static readonly busyTimeoutColumn: string = "timeout";
   public static readonly truncateLogStatement: string = "PRAGMA wal_checkpoint(TRUNCATE)";
   public static readonly busyColumn: string = "busy";
   public static readonly checkpointBusy: number = 1;
   public static readonly writeAheadLogSuffix: string = "-wal";
-  public static readonly flushFileMode: string = "r+";
   public static readonly newDatabaseLimitBytes: number = 65_536;
   public static readonly unreadableFolderInfix: string = "-unreadable-";
   public static readonly rollbackJournalStatement: string = "PRAGMA journal_mode = DELETE";
@@ -255,6 +261,7 @@ export class Resources {
   };
   public static readonly forgetWindowStateStatement: string = "DELETE FROM window_states WHERE device = ? AND window = ?";
   public static readonly databaseBusyTimeout: number = 30_000;
+  public static readonly flushRetryPause: number = 5;
   public static readonly messageEvent: string = "message";
   public static readonly backupVerificationScript: string = [
     "const { DatabaseSync } = require('node:sqlite');",
@@ -263,6 +270,20 @@ export class Resources {
     "try {",
     "  const rows = database.prepare(workerData.statement).all();",
     "  parentPort.postMessage(rows.map(row => row[workerData.column]));",
+    "} finally {",
+    "  database.close();",
+    "}"
+  ].join("\n");
+  public static readonly openModeParameter: string = "mode";
+  public static readonly existingFileMode: string = "rw";
+  public static readonly databaseFlushScript: string = [
+    "const { DatabaseSync } = require('node:sqlite');",
+    "const { parentPort, workerData } = require('node:worker_threads');",
+    "const database = new DatabaseSync(new URL(workerData.location), { timeout: workerData.timeout });",
+    "try {",
+    "  database.exec(workerData.synchronous);",
+    "  database.exec(workerData.fullFlush);",
+    "  parentPort.postMessage(database.prepare(workerData.statement).get()[workerData.column]);",
     "} finally {",
     "  database.close();",
     "}"
@@ -373,7 +394,9 @@ export class Resources {
   public static readonly backupGuardFileName: string = ".backup-guard";
   public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-clone)?$/u;
   public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-before-(?:migration|update)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
-  public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-(?:[2-9]|[1-9]\d+)|update)-\d{8}T\d{6}Z\.sqlite\.tmp(?:-journal|-wal|-shm|-clone)?$/u;
+  public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-(?:[2-9]|[1-9]\d+)|update)-(\d{8}T\d{6}Z)\.sqlite\.tmp(?:-journal|-wal|-shm|-clone)?$/u;
+  public static readonly timestampPattern: RegExp = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/u;
+  public static readonly timestampReplacement: string = "$1-$2-$3T$4:$5:$6Z";
   public static readonly backupTailPattern: RegExp = /^(?:(\d+)-)?(\d{8}T\d{6}Z)\.sqlite$/;
   public static readonly discoveryFormatVersion: number = 1;
   public static readonly declarationsFormatVersion: number = 2;
@@ -478,7 +501,7 @@ export class Resources {
   public static readonly webViewFilterTimeoutMilliseconds: number = 250;
   public static readonly webViewLateVerdictKeepMilliseconds: number = 2_000;
   public static readonly webViewInjectTimeoutMilliseconds: number = 1_000;
-  public static readonly webViewVerdictInvalid: string = "A web view filter answers Allow or Block.";
+  public static readonly webViewVerdictInvalid: string = "A web view filter answers Allow, Block, or the request's address without some of its query parameters.";
   public static readonly payloadPath: string = "$";
   public static readonly webViewRequestsInvalid: string = "The requests a web view filter judges must be a list.";
   public static readonly commandOutputLimit: number = 1024 * 1024;
@@ -1825,6 +1848,10 @@ export class Resources {
     return `${root}${Resources.movedFolderInfix}${timestamp}`;
   }
 
+  public static formatBusyTimeout(milliseconds: number): string {
+    return `${Resources.readBusyTimeoutStatement} = ${milliseconds}`;
+  }
+
   public static formatTimestamp(moment: Date): string {
     return moment.toISOString().replace(Resources.timestampSeparatorPattern, String.empty);
   }
@@ -2299,6 +2326,8 @@ export class Resources {
   public static formatBackupNotCancelled(file: string, reason: string): string {
     return `The launcher could not withdraw permission to migrate using the backup permit in ${file}: ${reason}\n`;
   }
+
+  public static readonly startProgressIsFolder: string = "a folder stands in its place.";
 
   public static formatStartProgressNotWritten(file: string, reason: string): string {
     return `The runtime could not write its start progress to ${file}, so a launcher waits only its usual limit: ${reason}\n`;

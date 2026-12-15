@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { WebViewInjection, WebViewPrivacy, WebViewVerdict } from "@noldova/desktop.protocol";
+import { WebViewCutAddress, WebViewInjection, WebViewPrivacy, WebViewResourceType, WebViewVerdict } from "@noldova/desktop.protocol";
 import type { IRuntimePart, IRuntimePartContext, IRuntimeWebViews } from "@noldova/desktop.runtime";
 
 import { Resources } from "./resources.js";
@@ -141,11 +141,18 @@ export class RuntimePart implements IRuntimePart {
       handleAsync: async request => {
         const payload = RuntimePart.field(request.payload, Resources.blockedField);
         const blocked = Array.isArray(payload) ? payload.filter(Object.isString) : [];
+        const cut = RuntimePart.field(request.payload, Resources.cutField);
+        const names = Array.isArray(cut) ? cut.filter(Object.isString) : [];
         const isFiltered = RuntimePart.field(request.payload, Resources.isFilteredField) === true;
         const styles = RuntimePart.field(request.payload, Resources.stylesField);
         const script = RuntimePart.field(request.payload, Resources.scriptField);
         views.filter({
           judge: t => {
+            const address = RuntimePart.cut(t.url, names);
+            if (address !== t.url)
+              return new WebViewCutAddress(address);
+            if (t.resourceType === WebViewResourceType.Page)
+              return WebViewVerdict.Allow;
             this.judged.push(`${t.resourceType} ${t.url} ${t.pageOrigin} ${String(t.frameOrigin)}`);
             return blocked.some(u => t.url.includes(u)) ? WebViewVerdict.Block : WebViewVerdict.Allow;
           },
@@ -156,6 +163,13 @@ export class RuntimePart implements IRuntimePart {
       }
     });
     context.registerMethod(Resources.filteredMethod, { handleAsync: async () => this.judged.splice(0) });
+  }
+
+  private static cut(url: string, names: readonly string[]): string {
+    const [whole = String.empty, ...fragment] = url.split("#");
+    const [address = String.empty, ...query] = whole.split("?");
+    const kept = query.join("?").split("&").filter(t => !names.includes(t.split("=")[0] ?? String.empty)).join("&");
+    return [`${address}${query.length === 0 || kept === String.empty ? String.empty : `?${kept}`}`, ...fragment].join("#");
   }
 
   private static registerFocusMethods(context: IRuntimePartContext): void {
