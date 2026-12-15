@@ -1609,8 +1609,8 @@ export declare class BackupGuard implements Disposable {
  */
 export declare class DatabaseBackup {
   /**
-   * Copies a database and verifies the copy with SQLite's integrity check.
-   * When the caller holds the database's write lock and its `-wal` is empty
+   * Copies a database, and verifies an online copy with SQLite's integrity
+   * check. When the caller holds the database's write lock and its `-wal` is empty
    * or missing, it clones the database file, which takes no time and no space
    * until either file changes; that needs macOS and a file system that clones
    * files, such as APFS, with the folder on the same volume. Nothing opens the
@@ -1618,6 +1618,9 @@ export declare class DatabaseBackup {
    * A clone starts with the mode of its file, so it is made in
    * `<name>.tmp-clone`, a folder only the owner can open, and gets the
    * owner-only mode there; the database file keeps its own mode.
+   * A clone isn't verified here: it is published with an empty
+   * `<name>-unchecked` beside it and no record, and the runtime checks it
+   * after its start, in a process of its own.
    * Otherwise, or when the clone fails, which it writes to the diagnostics
    * unless the file system only refused it, it copies the
    * database with SQLite's online backup, through a connection of its own that
@@ -1628,10 +1631,10 @@ export declare class DatabaseBackup {
    * space of the folder's drive: when it holds less than the database file
    * and its `-wal` together, plus a tenth, it copies nothing; a clone skips
    * that check. When no file has the given name yet, it first removes any `-wal`,
-   * `-shm`, `-journal`, `-record` or `-source` file an older backup of that
-   * name left.
+   * `-shm`, `-journal`, `-record`, `-source`, `-unchecked` or `-damaged` file
+   * an older backup of that name left.
    * Then it publishes the copy under that name without overwriting anything
-   * and records the published file's file system id,
+   * and, for a verified copy, records the published file's file system id,
    * size and modification and change times in `<name>-record`; a record it
    * can't write goes to the diagnostics. The copy and its record are
    * readable and writable only by their owner. It holds the folder's
@@ -1646,7 +1649,7 @@ export declare class DatabaseBackup {
    * exclusive lock on the database; 1 second by default.
    * @param series The name's start that the backups of the same owner and
    * kind share, such as `notes-before-update-`; null by default, which
-   * removes nothing. Once the backup is published and its shared hold
+   * removes nothing, as does an unverified clone. Once the backup is published and its shared hold
    * released, it holds the guard alone and, of the regular files named
    * `<series>[<position>-]<timestamp>.sqlite` dated no later than its own,
    * keeps its own and removes the others, each file first and its `-wal`,
@@ -1671,8 +1674,8 @@ export declare class DatabaseBackup {
    * @returns A promise of the published backup's path.
    * @throws {BackupSpaceException} The promise rejects when the folder's drive
    * lacks the space; nothing was copied.
-   * @throws {BackupVerificationException} The promise rejects when the copy
-   * fails its integrity check.
+   * @throws {BackupVerificationException} The promise rejects when an online
+   * copy fails its integrity check.
    * @throws {DatabaseBusyException} The promise rejects when another
    * connection kept the database locked against reading until the wait ran
    * out; nothing was copied.
@@ -1984,11 +1987,12 @@ export declare class MigratedDatabase implements Disposable {
   /**
    * Opens a database file and applies its pending migrations, each with its history row in one transaction. The
    * history must be a prefix of the given migrations. Before changing a database that already has migrations, it
-   * publishes a verified backup named `<backupOwner>-before-migration-<position>-<time>.sqlite`, with its record, as
-   * {@link DatabaseBackup.createAsync} does. The migration first moves the write-ahead log into the database file,
+   * publishes a backup named `<backupOwner>-before-migration-<position>-<time>.sqlite` as
+   * {@link DatabaseBackup.createAsync} does: an online copy verified and with its record, a clone to be checked after
+   * the runtime's start, so the migration doesn't wait for that check. The migration first moves the write-ahead log into the database file,
    * then reserves the SQLite writer while it copies the committed data and holds it through the first pending
    * migration, so the copy is a clone where the file system can make one. It always makes its own copy, even after an
-   * update. Once the new backup is verified and published, it tries to remove earlier attempts for the same owner
+   * update. Once a verified backup is published, it tries to remove earlier attempts for the same owner
    * and migration position. Copies from other positions remain until the runtime trims backups after startup.
    * First it removes interrupted backups' leftovers from the backups folder, as
    * {@link DatabaseBackup.removeLeftoversAsync} does.
@@ -2007,7 +2011,7 @@ export declare class MigratedDatabase implements Disposable {
    * @throws {UnknownSchemaException} The promise rejects when the schema is not one the migrations recognize.
    * @throws {BackupSpaceException} The promise rejects when the backups folder's drive lacks the space for the backup;
    * no migration has run.
-   * @throws {BackupVerificationException} The promise rejects when the backup fails verification; no migration has run.
+   * @throws {BackupVerificationException} The promise rejects when an online backup fails verification; no migration has run.
    * @throws {MigrationException} The promise rejects when a migration fails; earlier migrations stay applied.
    * @throws {MigrationSpaceException} The promise rejects when a migration runs out of disk space; earlier migrations stay applied.
    * @throws {DatabaseIoException} The promise rejects when SQLite fails to read or write the database's files or its backup's copy outside a migration.
@@ -2131,7 +2135,7 @@ export declare class ModuleDatabase extends MigratedDatabase implements IModuleD
    * @throws {UnknownSchemaException} The promise rejects when the schema is not one the migrations recognize.
    * @throws {BackupSpaceException} The promise rejects when the backups folder's drive lacks the space for the backup;
    * no migration has run.
-   * @throws {BackupVerificationException} The promise rejects when the backup fails verification; no migration has run.
+   * @throws {BackupVerificationException} The promise rejects when an online backup fails verification; no migration has run.
    * @throws {MigrationException} The promise rejects when a migration fails; earlier migrations stay applied.
    * @throws {MigrationSpaceException} The promise rejects when a migration runs out of disk space; earlier migrations stay applied.
    * @throws {DatabaseIoException} The promise rejects when SQLite fails to read or write the database's files or its backup's copy outside a migration.
@@ -13239,6 +13243,14 @@ export declare class RuntimeHost implements IIdleParticipant {
   private constructor();
 
   /**
+   * Settles once the checks of the cloned backups started so far have ended:
+   * the ones this start found or made, and those of modules switched on since.
+   * It never rejects; a stopping runtime ends a check, and the next start
+   * checks that backup again.
+   */
+  public get backupChecks(): Promise<void>;
+
+  /**
    * Whether the runtime has no connection and no work in progress.
    */
   public get isIdle(): boolean;
@@ -14541,6 +14553,23 @@ export declare class ModuleHost {
    * ```
    */
   public get switching(): Promise<void>;
+
+  /**
+   * Calls a listener each time a module's switch has been handled, also when
+   * the module then failed to start.
+   *
+   * @param listener The listener.
+   * @returns The registration; disposing it removes the listener.
+   * @example
+   * ```ts
+   * import type { ModuleHost, Registration } from "@noldova/desktop.runtime";
+   *
+   * export function followSwitches(host: ModuleHost, listener: () => void): Registration {
+   *   return host.onSwitched(listener);
+   * }
+   * ```
+   */
+  public onSwitched(listener: () => void): Registration;
 
   /**
    * Activates the modules once, each after the modules it depends on; a

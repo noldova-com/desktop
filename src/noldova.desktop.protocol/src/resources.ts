@@ -311,6 +311,7 @@ export class Resources {
   public static readonly saveUnfinishedMember: string = "saveUnfinished";
   public static readonly updateReadyMember: string = "updateReady";
   public static readonly supportMember: string = "support";
+  public static readonly databaseDamagedMember: string = "databaseDamaged";
   public static readonly optionsField: string = "options";
   public static readonly dynamicField: string = "dynamic";
   public static readonly minimumField: string = "minimum";

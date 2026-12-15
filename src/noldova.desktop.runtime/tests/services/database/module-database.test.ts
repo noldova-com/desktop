@@ -14,9 +14,12 @@ import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { DatabaseBackup, DataDirectory, Migration, MigrationException, MigrationSpaceException, ModuleDatabase, StartProgress, UnknownSchemaException, UpdateBackup } from "@noldova/desktop.runtime";
+import {
+  BackupVerificationException, DatabaseBackup, DataDirectory, Migration, MigrationException, MigrationSpaceException, ModuleDatabase, StartProgress, UnknownSchemaException, UpdateBackup
+} from "@noldova/desktop.runtime";
 
 import { BackupRetention } from "../../../src/services/database/backup-retention.js";
+import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { DatabaseLockFixture } from "../../fixtures/database-lock.fixture.js";
 import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
 import { ModuleDatabaseFixture } from "../../fixtures/module-database.fixture.js";
@@ -57,6 +60,7 @@ export class ModuleDatabaseTests {
   public async backsUpBeforeApplyingNewMigrationsUnderTheModulesName(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
+    using _clone = new FileCloneFixture(false);
     (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
 
     using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.MOMENT);
@@ -71,6 +75,7 @@ export class ModuleDatabaseTests {
   public async copiesEvenAnUnchangedDatabaseAndReportsBackupAndMigrationProgress(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
+    using _clone = new FileCloneFixture(false);
     const created = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
     created.run("INSERT INTO notes (title) VALUES (?)", "Plan");
     created.close();
@@ -100,6 +105,7 @@ export class ModuleDatabaseTests {
   public async keepsTheMigrationBackupWhenALaterUpdateReplacesTheUpdateBackup(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
+    using _clone = new FileCloneFixture(false);
     const created = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
     created.run("INSERT INTO notes (title) VALUES (?)", "Plan");
     created.close();
@@ -174,6 +180,7 @@ export class ModuleDatabaseTests {
   public async quittingDuringVerificationLeavesTheOriginalDataForTheNextStart(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
+    using _clone = new FileCloneFixture(false);
     const created = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
     created.run("INSERT INTO notes (title) VALUES (?)", "Plan");
     created.close();
@@ -326,6 +333,22 @@ export class ModuleDatabaseTests {
   }
 
   @TestMethod
+  public async checksAnOnlineBackupBeforeItMigratesADamagedDatabase(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
+    await CorruptDatabaseFixture.damageAsync(directory.locateModuleDatabase("notes"));
+    using _clone = new FileCloneFixture(false);
+
+    await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.MOMENT),
+      BackupVerificationException);
+
+    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    Assert.areEqual(1, Number(database.read("SELECT count(*) AS count FROM migration_history")?.["count"]));
+    Assert.areEqual(".backup-guard", (await readdir(directory.backupsFolder)).join());
+  }
+
+  @TestMethod
   @TestData("the system's clone")
   @TestData("a clone")
   @TestData("a refused clone")
@@ -357,6 +380,7 @@ export class ModuleDatabaseTests {
   public async leavesTheOlderMigrationBackupsForTheRuntimeToRemoveOnceItHasStarted(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
+    using _clone = new FileCloneFixture(false);
     (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
     await mkdir(directory.backupsFolder, { recursive: true });
     const kept = ["notes-before-migration-3-20260902T080910Z.sqlite", "notes-before-migration-4-20260903T080910Z.sqlite", "tasks-before-migration-2-20260901T080910Z.sqlite",
@@ -374,6 +398,7 @@ export class ModuleDatabaseTests {
   public async keepsTheCopyFromBeforeTheFirstMigrationWhenTheSecondFailsTwice(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
+    using _clone = new FileCloneFixture(false);
     const broken = new Migration("create-broken", ["INSERT INTO missing VALUES (1)"]);
     const migrations = [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS, broken];
     (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
@@ -392,6 +417,7 @@ export class ModuleDatabaseTests {
   public async replacesThePreviousFailedAttemptsCopyOnlyAfterPublishingANewOne(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
+    using _clone = new FileCloneFixture(false);
     const broken = new Migration("create-broken", ["INSERT INTO missing VALUES (1)"]);
     const migrations = [ModuleDatabaseFixture.NOTES, broken];
     (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
@@ -513,6 +539,7 @@ export class ModuleDatabaseTests {
   public async replaysAMigrationInterruptedMidwayAfterBackingUpTheDatabase(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
+    using _clone = new FileCloneFixture(false);
     const interrupted = new Migration("create-tags", ["CREATE TABLE tags (note INTEGER NOT NULL, tag TEXT NOT NULL) STRICT", "INSERT INTO missing VALUES (1)"]);
     await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, interrupted]), MigrationException);
 

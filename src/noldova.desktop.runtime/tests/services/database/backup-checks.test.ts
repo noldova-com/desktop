@@ -1,0 +1,302 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { existsSync } from "node:fs";
+import { mkdir, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+import "@noldova/context.core";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { type OwnedProcess, ProcessRequest } from "@noldova/desktop.runtime";
+
+import type { IBackupCheck } from "../../../src/interfaces/i-backup-check.js";
+import type { DamagedBackup } from "../../../src/models/damaged-backup.js";
+import { BackupChecks } from "../../../src/services/database/backup-checks.js";
+import { BackupRecord } from "../../../src/services/database/backup-record.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
+import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
+import { SettingsFixture } from "../../fixtures/settings.fixture.js";
+
+@TestClass
+export class BackupChecksTests {
+  private static readonly OLDER: string = "notes-before-migration-2-20261001T080910Z.sqlite";
+  private static readonly NEWER: string = "notes-before-migration-2-20261002T080910Z.sqlite";
+
+  @TestMethod
+  public async recordsASoundBackupAndOnlyThenRemovesTheOlderOneOfItsSeries(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    await BackupChecksTests.writeAsync(folder.path, BackupChecksTests.NEWER);
+    await BackupChecksTests.writeAsync(folder.path, BackupChecksTests.OLDER);
+    await rm(path.join(folder.path, `${BackupChecksTests.OLDER}-unchecked`));
+    await BackupRecord.writeAsync(path.join(folder.path, BackupChecksTests.OLDER), settings.diagnostics);
+    const seen: string[] = [];
+    const checks = new BackupChecks(folder.path, {
+      startAsync: (moduleId, request) => {
+        seen.push(`${moduleId} ${String(existsSync(path.join(folder.path, BackupChecksTests.OLDER)))}`);
+        return settings.processes.startAsync(moduleId, request);
+      }
+    }, settings.diagnostics, () => seen.push("damaged"), async () => {
+      seen.push("trimmed");
+    });
+
+    checks.start();
+    await checks.running;
+
+    Assert.areEqual("desktop true,trimmed", seen.join());
+    Assert.areEqual([".backup-guard", BackupChecksTests.NEWER, `${BackupChecksTests.NEWER}-record`].join(), (await readdir(folder.path)).sort().join());
+    Assert.areEqual(String.empty, settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async checksTheNewestBackupFirstAndSkipsThoseItThenRemoves(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const other = "notes-before-migration-1-20260901T080910Z.sqlite";
+    for (const name of [BackupChecksTests.OLDER, other, BackupChecksTests.NEWER])
+      await BackupChecksTests.writeAsync(folder.path, name);
+    const checked: string[] = [];
+    const checks = new BackupChecks(folder.path, {
+      startAsync: (moduleId, request) => {
+        checked.push(path.basename(String(request.arguments.at(-1))));
+        return settings.processes.startAsync(moduleId, request);
+      }
+    }, settings.diagnostics, () => undefined, () => Promise.resolve());
+
+    checks.start();
+    await checks.running;
+
+    Assert.areEqual([BackupChecksTests.NEWER, other].join(), checked.join());
+    Assert.isFalse(existsSync(path.join(folder.path, BackupChecksTests.OLDER)));
+  }
+
+  @TestMethod
+  public async keepsADamagedBackupMarkedAndNamesTheNewestCheckedOne(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const update = path.join(folder.path, "notes-before-update-20260901T080910Z.sqlite");
+    for (const file of [update, path.join(folder.path, "notes-before-migration-1-20260801T080910Z.sqlite")]) {
+      await writeFile(file, "checked");
+      await BackupRecord.writeAsync(file, settings.diagnostics);
+    }
+    await writeFile(path.join(folder.path, BackupChecksTests.OLDER), "unrecorded");
+    const file = path.join(folder.path, BackupChecksTests.NEWER);
+    await BackupChecksTests.writeAsync(folder.path, BackupChecksTests.NEWER);
+    await CorruptDatabaseFixture.damageAsync(file);
+    const damaged: DamagedBackup[] = [];
+    const trimmed: string[] = [];
+    const checks = new BackupChecks(folder.path, settings.processes, settings.diagnostics, t => damaged.push(t), async () => {
+      trimmed.push("trimmed");
+    });
+
+    checks.start();
+    checks.start();
+    await checks.running;
+
+    Assert.areEqual(["notes", file, update].join(), damaged.map(t => [t.owner, t.file, t.checkedFile].join()).join(";"));
+    Assert.areEqual(0, trimmed.length);
+    Assert.isTrue(existsSync(file));
+    Assert.isTrue(existsSync(`${file}-damaged`));
+    Assert.isFalse(existsSync(`${file}-unchecked`));
+    Assert.isFalse(existsSync(`${file}-record`));
+    Assert.isTrue(settings.diagnostics.text.startsWith(`The backup ${file} is damaged, and so is the database it was cloned from: `), settings.diagnostics.text);
+    Assert.isTrue(settings.diagnostics.text.endsWith(`. The last backup that passed its check is ${update}.\n`), settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async reportsAFileThatIsNoDatabaseAsDamagedWithoutACheckedBackup(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, BackupChecksTests.NEWER);
+    await writeFile(file, "no database ".repeat(1_000));
+    await writeFile(`${file}-unchecked`, String.empty);
+    const damaged: DamagedBackup[] = [];
+    const checks = new BackupChecks(folder.path, settings.processes, settings.diagnostics, t => damaged.push(t), () => Promise.resolve());
+
+    checks.start();
+    await checks.running;
+
+    Assert.areEqual(1, damaged.length);
+    Assert.isNull(damaged[0]?.checkedFile);
+    Assert.areEqual(`The backup ${file} is damaged, and so is the database it was cloned from: file is not a database. There is no older backup that passed its check.\n`,
+      settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async leavesABackupItCouldNotReadForTheNextStart(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, BackupChecksTests.NEWER);
+    await mkdir(file);
+    await writeFile(`${file}-unchecked`, String.empty);
+    const checks = new BackupChecks(folder.path, settings.processes, settings.diagnostics, BackupChecksTests.failOnDamage, () => Promise.resolve());
+
+    checks.start();
+    await checks.running;
+
+    Assert.isTrue(existsSync(`${file}-unchecked`));
+    Assert.isTrue(settings.diagnostics.text.startsWith(`The check of the backup ${file} ended without a result, so the next start checks it again: `), settings.diagnostics.text);
+    Assert.isTrue(/unable to open database file|disk I\/O error/u.test(settings.diagnostics.text), settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async leavesABackupThatChangedDuringItsCheckForTheNextStart(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, BackupChecksTests.NEWER);
+    await BackupChecksTests.writeAsync(folder.path, BackupChecksTests.NEWER);
+    const checks = new BackupChecks(folder.path, {
+      startAsync: async (moduleId, request) => {
+        await utimes(file, 1, 1);
+        return settings.processes.startAsync(moduleId, request);
+      }
+    }, settings.diagnostics, BackupChecksTests.failOnDamage, () => Promise.resolve());
+
+    checks.start();
+    await checks.running;
+
+    Assert.isTrue(existsSync(`${file}-unchecked`));
+    Assert.isFalse(existsSync(`${file}-record`));
+    Assert.areEqual(`The backup ${file} changed during its check, so the next start checks it again.\n`, settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async onlyRemovesTheMarkerOfABackupWhoseRecordAlreadyMatches(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, BackupChecksTests.NEWER);
+    await BackupChecksTests.writeAsync(folder.path, BackupChecksTests.NEWER);
+    await BackupRecord.writeAsync(file, settings.diagnostics);
+    const checks = new BackupChecks(folder.path, { startAsync: BackupChecksTests.refuseAsync }, settings.diagnostics, BackupChecksTests.failOnDamage, () => Promise.resolve());
+
+    checks.start();
+    await checks.running;
+
+    Assert.isFalse(existsSync(`${file}-unchecked`));
+    Assert.isTrue(existsSync(`${file}-record`));
+    Assert.areEqual(String.empty, settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async keepsTheMarkerWhenTheRecordCannotBeWritten(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, BackupChecksTests.NEWER);
+    await BackupChecksTests.writeAsync(folder.path, BackupChecksTests.NEWER);
+    await writeFile(`${file}-record`, "of another file");
+    const checks = new BackupChecks(folder.path, settings.processes, settings.diagnostics, BackupChecksTests.failOnDamage, () => Promise.resolve());
+
+    checks.start();
+    await checks.running;
+
+    Assert.isTrue(existsSync(`${file}-unchecked`));
+    Assert.isTrue(settings.diagnostics.text.startsWith(`The runtime could not record the verified backup ${file}`), settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async saysWhyItCouldNotStartACheckAndNeverRejects(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    await BackupChecksTests.writeAsync(folder.path, BackupChecksTests.NEWER);
+    const checks = new BackupChecks(folder.path, { startAsync: BackupChecksTests.refuseAsync }, settings.diagnostics, BackupChecksTests.failOnDamage, () => Promise.resolve());
+
+    checks.start();
+    await checks.running;
+
+    Assert.areEqual(`The runtime could not finish checking the backups in ${folder.path}, so the next start checks them again: Error: refused\n`, settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async endsARunningCheckAtOnceAndStartsNoOther(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    await BackupChecksTests.writeAsync(folder.path, BackupChecksTests.NEWER);
+    await BackupChecksTests.writeAsync(folder.path, BackupChecksTests.OLDER);
+    const started = Promise.withResolvers<OwnedProcess>();
+    let count = 0;
+    const checks = new BackupChecks(folder.path, {
+      startAsync: async (moduleId, request) => {
+        count++;
+        const held = await settings.processes.startAsync(moduleId,
+          new ProcessRequest(request.program, ["-e", "setInterval(() => undefined, 60000)"], request.workingFolder, request.environment, [], request.signal));
+        started.resolve(held);
+        return held;
+      }
+    }, settings.diagnostics, BackupChecksTests.failOnDamage, () => Promise.resolve());
+
+    checks.start();
+    const held = await started.promise;
+    await checks.endAsync();
+    checks.start();
+    await checks.running;
+
+    Assert.isTrue(held.hasExited);
+    Assert.areEqual(1, count);
+    Assert.areEqual(2, (await readdir(folder.path)).filter(t => t.endsWith("-unchecked")).length);
+    Assert.isFalse(settings.diagnostics.text.includes("backup"), settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async saysNothingOfACheckRefusedBecauseItIsEnding(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    await BackupChecksTests.writeAsync(folder.path, BackupChecksTests.NEWER);
+    const asked = Promise.withResolvers<void>();
+    const refusing = Promise.withResolvers<IBackupCheck>();
+    const checks = new BackupChecks(folder.path, {
+      startAsync: () => {
+        asked.resolve();
+        return refusing.promise;
+      }
+    }, settings.diagnostics, BackupChecksTests.failOnDamage, () => Promise.resolve());
+
+    checks.start();
+    await asked.promise;
+    const ending = checks.endAsync();
+    refusing.reject(new Error("stopping"));
+    await ending;
+
+    Assert.areEqual(String.empty, settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async findsNothingToCheckWithoutAFolderOrABackupBesideItsMarker(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    await writeFile(path.join(folder.path, `${BackupChecksTests.NEWER}-unchecked`), String.empty);
+
+    for (const place of [folder.path, path.join(folder.path, "missing")]) {
+      const checks = new BackupChecks(place, { startAsync: BackupChecksTests.refuseAsync }, settings.diagnostics, BackupChecksTests.failOnDamage, () => Promise.resolve());
+      checks.start();
+      await checks.running;
+    }
+
+    Assert.areEqual(String.empty, settings.diagnostics.text);
+  }
+
+  private static async writeAsync(folder: string, name: string): Promise<void> {
+    const file = path.join(folder, name);
+    const database = new DatabaseSync(file);
+    try {
+      database.exec("CREATE TABLE notes (text TEXT) STRICT; INSERT INTO notes VALUES ('kept')");
+    }
+    finally {
+      database.close();
+    }
+    await writeFile(`${file}-unchecked`, String.empty);
+  }
+
+  private static refuseAsync(): Promise<IBackupCheck> {
+    return Promise.reject(new Error("refused"));
+  }
+
+  private static failOnDamage(damaged: DamagedBackup): void {
+    Assert.isNull(damaged);
+  }
+}

@@ -506,7 +506,7 @@ export class DatabaseBackupTests {
       source.close();
     }
 
-    Assert.areEqual(".backup-guard,copy.sqlite,copy.sqlite-record", (await readdir(backups)).sort().join(","));
+    Assert.areEqual(".backup-guard,copy.sqlite,copy.sqlite-unchecked", (await readdir(backups)).sort().join(","));
     Assert.areEqual("checkpointed", DatabaseBackupTests.readText(copy));
     if (process.platform !== "win32")
       Assert.areEqual("600", ((await stat(copy)).mode & 0o777).toString(8));

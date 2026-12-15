@@ -8,7 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 import { existsSync, unlinkSync, writeFileSync } from "node:fs";
-import { chmod, link, lstat, mkdir, open, readdir, rm, rmdir, stat } from "node:fs/promises";
+import { chmod, link, lstat, mkdir, open, readdir, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import type { Writable } from "node:stream";
@@ -48,15 +48,17 @@ export class DatabaseBackup {
     if (Object.isNull(clone))
       await BackupSpace.requireAsync(source.location(), folder);
     const guard = await BackupGuard.holdAsync(folder, waitMilliseconds);
-    let target: string;
+    const target = path.join(folder, name);
+    let isChecked: boolean;
     try {
-      target = await DatabaseBackup.copyAsync(source, path.join(folder, name), progress, clone, diagnostics, waitMilliseconds);
-      await BackupRecord.writeAsync(target, diagnostics);
+      isChecked = await DatabaseBackup.copyAsync(source, target, progress, clone, diagnostics, waitMilliseconds);
+      if (isChecked)
+        await BackupRecord.writeAsync(target, diagnostics);
     }
     finally {
       guard.release();
     }
-    if (!Object.isNull(series))
+    if (isChecked && !Object.isNull(series))
       await BackupRetention.trimSeriesAsync(target, series, diagnostics);
     return target;
   }
@@ -177,6 +179,8 @@ export class DatabaseBackup {
       }
     });
     report();
+    if (isCloned)
+      return;
     progress.report(`${Resources.verifyActivity} ${id}`);
     await BackupVerification.verifyAsync(temporary);
   }
@@ -252,7 +256,7 @@ export class DatabaseBackup {
   }
 
   private static async copyAsync(source: DatabaseSync, target: string, progress: StartProgress, clone: string | null, diagnostics: Writable,
-    waitMilliseconds: number): Promise<string> {
+    waitMilliseconds: number): Promise<boolean> {
     const temporary = `${target}${Resources.temporarySuffix}`;
     const isCloned = !Object.isNull(clone) && await DatabaseBackup.cloneAsync(clone, temporary, diagnostics);
     if (!isCloned) {
@@ -265,8 +269,10 @@ export class DatabaseBackup {
       if (!await FilePresence.existsAsync(target))
         for (const suffix of Resources.backupSideSuffixes)
           await rm(`${target}${suffix}`, { force: true });
+      if (isCloned)
+        await writeFile(`${target}${Resources.uncheckedSuffix}`, String.empty, { mode: Resources.privateFileMode });
       await link(temporary, target);
-      return target;
+      return !isCloned;
     }
     finally {
       for (const suffix of Resources.databaseFileSuffixes)

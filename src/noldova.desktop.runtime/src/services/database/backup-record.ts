@@ -30,6 +30,10 @@ export class BackupRecord {
     return await FilePresence.unlessMissingAsync(readFile(`${file}${Resources.recordSuffix}`, Resources.utf8Encoding)) === BackupRecord.describe(status);
   }
 
+  public static areSame(status: BigIntStats, other: BigIntStats): boolean {
+    return BackupRecord.describe(status) === BackupRecord.describe(other);
+  }
+
   private static describe(status: BigIntStats): string {
     return [status.dev, status.ino, status.size, status.mtimeNs, status.ctimeNs].join(Resources.recordSeparator);
   }

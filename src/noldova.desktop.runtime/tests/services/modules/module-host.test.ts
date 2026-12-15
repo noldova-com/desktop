@@ -431,6 +431,7 @@ export class ModuleHostTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
+    using _clone = new FileCloneFixture(false);
     await fs.promises.mkdir(directory.logsFolder);
     const items = new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"]);
     (await ModuleDatabase.openAsync(directory, "notes", [items])).close();
@@ -855,6 +856,26 @@ export class ModuleSwitchTests {
     Assert.areEqual("clock false,clock true", heard.join(","));
     const changes = events.broadcasts.filter(t => t.name.text === "desktop.modulesChanged").map(t => ModuleStatusList.fromJson(t.payload).modules.map(u => u.state).join(" "));
     Assert.areEqual("Off Active Blocked Active,Active Active Active Active", changes.join(","));
+    await host.deactivateAsync();
+  }
+
+  @TestMethod
+  public async tellsItsListenersOnceASwitchHasBeenHandledUntilTheyStopListening(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync([ModuleSwitchTests.define(true)]);
+    const host = ModuleSwitchTests.create([], [], new MethodRegistry(), new EventSinkFixture());
+    const heard: string[] = [];
+    const registration = host.onSwitched(() => heard.push(ModuleSwitchTests.describe(host).split(",", 1).join()));
+    await host.activateAsync(settings.service, settings.processes);
+
+    ModuleSwitchTests.write(settings, false);
+    await host.switching;
+    ModuleSwitchTests.write(settings, true);
+    await host.switching;
+    registration[Symbol.dispose]();
+    ModuleSwitchTests.write(settings, false);
+    await host.switching;
+
+    Assert.areEqual("clock Off clock.enabled,clock Active clock.enabled", heard.join());
     await host.deactivateAsync();
   }
 
