@@ -403,8 +403,9 @@ export class OpenWebView {
   }
 
   public navigateAsync(url: string, isOpening: boolean = false, policy: WebViewNavigationPolicy = this.policy): Promise<JsonObject | null> {
-    this.askedCount += 1;
-    return this.loadAskedAsync(url, isOpening, policy, this.askedCount);
+    if (!isOpening)
+      this.askedCount += 1;
+    return this.loadAskedAsync(url, isOpening, policy, isOpening ? this.loadedAsk : this.askedCount);
   }
 
   private async loadAskedAsync(url: string, isOpening: boolean, policy: WebViewNavigationPolicy, ask: number): Promise<JsonObject | null> {
@@ -1259,7 +1260,7 @@ export class OpenWebView {
   }
 
   private goToAsync(url: string | undefined, policy: WebViewNavigationPolicy): Promise<JsonObject | null> {
-    return Object.isUndefined(url) ? Promise.resolve(null) : this.navigateAsync(url, false, policy);
+    return Object.isUndefined(url) ? Promise.resolve(null) : this.loadAskedAsync(url, false, policy, this.loadedAsk);
   }
 
   private static latestAddress(requests: readonly WebViewNavigationRequest[]): WebViewNavigationRequest | undefined {

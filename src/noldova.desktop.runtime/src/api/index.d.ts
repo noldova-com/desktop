@@ -18085,7 +18085,8 @@ export interface IRuntimeWebViews {
   list(): readonly WebViewInfo[];
 
   /**
-   * Loads an address in a view, after the origin check.
+   * Loads an address in a view, after the origin check. When an address asked
+   * for after it has loaded first, it loads nothing and answers `Started`.
    *
    * @param id The view's id.
    * @param url The address.
