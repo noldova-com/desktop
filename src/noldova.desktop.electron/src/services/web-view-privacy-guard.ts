@@ -41,7 +41,8 @@ export class WebViewPrivacyGuard {
   }
 
   private get isSettled(): boolean {
-    return this.wanted.equals(this.confirmed) && !this.isNetworkRefused && !(this.wanted.sendsSignal && this.script.isRefused);
+    return this.wanted.equals(this.confirmed) && !this.isNetworkRefused && !this.script.hasLeftovers
+      && !(this.wanted.sendsSignal && this.script.isRefused);
   }
 
   public async prepareAsync(guest: IWebViewContents, url: string, isNetworkEnabled: boolean): Promise<void> {
@@ -130,6 +131,7 @@ export class WebViewPrivacyGuard {
       }
       catch (error) {
         if (!signal.aborted && this.asked === asked) {
+          this.script.drop(guest);
           this.running = null;
           throw error;
         }
@@ -142,6 +144,7 @@ export class WebViewPrivacyGuard {
   }
 
   private async applyAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, confirmed: WebViewPrivacyControls | null): Promise<void> {
+    this.script.removeLeftovers(guest);
     const sent: Promise<unknown>[] = [];
     const changesActive = controls.isActive !== confirmed?.isActive;
     const changesNetwork = (changesActive || this.isNetworkRefused) && !this.isNetworkShared;

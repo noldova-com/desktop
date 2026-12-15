@@ -460,9 +460,12 @@ The limits:
 
 - For a WebSocket's cookies the main process takes a host's site from the public suffix list that `tldts` brings, private suffixes such as `github.io` included, so `one.co.uk` and `two.co.uk` are two sites; a socket to another host whose site it can't tell, an IP address or a name without a known suffix, such as `intranet` or `a.localhost`, goes without them.
 - A page's script reads `document.referrer` as the page before it allowed, uncut.
-- A page loads without the cookie setting and `navigator.globalPrivacyControl` when the engine doesn't take them within 2 seconds, which the main process logs.
-  The host then can't tell which of them the engine took, so the view's next page sends the engine each setting again, turning off what that page goes without, such as on an exempt site.
+- Before a page loads, the host waits up to 2 seconds for the engine to take the cookie setting for the page and its frames.
+  When the engine refuses it or doesn't answer in time, the page loads anyway, and the main process logs it.
+  Such a page can have some of the settings and not the others, and the host can't tell which the engine took, so the view's next page sends the engine each setting again, turning off what that page goes without, such as on an exempt site.
   When one navigation follows another before the engine answered, the view takes the settings of the newer one, and each page waits for them within its own 2 seconds.
+- The host sends the engine the script behind `navigator.globalPrivacyControl` before the page loads too, but doesn't wait for the answer, since the engine gives it only once the page loads.
+  When the engine refuses to add or remove that script, the page loads as it is, and the view's next page asks for it again.
 - Names a module looks up itself aren't part of this, such as for a check of its own.
 
 ## The relay

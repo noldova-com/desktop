@@ -120,6 +120,27 @@ export class WebViewPageScriptTests {
   }
 
   @TestMethod
+  public async removesAgainOnlyWhatTheEngineRefusedToRemoveUntilItIsForgotten(): Promise<void> {
+    const script = this.create();
+    const guest = WebViewPageScriptTests.createGuest(() => Promise.resolve({ identifier: "left" }));
+    const removes = (): number => guest.debugger.methods().filter(t => t === WebViewPageScriptTests.REMOVE).length;
+
+    script.add(guest, "void 0;");
+    await yieldTurn();
+    script.drop(guest);
+    const early = script.hasLeftovers;
+    await yieldTurn();
+    const kept = script.hasLeftovers;
+    script.removeLeftovers(guest);
+    script.forget();
+    await yieldTurn();
+    script.removeLeftovers(guest);
+
+    Assert.areEqual("false,true,false", [early, kept, script.hasLeftovers].join(","));
+    Assert.areEqual(2, removes());
+  }
+
+  @TestMethod
   public removesNothingWhenNothingWasAdded(): void {
     const guest = new FakeWebViewContents(5);
 
