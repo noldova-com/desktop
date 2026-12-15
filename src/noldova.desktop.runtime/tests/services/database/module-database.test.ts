@@ -17,6 +17,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DatabaseBackup, DataDirectory, Migration, MigrationException, MigrationSpaceException, ModuleDatabase, StartProgress, UnknownSchemaException, UpdateBackup } from "@noldova/desktop.runtime";
 
 import { BackupRetention } from "../../../src/services/database/backup-retention.js";
+import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
 import { ModuleDatabaseFixture } from "../../fixtures/module-database.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
@@ -299,6 +300,27 @@ export class ModuleDatabaseTests {
 
     Assert.areEqual(path.join(copied.backupsFolder, ModuleDatabaseTests.MIGRATION_BACKUP), String(database.backup));
     Assert.areEqual("In the log", ModuleDatabaseTests.readTitle(String(database.backup)));
+  }
+
+  @TestMethod
+  public async movesTheLogIntoTheDatabaseAndClonesItForTheMigrationBackup(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
+    const open = new DatabaseSync(file);
+    using clone = new FileCloneFixture();
+    try {
+      open.exec("PRAGMA wal_autocheckpoint = 0; INSERT INTO notes (title) VALUES ('In the log');");
+
+      using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.MOMENT);
+
+      Assert.areEqual(`${path.basename(file)} > ${ModuleDatabaseTests.MIGRATION_BACKUP}.tmp`, clone.clones.map(t => t.split(" > ").map(u => path.basename(u)).join(" > ")).join(","));
+      Assert.areEqual("In the log", ModuleDatabaseTests.readTitle(String(database.backup)));
+    }
+    finally {
+      open.close();
+    }
   }
 
   @TestMethod

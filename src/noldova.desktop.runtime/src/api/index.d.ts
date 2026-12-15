@@ -1608,10 +1608,16 @@ export declare class BackupGuard implements Disposable {
  */
 export declare class DatabaseBackup {
   /**
-   * Copies a database with SQLite's online backup and verifies the copy.
-   * It first checks the free space of the folder's drive: when it holds less
-   * than the database file and its `-wal` together, plus a tenth, it copies
-   * nothing. When no file has the given name yet, it first removes any `-wal`,
+   * Copies a database and verifies the copy with SQLite's integrity check.
+   * When the caller holds the database's write lock and its `-wal` is empty
+   * or missing, it clones the database file, which takes no time and no space
+   * until either file changes; that needs a file system that clones files,
+   * such as APFS, Btrfs or XFS, with the folder on the same volume.
+   * Otherwise, or when the file system refuses the clone, it copies the
+   * database with SQLite's online backup. Before that copy it checks the free
+   * space of the folder's drive: when it holds less than the database file
+   * and its `-wal` together, plus a tenth, it copies nothing; a clone skips
+   * that check. When no file has the given name yet, it first removes any `-wal`,
    * `-shm`, `-journal`, `-record` or `-source` file an older backup of that
    * name left.
    * Then it publishes the copy under that name without overwriting anything
@@ -1647,6 +1653,10 @@ export declare class DatabaseBackup {
    * moves. The launcher waits for the verification worker's result without
    * a time limit and can cancel the migration when quitting. Uses
    * {@link StartProgress.none} by default.
+   * @param writeLocked Whether another connection of the caller holds the
+   * database's write lock, as a migration's `BEGIN IMMEDIATE` does, so no
+   * write can reach the file while it is cloned; false by default, which
+   * always uses the online backup.
    * @returns A promise of the published backup's path.
    * @throws {BackupSpaceException} The promise rejects when the folder's drive
    * lacks the space; nothing was copied.
@@ -1668,7 +1678,7 @@ export declare class DatabaseBackup {
    * ```
    */
   public static createAsync(source: DatabaseSync, folder: string, name: string, waitMilliseconds?: number, series?: string | null, diagnostics?: Writable,
-    progress?: StartProgress): Promise<string>;
+    progress?: StartProgress, writeLocked?: boolean): Promise<string>;
 
   /**
    * Gives a verified backup a second name in its folder, a hard link to the
@@ -1955,8 +1965,9 @@ export declare class MigratedDatabase implements Disposable {
    * Opens a database file and applies its pending migrations, each with its history row in one transaction. The
    * history must be a prefix of the given migrations. Before changing a database that already has migrations, it
    * publishes a verified backup named `<backupOwner>-before-migration-<position>-<time>.sqlite`, with its record, as
-   * {@link DatabaseBackup.createAsync} does. The migration reserves the SQLite writer while it copies the
-   * committed data and holds it through the first pending migration. It always makes its own copy, even after an
+   * {@link DatabaseBackup.createAsync} does. The migration first moves the write-ahead log into the database file,
+   * then reserves the SQLite writer while it copies the committed data and holds it through the first pending
+   * migration, so the copy is a clone where the file system can make one. It always makes its own copy, even after an
    * update. Once the new backup is verified and published, it tries to remove earlier attempts for the same owner
    * and migration position. Copies from other positions remain until the runtime trims backups after startup.
    * First it removes interrupted backups' leftovers from the backups folder, as

@@ -184,6 +184,7 @@ export class Resources {
   public static readonly bytesPerMegabyte: number = 1_000_000;
   public static readonly megabytesLocale: string = "en-US";
   public static readonly backupPagesPerStep: number = 1024;
+  public static readonly cloneUnsupportedCodes: readonly string[] = ["ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EXDEV", "EINVAL", "ENOSPC"];
   public static readonly startProgressFileName: string = "start-progress.txt";
   public static readonly startProgressInterval: number = 1_000;
   public static readonly unmeasuredStepLimit: number = 900_000;

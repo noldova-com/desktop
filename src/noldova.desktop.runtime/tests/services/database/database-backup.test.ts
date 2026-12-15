@@ -21,6 +21,8 @@ import { BackupGuard, BackupSpaceException, BackupVerificationException, Databas
 import { BackupHolderFixture } from "../../fixtures/backup-holder.fixture.js";
 import { BackupVerification } from "../../../src/services/database/backup-verification.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
+import { DriveSpaceFixture } from "../../fixtures/drive-space.fixture.js";
+import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
 import { FileSystemPatchFixture } from "../../fixtures/file-system-patch.fixture.js";
 import { SqliteIoFailureFixture } from "../../fixtures/sqlite-io-failure.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
@@ -461,6 +463,147 @@ export class DatabaseBackupTests {
   }
 
   @TestMethod
+  public async clonesAWriteLockedDatabaseWhoseLogIsEmptyIntoAnOwnerOnlyBackupEvenOnAFullDrive(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "source.sqlite");
+    const backups = path.join(folder.path, "backups");
+    const source = new DatabaseSync(file);
+    let copy: string;
+    try {
+      source.exec("PRAGMA journal_mode = WAL; CREATE TABLE notes (text TEXT) STRICT; INSERT INTO notes VALUES ('checkpointed');");
+      source.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get();
+      using _space = new DriveSpaceFixture(folder.path, () => 2);
+      using clone = new FileCloneFixture();
+
+      copy = await DatabaseBackup.createAsync(source, backups, "copy.sqlite", 1000, null, process.stderr, StartProgress.none, true);
+
+      Assert.areEqual(`${source.location()} > ${path.join(backups, "copy.sqlite.tmp")}`, clone.clones.join(","));
+    }
+    finally {
+      source.close();
+    }
+
+    Assert.areEqual(".backup-guard,copy.sqlite,copy.sqlite-record", (await readdir(backups)).sort().join(","));
+    Assert.areEqual("checkpointed", DatabaseBackupTests.readText(copy));
+    if (process.platform !== "win32")
+      Assert.areEqual("600", ((await stat(copy)).mode & 0o777).toString(8));
+  }
+
+  @TestMethod
+  public async clonesAWriteLockedDatabaseWithoutALog(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "source.sqlite");
+    const source = new DatabaseSync(file);
+    let copy: string;
+    try {
+      source.exec("CREATE TABLE notes (text TEXT) STRICT; INSERT INTO notes VALUES ('in the file');");
+      using clone = new FileCloneFixture();
+
+      copy = await DatabaseBackup.createAsync(source, path.join(folder.path, "backups"), "copy.sqlite", 1000, null, process.stderr, StartProgress.none, true);
+
+      Assert.areEqual(1, clone.clones.length);
+    }
+    finally {
+      source.close();
+    }
+
+    Assert.areEqual("in the file", DatabaseBackupTests.readText(copy));
+  }
+
+  @TestMethod
+  public async copiesOnlineWhenTheLogHoldsDataTheDatabaseIsInMemoryOrNoWriteLockIsHeld(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const backups = path.join(folder.path, "backups");
+    const source = new DatabaseSync(path.join(folder.path, "source.sqlite"));
+    const memory = new DatabaseSync(":memory:");
+    let copy: string;
+    try {
+      source.exec("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0; CREATE TABLE notes (text TEXT) STRICT; INSERT INTO notes VALUES ('only in the log');");
+      using clone = new FileCloneFixture();
+
+      copy = await DatabaseBackup.createAsync(source, backups, "logged.sqlite", 1000, null, process.stderr, StartProgress.none, true);
+      await DatabaseBackup.createAsync(memory, backups, "memory.sqlite", 1000, null, process.stderr, StartProgress.none, true);
+      await DatabaseBackup.createAsync(source, backups, "unlocked.sqlite");
+
+      Assert.areEqual(0, clone.clones.length);
+    }
+    finally {
+      memory.close();
+      source.close();
+    }
+
+    Assert.areEqual("only in the log", DatabaseBackupTests.readText(copy));
+    Assert.areEqual("only in the log", DatabaseBackupTests.readText(path.join(backups, "unlocked.sqlite")));
+  }
+
+  @TestMethod
+  public async copiesOnlineWhenTheFileSystemRefusesTheClone(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const backups = path.join(folder.path, "backups");
+    const source = new DatabaseSync(path.join(folder.path, "source.sqlite"));
+    const copies: string[] = [];
+    try {
+      source.exec("CREATE TABLE notes (text TEXT) STRICT; INSERT INTO notes VALUES ('copied');");
+      for (const code of ["ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EXDEV", "EINVAL", "ENOSPC"]) {
+        using clone = new FileCloneFixture(code);
+
+        copies.push(await DatabaseBackup.createAsync(source, backups, `${code}.sqlite`, 1000, null, process.stderr, StartProgress.none, true));
+
+        Assert.areEqual(1, clone.clones.length);
+      }
+    }
+    finally {
+      source.close();
+    }
+
+    Assert.areEqual("copied,copied,copied,copied,copied,copied", copies.map(t => DatabaseBackupTests.readText(t)).join(","));
+    if (process.platform !== "win32")
+      Assert.areEqual("600", ((await stat(path.join(backups, "EXDEV.sqlite"))).mode & 0o777).toString(8));
+  }
+
+  @TestMethod
+  public async copiesNothingWhenTheCloneIsRefusedAndTheDriveLacksTheSpaceOfAnOnlineCopy(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "source.sqlite");
+    const backups = path.join(folder.path, "backups");
+    const source = new DatabaseSync(file);
+    try {
+      source.exec("CREATE TABLE notes (text TEXT) STRICT; INSERT INTO notes VALUES ('kept');");
+      using _space = new DriveSpaceFixture(folder.path, () => 2);
+      using _clone = new FileCloneFixture("EXDEV");
+
+      const exception = await Assert.throwsAsync(() => DatabaseBackup.createAsync(source, backups, "copy.sqlite", 1000, null, process.stderr, StartProgress.none, true),
+        BackupSpaceException);
+
+      Assert.areEqual(`${source.location()},${backups},${Math.ceil((await stat(file)).size * 1.1)},2`, [exception.file, exception.folder, exception.neededBytes, exception.freeBytes].join(","));
+    }
+    finally {
+      source.close();
+    }
+
+    Assert.areEqual(".backup-guard", (await readdir(backups)).join(","));
+  }
+
+  @TestMethod
+  public async publishesNothingWhenTheCloneFailsForAnotherReason(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const backups = path.join(folder.path, "backups");
+    const source = new DatabaseSync(path.join(folder.path, "source.sqlite"));
+    try {
+      using _clone = new FileCloneFixture("EACCES");
+
+      const exception = await Assert.throwsAsync(() => DatabaseBackup.createAsync(source, backups, "copy.sqlite", 1000, null, process.stderr, StartProgress.none, true), Error);
+
+      Assert.isTrue(exception.message.startsWith("EACCES: the clone was refused"), exception.message);
+    }
+    finally {
+      source.close();
+    }
+
+    Assert.areEqual(".backup-guard", (await readdir(backups)).join(","));
+  }
+
+  @TestMethod
   public async reportsItsProgressWhileItCopiesAndEndsItsChecksLongerWaitOnceTheCheckIsDone(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const progressFile = path.join(folder.path, "start-progress.txt");
@@ -489,6 +632,16 @@ export class DatabaseBackupTests {
     }
     finally {
       source.close();
+    }
+  }
+
+  private static readText(file: string): unknown {
+    const copy = new DatabaseSync(file, { readOnly: true });
+    try {
+      return copy.prepare("SELECT text FROM notes").get()?.["text"];
+    }
+    finally {
+      copy.close();
     }
   }
 
