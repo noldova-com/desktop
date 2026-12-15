@@ -16,9 +16,10 @@ import { Worker } from "node:worker_threads";
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DatabaseBusyException, DatabaseIoException, DataDirectory, Migration, ModuleDatabase } from "@noldova/desktop.runtime";
+import { DatabaseBusyException, DatabaseIoException, DataDirectory, Migration, MigrationException, ModuleDatabase } from "@noldova/desktop.runtime";
 
 import { CheckpointFixture } from "../../fixtures/checkpoint.fixture.js";
+import { CloseFixture } from "../../fixtures/close.fixture.js";
 import { DatabaseLockFixture } from "../../fixtures/database-lock.fixture.js";
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
 import { FailedStatFixture } from "../../fixtures/failed-stat.fixture.js";
@@ -234,17 +235,38 @@ export class MigratedDatabaseTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
     const file = directory.locateModuleDatabase("notes");
-    const large = new Migration("create-large", ["CREATE TABLE large (content BLOB NOT NULL) STRICT", "INSERT INTO large VALUES (zeroblob(8000000))"]);
+    const large = new Migration("create-large", ["CREATE TABLE large (content BLOB NOT NULL) STRICT", "INSERT INTO large VALUES (zeroblob(8000000))", "PRAGMA wal_autocheckpoint = 1"]);
     using _held = new HeldFlushFixture(file);
     using flushes = new CheckpointFixture(() => String(statSync(file).size));
 
-    using database = await ModuleDatabase.openAsync(directory, "notes", [large, ModuleDatabaseFixture.NOTES]);
+    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, large]);
     const limit = database.read("PRAGMA wal_autocheckpoint")?.["wal_autocheckpoint"];
 
     Assert.areEqual(1, flushes.flushes.length);
     Assert.isTrue(Number(flushes.flushes[0]) < 1_000_000, flushes.flushes.join(","));
     Assert.isTrue(statSync(file).size > 8_000_000, String(statSync(file).size));
     Assert.areEqual("1000", String(limit));
+  }
+
+  @TestMethod
+  public async flushesANewDatabaseThatClosesBeforeItsFlush(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const failing = new Migration("fail", ["CREATE TABLE notes (id INTEGER) STRICT"]);
+    using _failedFlush = new HeldFlushFixture(directory.locateModuleDatabase("failed"));
+    using _closedFlush = new HeldFlushFixture(directory.locateModuleDatabase("closed"));
+    using closes = new CloseFixture();
+
+    await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "failed", [ModuleDatabaseFixture.NOTES, failing]), MigrationException);
+    const closed = await ModuleDatabase.openAsync(directory, "closed", [ModuleDatabaseFixture.NOTES]);
+    closed.close();
+    const used = await ModuleDatabase.openAsync(directory, "used", [ModuleDatabaseFixture.NOTES]);
+    used.run("INSERT INTO notes (title) VALUES (?)", "Kept");
+    used.close();
+
+    Assert.areEqual("2 1", closes.read(directory.locateModuleDatabase("failed")));
+    Assert.areEqual("2 1", closes.read(directory.locateModuleDatabase("closed")));
+    Assert.areEqual("2 0", closes.read(directory.locateModuleDatabase("used")));
   }
 
   @TestMethod

@@ -130,7 +130,7 @@ export class MigratedDatabase implements Disposable {
 
   public close(): void {
     if (this.connection.isOpen)
-      this.connection.close();
+      MigratedDatabase.closeConnection(this.connection, !Object.isNull(this.flush) && !this.flush.isFileFlushed);
   }
 
   public [Symbol.dispose](): void {
@@ -181,7 +181,7 @@ export class MigratedDatabase implements Disposable {
       }
       for (const migration of pending) {
         progress.reportUnmeasured(Resources.migrateActivity);
-        MigratedDatabase.apply(connection, name, migration, appliedCount + 1);
+        MigratedDatabase.apply(connection, name, migration, appliedCount + 1, isNew);
         appliedCount++;
         progress.report();
       }
@@ -197,7 +197,7 @@ export class MigratedDatabase implements Disposable {
     }
     catch (error) {
       if (!(error instanceof MigrationException) || !MigratedDatabase.hasCode(error.cause, Resources.fullErrorCode)) {
-        connection.close();
+        MigratedDatabase.closeConnection(connection, isNew);
         throw DatabaseIo.describe(error, file);
       }
       let leftBytes: number;
@@ -205,9 +205,24 @@ export class MigratedDatabase implements Disposable {
         leftBytes = await BackupSpace.measureFreeAsync(path.dirname(file));
       }
       finally {
-        connection.close();
+        MigratedDatabase.closeConnection(connection, isNew);
       }
       throw await MigrationSpace.describeAsync(error, file, leftBytes, appliedCount > 0 ? backupsFolder : null);
+    }
+  }
+
+  private static closeConnection(connection: DatabaseSync, isUnflushed: boolean): void {
+    try {
+      if (isUnflushed) {
+        connection.exec(Resources.fullFlushStatement);
+        connection.exec(Resources.openSynchronousStatement);
+      }
+    }
+    catch (error) {
+      SystemErrorCode.expect(error, Resources.sqliteErrorCode);
+    }
+    finally {
+      connection.close();
     }
   }
 
@@ -321,13 +336,15 @@ export class MigratedDatabase implements Disposable {
     return known.slice(0, history.length);
   }
 
-  private static apply(connection: DatabaseSync, name: string, migration: Migration, position: number): void {
+  private static apply(connection: DatabaseSync, name: string, migration: Migration, position: number, isNew: boolean): void {
     if (!connection.isTransaction)
       connection.exec(Resources.beginMigrationStatement);
     try {
       for (const statement of migration.statements)
         connection.exec(statement);
       connection.prepare(Resources.insertHistoryStatement).run(position, migration.id);
+      if (isNew)
+        connection.exec(Resources.keepLogStatement);
       connection.exec(Resources.commitStatement);
     }
     catch (error) {
