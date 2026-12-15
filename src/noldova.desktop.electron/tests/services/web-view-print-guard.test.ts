@@ -15,6 +15,8 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { Resources } from "../../src/resources.js";
 import { WebViewPrintGuard } from "../../src/services/web-view-print-guard.js";
 import { FakeClock } from "../fixtures/fake-clock.fixture.js";
+import { FakePrintDocument } from "../fixtures/fake-print-document.fixture.js";
+import { FakePrintPress } from "../fixtures/fake-print-press.fixture.js";
 import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
 
 @TestClass
@@ -117,7 +119,7 @@ export class WebViewPrintGuardTests {
     this.guard.startFrame(this.guest, "frame-1", "https://example.com/");
     await yieldTurn();
 
-    Assert.areEqual("Web view 1 may open the print dialog where it should be held back: the engine did not answer in time", late);
+    Assert.areEqual("Web view 1 has a page without its print rule: the engine did not answer in time", late);
     Assert.areEqual(String.empty, this.logs.join("|"));
   }
 
@@ -130,6 +132,108 @@ export class WebViewPrintGuardTests {
 
     Assert.areEqual(0, this.clock.waits.length);
     Assert.areEqual(String.empty, this.logs.join("|"));
+  }
+
+  @TestMethod
+  public async isInPlaceOnlyOnceTheEngineTookBothScriptsAndWaitsForItNoLongerThanOnce(): Promise<void> {
+    const answers: PromiseWithResolvers<unknown>[] = [];
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => {
+      const answer = Promise.withResolvers<unknown>();
+      answers.push(answer);
+      return answer.promise;
+    });
+    const unknown = await this.guard.isInPlaceAsync(this.guest);
+    this.guard.start(this.guest);
+
+    const asked = this.guard.isInPlaceAsync(this.guest);
+    this.clock.advance(WebViewPrintGuardTests.LIMIT);
+    const late = await asked;
+    const again = await this.guard.isInPlaceAsync(this.guest);
+    const waits = this.clock.waits.length;
+    answers[1]?.resolve({ identifier: "2" });
+    await yieldTurn();
+    const half = await this.guard.isInPlaceAsync(this.guest);
+    answers[0]?.resolve({ identifier: "1" });
+    await yieldTurn();
+
+    Assert.areEqual("false,false,false,false", [unknown, late, again, half].join(","));
+    Assert.areEqual(1, waits);
+    Assert.isTrue(await this.guard.isInPlaceAsync(this.guest));
+    Assert.isFalse(await this.guard.isInPlaceAsync(new FakeWebViewContents(99)));
+  }
+
+  @TestMethod
+  @TestData(0)
+  @TestData(1)
+  public async isNotInPlaceWhenTheEngineRefusesEitherScript(refused: number): Promise<void> {
+    let count = 0;
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => {
+      count += 1;
+      return count - 1 === refused ? Promise.reject(new Error("refused")) : Promise.resolve({});
+    });
+    this.guard.start(this.guest);
+
+    Assert.isFalse(await this.guard.isInPlaceAsync(this.guest));
+    Assert.areEqual(WebViewPrintGuardTests.reason("refused"), this.logs.join("|"));
+  }
+
+  @TestMethod
+  public async isInPlaceAgainOnlyWithTheNewestJudgeWhenAnEarlierOneIsAnsweredLater(): Promise<void> {
+    this.guard.start(this.guest);
+    await yieldTurn();
+    const answer = Promise.withResolvers<unknown>();
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => answer.promise);
+
+    const first = this.guard.setControlledAsync(true);
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => Promise.reject(new Error("refused")));
+    const second = this.guard.setControlledAsync(false);
+    answer.resolve({ identifier: "3" });
+    await Promise.all([first, second]);
+
+    Assert.isFalse(await this.guard.isInPlaceAsync(this.guest));
+  }
+
+  @TestMethod
+  @TestData(false, "content-security-policy")
+  @TestData(true, "Content-Security-Policy")
+  public takesOnlyThePagesDialogsAndKeepsItsHeaders(hasPolicy: boolean, name: string): void {
+    const headers: Record<string, string[]> = hasPolicy ? { "Content-Security-Policy": ["img-src 'self'"], Age: ["1"] } : { Age: ["1"] };
+
+    const changed = WebViewPrintGuard.withoutDialogs(headers);
+
+    const added = changed[name]?.at(-1) ?? String.empty;
+    Assert.isTrue(added.startsWith("sandbox ") && added.includes("allow-scripts") && added.includes("allow-same-origin") && !added.includes("allow-modals"));
+    Assert.areEqual(JSON.stringify({ ...headers, [name]: [...headers[name] ?? [], added] }), JSON.stringify(changed));
+  }
+
+  @TestMethod
+  public letsThePagePrintOnlyOnceTheHostsJudgeAnswers(): void {
+    const document = new FakePrintDocument();
+    let shown = 0;
+    const page: Record<string, unknown> = {
+      document, Document: FakePrintDocument, EventTarget, Event, MouseEvent: FakePrintPress, URL, origin: "https://example.com",
+      navigator: { userActivation: { hasBeenActive: false } }, console, print: () => {
+        shown += 1;
+      }
+    };
+    const execCommand = Object.getOwnPropertyDescriptor(FakePrintDocument.prototype, "execCommand");
+    try {
+      runInNewContext(Resources.formatPrintWrapScript("key-1"), page);
+      runInNewContext("print()", page);
+      const isRun = document.execCommand("print");
+      const before = shown;
+      runInNewContext(Resources.formatPrintJudgeScript("key-1", false, null, null), page);
+      runInNewContext("print()", page);
+
+      Assert.isFalse(isRun);
+      Assert.areEqual(0, before);
+      Assert.areEqual(1, shown);
+      Assert.isTrue(document.execCommand("print"));
+      Assert.areEqual("print", document.commands.join(","));
+    }
+    finally {
+      Object.defineProperty(FakePrintDocument.prototype, "execCommand", execCommand ?? {});
+    }
   }
 
   @TestMethod
@@ -159,7 +263,7 @@ export class WebViewPrintGuardTests {
 
     runInNewContext(Resources.formatPrintJudgeScript("key-1", isControlled, "www.example.com", ".example.com"),
       { document, origin, navigator: { userActivation: { hasBeenActive: isPressed } }, console: { warn: (t: unknown) => texts.push(t) }, EventTarget, Event, URL });
-    const isAllowed = port.dispatchEvent(new Event("key-1", { cancelable: true }));
+    const isAllowed = !port.dispatchEvent(new Event("key-1", { cancelable: true }));
 
     Assert.areEqual(isRefused, !isAllowed);
     Assert.areEqual(isRefused ? Resources.printRefusedText : String.empty, texts.join("|"));
@@ -171,6 +275,6 @@ export class WebViewPrintGuardTests {
   }
 
   private static reason(text: string): string {
-    return `Web view 1 may open the print dialog where it should be held back: Error: ${text}`;
+    return `Web view 1 has a page without its print rule: Error: ${text}`;
   }
 }

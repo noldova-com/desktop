@@ -64,14 +64,29 @@ export class WebViewPrintGuard {
     if (this.guest !== guest)
       return;
     const abort = new AbortController();
-    const late = this.waitAsync(Resources.webViewPrintTimeout, abort.signal).then(() => this.noteFailure(Resources.webViewEngineLate), () => undefined);
-    await Promise.race([Promise.all([...this.judges.values()].map(t => t.script)), late]);
+    const judges = [...this.judges.values()];
+    const late = this.waitAsync(Resources.webViewPrintTimeout, abort.signal).then(() => this.noteLate(judges), () => undefined);
+    await Promise.race([Promise.all(judges.map(t => t.script)), late]);
     abort.abort();
+  }
+
+  public async isInPlaceAsync(guest: IWebViewContents): Promise<boolean> {
+    const judge = this.judges.get(null);
+    if (this.guest !== guest || Object.isUndefined(judge))
+      return false;
+    if (!judge.isInPlace && !judge.isLate)
+      await this.settleAsync(guest);
+    return judge.isInPlace;
+  }
+
+  public static withoutDialogs(headers: Readonly<Record<string, string[]>>): Record<string, string[]> {
+    const name = Object.keys(headers).find(t => t.toLowerCase() === Resources.contentPolicyHeader) ?? Resources.contentPolicyHeader;
+    return { ...headers, [name]: [...headers[name] ?? [], Resources.noDialogsPolicy] };
   }
 
   private install(guest: IWebViewContents, judge: WebViewPrintJudge, session: string | null): void {
     this.judges.set(session, judge);
-    void this.addAsync(guest, session, { [Resources.sourceField]: Resources.formatPrintWrapScript(this.key), [Resources.runImmediatelyField]: true });
+    judge.wrapper = this.addAsync(guest, session, { [Resources.sourceField]: Resources.formatPrintWrapScript(this.key), [Resources.runImmediatelyField]: true });
     this.renew(guest, judge, session);
   }
 
@@ -81,11 +96,16 @@ export class WebViewPrintGuard {
       [Resources.worldNameField]: Resources.printWorld,
       [Resources.runImmediatelyField]: true
     });
-    judge.script = this.replaceAsync(guest, session, judge.script, added);
+    judge.added = added;
+    judge.isInPlace = false;
+    judge.isLate = false;
+    judge.script = this.replaceAsync(guest, session, judge, judge.script, added);
   }
 
-  private async replaceAsync(guest: IWebViewContents, session: string | null, earlier: Promise<string | null>, added: Promise<string | null | undefined>): Promise<string | null> {
-    const [before, after] = await Promise.all([earlier, added]);
+  private async replaceAsync(guest: IWebViewContents, session: string | null, judge: WebViewPrintJudge, earlier: Promise<string | null>, added: Promise<string | null | undefined>): Promise<string | null> {
+    const [before, after, wrapper] = await Promise.all([earlier, added, judge.wrapper]);
+    if (judge.added === added)
+      judge.isInPlace = !Object.isUndefined(after) && !Object.isUndefined(wrapper);
     if (Object.isUndefined(after))
       return before;
     if (!Object.isNull(before))
@@ -102,6 +122,12 @@ export class WebViewPrintGuard {
       this.noteFailure(String(error));
       return undefined;
     }
+  }
+
+  private noteLate(judges: readonly WebViewPrintJudge[]): void {
+    for (const judge of judges)
+      judge.isLate = !judge.isInPlace;
+    this.noteFailure(Resources.webViewEngineLate);
   }
 
   private noteFailure(reason: string): void {

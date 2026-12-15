@@ -67,3 +67,15 @@ test("a view an agent controls refuses the print of its first page's first scrip
   await prints.loadAsync("/early", "complete", prints.otherOrigin);
   expect(await prints.readAnswersAsync()).toEqual(["refused"]);
 });
+
+test("a page that loads before the engine confirmed the print rule has no dialogs, so neither it nor a frame of another site prints, though the page's server allows it", async ({ mainProcess }) => {
+  await WebViewPrintFixture.withholdRuleAsync(mainProcess);
+  await using prints = await WebViewPrintFixture.openAsync(mainProcess);
+  await prints.loadAsync("/plain");
+  const other = await prints.addOtherFrameAsync();
+  const both = "print(); document.execCommand(\"print\")";
+
+  expect(await prints.printIgnoredAsync(both)).toHaveLength(2);
+  expect(await prints.printIgnoredAsync(both, other)).toHaveLength(2);
+  expect(prints.acceptMissingRule().some(t => t.includes("opens no dialogs"))).toBe(true);
+});

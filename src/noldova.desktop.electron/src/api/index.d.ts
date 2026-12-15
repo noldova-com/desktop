@@ -4874,6 +4874,21 @@ export interface IWebViewRequestAnswer {
 }
 
 /**
+ * What becomes of a response before the page reads it.
+ */
+export interface IWebViewResponseAnswer {
+  /**
+   * Whether the response is cancelled.
+   */
+  readonly cancel: boolean;
+
+  /**
+   * All the headers the page gets in place of the server's; left out, it gets the server's.
+   */
+  readonly responseHeaders?: Record<string, string[]>;
+}
+
+/**
  * What becomes of a request whose headers are known.
  */
 export interface IWebViewHeadersAnswer {
@@ -4969,9 +4984,9 @@ export interface IWebViewSession extends ISpellCheckHost {
   /**
    * Judges every response of the session, a redirect's too, once its headers arrive and before the page reads it.
    *
-   * @param listener Receives the request, with the address the response came from when the engine knows it, and the callback that lets the response through or cancels it.
+   * @param listener Receives the request, with the address the response came from when the engine knows it, and the callback that lets the response through, with other headers when the answer has them, or cancels it.
    */
-  onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void;
+  onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: IWebViewResponseAnswer) => void) => void): void;
 
   /**
    * Listens for a response that redirects a request.
@@ -5172,6 +5187,11 @@ export interface IWebViewRequest {
    * The response's status, such as `200`; left out before there is one.
    */
   readonly statusCode?: number;
+
+  /**
+   * The response's headers, each name with its values; left out before there are any.
+   */
+  readonly responseHeaders?: Readonly<Record<string, string[]>>;
 }
 
 /**

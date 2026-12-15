@@ -21,6 +21,8 @@ export class WebViewPrintFixture {
   private static readonly HOST: string = "127.0.0.1";
   private static readonly POLICY: string = "sandbox allow-scripts allow-same-origin";
   private static readonly EMPTY: string = "<!doctype html><title>Empty</title><body style=\"margin:0;background:white\">Frame</body>";
+  private static readonly OPEN_PATH: string = "/plain";
+  private static readonly IGNORED: string = "Ignored call to 'print()'";
   private static readonly PASSED: string = "shown";
   private static readonly REFUSED: string = "refused";
 
@@ -42,6 +44,17 @@ export class WebViewPrintFixture {
     this.otherOrigin = `http://localhost:${port}`;
   }
 
+  public static async withholdRuleAsync(mainProcess: MainProcessFixture): Promise<void> {
+    await mainProcess.application.evaluate(({ app }) => {
+      app.on("web-contents-created", (_event, contents) => {
+        const send = contents.debugger.sendCommand.bind(contents.debugger);
+        contents.debugger.sendCommand = (method: string, params?: { readonly source?: string; readonly worldName?: string }, session?: string) =>
+          method === "Page.addScriptToEvaluateOnNewDocument" && (params?.worldName === "noldova.prints" || params?.source?.includes("globalThis.print") === true)
+            ? new Promise(() => undefined) : send(method, params, session);
+      });
+    });
+  }
+
   public static async openAsync(mainProcess: MainProcessFixture): Promise<WebViewPrintFixture> {
     const menus = await WebViewMenuFixture.openAsync(mainProcess);
     const held: ServerResponse[] = [];
@@ -49,7 +62,7 @@ export class WebViewPrintFixture {
       if (request.url === "/held.png")
         held.push(response);
       else
-        response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": WebViewPrintFixture.POLICY })
+        response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", ...request.url === WebViewPrintFixture.OPEN_PATH ? {} : { "Content-Security-Policy": WebViewPrintFixture.POLICY } })
           .end(WebViewPrintFixture.createPage(request.url ?? String.empty, request.headers.host ?? String.empty));
     });
     server.listen(0, WebViewPrintFixture.HOST);
@@ -127,6 +140,16 @@ export class WebViewPrintFixture {
     return lines.map(WebViewPrintFixture.describe).filter(t => t.length > 0);
   }
 
+  public async printIgnoredAsync(script: string, frame: string | null = null): Promise<readonly string[]> {
+    await this.menus.readAsync(`${script}; console.log("asked")`, frame);
+    await expect.poll(async () => (await this.lines.jsonValue()).includes("asked")).toBe(true);
+    return (await this.lines.evaluate(kept => kept.splice(0))).filter(t => t.startsWith(WebViewPrintFixture.IGNORED));
+  }
+
+  public acceptMissingRule(): readonly string[] {
+    return this.mainProcess.acceptFailures(/has a page without its print rule|opens no dialogs until it is loaded again/u);
+  }
+
   public async peekAnswersAsync(): Promise<readonly string[]> {
     return (await this.lines.jsonValue()).map(WebViewPrintFixture.describe).filter(t => t.length > 0);
   }
@@ -170,7 +193,7 @@ export class WebViewPrintFixture {
   }
 
   private static describe(this: void, line: string): string {
-    if (line.startsWith("Ignored call to 'print()'"))
+    if (line.startsWith(WebViewPrintFixture.IGNORED))
       return WebViewPrintFixture.PASSED;
     return line.startsWith("The print dialog stays closed") ? WebViewPrintFixture.REFUSED : String.empty;
   }

@@ -679,7 +679,10 @@ The print dialog blocks its page until the person answers it, so the host decide
 - The host replaces both calls in each page and frame before its scripts run, and judges them in a world of its own, which the page can't read or change.
   A view that gets its kept session back has no page process yet, so the host starts one first, by a load of `http://start.invalid/` that it stops at once and whose request it refuses, and restores the session once the engine has the rule, at most 2 seconds later.
   For this, the engine gives each frame of another process a debugging session, which starts the frame a little later.
-- Known limits: a script that runs in an isolated world, such as a module's own, calls the engine's `print` itself, and so does the print button of the engine's PDF viewer.
+- While the engine hasn't confirmed the rule, a page that loads gets a `Content-Security-Policy` of `sandbox` that allows everything but dialogs, so the engine itself ignores `print()` in the page and its frames, and the main process logs it.
+  Its `alert()` and `confirm()` don't open either, its console says so, and no `RequestRefused` comes; this lasts until the page is loaded again after the rule has arrived.
+- Known limits: a page may still open the dialog when two things come together: the site's own service worker serves it, so its load passes no check of the host and it can't get the policy above, and the engine took longer than 2 seconds to take the rule.
+  A script that runs in an isolated world, such as a module's own, calls the engine's `print` itself, and so does the print button of the engine's PDF viewer.
   A page can write the console's line itself and so raise a `RequestRefused` of `print` that nobody refused; it opens nothing.
 
 ## Limits
@@ -724,7 +727,8 @@ The print dialog blocks its page until the person answers it, so the host decide
 - A crash, a cleared profile or a closed view ends every pending call with its kind.
 - A reply or an event that doesn't have the expected shape is a failure, never a guess.
 - The module's [filter](#the-filter) fails open, on purpose: it only adds to the checks above, which run before it and still refuse what they refuse.
-- The [print rule](#printing) fails open, on purpose, and the main process logs it: a page or a frame the engine doesn't take the rule for in time may open the dialog.
+- The [print rule](#printing) fails closed for a page that loads: until the engine has confirmed the rule, the page opens no dialog at all, unless the site's own service worker serves it.
+  A page that is already open when an agent takes the view keeps the rule it had until the engine takes the new one, which comes before anything the agent does there.
 - The [privacy settings](#privacy) fail open, on purpose, and the main process logs it: a page loads without those the engine doesn't take in time.
 - A method, an event or a parameter outside `webViews.json` is refused, and so is a view for a module without the file.
 

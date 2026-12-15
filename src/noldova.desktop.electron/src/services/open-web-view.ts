@@ -36,6 +36,7 @@ import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permiss
 import type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewRequestAnswer } from "../interfaces/i-web-view-request-answer.js";
+import type { IWebViewResponseAnswer } from "../interfaces/i-web-view-response-answer.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import type { IWindowNavigation } from "../interfaces/i-window-navigation.js";
 import type { IWindowOpenDetails } from "../interfaces/i-window-open-details.js";
@@ -61,7 +62,7 @@ import { WebViewGuestWait } from "./web-view-guest-wait.js";
 import { WebViewKeyInput } from "./web-view-key-input.js";
 import { WebViewMenu } from "./web-view-menu.js";
 import type { WebViewOriginCheck } from "./web-view-origin-check.js";
-import type { WebViewPrintGuard } from "./web-view-print-guard.js";
+import { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
 import { WebViewSessionKeeper } from "./web-view-session-keeper.js";
 
@@ -564,6 +565,17 @@ export class OpenWebView {
       return answer;
     this.endRequest(request.id);
     return { cancel: true };
+  }
+
+  public async judgeResponseAsync(request: IWebViewRequest): Promise<IWebViewResponseAnswer> {
+    const guest = this.guest;
+    const needsRule = request.resourceType === Resources.mainFrameResource && !Object.isNull(guest) && !await this.printGuard.isInPlaceAsync(guest);
+    if (!await this.allowsResponseAsync(request))
+      return { cancel: true };
+    if (!needsRule)
+      return { cancel: false };
+    this.log(Resources.formatWebViewPageWithoutDialogs(this.info.id));
+    return { cancel: false, responseHeaders: WebViewPrintGuard.withoutDialogs(request.responseHeaders ?? {}) };
   }
 
   public async allowsResponseAsync(request: IWebViewRequest): Promise<boolean> {

@@ -474,7 +474,7 @@ export class WebViewHost {
       if (Object.isNull(open))
         callback({ cancel: !this.allowsIconRequest(partition, request) });
       else
-        void open.allowsResponseAsync(request).then(allows => callback({ cancel: !allows }));
+        void open.judgeResponseAsync(request).then(callback);
     });
     session.onBeforeRedirect(redirect => this.findByContents(redirect.webContentsId)?.noteRedirect(redirect));
     session.onRequestEnded?.((contentsId, requestId) => this.findByContents(contentsId)?.endRequest(requestId));

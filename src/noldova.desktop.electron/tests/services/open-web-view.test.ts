@@ -2923,6 +2923,29 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("mainFrame", true, "{\"cancel\":false}")
+  @TestData("subFrame", false, "{\"cancel\":false}")
+  @TestData("mainFrame", false, "{\"cancel\":false,\"responseHeaders\":[\"Age\",\"content-security-policy\"]}")
+  public async givesAPageThatLoadsBeforeTheEngineConfirmedThePrintRuleNoDialogs(resourceType: string, isTaken: boolean, expected: string): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    if (!isTaken) {
+      harness.contents.debugger.replies.set("Page.addScriptToEvaluateOnNewDocument", () => Promise.reject(new Error("refused")));
+      await harness.open.setControlledAsync(true);
+    }
+    const response = { ...OpenWebViewTests.CUT_PAGE, resourceType, ip: "93.184.216.34", statusCode: 200, responseHeaders: { Age: ["1"] } };
+
+    const { cancel, responseHeaders } = await harness.open.judgeResponseAsync(response);
+    const bare = await harness.open.judgeResponseAsync({ ...OpenWebViewTests.CUT_PAGE, resourceType, ip: "93.184.216.34", statusCode: 200 });
+    const refused = await harness.open.judgeResponseAsync({ ...response, ip: "10.0.0.5" });
+
+    const isChanged = expected.includes("responseHeaders");
+    Assert.areEqual(expected, JSON.stringify({ cancel, ...Object.isUndefined(responseHeaders) ? {} : { responseHeaders: Object.keys(responseHeaders) } }));
+    Assert.areEqual(isChanged, !Object.isUndefined(bare.responseHeaders));
+    Assert.areEqual("{\"cancel\":true}", JSON.stringify(refused));
+    Assert.areEqual(isChanged ? 2 : 0, harness.logs.filter(t => t.includes("opens no dialogs until it is loaded again")).length);
+  }
+
+  @TestMethod
   public async leavesTheHistoryToTheNextPageWhenThePageThatWaitedForThePrintRuleIsReplaced(): Promise<void> {
     const harness = await OpenWebViewTests.showAsync();
     const first = new FakeWebView(8, 3, OpenWebViewHarness.PARTITION).contents;
@@ -2976,15 +2999,22 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async restoresNothingAndLoadsNothingOnceAHistoryActionStartedWhileItCheckedTheKeptAddress(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async restoresNothingAndLoadsNothingOnceAHistoryActionStartedBeforeOrWhileItCheckedTheKeptAddress(isChecking: boolean): Promise<void> {
     const harness = await OpenWebViewTests.showAsync();
     const fresh = new FakeWebView(8, 3, OpenWebViewHarness.PARTITION).contents;
     fresh.loading = true;
+    const lookup = Promise.withResolvers<readonly string[]>();
+    harness.session.lookups.set("example.com", lookup.promise);
     await harness.open.keepAsync();
     OpenWebViewTests.destroy(harness);
 
     const binding = harness.open.bindAsync(fresh, true);
+    if (isChecking)
+      await OpenWebViewTests.drainAsync();
     const stopped = await harness.open.actAsync(WebViewAction.Stop);
+    lookup.resolve(["93.184.216.34"]);
     const isBound = await binding;
 
     Assert.areEqual(JSON.stringify([true, { kind: "Started" }, "stop"]), JSON.stringify([isBound, stopped, fresh.calls.join(",")]));
@@ -4337,7 +4367,9 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async endsAWaitingNavigationWhenTheViewClosesBeforeItsSavedSessionIsRestored(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async endsAWaitingNavigationWhenTheViewClosesBeforeItsSavedSessionIsRestored(isChecking: boolean): Promise<void> {
     const harness = OpenWebViewTests.saved();
     const contents = OpenWebViewTests.rendererless();
     const lookup = Promise.withResolvers<readonly string[]>();
@@ -4345,9 +4377,12 @@ export class OpenWebViewTests {
     harness.open.setAllowedOrigins(["https://example.com"]);
     void harness.open.bindAsync(contents, true);
     const navigation = harness.open.navigateAsync("https://example.com/home", true);
+    if (isChecking)
+      await OpenWebViewTests.drainAsync();
 
     harness.open.close();
     lookup.resolve(["93.184.216.34"]);
+    await OpenWebViewTests.drainAsync();
 
     Assert.isNull(await navigation);
     Assert.areEqual("stop", contents.calls.join(","));

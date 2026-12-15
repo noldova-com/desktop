@@ -461,6 +461,8 @@ export class Resources {
   public static readonly privacyField: string = "privacy";
   public static readonly webViewPrivacyTimeout: number = 2_000;
   public static readonly webViewPrintTimeout: number = 2_000;
+  public static readonly contentPolicyHeader: string = "content-security-policy";
+  public static readonly noDialogsPolicy: string = "sandbox allow-downloads allow-forms allow-orientation-lock allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation allow-top-navigation-to-custom-protocols";
   public static readonly webViewEngineLate: string = "the engine did not answer in time";
   public static readonly networkDomain: string = "Network";
   public static readonly networkDomainPrefix: string = "Network.";
@@ -2543,7 +2545,7 @@ export class Resources {
   const show = globalThis.print;
   const port = document.createElement("i");
   const offer = () => apply(dispatchEvent, document, [new MouseEvent(key, { relatedTarget: port })]);
-  const isAllowed = () => apply(dispatchEvent, port, [new Event(key, { cancelable: true })]);
+  const isAllowed = () => !apply(dispatchEvent, port, [new Event(key, { cancelable: true })]);
   const ask = () => {
     if (isAllowed())
       apply(show, globalThis, []);
@@ -2584,9 +2586,9 @@ export class Resources {
   const judge = event => {
     const rule = globalThis.noldovaPrintRule;
     if (!rule.isControlled && (!needsPress(rule) || navigator.userActivation.hasBeenActive))
-      return;
-    event.preventDefault();
-    console.warn(${JSON.stringify(Resources.printRefusedText)});
+      event.preventDefault();
+    else
+      console.warn(${JSON.stringify(Resources.printRefusedText)});
   };
   const { addEventListener, dispatchEvent } = EventTarget.prototype;
   addEventListener.call(document, key, event => event.relatedTarget.addEventListener(key, judge), { once: true });
@@ -2595,7 +2597,11 @@ export class Resources {
   }
 
   public static formatWebViewPrintsNotHeld(view: string, reason: string): string {
-    return `Web view ${view} may open the print dialog where it should be held back: ${reason}`;
+    return `Web view ${view} has a page without its print rule: ${reason}`;
+  }
+
+  public static formatWebViewPageWithoutDialogs(view: string): string {
+    return `Web view ${view} loads a page that opens no dialogs until it is loaded again: the engine has not confirmed the print rule`;
   }
 
   public static formatWebViewFrameNotStarted(view: string, reason: string): string {
