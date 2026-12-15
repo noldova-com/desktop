@@ -1166,6 +1166,7 @@ export class Resources {
   public static readonly keepOpenChoice: string = "KeepOpen";
   public static readonly closeAnywayChoice: string = "CloseAnyway";
   public static readonly keepOpenFocusSelector: string = "[data-nol-close-notice=KeepOpen]";
+  public static readonly fullScreenExitFocusSelector: string = `.${Resources.searchPaneClass} [role=combobox], ${Resources.keepOpenFocusSelector}, ${Resources.waitFocusSelector}`;
   public static readonly cancelReference: string = "cancel";
   public static readonly notificationsGlyph: IconName = "notifications";
   public static readonly updateFailedItem: string = "Update failed";

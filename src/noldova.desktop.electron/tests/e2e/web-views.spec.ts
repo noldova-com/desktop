@@ -2998,6 +2998,7 @@ test.describe("web views", () => {
       await expect(window.locator("html")).toHaveAttribute("data-was-covered", "yes");
       await pressEscapeInWindowAsync(mainProcess);
       await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
+      await expect.poll(() => readFullScreenViewAsync(window)).toBe("in place, visible, covers nothing");
 
       await waitAsync("waits before its tab closes");
       await pressInFirstViewAsync(mainProcess, "W", [process.platform === "darwin" ? "meta" : "control"]);
@@ -3070,6 +3071,24 @@ test.describe("web views", () => {
       }
     });
 
+  test("the app's search takes typing after a shortcut leaves a page's full screen", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
+      await fillFromFirstViewAsync(mainProcess);
+      await pressInFirstViewAsync(mainProcess, "K", [process.platform === "darwin" ? "meta" : "control"]);
+
+      const search = window.getByRole("combobox", { name: /^Search / });
+      await expect(search).toBeFocused();
+      await window.keyboard.type("note");
+      await expect(search).toHaveValue("note");
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   test("a page that hangs in full screen can't keep the window: a tab switch, an app shortcut, Escape in the window and a close each put it back at once", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();
@@ -3092,6 +3111,12 @@ test.describe("web views", () => {
         expect(hasAnswered(), `the page still hangs, way ${index}`).toBe(false);
         if (index === ways.length - 1)
           break;
+        if (index === 1) {
+          await expect(search).toBeFocused();
+          await window.keyboard.type("note");
+          await expect(search).toHaveValue("note");
+          expect(hasAnswered()).toBe(false);
+        }
         await expect.poll(() => readFirstViewAsync(mainProcess, "document.fullscreenElement === null"), { message: `the page after its hang, way ${index}`, timeout: 15_000 }).toBe(true);
         if (index === 1) {
           await expect(search).toBeFocused();
