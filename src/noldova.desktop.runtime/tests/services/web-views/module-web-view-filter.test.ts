@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { WebViewDocument, WebViewInjection, WebViewRequest, WebViewResourceType, WebViewVerdict } from "@noldova/desktop.protocol";
+import { WebViewCutAddress, WebViewDocument, WebViewInjection, WebViewRequest, WebViewResourceType, WebViewVerdict } from "@noldova/desktop.protocol";
 
 import type { IWebViewFilter } from "../../../src/interfaces/i-web-view-filter.js";
 import { ModuleWebViewFilter } from "../../../src/services/web-views/module-web-view-filter.js";
@@ -53,14 +53,27 @@ export class ModuleWebViewFilterTests {
       () => new Promise(() => undefined)
     ];
     const filter = ModuleWebViewFilterTests.create({ judge: () => (answers.shift() ?? (() => WebViewVerdict.Block))() }, diagnostics);
-    const verdicts: string[] = [];
+    const verdicts: (WebViewVerdict | WebViewCutAddress)[] = [];
 
     for (let index = 0; index < 6; index++)
       verdicts.push(await filter.judgeAsync(ModuleWebViewFilterTests.REQUEST));
 
     const failed = (reason: string): string => `The web view filter of the module notes failed, so its views' requests are allowed until it answers again: ${reason}\n`;
     Assert.areEqual("Allow,Allow,Block,Allow,Allow,Allow", verdicts.join(","));
-    Assert.areEqual([failed("Error: No lists."), failed("RuntimeException: A web view filter answers Allow or Block."), failed("WebViewFailureException: The web view call failed: TimedOut.")].join(String.empty), diagnostics.text);
+    Assert.areEqual([failed("Error: No lists."), failed("RuntimeException: A web view filter answers Allow, Block, or the request's address without some of its query parameters."), failed("WebViewFailureException: The web view call failed: TimedOut.")].join(String.empty), diagnostics.text);
+  }
+
+  @TestMethod
+  public async answersACutOfTheRequestsAddressAndAllowsAnyOtherAddress(): Promise<void> {
+    const diagnostics = new TextOutputFixture();
+    const request = new WebViewRequest("1", "https://example.com/?a=1&b=2", WebViewResourceType.Page, "https://example.com");
+    const addresses = ["https://example.com/?b=2", "https://example.net/?b=2"];
+    const filter = ModuleWebViewFilterTests.create({ judge: () => new WebViewCutAddress(addresses.shift() ?? String.empty) }, diagnostics);
+
+    const verdicts = [await filter.judgeAsync(request), await filter.judgeAsync(request)];
+
+    Assert.areEqual("[{\"url\":\"https://example.com/?b=2\"},\"Allow\"]", JSON.stringify(verdicts));
+    Assert.areEqual("The web view filter of the module notes failed, so its views' requests are allowed until it answers again: RuntimeException: A web view filter answers Allow, Block, or the request's address without some of its query parameters.\n", diagnostics.text);
   }
 
   @TestMethod

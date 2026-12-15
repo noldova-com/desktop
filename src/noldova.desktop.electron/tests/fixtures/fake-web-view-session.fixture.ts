@@ -7,6 +7,7 @@
  */
 
 import type { IWebViewDownloadItem, IWebViewHeadersAnswer, IWebViewPermissionRequest, IWebViewRedirect, IWebViewRequest, IWebViewSession } from "@noldova/desktop.electron";
+import type { IWebViewRequestAnswer } from "../../src/interfaces/i-web-view-request-answer.js";
 
 import { Resources } from "../../src/resources.js";
 import { FakePreventableEvent } from "./fake-preventable-event.fixture.js";
@@ -17,7 +18,7 @@ export class FakeWebViewSession implements IWebViewSession {
   private permissionHandler: ((contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void,
     request: IWebViewPermissionRequest) => void) | null = null;
   private displayHandler: ((webContentsId: number | null, refuse: () => void) => void) | null = null;
-  private requestListener: ((request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void) | null = null;
+  private requestListener: ((request: IWebViewRequest, callback: (response: IWebViewRequestAnswer) => void) => void) | null = null;
   private headersListener: ((request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void) | null = null;
   private responseListener: ((request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void) | null = null;
   private redirectListener: ((redirect: IWebViewRedirect) => void) | null = null;
@@ -71,7 +72,7 @@ export class FakeWebViewSession implements IWebViewSession {
     this.displayHandler = handler;
   }
 
-  public onBeforeRequest(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void {
+  public onBeforeRequest(listener: (request: IWebViewRequest, callback: (response: IWebViewRequestAnswer) => void) => void): void {
     this.requestListener = listener;
   }
 

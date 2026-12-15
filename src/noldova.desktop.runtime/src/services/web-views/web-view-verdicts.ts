@@ -7,8 +7,8 @@
  */
 
 import "@noldova/context.core";
-import { JsonException, type JsonValue } from "@noldova/context.json";
-import { WebViewRequest, WebViewVerdict } from "@noldova/desktop.protocol";
+import { JsonException, type JsonObject, type JsonValue } from "@noldova/context.json";
+import { WebViewCutAddress, WebViewRequest, WebViewVerdict } from "@noldova/desktop.protocol";
 
 import { LateVerdict } from "../../models/late-verdict.js";
 import { Resources } from "../../resources.js";
@@ -23,8 +23,8 @@ export class WebViewVerdicts {
     this.center = center;
   }
 
-  public async judgeAsync(connection: number, requests: readonly JsonValue[]): Promise<readonly (WebViewVerdict | number)[]> {
-    const answers: (WebViewVerdict | null)[] = requests.map(() => null);
+  public async judgeAsync(connection: number, requests: readonly JsonValue[]): Promise<readonly (WebViewVerdict | JsonObject | number)[]> {
+    const answers: (WebViewVerdict | JsonObject | null)[] = requests.map(() => null);
     const verdicts = requests.map((request, index) => this.readVerdictAsync(connection, request).then(verdict => answers[index] = verdict));
     const turn = Promise.withResolvers<null>();
     const immediate = setImmediate(() => turn.resolve(null));
@@ -33,7 +33,7 @@ export class WebViewVerdicts {
     return verdicts.map((verdict, index) => answers[index] ?? this.keep(new LateVerdict(connection, verdict)));
   }
 
-  public async takeAsync(connection: number, id: JsonValue): Promise<WebViewVerdict> {
+  public async takeAsync(connection: number, id: JsonValue): Promise<WebViewVerdict | JsonObject> {
     const late = Number.isInteger(id) ? this.late.get(Number(id)) : undefined;
     if (Object.isUndefined(late) || late.connection !== connection)
       return WebViewVerdict.Allow;
@@ -41,7 +41,7 @@ export class WebViewVerdicts {
     return await late.verdict;
   }
 
-  private async readVerdictAsync(connection: number, value: JsonValue): Promise<WebViewVerdict> {
+  private async readVerdictAsync(connection: number, value: JsonValue): Promise<WebViewVerdict | JsonObject> {
     let request: WebViewRequest;
     try {
       request = WebViewRequest.fromJson(value);
@@ -51,7 +51,8 @@ export class WebViewVerdicts {
         throw error;
       return WebViewVerdict.Allow;
     }
-    return await this.center.judgeAsync(connection, request);
+    const verdict = await this.center.judgeAsync(connection, request);
+    return verdict instanceof WebViewCutAddress ? verdict.toJson() : verdict;
   }
 
   private keep(late: LateVerdict): number {

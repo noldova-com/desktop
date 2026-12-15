@@ -13,6 +13,6 @@ import { WebViewResourceType } from "@noldova/desktop.protocol";
 export class WebViewResourceTypeTests {
   @TestMethod
   public namesEveryMemberByItsName(): void {
-    Assert.areEqual("SubFrame,Stylesheet,Script,Image,Font,Object,Xhr,Ping,CspReport,Media,WebSocket,Other", Object.values(WebViewResourceType).join(","));
+    Assert.areEqual("Page,SubFrame,Stylesheet,Script,Image,Font,Object,Xhr,Ping,CspReport,Media,WebSocket,Other", Object.values(WebViewResourceType).join(","));
   }
 }

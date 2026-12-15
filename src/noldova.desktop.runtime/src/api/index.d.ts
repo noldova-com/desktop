@@ -23,7 +23,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AppShortcut, AppShortcutList, AppWindow, AppWindowList, BuildIdentity, CommandInfo, CommandList, Event, Failure, FailureCode, FileGrant, KeyChord, MainWindow, ModuleStatus, ModuleStatusList, Notification, NotificationList, NotificationPost, PreShellData, ProgramStatus, ProgramStatusList, QualifiedName, Response,
   RunningWork, RuntimeHandover, SettingChange, SettingDefinition, SettingEntry, SettingKey, SettingScope, SettingValue, SettingsSnapshot, StopPolicy, UpdateProcess, WebViewAction,
-  WebViewAnswered, WebViewBlockedPorts, WebViewDeclaration, WebViewDocument, WebViewEvent, WebViewEvents, WebViewFailure, WebViewInfo, WebViewInjection, WebViewNavigation, WebViewPrivacy, WebViewRequest, WebViewVerdict, WorkReport
+  WebViewAnswered, WebViewBlockedPorts, WebViewCutAddress, WebViewDeclaration, WebViewDocument, WebViewEvent, WebViewEvents, WebViewFailure, WebViewInfo, WebViewInjection, WebViewNavigation, WebViewPrivacy, WebViewRequest, WebViewVerdict, WorkReport
 } from "@noldova/desktop.protocol";
 
 /**
@@ -18147,13 +18147,15 @@ export interface IRuntimeWebViews {
  */
 export interface IWebViewFilter {
   /**
-   * Judges one request of a view's page, which waits for the answer. A filter that throws, answers anything but a verdict, or
-   * takes over 250 ms lets the request through, and the runtime's log says so once until it answers again.
+   * Judges one request of a view's page, which waits for the answer. A filter that throws, answers anything but a verdict or the
+   * request's address without some of its query parameters, or takes over 250 ms lets the request through, and the runtime's log
+   * says so once until it answers again. It is asked about a view's own page, of the kind `Page`, only when the module's
+   * `webViews.json` declares `pages`, and can't block that.
    *
    * @param request The request.
-   * @returns The verdict, at once or as a promise; at once costs the page least.
+   * @returns The verdict, or the cut address the request goes to instead, at once or as a promise; at once costs the page least.
    */
-  judge(request: WebViewRequest): WebViewVerdict | Promise<WebViewVerdict>;
+  judge(request: WebViewRequest): WebViewVerdict | WebViewCutAddress | Promise<WebViewVerdict | WebViewCutAddress>;
 
   /**
    * Gives the stylesheet and the script for a page a view is about to load, which waits for the answer; the host asks it again
@@ -19220,10 +19222,10 @@ export declare class WebViewCenter {
    *
    * @param connection The connection that asks.
    * @param request The request.
-   * @returns A promise of the verdict: `Allow` for any connection but the main process's, for a view no module has and for a
+   * @returns A promise of the verdict or of the cut address: `Allow` for any connection but the main process's, for a view no module has and for a
    * module without a filter.
    */
-  public judgeAsync(connection: number, request: WebViewRequest): Promise<WebViewVerdict>;
+  public judgeAsync(connection: number, request: WebViewRequest): Promise<WebViewVerdict | WebViewCutAddress>;
 
   /**
    * Asks the filter of the module that owns a view what to put in a page the view is about to load.

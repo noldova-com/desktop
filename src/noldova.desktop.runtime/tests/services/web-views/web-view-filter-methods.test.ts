@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { JsonException, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ShellEvents, WebViewEvent, WebViewEventKind, WebViewEvents, WebViewInjection, WebViewVerdict } from "@noldova/desktop.protocol";
+import { ShellEvents, WebViewCutAddress, WebViewEvent, WebViewEventKind, WebViewEvents, WebViewInjection, WebViewVerdict } from "@noldova/desktop.protocol";
 
 import { RequestContext } from "../../../src/models/request-context.js";
 import { EventRegistry } from "../../../src/services/registry/event-registry.js";
@@ -125,6 +125,22 @@ export class WebViewFilterMethodsTests {
 
     Assert.areEqual("[\"Block\",1,\"Allow\",2,\"Block\",3,\"Allow\"]", JSON.stringify(first));
     Assert.areEqual("Allow,Block,Allow,Block,Allow,Allow|Allow", `${taken.join(",")}|${forgotten}`);
+  }
+
+  @TestMethod
+  public async givesACutAddressInItsWireFormAtOnceAndLate(): Promise<void> {
+    using _timers = new MockedTimersFixture();
+    const center = WebViewFilterMethodsTests.create();
+    const late = Promise.withResolvers<WebViewCutAddress>();
+    center.filter("notes", { judge: t => t.url.endsWith("?a=1") ? new WebViewCutAddress("https://example.com/") : late.promise });
+    const verdicts = new WebViewVerdicts(center);
+    const questions = ["https://example.com/?a=1", "https://example.com/?b=1"].map(t => WebViewFilterMethodsTests.question("1", t));
+
+    const first = await new WebViewFilterRequestsMethod(verdicts).handleAsync(WebViewFilterMethodsTests.context(questions));
+    late.resolve(new WebViewCutAddress("https://example.com/"));
+    const taken = await new WebViewFilterAnswerMethod(verdicts).handleAsync(WebViewFilterMethodsTests.context(1));
+
+    Assert.areEqual("[[{\"url\":\"https://example.com/\"},1],{\"url\":\"https://example.com/\"}]", JSON.stringify([first, taken]));
   }
 
   private static create(): WebViewCenter {
