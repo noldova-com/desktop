@@ -1046,7 +1046,7 @@ test.describe("web views", () => {
         const sent: string[] = [];
         Reflect.set(globalThis, "sentCommands", sent);
         first.debugger.sendCommand = (method, params, sessionId) => {
-          sent.push(method);
+          sent.push(method === "Runtime.addBinding" ? `${method} ${JSON.stringify(params)}` : method);
           return send(method, params, sessionId);
         };
       });
@@ -1081,8 +1081,9 @@ test.describe("web views", () => {
       const byTheModule = await takeSentAsync();
 
       expect(["Page.getFrameTree", "Page.createIsolatedWorld", "Runtime.evaluate"].map(t => byTheHost.includes(t))).toEqual([true, true, true]);
-      expect(byTheHost.filter(t => t.startsWith("Runtime.") && t !== "Runtime.evaluate")).toEqual([]);
-      expect(byTheModule.filter(t => t.startsWith("Runtime."))).toEqual(["Runtime.enable", "Runtime.disable"]);
+      const linkBinding = `Runtime.addBinding ${JSON.stringify({ name: "noldovaNoteLink", executionContextName: "noldova.linkRecord" })}`;
+      expect(byTheHost.filter(t => t.startsWith("Runtime.") && t !== "Runtime.evaluate" && t !== linkBinding)).toEqual([]);
+      expect(byTheModule.filter(t => t.startsWith("Runtime.") && t !== linkBinding)).toEqual(["Runtime.enable", "Runtime.disable"]);
     }
     finally {
       await stopServerAsync(server);
