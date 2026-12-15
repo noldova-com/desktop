@@ -56,6 +56,17 @@ export class WebViewCutAddressTests {
   }
 
   @TestMethod
+  @TestData("https://example.com/path?", "https://example.com/path", false)
+  @TestData("https://example.com/path?a=1&", "https://example.com/path?a=1", false)
+  @TestData("https://example.com/path?a=1&&b=2", "https://example.com/path?a=1&b=2", false)
+  @TestData("https://example.com/path?key=", "https://example.com/path", true)
+  @TestData("https://example.com/path?a=1&key=", "https://example.com/path?a=1", true)
+  @TestData("https://example.com/path?a=1&&b=2", "https://example.com/path?b=2", true)
+  public countsAParameterWithAnEmptyValueButNoEmptySeparatorAsRemoved(whole: string, cut: string, isCut: boolean): void {
+    Assert.areEqual(isCut, new WebViewCutAddress(cut).isCutOf(whole));
+  }
+
+  @TestMethod
   public cutsNothingFromAnAddressWithoutParametersOrOfAnotherScheme(): void {
     Assert.isFalse(new WebViewCutAddress("https://example.com/").isCutOf("https://example.com/"));
     Assert.isFalse(new WebViewCutAddress("ws://example.com/").isCutOf("ws://example.com/?a=1"));

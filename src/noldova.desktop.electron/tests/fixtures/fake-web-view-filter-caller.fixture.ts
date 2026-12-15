@@ -15,6 +15,7 @@ export class FakeWebViewFilterCaller implements IWebViewFilterCaller {
   public readonly requests: WebViewRequest[] = [];
   public readonly blocked: Set<string> = new Set();
   public readonly cuts: Map<string, WebViewCutAddress> = new Map();
+  public answered: Promise<void> = Promise.resolve();
 
   public readonly documents: WebViewDocument[] = [];
   public injection: (document: WebViewDocument) => Promise<WebViewInjection | null> = () => Promise.resolve(null);
@@ -26,6 +27,6 @@ export class FakeWebViewFilterCaller implements IWebViewFilterCaller {
 
   public judgeAsync(request: WebViewRequest): Promise<WebViewVerdict | WebViewCutAddress> {
     this.requests.push(request);
-    return Promise.resolve(this.cuts.get(request.url) ?? (this.blocked.has(request.url) ? WebViewVerdict.Block : WebViewVerdict.Allow));
+    return this.answered.then(() => this.cuts.get(request.url) ?? (this.blocked.has(request.url) ? WebViewVerdict.Block : WebViewVerdict.Allow));
   }
 }

@@ -138,6 +138,41 @@ export class WebViewFilteringTests {
   }
 
   @TestMethod
+  public async letsTheWholeAddressThroughWhenASiteSendsTheCutOneBackWithAnotherValue(): Promise<void> {
+    const filtering = this.create(new WebViewFilterDeclaration(false, false, true));
+    const ask = (value: number, path: string = "a"): Promise<string> => {
+      const url = `https://example.com/${path}?id=${value}&round=${value}`;
+      this.caller.cuts.set(url, new WebViewCutAddress(`https://example.com/${path}?round=${value}`));
+      return WebViewFilteringTests.judgeAsync(filtering, { id: 1, url, resourceType: "mainFrame", method: "GET" });
+    };
+
+    Assert.areEqual("https://example.com/a?round=1,goes,https://example.com/b?round=3,goes", [await ask(1), await ask(2), await ask(3, "b"), await ask(4)].join(","));
+  }
+
+  @TestMethod
+  public async cutsNothingOnceTheRequestEndedOrThePageWasReplacedBeforeTheAnswerAndCutsTheNextWithItsId(): Promise<void> {
+    const filtering = this.create(new WebViewFilterDeclaration(false, false, true));
+    const page = { id: 1, url: "https://example.com/?a=1", resourceType: "mainFrame", method: "GET" };
+    this.caller.cuts.set(page.url, new WebViewCutAddress("https://example.com/"));
+    const lateAsync = async (end: () => void): Promise<string> => {
+      const answered = Promise.withResolvers<void>();
+      this.caller.answered = answered.promise;
+      const judged = WebViewFilteringTests.judgeAsync(filtering, page);
+      end();
+      this.caller.answered = Promise.resolve();
+      const next = await WebViewFilteringTests.judgeAsync(filtering, page);
+      answered.resolve();
+      const late = await judged;
+      filtering.endRequest(page.id);
+      return `${late} ${next}`;
+    };
+
+    const answers = [await lateAsync(() => filtering.endRequest(page.id)), await lateAsync(() => filtering.endRequests())];
+
+    Assert.areEqual("goes https://example.com/|goes https://example.com/", answers.join("|"));
+  }
+
+  @TestMethod
   public async setsThePagesScriptOnItsResponseAndItsStylesOnceItCommitsAndReplacesThemOnTheNextLoad(): Promise<void> {
     const filtering = this.create(new WebViewFilterDeclaration(false, true));
     const guest = this.createGuest();

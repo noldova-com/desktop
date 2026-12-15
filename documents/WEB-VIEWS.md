@@ -430,8 +430,8 @@ A filter can answer a request with a `WebViewCutAddress`, the request's own addr
   A module that doesn't declare it is never asked about them.
 - The page's address is the cut one everywhere: in the view's events, in its history, which gets no entry for the uncut one, and when the person goes back or forward or reloads.
 - Only a `GET` request is cut, so a form's `POST` goes on with its address, method and body as they are, and a WebSocket's address stays too.
-- One load cuts an address once.
-  A site that needs a parameter redirects the cut address back to the whole one, and then gets the whole one instead of an endless round of redirects.
+- One load cuts an address of the same site and path once.
+  A site that needs a parameter redirects the cut address back to one with the parameter, whatever its value and the other parameters, and then gets that one whole instead of an endless round of redirects.
 - An address changed by the page's own script, without a load, isn't asked about.
 
 ### Injection

@@ -38,11 +38,14 @@ export class WebViewCutAddress {
       return false;
     const parameters = WebViewCutAddress.readParameters(whole[Resources.queryGroup]);
     const kept = WebViewCutAddress.readParameters(cut[Resources.queryGroup]);
+    const removed: string[] = [];
     let found = 0;
     for (const parameter of parameters)
       if (found < kept.length && parameter === kept[found])
         found += 1;
-    return found === kept.length && kept.length < parameters.length;
+      else
+        removed.push(parameter);
+    return found === kept.length && removed.some(t => t !== String.empty);
   }
 
   public toJson(): JsonObject {

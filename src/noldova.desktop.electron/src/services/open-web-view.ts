@@ -291,6 +291,7 @@ export class OpenWebView {
     if (!Object.isNull(previous)) {
       this.setFullScreen(false);
       this.favicon.close();
+      this.filtering.endRequests();
       this.loadStop.end(previous);
       this.sizeWait.end(previous);
       this.endFind();
@@ -1009,6 +1010,7 @@ export class OpenWebView {
     this.entering = null;
     this.setFullScreen(false);
     this.favicon.close();
+    this.filtering.endRequests();
     this.guest = null;
     this.refocusGuest = null;
     this.loadStop.end(guest);

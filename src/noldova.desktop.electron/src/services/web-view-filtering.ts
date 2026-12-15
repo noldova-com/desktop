@@ -49,16 +49,21 @@ export class WebViewFiltering {
     const isAsked = isPage ? this.declaration?.pages === true && request.method === Resources.getMethod : this.declaration?.requests === true;
     if (!this.isFiltered || !isAsked)
       return { cancel: false };
+    const cuts = this.trackCuts(request);
     const verdict = await this.caller.judgeAsync(isPage
       ? new WebViewRequest(this.view, request.url, WebViewResourceType.Page, WebViewFiltering.originOf(request.url))
       : await this.describeAsync(request, readPageAsync, isFrameShownAsync));
     if (verdict instanceof WebViewCutAddress)
-      return this.takesCut(request, verdict) ? { cancel: false, redirectURL: verdict.url } : { cancel: false };
+      return this.takesCut(request, verdict, cuts) ? { cancel: false, redirectURL: verdict.url } : { cancel: false };
     return { cancel: !isPage && verdict === WebViewVerdict.Block };
   }
 
   public endRequest(requestId: number): void {
     this.cuts.delete(requestId);
+  }
+
+  public endRequests(): void {
+    this.cuts.clear();
   }
 
   public startLoad(request: IWebViewRequest): void {
@@ -103,12 +108,25 @@ export class WebViewFiltering {
       WebViewFiltering.originOf(page ?? String.empty), Object.isNull(page) || !isShown ? null : WebViewFiltering.readOrigin(source));
   }
 
-  private takesCut(request: IWebViewRequest, cut: WebViewCutAddress): boolean {
-    const taken = this.cuts.get(request.id) ?? new Set();
-    if (request.method !== Resources.getMethod || taken.has(request.url) || !cut.isCutOf(request.url))
+  private trackCuts(request: IWebViewRequest): Set<string> | null {
+    if (request.method !== Resources.getMethod)
+      return null;
+    const cuts = this.cuts.get(request.id) ?? new Set();
+    this.cuts.set(request.id, cuts);
+    return cuts;
+  }
+
+  private takesCut(request: IWebViewRequest, cut: WebViewCutAddress, cuts: Set<string> | null): boolean {
+    const place = WebViewFiltering.placeOf(request.url);
+    if (Object.isNull(cuts) || this.cuts.get(request.id) !== cuts || cuts.has(place) || !cut.isCutOf(request.url))
       return false;
-    this.cuts.set(request.id, taken.add(request.url));
+    cuts.add(place);
     return true;
+  }
+
+  private static placeOf(url: string): string {
+    const { origin, pathname } = new URL(url);
+    return `${origin}${pathname}`;
   }
 
   private static originOf(url: string): string {

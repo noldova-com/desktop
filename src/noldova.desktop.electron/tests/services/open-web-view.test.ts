@@ -141,6 +141,7 @@ class OpenWebViewHarness {
 
 @TestClass
 export class OpenWebViewTests {
+  private static readonly CUT_PAGE: IWebViewRequest = { id: 1, url: "https://example.com/?a=1", resourceType: "mainFrame", method: "GET" };
   private static readonly PAGE: IWebViewPermissionRequest = { requestingUrl: "https://example.com/", isMainFrame: true };
   private static readonly FRAME: IWebViewPermissionRequest = { requestingUrl: "https://frame.test/", isMainFrame: false };
   private static readonly DECLARATION: WebViewDeclaration = WebViewDeclaration.fromJson({
@@ -1143,6 +1144,40 @@ export class OpenWebViewTests {
     Assert.areEqual(JSON.stringify([
       { cancel: false, redirectURL: "https://example.com/" }, { cancel: false }, { cancel: false, redirectURL: "https://example.com/" }, { cancel: true }
     ]), JSON.stringify([first, again, next, refused]));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async waitsForBothTheFilterAndThePrivacySettingsWhichStartTogetherBeforeItSendsAPageOn(isFilterFirst: boolean): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { pages: true } })).startAsync();
+    const [filter, controls] = OpenWebViewTests.holdPage(harness);
+    const answers: unknown[] = [];
+
+    const judged = harness.open.judgeRequestAsync(OpenWebViewTests.CUT_PAGE).then(t => answers.push(t));
+    await Condition.waitAsync(() => harness.filterCaller.requests.length === 1 && harness.contents.debugger.methods().includes("Network.setCookieControls"));
+    (isFilterFirst ? filter : controls).resolve();
+    await OpenWebViewTests.drainAsync();
+    const early = answers.length;
+    (isFilterFirst ? controls : filter).resolve();
+    await judged;
+
+    Assert.areEqual(0, early);
+    Assert.areEqual(JSON.stringify([{ cancel: false, redirectURL: "https://example.com/" }]), JSON.stringify(answers));
+  }
+
+  @TestMethod
+  public async refusesAPageWhosePermissionEndsWhileItsFilterIsAsked(): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { pages: true } })).startAsync();
+    const [filter, controls] = OpenWebViewTests.holdPage(harness);
+
+    const judged = harness.open.judgeRequestAsync(OpenWebViewTests.CUT_PAGE);
+    await Condition.waitAsync(() => harness.filterCaller.requests.length === 1);
+    controls.resolve();
+    harness.open.setAllowedOrigins([]);
+    filter.resolve();
+
+    Assert.areEqual(JSON.stringify({ cancel: true }), JSON.stringify(await judged));
   }
 
   @TestMethod
@@ -3671,6 +3706,17 @@ export class OpenWebViewTests {
     await sendAsync(4, "touchStart", [{ id: 1, x: 1, y: 1 }], ["touchStart", "touchStart"]);
 
     Assert.areEqual(JSON.stringify(["Start", "End", "Start", "Press", "End", "Start", "End", "Start", "Press", "End"]), JSON.stringify(harness.inputs));
+  }
+
+  private static holdPage(harness: OpenWebViewHarness): readonly [PromiseWithResolvers<void>, PromiseWithResolvers<void>] {
+    const [filter, controls] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    harness.filterCaller.answered = filter.promise;
+    harness.filterCaller.cuts.set(OpenWebViewTests.CUT_PAGE.url, new WebViewCutAddress("https://example.com/"));
+    harness.contents.debugger.replies.set("Network.setCookieControls", () => controls.promise);
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
+    harness.privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block);
+    harness.open.setAllowedOrigins(["https://example.com"]);
+    return [filter, controls];
   }
 
   private static async allowsAsync(open: OpenWebView, request: IWebViewRequest): Promise<boolean> {

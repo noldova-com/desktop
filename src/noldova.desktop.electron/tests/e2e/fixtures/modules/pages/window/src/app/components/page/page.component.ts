@@ -34,7 +34,7 @@ export class PageComponent {
   public readonly instance: InputSignal<string> = input.required<string>();
   public readonly title: InputSignal<string> = input.required<string>();
 
-  protected readonly views: WritableSignal<readonly { id: string; event: string; title: string; keys: string; requests: string; zoom: string; found: string; icons: string; icon: string }[]> = signal([]);
+  protected readonly views: WritableSignal<readonly { id: string; event: string; address: string; title: string; keys: string; requests: string; zoom: string; found: string; icons: string; icon: string }[]> = signal([]);
   protected readonly downloads: WritableSignal<readonly WebViewDownload[]> = signal([]);
   protected readonly acts: WritableSignal<string> = signal(String.empty);
   protected readonly failure: WritableSignal<string> = signal(String.empty);
@@ -98,7 +98,7 @@ export class PageComponent {
       }
       this.handles.push(handle);
       handle.mount(this.content().nativeElement);
-      this.views.update(t => [...t, { id: handle.id, event: String.empty, title: String.empty, keys: String.empty, requests: String.empty, zoom: String.empty, found: String.empty, icons: String.empty, icon: String.empty }]);
+      this.views.update(t => [...t, { id: handle.id, event: String.empty, address: String.empty, title: String.empty, keys: String.empty, requests: String.empty, zoom: String.empty, found: String.empty, icons: String.empty, icon: String.empty }]);
       handle.subscribe(t => this.receive(handle.id, t));
     }
     this.handles[0]?.show();
@@ -106,6 +106,7 @@ export class PageComponent {
 
   private receive(id: string, event: WebViewEvent): void {
     const title = event.kind === WebViewEventKind.State ? String(event.details["title"]) : null;
+    const shown = event.kind === WebViewEventKind.State ? String(event.details["address"]) : null;
     const key = event.kind === WebViewEventKind.Key ? String(event.details["name"]) : null;
     const address = event.kind === WebViewEventKind.NewWindowRequested ? String(event.details["address"]) : null;
     const request = Object.isNull(address) ? String.empty : `${address} ${String(event.details["hadRecentInput"])} ${String(event.details["origin"])} ${String(event.details["disposition"])} ${String(event.details["fromPress"])}\n`;
@@ -114,7 +115,7 @@ export class PageComponent {
     const icon = Object.isUndefined(image) ? null : Object.isString(image) ? image : String.empty;
     this.views.update(list => list.map(t => t.id === id
       ? {
-        ...t, event: event.kind, title: title ?? t.title, keys: Object.isNull(key) ? t.keys : `${t.keys}${key} `, requests: `${t.requests}${request}`, zoom: zoom ?? t.zoom,
+        ...t, event: event.kind, address: shown ?? t.address, title: title ?? t.title, keys: Object.isNull(key) ? t.keys : `${t.keys}${key} `, requests: `${t.requests}${request}`, zoom: zoom ?? t.zoom,
         icons: Object.isNull(icon) ? t.icons : `${t.icons}${icon === String.empty ? "none" : "png"} `, icon: icon ?? t.icon
       }
       : t));
