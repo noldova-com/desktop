@@ -7,11 +7,9 @@
  */
 
 import { writeFile } from "node:fs/promises";
-import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { mock } from "node:test";
-import timers from "node:timers/promises";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -20,6 +18,7 @@ import { DatabaseBusyException } from "@noldova/desktop.runtime";
 import { StartupCancelledException } from "../../../src/exceptions/startup-cancelled.exception.js";
 import { DatabaseSnapshot } from "../../../src/services/database/database-snapshot.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
+import { VirtualTimeFixture } from "../../fixtures/virtual-time.fixture.js";
 
 @TestClass
 export class DatabaseSnapshotTests {
@@ -84,23 +83,14 @@ export class DatabaseSnapshotTests {
     const file = path.join(folder.path, "notes.sqlite");
     using holder = DatabaseSnapshotTests.create(file);
     holder.exec("BEGIN EXCLUSIVE");
-    const pauses: number[] = [];
-    let time = 0;
-    const now = mock.method(performance, "now", () => time);
-    const wait = mock.method(timers, "setTimeout", (milliseconds: number) => {
-      pauses.push(milliseconds);
-      time += milliseconds;
-      return Promise.resolve();
-    });
-    syncBuiltinESMExports();
+    using time = new VirtualTimeFixture();
+    const now = mock.method(performance, "now", () => time.elapsed);
 
-    const refused = await Assert.throwsAsync(() => DatabaseSnapshot.openAsync(file, 120, () => undefined), Error);
+    const refused = await Assert.throwsAsync(() => DatabaseSnapshot.openAsync(file, 120, () => undefined), DatabaseBusyException);
     now.mock.restore();
-    wait.mock.restore();
-    syncBuiltinESMExports();
 
-    Assert.isTrue(refused instanceof DatabaseBusyException, String(refused));
-    Assert.areEqual("50,50,20", pauses.join(","));
+    Assert.areEqual(file, refused.file);
+    Assert.areEqual(120, time.elapsed);
   }
 
   @TestMethod
