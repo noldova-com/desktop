@@ -1888,13 +1888,13 @@ export declare class MigratedDatabase implements Disposable {
   /**
    * Runs an action in one transaction: it commits when the action returns and rolls back when it throws. The action
    * must finish synchronously; an action that returns a promise does not compile, and one that returns a thenable at
-   * run time is rolled back and refused, because an awaited step would run after the commit. Its first `run` on a
-   * database this opening created waits for the file's flush, as a `run` outside a transaction does.
+   * run time is rolled back and refused, because an awaited step would run after the commit. On a database this
+   * opening created, it first waits for the file's flush, as a `run` outside a transaction does.
    *
    * @param action The work; it may read and change the database.
    * @returns What the action returned.
    * @throws {ArgumentException} When the action returned a thenable; nothing was committed.
-   * @throws Error synchronously as the action threw it, a first write's failed flush included, after rolling back.
+   * @throws Error synchronously as the action threw it, after rolling back, or when that flush fails, before the action runs.
    * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts

@@ -164,11 +164,11 @@ export class Resources {
   public static readonly readFreePagesStatement: string = "PRAGMA freelist_count";
   public static readonly freePagesColumn: string = "freelist_count";
   public static readonly reclaimPagesPerStep: number = 1_024;
+  public static readonly flushDatabaseStatement: string = "PRAGMA wal_checkpoint(FULL)";
   public static readonly truncateLogStatement: string = "PRAGMA wal_checkpoint(TRUNCATE)";
   public static readonly busyColumn: string = "busy";
   public static readonly checkpointBusy: number = 1;
   public static readonly writeAheadLogSuffix: string = "-wal";
-  public static readonly flushFileMode: string = "r+";
   public static readonly newDatabaseLimitBytes: number = 65_536;
   public static readonly unreadableFolderInfix: string = "-unreadable-";
   public static readonly rollbackJournalStatement: string = "PRAGMA journal_mode = DELETE";
@@ -252,6 +252,7 @@ export class Resources {
   };
   public static readonly forgetWindowStateStatement: string = "DELETE FROM window_states WHERE device = ? AND window = ?";
   public static readonly databaseBusyTimeout: number = 30_000;
+  public static readonly flushRetryPause: number = 5;
   public static readonly messageEvent: string = "message";
   public static readonly backupVerificationScript: string = [
     "const { DatabaseSync } = require('node:sqlite');",
@@ -260,6 +261,19 @@ export class Resources {
     "try {",
     "  const rows = database.prepare(workerData.statement).all();",
     "  parentPort.postMessage(rows.map(row => row[workerData.column]));",
+    "} finally {",
+    "  database.close();",
+    "}"
+  ].join("\n");
+  public static readonly openModeParameter: string = "mode";
+  public static readonly existingFileMode: string = "rw";
+  public static readonly databaseFlushScript: string = [
+    "const { DatabaseSync } = require('node:sqlite');",
+    "const { parentPort, workerData } = require('node:worker_threads');",
+    "const database = new DatabaseSync(new URL(workerData.location), { timeout: workerData.timeout });",
+    "try {",
+    "  database.exec(workerData.synchronous);",
+    "  parentPort.postMessage(database.prepare(workerData.statement).get()[workerData.column]);",
     "} finally {",
     "  database.close();",
     "}"
