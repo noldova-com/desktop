@@ -158,7 +158,7 @@ export class WebViewHostTests {
     Assert.areEqual(JSON.stringify({ isAttached: true }), JSON.stringify(answer));
     Assert.areEqual("1.3", view.contents.debugger.versions.join(","));
     Assert.areEqual(JSON.stringify([{ method: "Page.enable", params: {} }, { method: "Page.setInterceptFileChooserDialog", params: { enabled: true } }]),
-      JSON.stringify(view.contents.debugger.sent.slice(0, 2)));
+      JSON.stringify(view.contents.debugger.sent.filter(t => t.method === "Page.enable" || t.method === "Page.setInterceptFileChooserDialog")));
     Assert.areEqual("disable_non_proxied_udp", view.contents.rtcPolicy);
     Assert.areEqual(String.empty, view.contents.calls.join(","));
     Assert.areEqual("false,true", [permission, displayMedia].join(","));
@@ -2127,7 +2127,7 @@ export class WebViewHostTests {
 
     Assert.areEqual(JSON.stringify([{ data: "AAAA" }, { kind: "NotAllowed" }, { kind: "NotAllowed" }, { kind: "ShortcutRefused" }, {}, { kind: "ShortcutRefused" }, {}, { kind: "NotOwned" },
       { kind: "ViewClosed" }]), JSON.stringify(answers));
-    Assert.areEqual("Page.enable,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Emulation.setFocusEmulationEnabled,Page.captureScreenshot", debuggee.methods().join(","));
+    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Emulation.setFocusEmulationEnabled,Page.captureScreenshot", debuggee.methods().join(","));
     Assert.areEqual("keyDown k,keyDown k", WebViewHostTests.view(electron, 0).contents.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
   }
 
@@ -2734,7 +2734,7 @@ export class WebViewHostTests {
     await WebViewHostTests.openUnattachedAsync(electron);
     const view = electron.webViews.createGuest(window.webContents.id, WebViewHostTests.PARTITION);
     const attaching = WebViewHostTests.attachAsync(electron, "1", view.contents.id);
-    await Condition.waitAsync(() => view.contents.debugger.methods().length === 1);
+    await Condition.waitAsync(() => view.contents.debugger.methods().includes("Page.enable"));
     window.webContents.startLoading();
     release({});
     const answer = await attaching;

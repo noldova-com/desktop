@@ -55,10 +55,12 @@ import { WebViewEventCut } from "./web-view-event-cut.js";
 import { WebViewFavicon } from "./web-view-favicon.js";
 import { WebViewFiltering } from "./web-view-filtering.js";
 import { WebViewFrameCommits } from "./web-view-frame-commits.js";
+import { WebViewFrameSessions } from "./web-view-frame-sessions.js";
 import { WebViewGuestWait } from "./web-view-guest-wait.js";
 import { WebViewKeyInput } from "./web-view-key-input.js";
 import { WebViewMenu } from "./web-view-menu.js";
 import type { WebViewOriginCheck } from "./web-view-origin-check.js";
+import type { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
 import { WebViewSessionKeeper } from "./web-view-session-keeper.js";
 
@@ -79,6 +81,8 @@ export class OpenWebView {
   private readonly readWindowTop: () => number | undefined;
   private readonly filtering: WebViewFiltering;
   private readonly privacyGuard: WebViewPrivacyGuard;
+  private readonly printGuard: WebViewPrintGuard;
+  private readonly frameSessions: WebViewFrameSessions;
   private readonly commit: WebViewCommit;
   private readonly frameCommits: WebViewFrameCommits;
   private readonly keeper: WebViewSessionKeeper;
@@ -194,7 +198,8 @@ export class OpenWebView {
     filtering: WebViewFiltering,
     allowsInspect: boolean,
     keeper: WebViewSessionKeeper,
-    privacyGuard: WebViewPrivacyGuard) {
+    privacyGuard: WebViewPrivacyGuard,
+    printGuard: WebViewPrintGuard) {
     this.info = info;
     this.windowId = windowId;
     this.partition = partition;
@@ -214,6 +219,8 @@ export class OpenWebView {
     this.readWindowTop = readWindowTop;
     this.filtering = filtering;
     this.privacyGuard = privacyGuard;
+    this.printGuard = printGuard;
+    this.frameSessions = new WebViewFrameSessions(info.id, privacyGuard, printGuard, log);
     this.commit = new WebViewCommit(waitAsync);
     this.frameCommits = new WebViewFrameCommits(waitAsync);
     this.keeper = keeper;
@@ -388,11 +395,12 @@ export class OpenWebView {
     return true;
   }
 
-  public setControlled(isControlled: boolean): void {
-    if (this.isControlled === isControlled)
-      return;
-    this.isControlled = isControlled;
-    this.emit(WebViewEventKind.Controlled, { [Resources.isControlledField]: isControlled });
+  public async setControlledAsync(isControlled: boolean): Promise<void> {
+    if (this.isControlled !== isControlled) {
+      this.isControlled = isControlled;
+      this.emit(WebViewEventKind.Controlled, { [Resources.isControlledField]: isControlled });
+    }
+    await this.printGuard.setControlledAsync(isControlled);
   }
 
   public async navigateAsync(url: string, isOpening: boolean = false, policy: WebViewNavigationPolicy = this.policy): Promise<JsonObject | null> {
@@ -655,10 +663,10 @@ export class OpenWebView {
     return Object.isUndefined(this.search) ? Promise.resolve(OpenWebView.found(0, 0)) : this.requestFindAsync(guest, this.search, false, forward);
   }
 
-  public refuse(request: string): void {
+  public refuse(request: string, asker: string | null = null): void {
     const guest = this.guest;
     const url = Object.isNull(guest) || guest.isDestroyed() ? String.empty : guest.getURL();
-    const origin = OpenWebView.originOf(url);
+    const origin = asker ?? OpenWebView.originOf(url);
     const now = this.now();
     const key = JSON.stringify([request, origin]);
     this.refusals = new Map([...this.refusals].filter(([, at]) => now - at < Resources.refusalMilliseconds));
@@ -943,6 +951,10 @@ export class OpenWebView {
       this.watchLinks(guest);
       void this.favicon.noteStopAsync(guest);
     });
+    guest.on(Resources.consoleMessageEvent, event => {
+      if (this.isBound(guest) && event.message === Resources.printRefusedText)
+        this.refuse(Resources.printRequest, event.frame?.origin ?? null);
+    });
     guest.on(Resources.pageFaviconUpdatedEvent, (_event, favicons) => {
       if (this.isBound(guest))
         void this.favicon.updateAsync(guest, favicons);
@@ -1131,7 +1143,9 @@ export class OpenWebView {
       if (!guest.debugger.isAttached())
         guest.debugger.attach(Resources.webViewProtocolVersion);
       this.isAttached = true;
+      this.printGuard.start(guest);
       await guest.debugger.sendCommand(Resources.pageEnableMethod, {});
+      await guest.debugger.sendCommand(Resources.setAutoAttachMethod, Resources.frameAttachment);
       await guest.debugger.sendCommand(Resources.interceptFileChooserMethod, { [Resources.enabledField]: true });
       if (this.platform !== Resources.macPlatform) {
         await guest.debugger.sendCommand(Resources.addScriptMethod,
@@ -1747,6 +1761,7 @@ export class OpenWebView {
 
   private detach(guest: IWebViewContents): void {
     this.privacyGuard.reset();
+    this.printGuard.reset();
     this.releaseWatchedKeys();
     this.isAttached = false;
     this.isReady = false;
@@ -1772,7 +1787,7 @@ export class OpenWebView {
   }
 
   private receive(guest: IWebViewContents, method: string, params: unknown, sessionId: string): void {
-    this.privacyGuard.receive(guest, method, params);
+    this.frameSessions.receive(guest, method, params, this.committedUrl ?? guest.getURL());
     if (!String.isNullOrWhitespace(sessionId))
       return;
     if (method === Resources.fileChooserOpenedEvent)

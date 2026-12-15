@@ -65,6 +65,8 @@ export type { ISystemNotification } from "../interfaces/i-system-notification.js
 export type { IUtilityProcessHost } from "../interfaces/i-utility-process-host.js";
 export type { IUtilityProcess } from "../interfaces/i-utility-process.js";
 export type { IContextMenuParams } from "../interfaces/i-context-menu-params.js";
+export type { IWebViewConsoleFrame } from "../interfaces/i-web-view-console-frame.js";
+export type { IWebViewConsoleMessage } from "../interfaces/i-web-view-console-message.js";
 export type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 export type { IWebViewDebugger } from "../interfaces/i-web-view-debugger.js";
 export type { IWebViewDownloadItem } from "../interfaces/i-web-view-download-item.js";

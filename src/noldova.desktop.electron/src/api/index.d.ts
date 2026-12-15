@@ -4030,6 +4030,31 @@ export interface IWebViewGuest {
 }
 
 /**
+ * The frame that wrote to a web view's console, as Electron's `WebFrameMain` gives it.
+ */
+export interface IWebViewConsoleFrame {
+  /**
+   * The frame's origin, such as `https://example.com`, or `null` as text for one without its own.
+   */
+  readonly origin: string;
+}
+
+/**
+ * A line a web view's page wrote to its console, as Electron's event gives it.
+ */
+export interface IWebViewConsoleMessage {
+  /**
+   * The line's text.
+   */
+  readonly message: string;
+
+  /**
+   * The frame that wrote it, or null when it has gone.
+   */
+  readonly frame: IWebViewConsoleFrame | null;
+}
+
+/**
  * A web view's page, as Electron's `WebContents` provides it.
  */
 export interface IWebViewContents {
@@ -4613,6 +4638,15 @@ export interface IWebViewContents {
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "context-menu", listener: (event: unknown, params: IWebViewMenuParams) => void): unknown;
+
+  /**
+   * Listens for lines in the console of the page and its frames, from their own scripts and the host's.
+   *
+   * @param event The event's name.
+   * @param listener Receives each line.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "console-message", listener: (event: IWebViewConsoleMessage) => void): unknown;
 
   /**
    * Listens for the page naming its icons, after a navigation or when it changes them.

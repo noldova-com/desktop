@@ -1,0 +1,105 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
+
+import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
+import { WebViewPrintJudge } from "../models/web-view-print-judge.js";
+import { Resources } from "../resources.js";
+import { WebViewSite } from "./web-view-site.js";
+
+export class WebViewPrintGuard {
+  private readonly view: string;
+  private readonly key: string;
+  private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
+  private readonly log: (text: string) => void;
+  private readonly judges: Map<string | null, WebViewPrintJudge> = new Map();
+  private guest: IWebViewContents | null = null;
+  private isControlled: boolean = false;
+
+  public constructor(view: string, key: string, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, log: (text: string) => void) {
+    this.view = view;
+    this.key = key;
+    this.waitAsync = waitAsync;
+    this.log = log;
+  }
+
+  public start(guest: IWebViewContents): void {
+    this.reset();
+    this.guest = guest;
+    this.install(guest, new WebViewPrintJudge(), null);
+  }
+
+  public startFrame(guest: IWebViewContents, session: string, page: string): void {
+    if (this.guest === guest)
+      this.install(guest, new WebViewPrintJudge(WebViewSite.hostOf(page), WebViewSite.suffixOf(page)), session);
+  }
+
+  public endFrame(session: string): void {
+    this.judges.delete(session);
+  }
+
+  public reset(): void {
+    this.guest = null;
+    this.judges.clear();
+  }
+
+  public async setControlledAsync(isControlled: boolean): Promise<void> {
+    this.isControlled = isControlled;
+    const guest = this.guest;
+    if (Object.isNull(guest))
+      return;
+    for (const [session, judge] of this.judges)
+      this.renew(guest, judge, session);
+    const abort = new AbortController();
+    const late = this.waitAsync(Resources.webViewPrintTimeout, abort.signal).then(() => this.noteFailure(Resources.webViewEngineLate), () => undefined);
+    await Promise.race([Promise.all([...this.judges.values()].map(t => t.script)), late]);
+    abort.abort();
+  }
+
+  private install(guest: IWebViewContents, judge: WebViewPrintJudge, session: string | null): void {
+    this.judges.set(session, judge);
+    void this.addAsync(guest, session, { [Resources.sourceField]: Resources.formatPrintWrapScript(this.key), [Resources.runImmediatelyField]: true });
+    this.renew(guest, judge, session);
+  }
+
+  private renew(guest: IWebViewContents, judge: WebViewPrintJudge, session: string | null): void {
+    const added = this.addAsync(guest, session, {
+      [Resources.sourceField]: Resources.formatPrintJudgeScript(this.key, this.isControlled, judge.host, judge.suffix),
+      [Resources.worldNameField]: Resources.printWorld,
+      [Resources.runImmediatelyField]: true
+    });
+    judge.script = this.replaceAsync(guest, session, judge.script, added);
+  }
+
+  private async replaceAsync(guest: IWebViewContents, session: string | null, earlier: Promise<string | null>, added: Promise<string | null | undefined>): Promise<string | null> {
+    const [before, after] = await Promise.all([earlier, added]);
+    if (Object.isUndefined(after))
+      return before;
+    if (!Object.isNull(before))
+      void guest.debugger.sendCommand(Resources.removeScriptMethod, { [Resources.identifierField]: before }, session ?? undefined).catch((error: unknown) => this.noteFailure(String(error)));
+    return after;
+  }
+
+  private async addAsync(guest: IWebViewContents, session: string | null, params: object): Promise<string | null | undefined> {
+    try {
+      const reply = JsonReader.fromValue(await guest.debugger.sendCommand(Resources.addScriptMethod, params, session ?? undefined));
+      return reply.hasField(Resources.identifierField) ? reply.readString(Resources.identifierField) : null;
+    }
+    catch (error) {
+      this.noteFailure(String(error));
+      return undefined;
+    }
+  }
+
+  private noteFailure(reason: string): void {
+    if (!Resources.goneFrameErrors.some(t => reason.includes(t)))
+      this.log(Resources.formatWebViewPrintsNotHeld(this.view, reason));
+  }
+}

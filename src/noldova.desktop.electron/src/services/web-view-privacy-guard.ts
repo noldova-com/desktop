@@ -7,7 +7,6 @@
  */
 
 import "@noldova/context.core";
-import { JsonReader } from "@noldova/context.json";
 import { type WebViewPrivacy, WebViewThirdPartyCookies } from "@noldova/desktop.protocol";
 
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
@@ -57,7 +56,7 @@ export class WebViewPrivacyGuard {
     const asked = this.asked;
     const running = this.running ??= this.settleAsync(guest, this.stopping.signal);
     const abort = new AbortController();
-    const late = this.waitAsync(Resources.webViewPrivacyTimeout, abort.signal).then(() => Promise.reject(new Error(Resources.webViewPrivacyLate)), () => undefined);
+    const late = this.waitAsync(Resources.webViewPrivacyTimeout, abort.signal).then(() => Promise.reject(new Error(Resources.webViewEngineLate)), () => undefined);
     try {
       await Promise.race([running, late]);
     }
@@ -82,11 +81,14 @@ export class WebViewPrivacyGuard {
     this.isNetworkRefused = false;
   }
 
-  public receive(guest: IWebViewContents, method: string, params: unknown): void {
-    if (method !== Resources.attachedToTargetEvent)
-      return;
-    const session = JsonReader.fromValue(params).readString(Resources.sessionIdField);
-    setImmediate(() => void this.startFrameAsync(guest, session).catch((error: unknown) => this.noteFailure(String(error))));
+  public startFrame(guest: IWebViewContents, session: string): readonly Promise<unknown>[] {
+    const sent: Promise<unknown>[] = [];
+    if (this.wanted.blocksCookies)
+      sent.push(guest.debugger.sendCommand(Resources.networkEnableMethod, Resources.quietNetworkBuffers, session),
+        guest.debugger.sendCommand(Resources.setCookieControlsMethod, Resources.createCookieControls(true), session));
+    if (this.wanted.sendsSignal)
+      sent.push(guest.debugger.sendCommand(Resources.addScriptMethod, { [Resources.sourceField]: Resources.globalPrivacyControlScript, [Resources.runImmediatelyField]: true }, session));
+    return sent;
   }
 
   public hides(method: string, isNetworkEnabled: boolean): boolean {
@@ -145,48 +147,25 @@ export class WebViewPrivacyGuard {
 
   private async applyAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, confirmed: WebViewPrivacyControls | null): Promise<void> {
     this.script.removeLeftovers(guest);
-    const sent: Promise<unknown>[] = [];
-    const changesActive = controls.isActive !== confirmed?.isActive;
-    const changesNetwork = (changesActive || this.isNetworkRefused) && !this.isNetworkShared;
+    const changesNetwork = (controls.isActive !== confirmed?.isActive || this.isNetworkRefused) && !this.isNetworkShared;
     this.isNetworkRefused = false;
     if (changesNetwork && controls.isActive)
       this.send(guest, Resources.networkEnableMethod, Resources.quietNetworkBuffers);
-    if (changesActive)
-      sent.push(guest.debugger.sendCommand(Resources.setAutoAttachMethod, Resources.createFrameAttachment(controls.isActive)));
-    if (controls.blocksCookies !== confirmed?.blocksCookies)
-      sent.push(guest.debugger.sendCommand(Resources.setCookieControlsMethod, Resources.createCookieControls(controls.blocksCookies)));
+    const sent = controls.blocksCookies === confirmed?.blocksCookies ? Promise.resolve()
+      : guest.debugger.sendCommand(Resources.setCookieControlsMethod, Resources.createCookieControls(controls.blocksCookies));
     if (controls.sendsSignal)
       this.script.ensure(guest, Resources.globalPrivacyControlScript);
     else
       this.script.drop(guest);
     if (changesNetwork && !controls.isActive)
       this.send(guest, Resources.networkDisableMethod, {});
-    await Promise.all(sent);
-  }
-
-  private async startFrameAsync(guest: IWebViewContents, session: string): Promise<void> {
-    const sent: Promise<unknown>[] = [];
-    if (this.wanted.isActive)
-      sent.push(guest.debugger.sendCommand(Resources.setAutoAttachMethod, Resources.createFrameAttachment(true), session));
-    if (this.wanted.blocksCookies)
-      sent.push(guest.debugger.sendCommand(Resources.networkEnableMethod, Resources.quietNetworkBuffers, session),
-        guest.debugger.sendCommand(Resources.setCookieControlsMethod, Resources.createCookieControls(true), session));
-    if (this.wanted.sendsSignal)
-      sent.push(guest.debugger.sendCommand(Resources.pageEnableMethod, {}, session),
-        guest.debugger.sendCommand(Resources.addScriptMethod, { [Resources.sourceField]: Resources.globalPrivacyControlScript, [Resources.runImmediatelyField]: true }, session));
-    sent.push(guest.debugger.sendCommand(Resources.runIfWaitingMethod, {}, session));
-    await Promise.all(sent);
+    await sent;
   }
 
   private send(guest: IWebViewContents, method: string, params: object): void {
     void guest.debugger.sendCommand(method, params).catch((error: unknown) => {
       this.isNetworkRefused ||= this.guest === guest;
-      this.noteFailure(String(error));
+      this.log(Resources.formatWebViewPrivacyNotApplied(this.view, String(error)));
     });
-  }
-
-  private noteFailure(reason: string): void {
-    if (!Resources.goneFrameErrors.some(t => reason.includes(t)))
-      this.log(Resources.formatWebViewPrivacyNotApplied(this.view, reason));
   }
 }

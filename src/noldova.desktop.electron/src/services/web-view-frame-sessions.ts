@@ -1,0 +1,53 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { JsonReader } from "@noldova/context.json";
+
+import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
+import { Resources } from "../resources.js";
+import type { WebViewPrintGuard } from "./web-view-print-guard.js";
+import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
+
+export class WebViewFrameSessions {
+  private readonly view: string;
+  private readonly privacyGuard: WebViewPrivacyGuard;
+  private readonly printGuard: WebViewPrintGuard;
+  private readonly log: (text: string) => void;
+
+  public constructor(view: string, privacyGuard: WebViewPrivacyGuard, printGuard: WebViewPrintGuard, log: (text: string) => void) {
+    this.view = view;
+    this.privacyGuard = privacyGuard;
+    this.printGuard = printGuard;
+    this.log = log;
+  }
+
+  public receive(guest: IWebViewContents, method: string, params: unknown, page: string): void {
+    if (method === Resources.detachedFromTargetEvent)
+      this.printGuard.endFrame(JsonReader.fromValue(params).readString(Resources.sessionIdField));
+    if (method !== Resources.attachedToTargetEvent)
+      return;
+    const session = JsonReader.fromValue(params).readString(Resources.sessionIdField);
+    setImmediate(() => void this.startAsync(guest, session, page).catch((error: unknown) => this.noteFailure(String(error))));
+  }
+
+  private async startAsync(guest: IWebViewContents, session: string, page: string): Promise<void> {
+    const sent = [
+      guest.debugger.sendCommand(Resources.setAutoAttachMethod, Resources.frameAttachment, session),
+      guest.debugger.sendCommand(Resources.pageEnableMethod, {}, session),
+      ...this.privacyGuard.startFrame(guest, session)
+    ];
+    this.printGuard.startFrame(guest, session, page);
+    sent.push(guest.debugger.sendCommand(Resources.runIfWaitingMethod, {}, session));
+    await Promise.all(sent);
+  }
+
+  private noteFailure(reason: string): void {
+    if (!Resources.goneFrameErrors.some(t => reason.includes(t)))
+      this.log(Resources.formatWebViewFrameNotStarted(this.view, reason));
+  }
+}

@@ -119,6 +119,7 @@ export class Resources {
   public static readonly clearSelection: "clearSelection" = "clearSelection";
   public static readonly foundInPageEvent: "found-in-page" = "found-in-page";
   public static readonly zoomChangedEvent: "zoom-changed" = "zoom-changed";
+  public static readonly consoleMessageEvent: "console-message" = "console-message";
   public static readonly pageFaviconUpdatedEvent: "page-favicon-updated" = "page-favicon-updated";
   public static readonly imageField: string = "image";
   public static readonly factorField: string = "factor";
@@ -458,7 +459,8 @@ export class Resources {
     ["cookies", "localStorage", "indexedDB", "cache", "serviceWorkers", "fileSystems", "webSQL"];
   public static readonly privacyField: string = "privacy";
   public static readonly webViewPrivacyTimeout: number = 2_000;
-  public static readonly webViewPrivacyLate: string = "the engine did not answer in time";
+  public static readonly webViewPrintTimeout: number = 2_000;
+  public static readonly webViewEngineLate: string = "the engine did not answer in time";
   public static readonly networkDomain: string = "Network";
   public static readonly networkDomainPrefix: string = "Network.";
   public static readonly networkEnableMethod: string = "Network.enable";
@@ -466,7 +468,9 @@ export class Resources {
   public static readonly quietNetworkBuffers: JsonObject = { maxTotalBufferSize: 0, maxResourceBufferSize: 0, maxPostDataSize: 0 };
   public static readonly setCookieControlsMethod: string = "Network.setCookieControls";
   public static readonly setAutoAttachMethod: string = "Target.setAutoAttach";
+  public static readonly frameAttachment: JsonObject = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: "iframe" }] };
   public static readonly attachedToTargetEvent: string = "Target.attachedToTarget";
+  public static readonly detachedFromTargetEvent: string = "Target.detachedFromTarget";
   public static readonly sessionIdField: string = "sessionId";
   public static readonly runIfWaitingMethod: string = "Runtime.runIfWaitingForDebugger";
   public static readonly goneFrameErrors: readonly string[] = ["Session with given id not found", "target closed", "No target available"];
@@ -593,6 +597,9 @@ export class Resources {
   public static readonly authenticationRequest: string = "authentication";
   public static readonly certificateRequest: string = "certificate";
   public static readonly nestedViewRequest: string = "nestedView";
+  public static readonly printRequest: string = "print";
+  public static readonly printWorld: string = "noldova.prints";
+  public static readonly printRefusedText: string = "The print dialog stays closed: an agent controls this page, or this frame is from another site and nobody has pressed anything in it.";
   public static readonly addressParameter: string = "address";
   public static readonly linkRefused: string = "A link was not opened: only well-formed http, https and mailto links without credentials open.";
   public static readonly nullCharacter: string = "\u0000";
@@ -2519,8 +2526,75 @@ export class Resources {
     return { enableThirdPartyCookieRestriction: isBlocking, disableThirdPartyCookieMetadata: isBlocking, disableThirdPartyCookieHeuristics: isBlocking };
   }
 
-  public static createFrameAttachment(isOn: boolean): JsonObject {
-    return { autoAttach: isOn, waitForDebuggerOnStart: isOn, flatten: true, ...isOn ? { filter: [{ type: "iframe" }] } : {} };
+  public static formatPrintWrapScript(key: string): string {
+    return `(() => {
+  const key = ${JSON.stringify(key)};
+  const { Event, MouseEvent, String } = globalThis;
+  const { apply, defineProperty } = Reflect;
+  const { addEventListener, dispatchEvent } = EventTarget.prototype;
+  const { toLowerCase } = String.prototype;
+  const { get: readState } = Reflect.getOwnPropertyDescriptor(Document.prototype, "readyState");
+  const { execCommand: run } = Document.prototype;
+  const show = globalThis.print;
+  const port = document.createElement("i");
+  const offer = () => apply(dispatchEvent, document, [new MouseEvent(key, { relatedTarget: port })]);
+  const isAllowed = () => apply(dispatchEvent, port, [new Event(key, { cancelable: true })]);
+  const ask = () => {
+    if (isAllowed())
+      apply(show, globalThis, []);
+  };
+  let isWaiting = false;
+  apply(addEventListener, document, [key + ".ask", offer]);
+  offer();
+  const { print, execCommand } = {
+    print() {
+      if (apply(readState, document, []) === "complete")
+        ask();
+      else if (!isWaiting) {
+        isWaiting = true;
+        apply(addEventListener, globalThis, ["load", ask, { once: true }]);
+      }
+    },
+    execCommand(command, ...rest) {
+      const name = String(command);
+      return apply(toLowerCase, name, []) === "print" && !isAllowed() ? false : apply(run, this, [name, ...rest]);
+    }
+  };
+  defineProperty(globalThis, "print", { value: print, writable: true, enumerable: true, configurable: true });
+  defineProperty(Document.prototype, "execCommand", { value: execCommand, writable: true, enumerable: true, configurable: true });
+})()`;
+  }
+
+  public static formatPrintJudgeScript(key: string, isControlled: boolean, host: string | null, suffix: string | null): string {
+    return `(() => {
+  const isKnown = Object.hasOwn(globalThis, "noldovaPrintRule");
+  globalThis.noldovaPrintRule = ${JSON.stringify({ isControlled, host, suffix })};
+  if (isKnown)
+    return;
+  const key = ${JSON.stringify(key)};
+  const needsPress = ({ host, suffix }) => {
+    const own = URL.parse(origin)?.hostname ?? "";
+    return host !== null && own !== host && (suffix === null || !("." + own).endsWith(suffix));
+  };
+  const judge = event => {
+    const rule = globalThis.noldovaPrintRule;
+    if (!rule.isControlled && (!needsPress(rule) || navigator.userActivation.hasBeenActive))
+      return;
+    event.preventDefault();
+    console.warn(${JSON.stringify(Resources.printRefusedText)});
+  };
+  const { addEventListener, dispatchEvent } = EventTarget.prototype;
+  addEventListener.call(document, key, event => event.relatedTarget.addEventListener(key, judge), { once: true });
+  dispatchEvent.call(document, new Event(key + ".ask"));
+})()`;
+  }
+
+  public static formatWebViewPrintsNotHeld(view: string, reason: string): string {
+    return `Web view ${view} may open the print dialog where it should be held back: ${reason}`;
+  }
+
+  public static formatWebViewFrameNotStarted(view: string, reason: string): string {
+    return `Web view ${view} loads a frame without its settings: ${reason}`;
   }
 
   public static formatOriginReferrer(origin: string): string {
