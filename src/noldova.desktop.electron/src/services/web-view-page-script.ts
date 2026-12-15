@@ -17,7 +17,8 @@ export class WebViewPageScript {
   private readonly log: (text: string) => void;
   private script: WebViewScript | null = null;
   private isFailed: boolean = false;
-  private leftovers: string[] = [];
+  private dropped: Set<WebViewScript> = new Set();
+  private leftovers: Map<string, WebViewScript> = new Map();
 
   public constructor(view: string, log: (text: string) => void) {
     this.view = view;
@@ -29,49 +30,81 @@ export class WebViewPageScript {
   }
 
   public get hasLeftovers(): boolean {
-    return this.leftovers.length > 0;
+    return this.leftovers.size > 0;
   }
 
   public add(guest: IWebViewContents, source: string): void {
-    const script = new WebViewScript();
+    const script = new WebViewScript(source);
+    const dropped = this.dropped;
     this.script = script;
     this.isFailed = false;
     void guest.debugger.sendCommand(Resources.addScriptMethod, { [Resources.sourceField]: source }).then(reply => {
       const id: unknown = Object.isPlainObject(reply) ? Reflect.get(reply, Resources.identifierField) : null;
-      if (!Object.isString(id))
+      if (!Object.isString(id)) {
         this.fail(script, Resources.scriptUnidentified);
-      else if (script.isDropped)
-        this.remove(guest, id);
-      else
-        script.id = id;
-    }, (error: unknown) => this.fail(script, String(error)));
+        return;
+      }
+      script.id = id;
+      dropped.delete(script);
+      if (script.isDropped)
+        this.remove(guest, script, id);
+    }, (error: unknown) => {
+      dropped.delete(script);
+      this.fail(script, String(error));
+    });
   }
 
   public ensure(guest: IWebViewContents, source: string): void {
-    if (Object.isNull(this.script) || this.isFailed)
+    if (!this.isFailed && this.script?.source === source)
+      return;
+    this.drop(guest);
+    if (!this.takeBack(source))
       this.add(guest, source);
   }
 
+  public mayKeepAnother(source: string | null, isInPage: (source: string) => boolean): boolean {
+    const unanswered = [...this.dropped];
+    if (!Object.isNull(this.script) && Object.isNull(this.script.id) && !this.isFailed)
+      unanswered.push(this.script);
+    return [...this.leftovers.values(), ...unanswered.filter(t => t.source !== source)].some(t => isInPage(t.source));
+  }
+
   public removeLeftovers(guest: IWebViewContents): void {
-    for (const id of this.leftovers.splice(0))
-      this.remove(guest, id);
+    const leftovers = [...this.leftovers];
+    this.leftovers.clear();
+    for (const [id, script] of leftovers)
+      this.remove(guest, script, id);
   }
 
   public forget(): void {
     this.script = null;
     this.isFailed = false;
-    this.leftovers = [];
+    this.dropped = new Set();
+    this.leftovers = new Map();
   }
 
   public drop(guest: IWebViewContents): void {
     const script = this.script;
+    const isFailed = this.isFailed;
     this.script = null;
     this.isFailed = false;
-    if (Object.isNull(script))
+    if (Object.isNull(script) || isFailed)
       return;
     script.isDropped = true;
-    if (!Object.isNull(script.id))
-      this.remove(guest, script.id);
+    if (Object.isNull(script.id))
+      this.dropped.add(script);
+    else
+      this.remove(guest, script, script.id);
+  }
+
+  private takeBack(source: string): boolean {
+    const script = [...this.dropped].find(t => t.source === source);
+    if (Object.isUndefined(script))
+      return false;
+    this.dropped.delete(script);
+    script.isDropped = false;
+    this.script = script;
+    return true;
   }
 
   private fail(script: WebViewScript, reason: string): void {
@@ -80,8 +113,15 @@ export class WebViewPageScript {
     this.log(Resources.formatWebViewScriptNotSet(this.view, reason));
   }
 
-  private remove(guest: IWebViewContents, id: string): void {
+  private remove(guest: IWebViewContents, script: WebViewScript, id: string): void {
     const leftovers = this.leftovers;
-    void guest.debugger.sendCommand(Resources.removeScriptMethod, { [Resources.identifierField]: id }).catch(() => leftovers.push(id));
+    void guest.debugger.sendCommand(Resources.removeScriptMethod, { [Resources.identifierField]: id }).catch((error: unknown) => {
+      const reason = String(error);
+      if (reason.includes(Resources.scriptNotFound))
+        return;
+      leftovers.set(id, script);
+      if (!Resources.goneFrameErrors.some(t => reason.includes(t)))
+        this.log(Resources.formatWebViewScriptNotRemoved(this.view, reason));
+    });
   }
 }

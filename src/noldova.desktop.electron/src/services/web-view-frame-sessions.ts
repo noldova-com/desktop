@@ -9,6 +9,7 @@
 import { JsonReader } from "@noldova/context.json";
 
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
+import type { WebViewPrivacyControls } from "../models/web-view-privacy-controls.js";
 import { Resources } from "../resources.js";
 import type { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
@@ -31,16 +32,17 @@ export class WebViewFrameSessions {
       this.printGuard.endFrame(JsonReader.fromValue(params).readString(Resources.sessionIdField));
     if (method !== Resources.attachedToTargetEvent)
       return;
-    const session = JsonReader.fromValue(params).readString(Resources.sessionIdField);
-    setImmediate(() => void this.startAsync(guest, session, page).catch((error: unknown) => this.noteFailure(String(error))));
+    const reader = JsonReader.fromValue(params);
+    const session = reader.readString(Resources.sessionIdField);
+    const isWorker = reader.hasField(Resources.targetInfoField) && reader.readObject(Resources.targetInfoField).readString(Resources.typeField) !== Resources.frameTarget;
+    const isWaiting = reader.hasField(Resources.waitingForDebuggerField) && reader.readBoolean(Resources.waitingForDebuggerField);
+    const controls = this.privacyGuard.pageControls;
+    setImmediate(() => void (isWorker ? this.privacyGuard.startWorkerAsync(guest, controls, session, isWaiting)
+      : this.startAsync(guest, controls, session, page).catch((error: unknown) => this.noteFailure(String(error)))));
   }
 
-  private async startAsync(guest: IWebViewContents, session: string, page: string): Promise<void> {
-    const sent = [
-      guest.debugger.sendCommand(Resources.setAutoAttachMethod, Resources.frameAttachment, session),
-      guest.debugger.sendCommand(Resources.pageEnableMethod, {}, session),
-      ...this.privacyGuard.startFrame(guest, session)
-    ];
+  private async startAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, session: string, page: string): Promise<void> {
+    const sent = [guest.debugger.sendCommand(Resources.pageEnableMethod, {}, session), ...this.privacyGuard.startFrame(guest, controls, session)];
     this.printGuard.startFrame(guest, session, page);
     sent.push(guest.debugger.sendCommand(Resources.runIfWaitingMethod, {}, session));
     await Promise.all(sent);

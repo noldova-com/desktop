@@ -119,6 +119,7 @@ export class ModuleWebViewsTests {
     const declared = create(WebViewDeclaration.fromJson({ privacy: { settings: true } }));
     await declared.webViews.setPrivacyAsync("workspace-1", privacy);
     const invalid = await Assert.throwsAsync(() => declared.webViews.setPrivacyAsync("Not a key", privacy), ArgumentException);
+    const scripted = await Assert.throwsAsync(() => declared.webViews.setPrivacyAsync("workspace-1", new WebViewPrivacy(undefined, undefined, undefined, undefined, undefined, "void 0;")), WebViewFailureException);
     const before = sink.sent.length;
     center.check(7);
     center.answer(7, new WebViewAnswered(2, null, new WebViewFailure(WebViewFailureKind.NotAllowed)));
@@ -131,7 +132,7 @@ export class ModuleWebViewsTests {
     await yieldTurn();
     declared[Symbol.dispose]();
 
-    Assert.areEqual("NotAllowed,NotAllowed", refused.map(t => t.failure.kind).join(","));
+    Assert.areEqual("NotAllowed,NotAllowed,NotAllowed", [...refused, scripted].map(t => t.failure.kind).join(","));
     Assert.areEqual("value", invalid.parameterName);
     Assert.areEqual(0, before);
     Assert.areEqual("2 SetPrivacy workspace-1,3 List undefined,4 SetPrivacy workspace-2,5 ClearSiteData workspace-1", sink.sent.map(([event]) => {

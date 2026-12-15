@@ -60,6 +60,7 @@ export class FileDialogs {
       return null;
     try {
       const start = Object.isNull(choice.folder) || !await this.isFolderAsync(choice.folder) ? {} : { defaultPath: choice.folder };
+      open.tellFileDialogOpened();
       const { canceled, filePaths: [folder] } = await this.dialog.showOpenDialog(open.window.id, { properties: [Resources.openDirectoryProperty], ...start });
       return canceled || this.windows.find(event.sender.id) !== open ? null : folder ?? null;
     }
@@ -80,6 +81,7 @@ export class FileDialogs {
     if (!this.beginAsking(open))
       return null;
     try {
+      open.tellFileDialogOpened();
       const { canceled, filePaths: [file] } = await this.dialog.showOpenDialog(open.window.id, {
         properties: [Resources.openFileProperty],
         ...choice.extensions.length === 0 ? {} : { filters: [{ name: Resources.formatFileFilterName(choice.extensions), extensions: [...choice.extensions] }] },
@@ -106,7 +108,9 @@ export class FileDialogs {
     if (!this.beginAsking(open))
       return FileSaveOutcome.Failed;
     try {
-      const { canceled, filePath } = await this.dialog.showSaveDialog(open.window.id, { defaultPath: await this.inDownloadsAsync(name), properties: [Resources.showOverwriteConfirmationProperty] });
+      const defaultPath = await this.inDownloadsAsync(name);
+      open.tellFileDialogOpened();
+      const { canceled, filePath } = await this.dialog.showSaveDialog(open.window.id, { defaultPath, properties: [Resources.showOverwriteConfirmationProperty] });
       if (canceled || filePath.length === 0 || this.windows.find(event.sender.id) !== open)
         return FileSaveOutcome.Cancelled;
       await FileDialogs.replaceFileAsync(filePath, bytes);
@@ -131,6 +135,7 @@ export class FileDialogs {
       return IssuedFiles.none.toJson();
     try {
       const properties = request.isMultiple ? [Resources.openFileProperty, Resources.multiSelectionsProperty] : [Resources.openFileProperty];
+      open.tellFileDialogOpened();
       const { canceled, filePaths } = await this.dialog.showOpenDialog(open.window.id, { properties });
       if (canceled || this.windows.find(event.sender.id) !== open)
         return IssuedFiles.none.toJson();

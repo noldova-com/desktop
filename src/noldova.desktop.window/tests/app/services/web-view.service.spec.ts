@@ -636,6 +636,32 @@ describe("WebViewService", () => {
     expect(errors).toEqual([]);
   });
 
+  it("hides the guest as soon as the host withdraws its grant even if the document stays in full screen", async () => {
+    const handle = await openAsync();
+    handle.mount(host);
+    handle.show();
+    const element = vi.spyOn(document, "fullscreenElement", "get").mockReturnValue(handle.guest);
+    vi.spyOn(document, "exitFullscreen").mockResolvedValue();
+    const full = (isFullScreen: boolean): void => bridge.publishWebViewEvent({ module: "notes", view: handle.id, kind: "FullScreen", details: { isFullScreen, origin: null } });
+
+    full(true);
+    expect(getComputedStyle(handle.guest).visibility).toBe("visible");
+    full(false);
+    expect(getComputedStyle(handle.guest).visibility).toBe("hidden");
+    document.dispatchEvent(new Event("fullscreenchange"));
+    expect(getComputedStyle(handle.guest).visibility).toBe("hidden");
+    full(true);
+    expect(getComputedStyle(handle.guest).visibility).toBe("visible");
+
+    element.mockReturnValue(null);
+    document.dispatchEvent(new Event("fullscreenchange"));
+    full(false);
+    expect(getComputedStyle(handle.guest).visibility).toBe("visible");
+    element.mockReturnValue(handle.guest);
+    document.dispatchEvent(new Event("fullscreenchange"));
+    expect(getComputedStyle(handle.guest).visibility).toBe("hidden");
+  });
+
   it("keeps a page in full screen unseen while its view is hidden, and leaves every other view as it is", async () => {
     const handle = await openAsync();
     handle.mount(host);
@@ -920,6 +946,28 @@ describe("WebViewService", () => {
     bridge.publishWebViewShortcut({ key: "b", code: "KeyB", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false });
 
     expect(dispatch.mock.calls.map(([t]) => `${t.type} ${t.key} ${t.code} ${t.ctrlKey} ${t.metaKey}`)).toEqual(["keydown b KeyB true false"]);
+  });
+
+  it("runs the shortcut with the withdrawn page hidden even when neither request to leave full screen settles", async () => {
+    const handle = await openAsync();
+    handle.mount(host);
+    handle.show();
+    vi.spyOn(document, "fullscreenElement", "get").mockReturnValue(handle.guest);
+    const exits = vi.spyOn(document, "exitFullscreen").mockImplementation(() => new Promise<void>(() => undefined));
+    const seen: string[] = [];
+    vi.spyOn(TestBed.inject(CommandService), "dispatch").mockImplementation(event => {
+      seen.push(event.key, getComputedStyle(handle.guest).visibility);
+      return true;
+    });
+    const full = (isFullScreen: boolean): void => bridge.publishWebViewEvent({ module: "notes", view: handle.id, kind: "FullScreen", details: { isFullScreen, origin: null } });
+
+    full(true);
+    full(false);
+    bridge.publishWebViewShortcut({ key: "w", code: "KeyW", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false, press: 1 });
+
+    expect(exits).toHaveBeenCalledTimes(2);
+    expect(seen).toEqual(["w", "hidden"]);
+    expect(bridge.shortcutAnswers).toEqual([[1, true]]);
   });
 
   it("offers a key pressed in a view that no command runs to the menu bar's access letters, and answers whether either took it", () => {

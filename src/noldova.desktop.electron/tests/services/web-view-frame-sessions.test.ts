@@ -44,11 +44,13 @@ export class WebViewFrameSessionsTests {
 
     const plain = await this.attachAsync("a");
     await this.privacyGuard.prepareAsync(this.guest, WebViewFrameSessionsTests.PAGE, false);
+    this.guest.show(WebViewFrameSessionsTests.PAGE);
+    this.privacyGuard.noteNavigation(this.guest);
     const guarded = await this.attachAsync("b");
 
     const { ADD, RUN } = WebViewFrameSessionsTests;
-    Assert.areEqual(`Target.setAutoAttach,Page.enable,${ADD},${ADD},${RUN}`, plain);
-    Assert.areEqual(`Target.setAutoAttach,Page.enable,Network.enable,Network.setCookieControls,${ADD},${ADD},${ADD},${RUN}`, guarded);
+    Assert.areEqual(`Page.enable,Target.setAutoAttach,${ADD},${ADD},${RUN}`, plain);
+    Assert.areEqual(`Page.enable,Target.setAutoAttach,Network.enable,Network.setCookieControls,${ADD},${ADD},${ADD},${RUN}`, guarded);
     Assert.areEqual(String.empty, this.logs.join("|"));
   }
 

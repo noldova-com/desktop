@@ -7,6 +7,11 @@
  */
 
 export class WebViewScript {
+  public readonly source: string;
   public id: string | null = null;
   public isDropped: boolean = false;
+
+  public constructor(source: string) {
+    this.source = source;
+  }
 }

@@ -2564,7 +2564,8 @@ export class WebViewHostTests {
   @TestMethod
   public async appliesAProfilesPrivacyToItsOwnPagesRequestsAndClearsOneSiteOnlyForAModuleThatDeclaresIt(): Promise<void> {
     const [electron, launcher, connection] = await WebViewHostTests.startAsync({
-      browser: WebViewDeclaration.fromJson({ privacy: { settings: true } }), notes: WebViewDeclaration.fromJson({ privacy: { partitionConnections: true } }), plain: new WebViewDeclaration()
+      browser: WebViewDeclaration.fromJson({ privacy: { settings: true } }), notes: WebViewDeclaration.fromJson({ privacy: { partitionConnections: true } }), plain: new WebViewDeclaration(),
+      scripts: WebViewDeclaration.fromJson({ privacy: { settings: true, script: true } })
     });
     await WebViewHostTests.openAsync(electron);
     await WebViewHostTests.openAsync(electron, WebViewHostTests.PANE, "workspace-2");
@@ -2573,20 +2574,20 @@ export class WebViewHostTests {
     const privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block, undefined, undefined, true).toJson();
     const answer = (index: number, webContentsId: number | undefined): unknown => sessions[index]?.answerHeaders(
       { id: 1, url: "https://example.com/a.png", resourceType: "image", requestHeaders: { Accept: "*/*" }, ...Object.isUndefined(webContentsId) ? {} : { webContentsId } });
-    const set = (module: string): Promise<JsonObject> => this.commandAsync(launcher, connection, WebViewAction.SetPrivacy, null, { profileKey: "workspace-1", privacy }, module);
+    const set = (module: string, settings: JsonObject = privacy): Promise<JsonObject> => this.commandAsync(launcher, connection, WebViewAction.SetPrivacy, null, { profileKey: "workspace-1", privacy: settings }, module);
     const clear = (module: string): Promise<JsonObject> => this.commandAsync(launcher, connection, WebViewAction.ClearSiteData, null, { profileKey: "workspace-1", origin: "https://example.com" }, module);
     sessions[0]?.addresses.set("example.com", ["93.184.215.14"]);
     await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", ["https://example.com"]);
 
-    const settled = [await set("browser"), await clear("browser")];
-    const refused = [await set("notes"), await set("plain"), await set("unknown"), await clear("notes")];
+    const settled = [await set("browser"), await clear("browser"), await set("scripts", { ...privacy, script: "void 0;" })];
+    const refused = [await set("notes"), await set("plain"), await set("unknown"), await clear("notes"), await set("browser", { ...privacy, script: "void 0;" })];
     await sessions[0]?.requestAsync({ id: 2, url: "https://example.com/", webContentsId: contents[0]?.id ?? 0, resourceType: "mainFrame" });
     for (const session of sessions)
       session.clearFailure = new ProfileNotClearedException();
     const failed = await clear("browser");
 
-    Assert.areEqual("undefined,undefined", settled.map(t => String(t["failure"])).join(","));
-    Assert.areEqual(JSON.stringify(Array.from({ length: 4 }, () => ({ kind: "NotAllowed" }))), JSON.stringify(refused.map(t => t["failure"])));
+    Assert.areEqual("undefined,undefined,undefined", settled.map(t => String(t["failure"])).join(","));
+    Assert.areEqual(JSON.stringify(Array.from({ length: 5 }, () => ({ kind: "NotAllowed" }))), JSON.stringify(refused.map(t => t["failure"])));
     Assert.areEqual(JSON.stringify({ kind: "Unavailable" }), JSON.stringify(failed["failure"]));
     Assert.areEqual("https://example.com,https://example.com", sessions[0]?.clearedSites.join(","));
     Assert.areEqual(JSON.stringify([{ cancel: false, requestHeaders: { "Accept": "*/*", "Sec-GPC": "1" } }, { cancel: false }, { cancel: false }]),

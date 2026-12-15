@@ -7,6 +7,7 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { CommandRun, QualifiedName, WaitingItem, WorkKind } from "@noldova/desktop.protocol";
 import { WorkTracker } from "@noldova/desktop.runtime";
 
 @TestClass
@@ -55,6 +56,44 @@ export class WorkTrackerTests {
   }
 
   @TestMethod
+  public countsTheWorkOfEachKindOnceOneIsNamedAndLeavesOutWhatHasNone(): void {
+    const tracker = new WorkTracker(() => undefined);
+    tracker.begin("Indexing the project");
+    const plain = tracker.report.counts;
+    const command = tracker.begin("Build", "terminal", new WorkKind("command", "commands"));
+    tracker.begin("Reply", "chat", new WorkKind("reply", "replies"));
+    tracker.begin("Lint", "terminal", new WorkKind("command", "commands"));
+    tracker.begin("Waiting for Lint", "chat", null);
+
+    const counted = tracker.report;
+    command[Symbol.dispose]();
+
+    Assert.isNull(plain);
+    Assert.areEqual("1 task,2 command,1 reply", counted.running.map(t => `${t.count} ${t.kind.one}`).join(","));
+    Assert.areEqual("Indexing the project,Build,Reply,Lint,Waiting for Lint", counted.descriptions.join(","));
+    Assert.areEqual("1 task,1 reply,1 command", tracker.report.running.map(t => `${t.count} ${t.kind.one}`).join(","));
+  }
+
+  @TestMethod
+  public listsWhatWaitsOldestFirstUntilItsHandleIsDisposedOrItsOwnerEnds(): void {
+    let changes = 0;
+    const tracker = new WorkTracker(() => changes++);
+    const first = tracker.wait(WorkTrackerTests.item("First"));
+    tracker.wait(WorkTrackerTests.item("Second"), "notes");
+    tracker.wait(WorkTrackerTests.item("Third"), "tasks");
+
+    const all = tracker.report;
+    first[Symbol.dispose]();
+    first[Symbol.dispose]();
+    tracker.endOwnedBy("notes");
+
+    Assert.isTrue(tracker.isEmpty);
+    Assert.areEqual("First,Second,Third", all.waiting.map(t => t.title).join(","));
+    Assert.areEqual("Third", tracker.report.waiting.map(t => t.title).join(","));
+    Assert.areEqual("5 5", `${changes} ${tracker.report.sequence}`);
+  }
+
+  @TestMethod
   public cancelsEveryItem(): void {
     const tracker = new WorkTracker(() => undefined);
     const first = tracker.begin("first");
@@ -65,5 +104,9 @@ export class WorkTrackerTests {
     Assert.isTrue(first.signal.aborted);
     Assert.isTrue(second.signal.aborted);
     Assert.isFalse(tracker.isEmpty);
+  }
+
+  private static item(title: string): WaitingItem {
+    return new WaitingItem(title, new CommandRun(QualifiedName.parse("notes.open"), null));
   }
 }

@@ -22,15 +22,15 @@ export class TrayMenuTemplateTests {
   private static readonly FETCH: string = "data:image/png;base64,RkVUQ0g=";
 
   @TestMethod
-  public async listsFiveWorkRowsWithoutAMoreRowAndLeavesOutTheNotificationsWhenNoneIsUnread(): Promise<void> {
+  public async listsFiveWaitingRowsWithoutAMoreRowAndLeavesOutTheNotificationsWhenNoneIsUnread(): Promise<void> {
     const fixture = new TrayFixture("win32");
     await fixture.startAsync();
 
-    fixture.send("work", { descriptions: ["One", "Two", "Three", "Four", "Five"], sequence: 1 });
+    fixture.send("work", { descriptions: ["Build"], sequence: 1, waiting: ["One", "Two", "Three", "Four", "Five"].map(t => TrayFixture.waiting(t)) });
     fixture.send("notifications", { notifications: [TrayFixture.notification(1, "Read", "clock", true)], quietDevices: [], mutedModules: [], sequence: 1 });
 
     Assert.areEqual(
-      JSON.stringify(["One (disabled)", "Two (disabled)", "Three (disabled)", "Four (disabled)", "Five (disabled)", "-", "Stop agents", "Open Noldova Desktop Sample", "Turn on Do not disturb", "-", "Quit Noldova Desktop Sample"]),
+      JSON.stringify(["One", "Two", "Three", "Four", "Five", "-", "1 task running (disabled)", "-", "Stop agents", "Open Noldova Desktop Sample", "Turn on Do not disturb", "-", "Quit Noldova Desktop Sample"]),
       JSON.stringify(fixture.rows));
   }
 
@@ -61,14 +61,14 @@ export class TrayMenuTemplateTests {
     await fixture.startAsync();
     const long = `Summarize ${"the release notes ".repeat(5)}`;
 
-    fixture.send("work", { descriptions: [`Run\n  the   tests`, long], sequence: 1 });
+    fixture.send("work", { descriptions: [], sequence: 1, waiting: [`Run\n  the   tests`, long].map(t => TrayFixture.waiting(t)) });
     fixture.send("notifications", { notifications: [TrayFixture.notification(1, "Q&A & more")], quietDevices: [], mutedModules: [], sequence: 1 });
 
     const rows = fixture.rows;
-    Assert.areEqual("Run the tests (disabled)", rows[0]);
-    Assert.areEqual(`${long.slice(0, 59).trimEnd()}… (disabled)`, rows[1]);
-    Assert.areEqual(60, (rows[1] ?? String.empty).replace(" (disabled)", String.empty).length);
-    Assert.areEqual("Q&&A && more", rows[2]);
+    Assert.areEqual("Run the tests", rows[0]);
+    Assert.areEqual(`${long.slice(0, 59).trimEnd()}…`, rows[1]);
+    Assert.areEqual(60, (rows[1] ?? String.empty).length);
+    Assert.areEqual("Q&&A && more", rows[3]);
   }
 
   @TestMethod

@@ -566,11 +566,22 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - The main process shows the app's icon in the Windows notification area, the macOS menu bar or the Linux tray while the device setting `desktop.trayIcon` is on: on by default on Windows and Linux, off on macOS.
   On Linux the icon shows only while a tray host is registered on the session bus.
 - On Windows and Linux the icon follows the system's theme as the window's icon does, and a state without a light icon keeps its dark one.
-- The icon shows whether work is running and whether notifications are unread, and its menu lists the running work, the newest unread notifications, Stop agents, opening the app, Turn on or Turn off Do not disturb for this device, and quitting.
+- The icon shows whether work is running and whether notifications are unread, and its menu lists what waits for the person, how much work is running, the newest unread notifications, Stop agents, opening the app, Turn on or Turn off Do not disturb for this device, and quitting.
   Stop agents runs `desktop.stopAgentControl`, and is disabled while the runtime is away; while agent control is stopped, Resume agents takes its place and runs `desktop.resumeAgentControl`.
+  What waits for the person comes first, above every other item, the oldest first: five rows at most, then one that says how many more wait and opens the app.
+  A module reports each with a title and a command through its runtime context's `reportWaiting`, and a click runs that command in the window focused last, or in a new window once its modules are ready when none is open; several clicks run one at a time, in their order, also those that come before that.
+  The next click runs once the command before it ends, or once the window opens a dialog while that command runs, its own or the system's for a file or folder, since the command may then wait for the person.
+  The row goes as soon as the module takes it back; a click that comes later than that runs the command all the same, so the command only shows something and answers nothing, and one that no module offers any more does nothing.
+  The running work is one disabled row that counts it by kind, such as "35 commands and 2 replies running", and while none is counted the menu has no such row.
+  A module names the kind when it begins the work; work without one counts as a task, and work begun with `null` isn't counted in the row, the icon or the tooltip, while the question asked before quitting still lists it.
+  A click on an unread notification opens it the same way, in a new window when none is open.
+  The window comes to the front with the keyboard focus, whether it was behind another app's, hidden or minimized.
+  A Wayland desktop lets an app bring its own window forward only with an activation token, which the tray's click doesn't carry, so there the main process hides the window and shows it again unless it's focused: it keeps its size, or stays maximized or in full screen.
+  Wayland lets no app choose its place or workspace, so the compositor places the window as it does a new one: on GNOME in the middle of the screen, on the workspace the person is on, even when it was on another.
+  The question asked before quitting and another start of the app bring the window forward the same way, while a click on a system notification carries the token, so there the window isn't shown again.
   The menu has no check or radio items, so Windows leaves no empty column for a check mark.
 - An app lists the menu's items in its build's `desktop.product.tray`, as [BUILD.md](BUILD.md) says, and without a list its menu is the one above.
-  A built-in item keeps its behaviour, and its `text` replaces the label of Open, New window, Quit and the work's row while no work runs.
+  A built-in item keeps its behaviour, and its `text` replaces the label of Open, New window and Quit, and the work item's `text` is the row shown while none is counted, which the menu otherwise leaves out.
   `newWindow`, New window, opens another window, as [Several windows](#several-windows) says, and only an app whose `manyWindows` is `true` may list it.
   Stop agents and Do not disturb take `text` for the label of their usual state, Stop agents and Turn on Do not disturb, and `toggledText` for the label once switched, Resume agents and Turn off Do not disturb; each replaces only its own label, and a refused stop key's hint still follows the label.
   The notifications' rows keep the posts' titles.

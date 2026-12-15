@@ -14,5 +14,7 @@ export class ShellNotifications {
   public static readonly saveUnfinished: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.saveUnfinishedMember);
   public static readonly updateReady: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.updateReadyMember);
   public static readonly support: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.supportMember);
-  public static readonly all: readonly QualifiedName[] = [ShellNotifications.saveFailed, ShellNotifications.saveUnfinished, ShellNotifications.updateReady, ShellNotifications.support];
+  public static readonly databaseDamaged: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.databaseDamagedMember);
+  public static readonly all: readonly QualifiedName[] = [ShellNotifications.saveFailed, ShellNotifications.saveUnfinished, ShellNotifications.updateReady, ShellNotifications.support,
+    ShellNotifications.databaseDamaged];
 }

@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { WorkReport } from "@noldova/desktop.protocol";
+import { CommandRun, QualifiedName, WaitingItem, WorkCount, WorkKind, WorkReport } from "@noldova/desktop.protocol";
 
 @TestClass
 export class WorkReportTests {
@@ -25,6 +25,28 @@ export class WorkReportTests {
     Assert.areEqual("Indexing the project,Saving the notes|4", `${copy.descriptions.join(",")}|${copy.sequence}`);
     Assert.areEqual(0, WorkReport.fromJson({ descriptions: [], sequence: 0 }).descriptions.length);
     Assert.areEqual(0, new WorkReport([]).sequence);
+  }
+
+  @TestMethod
+  public keepsWhatItCountsAndWhatWaitsOnTheWireAndLeavesThemOutWhenThereIsNone(): void {
+    const counts = [new WorkCount(new WorkKind("command", "commands"), 35)];
+    const waiting = [new WaitingItem("A note needs a name", new CommandRun(QualifiedName.parse("notes.open"), null))];
+    const report = new WorkReport(["Build"], 1, counts, waiting);
+    counts.pop();
+    waiting.pop();
+
+    const copy = WorkReport.fromJson(JsonReader.parse(JSON.stringify(report.toJson())).toJson());
+
+    Assert.areEqual("35 commands", copy.running.map(t => `${t.count} ${t.kind.many}`).join(","));
+    Assert.areEqual("A note needs a name", copy.waiting.map(t => t.title).join(","));
+    Assert.areEqual("{\"descriptions\":[\"Build\"],\"sequence\":0}", JSON.stringify(new WorkReport(["Build"]).toJson()));
+  }
+
+  @TestMethod
+  public countsEveryPieceAsATaskWhenNoKindIsNamed(): void {
+    Assert.areEqual("2 tasks", WorkReport.fromJson({ descriptions: ["Build", "Lint"], sequence: 1 }).running.map(t => `${t.count} ${t.kind.many}`).join(","));
+    Assert.areEqual(0, new WorkReport([]).running.length);
+    Assert.areEqual(0, new WorkReport(["Waiting for the build"], 1, []).running.length);
   }
 
   @TestMethod

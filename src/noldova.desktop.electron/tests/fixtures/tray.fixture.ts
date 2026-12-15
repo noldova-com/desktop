@@ -58,6 +58,10 @@ export class TrayFixture {
     return { id: String(id), sequence: id, post: { kind: `${owner}.alarm`, title, severity: "Info", actions: [] }, postedAt: "2026-10-03T08:00:00.000Z", isRead };
   }
 
+  public static waiting(title: string): JsonObject {
+    return { title, open: { name: "clock.open", arguments: { alarm: title } } };
+  }
+
   public async startAsync(moduleUrl: string = MainProcessStartFixture.MODULE_URL, tray: readonly ProductTrayItem[] | null = null, isManyWindows: boolean = false): Promise<void> {
     await MainProcessStartFixture.startReadyAsync(this.process.platform, this.launcher, this.electron, new FakeDeviceIdentity(), this.process, this.files, moduleUrl, tray, isManyWindows);
     await Condition.waitAsync(() => this.connection.calls.includes("desktop.readSetting") && this.connection.calls.includes("desktop.agentControl"));

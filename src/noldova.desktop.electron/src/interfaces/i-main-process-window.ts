@@ -39,6 +39,7 @@ export interface IMainProcessWindow {
   isMinimized(): boolean;
   isFocused(): boolean;
   show(): void;
+  hide(): void;
   restore(): void;
   focus(): void;
   close(): void;

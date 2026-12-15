@@ -135,6 +135,12 @@ export class Resources {
   public static readonly mutedModulesField: string = "mutedModules";
   public static readonly idsField: string = "ids";
   public static readonly sequenceField: string = "sequence";
+  public static readonly countsField: string = "counts";
+  public static readonly waitingField: string = "waiting";
+  public static readonly oneField: string = "one";
+  public static readonly manyField: string = "many";
+  public static readonly taskKindOne: string = "task";
+  public static readonly taskKindMany: string = "tasks";
   public static readonly serialField: string = "serial";
   public static readonly portsField: string = "ports";
   public static readonly moduleField: string = "module";
@@ -166,6 +172,7 @@ export class Resources {
   public static readonly recentCommandRepeated: string = "A recent command is listed once.";
   public static readonly notificationSequenceInvalid: string = "A notification's sequence must be a whole number from 1.";
   public static readonly currentSequenceInvalid: string = "The notifications' sequence must be a whole number from 0.";
+  public static readonly workCountInvalid: string = "A count of work must be a whole number from 1.";
   public static readonly workSequenceInvalid: string = "The work's sequence must be a whole number from 0.";
   public static readonly blockedPortsSerialInvalid: string = "The blocked ports' serial must be a whole number from 0.";
   public static readonly blockedPortsInvalid: string = "The blocked ports must be a list of distinct whole numbers from 1 to 65535.";
@@ -311,6 +318,7 @@ export class Resources {
   public static readonly saveUnfinishedMember: string = "saveUnfinished";
   public static readonly updateReadyMember: string = "updateReady";
   public static readonly supportMember: string = "support";
+  public static readonly databaseDamagedMember: string = "databaseDamaged";
   public static readonly optionsField: string = "options";
   public static readonly dynamicField: string = "dynamic";
   public static readonly minimumField: string = "minimum";
@@ -534,6 +542,8 @@ export class Resources {
   public static readonly webViewValuesInvalid: string = "A parameter's values must be distinct texts, finite numbers or booleans, at least one.";
   public static readonly webViewFilterEmpty: string = "A web view's filter judges requests, judges pages, injects, or does more than one of them.";
   public static readonly webViewPrivacyEmpty: string = "A module's web view privacy sets settings, partitions the network, or both.";
+  public static readonly webViewPrivacyScriptAlone: string = "A module's web view privacy script needs its settings too.";
+  public static readonly webViewPrivacyScriptTooLong: string = "A web view profile's script has at most 1,048,576 characters.";
   public static readonly webViewExemptSitesInvalid: string = `A profile's exempt sites are at most ${Resources.webViewExemptSitesLimit} host names in lower case, without a scheme or a port.`;
   public static readonly webViewInjectionTooLong: string = "A web view's injected styles and script have at most 1,048,576 characters each.";
   public static readonly webViewInstanceInvalid: string = "A pane's instance, when given, must not be blank.";

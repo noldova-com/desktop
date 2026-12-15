@@ -60,6 +60,8 @@ export interface IPreloadBridge {
   setMenuBar(menuBar: JsonObject): void;
   onMenuCommand(listener: (id: string) => void): () => void;
   onNotificationOpened(listener: (id: string) => void): () => void;
+  onCommandWaiting(listener: () => void): () => void;
+  onFileDialogOpened(listener: () => void): () => void;
   onQuitQuestion(listener: (question: unknown) => void): () => void;
   answerQuit(choice: string): Promise<boolean>;
   readTrayAvailable(): Promise<unknown>;
@@ -69,6 +71,7 @@ export interface IPreloadBridge {
   readMaximized(): Promise<unknown>;
   onMaximized(listener: (isMaximized: unknown) => void): () => void;
   actOnWindow(action: string): Promise<unknown>;
+  takeCommand(): Promise<unknown>;
   takeOpenPath(hasOpener: boolean): Promise<unknown>;
   openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null, downloads: string, sessionKey: string | null): Promise<unknown>;
   listWebViewDownloads(moduleId: string): Promise<unknown>;

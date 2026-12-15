@@ -149,6 +149,7 @@ export class OpenWebView {
   private keptScroll: ScrollPosition | null = null;
   private pendingScroll: { readonly guest: IWebViewContents; readonly scroll: ScrollPosition; readonly url: string | null; readonly count: number; readonly inputs: number } | null = null;
   private documentCount: number = 0;
+  private pageLoad: number | null = null;
   private navigationCount: number = 0;
   private inputCount: number = 0;
   private refocusGuest: IWebViewContents | null = null;
@@ -539,6 +540,8 @@ export class OpenWebView {
     const isFrame = request.resourceType === Resources.subFrameResource;
     if (isPage && !isRedirect && request.url === Resources.processStartPage)
       return { cancel: true };
+    if (isPage && !isRedirect)
+      this.pageLoad = request.id;
     const policy = isPage && isRedirect
       ? this.pagePolicies.get(request.id) ?? this.loadingPolicy ?? new WebViewNavigationPolicy(this.policy.origins)
       : isPage ? this.loadingPolicy ?? this.policy : this.policy;
@@ -559,7 +562,7 @@ export class OpenWebView {
     }
     const [answer] = await Promise.all([
       isAdmitted ? { cancel: false } : this.filtering.judgeAsync(request, () => this.readPageAsync(guest), t => this.frameCommits.isShownAsync(t.frameTreeNodeId)),
-      isPage && !Object.isNull(guest) ? this.privacyGuard.prepareAsync(guest, request.url, this.enabledDomains.has(Resources.networkDomain)) : undefined
+      isPage && !Object.isNull(guest) && this.pageLoad === request.id ? this.preparePageAsync(guest, request.url, isRedirect) : undefined
     ]);
     if (!answer.cancel && this.guest === guest && (!isPage || this.permits(request.url, policy)))
       return answer;
@@ -576,6 +579,14 @@ export class OpenWebView {
       return { cancel: false };
     this.log(Resources.formatWebViewPageWithoutDialogs(this.info.id));
     return { cancel: false, responseHeaders: WebViewPrintGuard.withoutDialogs(request.responseHeaders ?? {}) };
+  }
+
+  private async preparePageAsync(guest: IWebViewContents, url: string, isRedirect: boolean): Promise<void> {
+    if (this.privacyGuard.mayRunOldScript(guest, url, isRedirect)) {
+      this.log(Resources.formatWebViewSessionRenewed(this.info.id));
+      guest.debugger.detach();
+    }
+    await this.privacyGuard.prepareAsync(guest, url, this.enabledDomains.has(Resources.networkDomain), isRedirect);
   }
 
   public async allowsResponseAsync(request: IWebViewRequest): Promise<boolean> {
@@ -961,6 +972,7 @@ export class OpenWebView {
       this.commit.end();
       this.frameCommits.clear();
       this.filtering.noteNavigation(guest);
+      this.privacyGuard.noteNavigation(guest);
       this.endNavigation();
       this.menu.clear();
       this.noteCommitted(guest);
@@ -973,10 +985,12 @@ export class OpenWebView {
       this.loadStop.end(guest);
       if (!this.isBound(guest))
         return;
+      this.pageLoad = null;
       this.commit.end();
       this.frameCommits.clear();
       this.endNavigation();
       this.watchLinks(guest);
+      void this.privacyGuard.noteStopAsync(guest, this.enabledDomains.has(Resources.networkDomain));
       void this.favicon.noteStopAsync(guest);
     });
     guest.on(Resources.consoleMessageEvent, event => {
@@ -1176,7 +1190,7 @@ export class OpenWebView {
       this.isAttached = true;
       this.printGuard.start(guest);
       await guest.debugger.sendCommand(Resources.pageEnableMethod, {});
-      await guest.debugger.sendCommand(Resources.setAutoAttachMethod, Resources.frameAttachment);
+      await this.privacyGuard.attachAsync(guest);
       await guest.debugger.sendCommand(Resources.interceptFileChooserMethod, { [Resources.enabledField]: true });
       if (this.platform !== Resources.macPlatform) {
         await guest.debugger.sendCommand(Resources.addScriptMethod,
@@ -1809,6 +1823,7 @@ export class OpenWebView {
   private detach(guest: IWebViewContents): void {
     this.privacyGuard.reset();
     this.printGuard.reset();
+    this.filtering.forgetScripts();
     this.releaseWatchedKeys();
     this.isAttached = false;
     this.isReady = false;
@@ -1819,8 +1834,11 @@ export class OpenWebView {
     void this.attachAsync(guest).then(async t => {
       if (!this.isBound(guest) || guest.isDestroyed())
         return;
-      if (Object.isNull(t))
-        await this.privacyGuard.prepareAsync(guest, guest.getURL(), this.enabledDomains.has(Resources.networkDomain));
+      if (Object.isNull(t)) {
+        const prepared = this.privacyGuard.isPrepared ? null : this.privacyGuard.prepareAsync(guest, guest.getURL(), this.enabledDomains.has(Resources.networkDomain));
+        this.privacyGuard.noteNavigation(guest);
+        await prepared;
+      }
       else
         this.loseUnlessEnding(guest, t);
     });
