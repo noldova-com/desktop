@@ -451,6 +451,7 @@ The main process applies them to every page of the profile's views; no setting c
 - `clearSiteDataAsync(profileKey, origin)` clears the cookies of the origin's whole site and the origin's own storage, cache and service workers, such as for bounce-tracking protection.
   The origin is `http:` or `https:` written as a URL's `origin` gives it, such as `https://example.com` or `http://sub.example.com:8080`, lower-case and without a default port; the call refuses any other text, such as a malformed IPv6 address or another spelling of a host, as `https://127.1` is of `https://127.0.0.1`.
   What the site stored inside other sites' pages, which the engine keeps apart for each of them, stays until the profile is cleared.
+  The [kept sessions](#a-kept-session) of views that showed the site stay too, with the text of their form fields, until they are dropped as that section says, such as when the profile is cleared or the view closes.
 - `"partitionConnections": true` beside `settings` keeps the connections that pages of one site use apart from those of another, so a third party can't recognise the person by a connection.
   The engine takes it only as the app starts and for the whole app, so it is a declaration and no setting, and one module that declares it is enough.
 - The host already keeps no HTTP cache for a view's profile, and [its WebRTC policy](#the-hosts-defaults) already sends nothing around a proxy, so neither has a setting.

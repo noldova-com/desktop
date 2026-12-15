@@ -25,8 +25,8 @@ export class WebViewPrivacyGuard {
   private blocksCookies: boolean = false;
   private sendsSignal: boolean = false;
   private applied: Promise<unknown> = Promise.resolve();
+  private confirmed: Promise<unknown> = this.applied;
   private unsure: IWebViewContents | null = null;
-  private generation: number = 0;
 
   public constructor(view: string, readPrivacy: () => WebViewPrivacy | null, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, log: (text: string) => void) {
     this.view = view;
@@ -44,7 +44,6 @@ export class WebViewPrivacyGuard {
     if (this.guest !== guest)
       this.reset();
     this.guest = guest;
-    const generation = this.generation;
     const isUnsure = this.unsure === guest;
     this.unsure = null;
     const privacy = this.readPrivacy();
@@ -52,19 +51,21 @@ export class WebViewPrivacyGuard {
     const blocksCookies = isGuarded && privacy.thirdPartyCookies === WebViewThirdPartyCookies.Block;
     const sendsSignal = isGuarded && privacy.globalPrivacyControl;
     if (isUnsure || blocksCookies !== this.blocksCookies || sendsSignal !== this.sendsSignal)
-      this.applied = this.applyAsync(guest, blocksCookies, sendsSignal, isNetworkEnabled, isUnsure);
+      this.applied = this.applyAsync(guest, blocksCookies, sendsSignal, isNetworkEnabled, isUnsure || this.applied !== this.confirmed);
     else if (!this.isActive)
       return;
     else if (this.sendsSignal)
       this.script.restore(guest, Resources.globalPrivacyControlScript);
+    const applied = this.applied;
     const abort = new AbortController();
     const late = this.waitAsync(Resources.webViewPrivacyTimeout, abort.signal).then(() => Promise.reject(new Error(Resources.webViewPrivacyLate)), () => undefined);
     try {
-      await Promise.race([this.applied, late]);
+      await Promise.race([applied, late]);
+      this.confirmed = applied;
     }
     catch (error) {
       this.log(Resources.formatWebViewPrivacyNotApplied(this.view, String(error)));
-      if (generation === this.generation) {
+      if (applied === this.applied) {
         this.script.drop(guest);
         this.reset();
         this.guest = guest;
@@ -77,12 +78,12 @@ export class WebViewPrivacyGuard {
   }
 
   public reset(): void {
-    this.generation += 1;
     this.unsure = null;
     this.guest = null;
     this.blocksCookies = false;
     this.sendsSignal = false;
     this.applied = Promise.resolve();
+    this.confirmed = this.applied;
   }
 
   public receive(guest: IWebViewContents, method: string, params: unknown): void {
@@ -100,17 +101,17 @@ export class WebViewPrivacyGuard {
     return this.isActive && method === Resources.networkDisableMethod;
   }
 
-  private async applyAsync(guest: IWebViewContents, blocksCookies: boolean, sendsSignal: boolean, isNetworkEnabled: boolean, isUnsure: boolean): Promise<void> {
+  private async applyAsync(guest: IWebViewContents, blocksCookies: boolean, sendsSignal: boolean, isNetworkEnabled: boolean, sendsAll: boolean): Promise<void> {
     const wasActive = this.isActive;
-    const changesCookies = isUnsure || blocksCookies !== this.blocksCookies;
-    const changesSignal = isUnsure || sendsSignal !== this.sendsSignal;
+    const changesCookies = sendsAll || blocksCookies !== this.blocksCookies;
+    const changesSignal = sendsSignal !== this.sendsSignal;
     this.blocksCookies = blocksCookies;
     this.sendsSignal = sendsSignal;
     const isActive = this.isActive;
     const sent: Promise<unknown>[] = [];
-    if (isActive && (isUnsure || !wasActive) && !isNetworkEnabled)
+    if (isActive && (sendsAll || !wasActive) && !isNetworkEnabled)
       this.send(guest, Resources.networkEnableMethod, Resources.quietNetworkBuffers);
-    if (isUnsure || isActive !== wasActive)
+    if (sendsAll || isActive !== wasActive)
       sent.push(guest.debugger.sendCommand(Resources.setAutoAttachMethod, Resources.createFrameAttachment(isActive)));
     if (changesCookies)
       sent.push(guest.debugger.sendCommand(Resources.setCookieControlsMethod, Resources.createCookieControls(blocksCookies)));
