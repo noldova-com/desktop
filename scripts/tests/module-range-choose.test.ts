@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { ModuleRangeFolderFixture } from "./fixtures/module-range-folder.fixture.ts";
+import { ModuleRangeRegistryFixture } from "./fixtures/module-range-registry.fixture.ts";
 
 const IS_POSIX = process.platform !== "win32";
 const INSTALLED = { "node_modules/.package-lock.json": { lockfileVersion: 3 } };
@@ -29,8 +30,8 @@ function notice(version: string, missing: string): string {
   return `::notice::Noldova Desktop ${version} is left out, not yet published by ${missing}.`;
 }
 
-function registry(versions: Readonly<Record<string, unknown>>, fields: object = {}): object {
-  return { fields: { ...FIELDS, ...fields }, newest: {}, forced: {}, versions };
+function registry(versions: Readonly<Record<string, readonly string[]>>, fields: Readonly<Record<string, object>> = {}, failing: readonly string[] = []): ModuleRangeRegistryFixture {
+  return new ModuleRangeRegistryFixture({ ...FIELDS, ...fields }, versions, failing);
 }
 
 describe("module-range.yml's step that chooses the Noldova Desktop version", { skip: !IS_POSIX }, () => {
@@ -97,11 +98,11 @@ describe("module-range.yml's step that chooses the Noldova Desktop version", { s
     assert.ok(!result.output.includes("legacy"), result.output);
   });
 
-  it("reads npm's answer of one version as a string, and notes nothing when every package has published the version the range picks", async () => {
+  it("reads npm's answer of one version, which is no list, and notes nothing when every package has published the version the range picks", async () => {
     await using folder = await ModuleRangeFolderFixture.createAsync(RUNTIME_ONLY, registry({
-      "@noldova/desktop.build": "0.0.10",
+      "@noldova/desktop.build": ["0.0.10"],
       "@noldova/desktop.runtime": ["0.0.10"],
-      "@noldova/desktop.protocol": "0.0.10"
+      "@noldova/desktop.protocol": ["0.0.10"]
     }));
 
     const result = await folder.chooseAsync();
@@ -127,11 +128,25 @@ describe("module-range.yml's step that chooses the Noldova Desktop version", { s
     assert.ok(result.output.includes("::error::No published version is inside >=0.0.10 <0.1.0."), result.output);
   });
 
+  it("asks npm once for each package, whatever the number of versions it goes through, since each start is slow on a busy machine", async () => {
+    await using folder = await ModuleRangeFolderFixture.createAsync(RUNTIME_ONLY, registry({
+      "@noldova/desktop.build": ["0.0.10", "0.0.11", "0.0.12"],
+      "@noldova/desktop.runtime": ["0.0.10", "0.0.11", "0.0.12"],
+      "@noldova/desktop.protocol": ["0.0.10"]
+    }));
+
+    const result = await folder.chooseAsync();
+
+    assert.equal(result.status, 0, result.output);
+    assert.equal(await folder.readOutputAsync(), `${RANGE}version=0.0.10\n`);
+    assert.deepEqual(await folder.readViewsAsync(), ["@noldova/desktop.build@>=0.0.0", "@noldova/desktop.runtime@>=0.0.0", "@noldova/desktop.protocol@>=0.0.0"]);
+  });
+
   it("fails on an npm error other than a missing package, without choosing", async () => {
-    await using folder = await ModuleRangeFolderFixture.createAsync(RUNTIME_ONLY, { ...registry({
+    await using folder = await ModuleRangeFolderFixture.createAsync(RUNTIME_ONLY, registry({
       "@noldova/desktop.build": ["0.0.10"],
       "@noldova/desktop.runtime": ["0.0.10"]
-    }), failing: ["@noldova/desktop.protocol"] });
+    }, {}, ["@noldova/desktop.protocol"]));
 
     const result = await folder.chooseAsync();
 

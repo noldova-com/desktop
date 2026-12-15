@@ -11,6 +11,7 @@ import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { FolderCreation } from "../../../src/noldova.desktop.build/src/services/files/folder-creation.ts";
+import { ModuleRangeRegistryFixture } from "./module-range-registry.fixture.ts";
 import { StepRun } from "./step-run.ts";
 import { WorkflowStepFixture } from "./workflow-step.fixture.ts";
 
@@ -31,17 +32,7 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
     "};",
     "if (command === \"view\") {",
     "  const [spec, field] = rest;",
-    "  const at = spec.lastIndexOf(\"@\");",
-    "  if ((registry.failing ?? []).includes(spec)) {",
-    "    process.stderr.write(\"npm error code E500\\n\");",
-    "    process.exit(1);",
-    "  }",
-    "  if (at <= 0 && !(spec in registry.versions)) {",
-    "    process.stdout.write(JSON.stringify({ error: { code: \"E404\", summary: `No match found for ${spec}` } }));",
-    "    process.stderr.write(\"npm error code E404\\n\");",
-    "    process.exit(1);",
-    "  }",
-    "  const value = at > 0 ? (registry.fields[spec] ?? registry.fields[spec.slice(0, at)])?.[field] : registry.versions[spec];",
+    "  const value = registry.fields[spec.slice(0, spec.lastIndexOf(\"@\"))]?.[field];",
     "  process.stdout.write(value === undefined ? \"\" : JSON.stringify(value));",
     "}",
     "if (command === \"install\") {",
@@ -82,7 +73,7 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
     this.fake = path.join(folder, "fake-npm");
   }
 
-  public static async createAsync(files: Readonly<Record<string, object>>, registry: object): Promise<ModuleRangeFolderFixture> {
+  public static async createAsync(files: Readonly<Record<string, object>>, registry: ModuleRangeRegistryFixture): Promise<ModuleRangeFolderFixture> {
     const fixture = new ModuleRangeFolderFixture(await FolderCreation.createTemporaryAsync("module-range-"));
     for (const [file, content] of Object.entries(files)) {
       await mkdir(path.dirname(path.join(fixture.folder, file)), { recursive: true });
@@ -95,8 +86,13 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
     await writeFile(path.join(fixture.fake, "npm.mjs"), ModuleRangeFolderFixture.SCRIPT);
     await writeFile(path.join(fixture.fake, "registry.json"), JSON.stringify(registry));
     await writeFile(path.join(fixture.fake, "installs.txt"), "");
+    await writeFile(path.join(fixture.fake, "views.txt"), "");
+    for (const [name, answer] of registry.published)
+      await fixture.writeAnswerAsync("published", name, answer);
+    for (const name of registry.failing)
+      await fixture.writeAnswerAsync("failing", name, "");
     const command = path.join(fixture.fake, "bin", "npm");
-    await writeFile(command, `#!/bin/sh\nexec "${process.execPath}" "${path.join(fixture.fake, "npm.mjs")}" "$@"\n`);
+    await writeFile(command, fixture.formatCommand());
     await chmod(command, 0o755);
     return fixture;
   }
@@ -124,7 +120,11 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
   }
 
   public async readInstallsAsync(): Promise<readonly string[]> {
-    return (await readFile(path.join(this.fake, "installs.txt"), "utf8")).split("\n").filter(t => t.length > 0);
+    return await this.readLinesAsync("installs.txt");
+  }
+
+  public async readViewsAsync(): Promise<readonly string[]> {
+    return await this.readLinesAsync("views.txt");
   }
 
   public async readVersionAsync(name: string, folder: string = "."): Promise<string> {
@@ -134,5 +134,37 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
 
   public async [Symbol.asyncDispose](): Promise<void> {
     await rm(this.folder, { recursive: true, force: true });
+  }
+
+  private formatCommand(): string {
+    return [
+      "#!/bin/sh",
+      `fake="${this.fake}"`,
+      "name=\"${2%@>=0.0.0}\"",
+      "if [ \"$*\" != \"view $name@>=0.0.0 name version dependencies peerDependencies --json\" ]; then",
+      `  exec "${process.execPath}" "$fake/npm.mjs" "$@"`,
+      "fi",
+      "echo \"$2\" >> \"$fake/views.txt\"",
+      "if [ -f \"$fake/failing/$name\" ]; then",
+      "  echo \"npm error code E500\" >&2",
+      "  exit 1",
+      "fi",
+      "if [ ! -f \"$fake/published/$name\" ]; then",
+      "  echo \"npm error code E404\" >&2",
+      "  exit 1",
+      "fi",
+      "while IFS= read -r line; do echo \"$line\"; done < \"$fake/published/$name\"",
+      ""
+    ].join("\n");
+  }
+
+  private async writeAnswerAsync(kind: string, name: string, answer: string): Promise<void> {
+    const file = path.join(this.fake, kind, name);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, `${answer}\n`);
+  }
+
+  private async readLinesAsync(file: string): Promise<readonly string[]> {
+    return (await readFile(path.join(this.fake, file), "utf8")).split("\n").filter(t => t.length > 0);
   }
 }
