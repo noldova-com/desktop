@@ -4,6 +4,60 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.56
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.92 or later, below 0.1.0, with this version: `@noldova/desktop.window` peers on the kit at `>=0.0.92 <0.1.0` (#847, #863, #876, #888, #896).
+
+A module with web views checks one point:
+- When `setAllowedOriginsAsync` gets a list it can't read, the view's earlier list is now cleared too, and the call rejects with `NotAllowed` (#794).
+  Before, the earlier list stayed, so a site the module had removed could stay open to the view.
+  Wait for the call to succeed before you navigate the view.
+
+Other modules need no change.
+Code that implements the web view interfaces of `@noldova/desktop.electron` itself, such as a test double, needs these changes to compile:
+- `IWebViewSession` has the new member `locateFolder` (#753), and its `onBeforeRequest` callback now gets an `IWebViewRequestAnswer` (#868).
+- `IWebViewContents` has the new member `executeJavaScriptInFrame`, and the permission handler gets an `IWebViewPermissionRequest` (#745, #838).
+
+**Databases**
+
+- On macOS, the copy of a module's database before a migration is now a clone where the disk allows it, as on APFS (#859).
+  It takes no time and no free space, so only the check of the copy is left of that wait.
+- The check of that copy no longer has a time limit, and the startup card names what runs and shows the elapsed time (#807).
+- A backup of a database no longer runs forever while another program saves to it or locks it (#872).
+- A new database is written to disk through SQLite, so the runtime keeps SQLite's lock on it and another program can't delete the log it writes to (#865).
+
+**Web views**
+
+- A module can filter the requests its [web views](documents/WEB-VIEWS.md) make, and add styles and a script to their pages (#747).
+  The filter can also cut query parameters from an address, and from a page's own address with `"pages": true` (#868).
+- A module can set the privacy of its web views with `setPrivacyAsync`: other sites' cookies, the referrer, link pings and Global Privacy Control, with exempt sites (#754, #862).
+  `clearSiteDataAsync` clears one site's data.
+- A page can go full screen on the person's own press, such as from a video's button (#745, #802, #838).
+  Esc ends it, and the window goes back to its size and place.
+  The module gets a `FullScreen` event, and can end it with `leaveFullScreenAsync`.
+  When the host refuses or takes back a full screen, the page is hidden at once, and shortcuts, close and quit no longer wait for it (#894).
+- A module can let one view open any public page, by passing `true` as the third argument of `setAllowedOriginsAsync` (#794).
+  In such a view, `LinkPressed` tells the module which link the person pressed (#882).
+- A web view can come back after a restart with its history, scroll position and form text: pass `openAsync` a `sessionKey`, and pass `{ isOpening: true }` to the `navigateAsync` that opens the view's own saved address (#753).
+- The window part gets a `ContextMenu` event when the person asks for the menu in a web view, with what is under it and the actions the host offers, such as edits, spelling suggestions and media controls (#760).
+- A web view checks spelling with the person's spelling settings, as the window does (#760).
+  On Windows and Linux, spell checking now stays off once the person turns it off (#822).
+- A download is complete as soon as it shows under its own name, also on a drive without hard links, such as one in exFAT (#825).
+  When the file can't be put in place, it's kept in the download's own folder, and the reason says where.
+- A tab that moves to another group keeps its page's scroll position, also when the page loads before the tab has a size (#57).
+- A web view whose page crashed no longer reports an icon after the crash (#823).
+
+**Window and runtime**
+
+- A document's tab can have a `tooltip` of its own, which also shows when the title isn't cut (#845).
+- The runtime's process always ends after its stop, at most 3 seconds later, and its errors file names what was still open (#797).
+- On Windows, the app's log no longer says now and then that the launcher couldn't read the runtime's start progress while the runtime was removing that file (#801).
+- The tray menu starts with what waits for the person, at most five rows, and counts the running work in one row, such as "24 commands running" (#829).
+  A module reports what waits with `reportWaiting`, and names the kind of its work with the second argument of `beginWork`; work without a kind counts as a task.
+  On GNOME with Wayland, a click in the menu now brings the window forward; the window can come back in another place.
+- The Message text size setting says that it sets messages and the other text a person reads and writes (#874).
+
 ## 0.0.55
 
 An app must act on one point:
