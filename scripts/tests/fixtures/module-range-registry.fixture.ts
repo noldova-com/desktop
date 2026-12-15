@@ -7,6 +7,13 @@
  */
 
 export class ModuleRangeRegistryFixture {
+  private static readonly DESKTOP_FIELDS: Readonly<Record<string, object>> = {
+    "@noldova/desktop.build": { dependencies: {}, peerDependencies: { "@noldova/desktop.runtime": "0.0.10", "@noldova/context.core": ">=0.0.7 <0.1.0" } },
+    "@noldova/desktop.runtime": { dependencies: { "@noldova/desktop.protocol": "0.0.10" }, peerDependencies: {} },
+    "@noldova/desktop.protocol": { dependencies: {}, peerDependencies: {} },
+    "@noldova/desktop.window": { dependencies: {}, peerDependencies: {} }
+  };
+
   public readonly fields: Readonly<Record<string, object>>;
   public readonly versions: Readonly<Record<string, readonly string[]>>;
   public readonly failing: readonly string[];
@@ -20,6 +27,14 @@ export class ModuleRangeRegistryFixture {
     this.failing = failing;
     this.newest = newest;
     this.forced = forced;
+  }
+
+  public static ofDesktop(versions: Readonly<Record<string, readonly string[]>>, fields: Readonly<Record<string, object>> = {}, failing: readonly string[] = []): ModuleRangeRegistryFixture {
+    return new ModuleRangeRegistryFixture({ ...ModuleRangeRegistryFixture.DESKTOP_FIELDS, ...fields }, versions, failing);
+  }
+
+  public static formatNotice(version: string, missing: string): string {
+    return `::notice::Noldova Desktop ${version} is left out, not yet published by ${missing}.`;
   }
 
   public get published(): ReadonlyMap<string, string> {

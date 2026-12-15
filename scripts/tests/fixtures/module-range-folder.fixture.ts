@@ -10,6 +10,9 @@ import { spawnSync } from "node:child_process";
 import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
+
 import { FolderCreation } from "../../../src/noldova.desktop.build/src/services/files/folder-creation.ts";
 import { ModuleRangeRegistryFixture } from "./module-range-registry.fixture.ts";
 import { StepRun } from "./step-run.ts";
@@ -128,8 +131,10 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
   }
 
   public async readVersionAsync(name: string, folder: string = "."): Promise<string> {
-    const manifest: unknown = JSON.parse(await readFile(path.join(this.folder, folder, "node_modules", name, ModuleRangeFolderFixture.MANIFEST), "utf8"));
-    return String(Reflect.get(Object(manifest), "version"));
+    const version = JsonReader.parse(await readFile(path.join(this.folder, folder, "node_modules", name, ModuleRangeFolderFixture.MANIFEST), "utf8")).readValue("version");
+    if (!Object.isString(version))
+      throw new Error(`The manifest of ${name} gives no version.`);
+    return version;
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {

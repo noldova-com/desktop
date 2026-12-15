@@ -8,8 +8,9 @@
 
 import { execFile, execFileSync } from "node:child_process";
 import { channel } from "node:diagnostics_channel";
-import { chmod, mkdir, realpath, stat } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { setTimeout } from "node:timers/promises";
@@ -24,11 +25,9 @@ import type { IPosixProcessAddon } from "../../../src/interfaces/i-posix-process
 import { NativeAddon } from "../../../src/services/native/native-addon.js";
 import { AddonModuleFixture } from "../../fixtures/addon-module.fixture.js";
 import { CommandOutcomeFixture } from "../../fixtures/command-outcome.fixture.js";
-import { DiskImageStallFixture } from "../../fixtures/disk-image-stall.fixture.js";
 import { MacListingFixture } from "../../fixtures/mac-listing.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { SystemCommandFixture } from "../../fixtures/system-command.fixture.js";
-import { TestStepFixture } from "../../fixtures/test-step.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
@@ -39,8 +38,22 @@ export class MacFolderProtectorTests {
   private static readonly RELEASE_ATTEMPTS: number = 30;
   private static readonly RELEASE_PAUSE_MILLISECONDS: number = 2000;
   private static readonly COMMAND_LIMIT_MILLISECONDS: number = 20_000;
-  private static readonly NO_LIMIT: number = 0;
+  private static readonly IMAGE_LIMIT_MILLISECONDS: number = 30_000;
+  private static readonly MOUNT_LIMIT_MILLISECONDS: number = 2_000;
+  private static readonly REFUSAL_LIMIT_MILLISECONDS: number = 2_000;
   private static readonly HOLDERS_LIMIT_MILLISECONDS: number = 8_000;
+  private static readonly STALL_LIMIT_MILLISECONDS: number = 5_000;
+  private static readonly EXPIRED: unique symbol = Symbol("expired");
+  private static readonly SAMPLE_SECONDS: string = "1";
+  private static readonly IMAGE_TOOL: string = "/usr/bin/hdiutil";
+  private static readonly SAMPLING_TOOLS: readonly string[] = ["/usr/bin/sudo", "/usr/bin/sample"];
+  private static readonly SAMPLE_FOLDER_PREFIX: string = "image-stall-";
+  private static readonly SAMPLE_FILE: string = "sample.txt";
+  private static readonly SAMPLED_PROCESSES: readonly string[] = ["hdiutil", "diskimagesiond", "diskimages-helper", "hdiejectd", "diskarbitrationd"];
+  private static readonly CALL_GRAPH_LINES: number = 120;
+  private static readonly CALL_GRAPH_START: string = "Call graph:";
+  private static readonly CALL_GRAPH_END: RegExp = /^(Total number in stack|Binary Images:)/u;
+  private static readonly HOLDER_PROCESS: RegExp = /diskimage|mds|mdworker|fseventsd|fsck|diskarbitration|hdiutil|diskutil|xprotect|syspolicyd/iu;
   private static readonly IMAGE_ENTRIES: RegExp = /^=+$/mu;
   private static readonly WHOLE_DISK: RegExp = /^(\/dev\/disk\d+)\s/mu;
 
@@ -48,14 +61,34 @@ export class MacFolderProtectorTests {
     return new NativeAddon<IPosixProcessAddon>(fake.file, functions);
   }
 
-  private static async createAsync(image: string, signal: AbortSignal): Promise<void> {
-    const created = await MacFolderProtectorTests.runAsync("/usr/bin/hdiutil", ["create", "-quiet", "-size", "8m", "-fs", "HFS+", "-volname", "Shared", image], MacFolderProtectorTests.NO_LIMIT, signal);
+  private static async stepAsync<T>(steps: string[], step: string, limit: number, action: () => Promise<T>, details: readonly string[] = [],
+    readStall: (signal: AbortSignal) => Promise<string> = () => Promise.resolve(String.empty)): Promise<T> {
+    const started = performance.now();
+    const timer = new AbortController();
+    const reading = AbortSignal.any([timer.signal, AbortSignal.timeout(limit + MacFolderProtectorTests.STALL_LIMIT_MILLISECONDS)]);
+    const stalled = setTimeout(limit / 2, undefined, { signal: timer.signal }).then(() => readStall(reading)).catch((error: unknown) => `\n${String(error)}`);
+    try {
+      const finished = await Promise.race([action(), setTimeout(limit, MacFolderProtectorTests.EXPIRED, { signal: timer.signal })]);
+      steps.push(`${step} ${Math.round(performance.now() - started)} ms`);
+      if (finished !== MacFolderProtectorTests.EXPIRED)
+        return finished;
+      const stall = await stalled;
+      throw new Error(`The volume test was still ${step} after ${limit} ms; ${steps.length === 1 ? "no step finished before it" : `the steps before it took ${steps.slice(0, -1).join(", ")}`}.${details.map(t => `\n${t}`).join("")}${stall}`);
+    }
+    finally {
+      timer.abort();
+      await stalled;
+    }
+  }
+
+  private static async createAsync(image: string, limit: number): Promise<void> {
+    const created = await MacFolderProtectorTests.runAsync("/usr/bin/hdiutil", ["create", "-quiet", "-size", "8m", "-fs", "HFS+", "-volname", "Shared", image], limit);
     if (created.status !== 0)
       throw new Error(`hdiutil could not create ${image}: ${created.text}`);
   }
 
-  private static async attachAsync(image: string, mountPoint: string, signal: AbortSignal): Promise<string> {
-    const attached = await MacFolderProtectorTests.runAsync("/usr/bin/hdiutil", ["attach", "-nobrowse", "-owners", "off", "-mountpoint", mountPoint, image], MacFolderProtectorTests.NO_LIMIT, signal);
+  private static async attachAsync(image: string, mountPoint: string, limit: number): Promise<string> {
+    const attached = await MacFolderProtectorTests.runAsync("/usr/bin/hdiutil", ["attach", "-nobrowse", "-owners", "off", "-mountpoint", mountPoint, image], limit);
     if (attached.status !== 0)
       throw new Error(`hdiutil could not attach ${image}: ${attached.text}`);
     const disk = MacFolderProtectorTests.WHOLE_DISK.exec(attached.output)?.[1];
@@ -146,13 +179,57 @@ export class MacFolderProtectorTests {
     return [
       `What held ${disk} or ${mountPoint} after the first attempt, read in ${Math.round(performance.now() - started)} ms:`,
       `lsof ${targets.join(" ")}: ${open.text}`,
-      processes.status === 0 ? DiskImageStallFixture.selectHolders(processes.output) : `ps: ${processes.text}`,
+      processes.status === 0 ? MacFolderProtectorTests.selectHolders(processes.output) : `ps: ${processes.text}`,
       images.status === 0 ? images.output.split(MacFolderProtectorTests.IMAGE_ENTRIES).filter(t => t.includes(mountPoint) || device.test(t)).join("\n") : `hdiutil info: ${images.text}`
     ].join("\n");
   }
 
+  private static async readImageStallAsync(signal: AbortSignal): Promise<string> {
+    const limit = MacFolderProtectorTests.COMMAND_LIMIT_MILLISECONDS;
+    const sampleAsync = async (name: string): Promise<string> => {
+      const started = performance.now();
+      const folder = await mkdtemp(path.join(tmpdir(), MacFolderProtectorTests.SAMPLE_FOLDER_PREFIX));
+      try {
+        const file = path.join(folder, MacFolderProtectorTests.SAMPLE_FILE);
+        const sampling = ["/usr/bin/sample", name, MacFolderProtectorTests.SAMPLE_SECONDS, "-mayDie", "-file", file];
+        const asRoot = await MacFolderProtectorTests.runAsync("/usr/bin/sudo", ["-n", ...sampling], limit, signal);
+        const sampled = asRoot.text.includes("sudo:") ? await MacFolderProtectorTests.runAsync("/usr/bin/sample", sampling.slice(1), limit, signal) : asRoot;
+        const title = `sample ${name}, ${Math.round(performance.now() - started)} ms`;
+        return sampled.status === 0 ? `${title}:\n${MacFolderProtectorTests.callGraph(await readFile(file, "utf8").catch((error: unknown) => String(error)))}` : `${title}: ${sampled.text}`;
+      }
+      finally {
+        await rm(folder, { recursive: true, force: true, maxRetries: 5 });
+      }
+    };
+    const processes = await MacFolderProtectorTests.runAsync("/bin/ps", ["-axww", "-o", "pid,ppid,etime,stat,%cpu,command"], limit, signal);
+    const helpers = processes.status === 0 ? MacFolderProtectorTests.selectChildren(processes.output, MacFolderProtectorTests.IMAGE_TOOL) : [];
+    const samples = await Promise.all([...MacFolderProtectorTests.SAMPLED_PROCESSES, ...helpers].map(t => sampleAsync(t)));
+    return ["\nThe disk image processes halfway to the limit:", processes.status === 0 ? MacFolderProtectorTests.selectHolders(processes.output) : `ps: ${processes.text}`, ...samples].join("\n");
+  }
+
+  private static callGraph(report: string): string {
+    const lines = report.split("\n");
+    const from = lines.slice(Math.max(0, lines.findIndex(t => t.startsWith(MacFolderProtectorTests.CALL_GRAPH_START))));
+    const end = from.findIndex(t => MacFolderProtectorTests.CALL_GRAPH_END.test(t));
+    return from.slice(0, end < 0 ? from.length : end).slice(0, MacFolderProtectorTests.CALL_GRAPH_LINES).join("\n");
+  }
+
+  private static selectChildren(listing: string, parent: string): readonly string[] {
+    const rows = listing.split("\n").map(t => t.trim().split(/\s+/u));
+    const parents = new Set(rows.filter(t => t[5] === parent).map(t => t[0]));
+    return rows.filter(t => parents.has(t[1]) && !MacFolderProtectorTests.SAMPLING_TOOLS.includes(t[5] ?? String.empty)).map(t => t[0] ?? String.empty);
+  }
+
+  private static selectHolders(listing: string): string {
+    const rows = listing.split("\n");
+    const fields = (row: string): readonly string[] => row.trim().split(/\s+/u);
+    const matched = rows.filter(t => MacFolderProtectorTests.HOLDER_PROCESS.test(t));
+    const parents = new Set(matched.map(t => fields(t)[1]));
+    return rows.filter(t => matched.includes(t) || parents.has(fields(t)[0])).join("\n");
+  }
+
   private static runAsync(file: string, commandArguments: readonly string[], limit: number = MacFolderProtectorTests.COMMAND_LIMIT_MILLISECONDS,
-    signal?: AbortSignal): Promise<CommandOutcomeFixture> {
+    signal: AbortSignal = new AbortController().signal): Promise<CommandOutcomeFixture> {
     return new Promise(resolve => {
       execFile(file, commandArguments, { encoding: "utf8", timeout: limit, killSignal: "SIGKILL", signal }, (error, stdout, stderr) => {
         const status = Object.isNull(error) ? 0 : Object.isNumber(error.code) ? error.code : null;
@@ -300,19 +377,23 @@ export class MacFolderProtectorTests {
     const image = path.join(folder.path, "shared.dmg");
     const mountPoint = path.join(folder.path, "shared");
     await mkdir(mountPoint);
-    const steps = new TestStepFixture();
+    const steps: string[] = [];
     let attaching: Promise<string> | undefined;
     let failure: Error | undefined;
     try {
-      using stall = new DiskImageStallFixture(mountPoint);
-      await steps.runAsync("creating the image", () => MacFolderProtectorTests.createAsync(image, stall.signal));
-      const pending = MacFolderProtectorTests.attachAsync(image, mountPoint, stall.signal);
-      attaching = pending;
-      await steps.runAsync("attaching the image", () => pending);
+      const imageLimit = MacFolderProtectorTests.IMAGE_LIMIT_MILLISECONDS;
+      const imageShare = [`Creating and attaching the image share ${imageLimit} ms.`];
+      const imageEnds = performance.now() + imageLimit;
+      await MacFolderProtectorTests.stepAsync(steps, "creating the image", imageLimit, () => MacFolderProtectorTests.createAsync(image, imageLimit), imageShare,
+        t => MacFolderProtectorTests.readImageStallAsync(t));
+      const attachLimit = Math.max(1, Math.round(imageEnds - performance.now()));
+      attaching = MacFolderProtectorTests.attachAsync(image, mountPoint, attachLimit);
+      const pending = attaching;
+      await MacFolderProtectorTests.stepAsync(steps, "attaching the image", attachLimit, () => pending, imageShare, t => MacFolderProtectorTests.readImageStallAsync(t));
       const discovery = path.join(mountPoint, "discovery");
-      await steps.runAsync("making a folder on the volume", () => mkdir(discovery));
+      await MacFolderProtectorTests.stepAsync(steps, "making a folder on the volume", MacFolderProtectorTests.MOUNT_LIMIT_MILLISECONDS, () => mkdir(discovery));
 
-      const exception = await steps.runAsync("refusing the folder",
+      const exception = await MacFolderProtectorTests.stepAsync(steps, "refusing the folder", MacFolderProtectorTests.REFUSAL_LIMIT_MILLISECONDS,
         () => Assert.throwsAsync(() => FolderProtectorFactory.create("darwin", new SystemCommand(), {}).protectAsync(discovery), FolderNotPrivateException));
 
       Assert.areEqual(`the volume ${await realpath(mountPoint)} is mounted with ownership ignored, so every account acts as the owner of its files`, exception.access);
