@@ -9,6 +9,7 @@
 import type { IPreventableEvent } from "./i-preventable-event.js";
 import type { ISpellCheckHost } from "./i-spell-check-host.js";
 import type { IWebViewDownloadItem } from "./i-web-view-download-item.js";
+import type { IWebViewHeadersAnswer } from "./i-web-view-headers-answer.js";
 import type { IWebViewPermissionRequest } from "./i-web-view-permission-request.js";
 import type { IWebViewRedirect } from "./i-web-view-redirect.js";
 import type { IWebViewRequest } from "./i-web-view-request.js";
@@ -20,7 +21,7 @@ export interface IWebViewSession extends ISpellCheckHost {
   setDevicePermissionHandler(handler: () => boolean): void;
   setDisplayMediaRequestHandler(handler: (webContentsId: number | null, refuse: () => void) => void): void;
   onBeforeRequest(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void;
-  onBeforeSendHeaders(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void;
+  onBeforeSendHeaders(listener: (request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void): void;
   onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void;
   onBeforeRedirect(listener: (redirect: IWebViewRedirect) => void): void;
   on(event: "will-download", listener: (event: IPreventableEvent, item: IWebViewDownloadItem, webContentsId: number | null) => void): unknown;
@@ -29,5 +30,6 @@ export interface IWebViewSession extends ISpellCheckHost {
   readPinnedIconAsync?(url: string, address: string, signal: AbortSignal): Promise<Uint8Array | null>;
   readIconAsync(url: string, byteLimit: number, signal: AbortSignal): Promise<Uint8Array | null>;
   clearStorageDataAsync(): Promise<void>;
+  clearSiteDataAsync(origin: string): Promise<void>;
   locateFolder(): string | null;
 }

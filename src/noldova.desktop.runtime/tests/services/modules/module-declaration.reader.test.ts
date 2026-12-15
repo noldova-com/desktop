@@ -28,6 +28,7 @@ export class ModuleDeclarationReaderTests {
       const declarations = await ModuleDeclarationReader.readAsync(file);
 
       Assert.areEqual("tasks,notes", declarations.map(t => t.id).join(","));
+      Assert.areEqual("tasks,notes", ModuleDeclarationReader.read(file).map(t => t.id).join(","));
       Assert.areEqual("tasks", declarations[1]?.dependencies.join(","));
     });
   }
@@ -85,6 +86,7 @@ export class ModuleDeclarationReaderTests {
         const exception = await Assert.throwsAsync(() => ModuleDeclarationReader.readAsync(file), DeclarationsUnreadableException);
         Assert.isTrue(exception.message.startsWith(`The module declarations ${file} are not valid: `), exception.message);
         Assert.isTrue(exception.message.includes(reason), exception.message);
+        Assert.areEqual(exception.message, Assert.throws(() => ModuleDeclarationReader.read(file), DeclarationsUnreadableException).message);
       }
     });
   }

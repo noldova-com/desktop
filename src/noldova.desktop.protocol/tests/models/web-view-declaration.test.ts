@@ -130,6 +130,16 @@ export class WebViewDeclarationTests {
   }
 
   @TestMethod
+  public readsThePrivacyItDeclaresAndLeavesOutNone(): void {
+    const declaration = WebViewDeclaration.fromJson({ privacy: { settings: true } });
+
+    Assert.isTrue(declaration.privacy?.settings === true && !declaration.privacy.partitionConnections);
+    Assert.areEqual("{\"settings\":true}", JSON.stringify(declaration.toJson()["privacy"]));
+    Assert.isFalse(Object.hasOwn(new WebViewDeclaration().toJson(), "privacy"));
+    Assert.areEqual("$.privacy.partitionConnections", Assert.throws(() => WebViewDeclaration.fromJson({ privacy: { partitionConnections: 1 } }), JsonException).path);
+  }
+
+  @TestMethod
   public readsTheFilterItDeclaresAndLeavesOutNone(): void {
     const declaration = WebViewDeclaration.fromJson({ filter: { requests: true } });
 

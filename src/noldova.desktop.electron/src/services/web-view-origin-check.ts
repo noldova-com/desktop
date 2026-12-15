@@ -66,6 +66,11 @@ export class WebViewOriginCheck {
     return origin === text && (!isWildcard || isIP(WebViewOriginCheck.plainHost(url.hostname)) === 0);
   }
 
+  public static isSiteOrigin(text: string): boolean {
+    const url = text.length > Resources.webViewAddressLimit ? null : URL.parse(text);
+    return !Object.isNull(url) && Resources.webViewSchemes.includes(url.protocol) && url.origin === text;
+  }
+
   public allowsRequest(url: string, allowed: readonly string[]): boolean {
     const parsed = url.length > Resources.webViewAddressLimit ? null : URL.parse(url);
     if (Object.isNull(parsed))

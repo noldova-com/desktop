@@ -276,6 +276,21 @@ export class ThirdPartyPackageTests {
   }
 
   @TestMethod
+  public async addsTheFirstNoticeKeptForThePackagesNameToItsLicenseText(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync("third-party-package-");
+    const own = path.join(folder.path, "own");
+    const fallback = path.join(folder.path, "fallback");
+    await mkdir(fallback, { recursive: true });
+    await writeFile(path.join(fallback, "sample.notice.txt"), "Embedded data\n");
+    await writeFile(path.join(fallback, "other.notice.txt"), "Other\n");
+
+    const prepared = await ThirdPartyPackageTests.prepareKeptAsync(TarballFixture.create({ "package.json": ThirdPartyPackageTests.MANIFEST, "LICENSE": "License\n" }),
+      new AcceptedLicenses(), new TypeOnlyPeers(), [own, fallback]);
+
+    Assert.areEqual("sample@1.0.0\nLicense: MIT\n\nLicense\n\nEmbedded data\n", prepared.formatNotice());
+  }
+
+  @TestMethod
   public async refusesATarballWithoutALicenseFileOrAReviewedText(): Promise<void> {
     const own = path.resolve("own");
 

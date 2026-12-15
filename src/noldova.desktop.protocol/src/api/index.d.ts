@@ -468,6 +468,36 @@ export declare enum WebViewVerdict {
 }
 
 /**
+ * Whether a profile's pages may use cookies of sites other than their own, in a `WebViewPrivacy`.
+ */
+export declare enum WebViewThirdPartyCookies {
+  /**
+   * The engine's default: a third party's cookies are sent and kept.
+   */
+  Allow = "Allow",
+
+  /**
+   * No third party's cookie is sent, kept or given to a script.
+   */
+  Block = "Block"
+}
+
+/**
+ * How much of a page's address a profile's requests tell another origin, in a `WebViewPrivacy`.
+ */
+export declare enum WebViewReferrer {
+  /**
+   * What the page's own referrer policy says.
+   */
+  Default = "Default",
+
+  /**
+   * At most the page's origin, whatever the page's policy says, and nothing from a secure page to an insecure address.
+   */
+  OriginAcrossOrigins = "OriginAcrossOrigins"
+}
+
+/**
  * What a web view's page asks a request for, in a `WebViewRequest`.
  */
 export declare enum WebViewResourceType {
@@ -594,7 +624,17 @@ export declare enum WebViewAction {
   /**
    * Turns the module's filter on or off for the view; its value is a boolean.
    */
-  SetFiltered = "SetFiltered"
+  SetFiltered = "SetFiltered",
+
+  /**
+   * Sets a profile's privacy settings; it names no view, and its value holds `profileKey` and `privacy`.
+   */
+  SetPrivacy = "SetPrivacy",
+
+  /**
+   * Clears what one site stored in a profile; it names no view, and its value holds `profileKey` and `origin`.
+   */
+  ClearSiteData = "ClearSiteData"
 }
 
 /**
@@ -3416,6 +3456,150 @@ export declare class WebViewFilterDeclaration {
 }
 
 /**
+ * What a module asks of its web views' privacy, the `privacy` of its `webViews.json`: only a module that declares it sets
+ * privacy settings or has its views' connections partitioned.
+ */
+export declare class WebViewPrivacyDeclaration {
+  /**
+   * Whether the module sets its profiles' privacy and clears a site's data.
+   */
+  public readonly settings: boolean;
+
+  /**
+   * Whether the app keeps the connections that pages of one site use apart from those of another, from its start and for the whole app.
+   */
+  public readonly partitionConnections: boolean;
+
+  /**
+   * Creates the declaration.
+   *
+   * @param settings Whether the module sets its profiles' privacy.
+   * @param partitionConnections Whether the app partitions its connections; `false` by default.
+   * @throws ArgumentException synchronously when the module asks for neither.
+   *
+   * @example
+   * ```ts
+   * import { WebViewPrivacyDeclaration } from "@noldova/desktop.protocol";
+   *
+   * export const privacy: WebViewPrivacyDeclaration = new WebViewPrivacyDeclaration(true);
+   * ```
+   */
+  public constructor(settings: boolean, partitionConnections?: boolean);
+
+  /**
+   * Reads the declaration from its wire form; a field left out is `false`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The declaration.
+   * @throws JsonException synchronously when the value is not a valid declaration.
+   *
+   * @example
+   * ```ts
+   * import { WebViewPrivacyDeclaration } from "@noldova/desktop.protocol";
+   *
+   * export const privacy: WebViewPrivacyDeclaration = WebViewPrivacyDeclaration.fromJson({ settings: true, partitionConnections: true });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewPrivacyDeclaration;
+
+  /**
+   * Writes the declaration in its wire form.
+   *
+   * @returns The declaration's JSON object, with the fields that are `true`.
+   *
+   * @example
+   * ```ts
+   * import { WebViewPrivacyDeclaration } from "@noldova/desktop.protocol";
+   *
+   * export const json = new WebViewPrivacyDeclaration(true).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The privacy settings of one of a module's web view profiles; without any, the views keep the engine's defaults.
+ */
+export declare class WebViewPrivacy {
+  /**
+   * Whether third parties' cookies are sent and kept.
+   */
+  public readonly thirdPartyCookies: WebViewThirdPartyCookies;
+
+  /**
+   * How much of a page's address another origin gets.
+   */
+  public readonly referrer: WebViewReferrer;
+
+  /**
+   * Whether a link's `ping` is sent when the person follows the link.
+   */
+  public readonly hyperlinkAuditing: boolean;
+
+  /**
+   * Whether pages are told that the person asks them not to sell or share their data, with the `Sec-GPC` header and
+   * `navigator.globalPrivacyControl`.
+   */
+  public readonly globalPrivacyControl: boolean;
+
+  /**
+   * The host names whose pages, and those of the hosts under them, keep the engine's defaults.
+   */
+  public readonly exemptSites: readonly string[];
+
+  /**
+   * Creates the settings.
+   *
+   * @param thirdPartyCookies Whether third parties' cookies are sent and kept; `Allow` by default.
+   * @param referrer How much of a page's address another origin gets; `Default` by default.
+   * @param hyperlinkAuditing Whether a link's `ping` is sent; `true` by default.
+   * @param globalPrivacyControl Whether pages are told of Global Privacy Control; `false` by default.
+   * @param exemptSites The sites that keep the defaults, at most 1000; none by default.
+   * @throws ArgumentException synchronously when there are too many exempt sites, or one isn't a host name in lower case.
+   *
+   * @example
+   * ```ts
+   * import { WebViewPrivacy, WebViewReferrer, WebViewThirdPartyCookies } from "@noldova/desktop.protocol";
+   *
+   * export const privacy: WebViewPrivacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block, WebViewReferrer.OriginAcrossOrigins, false, true, ["example.com"]);
+   * ```
+   */
+  public constructor(thirdPartyCookies?: WebViewThirdPartyCookies, referrer?: WebViewReferrer, hyperlinkAuditing?: boolean, globalPrivacyControl?: boolean, exemptSites?: readonly string[]);
+
+  /**
+   * Reads the settings from their wire form; a field left out keeps its default.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The settings.
+   * @throws JsonException synchronously when the value is not valid settings.
+   *
+   * @example
+   * ```ts
+   * import { WebViewPrivacy } from "@noldova/desktop.protocol";
+   *
+   * export const privacy: WebViewPrivacy = WebViewPrivacy.fromJson({ thirdPartyCookies: "Block" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewPrivacy;
+
+  /**
+   * Writes the settings in their wire form.
+   *
+   * @returns The settings' JSON object, with every field.
+   *
+   * @example
+   * ```ts
+   * import { WebViewPrivacy } from "@noldova/desktop.protocol";
+   *
+   * export const json = new WebViewPrivacy().toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * One request of a web view's page, which the module's filter judges, in `desktop.webViewFilterRequests`. It holds no headers,
  * cookies, body or network address.
  */
@@ -3672,6 +3856,12 @@ export declare class WebViewDeclaration {
   public readonly filter: WebViewFilterDeclaration | null;
 
   /**
+   * What the module asks of its views' privacy, or `null` when it asks for
+   * nothing.
+   */
+  public readonly privacy: WebViewPrivacyDeclaration | null;
+
+  /**
    * Creates the declaration.
    *
    * @param methods The methods; none by default.
@@ -3682,6 +3872,8 @@ export declare class WebViewDeclaration {
    * @param loadingKeys The loading keys; none by default.
    * @param watchedKeys The watched keys; none by default.
    * @param filter What the module's filter does; `null`, for none, by default.
+   * @param privacy What the module asks of its views' privacy; `null`, for
+   * nothing, by default.
    * @throws ArgumentException synchronously when a method or an event is
    * named twice, an event is not a domain, a dot and a name, a key is named
    * twice across `keys` and `loadingKeys`, a platform's key belongs to two of
@@ -3697,7 +3889,7 @@ export declare class WebViewDeclaration {
    * ```
    */
   public constructor(methods?: readonly WebViewMethod[], events?: readonly string[], keys?: readonly WebViewKey[], newWindows?: boolean, loadingKeys?: readonly WebViewKey[],
-    watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null);
+    watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null);
 
   /**
    * Reads a declaration from its wire form; every field is optional.
@@ -4443,7 +4635,7 @@ export declare class WebViewFailure {
 /**
  * A runtime part's call on its module's web views, which the runtime sends one main process in `desktop.webViewCommand`
  * and the main process answers by its call number. Each action takes its own value, as `WebViewAction` says, and every
- * action but `list` and `clearProfile` names a view.
+ * action but `List`, `ClearProfile`, `SetPrivacy` and `ClearSiteData` names a view.
  */
 export declare class WebViewCommand {
   /**
@@ -4462,7 +4654,7 @@ export declare class WebViewCommand {
   public readonly action: WebViewAction;
 
   /**
-   * The view's id, or `null` for `list` and `clearProfile`.
+   * The view's id, or `null` for `List`, `ClearProfile`, `SetPrivacy` and `ClearSiteData`.
    */
   public readonly view: string | null;
 
@@ -4477,10 +4669,11 @@ export declare class WebViewCommand {
    * @param call A positive integer.
    * @param module The module's id.
    * @param action The action.
-   * @param view The view's id, or `null`, the default, for `list` and `clearProfile`.
+   * @param view The view's id, or `null`, the default, for `List`, `ClearProfile`, `SetPrivacy` and `ClearSiteData`.
    * @param value The action's value: an address of at most 32768 characters for `navigate`, an array of texts for
    * `setAllowedOrigins`, a profile key for `clearProfile`, and for `send` an object of `method`, `params` and
-   * `timeoutMilliseconds` from 1 to 10000; `null`, the default, for every other action.
+   * `timeoutMilliseconds` from 1 to 10000; a boolean for `setControlled` and `setFiltered`, an object of `profileKey` and
+   * `privacy` for `setPrivacy` and of `profileKey` and `origin` for `clearSiteData`; `null`, the default, for every other action.
    * @throws ArgumentException synchronously when a field is invalid or the value doesn't fit the action.
    *
    * @example

@@ -15,7 +15,7 @@ import { pathToFileURL } from "node:url";
 import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Event, Failure, FailureCode, Response, ShellEvents, WebViewAction, type WebViewAnswered, WebViewCommand, WebViewDeclaration } from "@noldova/desktop.protocol";
+import { Event, Failure, FailureCode, Response, ShellEvents, WebViewAction, type WebViewAnswered, WebViewCommand, WebViewDeclaration, WebViewPrivacy, WebViewThirdPartyCookies } from "@noldova/desktop.protocol";
 
 import { ProfileNotClearedException } from "../../src/exceptions/profile-not-cleared.exception.js";
 import type { IIpcEvent } from "../../src/interfaces/i-ipc-event.js";
@@ -43,6 +43,7 @@ import { FakeWebViewFrame } from "../fixtures/fake-web-view-frame.fixture.js";
 import { FakeWebViewEngine } from "../fixtures/fake-web-view-engine.fixture.js";
 import { FakeWebViewFilterCaller } from "../fixtures/fake-web-view-filter-caller.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
+import type { SentDebuggerCommand } from "../fixtures/sent-debugger-command.fixture.js";
 import { UnlistableKeysFixture } from "../fixtures/unlistable-keys.fixture.js";
 import { UnreadableSessionEngineFixture } from "../fixtures/unreadable-session-engine.fixture.js";
 import { WebViewMenuParamsFixture } from "../fixtures/web-view-menu-params.fixture.js";
@@ -156,7 +157,7 @@ export class WebViewHostTests {
 
     Assert.areEqual(JSON.stringify({ isAttached: true }), JSON.stringify(answer));
     Assert.areEqual("1.3", view.contents.debugger.versions.join(","));
-    Assert.areEqual(JSON.stringify([["Page.enable", {}], ["Page.setInterceptFileChooserDialog", { enabled: true }]]),
+    Assert.areEqual(JSON.stringify([{ method: "Page.enable", params: {} }, { method: "Page.setInterceptFileChooserDialog", params: { enabled: true } }]),
       JSON.stringify(view.contents.debugger.sent.slice(0, 2)));
     Assert.areEqual("disable_non_proxied_udp", view.contents.rtcPolicy);
     Assert.areEqual(String.empty, view.contents.calls.join(","));
@@ -1038,7 +1039,7 @@ export class WebViewHostTests {
 
     const guest = await WebViewHostTests.takeNewPageAsync(electron);
 
-    Assert.areEqual(JSON.stringify([["Runtime.enable", {}], ["Network.enable", { maxTotalBufferSize: 2000 }]]), JSON.stringify(WebViewHostTests.domainCalls(guest)));
+    Assert.areEqual(JSON.stringify([{ method: "Runtime.enable", params: {} }, { method: "Network.enable", params: { maxTotalBufferSize: 2000 } }]), JSON.stringify(WebViewHostTests.domainCalls(guest)));
     Assert.areEqual(0, WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").length);
   }
 
@@ -1053,7 +1054,7 @@ export class WebViewHostTests {
     const guest = await WebViewHostTests.takeNewPageAsync(electron);
 
     Assert.areEqual(JSON.stringify({ kind: "Protocol", code: -32000, message: "Runtime is off." }), JSON.stringify(refused["failure"]));
-    Assert.areEqual(JSON.stringify([["Log.enable", {}]]), JSON.stringify(WebViewHostTests.domainCalls(guest)));
+    Assert.areEqual(JSON.stringify([{ method: "Log.enable", params: {} }]), JSON.stringify(WebViewHostTests.domainCalls(guest)));
   }
 
   @TestMethod
@@ -1067,7 +1068,7 @@ export class WebViewHostTests {
     const guest = await WebViewHostTests.takeNewPageAsync(electron);
 
     Assert.areEqual(JSON.stringify({ kind: "Protocol", code: -32000, message: "The buffer is too large." }), JSON.stringify(refused["failure"]));
-    Assert.areEqual(JSON.stringify([["Network.enable", { maxTotalBufferSize: 1000 }]]), JSON.stringify(WebViewHostTests.domainCalls(guest)));
+    Assert.areEqual(JSON.stringify([{ method: "Network.enable", params: { maxTotalBufferSize: 1000 } }]), JSON.stringify(WebViewHostTests.domainCalls(guest)));
   }
 
   @TestMethod
@@ -1094,7 +1095,7 @@ export class WebViewHostTests {
 
     const guest = await WebViewHostTests.takeNewPageAsync(electron);
 
-    Assert.areEqual(JSON.stringify([["Network.enable", { maxTotalBufferSize: 1000 }]]), JSON.stringify(WebViewHostTests.domainCalls(guest)));
+    Assert.areEqual(JSON.stringify([{ method: "Network.enable", params: { maxTotalBufferSize: 1000 } }]), JSON.stringify(WebViewHostTests.domainCalls(guest)));
   }
 
   @TestMethod
@@ -1134,7 +1135,7 @@ export class WebViewHostTests {
     const guest = await WebViewHostTests.takeNewPageAsync(electron);
 
     Assert.areEqual(JSON.stringify({ kind: "TimedOut" }), JSON.stringify(timedOut["failure"]));
-    Assert.areEqual(JSON.stringify([["Runtime.enable", {}]]), JSON.stringify(WebViewHostTests.domainCalls(guest)));
+    Assert.areEqual(JSON.stringify([{ method: "Runtime.enable", params: {} }]), JSON.stringify(WebViewHostTests.domainCalls(guest)));
   }
 
   @TestMethod
@@ -2072,7 +2073,7 @@ export class WebViewHostTests {
     Assert.areEqual(JSON.stringify([{ module: "browser", view: "1", kind: "Start" }, { module: "browser", view: "1", kind: "End" }]),
       JSON.stringify(window.webContents.sent.filter(t => t[0] === "desktop:webViewInput").map(t => t[1])));
     Assert.areEqual(JSON.stringify(["Emulation.setFocusEmulationEnabled true", "Page.captureScreenshot", "Emulation.setFocusEmulationEnabled false"]),
-      JSON.stringify(debuggee.sent.filter(t => t[0] === "Emulation.setFocusEmulationEnabled" || t[0] === "Page.captureScreenshot").map(t => t[0] === "Page.captureScreenshot" ? t[0] : `${t[0]} ${JSON.stringify(t[1]).includes("true")}`)));
+      JSON.stringify(debuggee.sent.filter(t => t.method === "Emulation.setFocusEmulationEnabled" || t.method === "Page.captureScreenshot").map(t => t.method === "Page.captureScreenshot" ? t.method : `${t.method} ${JSON.stringify(t.params).includes("true")}`)));
   }
 
   @TestMethod
@@ -2482,6 +2483,54 @@ export class WebViewHostTests {
     Assert.areEqual(JSON.stringify([{ id: "1", module: "browser", pane: WebViewHostTests.PANE, profileKey: "workspace-1" }]), JSON.stringify(browser["value"]));
     Assert.areEqual(JSON.stringify([{ id: "2", module: "notes", pane: { name: "notes.page", instance: "n1" }, profileKey: "a" }]), JSON.stringify(notes["value"]));
     Assert.areEqual(JSON.stringify({ kind: "Unavailable" }), JSON.stringify(refused["failure"]));
+  }
+
+  @TestMethod
+  public async appliesAProfilesPrivacyToItsOwnPagesRequestsAndClearsOneSiteOnlyForAModuleThatDeclaresIt(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync({
+      browser: WebViewDeclaration.fromJson({ privacy: { settings: true } }), notes: WebViewDeclaration.fromJson({ privacy: { partitionConnections: true } }), plain: new WebViewDeclaration()
+    });
+    await WebViewHostTests.openAsync(electron);
+    await WebViewHostTests.openAsync(electron, WebViewHostTests.PANE, "workspace-2");
+    const contents = [WebViewHostTests.view(electron, 0).contents, WebViewHostTests.view(electron, 1).contents];
+    const sessions = [electron.webViews.session(WebViewHostTests.PARTITION), electron.webViews.session("persist:browser.workspace-2")];
+    const privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block, undefined, undefined, true).toJson();
+    const answer = (index: number, webContentsId: number | undefined): unknown => sessions[index]?.answerHeaders(
+      { id: 1, url: "https://example.com/a.png", resourceType: "image", requestHeaders: { Accept: "*/*" }, ...Object.isUndefined(webContentsId) ? {} : { webContentsId } });
+    const set = (module: string): Promise<JsonObject> => this.commandAsync(launcher, connection, WebViewAction.SetPrivacy, null, { profileKey: "workspace-1", privacy }, module);
+    const clear = (module: string): Promise<JsonObject> => this.commandAsync(launcher, connection, WebViewAction.ClearSiteData, null, { profileKey: "workspace-1", origin: "https://example.com" }, module);
+    sessions[0]?.addresses.set("example.com", ["93.184.215.14"]);
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", ["https://example.com"]);
+
+    const settled = [await set("browser"), await clear("browser")];
+    const refused = [await set("notes"), await set("plain"), await set("unknown"), await clear("notes")];
+    await sessions[0]?.requestAsync({ id: 2, url: "https://example.com/", webContentsId: contents[0]?.id ?? 0, resourceType: "mainFrame" });
+    for (const session of sessions)
+      session.clearFailure = new ProfileNotClearedException();
+    const failed = await clear("browser");
+
+    Assert.areEqual("undefined,undefined", settled.map(t => String(t["failure"])).join(","));
+    Assert.areEqual(JSON.stringify(Array.from({ length: 4 }, () => ({ kind: "NotAllowed" }))), JSON.stringify(refused.map(t => t["failure"])));
+    Assert.areEqual(JSON.stringify({ kind: "Unavailable" }), JSON.stringify(failed["failure"]));
+    Assert.areEqual("https://example.com,https://example.com", sessions[0]?.clearedSites.join(","));
+    Assert.areEqual(JSON.stringify([{ cancel: false, requestHeaders: { "Accept": "*/*", "Sec-GPC": "1" } }, { cancel: false }, { cancel: false }]),
+      JSON.stringify([answer(0, contents[0]?.id), answer(0, undefined), answer(1, contents[1]?.id)]));
+    Assert.areEqual(true, contents[0]?.debugger.methods().includes("Network.setCookieControls"));
+  }
+
+  @TestMethod
+  @TestData("https://[abc]")
+  @TestData("https://127.1")
+  @TestData("https://0x7f.0.0.1")
+  public async refusesToClearASiteWhoseOriginIsNotTheOneItsUrlGives(origin: string): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ privacy: { settings: true } }) });
+    await WebViewHostTests.openAsync(electron);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+
+    const answer = await this.commandAsync(launcher, connection, WebViewAction.ClearSiteData, null, { profileKey: "workspace-1", origin }, "browser");
+
+    Assert.areEqual(JSON.stringify({ kind: "NotAllowed" }), JSON.stringify(answer["failure"]));
+    Assert.areEqual(0, session.clearedSites.length);
   }
 
   @TestMethod
@@ -3312,8 +3361,8 @@ export class WebViewHostTests {
     return guest;
   }
 
-  private static domainCalls(guest: FakeWebView): readonly object[] {
-    return guest.contents.debugger.sent.filter(t => WebViewHostTests.DOMAIN_METHODS.includes(t[0]));
+  private static domainCalls(guest: FakeWebView): readonly SentDebuggerCommand[] {
+    return guest.contents.debugger.sent.filter(t => WebViewHostTests.DOMAIN_METHODS.includes(t.method));
   }
 
   private static expect(electron: FakeElectron, view: string): unknown {
