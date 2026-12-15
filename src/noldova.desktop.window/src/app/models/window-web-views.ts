@@ -11,6 +11,7 @@ import { type WebViewDownload, WebViewDownloadAction, WebViewDownloads, type Web
 
 import { WebViewClosedException } from "../exceptions/web-view-closed.exception.js";
 import type { IWebViewDownloadsHost } from "../interfaces/i-web-view-downloads-host.js";
+import type { IOwnedWebView } from "../interfaces/i-owned-web-view.js";
 import type { IWebViewHandle } from "../interfaces/i-web-view-handle.js";
 import type { IWebViewOpenOptions } from "../interfaces/i-web-view-open-options.js";
 import type { IWindowWebViews } from "../interfaces/i-window-web-views.js";
@@ -18,22 +19,22 @@ import type { IWindowWebViews } from "../interfaces/i-window-web-views.js";
 export class WindowWebViews implements IWindowWebViews {
   private readonly moduleId: string;
   private readonly host: IWebViewDownloadsHost;
-  private readonly open: (pane: WebViewPane, profileKey: string, name: string | null, downloads: WebViewDownloads) => Promise<IWebViewHandle>;
-  private readonly handles: Set<IWebViewHandle> = new Set();
+  private readonly open: (pane: WebViewPane, profileKey: string, name: string | null, downloads: WebViewDownloads, sessionKey: string | null) => Promise<IOwnedWebView>;
+  private readonly handles: Set<IOwnedWebView> = new Set();
   private readonly releases: Set<() => void> = new Set();
   private isWithdrawn: boolean = false;
 
   public constructor(moduleId: string, host: IWebViewDownloadsHost,
-    open: (pane: WebViewPane, profileKey: string, name: string | null, downloads: WebViewDownloads) => Promise<IWebViewHandle>) {
+    open: (pane: WebViewPane, profileKey: string, name: string | null, downloads: WebViewDownloads, sessionKey: string | null) => Promise<IOwnedWebView>) {
     this.moduleId = moduleId;
     this.host = host;
     this.open = open;
   }
 
   public async openAsync(pane: WebViewPane, profileKey: string, options?: IWebViewOpenOptions): Promise<IWebViewHandle> {
-    const handle = await this.open(pane, profileKey, options?.name ?? null, options?.downloads ?? WebViewDownloads.Refuse);
+    const handle = await this.open(pane, profileKey, options?.name ?? null, options?.downloads ?? WebViewDownloads.Refuse, options?.sessionKey ?? null);
     if (this.isWithdrawn) {
-      handle.close();
+      handle.withdraw();
       throw new WebViewClosedException();
     }
     for (const kept of [...this.handles].filter(t => t.isClosed))
@@ -83,7 +84,7 @@ export class WindowWebViews implements IWindowWebViews {
     for (const release of [...this.releases])
       release();
     for (const handle of [...this.handles].filter(t => !t.isClosed))
-      handle.close();
+      handle.withdraw();
     this.handles.clear();
   }
 

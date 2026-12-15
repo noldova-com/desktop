@@ -100,6 +100,10 @@ export class ElectronWebViewSession implements IWebViewSession {
     return Buffer.concat(parts);
   }
 
+  public locateFolder(): string | null {
+    return this.profile.storagePath;
+  }
+
   public setSpellCheckerEnabled(isEnabled: boolean): void {
     this.profile.setSpellCheckerEnabled(isEnabled);
   }

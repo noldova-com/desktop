@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { rmSync } from "node:fs";
-import { link, rm } from "node:fs/promises";
+import { renameSync, rmSync, rmdirSync } from "node:fs";
+import { link, open, readdir, rm, rmdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
@@ -15,15 +15,18 @@ import { pathToFileURL } from "node:url";
 import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Event, Failure, FailureCode, Response, ShellEvents, WebViewAction, WebViewCommand, WebViewDeclaration, WebViewPrivacy, WebViewThirdPartyCookies } from "@noldova/desktop.protocol";
+import { Event, Failure, FailureCode, Response, ShellEvents, WebViewAction, type WebViewAnswered, WebViewCommand, WebViewDeclaration, WebViewPrivacy, WebViewThirdPartyCookies } from "@noldova/desktop.protocol";
 
 import { ProfileNotClearedException } from "../../src/exceptions/profile-not-cleared.exception.js";
 import type { IIpcEvent } from "../../src/interfaces/i-ipc-event.js";
+import { ProtectedStorage } from "../../src/services/protected-storage.js";
 import { ShellOpener } from "../../src/services/shell-opener.js";
 import { WebViewDownloadMark } from "../../src/services/web-view-download-mark.js";
 import { WebViewDownloadRegistry } from "../../src/services/web-view-download-registry.js";
 import { WebViewHost } from "../../src/services/web-view-host.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
+import { WebViewSessionStore } from "../../src/services/web-view-session-store.js";
+import { FolderCreation } from "@noldova/desktop.runtime";
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
@@ -31,6 +34,7 @@ import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-enviro
 import type { FakeMainProcessWindow } from "../fixtures/fake-main-process-window.fixture.js";
 import { FakeRuntimeConnection } from "../fixtures/fake-runtime-connection.fixture.js";
 import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.js";
+import { FakeSecretStorageHost } from "../fixtures/fake-secret-storage-host.fixture.js";
 import { FakeShellHost } from "../fixtures/fake-shell-host.fixture.js";
 import { FakeWebViewDownloadItem } from "../fixtures/fake-web-view-download-item.fixture.js";
 import type { FakeWebView } from "../fixtures/fake-web-view.fixture.js";
@@ -43,6 +47,53 @@ import type { SentDebuggerCommand } from "../fixtures/sent-debugger-command.fixt
 import { UnlistableKeysFixture } from "../fixtures/unlistable-keys.fixture.js";
 import { UnreadableSessionEngineFixture } from "../fixtures/unreadable-session-engine.fixture.js";
 import { WebViewMenuParamsFixture } from "../fixtures/web-view-menu-params.fixture.js";
+
+class SessionHostHarness {
+  private static readonly PARTITION: string = "persist:browser.workspace-1";
+  private static readonly PANE: JsonObject = { name: "browser.pane" };
+
+  private readonly store: WebViewSessionStore;
+  public readonly engine: FakeWebViewEngine = new FakeWebViewEngine();
+  public readonly storage: FakeSecretStorageHost = new FakeSecretStorageHost();
+  public readonly logs: string[] = [];
+  public readonly profile: string;
+  public readonly host: WebViewHost;
+
+  public constructor(folder: string, downloads: WebViewDownloadRegistry) {
+    this.profile = join(folder, "browser.workspace-1");
+    this.store = new WebViewSessionStore(() => folder, new ProtectedStorage(this.storage, "linux"), t => this.logs.push(t));
+    const session = this.engine.readSession(SessionHostHarness.PARTITION);
+    session.folder = this.profile;
+    session.addresses.set("example.com", ["93.184.216.34"]);
+    this.host = new WebViewHost(this.engine, new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", new WebViewDeclaration()]])), "linux",
+      () => undefined, () => undefined, () => undefined, () => false, () => undefined, t => this.logs.push(t), () => null, () => undefined, () => undefined, downloads,
+      new FakeWebViewFilterCaller(), () => undefined, this.store, t => t === 1 ? "main" : undefined);
+  }
+
+  public async openAsync(sessionKey: string | null): Promise<FakeWebView> {
+    const opened = await this.host.openAsync(1, "browser", SessionHostHarness.PANE, "workspace-1", null, "Refuse", sessionKey);
+    const view = JsonReader.fromValue(opened).readObject("view").readString("id");
+    await this.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetAllowedOrigins, view, ["https://example.com"]));
+    const guest = this.engine.createGuest(1, SessionHostHarness.PARTITION);
+    const isPristine = this.engine.claim(1, SessionHostHarness.PARTITION, view);
+    this.engine.attached(1, guest.contents);
+    if (!isPristine)
+      await this.host.attachAsync(1, "browser", view, guest.contents.id);
+    return guest;
+  }
+
+  public clearAsync(): Promise<WebViewAnswered> {
+    return this.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.ClearProfile, null, "workspace-1"));
+  }
+
+  public settleAsync(): Promise<void> {
+    return new Promise(resolve => this.store.settle(resolve));
+  }
+
+  public async filesAsync(): Promise<number> {
+    return (await readdir(join(this.profile, "noldova-web-view-sessions")).catch(() => [])).length;
+  }
+}
 
 @TestClass
 export class WebViewHostTests {
@@ -155,7 +206,7 @@ export class WebViewHostTests {
     const engine = new FakeWebViewEngine();
     const host = new WebViewHost(engine, new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
       () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),
-      new FakeWebViewFilterCaller(), () => undefined);
+      new FakeWebViewFilterCaller(), () => undefined, WebViewHostTests.createSessions(), () => "main");
     await host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1");
     const inOther = engine.createGuest(2, WebViewHostTests.PARTITION);
     const inOwn = engine.createGuest(1, WebViewHostTests.PARTITION);
@@ -175,7 +226,7 @@ export class WebViewHostTests {
     const sent: string[] = [];
     const host = new WebViewHost(engine, new WebViewOriginCheck(), () => declarations.promise, "linux", (windowId, event) => sent.push(`${windowId}:${event.kind}`),
       () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),
-      new FakeWebViewFilterCaller(), () => undefined);
+      new FakeWebViewFilterCaller(), () => undefined, WebViewHostTests.createSessions(), () => "main");
     const closing = host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1");
     const other = host.openAsync(2, "browser", WebViewHostTests.PANE, "workspace-1");
     host.closeWindow(1);
@@ -194,7 +245,7 @@ export class WebViewHostTests {
   public async passesOnAFailureOtherThanAnInvalidValueWhileReadingAnOpen(): Promise<void> {
     const host = new WebViewHost(new FakeWebViewEngine(), new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
       () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),
-      new FakeWebViewFilterCaller(), () => undefined);
+      new FakeWebViewFilterCaller(), () => undefined, WebViewHostTests.createSessions(), () => "main");
 
     const thrown = await Assert.throwsAsync(async () => await host.openAsync(1, "browser", new Proxy({}, new UnlistableKeysFixture()), "workspace-1"), TypeError);
 
@@ -1436,6 +1487,28 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async reportsNoIconAfterThePageCrashedWhileItsIconWasRead(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync();
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await WebViewHostTests.openAsync(electron);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", ["https://example.com"]);
+    const links = Promise.withResolvers<unknown>();
+    contents.onIsolated = () => links.promise;
+    contents.show("https://example.com/first");
+    contents.emit("did-stop-loading");
+    Assert.areEqual(1, contents.isolated.length);
+
+    contents.emit("render-process-gone", {}, { reason: "crashed" });
+    links.reject(new Error("The page crashed."));
+    await setImmediate();
+
+    const kinds = WebViewHostTests.windowEvents(window).map(t => t["kind"]);
+    Assert.areEqual("Crashed", kinds.at(-1));
+    Assert.isFalse(kinds.includes("Favicon"));
+  }
+
+  @TestMethod
   public async showsAnIconFromASecondPublicHostWithoutAllowingNavigationToIt(): Promise<void> {
     const [electron, launcher, connection] = await WebViewHostTests.startAsync();
     const window = MainProcessStartFixture.firstWindow(electron);
@@ -1526,6 +1599,38 @@ export class WebViewHostTests {
     Assert.areEqual(`${icon} allowed`, session.iconReads.join(","));
     Assert.areEqual(JSON.stringify([`data:image/png;base64,${WebViewHostTests.PNG}`, null]), JSON.stringify(icons()));
     Assert.isFalse(WebViewHostTests.runtimeEvents(connection).some(t => t["kind"] === "Favicon"));
+  }
+
+  @TestMethod
+  public async showsTheDefaultIconAgainWhenAPageLoadsAfterACrashWithoutReportingOne(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync();
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await WebViewHostTests.openAsync(electron);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    const origin = "https://example.com";
+    const icon = `${origin}/favicon.ico`;
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", [origin]);
+    session.addresses.set("example.com", ["93.184.215.14"]);
+    session.icons.set(icon, new Uint8Array([1]));
+    contents.onIsolated = () => Promise.resolve(WebViewHostTests.PNG);
+    const icons = (): readonly unknown[] => WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Favicon").map(t => WebViewHostTests.details(t)["image"]);
+    contents.show(`${origin}/page`);
+    contents.emit("page-favicon-updated", {}, [icon]);
+    await Condition.waitAsync(() => icons().length === 1);
+
+    contents.emit("render-process-gone", {}, { reason: "crashed" });
+    contents.show(`${origin}/page`);
+    contents.onIsolated = () => {
+      contents.onIsolated = () => Promise.resolve(WebViewHostTests.PNG);
+      return Promise.resolve([]);
+    };
+    contents.emit("did-stop-loading");
+    await Condition.waitAsync(() => icons().length === 2);
+
+    const image = `data:image/png;base64,${WebViewHostTests.PNG}`;
+    Assert.areEqual(JSON.stringify([image, image]), JSON.stringify(icons()));
+    Assert.areEqual([icon, icon].join(), session.iconDispatches.join());
   }
 
   @TestMethod
@@ -2432,7 +2537,7 @@ export class WebViewHostTests {
   public async passesOnAFailureToReadTheProfileRatherThanAnsweringUnavailable(): Promise<void> {
     const host = new WebViewHost(new UnreadableSessionEngineFixture(), new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
       () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),
-      new FakeWebViewFilterCaller(), () => undefined);
+      new FakeWebViewFilterCaller(), () => undefined, WebViewHostTests.createSessions(), () => "main");
 
     const thrown = await Assert.throwsAsync(async () => await host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.ClearProfile, null, "a")), RangeError);
 
@@ -2445,7 +2550,7 @@ export class WebViewHostTests {
     engine.readSession(WebViewHostTests.PARTITION).clearFailure = new RangeError("The engine stopped.");
     const host = new WebViewHost(engine, new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
       () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),
-      new FakeWebViewFilterCaller(), () => undefined);
+      new FakeWebViewFilterCaller(), () => undefined, WebViewHostTests.createSessions(), () => "main");
 
     const thrown = await Assert.throwsAsync(async () => await host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.ClearProfile, null, "workspace-1")), RangeError);
 
@@ -2917,6 +3022,165 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async restoresTheSessionOfAViewThatAsksForItAfterARestartUntilTheViewsCloseOrProfileClearDropsIt(): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const first = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      const guest = await first.openAsync("tab-1");
+      await first.host.navigateAsync(1, "browser", "1", "https://example.com/a");
+      guest.contents.show("https://example.com/a");
+      const isTwin = Object.isNull(await first.host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1", null, "Refuse", "tab-1"));
+      first.host.closeWindow(1);
+      await first.settleAsync();
+      const kept = await first.filesAsync();
+
+      const second = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      const restored = await second.openAsync("tab-1");
+      await second.host.navigateAsync(1, "browser", "1", "https://example.com/home", true);
+      const plain = await second.openAsync(null);
+      await second.host.navigateAsync(1, "browser", "2", "https://example.com/home");
+      second.host.close(1, "browser", "1");
+      await second.settleAsync();
+      const closed = await second.filesAsync();
+
+      const third = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      const last = await third.openAsync("tab-1");
+      await third.host.navigateAsync(1, "browser", "1", "https://example.com/b", true);
+      last.contents.show("https://example.com/b");
+      third.host.saveSessions();
+      await third.settleAsync();
+      const saved = await third.filesAsync();
+      await third.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.ClearProfile, null, "workspace-1"));
+      third.host.close(1, "browser", "1", true);
+      await third.settleAsync();
+
+      Assert.isTrue(isTwin);
+      Assert.areEqual("1,0,1,0", [kept, closed, saved, await third.filesAsync()].join(","));
+      Assert.areEqual("restore 0 https://example.com/a state of https://example.com/a", restored.contents.calls[0]);
+      Assert.areEqual("load https://example.com/home", plain.contents.calls[0]);
+      Assert.areEqual("load https://example.com/b", last.contents.calls[0]);
+      Assert.areEqual(String.empty, [...first.logs, ...second.logs, ...third.logs].join("|"));
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
+  public async dropsTheSessionsOfPanesTheWindowNoLongerHasOpenAndRefusesAListItCantRead(): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      const guest = await harness.openAsync("tab-1");
+      await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
+      guest.contents.show("https://example.com/a");
+      harness.host.close(1, "browser", "1", true);
+
+      const answers = [harness.host.keepPanes(1, [WebViewHostTests.PANE]), harness.host.keepPanes(1, "none"), harness.host.keepPanes(1, [{}]), harness.host.keepPanes(9, [])];
+      await harness.settleAsync();
+      const kept = await harness.filesAsync();
+      const dropped = harness.host.keepPanes(1, [{ name: "browser.other" }]);
+      await harness.settleAsync();
+
+      Assert.areEqual("true,false,false,false,true", [...answers, dropped].join(","));
+      Assert.areEqual("1,0", [kept, await harness.filesAsync()].join(","));
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
+  public async opensOneOfTwoViewsThatAskForTheSameSessionAtOnce(): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const { host } = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+
+      const opened = await Promise.all(["tab-1", "tab-1", "tab-2"].map(t => host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1", null, "Refuse", t)));
+
+      Assert.areEqual(1, opened.slice(0, 2).filter(t => !Object.isNull(t)).length);
+      Assert.isNotNull(opened[2]);
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
+  public async opensAViewThatKeepsNoSessionWhenItsWindowHasNoKey(): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+
+      const opened = await harness.host.openAsync(2, "browser", WebViewHostTests.PANE, "workspace-1", null, "Refuse", "tab-1");
+      harness.host.closeWindow(2);
+      await harness.settleAsync();
+
+      Assert.isNotNull(opened);
+      Assert.areEqual(0, await harness.filesAsync());
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
+  public async restoresAndKeepsNothingFromBeforeAClearThatCameWhileTheViewWasOpening(): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const first = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      const guest = await first.openAsync("tab-1");
+      await first.host.navigateAsync(1, "browser", "1", "https://example.com/a");
+      guest.contents.show("https://example.com/a");
+      first.host.closeWindow(1);
+      await first.settleAsync();
+      const kept = await first.filesAsync();
+      const second = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      const cleared: Promise<WebViewAnswered>[] = [];
+      second.storage.onDecrypt = () => {
+        cleared.push(second.clearAsync());
+      };
+
+      const reopened = await second.openAsync("tab-1");
+      await second.host.navigateAsync(1, "browser", "1", "https://example.com/home", true);
+      const answers = await Promise.all(cleared);
+      await second.settleAsync();
+
+      Assert.areEqual(1, kept);
+      Assert.areEqual("null", answers.map(t => JSON.stringify(t.failure)).join(","));
+      Assert.areEqual("load https://example.com/home", reopened.contents.calls.join(","));
+      Assert.areEqual(0, await second.filesAsync());
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
+  public async failsAProfileClearWhoseKeptSessionsCantBeRemovedButStillClearsTheRest(): Promise<void> {
+    const harness = new SessionHostHarness("\0", WebViewHostTests.createDownloads());
+
+    const answered = await harness.clearAsync();
+
+    Assert.areEqual("Unavailable", answered.failure?.kind);
+    Assert.areEqual(1, harness.engine.readSession(WebViewHostTests.PARTITION).clears);
+    Assert.areEqual(1, harness.logs.length);
+  }
+
+  @TestMethod
+  public async refusesASessionKeyThatIsntOne(): Promise<void> {
+    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads());
+
+    const answers = await Promise.all(["", "tab 1", "../tab", "a".repeat(65), 1].map(t => harness.host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1", null, "Refuse", t)));
+
+    Assert.areEqual("null,null,null,null,null", answers.map(t => String(t)).join(","));
+  }
+
+  private static createSessions(): WebViewSessionStore {
+    return new WebViewSessionStore(() => "profiles", new ProtectedStorage(new FakeSecretStorageHost(), "linux"), () => undefined);
+  }
+
+  @TestMethod
   public async sendsAMenuToTheWindowAloneAndRunsItsActionsOnlyForTheWindowAndModuleThatHoldTheView(): Promise<void> {
     const [electron, , connection] = await WebViewHostTests.startAsync();
     const window = MainProcessStartFixture.firstWindow(electron);
@@ -2949,7 +3213,7 @@ export class WebViewHostTests {
     const [electron] = await WebViewHostTests.startAsync();
     const event = MainProcessStartFixture.trustedEvent("linux");
     const open = (allowInspect: unknown): Promise<unknown> =>
-      Promise.resolve(electron.ipcMain.invoke("desktop:webViewOpen", event, "browser", WebViewHostTests.PANE, "workspace-1", null, "Refuse", allowInspect));
+      Promise.resolve(electron.ipcMain.invoke("desktop:webViewOpen", event, "browser", WebViewHostTests.PANE, "workspace-1", null, "Refuse", null, allowInspect));
 
     const refused = await open("yes");
     const opened = JsonReader.fromValue(await open(true)).readObject("view").readString("id");
@@ -2978,7 +3242,7 @@ export class WebViewHostTests {
     const environment = new FakeMainProcessEnvironment("linux");
     const opener = new ShellOpener(new FakeShellHost(), "linux", environment.files, "logs", "licenses", () => undefined);
     const mark = new WebViewDownloadMark(environment, environment.programs, () => undefined);
-    return new WebViewDownloadRegistry(opener, mark, { link, rm, rmSync }, () => null, () => "Downloads", () => 0, () => Promise.resolve(), () => undefined,
+    return new WebViewDownloadRegistry(opener, mark, { link, open, renameSync, rm, rmSync, rmdir, rmdirSync, waitSync: () => undefined }, () => null, () => "Downloads", () => 0, () => Promise.resolve(), () => undefined,
       () => undefined);
   }
 

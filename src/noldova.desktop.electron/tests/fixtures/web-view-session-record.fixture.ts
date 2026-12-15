@@ -1,0 +1,39 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { WebViewPane } from "@noldova/desktop.protocol";
+
+import { WebViewSessionKey } from "../../src/models/web-view-session-key.js";
+import type { WebViewSavedSession } from "../../src/models/web-view-saved-session.js";
+import { ProtectedStorage } from "../../src/services/protected-storage.js";
+import { WebViewSessionRecord } from "../../src/services/web-view-session-record.js";
+import { WebViewSessionStore } from "../../src/services/web-view-session-store.js";
+import { FakeSecretStorageHost } from "./fake-secret-storage-host.fixture.js";
+
+export class WebViewSessionRecordFixture extends WebViewSessionRecord {
+  public readonly writes: WebViewSavedSession[] = [];
+  public drops: number = 0;
+
+  public constructor() {
+    super(new WebViewSessionStore(() => "profiles", new ProtectedStorage(new FakeSecretStorageHost(), "linux"), () => undefined), "profile",
+      new WebViewSessionKey("main", WebViewPane.fromJson({ name: "browser.pane" }), "tab-1"));
+  }
+
+  public get lastWrite(): string {
+    const write = this.writes.at(-1);
+    return write === undefined ? "none" : `${write.history.entries.map(t => t.url).join(" ")} ${write.history.index} ${JSON.stringify(write.scroll)}`;
+  }
+
+  public override write(session: WebViewSavedSession): void {
+    this.writes.push(session);
+  }
+
+  public override drop(): void {
+    this.drops += 1;
+  }
+}

@@ -30,7 +30,7 @@ import type { IFileGrantOptions } from "../../src/app/interfaces/i-file-grant-op
 import type { IInAppBrowser } from "../../src/app/interfaces/i-in-app-browser";
 import type { ILinkOpenOptions } from "../../src/app/interfaces/i-link-open-options";
 import type { IUndoProvider } from "../../src/app/interfaces/i-undo-provider";
-import type { IWebViewHandle } from "../../src/app/interfaces/i-web-view-handle";
+import type { IOwnedWebView } from "../../src/app/interfaces/i-owned-web-view";
 import type { IWindowPalette } from "../../src/app/interfaces/i-window-palette";
 import type { IWindowPartContext } from "../../src/app/interfaces/i-window-part-context";
 import type { IWindowPartHost } from "../../src/app/interfaces/i-window-part-host";
@@ -270,8 +270,8 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   }
 
   public openWebViewAsync(_context: IWindowPartContext, moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null,
-    downloads: WebViewDownloads): Promise<IWebViewHandle> {
-    const choice = downloads === WebViewDownloads.Refuse ? String.empty : ` downloads ${downloads}`;
+    downloads: WebViewDownloads, sessionKey: string | null): Promise<IOwnedWebView> {
+    const choice = `${downloads === WebViewDownloads.Refuse ? String.empty : ` downloads ${downloads}`}${Object.isNull(sessionKey) ? String.empty : ` session ${sessionKey}`}`;
     this.calls.push(`openWebView ${moduleId} ${tab.key} ${profileKey}${Object.isNull(name) ? String.empty : ` as ${name}`}${choice}`);
     const handle = new WebViewHandleFixture(String(this.webViews.length + 1), pane, profileKey);
     this.webViews.push(handle);

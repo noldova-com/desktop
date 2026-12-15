@@ -2684,7 +2684,7 @@ export interface IApplicationHost {
   /**
    * Reads where a system folder is.
    *
-   * @param name The folder's name; the main process reads only `downloads`, where a module's save dialog starts.
+   * @param name The folder's name; the main process reads `downloads`, where a module's save dialog starts, and `sessionData`, which holds the web views' profiles.
    * @returns The folder's path.
    * @throws When the system has no such folder.
    * @example
@@ -2696,7 +2696,7 @@ export interface IApplicationHost {
    * }
    * ```
    */
-  getPath(name: "downloads"): string;
+  getPath(name: "downloads" | "sessionData"): string;
 
   /**
    * Claims the single-instance lock.
@@ -5018,6 +5018,21 @@ export interface IWebViewSession extends ISpellCheckHost {
    * ```
    */
   clearSiteDataAsync(origin: string): Promise<void>;
+
+  /**
+   * Reads where the session keeps its data, under which the host keeps the sessions of the profile's web views.
+   *
+   * @returns The folder's path, or null when the session keeps nothing on disk.
+   * @example
+   * ```ts
+   * import type { IWebViewSession } from "@noldova/desktop.electron";
+   *
+   * export function isPersistent(session: IWebViewSession): boolean {
+   *   return session.locateFolder() !== null;
+   * }
+   * ```
+   */
+  locateFolder(): string | null;
 }
 
 /**

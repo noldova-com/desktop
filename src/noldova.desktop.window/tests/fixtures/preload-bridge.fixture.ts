@@ -107,6 +107,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public readonly edits: string[] = [];
   public readonly windowActions: string[] = [];
   public readonly webViewCalls: string[] = [];
+  public readonly webViewPanes: string[] = [];
   public readonly webViewKeys: (readonly string[])[] = [];
   public readonly shortcutAnswers: (readonly [unknown, boolean])[] = [];
   public readonly appShortcuts: JsonObject[] = [];
@@ -448,8 +449,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(path);
   }
 
-  public openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null, downloads: string): Promise<unknown> {
-    const choice = downloads === "Refuse" ? String.empty : ` downloads ${downloads}`;
+  public openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null, downloads: string, sessionKey: string | null): Promise<unknown> {
+    const choice = `${downloads === "Refuse" ? String.empty : ` downloads ${downloads}`}${Object.isNull(sessionKey) ? String.empty : ` session ${sessionKey}`}`;
     this.webViewCalls.push(`open ${moduleId} ${JSON.stringify(pane)} ${profileKey}${Object.isNull(name) ? String.empty : ` as ${name}`}${choice}`);
     if (!this.isWebViewOpened)
       return Promise.resolve(null);
@@ -472,8 +473,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return this.webViewAttached;
   }
 
-  public navigateWebView(moduleId: string, view: string, url: string): Promise<unknown> {
-    this.webViewCalls.push(`navigate ${moduleId} ${view} ${url}`);
+  public navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean): Promise<unknown> {
+    this.webViewCalls.push(`${isOpening ? "open-navigate" : "navigate"} ${moduleId} ${view} ${url}`);
     return Promise.resolve(this.webViewAnswer);
   }
 
@@ -492,8 +493,12 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return this.webViewFound;
   }
 
-  public closeWebView(moduleId: string, view: string): void {
-    this.webViewCalls.push(`close ${moduleId} ${view}`);
+  public closeWebView(moduleId: string, view: string, keepsSession: boolean): void {
+    this.webViewCalls.push(`close ${moduleId} ${view}${keepsSession ? " keeping its session" : String.empty}`);
+  }
+
+  public keepWebViewPanes(panes: readonly JsonObject[]): void {
+    this.webViewPanes.push(JSON.stringify(panes));
   }
 
   public keepWebViews(views: readonly (readonly [string, string])[]): unknown {
