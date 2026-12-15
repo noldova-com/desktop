@@ -148,6 +148,7 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   Until then the idle grace doesn't count, so a first connect that comes late on a busy machine still reaches it; a runtime that no client reaches within its launcher's launch timeout of publishing its discovery file, 20 seconds by default, stops instead, writes why to its standard error and exits with code 1.
 - A launcher waits 20 seconds for a runtime it can attach to, and up to 60 while the data directory is owned, so a busy machine isn't reported as a failed start; a runtime that exits first is reported at once, with the reason from its start log.
   During startup the runtime writes its process id, a count and the current operation to `logs/start-progress.txt`, and removes the file after publishing discovery or stopping.
+  It renames the file before deleting it: Windows refuses to open a file that is being deleted, and the launcher would take that for a failure.
   The launcher checks at least once a second.
   A copy reports each 1,024 pages, writing at most once a second except when the operation changes.
   A separate worker runs the full SQLite integrity check on the read-only temporary copy.
