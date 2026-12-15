@@ -110,8 +110,7 @@ export class DatabaseFlushTests {
       }
     });
 
-    const [answer] = await once(worker, "message");
-    await once(worker, "exit");
+    const [[answer]] = await Promise.all([once(worker, "message"), once(worker, "exit")]);
 
     Assert.areEqual("1", String(answer));
   }

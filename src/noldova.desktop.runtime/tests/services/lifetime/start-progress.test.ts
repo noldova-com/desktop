@@ -7,14 +7,17 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import fs, { mkdir, open, readdir, readFile, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
+import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { StartProgress } from "@noldova/desktop.runtime";
 
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
+import { FileOpenerFixture } from "../../fixtures/file-opener.fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
 @TestClass
@@ -98,6 +101,25 @@ export class StartProgressTests {
   }
 
   @TestMethod
+  public async saysSoWhenItCannotRemoveAPermitAndRemovesTheOthers(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "start-progress.txt");
+    const unremovable = `${file}.c3994db9-7889-4859-b422-6dd2c2e32025`;
+    const removable = `${file}.d3994db9-7889-4859-b422-6dd2c2e32025`;
+    await mkdir(unremovable);
+    await writeFile(path.join(unremovable, "inside.txt"), "kept");
+    await writeFile(removable, String.empty);
+    const output = new TextOutputFixture();
+
+    await new StartProgress(file, output).clearAsync();
+
+    Assert.isTrue(output.text.startsWith(`The runtime could not write its start progress to ${unremovable}, so a launcher waits only its usual limit: `), output.text);
+    Assert.areEqual(2, output.text.split("\n").length);
+    Assert.isTrue(existsSync(path.join(unremovable, "inside.txt")));
+    Assert.isFalse(existsSync(removable));
+  }
+
+  @TestMethod
   public async reportsAnUnreadablePermitDirectoryAndContinues(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const file = path.join(folder.path, "missing", "start-progress.txt");
@@ -148,8 +170,80 @@ export class StartProgressTests {
 
     const lines = output.text.split("\n");
     Assert.isTrue(String(lines[0]).startsWith(`The runtime could not write its start progress to ${unwritable}, so a launcher waits only its usual limit: Error: ENOENT`), output.text);
-    Assert.isTrue(String(lines[1]).startsWith(`The runtime could not write its start progress to ${unremovable}, so a launcher waits only its usual limit: `), output.text);
+    Assert.isTrue(String(lines[1]).startsWith(`The runtime could not write its start progress to ${unremovable}, so a launcher waits only its usual limit: a folder stands in its place.`), output.text);
     Assert.areEqual(3, lines.length);
-    Assert.isTrue(existsSync(path.join(unremovable, "inside.txt")));
+    Assert.areEqual("kept", await readFile(path.join(unremovable, "inside.txt"), "utf8"));
+    Assert.areEqual(1, (await readdir(folder.path)).length);
+  }
+
+  @TestMethod
+  public async saysSoAndLeavesItsFileWhenItCannotRenameIt(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "start-progress.txt");
+    const output = new TextOutputFixture();
+    const progress = new StartProgress(file, output, 0);
+    progress.report();
+    const rename = mock.method(fs, "rename", () => Promise.reject(Object.assign(new Error("EIO: failed by the test"), { code: "EIO" })));
+    syncBuiltinESMExports();
+
+    try {
+      await progress.endAsync();
+    }
+    finally {
+      rename.mock.restore();
+      syncBuiltinESMExports();
+    }
+
+    Assert.areEqual(`The runtime could not write its start progress to ${file}, so a launcher waits only its usual limit: Error: EIO: failed by the test\n`, output.text);
+    Assert.areEqual("start-progress.txt", (await readdir(folder.path)).join(","));
+  }
+
+  @TestMethod
+  public async isMissingAtOnceForALauncherThatStillHoldsItOpenAndFreeForTheNextStart(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "start-progress.txt");
+    const output = new TextOutputFixture();
+    const ending = new StartProgress(file, output, 0);
+    ending.report("copy");
+    const held = await open(file, "r");
+    try {
+      await ending.endAsync();
+
+      const refusal = await Assert.throwsAsync(() => readFile(file, "utf8"), Error);
+      const next = new StartProgress(file, output, 0);
+      next.report();
+      next.report("verify");
+
+      Assert.isTrue(refusal.message.startsWith("ENOENT"), refusal.message);
+      Assert.areEqual(`${process.pid} 1 copy`, await held.readFile("utf8"));
+      Assert.areEqual(`${process.pid} 2 verify`, await readFile(file, "utf8"));
+    }
+    finally {
+      await held.close();
+    }
+    Assert.areEqual(String.empty, output.text);
+  }
+
+  @TestMethod
+  public async isThereOrMissingForALauncherThatOpensItsFileWhileItGoes(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "start-progress.txt");
+    const output = new TextOutputFixture();
+    const first = new StartProgress(file, output, 0);
+    first.report();
+    Assert.isTrue(existsSync(file), output.text);
+    await first.endAsync();
+    await using launcher = new FileOpenerFixture(file);
+
+    for (let round = 0; round < 500; round++) {
+      const progress = new StartProgress(file, output, 0);
+      progress.report();
+      await progress.endAsync();
+    }
+    await launcher.stopAsync();
+
+    Assert.areEqual(String.empty, launcher.refusals.filter(t => !t.startsWith("Error: ENOENT")).join("\n"));
+    Assert.areEqual(String.empty, output.text);
+    Assert.areEqual(0, (await readdir(folder.path)).length);
   }
 }

@@ -501,7 +501,7 @@ export class Resources {
   public static readonly webViewFilterTimeoutMilliseconds: number = 250;
   public static readonly webViewLateVerdictKeepMilliseconds: number = 2_000;
   public static readonly webViewInjectTimeoutMilliseconds: number = 1_000;
-  public static readonly webViewVerdictInvalid: string = "A web view filter answers Allow or Block.";
+  public static readonly webViewVerdictInvalid: string = "A web view filter answers Allow, Block, or the request's address without some of its query parameters.";
   public static readonly payloadPath: string = "$";
   public static readonly webViewRequestsInvalid: string = "The requests a web view filter judges must be a list.";
   public static readonly commandOutputLimit: number = 1024 * 1024;
@@ -2326,6 +2326,8 @@ export class Resources {
   public static formatBackupNotCancelled(file: string, reason: string): string {
     return `The launcher could not withdraw permission to migrate using the backup permit in ${file}: ${reason}\n`;
   }
+
+  public static readonly startProgressIsFolder: string = "a folder stands in its place.";
 
   public static formatStartProgressNotWritten(file: string, reason: string): string {
     return `The runtime could not write its start progress to ${file}, so a launcher waits only its usual limit: ${reason}\n`;

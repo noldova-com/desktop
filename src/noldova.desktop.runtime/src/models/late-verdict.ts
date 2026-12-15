@@ -6,13 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { JsonObject } from "@noldova/context.json";
 import type { WebViewVerdict } from "@noldova/desktop.protocol";
 
 export class LateVerdict {
   public readonly connection: number;
-  public readonly verdict: Promise<WebViewVerdict>;
+  public readonly verdict: Promise<WebViewVerdict | JsonObject>;
 
-  public constructor(connection: number, verdict: Promise<WebViewVerdict>) {
+  public constructor(connection: number, verdict: Promise<WebViewVerdict | JsonObject>) {
     this.connection = connection;
     this.verdict = verdict;
   }
