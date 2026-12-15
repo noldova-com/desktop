@@ -21,7 +21,7 @@ export class PreloadTests {
 
     Assert.areEqual([
       "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
-      "readLayout", "writeLayout", "request", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
+      "readLayout", "writeLayout", "request", "cancelRequest", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onQuitQuestion",
       "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "attachWebView",
       "navigateWebView", "actOnWebView", "actOnWebViewMenu", "zoomWebView", "findInWebView", "closeWebView", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput",
@@ -228,13 +228,22 @@ export class PreloadTests {
     const second = FakePreloadElectron.load();
     const page = first.waited[0]?.[1];
 
-    await PreloadTests.invoke(first.api("desktop")["request"], "notes.open", null);
-    await PreloadTests.invoke(first.api("desktop")["request"], "notes.close", null);
+    await PreloadTests.invoke(first.api("desktop")["request"], "notes.open", null, 1);
+    await PreloadTests.invoke(first.api("desktop")["request"], "notes.close", null, 2);
 
     Assert.areEqual(JSON.stringify([["desktop:page", page]]), JSON.stringify(first.waited));
     Assert.isTrue(Object.isString(page) && page.length > 0);
     Assert.areNotEqual(page, second.waited[0]?.[1]);
-    Assert.areEqual(JSON.stringify([["desktop:request", "notes.open", null, page], ["desktop:request", "notes.close", null, page]]), JSON.stringify(first.invoked));
+    Assert.areEqual(JSON.stringify([["desktop:request", "notes.open", null, page, 1], ["desktop:request", "notes.close", null, page, 2]]), JSON.stringify(first.invoked));
+  }
+
+  @TestMethod
+  public cancelsARequestByItsNumberAndItsPagesName(): void {
+    const electron = FakePreloadElectron.load();
+
+    PreloadTests.invoke(electron.api("desktop")["cancelRequest"], 4);
+
+    Assert.areEqual(JSON.stringify([["desktop:cancelRequest", electron.waited[0]?.[1], 4]]), JSON.stringify(electron.sent.slice(1)));
   }
 
   @TestMethod
@@ -250,7 +259,7 @@ export class PreloadTests {
       PreloadTests.invoke(api["actOnStartup"], "retry"),
       PreloadTests.invoke(api["readLayout"]),
       PreloadTests.invoke(api["writeLayout"], "layout"),
-      PreloadTests.invoke(api["request"], "notes.open", "payload"),
+      PreloadTests.invoke(api["request"], "notes.open", "payload", 3),
       PreloadTests.invoke(api["readBuild"]),
       PreloadTests.invoke(api["copyText"], "text"),
       PreloadTests.invoke(api["copyImage"], "bytes"),
@@ -296,7 +305,7 @@ export class PreloadTests {
       ["desktop:startupAction", "retry"],
       ["desktop:readLayout"],
       ["desktop:writeLayout", "layout"],
-      ["desktop:request", "notes.open", "payload", electron.waited[0]?.[1]],
+      ["desktop:request", "notes.open", "payload", electron.waited[0]?.[1], 3],
       ["desktop:readBuild"],
       ["desktop:copyText", "text"],
       ["desktop:copyImage", "bytes"],

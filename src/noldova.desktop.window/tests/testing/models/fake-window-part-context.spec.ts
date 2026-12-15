@@ -212,6 +212,14 @@ describe("FakeWindowPartContext", () => {
     expect([context.secrets.callsOf("isSetAsync"), context.calls.length, context.webViews.calls.length]).toEqual([[["token"]], 0, 0]);
   });
 
+  it("gives the answer to requestAsync the caller's signal", async () => {
+    const context = new FakeWindowPartContext();
+    const signal = AbortSignal.abort();
+    context.answer("requestAsync", (_method, _parameters, given) => Promise.resolve(given === signal));
+
+    await expect(context.requestAsync("git.status", null, signal)).resolves.toBe(true);
+  });
+
   it("calls the answer to openBelowWindowRowAsync with the caller's type arguments", async () => {
     const context = new FakeWindowPartContext();
     const load = (): Promise<Type<unknown>> => Promise.reject(new Error("Not loaded."));

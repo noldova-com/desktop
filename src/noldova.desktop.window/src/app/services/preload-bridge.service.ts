@@ -53,6 +53,7 @@ export class PreloadBridgeService extends ClipboardWriter {
   private readonly eventListeners: Set<(name: string, payload: JsonValue) => void> = new Set();
   private readonly namedEventListeners: Map<string, Set<(payload: JsonValue) => void>> = new Map();
   private stopEvents: (() => void) | null = null;
+  private nextRequest: number = 1;
   private isCopyingImage: boolean = false;
 
   public get platform(): string {
@@ -140,8 +141,21 @@ export class PreloadBridgeService extends ClipboardWriter {
     PreloadBridgeService.readAnswer(await this.bridge.writeLayout(layout));
   }
 
-  public async requestAsync(method: string, payload: JsonValue): Promise<JsonValue> {
-    return PreloadBridgeService.readAnswer(await this.bridge.request(method, payload));
+  public async requestAsync(method: string, payload: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
+    if (signal?.aborted === true)
+      throw new RuntimeRequestException(FailureCode.Cancelled, Resources.requestCancelled);
+    const id = this.nextRequest++;
+    const answered = new AbortController();
+    const cancelled = new Promise<never>((_resolve, reject) => signal?.addEventListener(Resources.abortEvent, () => {
+      this.bridge.cancelRequest(id);
+      reject(new RuntimeRequestException(FailureCode.Cancelled, Resources.requestCancelled));
+    }, { signal: answered.signal }));
+    try {
+      return PreloadBridgeService.readAnswer(await Promise.race([this.bridge.request(method, payload, id), cancelled]));
+    }
+    finally {
+      answered.abort();
+    }
   }
 
   public onEvent(listener: (name: string, payload: JsonValue) => void): () => void {
@@ -628,6 +642,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readLayout))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.writeLayout))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.request))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.cancelRequest))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onEvent))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readBuild))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.copyText))) &&

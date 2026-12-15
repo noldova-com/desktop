@@ -45,4 +45,41 @@ export class WindowPageTests {
 
     Assert.isFalse(open.signal.aborted);
   }
+
+  @TestMethod
+  public cancelsOneRequestAloneAndEveryRequestWhenItEnds(): void {
+    const page = new WindowPage("workspace", 1);
+    const first = page.startRequest(1);
+    const second = page.startRequest(2);
+
+    page.cancelRequest(1);
+    page.cancelRequest(3);
+    const cancelled = [first.aborted, second.aborted, page.signal.aborted];
+    page.end();
+
+    Assert.areEqual("true,false,false", cancelled.join(","));
+    Assert.isTrue(second.aborted);
+  }
+
+  @TestMethod
+  public cancelsNothingForARequestThatEnded(): void {
+    const page = new WindowPage("workspace", 1);
+    const signal = page.startRequest(1);
+
+    page.endRequest(1);
+    page.cancelRequest(1);
+
+    Assert.isFalse(signal.aborted);
+  }
+
+  @TestMethod
+  public givesARequestWithoutANumberThePagesOwnSignal(): void {
+    const page = new WindowPage("workspace", 1);
+
+    const signals = [page.startRequest(undefined), page.startRequest("1"), page.startRequest(1.5)];
+    page.cancelRequest(undefined);
+    page.cancelRequest("1");
+
+    Assert.isTrue(signals.every(t => t === page.signal && !t.aborted));
+  }
 }

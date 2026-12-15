@@ -10,6 +10,7 @@ export interface IPreloadChannels {
   readonly addToDictionary: string;
   readonly appShortcuts: string;
   readonly appearance: string;
+  readonly cancelRequest: string;
   readonly chooseFilePath: string;
   readonly chooseFiles: string;
   readonly chooseFolder: string;

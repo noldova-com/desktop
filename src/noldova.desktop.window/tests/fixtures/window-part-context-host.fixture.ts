@@ -92,9 +92,11 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public readonly paletteContexts: IWindowPartContext[] = [];
   public isPaletteRefused: boolean = false;
   public placeholderName: string | null = null;
+  public readonly requestSignals: (AbortSignal | undefined)[] = [];
 
-  public requestAsync(method: string, payload: JsonValue): Promise<JsonValue> {
+  public requestAsync(method: string, payload: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
     this.calls.push(`request ${method}`);
+    this.requestSignals.push(signal);
     return Promise.resolve({ method, payload });
   }
 

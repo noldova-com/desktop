@@ -60,7 +60,8 @@ export class IpcRouter {
     ipc.on(Resources.fileOriginStorageChannel, event => void this.answerFileOriginStorageAsync(event, owners.fileOriginStorage));
     ipc.on(Resources.windowStorageKeptChannel, event => this.keepWindowStorage(event));
     ipc.on(Resources.pageChannel, (event, page) => this.answerPage(event, page));
-    ipc.handle(Resources.requestChannel, (event, method, payload, page) => owners.requests.requestAsync(event, method, payload, page));
+    ipc.handle(Resources.requestChannel, (event, method, payload, page, id) => owners.requests.requestAsync(event, method, payload, page, id));
+    ipc.on(Resources.cancelRequestChannel, (event, page, id) => owners.requests.cancel(event, page, id));
     ipc.handle(Resources.writeLayoutChannel, (event, layout) => owners.layout.writeAsync(event, layout));
     ipc.handle(Resources.readBuildChannel, event => Object.isNull(this.findTrusted(event)) ? null : RuntimeBuild.identity.toJson());
     ipc.handle(Resources.copyTextChannel, (event, text) => owners.clipboard.copyTextFrom(this.findTrusted(event), text));

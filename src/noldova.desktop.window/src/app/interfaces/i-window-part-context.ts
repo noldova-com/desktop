@@ -130,7 +130,7 @@ export interface IWindowPartContext {
   grantFilesAsync(files: readonly File[], options?: IFileGrantOptions): Promise<IssuedFileGrants>;
   discardFileGrants(grants: readonly string[]): void;
   fileAddressOf(grant: string): string;
-  requestAsync(method: string, parameters: JsonValue): Promise<JsonValue>;
+  requestAsync(method: string, parameters: JsonValue, signal?: AbortSignal): Promise<JsonValue>;
   onEvent(event: string, listener: (payload: JsonValue) => void): () => void;
   readSetting(name: string): JsonValue | undefined;
   readSettingAsync(name: string, scope?: SettingScope | null): Promise<SettingEntry>;
