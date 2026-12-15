@@ -140,7 +140,8 @@ A page that asks for full screen, such as from a video's button, fills the displ
   The host waits the whole second when it can't tell which frame asked, as when two frames have that address or two ask at once.
   One limit remains: a page or frame whose own script runs for longer than that second right after it asks can still be left waiting.
   The window also keeps a page in full screen unseen, with the view's own place empty, until the host says it let the page in, so a refused page never covers the window, not even for a frame.
-  The view shows again as soon as the full screen ends, however it ends.
+  When the host ends its grant, the window immediately hides a page that is still in full screen, even if the document reports no change between two entries.
+  The view shows again when the document leaves full screen or the host grants a new entry.
   The page then sees itself enter and leave, and can ask again on the person's next press.
 - The page covers the whole window, the top row, the tabs, the docks and any open dialog or layer included, and the window fills its display.
   On macOS it does so in its current space, without one of its own; a window already in full screen stays as it is.

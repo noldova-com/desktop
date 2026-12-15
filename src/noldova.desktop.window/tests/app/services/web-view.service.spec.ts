@@ -636,6 +636,32 @@ describe("WebViewService", () => {
     expect(errors).toEqual([]);
   });
 
+  it("hides the guest as soon as the host withdraws its grant even if the document stays in full screen", async () => {
+    const handle = await openAsync();
+    handle.mount(host);
+    handle.show();
+    const element = vi.spyOn(document, "fullscreenElement", "get").mockReturnValue(handle.guest);
+    vi.spyOn(document, "exitFullscreen").mockResolvedValue();
+    const full = (isFullScreen: boolean): void => bridge.publishWebViewEvent({ module: "notes", view: handle.id, kind: "FullScreen", details: { isFullScreen, origin: null } });
+
+    full(true);
+    expect(getComputedStyle(handle.guest).visibility).toBe("visible");
+    full(false);
+    expect(getComputedStyle(handle.guest).visibility).toBe("hidden");
+    document.dispatchEvent(new Event("fullscreenchange"));
+    expect(getComputedStyle(handle.guest).visibility).toBe("hidden");
+    full(true);
+    expect(getComputedStyle(handle.guest).visibility).toBe("visible");
+
+    element.mockReturnValue(null);
+    document.dispatchEvent(new Event("fullscreenchange"));
+    full(false);
+    expect(getComputedStyle(handle.guest).visibility).toBe("visible");
+    element.mockReturnValue(handle.guest);
+    document.dispatchEvent(new Event("fullscreenchange"));
+    expect(getComputedStyle(handle.guest).visibility).toBe("hidden");
+  });
+
   it("keeps a page in full screen unseen while its view is hidden, and leaves every other view as it is", async () => {
     const handle = await openAsync();
     handle.mount(host);

@@ -425,6 +425,7 @@ export class WebViewService {
     if (this.fullScreenPageValue()?.view !== handle.id)
       return;
     this.fullScreenPageValue.set(null);
+    this.applyFullScreen();
     WebViewService.uncover(handle);
     if (!Object.isNull(this.document.fullscreenElement))
       void this.document.exitFullscreen().catch(() => undefined);
