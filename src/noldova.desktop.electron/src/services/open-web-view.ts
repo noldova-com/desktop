@@ -952,10 +952,10 @@ export class OpenWebView {
       if (this.isBound(guest))
         void this.favicon.updateAsync(guest, favicons);
     });
-    guest.on(Resources.didNavigateInPageEvent, (_event, _url, isMainFrame, processId, routingId) => {
+    guest.on(Resources.didNavigateInPageEvent, (_event, url, isMainFrame, processId, routingId) => {
       if (!this.isBound(guest))
         return;
-      if (isMainFrame)
+      if (isMainFrame && url === this.pressedLink)
         this.pressedLink = null;
       this.menu.noteNavigation(processId, routingId);
       this.noteCommitted(guest);

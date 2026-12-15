@@ -2092,6 +2092,7 @@ export class OpenWebViewTests {
     Assert.isFalse(harness.describe().includes("LinkPressed"), harness.describe());
 
     press();
+    harness.contents.emit("did-navigate-in-page", {}, "https://example.com/next", true, 1, 1);
     harness.contents.emit("did-navigate-in-page", {}, url, false, 1, 2);
     follow();
     Assert.isTrue(harness.describe().endsWith(`LinkPressed {"address":"${url}"}`), harness.describe());

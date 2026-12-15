@@ -1983,6 +1983,38 @@ test.describe("web views", () => {
     }
   });
 
+  test("LinkPressed keeps the pressed address when beforeunload and pagehide call replaceState", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const port = portOf(server);
+      const origin = `http://${host}:${port}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      const id = await view(window, 0).getAttribute("data-view");
+      const pressed = async (): Promise<string[]> => (await eventsAsync(window)).filter(t => t.startsWith(`${id} LinkPressed`));
+      await requestAsync(window, "pages.allow", { publicOrigins: [origin] });
+      await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/links` });
+      await expect(view(window, 0)).toHaveText("Links");
+      expect(await runInFirstViewAsync(mainProcess, 'for (const type of ["beforeunload", "pagehide"]) addEventListener(type, () => { history.replaceState({ scroll: scrollY }, "", location.href); sessionStorage.setItem(type, location.pathname); }, { once: true })')).toBe(true);
+      const box = await readViewBoxAsync(window);
+      if (Object.isNull(box))
+        throw new Error("The page's view has no box.");
+
+      await window.mouse.click(box.x + 20, box.y + 25);
+      await expect(view(window, 0)).toHaveText("First page");
+      expect(await readFirstViewAsync(mainProcess, 'sessionStorage.getItem("beforeunload")')).toBe("/links");
+      expect(await readFirstViewAsync(mainProcess, 'sessionStorage.getItem("pagehide")')).toBe("/links");
+      await expect.poll(pressed).toEqual([`${id} LinkPressed ${origin}/first`]);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   test("LinkPressed skips a fragment and an intercepted link before a document navigation", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();
@@ -1999,9 +2031,12 @@ test.describe("web views", () => {
       await requestAsync(window, "pages.allow", { publicOrigins: [origin] });
       await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/links` });
       await expect(view(window, 0)).toHaveText("Links");
+      const box = await readViewBoxAsync(window);
+      if (Object.isNull(box))
+        throw new Error("The page's view has no box.");
       const followAsync = async (path: string): Promise<void> => {
         expect(await runInFirstViewAsync(mainProcess, `void (document.getElementById("l").href = ${JSON.stringify(path)})`)).toBe(true);
-        expect(await clickInFirstViewAsync(mainProcess, 20, 25)).toBe(true);
+        await window.mouse.click(box.x + 20, box.y + 25);
         await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: origin + path, isLoading: false });
       };
 
