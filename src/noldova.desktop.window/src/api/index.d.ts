@@ -2743,7 +2743,7 @@ export interface IWindowPartContext {
    * {@link IDocumentContributionOptions.showsWorkDot} or without, and a view's
    * in place of its close glyph, which shows again when hovered or focused.
    * The tab's accessible name ends with the note, and the tab's row in the
-   * list of all tabs shows the dot, still, and says the note too. While the
+   * list of all tabs shows the same dot and says the note too. While the
    * tab is also marked waiting, the waiting look and text stand instead.
    *
    * The note lasts until every note on the tab is cleared or the part is

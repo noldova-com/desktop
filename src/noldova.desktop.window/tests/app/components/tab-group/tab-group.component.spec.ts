@@ -562,21 +562,66 @@ describe("TabGroupComponent", () => {
       return [box.left - row.left, box.top - row.top, box.width, box.height];
     };
 
-    const dot = boxOf(noted, ".nol-tab-group-overflow-note");
+    const dot = boxOf(noted, ".nol-tab-group-overflow-dot");
     const icon = boxOf(plain, ".nol-menu-item-icon");
     const heights = [noted, plain].map(t => list.row(t).getBoundingClientRect().height);
     const labelPlaces = [noted, plain].map(t => boxOf(t, ".nol-menu-item-label").slice(0, 2));
     const names = [noted, plain].map(t => list.row(t).getAttribute("aria-label"));
     labels.setWaiting(noted.key, true);
     update();
-    const waiting = [DomFixture.maybe(list.row(noted), ".nol-tab-group-overflow-note"), list.row(noted).getAttribute("aria-label")];
+    const waiting = [DomFixture.maybe(list.row(noted), ".nol-tab-group-overflow-dot"), list.row(noted).getAttribute("aria-label")];
     labels.setWaiting(noted.key, false);
     labels.setNote(noted.key, null);
     update();
 
     expect([dot, heights[0], labelPlaces[0]]).toEqual([icon, heights[1], labelPlaces[1]]);
     expect(names).toEqual([`${noted.instance}, for you, no rush`, null]);
-    expect([waiting, DomFixture.maybe(list.row(noted), ".nol-tab-group-overflow-note"), list.row(noted).getAttribute("aria-label")]).toEqual([[null, null], null, null]);
+    expect([waiting, DomFixture.maybe(list.row(noted), ".nol-tab-group-overflow-dot"), list.row(noted).getAttribute("aria-label")]).toEqual([[null, null], null, null]);
+  });
+
+  it("shows in the list of all tabs the dot each tab shows, green, yellow or blue, pulsing or still, and says the same, and no dot where the tab shows none", async () => {
+    const dotted = new ViewRegistry(registry.views, ["notes.note", "desktop.settings"], new Map(), new Set(), new Map(), new Set(), new Set(["notes.note"]));
+    const many = Array.from({ length: 12 }, (_, index) => new DocumentTab("notes.note", `note ${index}`));
+    const green = DomFixture.present(many[1]);
+    const yellow = DomFixture.present(many[2]);
+    const blue = DomFixture.present(many[3]);
+    const both = DomFixture.present(many[4]);
+    const spinning = new DocumentTab("desktop.settings");
+    const shown = [green, yellow, blue, both, DomFixture.present(many[5]), spinning];
+    const labels = TestBed.inject(TabLabelService);
+    for (const working of [green, both, spinning])
+      labels.setWorking(working.key, true);
+    labels.setWaiting(yellow.key, true);
+    for (const noted of [yellow, blue, both])
+      labels.setNote(noted.key, "for you, no rush");
+    await renderAsync(many.reduce((current, t) => current.openDocument(t), Layout.createDefault(dotted)).openDocument(spinning), 60, dotted);
+    update();
+    await fixture.whenStable();
+    update();
+    const list = new AllTabsFixture(fixture);
+    await list.openByKeyAsync();
+    const colorOf = (token: string): string => {
+      const probe = document.createElement("span");
+      probe.style.color = `var(${token})`;
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    };
+    const lookOf = (row: HTMLElement, selector: string): string => {
+      const dot = DomFixture.maybe(row, selector);
+      return Object.isNull(dot) ? "none" : `${getComputedStyle(dot).color} ${getComputedStyle(dot, "::before").animationName === "none" ? "still" : "pulsing"}`;
+    };
+    const sayOf = (element: HTMLElement): string | null => element.getAttribute("aria-label")?.replace(/^[^,]*(, )?/, String.empty) ?? null;
+
+    const rows = shown.map(t => list.row(t));
+    const tabs = shown.map(t => tabOf(t.key));
+
+    expect(rows.map(t => lookOf(t, ".nol-tab-group-overflow-dot"))).toEqual([`${colorOf("--nol-status-ok")} pulsing`, `${colorOf("--nol-warning")} still`,
+      `${colorOf("--nol-accent")} still`, `${colorOf("--nol-accent")} pulsing`, "none", "none"]);
+    expect(tabs.map(t => lookOf(t, ".nol-tab-work-dot"))).toEqual(rows.map(t => lookOf(t, ".nol-tab-group-overflow-dot")));
+    expect(rows.map(sayOf)).toEqual([null, "waiting for your answer", "for you, no rush", "for you, no rush", null, null]);
+    expect(rows.map(t => t.getAttribute("aria-busy"))).toEqual(["true", null, null, "true", null, null]);
   });
 
   it("shows the tooltip a document gives in place of its cut title in the list of all tabs, under the pointer and for the keys", async () => {
