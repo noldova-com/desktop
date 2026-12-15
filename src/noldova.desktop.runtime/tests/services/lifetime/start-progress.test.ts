@@ -7,8 +7,10 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, open, readdir, readFile, writeFile } from "node:fs/promises";
+import fs, { mkdir, open, readdir, readFile, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
+import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -175,6 +177,28 @@ export class StartProgressTests {
   }
 
   @TestMethod
+  public async saysSoAndLeavesItsFileWhenItCannotRenameIt(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "start-progress.txt");
+    const output = new TextOutputFixture();
+    const progress = new StartProgress(file, output, 0);
+    progress.report();
+    const rename = mock.method(fs, "rename", () => Promise.reject(Object.assign(new Error("EIO: failed by the test"), { code: "EIO" })));
+    syncBuiltinESMExports();
+
+    try {
+      await progress.endAsync();
+    }
+    finally {
+      rename.mock.restore();
+      syncBuiltinESMExports();
+    }
+
+    Assert.areEqual(`The runtime could not write its start progress to ${file}, so a launcher waits only its usual limit: Error: EIO: failed by the test\n`, output.text);
+    Assert.areEqual("start-progress.txt", (await readdir(folder.path)).join(","));
+  }
+
+  @TestMethod
   public async isMissingAtOnceForALauncherThatStillHoldsItOpenAndFreeForTheNextStart(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const file = path.join(folder.path, "start-progress.txt");
@@ -185,7 +209,7 @@ export class StartProgressTests {
     try {
       await ending.endAsync();
 
-      const refusal = await Assert.throwsAsync(() => open(file, "r"), Error);
+      const refusal = await Assert.throwsAsync(() => readFile(file, "utf8"), Error);
       const next = new StartProgress(file, output, 0);
       next.report();
       next.report("verify");
@@ -205,9 +229,13 @@ export class StartProgressTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const file = path.join(folder.path, "start-progress.txt");
     const output = new TextOutputFixture();
+    const first = new StartProgress(file, output, 0);
+    first.report();
+    Assert.isTrue(existsSync(file), output.text);
+    await first.endAsync();
     await using launcher = new FileOpenerFixture(file);
 
-    for (let round = 0; round < 500 || !launcher.hasOpened || launcher.refusals.length === 0; round++) {
+    for (let round = 0; round < 500; round++) {
       const progress = new StartProgress(file, output, 0);
       progress.report();
       await progress.endAsync();
