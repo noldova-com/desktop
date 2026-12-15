@@ -502,11 +502,15 @@ A module that has to change what any script of a page reads, such as the reading
 - It runs as the body of a function with one parameter, `pageOrigin`, the origin of the view's page, such as `https://example.com`; the frame's own is `self.origin`.
   A page sees none of its names, only what it changes or sets on an object the page can reach.
   The text of a function it puts in the page's reach is readable there, with `toString`, so it holds no secret and no way to call the module.
-- It runs on no page of an exempt site, nor in anything inside that page.
-- It runs only in the page it was made for and what that page shows, also when the engine removes it late or refuses to.
-  A load keeps the settings it began with through all its redirects, and a change of the settings takes effect with the next load, also of the same address.
-  Should the engine not have named the old script of the same origin by then, or have refused to remove it, the host starts the view's debugger session again, which drops it for certain.
+- It runs on no page of an exempt site, nor in anything inside that page, but for the exception below.
+- It runs only in the page it was made for and what that page shows, and never on the pages of another site, even if the engine removes it late or refuses to.
+  An origin takes its settings at its first request in a load and keeps them for that load, also when a redirect leads to another origin and back.
+  An origin that the load reaches for the first time after a change of the settings gets the new ones, so one load can use both.
+  For an origin the load already reached, the change takes effect with the next load, also of the same address.
+  Should the engine not have named the old script of the same origin by then, or have refused earlier to remove it, the host starts the view's debugger session again, which drops it for certain.
   Calls the module has running in the view then end as `Unavailable`, the host's log says so, and that one page can load without the new script.
+  One exception stays: the host learns that the engine refused a removal only once the page has started, so if the engine still has the old script, it runs in the first page of that origin after the change, also when the site is exempt by then.
+  The only refusal seen so far says that the engine no longer has the script, and then nothing runs.
 - The host logs when the engine refuses it or it fails in a worker, and the page, frame or worker loads without it.
 
 What it doesn't reach, or can't change, since the engine works that way:

@@ -1781,7 +1781,7 @@ export class OpenWebView {
       if (!this.isBound(guest) || guest.isDestroyed())
         return;
       if (Object.isNull(t)) {
-        const prepared = this.privacyGuard.prepareAsync(guest, guest.getURL(), this.enabledDomains.has(Resources.networkDomain));
+        const prepared = this.privacyGuard.isPrepared ? null : this.privacyGuard.prepareAsync(guest, guest.getURL(), this.enabledDomains.has(Resources.networkDomain));
         this.privacyGuard.noteNavigation(guest);
         await prepared;
       }

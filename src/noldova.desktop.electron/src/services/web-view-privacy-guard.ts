@@ -49,6 +49,10 @@ export class WebViewPrivacyGuard {
     this.script = new WebViewPageScript(view, log);
   }
 
+  public get isPrepared(): boolean {
+    return !Object.isNull(this.wantedOrigin);
+  }
+
   private get isSettled(): boolean {
     return this.wanted.equals(this.confirmed) && this.attached === JSON.stringify(this.attachment) && !this.isNetworkRefused && !this.signal.hasLeftovers && !this.script.hasLeftovers
       && !this.signal.isRefused && !this.script.isRefused;

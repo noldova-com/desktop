@@ -381,6 +381,50 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async keepsTheLoadsOwnSettingsWhenItStartsTheSessionAgainWhileAnotherSiteIsShown(isShownExempt: boolean): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const { contents, open } = harness;
+    const { replies, sent } = contents.debugger;
+    const set = (exempt: string): void => {
+      harness.privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block, undefined, undefined, undefined, [exempt], "marked;");
+    };
+    let begun = 0;
+    contents.debugger.on("detach", () => {
+      begun = sent.length;
+    });
+    replies.set("Page.addScriptToEvaluateOnNewDocument", () => Promise.resolve({ identifier: "1" }));
+    replies.set("Page.removeScriptToEvaluateOnNewDocument", () => Promise.reject(new Error("refused")));
+    for (const name of ["example.com", "example.net"])
+      harness.session.addresses.set(name, ["93.184.215.14"]);
+    open.setAllowedOrigins(["https://example.com", "https://example.net"]);
+    const askAsync = async (id: number, name: string): Promise<void> => {
+      await OpenWebViewTests.allowsAsync(open, { id, url: `https://${name}/`, webContentsId: 7, resourceType: "mainFrame" });
+      await OpenWebViewTests.drainAsync();
+    };
+
+    set("example.net");
+    await askAsync(1, "example.com");
+    contents.show("https://example.com/");
+    await askAsync(2, "example.net");
+    contents.show("https://example.net/");
+    if (!isShownExempt)
+      set("example.com");
+    const before = begun;
+    await askAsync(3, "example.com");
+    contents.show("https://example.com/");
+    await OpenWebViewTests.drainAsync();
+
+    const renewed = sent.slice(begun);
+    const cookies = renewed.filter(t => t.method === "Network.setCookieControls").map(t => String(Reflect.get(t.params, "enableThirdPartyCookieRestriction"))).join(",");
+    const scripts = renewed.filter(t => String(Reflect.get(t.params, "source")).includes("marked;")).length;
+    Assert.areEqual(0, before);
+    Assert.isTrue(begun > 0);
+    Assert.areEqual(isShownExempt ? "true 1" : " 0", `${cookies} ${scripts}`);
+  }
+
+  @TestMethod
   public async attachesAgainBeforeTheFirstPageHasAnAddressThoughItsProfileHasAScript(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     const { contents, open } = harness;
