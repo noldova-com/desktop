@@ -1541,8 +1541,12 @@ export class OpenWebView {
     this.end(WebViewFailureKind.Unavailable);
     if (this.isCrashed || guest.isDestroyed())
       return;
-    void this.attachAsync(guest).then(t => {
-      if (!Object.isNull(t) && this.isBound(guest) && !guest.isDestroyed())
+    void this.attachAsync(guest).then(async t => {
+      if (!this.isBound(guest) || guest.isDestroyed())
+        return;
+      if (Object.isNull(t))
+        await this.privacyGuard.prepareAsync(guest, guest.getURL(), this.enabledDomains.has(Resources.networkDomain));
+      else
         this.loseUnlessEnding(guest, t);
     });
   }

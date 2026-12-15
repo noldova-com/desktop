@@ -413,6 +413,7 @@ The main process applies them to every page of the profile's views; no setting c
 
 - The runtime keeps the settings while the module is active and gives them to each main process that connects, so a module sets them once, as it activates, and again when the person changes one; they are never stored.
 - A page that is already open takes the cookie setting and `navigator.globalPrivacyControl` at its next load, so the module reloads the view.
+- When the host attaches to a view's page again, such as after something else detached it, it applies the settings to that page again at once, without waiting for its next load.
 - `clearSiteDataAsync(profileKey, origin)` clears the cookies of the origin's whole site and the origin's own storage, cache and service workers, such as for bounce-tracking protection.
   What the site stored inside other sites' pages, which the engine keeps apart for each of them, stays until the profile is cleared.
 - `"partitionConnections": true` beside `settings` keeps the connections that pages of one site use apart from those of another, so a third party can't recognise the person by a connection.
