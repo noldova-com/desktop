@@ -21,6 +21,7 @@ export class FakeWebViewSession implements IWebViewSession {
   private headersListener: ((request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void) | null = null;
   private responseListener: ((request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void) | null = null;
   private redirectListener: ((redirect: IWebViewRedirect) => void) | null = null;
+  private endedListener: ((webContentsId: number | undefined, requestId: number) => void) | null = null;
   public checkHandler: (() => boolean) | null = null;
   public deviceHandler: (() => boolean) | null = null;
   public readonly addresses: Map<string, readonly string[]> = new Map();
@@ -84,6 +85,14 @@ export class FakeWebViewSession implements IWebViewSession {
 
   public onBeforeRedirect(listener: (redirect: IWebViewRedirect) => void): void {
     this.redirectListener = listener;
+  }
+
+  public onRequestEnded(listener: (webContentsId: number | undefined, requestId: number) => void): void {
+    this.endedListener = listener;
+  }
+
+  public endRequest(webContentsId: number, requestId: number): void {
+    this.endedListener?.(webContentsId, requestId);
   }
 
   public setSpellCheckerEnabled(isEnabled: boolean): void {

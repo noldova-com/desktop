@@ -14,6 +14,7 @@ export enum WebViewAction {
   Reload = "Reload",
   Stop = "Stop",
   SetAllowedOrigins = "SetAllowedOrigins",
+  SetPublicNavigation = "SetPublicNavigation",
   ClearProfile = "ClearProfile",
   Send = "Send",
   SetControlled = "SetControlled",

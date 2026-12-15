@@ -602,6 +602,11 @@ export declare enum WebViewAction {
   SetAllowedOrigins = "SetAllowedOrigins",
 
   /**
+   * Sets the explicit origins and enables public HTTP(S) page navigation for this view.
+   */
+  SetPublicNavigation = "SetPublicNavigation",
+
+  /**
    * Clears a profile's cookies, storage and cache; it names no view, and its value is the profile key.
    */
   ClearProfile = "ClearProfile",

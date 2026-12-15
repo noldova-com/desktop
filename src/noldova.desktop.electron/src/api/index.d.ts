@@ -4917,6 +4917,13 @@ export interface IWebViewSession extends ISpellCheckHost {
   onBeforeRedirect(listener: (redirect: IWebViewRedirect) => void): void;
 
   /**
+   * Reports the end of a request after its redirects, including a cancellation or network error.
+   *
+   * @param listener Receives the page's id when known and the request's id.
+   */
+  onRequestEnded?(listener: (webContentsId: number | undefined, requestId: number) => void): void;
+
+  /**
    * Listens for a download, which the listener may cancel.
    *
    * @param event The event's name.
@@ -9474,6 +9481,7 @@ export declare class WebViewOriginCheck {
    * @param url The address it loads.
    * @param allowed The view's allowed origins.
    * @param isFrame Whether a frame, rather than the page, loads it.
+   * @param allowPublicNavigation Whether public HTTP(S) pages may also pass the origin check. The caller must still check resolved addresses.
    * @returns True when it may load.
    * @example
    * ```ts
@@ -9482,7 +9490,7 @@ export declare class WebViewOriginCheck {
    * export const isAllowed: boolean = new WebViewOriginCheck().allowsNavigation("https://a.example.com/", ["https://*.example.com"], false);
    * ```
    */
-  public allowsNavigation(url: string, allowed: readonly string[], isFrame: boolean): boolean;
+  public allowsNavigation(url: string, allowed: readonly string[], isFrame: boolean, allowPublicNavigation?: boolean): boolean;
 
   /**
    * Judges the address a request connected to, or its name resolved to: a public address passes, a loopback or private one only for a

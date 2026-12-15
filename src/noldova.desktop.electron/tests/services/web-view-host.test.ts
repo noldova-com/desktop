@@ -1300,13 +1300,89 @@ export class WebViewHostTests {
   }
 
   @TestMethod
-  public async refusesAnAllowedOriginsEntryThatIsNotAnOrigin(): Promise<void> {
+  public async returnsEveryViewToItsListOnDisconnectEvenWhenStoppingOneThrows(): Promise<void> {
+    const first = new FakeRuntimeConnection();
+    const launcher = new FakeRuntimeLauncher(first, new FakeRuntimeConnection());
+    const [electron, process] = await WebViewHostTests.startWithAsync(launcher);
+    await WebViewHostTests.openAsync(electron);
+    await WebViewHostTests.openAsync(electron);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    session.addresses.set("example.com", ["93.184.216.34"]);
+    const request = (id: number): Promise<boolean> => session.requestAsync({
+      id, url: "https://example.com/", webContentsId: WebViewHostTests.view(electron, id - 1).contents.id, resourceType: "mainFrame"
+    });
+    for (const id of [1, 2]) {
+      await this.commandAsync(launcher, first, WebViewAction.SetPublicNavigation, String(id), []);
+      Assert.isTrue(await request(id));
+    }
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    contents.loading = true;
+    contents.stop = () => { throw new Error("stop failed"); };
+
+    launcher.listener?.onDisconnected(null);
+
+    Assert.isFalse(await request(1));
+    Assert.isFalse(await request(2));
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "Web view 1 returned to its site list").length);
+  }
+
+  @TestMethod
+  public async forgetsOnlyThePublicRequestThatEndedWithoutHeaders(): Promise<void> {
     const [electron, launcher, connection] = await WebViewHostTests.startAsync();
     await WebViewHostTests.openAsync(electron);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    session.addresses.set("example.com", ["93.184.216.34"]);
+    const webContentsId = WebViewHostTests.view(electron, 0).contents.id;
+    const first = { id: 1, url: "https://example.com/", webContentsId, resourceType: "mainFrame" };
+    const second = { ...first, id: 2 };
+    await this.commandAsync(launcher, connection, WebViewAction.SetPublicNavigation, "1", []);
+    Assert.isTrue(await session.requestAsync(first));
+    Assert.isTrue(await session.requestAsync(second));
+
+    session.endRequest(webContentsId, first.id);
+    session.endRequest(-1, second.id);
+
+    Assert.isFalse(await session.receiveAsync(first));
+    Assert.isTrue(await session.receiveAsync(second));
+  }
+
+  @TestMethod
+  public async appliesPublicNavigationToOneViewOnlyAndRestrictsItAfterAnInvalidChange(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync();
+    await WebViewHostTests.openAsync(electron);
+    await WebViewHostTests.openAsync(electron);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    session.addresses.set("example.com", ["93.184.216.34"]);
+    const request = (id: number): Promise<boolean> => session.requestAsync({
+      id, url: "https://example.com/", webContentsId: WebViewHostTests.view(electron, id - 1).contents.id, resourceType: "mainFrame"
+    });
+
+    await this.commandAsync(launcher, connection, WebViewAction.SetPublicNavigation, "1", []);
+    Assert.isTrue(await request(1));
+    Assert.isFalse(await request(2));
+    const answer = await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", ["https://example.com/path"]);
+
+    Assert.areEqual(JSON.stringify({ call: this.calls, failure: { kind: "NotAllowed" } }), JSON.stringify(answer));
+    Assert.isFalse(await request(1));
+  }
+
+  @TestMethod
+  public async rejectsAMalformedListAndClearsTheOldListUntilAValidOneArrives(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync();
+    await WebViewHostTests.openAsync(electron);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    session.addresses.set("example.com", ["93.184.216.34"]);
+    const webContentsId = WebViewHostTests.view(electron, 0).contents.id;
+    const request = (id: number): Promise<boolean> => session.requestAsync({ id, url: "https://example.com/", webContentsId, resourceType: "mainFrame" });
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", ["https://example.com"]);
+    Assert.isTrue(await request(1));
 
     const answer = await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", ["https://example.com/path"]);
 
     Assert.areEqual(JSON.stringify({ call: this.calls, failure: { kind: "NotAllowed" } }), JSON.stringify(answer));
+    Assert.isFalse(await request(2));
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", ["https://example.com"]);
+    Assert.isTrue(await request(3));
   }
 
   @TestMethod
@@ -3047,6 +3123,9 @@ export class WebViewHostTests {
       const last = await third.openAsync("tab-1");
       await third.host.navigateAsync(1, "browser", "1", "https://example.com/b", true);
       last.contents.show("https://example.com/b");
+      third.host.saveSessions(2);
+      await third.settleAsync();
+      Assert.areEqual(0, await third.filesAsync());
       third.host.saveSessions();
       await third.settleAsync();
       const saved = await third.filesAsync();

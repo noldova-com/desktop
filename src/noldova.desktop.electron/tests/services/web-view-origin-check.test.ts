@@ -15,6 +15,21 @@ export class WebViewOriginCheckTests {
   private static readonly ALLOWED: readonly string[] = ["https://example.com", "https://*.example.org", "http://localhost:4200", "http://192.168.1.2:8080", "https://local.test"];
 
   @TestMethod
+  public publicNavigationOnlyRelaxesThePageOriginMatch(): void {
+    const check = new WebViewOriginCheck(["https://local.test"], [4200]);
+
+    Assert.isTrue(check.allowsNavigation("https://example.com/", [], false, true));
+    Assert.isFalse(check.allowsNavigation("https://example.com/", [], true, true));
+    Assert.isFalse(check.allowsNavigation("https://local.test/", [], false, true));
+    Assert.isTrue(check.allowsNavigation("https://local.test/", ["https://local.test"], false, true));
+    Assert.isFalse(check.allowsNavigation("http://localhost:4200/", ["http://localhost:4200"], false, true));
+    Assert.isFalse(check.allowsNavigation("http://192.168.1.2/", [], false, true));
+    Assert.isFalse(check.allowsNavigation("https://user@example.com/", [], false, true));
+    Assert.isFalse(check.allowsNavigation("file:///page", [], false, true));
+    Assert.isFalse(check.allowsNavigation(`https://example.com/${"a".repeat(32768)}`, [], false, true));
+  }
+
+  @TestMethod
   @TestData("93.184.216.34", WebAddressKind.Public)
   @TestData("127.0.0.1", WebAddressKind.Loopback)
   @TestData("127.9.9.9", WebAddressKind.Loopback)

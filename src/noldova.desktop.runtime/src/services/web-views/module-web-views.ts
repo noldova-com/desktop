@@ -53,9 +53,15 @@ export class ModuleWebViews implements IRuntimeWebViews {
     return WebViewNavigation.fromJson(await this.center.commandAsync(this.moduleId, action, id));
   }
 
-  public async setAllowedOriginsAsync(id: string, origins: readonly string[]): Promise<void> {
+  public async setAllowedOriginsAsync(id: string, origins: readonly string[], allowPublicNavigation: boolean = false): Promise<void> {
     this.requireActive();
-    await this.center.commandAsync(this.moduleId, WebViewAction.SetAllowedOrigins, id, [...origins]);
+    const entries: string[] | null = Array.isArray(origins) ? [...origins] : null;
+    if (Object.isNull(entries) || !entries.every(t => Object.isString(t) && !String.isNullOrWhitespace(t))) {
+      await this.center.commandAsync(this.moduleId, WebViewAction.SetAllowedOrigins, id, []);
+      throw new WebViewFailureException(new WebViewFailure(WebViewFailureKind.NotAllowed));
+    }
+    const action = allowPublicNavigation === true ? WebViewAction.SetPublicNavigation : WebViewAction.SetAllowedOrigins;
+    await this.center.commandAsync(this.moduleId, action, id, entries);
   }
 
   public async setControlledAsync(id: string, isControlled: boolean): Promise<void> {

@@ -13,6 +13,6 @@ import { WebViewAction } from "@noldova/desktop.protocol";
 export class WebViewActionTests {
   @TestMethod
   public namesEveryActionByItsMember(): void {
-    Assert.areEqual("List,Navigate,Back,Forward,Reload,Stop,SetAllowedOrigins,ClearProfile,Send,SetControlled,LeaveFullScreen,SetFiltered,SetPrivacy,ClearSiteData", Object.values(WebViewAction).join(","));
+    Assert.areEqual("List,Navigate,Back,Forward,Reload,Stop,SetAllowedOrigins,SetPublicNavigation,ClearProfile,Send,SetControlled,LeaveFullScreen,SetFiltered,SetPrivacy,ClearSiteData", Object.values(WebViewAction).join(","));
   }
 }
