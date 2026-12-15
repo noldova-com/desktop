@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { type Event, FailureCode, FileGrantsEnded, type RuntimeHandover, ShellMethods, WindowClosed, WindowKeyList } from "@noldova/desktop.protocol";
+import { type CommandRun, type Event, FailureCode, FileGrantsEnded, type Notification, type RuntimeHandover, ShellMethods, WindowClosed, WindowKeyList } from "@noldova/desktop.protocol";
 import {
   AppImageSource,
   DataDirectory,
@@ -192,7 +192,8 @@ export class MainProcess {
       notifier: this.notifier,
       open: () => this.reopen(),
       openNewWindow: () => this.openPath(null),
-      openNotification: t => this.openNotification(t),
+      openNotification: t => this.openFromTray(t),
+      openWaiting: t => this.openWaiting(t),
       stopAgents: () => void this.agents.runCommandAsync(ShellCommands.stopAgentControl),
       resumeAgents: () => void this.agents.runCommandAsync(ShellCommands.resumeAgentControl),
       restartToUpdate: () => void this.updates.bridge.act(Resources.updateRestartAction),
@@ -772,7 +773,7 @@ export class MainProcess {
   private async findPromptAsync(): Promise<IQuitPrompt | null> {
     if (this.isReleased)
       return null;
-    const open = this.focus() ?? this.restore();
+    const open = this.comeForward() ?? this.restore();
     return await open.whenPaintedAsync() ? open : null;
   }
 
@@ -789,7 +790,24 @@ export class MainProcess {
   }
 
   private openNotification(id: string): void {
-    this.focus()?.window.webContents.send(Resources.notificationOpenedChannel, id);
+    const open = this.windows.last;
+    open?.focus();
+    open?.window.webContents.send(Resources.notificationOpenedChannel, id);
+  }
+
+  private openFromTray(notification: Notification): void {
+    const command = notification.post.open;
+    if (!Object.isNull(this.windows.last))
+      this.comeForward()?.window.webContents.send(Resources.notificationOpenedChannel, notification.id);
+    else if (Object.isNull(command))
+      this.reopen();
+    else
+      this.openWaiting(command);
+  }
+
+  private openWaiting(command: CommandRun): void {
+    this.reopen();
+    this.windows.last?.giveCommand(command);
   }
 
   private exitNow(): void {
@@ -817,7 +835,7 @@ export class MainProcess {
   }
 
   private reopen(): void {
-    if (this.phase.hasPassedBarrier && !this.phase.isExiting && !this.isReleased && Object.isNull(this.focus()) && !this.quits.flow.isQuitting)
+    if (this.phase.hasPassedBarrier && !this.phase.isExiting && !this.isReleased && Object.isNull(this.comeForward()) && !this.quits.flow.isQuitting)
       this.restore();
   }
 
@@ -838,9 +856,9 @@ export class MainProcess {
     return problems.flat();
   }
 
-  private focus(): OpenWindow | null {
+  private comeForward(): OpenWindow | null {
     const open = this.windows.last;
-    open?.focus();
+    open?.comeForward();
     return open;
   }
 

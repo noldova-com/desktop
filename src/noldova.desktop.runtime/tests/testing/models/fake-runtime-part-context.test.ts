@@ -8,7 +8,7 @@
 
 import path from "node:path";
 
-import { NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
+import { CommandRun, NotificationPost, NotificationSeverity, QualifiedName, WaitingItem } from "@noldova/desktop.protocol";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
 import { ClientClosure, PermissionRevocation, ProcessRequest, PseudoTerminalRequest, RuntimeCommand } from "@noldova/desktop.runtime";
 import type { IMethodHandler, IRuntimePartContext } from "@noldova/desktop.runtime";
@@ -37,6 +37,7 @@ export class FakeRuntimePartContextTests {
     shortcuts: ["fake", t => t.shortcuts],
     getWorkFolderAsync: ["answered", t => t.getWorkFolderAsync()],
     beginWork: ["answered", t => t.beginWork("Saving the notes")],
+    reportWaiting: ["answered", t => t.reportWaiting(new WaitingItem("A note needs a name", new CommandRun(QualifiedName.parse("clock.tick"), null)))],
     keepAwake: ["answered", t => t.keepAwake("Syncing the notes")],
     readEnvironmentAsync: ["answered", t => t.readEnvironmentAsync()],
     startProcessAsync: ["answered", t => t.startProcessAsync(new ProcessRequest("git", ["status"], FakeRuntimePartContextTests.FOLDER))],

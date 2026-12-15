@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { NotificationPost } from "@noldova/desktop.protocol";
+import type { NotificationPost, WaitingItem, WorkKind } from "@noldova/desktop.protocol";
 
 import type { AttachedPseudoTerminal } from "../models/attached-pseudo-terminal.js";
 import type { ClientClosure } from "../models/client-closure.js";
@@ -18,6 +18,7 @@ import type { ProcessRequest } from "../models/process-request.js";
 import type { PseudoTerminal } from "../models/pseudo-terminal.js";
 import type { PseudoTerminalRequest } from "../models/pseudo-terminal-request.js";
 import type { RuntimeCommand } from "../models/runtime-command.js";
+import type { WaitingHandle } from "../models/waiting-handle.js";
 import type { WorkItem } from "../models/work-item.js";
 import type { IAppShortcuts } from "./i-app-shortcuts.js";
 import type { IAppWindows } from "./i-app-windows.js";
@@ -56,7 +57,9 @@ export interface IRuntimePartContext {
 
   getWorkFolderAsync(): Promise<string>;
 
-  beginWork(description: string): WorkItem;
+  beginWork(description: string, kind?: WorkKind | null): WorkItem;
+
+  reportWaiting(item: WaitingItem): WaitingHandle;
 
   keepAwake(reason: string): WorkItem;
 

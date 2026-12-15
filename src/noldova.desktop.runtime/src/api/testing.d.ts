@@ -160,6 +160,26 @@ export declare class FakeRuntimePartContext extends Fake<IRuntimePartContext> im
   public readonly beginWork: IRuntimePartContext["beginWork"];
 
   /**
+   * Stands in for {@link IRuntimePartContext.reportWaiting}. Records each call,
+   * which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   * import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerReportWaiting(fake: FakeRuntimePartContext, value: ReturnType<IRuntimePartContext["reportWaiting"]>): void {
+   *   fake.answer("reportWaiting", () => value);
+   * }
+   * ```
+   */
+  public readonly reportWaiting: IRuntimePartContext["reportWaiting"];
+
+  /**
    * Stands in for {@link IRuntimePartContext.keepAwake}. Records each call,
    * which {@link Fake.callsOf} reads, and returns what the answer that
    * {@link Fake.answer} gives returns.

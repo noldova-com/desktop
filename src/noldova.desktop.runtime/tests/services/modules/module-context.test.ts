@@ -16,7 +16,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { AppShortcut, AppShortcutList, AppWindow, AppWindowList, CommandRun, type Event, FailureCode, KeyChord, ModuleState, ModuleStatus, NotificationAction, NotificationPost, NotificationSeverity,
-  QualifiedName, ShellEvents, WebViewAction, WebViewEvent, WebViewEventKind, WebViewEvents } from "@noldova/desktop.protocol";
+  QualifiedName, ShellEvents, WaitingItem, WebViewAction, WebViewEvent, WebViewEventKind, WebViewEvents, WorkKind } from "@noldova/desktop.protocol";
 import {
   AgentControlException,
   AppSurface,
@@ -54,6 +54,7 @@ import {
   ToolFailureCode,
   ToolRegistry,
   ToolRisk,
+  WaitingCommandNotAllowedException,
   WebViewCenter,
   WindowKeys,
   WorkTracker
@@ -135,6 +136,28 @@ export class ModuleContextTests {
     Assert.isFalse(indexing.signal.aborted);
     Assert.isFalse(shell.signal.aborted);
     Assert.areEqual("Backing up", work.descriptions.join(","));
+  }
+
+  @TestMethod
+  public async reportsItsKindOfWorkAndWhatWaitsForThePersonUntilTheModuleStops(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const work = new WorkTracker(() => undefined);
+    const context = ModuleContextFixture.create(
+      settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry(), undefined, undefined, work);
+    const open = new CommandRun(QualifiedName.parse("notes.open"), null);
+
+    context.beginWork("Saving the notes", new WorkKind("note", "notes"));
+    context.beginWork("Waiting for the notes", null);
+    context.reportWaiting(new WaitingItem("A note needs a name", open));
+    context.reportWaiting(new WaitingItem("A note needs a folder", open))[Symbol.dispose]();
+    const refused = Assert.throws(() => context.reportWaiting(new WaitingItem("A task", new CommandRun(QualifiedName.parse("calendar.open"), null))), WaitingCommandNotAllowedException);
+    const report = work.report;
+    context[Symbol.dispose]();
+
+    Assert.areEqual("1 note", report.running.map(t => `${t.count} ${t.kind.one}`).join(","));
+    Assert.areEqual("A note needs a name", report.waiting.map(t => t.title).join(","));
+    Assert.areEqual("notes calendar.open", `${refused.moduleId} ${refused.command}`);
+    Assert.areEqual(0, work.report.waiting.length);
   }
 
   @TestMethod
@@ -793,6 +816,8 @@ export class ModuleContextTests {
     handle.dismiss();
     Assert.throws(() => late.postNotification(ModuleContextTests.post("notes.deleted", "Deleted", null)), NotContributedException);
     Assert.throws(() => handle.update(ModuleContextTests.post("notes.saved", "Saved", "calendar.show")), NotificationCommandNotAllowedException);
+    const lateWaiting = late.reportWaiting(new WaitingItem("A note needs a name", new CommandRun(QualifiedName.parse("notes.open"), null)));
+    lateWaiting[Symbol.dispose]();
     const item = late.beginWork("Saving the notes");
     const reported = work.descriptions.join(",");
     const ended = item.signal.aborted;

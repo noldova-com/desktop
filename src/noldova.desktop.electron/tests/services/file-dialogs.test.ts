@@ -278,16 +278,19 @@ export class FileDialogsTests {
       await electron.ipcMain.invoke("desktop:chooseFolder", trusted),
       await electron.ipcMain.invoke("desktop:saveFile", trusted, "photo.png", new Uint8Array([1]))
     ];
+    const toldWhileChoosing = FileDialogsTests.toldOpened(window);
     FileDialogsTests.openDialog(electron, 0).answer({ canceled: true, filePaths: [] });
     const chosen = await chooser;
     const save = electron.ipcMain.invoke("desktop:saveFile", trusted, "photo.png", new Uint8Array([1]));
     await Condition.waitAsync(() => electron.dialog.saveDialogs.length === 1);
     const whileSaving = await electron.ipcMain.invoke("desktop:chooseFolder", trusted);
+    const toldWhileSaving = FileDialogsTests.toldOpened(window);
     FileDialogsTests.saveDialog(electron, 0).answer({ canceled: true, filePath: String.empty });
 
     Assert.areEqual(JSON.stringify([null, "Failed", null, null, "Cancelled"]), JSON.stringify([...whileChoosing, chosen, whileSaving, await save]));
     Assert.areEqual(1, electron.dialog.openDialogs.length);
     Assert.areEqual(1, electron.dialog.saveDialogs.length);
+    Assert.areEqual("1,2", [toldWhileChoosing, toldWhileSaving].join(","));
     Assert.areEqual(3, process.errors.split("\n")
       .filter(t => t.includes("A dialog was not shown: the window already shows a file or folder chooser or a save dialog for a window part.")).length);
   }
@@ -382,10 +385,12 @@ export class FileDialogsTests {
     await folder;
     const file = electron.ipcMain.invoke("desktop:chooseFilePath", trusted, {});
     await Condition.waitAsync(() => electron.dialog.openDialogs.length === 2);
+    const told = FileDialogsTests.toldOpened(window);
     window.destroy();
     electron.dialog.openDialogs.at(1)?.answer({ canceled: false, filePaths: ["/opt/tools/agent"] });
 
     Assert.areEqual(JSON.stringify([null, null]), JSON.stringify([whileChoosing, await file]));
+    Assert.areEqual(2, told);
     Assert.areEqual(1, process.errors.split("\n")
       .filter(t => t.includes("A dialog was not shown: the window already shows a file or folder chooser or a save dialog for a window part.")).length);
   }
@@ -408,6 +413,7 @@ export class FileDialogsTests {
       Assert.areEqual(JSON.stringify([["openFile"], ["openFile", "multiSelections"], ["openFile"]]), JSON.stringify(t.electron.dialog.openDialogs.map(d => d.options.properties)));
       Assert.areEqual(JSON.stringify([{ grant: grants[0]?.grant, name: "report.pdf", mediaType: "application/octet-stream", size: 8 }]), JSON.stringify(FileDialogsTests.granted(one)));
       Assert.areEqual(2, FileDialogsTests.granted(many).length);
+      Assert.areEqual(3, FileDialogsTests.toldOpened(t.window));
       Assert.areEqual("{\"granted\":[],\"refused\":[]}", JSON.stringify(cancelled));
     });
   }
@@ -542,6 +548,10 @@ export class FileDialogsTests {
 
   private static count(process: FakeMainProcessEnvironment, message: string): number {
     return process.errors.split("\n").filter(line => line.includes(message)).length;
+  }
+
+  private static toldOpened(window: FakeMainProcessWindow): number {
+    return window.webContents.sent.filter(t => t[0] === "desktop:fileDialogOpened").length;
   }
 
   private static openDialog(electron: FakeElectron, index: number): FakeElectron["dialog"]["openDialogs"][number] {

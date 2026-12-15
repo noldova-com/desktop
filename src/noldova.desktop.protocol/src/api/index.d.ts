@@ -2817,6 +2817,223 @@ export declare class RunningWork {
 }
 
 /**
+ * What one kind of running work is called, so that an app's tray menu can
+ * count it, such as "1 command running" and "35 commands running".
+ */
+export declare class WorkKind {
+  /**
+   * The kind of work that names no other: "task" and "tasks".
+   */
+  public static readonly task: WorkKind;
+
+  /**
+   * What one piece of the work is called, such as "command".
+   */
+  public readonly one: string;
+
+  /**
+   * What several pieces of the work are called, such as "commands".
+   */
+  public readonly many: string;
+
+  /**
+   * Creates the kind.
+   *
+   * @param one What one piece is called.
+   * @param many What several pieces are called.
+   * @throws ArgumentException synchronously when a name is null, empty or
+   * whitespace only.
+   *
+   * @example
+   * ```ts
+   * import { WorkKind } from "@noldova/desktop.protocol";
+   *
+   * export const command: WorkKind = new WorkKind("command", "commands");
+   * ```
+   */
+  public constructor(one: string, many: string);
+
+  /**
+   * Reads it from its wire form. Unknown fields are ignored.
+   *
+   * @param value The untrusted value.
+   * @param path The path a failure reports; `$` by default.
+   * @returns The value read.
+   * @throws JsonException synchronously when a field is missing or invalid.
+   *
+   * @example
+   * ```ts
+   * import { WorkKind } from "@noldova/desktop.protocol";
+   *
+   * export const read: WorkKind = WorkKind.fromJson({ one: "command", many: "commands" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WorkKind;
+
+  /**
+   * Whether another kind has the same names, so that both are counted together.
+   *
+   * @param other The other kind.
+   * @returns Whether both names are the same.
+   *
+   * @example
+   * ```ts
+   * import { WorkKind } from "@noldova/desktop.protocol";
+   *
+   * export function isTask(kind: WorkKind): boolean {
+   *   return kind.isSameAs(WorkKind.task);
+   * }
+   * ```
+   */
+  public isSameAs(other: WorkKind): boolean;
+
+  /**
+   * Returns the wire form.
+   *
+   * @returns The `one` and `many` fields.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { WorkKind } from "@noldova/desktop.protocol";
+   *
+   * export const json: JsonObject = new WorkKind("command", "commands").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * How many pieces of one kind of work are running.
+ */
+export declare class WorkCount {
+  /**
+   * The kind of work.
+   */
+  public readonly kind: WorkKind;
+
+  /**
+   * How many pieces run, at least one.
+   */
+  public readonly count: number;
+
+  /**
+   * Creates the count.
+   *
+   * @param kind The kind of work.
+   * @param count How many pieces run, a whole number from 1.
+   * @throws ArgumentException synchronously when the count is not a whole
+   * number from 1.
+   *
+   * @example
+   * ```ts
+   * import { WorkCount, WorkKind } from "@noldova/desktop.protocol";
+   *
+   * export const tasks: WorkCount = new WorkCount(WorkKind.task, 3);
+   * ```
+   */
+  public constructor(kind: WorkKind, count: number);
+
+  /**
+   * Reads it from its wire form. Unknown fields are ignored.
+   *
+   * @param value The untrusted value.
+   * @param path The path a failure reports; `$` by default.
+   * @returns The value read.
+   * @throws JsonException synchronously when a field is missing or invalid.
+   *
+   * @example
+   * ```ts
+   * import { WorkCount } from "@noldova/desktop.protocol";
+   *
+   * export const read: WorkCount = WorkCount.fromJson({ kind: { one: "command", many: "commands" }, count: 35 });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WorkCount;
+
+  /**
+   * Returns the wire form.
+   *
+   * @returns The `kind` and `count` fields.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { WorkCount, WorkKind } from "@noldova/desktop.protocol";
+   *
+   * export const json: JsonObject = new WorkCount(WorkKind.task, 3).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Something that waits for the person's answer, which the app's tray menu
+ * lists at its top.
+ */
+export declare class WaitingItem {
+  /**
+   * What waits, as the person reads it.
+   */
+  public readonly title: string;
+
+  /**
+   * The command that shows it, which a click on its row runs in a window.
+   */
+  public readonly open: CommandRun;
+
+  /**
+   * Creates the item.
+   *
+   * @param title What waits, as the person reads it.
+   * @param open The command that shows it. It runs after the answer too, when
+   * the click comes late, so it only shows something and answers nothing.
+   * @throws ArgumentException synchronously when the title is null, empty or
+   * whitespace only.
+   *
+   * @example
+   * ```ts
+   * import { CommandRun, QualifiedName, WaitingItem } from "@noldova/desktop.protocol";
+   *
+   * export const item: WaitingItem = new WaitingItem("A note needs a name", new CommandRun(QualifiedName.parse("notes.open"), { note: "7" }));
+   * ```
+   */
+  public constructor(title: string, open: CommandRun);
+
+  /**
+   * Reads it from its wire form. Unknown fields are ignored.
+   *
+   * @param value The untrusted value.
+   * @param path The path a failure reports; `$` by default.
+   * @returns The value read.
+   * @throws JsonException synchronously when a field is missing or invalid.
+   *
+   * @example
+   * ```ts
+   * import { WaitingItem } from "@noldova/desktop.protocol";
+   *
+   * export const read: WaitingItem = WaitingItem.fromJson({ title: "A note needs a name", open: { name: "notes.open", arguments: null } });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WaitingItem;
+
+  /**
+   * Returns the wire form.
+   *
+   * @returns The `title` and `open` fields.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { CommandRun, QualifiedName, WaitingItem } from "@noldova/desktop.protocol";
+   *
+   * export const json: JsonObject = new WaitingItem("A note needs a name", new CommandRun(QualifiedName.parse("notes.open"), null)).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * The work a runtime has in progress, as `desktop.work` answers it. Unlike
  * `RunningWork`, the list may be empty.
  */
@@ -2836,11 +3053,26 @@ export declare class WorkReport {
   public readonly sequence: number;
 
   /**
+   * How many pieces of each kind of work run, in the order the kinds first
+   * began, or `null` when no module named a kind. Work that its module leaves
+   * out of the count is only in `descriptions`.
+   */
+  public readonly counts: readonly WorkCount[] | null;
+
+  /**
+   * What waits for the person's answer, the oldest first.
+   */
+  public readonly waiting: readonly WaitingItem[];
+
+  /**
    * Creates the report.
    *
    * @param descriptions The descriptions, possibly none, none whitespace
    * only. The report keeps its own copy.
    * @param sequence The report's sequence, a whole number from 0; 0 by default.
+   * @param counts How many pieces of each kind run, or `null`, the default,
+   * when no module named a kind.
+   * @param waiting What waits for the person, the oldest first; none by default.
    * @throws ArgumentException synchronously when a description is null,
    * empty or whitespace only, or the sequence is not a whole number from 0.
    *
@@ -2851,7 +3083,13 @@ export declare class WorkReport {
    * export const report: WorkReport = new WorkReport(["Indexing the project"], 3);
    * ```
    */
-  public constructor(descriptions: readonly string[], sequence?: number);
+  public constructor(descriptions: readonly string[], sequence?: number, counts?: readonly WorkCount[] | null, waiting?: readonly WaitingItem[]);
+
+  /**
+   * The running work to show as a count: `counts`, or every piece as a task
+   * when no module named a kind.
+   */
+  public get running(): readonly WorkCount[];
 
   /**
    * Reads the report from its wire form. Unknown fields are ignored.
@@ -2860,7 +3098,7 @@ export declare class WorkReport {
    * @param path The path a failure reports; `$` by default.
    * @returns The report.
    * @throws JsonException synchronously when `descriptions` or `sequence` is
-   * missing or invalid.
+   * missing or invalid, or `counts` or `waiting` is given and invalid.
    *
    * @example
    * ```ts
@@ -2891,7 +3129,8 @@ export declare class WorkReport {
   /**
    * Returns the wire form.
    *
-   * @returns The `descriptions` and `sequence` fields.
+   * @returns The `descriptions` and `sequence` fields, `counts` when a module
+   * named a kind, and `waiting` when something waits.
    *
    * @example
    * ```ts

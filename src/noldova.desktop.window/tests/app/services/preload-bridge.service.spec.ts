@@ -83,6 +83,8 @@ describe("PreloadBridgeService", () => {
     replaceMisspelling: (): Promise<boolean> => Promise.resolve(true),
     addToDictionary: (): Promise<boolean> => Promise.resolve(true),
     onNotificationOpened: (): (() => void) => () => undefined,
+    onCommandWaiting: (): (() => void) => () => undefined,
+    onFileDialogOpened: (): (() => void) => () => undefined,
     onQuitQuestion: (): (() => void) => () => undefined,
     answerQuit: (): Promise<boolean> => Promise.resolve(true),
     readTrayAvailable: (): Promise<unknown> => Promise.resolve(true),
@@ -92,6 +94,7 @@ describe("PreloadBridgeService", () => {
     readMaximized: (): Promise<unknown> => Promise.resolve(false),
     onMaximized: (): (() => void) => () => undefined,
     actOnWindow: (): Promise<unknown> => Promise.resolve(true),
+    takeCommand: (): Promise<unknown> => Promise.resolve(null),
     takeOpenPath: (): Promise<unknown> => Promise.resolve(null),
     openWebView: (): Promise<unknown> => Promise.resolve(null),
     attachWebView: (): Promise<unknown> => Promise.resolve(null),
@@ -164,6 +167,8 @@ describe("PreloadBridgeService", () => {
     ["no replaceMisspelling", { ...complete, replaceMisspelling: null }],
     ["no addToDictionary", { ...complete, addToDictionary: null }],
     ["no onNotificationOpened", { ...complete, onNotificationOpened: null }],
+    ["no onCommandWaiting", { ...complete, onCommandWaiting: null }],
+    ["no onFileDialogOpened", { ...complete, onFileDialogOpened: null }],
     ["no onQuitQuestion", { ...complete, onQuitQuestion: null }],
     ["no answerQuit", { ...complete, answerQuit: null }],
     ["no readTrayAvailable", { ...complete, readTrayAvailable: null }],
@@ -173,6 +178,7 @@ describe("PreloadBridgeService", () => {
     ["no readMaximized", { ...complete, readMaximized: null }],
     ["no onMaximized", { ...complete, onMaximized: null }],
     ["no actOnWindow", { ...complete, actOnWindow: null }],
+    ["no takeCommand", { ...complete, takeCommand: null }],
     ["no takeOpenPath", { ...complete, takeOpenPath: null }],
     ["no openWebView", { ...complete, openWebView: null }],
     ["no attachWebView", { ...complete, attachWebView: null }],
@@ -483,6 +489,21 @@ describe("PreloadBridgeService", () => {
     const isRefused = await service.copyDetailsAsync("Platform: linux x64");
 
     expect([isCopied, isRefused, bridge.copiedDetails, bridge.copied]).toEqual([true, false, ["Platform: win32 x64"], []]);
+  });
+
+  it("says when the main process opens one of the system's file dialogs, and not when it only asks for one, until nobody listens", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    let opened = 0;
+    const stop = service.onFileDialogOpened(() => opened++);
+
+    await service.chooseFolderAsync({});
+    const asked = opened;
+    bridge.publishFileDialogOpened();
+    stop();
+    bridge.publishFileDialogOpened();
+
+    expect([asked, opened]).toEqual([0, 1]);
   });
 
   it("asks the main process for a folder, and answers null for a cancel or a reply that is not a path", async () => {
