@@ -570,6 +570,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Stop agents runs `desktop.stopAgentControl`, and is disabled while the runtime is away; while agent control is stopped, Resume agents takes its place and runs `desktop.resumeAgentControl`.
   What waits for the person comes first, above every other item, the oldest first: five rows at most, then one that says how many more wait and opens the app.
   A module reports each with a title and a command through its runtime context's `reportWaiting`, and a click runs that command in the window focused last, or in a new window once its modules are ready when none is open; several clicks run one at a time, in their order, also those that come before that.
+  The next click runs once the command before it ends, or once the window opens a dialog while that command runs, its own or the system's for a file or folder, since the command may then wait for the person.
   The row goes as soon as the module takes it back; a click that comes later than that runs the command all the same, so the command only shows something and answers nothing, and one that no module offers any more does nothing.
   The running work is one disabled row that counts it by kind, such as "35 commands and 2 replies running", and while none is counted the menu has no such row.
   A module names the kind when it begins the work; work without one counts as a task, and work begun with `null` isn't counted in the row, the icon or the tooltip, while the question asked before quitting still lists it.

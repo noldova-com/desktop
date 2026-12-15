@@ -52,6 +52,7 @@ export class PreloadBridgeService extends ClipboardWriter {
   private readonly document: Document = inject(DOCUMENT);
   private readonly eventListeners: Set<(name: string, payload: JsonValue) => void> = new Set();
   private readonly namedEventListeners: Map<string, Set<(payload: JsonValue) => void>> = new Map();
+  private readonly fileDialogListeners: Set<() => void> = new Set();
   private stopEvents: (() => void) | null = null;
   private isCopyingImage: boolean = false;
 
@@ -223,12 +224,20 @@ export class PreloadBridgeService extends ClipboardWriter {
     return Object.isNull(refusal) || Object.isString(refusal) ? refusal : Resources.fileNotShownWithoutReason;
   }
 
+  public onFileDialog(listener: () => void): () => void {
+    const entry = (): void => listener();
+    this.fileDialogListeners.add(entry);
+    return () => void this.fileDialogListeners.delete(entry);
+  }
+
   public async chooseFolderAsync(options: IFolderChoiceOptions): Promise<string | null> {
+    this.announceFileDialog();
     const folder = await this.bridge.chooseFolder(Object.isUndefined(options.folder) ? {} : { [Resources.folderField]: options.folder });
     return Object.isString(folder) ? folder : null;
   }
 
   public async chooseFilePathAsync(options: IFilePathChoiceOptions): Promise<string | null> {
+    this.announceFileDialog();
     const path = await this.bridge.chooseFilePath({
       ...Object.isUndefined(options.extensions) ? {} : { [Resources.extensionsField]: [...options.extensions] },
       ...Object.isUndefined(options.folder) ? {} : { [Resources.folderField]: options.folder }
@@ -237,11 +246,13 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   public async saveFileAsync(name: string, bytes: Uint8Array): Promise<FileSaveOutcome> {
+    this.announceFileDialog();
     const outcome = await this.bridge.saveFile(name, bytes);
     return Object.values(FileSaveOutcome).find(t => t === outcome) ?? FileSaveOutcome.Failed;
   }
 
   public async chooseFilesAsync(moduleId: string, options: IFileChoiceOptions): Promise<IssuedFileGrants> {
+    this.announceFileDialog();
     return IssuedFileGrantsReader.read(await this.bridge.chooseFiles(moduleId, PreloadBridgeService.grantOptions(options, options.multiple)));
   }
 
@@ -514,6 +525,11 @@ export class PreloadBridgeService extends ClipboardWriter {
       return;
     this.stopEvents?.();
     this.stopEvents = null;
+  }
+
+  private announceFileDialog(): void {
+    for (const listener of [...this.fileDialogListeners])
+      listener();
   }
 
   private receiveEvent(name: string, payload: unknown): void {

@@ -489,6 +489,26 @@ describe("PreloadBridgeService", () => {
     expect([isCopied, isRefused, bridge.copiedDetails, bridge.copied]).toEqual([true, false, ["Platform: win32 x64"], []]);
   });
 
+  it("says when it asks for each of the system's file dialogs, until nobody listens", async () => {
+    PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    let asks = 0;
+    const stop = service.onFileDialog(() => asks++);
+
+    await service.chooseFolderAsync({});
+    const afterTheFolder = asks;
+    await service.chooseFilePathAsync({});
+    const afterThePath = asks;
+    await service.saveFileAsync("plan.md", new Uint8Array());
+    const afterTheSave = asks;
+    await service.chooseFilesAsync("notes", {});
+    const afterTheFiles = asks;
+    stop();
+    await service.chooseFolderAsync({});
+
+    expect([afterTheFolder, afterThePath, afterTheSave, afterTheFiles, asks]).toEqual([1, 2, 3, 4, 4]);
+  });
+
   it("asks the main process for a folder, and answers null for a cancel or a reply that is not a path", async () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
