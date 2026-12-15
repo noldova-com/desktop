@@ -309,6 +309,8 @@ export class RuntimeHost implements IIdleParticipant {
     let database: ShellDatabase | null = null;
     let progress = StartProgress.none;
     try {
+      if (!Object.isNull(options.startLogName) && !await FilePresence.existsAsync(path.join(lock.dataDirectory.logsFolder, options.startLogName)))
+        throw new DataDirectoryOwnedException(lock.dataDirectory.root);
       const opened = await RuntimeLog.openAsync(lock, options.startLogName);
       log = opened;
       progress = new StartProgress(lock.dataDirectory.startProgressFile, opened.diagnostics);

@@ -385,13 +385,33 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
+  public aLaunchDiscardedByItsClientCannotTakeOverAfterTheWinnerQuits(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const winner = await fixture.startAsync();
+      const startLog = path.join(fixture.dataDirectory.logsFolder, RuntimeHostTests.START_LOG);
+      await writeFile(startLog, String.empty);
+      await rm(startLog);
+      winner.requestStop("test");
+      await winner.waitForStopAsync();
+
+      await Assert.throwsAsync(() => fixture.startAsync(30_000, undefined, undefined, process.env, new ServerSettings(), null, RuntimeHostTests.PRESENCE, RuntimeHostTests.START_LOG),
+        DataDirectoryOwnedException);
+
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+      Assert.isFalse(existsSync(fixture.dataDirectory.discoveryFile));
+    });
+  }
+
+  @TestMethod
   public takesOverADirectoryOnceARuntimeStoppingWithoutDiscoveryLetsGo(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
+      await mkdir(fixture.dataDirectory.logsFolder, { recursive: true });
+      await writeFile(path.join(fixture.dataDirectory.logsFolder, RuntimeHostTests.START_LOG), String.empty);
       const lock = OwnershipLock.acquire(fixture.dataDirectory);
       const release = setTimeout(() => lock.release(), 200);
 
       try {
-        await fixture.startAsync(30_000, undefined, 20_000);
+        await fixture.startAsync(30_000, undefined, 20_000, process.env, new ServerSettings(), null, RuntimeHostTests.PRESENCE, RuntimeHostTests.START_LOG);
       }
       finally {
         clearTimeout(release);
@@ -586,6 +606,8 @@ export class RuntimeHostTests {
   public removesItsOwnAppImageExtractionAndRecordWhenItStops(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       await using extraction = await TemporaryFolderFixture.createAsync("desktop-runtime-");
+      await mkdir(fixture.dataDirectory.logsFolder, { recursive: true });
+      await writeFile(path.join(fixture.dataDirectory.logsFolder, RuntimeHostTests.START_LOG), String.empty);
       const host = await fixture.startAsync(30_000, undefined, undefined, process.env, new ServerSettings(), null, RuntimeHostTests.PRESENCE, RuntimeHostTests.START_LOG);
       await new AppImageCopyRecord(new UpdateProcess(process.pid, 0, 1, "runtime"), extraction.path).writeAsync(RuntimeHostTests.locateCopyRecord(fixture));
 
@@ -605,6 +627,7 @@ export class RuntimeHostTests {
         throw new Error("The process table does not list the test's process.");
       await mkdir(path.join(fixture.dataDirectory.root, "desktop.sqlite"), { recursive: true });
       await mkdir(fixture.dataDirectory.logsFolder, { recursive: true });
+      await writeFile(path.join(fixture.dataDirectory.logsFolder, RuntimeHostTests.START_LOG), String.empty);
       await new AppImageCopyRecord(holder, extraction.path).writeAsync(RuntimeHostTests.locateCopyRecord(fixture));
 
       await Assert.throwsAsync(() => fixture.startAsync(30_000, undefined, undefined, process.env, new ServerSettings(), null, RuntimeHostTests.PRESENCE, RuntimeHostTests.START_LOG), Error);
