@@ -151,7 +151,7 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   It renames the file before deleting it: Windows refuses to open a file that is being deleted, and the launcher would take that for a failure.
   The launcher checks at least once a second.
   A copy reports each 1,024 pages, writing at most once a second except when the operation changes.
-  A separate worker runs the full SQLite integrity check on the read-only temporary copy.
+  A separate worker runs the full SQLite integrity check on the read-only temporary online copy; a clone is checked after the start instead.
   The launcher waits without a deadline while the runtime owns the directory, its process is alive and the check has its own permission file beside the progress file.
   The worker must return a single `ok` and exit successfully.
   An error, a bad result or an exit without a result leaves the copy unpublished.
@@ -309,7 +309,8 @@ SQLite holds every durable record.
 - Records name a place on disk by an identity their owner defines, mapped to a path on each device, so moving the data directory keeps them; a missing path is reported, never treated as empty.
 - Leaving a module out of a build keeps its database and files; deleting them needs the person's own request.
 - Migrations are ordered, explicit and transactional.
-  Before changing a database, the runtime checks that its migration history is one it knows, and backs the database up, verified, to the data directory's `backups` folder.
+  Before changing a database, the runtime checks that its migration history is one it knows, and backs the database up to the data directory's `backups` folder.
+  An online copy passes SQLite's full integrity check before the migration; a clone is checked after the start, so neither the migration nor the start waits for it.
   A migration always makes its own copy, even after an update.
   It reserves the SQLite writer before the copy, reads the committed data through a separate read-only connection and holds the writer through the first pending migration.
   A migration first moves the write-ahead log into the database file and then, with the writer reserved, clones the file on macOS where the file system can, as APFS does, so the copy takes no time and no space until either file changes.
@@ -319,7 +320,19 @@ SQLite holds every durable record.
   The next start removes what an interrupted backup left, and only that: files with exactly the names the runtime gives its own backups, `<name>.tmp` with its `-journal`, `-wal` and `-shm`, and in `<name>.tmp-clone` the one file `<name>.tmp`, then that folder when nothing else is in it.
   A name whose date or time doesn't exist, such as February 30, isn't one of them.
   Every other file and folder in `backups` stays, and the removal follows no link.
-  Where the clone fails for any reason, or the log couldn't be emptied, a drive too full for it included, the migration copies the database with SQLite's online backup, as an update always does; both copies get the same integrity check.
+  Where the clone fails for any reason, or the log couldn't be emptied, a drive too full for it included, the migration copies the database with SQLite's online backup, as an update always does.
+  A clone gets its name in `backups` with an empty `<name>-unchecked` file beside it and no record, so until it passes its check it never counts as the one to keep and every older backup stays.
+  Once the runtime has started, and after a module is switched on, it runs the same full integrity check on each such clone, one at a time and the newest first, in a Node.js process of its own, since nothing can stop a check inside the runtime's process before it ends and a quit would wait for it.
+  A clone that passes gets its record, loses the `-unchecked` file and only then lets the older backups go.
+  The record is of exactly the file that was checked: when another file has taken its name meanwhile, neither result counts, the `-unchecked` file and every older backup stay, and the next start checks again.
+  The end of a check, with its record and the removal of older backups, takes turns with switching modules on and off, since a migration needs the same guard of the `backups` folder.
+  Only a clone with the name of a migration's backup waits for that check; `DatabaseBackup.createAsync` checks a clone with any other name before it publishes it.
+  When the check finds damage, the database itself was damaged before the migration: the clone stays with a `<name>-unreported` file in place of `-unchecked`, the older backups stay too, the module keeps running, and nothing is restored by itself.
+  The runtime then posts `desktop.databaseDamaged`, an error that says which database is damaged and where its last checked backup is, of a migration or an update, and writes the same with SQLite's first findings to its log.
+  Each start posts it again, without a new check, until the person has read, dismissed or cleared it in a window, since a runtime that only the command line uses stops with nobody having seen it; then `<name>-unreported` becomes `<name>-damaged`, and it isn't posted again.
+  Until then no removal of older backups touches the clone or its `<name>-unreported` file, however many later backups passed their check, so the person always hears of it.
+  Once it is `<name>-damaged`, a later backup that passes its check replaces it like any older backup.
+  A runtime that stops ends the check at once, and the next start checks the clone from the beginning, as it does when the check couldn't read the clone or the clone changed meanwhile; the log says why.
   A clone that fails with an error other than a file system's refusal is also written to the runtime's log.
   The online backup reads through a connection of its own in one read transaction, so it copies the database as it was when the copy started: without it, SQLite starts over whenever another connection saves, and may never finish.
   It waits a second for another connection that locked the database against reading and then fails with `DatabaseBusyException`, since Node.js retries a locked database without end.
@@ -364,7 +377,7 @@ SQLite holds every durable record.
   The update backup stays available independently of any later migration backup.
   If the drive cannot hold the migration copy, the migration stops before changing the schema.
 - The runtime rotates migration and update backups separately for each database owner, so an update never pushes out the backup taken before a migration.
-  Once a migration publishes its new verified copy, it tries to remove only older attempts for that owner at the same migration position.
+  Once a migration publishes a verified online copy, or a clone has passed its check, the runtime tries to remove only older attempts for that owner at the same migration position.
   If one migration commits and the next fails, a retry keeps the copy from before the first migration until the runtime trims backups after startup.
   A failed copy leaves the previous backup in place.
   The runtime also checks all backups after its modules have activated and it has published its discovery.
@@ -379,7 +392,7 @@ SQLite holds every durable record.
   Only regular files count, so a folder or a link with a backup's name is never removed and never takes the place of a real backup.
   Backups dated ahead by a clock set wrong stay.
   If an older backup is busy, removal retries up to 40 attempts, 50 ms apart.
-  That removal is best effort: a backup's own file goes first and its `-wal`, `-shm`, `-journal`, `-record` and `-source` files only after it, so a backup in use keeps every file and is tried again at a later start.
+  That removal is best effort: a backup's own file goes first and its `-wal`, `-shm`, `-journal`, `-record`, `-source`, `-unchecked`, `-unreported` and `-damaged` files only after it, so a backup in use keeps every file and is tried again at a later start.
   Such side files whose backup is gone are removed at a later start, and publishing a backup first removes any its name's earlier backup left.
   A failure, even in releasing the guard, is written to the log and never fails the start.
 - Related writes and their change records commit together in one database.
@@ -411,6 +424,7 @@ SQLite holds every durable record.
   The user name goes wherever it stands as a word, even where it is also an ordinary word, since privacy comes before the log's reading, and without a Windows profile folder's suffix, such as `.CORP`; a user name shorter than three characters or a generic one, such as `runner`, stays, since ordinary text could hold it.
   Only names the app writes itself keep it, each where it stands as a whole word: the product's name, in the runtime's and the main process's logs, the kept standard error, the launcher's exit reason and copied details, and the company's package scopes, `@noldova-com` and `@noldova`, wherever they stand, as in a kept stack.
   A long value written as words that each start with a capital, such as the class name `WindowPartActivationFailedException`, is not opaque and stays.
+  So does the name of a backup, such as `notes-before-migration-2-20261001T080910Z.sqlite`, so the log can say which one it means.
   On an account named after one of the product's words, those keep the word as written, while that word elsewhere, a longer name holding the product's name, such as `Acme2` beside `Acme`, and a path under the home folder still go.
   An account named exactly as the product keeps its name wherever the product's own spelling stands, since the two can't be told apart there.
   Modules log through Noldova Desktop under their id, without secrets and without personal or project data they don't need.

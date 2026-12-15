@@ -26,6 +26,7 @@ import {
 } from "@noldova/desktop.runtime";
 
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
+import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
@@ -71,6 +72,7 @@ export class ShellDatabaseTests {
   public async backsUpAnExistingDatabaseBeforeApplyingNewMigrations(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     using lock = OwnershipLock.acquire(new DataDirectory(folder.path));
+    using _clone = new FileCloneFixture(false);
     (await ShellDatabase.openAsync(lock, [ShellDatabaseTests.SETTINGS])).close();
 
     using database = await ShellDatabase.openAsync(lock, [ShellDatabaseTests.SETTINGS, ShellDatabaseTests.LAYOUT], ShellDatabaseTests.MOMENT);
@@ -196,6 +198,7 @@ export class ShellDatabaseTests {
   public async appliesNoMigrationWhenTheBackupFailsVerification(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     using lock = OwnershipLock.acquire(new DataDirectory(folder.path));
+    using _clone = new FileCloneFixture(false);
     await CorruptDatabaseFixture.writeAsync(lock.dataDirectory.shellDatabase);
     ShellDatabaseTests.execute(lock.dataDirectory, "CREATE TABLE migration_history (position INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE) STRICT; INSERT INTO migration_history VALUES (1, 'create-settings')");
 
