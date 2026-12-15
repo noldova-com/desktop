@@ -147,19 +147,21 @@ class Preload {
       actOnWindow: (action: string): Promise<unknown> => this.invokeAsync("windowAction", action),
       takeCommand: (): Promise<unknown> => this.invokeAsync("takeCommand"),
       takeOpenPath: (hasOpener: boolean): Promise<unknown> => this.invokeAsync("takeOpenPath", hasOpener),
-      openWebView: (moduleId: string, pane: unknown, profileKey: string, name: string | null, downloads?: string, allowInspect?: boolean): Promise<unknown> =>
-        this.invokeAsync("webViewOpen", moduleId, pane, profileKey, name, downloads, allowInspect),
+      openWebView: (moduleId: string, pane: unknown, profileKey: string, name: string | null, downloads?: string, sessionKey?: string | null,
+        allowInspect?: boolean): Promise<unknown> =>
+        this.invokeAsync("webViewOpen", moduleId, pane, profileKey, name, downloads, sessionKey, allowInspect),
       listWebViewDownloads: (moduleId: string): Promise<unknown> => this.invokeAsync("webViewDownloads", moduleId),
       actOnWebViewDownload: (moduleId: string, download: string, action: string): Promise<boolean> =>
         this.askAsync("webViewDownloadAct", moduleId, download, action),
       attachWebView: (moduleId: string, view: string, contentsId: number): Promise<unknown> => this.invokeAsync("webViewAttach", moduleId, view, contentsId),
-      navigateWebView: (moduleId: string, view: string, url: string): Promise<unknown> => this.invokeAsync("webViewNavigate", moduleId, view, url),
+      navigateWebView: (moduleId: string, view: string, url: string, isOpening: boolean): Promise<unknown> => this.invokeAsync("webViewNavigate", moduleId, view, url, isOpening),
       actOnWebView: (moduleId: string, view: string, action: string): Promise<unknown> => this.invokeAsync("webViewAct", moduleId, view, action),
       actOnWebViewMenu: (moduleId: string, view: string, action: string, suggestion?: string): Promise<boolean> =>
         this.askAsync("webViewMenuAct", moduleId, view, action, suggestion),
       zoomWebView: (moduleId: string, view: string, change: unknown): Promise<unknown> => this.invokeAsync("webViewZoom", moduleId, view, change),
       findInWebView: (moduleId: string, view: string, request: unknown): Promise<unknown> => this.invokeAsync("webViewFind", moduleId, view, request),
-      closeWebView: (moduleId: string, view: string): void => this.send("webViewClose", moduleId, view),
+      closeWebView: (moduleId: string, view: string, keepsSession?: boolean): void => this.send("webViewClose", moduleId, view, keepsSession),
+      keepWebViewPanes: (panes: readonly unknown[]): void => this.send("webViewPanes", panes),
       keepWebViews: (views: readonly (readonly [string, string])[]): unknown => this.sendSync("webViewKeep", views),
       expectWebView: (moduleId: string, view: string): unknown => this.sendSync("webViewExpect", moduleId, view),
       setWebViewShortcuts: (keys: readonly string[]): void => this.send("webViewShortcuts", keys),

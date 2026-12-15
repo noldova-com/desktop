@@ -9,6 +9,7 @@
 import { QualifiedName, WebViewDownload, WebViewDownloads, WebViewDownloadState, WebViewPane } from "@noldova/desktop.protocol";
 
 import { WebViewClosedException } from "../../../src/app/exceptions/web-view-closed.exception";
+import type { IOwnedWebView } from "../../../src/app/interfaces/i-owned-web-view";
 import type { IWebViewHandle } from "../../../src/app/interfaces/i-web-view-handle";
 import { WindowWebViews } from "../../../src/app/models/window-web-views";
 import { WebViewHandleFixture } from "../../fixtures/web-view-handle.fixture";
@@ -21,8 +22,8 @@ describe("WindowWebViews", () => {
   let host: WindowPartContextHostFixture;
 
   function views(): WindowWebViews {
-    return new WindowWebViews("notes", host, (pane, profileKey, name, downloads) => {
-      opens.push(`${pane.name.text} ${profileKey} ${name} ${downloads}`);
+    return new WindowWebViews("notes", host, (pane, profileKey, name, downloads, sessionKey) => {
+      opens.push(`${pane.name.text} ${profileKey} ${name} ${downloads} ${sessionKey}`);
       const handle = new WebViewHandleFixture(`view-${opened.length + 1}`, pane, profileKey);
       opened.push(handle);
       return Promise.resolve(handle);
@@ -40,17 +41,17 @@ describe("WindowWebViews", () => {
     host = new WindowPartContextHostFixture();
   });
 
-  it("opens a web view in the pane with the profile, the name the module gives its pages or none, and its choice for downloads or their refusal, and hands it back", async () => {
+  it("opens a web view in the pane with the profile, the name the module gives its pages or none, and its choice for downloads or their refusal and the key of the session it keeps or none, and hands it back", async () => {
     const webViews = views();
     const handle: IWebViewHandle = await webViews.openAsync(list, "workspace-1");
-    await webViews.openAsync(list, "workspace-2", { name: "Notes' browser", downloads: WebViewDownloads.Ask });
+    await webViews.openAsync(list, "workspace-2", { name: "Notes' browser", downloads: WebViewDownloads.Ask, sessionKey: "tab-1" });
     await webViews.openAsync(list, "workspace-3", {});
 
-    expect(opens).toEqual(["notes.list workspace-1 null Refuse", "notes.list workspace-2 Notes' browser Ask", "notes.list workspace-3 null Refuse"]);
+    expect(opens).toEqual(["notes.list workspace-1 null Refuse null", "notes.list workspace-2 Notes' browser Ask tab-1", "notes.list workspace-3 null Refuse null"]);
     expect(handle).toBe(opened[0]);
   });
 
-  it("closes every web view it opened that is still open when withdrawn, and none twice", async () => {
+  it("lets go of every web view it opened that is still open when withdrawn, keeping its session, and of none twice", async () => {
     const webViews = views();
     await webViews.openAsync(list, "workspace-1");
     await webViews.openAsync(list, "workspace-2");
@@ -58,7 +59,7 @@ describe("WindowWebViews", () => {
 
     webViews.withdraw();
 
-    expect(opened.map(t => t.calls)).toEqual([["close"], ["close"]]);
+    expect(opened.map(t => t.calls)).toEqual([["close"], ["withdraw"]]);
   });
 
   it("forgets web views closed since, so a later withdrawal closes only the open ones", async () => {
@@ -69,11 +70,11 @@ describe("WindowWebViews", () => {
 
     webViews.withdraw();
 
-    expect(opened.map(t => t.calls)).toEqual([["close"], ["close"]]);
+    expect(opened.map(t => t.calls)).toEqual([["close"], ["withdraw"]]);
   });
 
-  it("closes a web view that finishes opening after the withdrawal and refuses it", async () => {
-    let finish: (handle: IWebViewHandle) => void = () => undefined;
+  it("lets go of a web view that finishes opening after the withdrawal and refuses it", async () => {
+    let finish: (handle: IOwnedWebView) => void = () => undefined;
     const late = new WebViewHandleFixture("view-late", list, "workspace-1");
     const webViews = new WindowWebViews("notes", host, () => new Promise(resolve => {
       finish = resolve;
@@ -85,15 +86,15 @@ describe("WindowWebViews", () => {
 
     await expect(opening).rejects.toThrowError("The web view is closed.");
     await expect(opening).rejects.toBeInstanceOf(WebViewClosedException);
-    expect(late.calls).toEqual(["close"]);
+    expect(late.calls).toEqual(["withdraw"]);
   });
 
-  it("closes and refuses a web view opened once withdrawn", async () => {
+  it("lets go of and refuses a web view opened once withdrawn", async () => {
     const webViews = views();
     webViews.withdraw();
 
     await expect(webViews.openAsync(list, "workspace-1")).rejects.toBeInstanceOf(WebViewClosedException);
-    expect(opened.map(t => t.calls)).toEqual([["close"]]);
+    expect(opened.map(t => t.calls)).toEqual([["withdraw"]]);
   });
 
   it("tells each listener of the module's downloads until its release or the withdrawal, and none added after", () => {

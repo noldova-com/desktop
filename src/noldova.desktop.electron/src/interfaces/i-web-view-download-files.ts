@@ -7,9 +7,15 @@
  */
 
 import type { RmOptions } from "node:fs";
+import type { FileHandle } from "node:fs/promises";
 
 export interface IWebViewDownloadFiles {
   link(from: string, to: string): Promise<void>;
-  rm(folder: string, options: RmOptions): Promise<void>;
-  rmSync(folder: string, options: RmOptions): void;
+  open(path: string, flags: string): Promise<FileHandle>;
+  renameSync(from: string, to: string): void;
+  rm(file: string, options: RmOptions): Promise<void>;
+  rmSync(file: string, options: RmOptions): void;
+  rmdir(folder: string): Promise<void>;
+  rmdirSync(folder: string): void;
+  waitSync(milliseconds: number): void;
 }

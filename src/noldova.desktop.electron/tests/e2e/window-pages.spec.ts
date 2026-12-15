@@ -33,7 +33,7 @@ test.describe("window pages", () => {
     mainProcess.acceptFailures(/Fetch API cannot load desktop-window:|blocked by CORS policy|Not allowed to load local resource|ERR_UNKNOWN_URL_SCHEME/);
   });
 
-  test("a window's page takes back, before its scripts run, each localStorage key it kept under file:// that its own origin lacks, keeps the ones it has, and asks no more once marked", async ({ mainProcess }) => {
+  test("a window's page takes back, before its scripts run, each localStorage key it kept under file:// that its own origin lacks, keeps the ones it has, asks no more once marked, and logs that the mark was lost", async ({ mainProcess }) => {
     const window = mainProcess.window;
     await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
     expect(await window.evaluate(() => localStorage.getItem("desktop.fileOriginStorageMoved"))).toBe("true");
@@ -50,5 +50,6 @@ test.describe("window pages", () => {
 
     expect(await window.evaluate(() => ["fixture.fromFile", "length", "fixture.both", "desktop.fileOriginStorageMoved"].map(t => localStorage.getItem(t))))
       .toEqual(["kept", "named like a member", "new", "true"]);
+    await expect.poll(() => mainProcess.acceptFailures(/The window's page asked again for the localStorage keys/u).length).toBe(1);
   });
 });

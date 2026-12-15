@@ -1,0 +1,136 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { once } from "node:events";
+import { readdir } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import path from "node:path";
+
+import "@noldova/context.core";
+import { expect, type Locator } from "@playwright/test";
+import type { WebContents } from "electron";
+
+import { CommandSearchFixture } from "./command-search.fixture.ts";
+import type { MainProcessFixture } from "./main-process.fixture.ts";
+import { PageBridgeFixture } from "./page-bridge.fixture.ts";
+
+export interface IPageState {
+  readonly title: string;
+  readonly scroll: number;
+  readonly text: string;
+}
+
+export class WebViewSessionsFixture {
+  private static readonly HOST: string = "127.0.0.1";
+  private static readonly BROKEN_PATH: string = "/broken";
+  private static readonly FIRST_PAGE: string = "<!doctype html><title>First</title><p>First</p>";
+  private static readonly PAGES: ReadonlyMap<string, string> = new Map([
+    ["/second", "<!doctype html><title>Second</title><form><input id=\"note\" name=\"note\"></form><div style=\"height: 4000px\"></div>"],
+    ["/third", "<!doctype html><title>Third</title><p>Third</p>"]
+  ]);
+
+  private readonly mainProcess: MainProcessFixture;
+  private readonly server: Server;
+
+  private constructor(mainProcess: MainProcessFixture) {
+    this.mainProcess = mainProcess;
+    this.server = createServer((request, response) => {
+      const address = request.url ?? String.empty;
+      if (address === WebViewSessionsFixture.BROKEN_PATH)
+        request.socket.destroy();
+      else
+        response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(WebViewSessionsFixture.PAGES.get(address) ?? WebViewSessionsFixture.FIRST_PAGE);
+    });
+  }
+
+  public static async startAsync(mainProcess: MainProcessFixture): Promise<WebViewSessionsFixture> {
+    const fixture = new WebViewSessionsFixture(mainProcess);
+    fixture.server.listen(0, WebViewSessionsFixture.HOST);
+    await once(fixture.server, "listening");
+    return fixture;
+  }
+
+  public get title(): Locator {
+    return this.mainProcess.window.locator("[data-fixture-content=pages-view-0]");
+  }
+
+  public async stopAsync(): Promise<void> {
+    this.server.closeAllConnections();
+    this.server.close();
+    await once(this.server, "close");
+  }
+
+  public isProtectedAsync(): Promise<boolean> {
+    return this.mainProcess.application.evaluate(({ safeStorage }) => safeStorage.isEncryptionAvailable()
+      && (process.platform !== "linux" || !["basic_text", "unknown"].includes(safeStorage.getSelectedStorageBackend())));
+  }
+
+  public runAsync<T>(script: string): Promise<T> {
+    return this.mainProcess.application.evaluate(({ webContents }, code): Promise<T> => {
+      const [first] = webContents.getAllWebContents().filter((t: WebContents) => t.getType() === "webview").sort((a: WebContents, b: WebContents) => a.id - b.id);
+      if (first === undefined)
+        throw new Error("The window has no web view.");
+      return first.executeJavaScript(code);
+    }, script);
+  }
+
+  public readStateAsync(): Promise<IPageState> {
+    return this.runAsync<IPageState>("({ title: document.title, scroll: Math.round(scrollY), text: document.getElementById('note')?.value ?? '' })");
+  }
+
+  public async readPagesAsync(): Promise<readonly string[]> {
+    const addresses = await this.mainProcess.application.evaluate(({ webContents }) =>
+      webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0]?.navigationHistory.getAllEntries().map(t => t.url) ?? []);
+    return addresses.filter(t => t.startsWith(this.origin)).map(t => new URL(t).pathname);
+  }
+
+  public async listAsync(): Promise<readonly string[]> {
+    const folder = await this.mainProcess.application.evaluate(({ app }) => app.getPath("sessionData"));
+    const files = await readdir(path.join(folder, "Partitions"), { recursive: true }).catch((): string[] => []);
+    return files.filter(t => t.endsWith(".session"));
+  }
+
+  public async waitForViewsAsync(): Promise<void> {
+    const window = this.mainProcess.window;
+    await expect(window.locator("[data-fixture-content=pages-view-1]")).toHaveAttribute("data-view", /./);
+    await PageBridgeFixture.payloadAsync(window, "pages.allow", [this.origin]);
+  }
+
+  public async navigateAsync(page: string): Promise<void> {
+    await PageBridgeFixture.payloadAsync(this.mainProcess.window, "pages.navigate", { view: 0, url: `${this.origin}/${page}` });
+  }
+
+  public async openAsync(page: string): Promise<void> {
+    const view = await this.title.getAttribute("data-view") ?? String.empty;
+    await PageBridgeFixture.evaluateAsync(this.mainProcess.window, (t, [id, url]) => t.navigateWebView("pages", id, url, true), [view, `${this.origin}/${page}`] as const);
+  }
+
+  public async failToLoadAsync(): Promise<void> {
+    await this.navigateAsync(WebViewSessionsFixture.BROKEN_PATH.slice(1));
+    await expect.poll(async () => JSON.stringify(await PageBridgeFixture.payloadAsync(this.mainProcess.window, "pages.events", null))).toContain("LoadFailed");
+  }
+
+  public async showTwoPagesAsync(): Promise<void> {
+    const window = this.mainProcess.window;
+    await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+    await CommandSearchFixture.searchAsync(window, "Open the keeping page");
+    await window.keyboard.press("Enter");
+    await this.waitForViewsAsync();
+    await this.navigateAsync("first");
+    await expect(this.title).toHaveText("First");
+    await this.navigateAsync("second");
+    await expect(this.title).toHaveText("Second");
+  }
+
+  private get origin(): string {
+    const address = this.server.address();
+    if (Object.isNull(address) || Object.isString(address))
+      throw new Error("The test server is not listening on a port.");
+    return `http://${WebViewSessionsFixture.HOST}:${address.port}`;
+  }
+}

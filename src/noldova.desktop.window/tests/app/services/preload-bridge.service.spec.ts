@@ -102,6 +102,7 @@ describe("PreloadBridgeService", () => {
     zoomWebView: (): Promise<unknown> => Promise.resolve(null),
     findInWebView: (): Promise<unknown> => Promise.resolve(null),
     closeWebView: (): void => undefined,
+    keepWebViewPanes: (): void => undefined,
     keepWebViews: (): unknown => true,
     expectWebView: (): unknown => true,
     setWebViewShortcuts: (): void => undefined,
@@ -184,6 +185,7 @@ describe("PreloadBridgeService", () => {
     ["no zoomWebView", { ...complete, zoomWebView: null }],
     ["no findInWebView", { ...complete, findInWebView: null }],
     ["no closeWebView", { ...complete, closeWebView: null }],
+    ["no keepWebViewPanes", { ...complete, keepWebViewPanes: null }],
     ["no keepWebViews", { ...complete, keepWebViews: null }],
     ["no expectWebView", { ...complete, expectWebView: null }],
     ["no setWebViewShortcuts", { ...complete, setWebViewShortcuts: null }],
@@ -716,25 +718,25 @@ describe("PreloadBridgeService", () => {
     const pane = new WebViewPane(QualifiedName.parse("notes.note"), "plan");
     const events: string[] = [];
 
-    const opened = await service.openWebViewAsync("notes", pane, "workspace-1", "Notes' browser", WebViewDownloads.Ask);
+    const opened = await service.openWebViewAsync("notes", pane, "workspace-1", "Notes' browser", WebViewDownloads.Ask, "tab-1");
     bridge.openedViewKeys = ["Mod+L", "F6"];
-    const withKeys = await service.openWebViewAsync("notes", pane, "workspace-1", null, WebViewDownloads.Refuse);
+    const withKeys = await service.openWebViewAsync("notes", pane, "workspace-1", null, WebViewDownloads.Refuse, null);
     bridge.openedViewKeys = undefined;
     bridge.webViewPartition = "";
-    const blank = await service.openWebViewAsync("notes", pane, "workspace-1", null, WebViewDownloads.Refuse);
+    const blank = await service.openWebViewAsync("notes", pane, "workspace-1", null, WebViewDownloads.Refuse, null);
     bridge.webViewPartition = 7;
-    const notText = await service.openWebViewAsync("notes", pane, "workspace-1", null, WebViewDownloads.Refuse).catch((error: unknown) => error);
+    const notText = await service.openWebViewAsync("notes", pane, "workspace-1", null, WebViewDownloads.Refuse, null).catch((error: unknown) => error);
     bridge.isWebViewOpened = false;
-    const refused = await service.openWebViewAsync("notes", pane, "workspace-1", null, WebViewDownloads.Refuse);
+    const refused = await service.openWebViewAsync("notes", pane, "workspace-1", null, WebViewDownloads.Refuse, null);
     const opens = bridge.webViewCalls.splice(0);
     const attached: boolean[] = [];
     for (const answer of [{ isAttached: true }, { isAttached: false }, { isAttached: "yes" }, {}, null]) {
       bridge.webViewAttached = Promise.resolve(answer);
       attached.push(await service.attachWebViewAsync("notes", "1", 7));
     }
-    const navigation = await service.navigateWebViewAsync("notes", "1", "https://example.com/");
+    const navigation = await service.navigateWebViewAsync("notes", "1", "https://example.com/", false);
     bridge.webViewAnswer = null;
-    const unknown = await Promise.all([service.actOnWebViewAsync("notes", "1", WebViewAction.Back), service.navigateWebViewAsync("notes", "1", "https://example.org/")]);
+    const unknown = await Promise.all([service.actOnWebViewAsync("notes", "1", WebViewAction.Back), service.navigateWebViewAsync("notes", "1", "https://example.org/", false)]);
     service.setWebViewShortcuts([KeyChord.parse("Mod+K"), KeyChord.parse("Mod+Shift+P")]);
     const stop = service.onWebViewEvent(t => events.push(`${t.view} ${t.kind}`));
     bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "Crashed" });
@@ -745,8 +747,8 @@ describe("PreloadBridgeService", () => {
     expect([opened?.view.id, opened?.view.module, opened?.view.pane.equals(pane), opened?.view.profileKey, opened?.partition]).toEqual(["1", "notes", true, "workspace-1", "persist:notes.workspace-1"]);
     expect([opened?.keys, withKeys?.keys.map(t => t.text)]).toEqual([[], ["Mod+L", "F6"]]);
     expect([blank, notText instanceof Error, refused]).toEqual([null, true, null]);
-    expect(opens.filter(t => !t.startsWith("open"))).toEqual(["close notes 3"]);
-    expect(opens.slice(0, 2)).toEqual(["open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1 as Notes' browser downloads Ask",
+    expect(opens.filter(t => !t.startsWith("open"))).toEqual(["close notes 3 keeping its session"]);
+    expect(opens.slice(0, 2)).toEqual(["open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1 as Notes' browser downloads Ask session tab-1",
       "open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1"]);
     expect(attached).toEqual([true, false, false, false, false]);
     expect([navigation?.kind, ...unknown]).toEqual([WebViewNavigationKind.Started, null, null]);
