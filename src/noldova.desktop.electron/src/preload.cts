@@ -136,6 +136,8 @@ class Preload {
       setMenuBar: (menuBar: unknown): void => this.send("menuBar", menuBar),
       onMenuCommand: (listener: (id: string) => void): (() => void) => this.listen("menuCommand", listener),
       onNotificationOpened: (listener: (id: string) => void): (() => void) => this.listen("notificationOpened", listener),
+      onCommandWaiting: (listener: () => void): (() => void) => this.listen("commandWaiting", listener),
+      onFileDialogOpened: (listener: () => void): (() => void) => this.listen("fileDialogOpened", listener),
       onQuitQuestion: (listener: (question: unknown) => void): (() => void) => this.listen("quitQuestion", listener),
       answerQuit: (choice: string): Promise<boolean> => this.askAsync("quitAnswer", choice),
       readTrayAvailable: (): Promise<unknown> => this.invokeAsync("readTrayAvailable"),
@@ -145,6 +147,7 @@ class Preload {
       readMaximized: (): Promise<unknown> => this.invokeAsync("readMaximized"),
       onMaximized: (listener: (isMaximized: boolean) => void): (() => void) => this.listen("maximized", listener),
       actOnWindow: (action: string): Promise<unknown> => this.invokeAsync("windowAction", action),
+      takeCommand: (): Promise<unknown> => this.invokeAsync("takeCommand"),
       takeOpenPath: (hasOpener: boolean): Promise<unknown> => this.invokeAsync("takeOpenPath", hasOpener),
       openWebView: (moduleId: string, pane: unknown, profileKey: string, name: string | null, downloads?: string, sessionKey?: string | null,
         allowInspect?: boolean): Promise<unknown> =>

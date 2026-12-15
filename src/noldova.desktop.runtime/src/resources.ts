@@ -737,7 +737,7 @@ export class Resources {
   public static readonly panelSizeTitle: string = "Interface text size";
   public static readonly panelSizeDescription: string = "The size of interface text, in pixels; spacing and controls scale with it.";
   public static readonly messageSizeTitle: string = "Message text size";
-  public static readonly messageSizeDescription: string = "The size of prose you read and write, in pixels.";
+  public static readonly messageSizeDescription: string = "The size of messages and other text you read and write, in pixels.";
   public static readonly codeSizeTitle: string = "Code text size";
   public static readonly codeSizeDescription: string = "The size of code, in pixels.";
   public static readonly minimumTextSize: number = 12;
@@ -1886,6 +1886,10 @@ export class Resources {
 
   public static formatNotificationModuleInactive(moduleId: string, kind: string): string {
     return `The notification kind ${kind} belongs to ${moduleId}, which is not an active module.`;
+  }
+
+  public static formatWaitingCommandNotAllowed(moduleId: string, command: string): string {
+    return `The module ${moduleId} may not offer the command ${command} for what waits for the person; it must be its own or a dependency's.`;
   }
 
   public static formatNotificationCommandNotAllowed(moduleId: string, command: string): string {

@@ -10,7 +10,7 @@ import type { RmOptions } from "node:fs";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { ShellClients, ShellMethods, WebViewResourceType } from "@noldova/desktop.protocol";
+import { ShellClients, ShellMethods, WebViewResourceType, type WorkCount } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
 import type { KeyboardInputEvent, MouseInputEvent } from "electron";
 
@@ -237,6 +237,8 @@ export class Resources {
   public static readonly readUpdateChannel: string = "desktop:readUpdate";
   public static readonly updateActionChannel: string = "desktop:updateAction";
   public static readonly notificationOpenedChannel: string = "desktop:notificationOpened";
+  public static readonly commandWaitingChannel: string = "desktop:commandWaiting";
+  public static readonly fileDialogOpenedChannel: string = "desktop:fileDialogOpened";
   public static readonly quitQuestionChannel: string = "desktop:quitQuestion";
   public static readonly readTrayAvailableChannel: string = "desktop:readTrayAvailable";
   public static readonly trayAvailableChannel: string = "desktop:trayAvailable";
@@ -245,6 +247,7 @@ export class Resources {
   public static readonly readMaximizedChannel: string = "desktop:readMaximized";
   public static readonly maximizedChannel: string = "desktop:maximized";
   public static readonly windowActionChannel: string = "desktop:windowAction";
+  public static readonly takeCommandChannel: string = "desktop:takeCommand";
   public static readonly takeOpenPathChannel: string = "desktop:takeOpenPath";
   public static readonly quitAnswerChannel: string = "desktop:quitAnswer";
   public static readonly moduleLogChannel: string = "desktop:moduleLog";
@@ -923,7 +926,7 @@ export class Resources {
   public static readonly trayWindowsExtension: string = ".ico";
   public static readonly trayMacSuffix: string = "Template.png";
   public static readonly trayLinuxExtension: string = ".png";
-  public static readonly trayWorkRows: number = 5;
+  public static readonly trayWaitingRows: number = 5;
   public static readonly trayNotificationRows: number = 3;
   public static readonly trayWorkItem: string = "work";
   public static readonly trayNotificationsItem: string = "notifications";
@@ -939,7 +942,6 @@ export class Resources {
   ].map(t => ProductTrayItem.fromJson(t));
   public static readonly trayLabelLimit: number = 60;
   public static readonly trayEllipsis: string = "…";
-  public static readonly noWorkLabel: string = "No work running";
   public static readonly turnOnDoNotDisturbLabel: string = "Turn on Do not disturb";
   public static readonly turnOffDoNotDisturbLabel: string = "Turn off Do not disturb";
   public static readonly stopAgentsLabel: string = "Stop agents";
@@ -959,11 +961,13 @@ export class Resources {
     closeAnswer: Resources.closeAnswerChannel,
     closeHold: Resources.closeHoldChannel,
     closeRequest: Resources.closeRequestChannel,
+    commandWaiting: Resources.commandWaitingChannel,
     copyDetails: Resources.copyDetailsChannel,
     copyImage: Resources.copyImageChannel,
     copyText: Resources.copyTextChannel,
     edit: Resources.editChannel,
     fieldMenu: Resources.fieldMenuChannel,
+    fileDialogOpened: Resources.fileDialogOpenedChannel,
     fileOriginStorage: Resources.fileOriginStorageChannel,
     windowStorageKept: Resources.windowStorageKeptChannel,
     fullScreen: Resources.fullScreenChannel,
@@ -1000,6 +1004,7 @@ export class Resources {
     startupAction: Resources.startupActionChannel,
     startupPhase: Resources.startupPhaseChannel,
     startupState: Resources.startupStateChannel,
+    takeCommand: Resources.takeCommandChannel,
     takeOpenPath: Resources.takeOpenPathChannel,
     trayAvailable: Resources.trayAvailableChannel,
     updateAction: Resources.updateActionChannel,
@@ -2138,8 +2143,14 @@ export class Resources {
     return `Quit ${Resources.applicationName}`;
   }
 
-  public static formatMoreWork(count: number): string {
-    return `and ${count} more`;
+  public static formatMoreWaiting(count: number): string {
+    return `and ${count} more waiting`;
+  }
+
+  public static formatRunningWork(work: readonly WorkCount[]): string {
+    const parts = work.map(t => `${t.count} ${t.count === 1 ? t.kind.one : t.kind.many}`);
+    const last = parts.slice(-1).join(String.empty);
+    return `${parts.length === 1 ? last : `${parts.slice(0, -1).join(", ")} and ${last}`} running`;
   }
 
   public static formatRestartToUpdateLabel(version: string): string {

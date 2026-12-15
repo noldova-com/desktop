@@ -135,6 +135,12 @@ export class Resources {
   public static readonly mutedModulesField: string = "mutedModules";
   public static readonly idsField: string = "ids";
   public static readonly sequenceField: string = "sequence";
+  public static readonly countsField: string = "counts";
+  public static readonly waitingField: string = "waiting";
+  public static readonly oneField: string = "one";
+  public static readonly manyField: string = "many";
+  public static readonly taskKindOne: string = "task";
+  public static readonly taskKindMany: string = "tasks";
   public static readonly serialField: string = "serial";
   public static readonly portsField: string = "ports";
   public static readonly moduleField: string = "module";
@@ -166,6 +172,7 @@ export class Resources {
   public static readonly recentCommandRepeated: string = "A recent command is listed once.";
   public static readonly notificationSequenceInvalid: string = "A notification's sequence must be a whole number from 1.";
   public static readonly currentSequenceInvalid: string = "The notifications' sequence must be a whole number from 0.";
+  public static readonly workCountInvalid: string = "A count of work must be a whole number from 1.";
   public static readonly workSequenceInvalid: string = "The work's sequence must be a whole number from 0.";
   public static readonly blockedPortsSerialInvalid: string = "The blocked ports' serial must be a whole number from 0.";
   public static readonly blockedPortsInvalid: string = "The blocked ports must be a list of distinct whole numbers from 1 to 65535.";

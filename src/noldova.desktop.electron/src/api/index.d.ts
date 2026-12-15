@@ -20,7 +20,7 @@ import { type CancellationToken, type Logger, type ProgressInfo, Provider, type 
 
 import { type ArgumentException, Exception, type ExceptionOptions } from "@noldova/context.exceptions";
 import type { JsonException, JsonObject, JsonValue } from "@noldova/context.json";
-import type { Event, Failure, FileGrant, NotificationBroadcast, QualifiedName, QuitAnswer, Response, RuntimeHandover, StopPolicy, UpdateProcess, WebViewDeclaration, WindowStateKey, WorkReport } from "@noldova/desktop.protocol";
+import type { CommandRun, Event, Failure, FileGrant, NotificationBroadcast, QualifiedName, QuitAnswer, Response, RuntimeHandover, StopPolicy, UpdateProcess, WebViewDeclaration, WindowStateKey, WorkReport } from "@noldova/desktop.protocol";
 import {
   type AttachOptions, type ConnectionException, type DataDirectory, type DiagnosticRedactor, type Installation, type IProcessStarter, type IRuntimeClientListener, type IWindowsProcessApi,
   LaunchException, type LaunchSettings, type ProcessPresence, type ProductTrayItem, type SystemCommand, type UpdateBarrier, type UpdateBarrierStatus
@@ -6524,6 +6524,20 @@ export interface IMainProcessWindow {
   show(): void;
 
   /**
+   * Hides the window.
+   *
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function conceal(window: IMainProcessWindow): void {
+   *   window.hide();
+   * }
+   * ```
+   */
+  hide(): void;
+
+  /**
    * Restores a minimized window.
    *
    * @example
@@ -8276,8 +8290,8 @@ export declare class OpenWindow implements IQuitPrompt {
    * @param log Records why a window was shown unpainted and saves that failed.
    * @param guard Decides whether the window may close, or quits Noldova Desktop Sample instead.
    * @param platform The operating system's name, as Node reports it.
-   * @param isPlacedByCompositor Whether the system places each window it shows, as a Wayland compositor does, so the
-   * window's bounds keep the saved position rather than the system's; false when left out.
+   * @param isWayland Whether the app runs on Wayland, whose compositor places each window it shows, so the window's bounds
+   * keep the saved position rather than the system's, and `comeForward` shows a window again; false when left out.
    * @param key The key the window's bounds and layout are kept under; `main` when left out.
    * @example
    * ```ts
@@ -8288,8 +8302,7 @@ export declare class OpenWindow implements IQuitPrompt {
    * }
    * ```
    */
-  public constructor(window: IMainProcessWindow, displays: IDisplayHost, log: IMainProcessLog, guard: ICloseGuard, platform: string, isPlacedByCompositor?: boolean,
-    key?: string);
+  public constructor(window: IMainProcessWindow, displays: IDisplayHost, log: IMainProcessLog, guard: ICloseGuard, platform: string, isWayland?: boolean, key?: string);
 
   /**
    * Shows the page the question about work in progress, or takes it away.
@@ -8395,6 +8408,58 @@ export declare class OpenWindow implements IQuitPrompt {
    * ```
    */
   public takeOpenPath(): string | null;
+
+  /**
+   * Keeps a command for the page to run, such as one the person chose in the tray menu, and tells the page so.
+   * A page that still loads takes it once its modules are ready, after the commands given before it.
+   *
+   * @param command The command.
+   *
+   * @example
+   * ```ts
+   * import type { CommandRun } from "@noldova/desktop.protocol";
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function give(open: OpenWindow, command: CommandRun): void {
+   *   open.giveCommand(command);
+   * }
+   * ```
+   */
+  public giveCommand(command: CommandRun): void;
+
+  /**
+   * Tells the window's page that the system's file or folder dialog a window
+   * part asked for opens on this window now, so the next waiting command may
+   * run though the one that asked goes on. A dialog the main process refuses,
+   * such as a second one, is never told.
+   *
+   * @example
+   * ```ts
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function tellOpened(open: OpenWindow): void {
+   *   open.tellFileDialogOpened();
+   * }
+   * ```
+   */
+  public tellFileDialogOpened(): void;
+
+  /**
+   * Gives the page the next command it is to run, once, the oldest first.
+   *
+   * @returns The command, or `null` when the window has none left.
+   *
+   * @example
+   * ```ts
+   * import type { CommandRun } from "@noldova/desktop.protocol";
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function take(open: OpenWindow): CommandRun | null {
+   *   return open.takeCommand();
+   * }
+   * ```
+   */
+  public takeCommand(): CommandRun | null;
 
   /**
    * Asks the page's documents that have a close check whether they may close, as a quit does before any window saves;
@@ -8508,7 +8573,8 @@ export declare class OpenWindow implements IQuitPrompt {
   /**
    * Brings the window forward, restoring it when minimized. A window not shown yet is left to show once it is
    * painted and settled, so focusing it never shows it early: it shows focused then, maximized when its restored
-   * bounds were.
+   * bounds were. On Wayland the compositor allows it only to a click that gave the app an activation token, such as
+   * one on a system notification; `comeForward` needs none.
    *
    * @example
    * ```ts
@@ -8520,6 +8586,22 @@ export declare class OpenWindow implements IQuitPrompt {
    * ```
    */
   public focus(): void;
+
+  /**
+   * Brings the window forward as `focus` does, for a request that carries no activation token, such as a click in the
+   * tray's menu. On Wayland a window that isn't focused is hidden and shown again, since the compositor refuses to
+   * bring it forward otherwise; it keeps its size, and the compositor places it as it does a new window.
+   *
+   * @example
+   * ```ts
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function openFromTray(open: OpenWindow): void {
+   *   open.comeForward();
+   * }
+   * ```
+   */
+  public comeForward(): void;
 }
 
 /**

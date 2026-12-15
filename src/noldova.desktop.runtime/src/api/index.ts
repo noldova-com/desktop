@@ -146,6 +146,7 @@ export { UpdatePreparingException } from "../exceptions/update-preparing.excepti
 export { UserIdentityUnreadableException } from "../exceptions/user-identity-unreadable.exception.js";
 export { VerbatimBatchRefusedException } from "../exceptions/verbatim-batch-refused.exception.js";
 export { WorkingFolderChangedException } from "../exceptions/working-folder-changed.exception.js";
+export { WaitingCommandNotAllowedException } from "../exceptions/waiting-command-not-allowed.exception.js";
 export { WebViewFailureException } from "../exceptions/web-view-failure.exception.js";
 export { WorkInProgressException } from "../exceptions/work-in-progress.exception.js";
 export type { IEventSink } from "../interfaces/i-event-sink.js";
@@ -252,6 +253,7 @@ export { ToolFailure } from "../models/tool-failure.js";
 export { ToolResult } from "../models/tool-result.js";
 export { ToolSession } from "../models/tool-session.js";
 export { UpdateBarrier } from "../models/update-barrier.js";
+export { WaitingHandle } from "../models/waiting-handle.js";
 export { WebViewProtocolEvent } from "../models/web-view-protocol-event.js";
 export { WindowsDeviceNames } from "../models/windows-device-names.js";
 export { WorkItem } from "../models/work-item.js";

@@ -488,6 +488,32 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  public async showsItsWindowAgainOnWaylandForTheTrayAndAnotherStartButNotForANotificationOfTheSystem(): Promise<void> {
+    const fixture = new TrayFixture("linux");
+    const { electron } = fixture;
+    electron.app.switches.set("ozone-platform", "wayland");
+    await fixture.startAsync();
+    await fixture.process.programs.answerAsync("(<true>,)\n");
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "linux", window);
+    await MainProcessTests.requestAsync(electron, MainProcessStartFixture.trustedEvent("linux"), "desktop.notifications", {});
+    fixture.send("notifications", { notifications: [MainProcessTests.wireNotification(1, "Alarm")], quietDevices: [], mutedModules: [], sequence: 1 });
+    window.isMinimizedNow = true;
+    const calls: string[] = [];
+    const clicks = [() => electron.notifications.created[0]?.click(), () => fixture.click("Alarm"), () => fixture.click("Open Noldova Desktop Sample"), () => electron.app.emit("second-instance")];
+
+    for (const click of clicks) {
+      window.calls.splice(0);
+      click();
+      calls.push(window.calls.join(","));
+    }
+
+    Assert.areEqual("restore,focus|restore,show,focus|restore,show,focus|restore,show,focus", calls.join("|"));
+    Assert.areEqual(JSON.stringify([["desktop:notificationOpened", "1"], ["desktop:notificationOpened", "1"]]),
+      JSON.stringify(window.webContents.sent.filter(t => t[0] === "desktop:notificationOpened")));
+  }
+
+  @TestMethod
   public async opensNoWindowWhenStartedAgainBeforeItsLaunchBarrierIsChecked(): Promise<void> {
     const electron = new FakeElectron();
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment("linux"));
