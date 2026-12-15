@@ -160,6 +160,7 @@ export class MigratedDatabase implements Disposable {
       const pending = migrations.slice(applied.length);
       appliedCount = applied.length;
       if (applied.length > 0 && pending.length > 0) {
+        MigratedDatabase.emptyLog(connection);
         connection.exec(Resources.beginMigrationStatement);
         const position = applied.length + 1;
         const backup = Resources.formatBackupName(backupOwner, position, Resources.formatTimestamp(moment));
@@ -167,7 +168,7 @@ export class MigratedDatabase implements Disposable {
         const reader = new DatabaseSync(file, { readOnly: true });
         let created: string;
         try {
-          created = await DatabaseBackup.createAsync(reader, backupsFolder, backup, Resources.backupGuardWaitMilliseconds, series, diagnostics, progress);
+          created = await DatabaseBackup.createAsync(reader, backupsFolder, backup, Resources.backupGuardWaitMilliseconds, series, diagnostics, progress, true);
         }
         finally {
           reader.close();
@@ -203,6 +204,16 @@ export class MigratedDatabase implements Disposable {
         connection.close();
       }
       throw await MigrationSpace.describeAsync(error, file, leftBytes, appliedCount > 0 ? backupsFolder : null);
+    }
+  }
+
+  private static emptyLog(connection: DatabaseSync): void {
+    try {
+      connection.prepare(Resources.truncateLogStatement).get();
+    }
+    catch (error) {
+      if (!MigratedDatabase.hasCode(error, Resources.fullErrorCode))
+        throw error;
     }
   }
 

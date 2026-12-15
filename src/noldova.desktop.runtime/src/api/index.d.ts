@@ -1608,10 +1608,21 @@ export declare class BackupGuard implements Disposable {
  */
 export declare class DatabaseBackup {
   /**
-   * Copies a database with SQLite's online backup and verifies the copy.
-   * It first checks the free space of the folder's drive: when it holds less
-   * than the database file and its `-wal` together, plus a tenth, it copies
-   * nothing. When no file has the given name yet, it first removes any `-wal`,
+   * Copies a database and verifies the copy with SQLite's integrity check.
+   * When the caller holds the database's write lock and its `-wal` is empty
+   * or missing, it clones the database file, which takes no time and no space
+   * until either file changes; that needs macOS and a file system that clones
+   * files, such as APFS, with the folder on the same volume. Nothing opens the
+   * database file outside SQLite, since closing it would drop SQLite's locks.
+   * A clone starts with the mode of its file, so it is made in
+   * `<name>.tmp-clone`, a folder only the owner can open, and gets the
+   * owner-only mode there; the database file keeps its own mode.
+   * Otherwise, or when the clone fails, which it writes to the diagnostics
+   * unless the file system only refused it, it copies the
+   * database with SQLite's online backup. Before that copy it checks the free
+   * space of the folder's drive: when it holds less than the database file
+   * and its `-wal` together, plus a tenth, it copies nothing; a clone skips
+   * that check. When no file has the given name yet, it first removes any `-wal`,
    * `-shm`, `-journal`, `-record` or `-source` file an older backup of that
    * name left.
    * Then it publishes the copy under that name without overwriting anything
@@ -1647,6 +1658,10 @@ export declare class DatabaseBackup {
    * moves. The launcher waits for the verification worker's result without
    * a time limit and can cancel the migration when quitting. Uses
    * {@link StartProgress.none} by default.
+   * @param writeLocked Whether another connection of the caller holds the
+   * database's write lock, as a migration's `BEGIN IMMEDIATE` does, so no
+   * write can reach the file while it is cloned; false by default, which
+   * always uses the online backup.
    * @returns A promise of the published backup's path.
    * @throws {BackupSpaceException} The promise rejects when the folder's drive
    * lacks the space; nothing was copied.
@@ -1668,7 +1683,7 @@ export declare class DatabaseBackup {
    * ```
    */
   public static createAsync(source: DatabaseSync, folder: string, name: string, waitMilliseconds?: number, series?: string | null, diagnostics?: Writable,
-    progress?: StartProgress): Promise<string>;
+    progress?: StartProgress, writeLocked?: boolean): Promise<string>;
 
   /**
    * Gives a verified backup a second name in its folder, a hard link to the
@@ -1700,7 +1715,13 @@ export declare class DatabaseBackup {
 
   /**
    * Removes the leftovers of interrupted backups from a backups folder: each
-   * `<name>.sqlite.tmp` and its `-journal`, `-wal` and `-shm`. It holds the
+   * file named exactly `<owner>-before-migration-<position>-<time>.sqlite.tmp`
+   * or `<owner>-before-update-<time>.sqlite.tmp`, as the runtime names its own
+   * backups, and its `-journal`, `-wal` and `-shm`. In the folder a clone was
+   * made in, named like that file with `-clone` after it, it removes only the
+   * one file of that name, and then the folder when nothing else is in it.
+   * Every other file and folder stays, whatever its name, and it follows no
+   * link. It holds the
    * folder's {@link BackupGuard} alone while it lists and removes them, and
    * removes nothing while a backup in this or another process holds the guard;
    * a later call removes them then. It is best effort and never throws: when
@@ -1955,8 +1976,9 @@ export declare class MigratedDatabase implements Disposable {
    * Opens a database file and applies its pending migrations, each with its history row in one transaction. The
    * history must be a prefix of the given migrations. Before changing a database that already has migrations, it
    * publishes a verified backup named `<backupOwner>-before-migration-<position>-<time>.sqlite`, with its record, as
-   * {@link DatabaseBackup.createAsync} does. The migration reserves the SQLite writer while it copies the
-   * committed data and holds it through the first pending migration. It always makes its own copy, even after an
+   * {@link DatabaseBackup.createAsync} does. The migration first moves the write-ahead log into the database file,
+   * then reserves the SQLite writer while it copies the committed data and holds it through the first pending
+   * migration, so the copy is a clone where the file system can make one. It always makes its own copy, even after an
    * update. Once the new backup is verified and published, it tries to remove earlier attempts for the same owner
    * and migration position. Copies from other positions remain until the runtime trims backups after startup.
    * First it removes interrupted backups' leftovers from the backups folder, as
@@ -6773,6 +6795,27 @@ export interface IPosixProcessAddon {
    * ```
    */
   readVolume?(folder: string): unknown;
+
+  /**
+   * Clones a file with `clonefile`, since Node.js can't clone on macOS; macOS
+   * builds only. It never replaces a file.
+   *
+   * @param file The file.
+   * @param target The clone's path, where no file may be.
+   * @returns Whether it made the clone: false when the file system can't clone
+   * files, the target is on another volume or the drive is full.
+   * @throws {Error} When `clonefile` fails in another way, with its `errno` and
+   * `syscall`.
+   * @example
+   * ```ts
+   * import type { IPosixProcessAddon } from "@noldova/desktop.runtime";
+   *
+   * export function cloneFile(addon: IPosixProcessAddon): unknown {
+   *   return addon.cloneFile?.("/Users/person/notes.sqlite", "/Users/person/notes-copy.sqlite");
+   * }
+   * ```
+   */
+  cloneFile?(file: string, target: string): unknown;
 }
 
 /**
