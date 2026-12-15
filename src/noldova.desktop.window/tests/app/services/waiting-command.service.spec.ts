@@ -143,27 +143,56 @@ describe("WaitingCommandService", () => {
     TestBed.inject(Dialog).closeAll();
   });
 
-  it("runs the next click once a command asks for a folder in the system's dialog", async () => {
-    const asked = vi.spyOn(bridge, "chooseFolder").mockReturnValue(new Promise<unknown>(() => undefined));
+  it("runs the next click once the main process opens the file dialog a command asks for, and not while it only asks", async () => {
+    vi.spyOn(bridge, "saveFile").mockReturnValue(new Promise<unknown>(() => undefined));
     TestBed.inject(CommandService).setCommands([
       new CommandContribution("notes.open", "Open", "note", null, async t => {
         ran.push(t);
-        return ran.length === 1 ? await TestBed.inject(PreloadBridgeService).chooseFolderAsync({}) : null;
+        return ran.length === 1 ? await TestBed.inject(PreloadBridgeService).saveFileAsync("plan.md", new Uint8Array()) : null;
       })
     ]);
     bridge.waitingCommands.push({ name: "notes.open", arguments: { note: "7" } }, { name: "notes.open", arguments: { note: "8" } });
-
     TestBed.inject(WaitingCommandService).start();
+    await vi.waitFor(() => expect(bridge.saveFile).toHaveBeenCalledOnce());
+    const takesWhileAsking = bridge.commandTakes;
+
+    bridge.publishFileDialogOpened();
 
     await vi.waitFor(() => expect(ran).toEqual([{ note: "7" }, { note: "8" }]));
-    expect(asked).toHaveBeenCalledOnce();
+    expect(takesWhileAsking).toBe(1);
     expect(errors).toEqual([]);
   });
 
-  it.each([
-    ["its connection closes", "Disconnected"],
-    ["its module stops", "Internal"]
-  ])("runs the next click once a command's open request ends because %s", async (_cause, code) => {
+  it("keeps the next click waiting until a command ends whose file dialog the main process refuses", async () => {
+    let refuse: (outcome: string) => void = () => undefined;
+    vi.spyOn(bridge, "saveFile").mockReturnValue(new Promise<unknown>(resolve => refuse = resolve));
+    let finish: (value: null) => void = () => undefined;
+    const handled = new Promise<null>(resolve => finish = resolve);
+    const outcomes: string[] = [];
+    TestBed.inject(CommandService).setCommands([
+      new CommandContribution("notes.open", "Open", "note", null, async t => {
+        ran.push(t);
+        if (ran.length > 1)
+          return null;
+        outcomes.push(await TestBed.inject(PreloadBridgeService).saveFileAsync("plan.md", new Uint8Array()));
+        return await handled;
+      })
+    ]);
+    bridge.waitingCommands.push({ name: "notes.open", arguments: { note: "7" } }, { name: "notes.open", arguments: { note: "8" } });
+    TestBed.inject(WaitingCommandService).start();
+    await vi.waitFor(() => expect(bridge.saveFile).toHaveBeenCalledOnce());
+
+    refuse("Failed");
+    await vi.waitFor(() => expect(outcomes).toEqual(["Failed"]));
+    const takesWhileHandling = bridge.commandTakes;
+    finish(null);
+
+    await vi.waitFor(() => expect(ran).toEqual([{ note: "7" }, { note: "8" }]));
+    expect(takesWhileHandling).toBe(1);
+    expect(errors).toEqual([]);
+  });
+
+  it.each(["Disconnected", "Internal"])("runs the next click once a command's open request ends with %s", async code => {
     let end: (answer: JsonValue) => void = () => undefined;
     bridge.responses.set("notes.read", new Promise<JsonValue>(resolve => end = resolve));
     TestBed.inject(CommandService).setCommands([

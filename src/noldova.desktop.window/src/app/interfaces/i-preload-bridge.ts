@@ -61,6 +61,7 @@ export interface IPreloadBridge {
   onMenuCommand(listener: (id: string) => void): () => void;
   onNotificationOpened(listener: (id: string) => void): () => void;
   onCommandWaiting(listener: () => void): () => void;
+  onFileDialogOpened(listener: () => void): () => void;
   onQuitQuestion(listener: (question: unknown) => void): () => void;
   answerQuit(choice: string): Promise<boolean>;
   readTrayAvailable(): Promise<unknown>;

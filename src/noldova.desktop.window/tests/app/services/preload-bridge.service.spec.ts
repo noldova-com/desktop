@@ -84,6 +84,7 @@ describe("PreloadBridgeService", () => {
     addToDictionary: (): Promise<boolean> => Promise.resolve(true),
     onNotificationOpened: (): (() => void) => () => undefined,
     onCommandWaiting: (): (() => void) => () => undefined,
+    onFileDialogOpened: (): (() => void) => () => undefined,
     onQuitQuestion: (): (() => void) => () => undefined,
     answerQuit: (): Promise<boolean> => Promise.resolve(true),
     readTrayAvailable: (): Promise<unknown> => Promise.resolve(true),
@@ -167,6 +168,7 @@ describe("PreloadBridgeService", () => {
     ["no addToDictionary", { ...complete, addToDictionary: null }],
     ["no onNotificationOpened", { ...complete, onNotificationOpened: null }],
     ["no onCommandWaiting", { ...complete, onCommandWaiting: null }],
+    ["no onFileDialogOpened", { ...complete, onFileDialogOpened: null }],
     ["no onQuitQuestion", { ...complete, onQuitQuestion: null }],
     ["no answerQuit", { ...complete, answerQuit: null }],
     ["no readTrayAvailable", { ...complete, readTrayAvailable: null }],
@@ -489,24 +491,19 @@ describe("PreloadBridgeService", () => {
     expect([isCopied, isRefused, bridge.copiedDetails, bridge.copied]).toEqual([true, false, ["Platform: win32 x64"], []]);
   });
 
-  it("says when it asks for each of the system's file dialogs, until nobody listens", async () => {
-    PreloadBridgeFixture.install();
+  it("says when the main process opens one of the system's file dialogs, and not when it only asks for one, until nobody listens", async () => {
+    const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
-    let asks = 0;
-    const stop = service.onFileDialog(() => asks++);
+    let opened = 0;
+    const stop = service.onFileDialogOpened(() => opened++);
 
     await service.chooseFolderAsync({});
-    const afterTheFolder = asks;
-    await service.chooseFilePathAsync({});
-    const afterThePath = asks;
-    await service.saveFileAsync("plan.md", new Uint8Array());
-    const afterTheSave = asks;
-    await service.chooseFilesAsync("notes", {});
-    const afterTheFiles = asks;
+    const asked = opened;
+    bridge.publishFileDialogOpened();
     stop();
-    await service.chooseFolderAsync({});
+    bridge.publishFileDialogOpened();
 
-    expect([afterTheFolder, afterThePath, afterTheSave, afterTheFiles, asks]).toEqual([1, 2, 3, 4, 4]);
+    expect([asked, opened]).toEqual([0, 1]);
   });
 
   it("asks the main process for a folder, and answers null for a cancel or a reply that is not a path", async () => {

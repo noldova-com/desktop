@@ -136,6 +136,7 @@ class Preload {
       onMenuCommand: (listener: (id: string) => void): (() => void) => this.listen("menuCommand", listener),
       onNotificationOpened: (listener: (id: string) => void): (() => void) => this.listen("notificationOpened", listener),
       onCommandWaiting: (listener: () => void): (() => void) => this.listen("commandWaiting", listener),
+      onFileDialogOpened: (listener: () => void): (() => void) => this.listen("fileDialogOpened", listener),
       onQuitQuestion: (listener: (question: unknown) => void): (() => void) => this.listen("quitQuestion", listener),
       answerQuit: (choice: string): Promise<boolean> => this.askAsync("quitAnswer", choice),
       readTrayAvailable: (): Promise<unknown> => this.invokeAsync("readTrayAvailable"),

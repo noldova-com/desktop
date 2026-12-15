@@ -137,6 +137,10 @@ export class OpenWindow implements IQuitPrompt {
     this.window.webContents.send(Resources.commandWaitingChannel);
   }
 
+  public tellFileDialogOpened(): void {
+    this.window.webContents.send(Resources.fileDialogOpenedChannel);
+  }
+
   public takeCommand(): CommandRun | null {
     const command = this.commands.shift();
     return Object.isUndefined(command) ? null : command;

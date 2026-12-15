@@ -237,6 +237,7 @@ export class Resources {
   public static readonly updateActionChannel: string = "desktop:updateAction";
   public static readonly notificationOpenedChannel: string = "desktop:notificationOpened";
   public static readonly commandWaitingChannel: string = "desktop:commandWaiting";
+  public static readonly fileDialogOpenedChannel: string = "desktop:fileDialogOpened";
   public static readonly quitQuestionChannel: string = "desktop:quitQuestion";
   public static readonly readTrayAvailableChannel: string = "desktop:readTrayAvailable";
   public static readonly trayAvailableChannel: string = "desktop:trayAvailable";
@@ -960,6 +961,7 @@ export class Resources {
     copyText: Resources.copyTextChannel,
     edit: Resources.editChannel,
     fieldMenu: Resources.fieldMenuChannel,
+    fileDialogOpened: Resources.fileDialogOpenedChannel,
     fileOriginStorage: Resources.fileOriginStorageChannel,
     windowStorageKept: Resources.windowStorageKeptChannel,
     fullScreen: Resources.fullScreenChannel,

@@ -20,6 +20,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   private readonly menuListeners: Set<(id: string) => void> = new Set();
   private readonly openedListeners: Set<(id: string) => void> = new Set();
   private readonly commandListeners: Set<() => void> = new Set<() => void>();
+  private readonly fileDialogListeners: Set<() => void> = new Set<() => void>();
   private readonly quitListeners: Set<(question: unknown) => void> = new Set();
   private readonly updateListeners: Set<(state: unknown) => void> = new Set();
   private readonly fieldMenuListeners: Set<(request: unknown) => void> = new Set();
@@ -393,6 +394,11 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return () => this.commandListeners.delete(listener);
   }
 
+  public onFileDialogOpened(listener: () => void): () => void {
+    this.fileDialogListeners.add(listener);
+    return () => this.fileDialogListeners.delete(listener);
+  }
+
   public onQuitQuestion(listener: (question: unknown) => void): () => void {
     this.quitListeners.add(listener);
     return () => this.quitListeners.delete(listener);
@@ -594,6 +600,11 @@ export class PreloadBridgeFixture implements IPreloadBridge {
 
   public publishCommandWaiting(): void {
     for (const listener of this.commandListeners)
+      listener();
+  }
+
+  public publishFileDialogOpened(): void {
+    for (const listener of this.fileDialogListeners)
       listener();
   }
 

@@ -22,6 +22,7 @@ export interface IPreloadChannels {
   readonly copyText: string;
   readonly edit: string;
   readonly fieldMenu: string;
+  readonly fileDialogOpened: string;
   readonly fileOriginStorage: string;
   readonly windowStorageKept: string;
   readonly fullScreen: string;

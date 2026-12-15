@@ -8401,6 +8401,23 @@ export declare class OpenWindow implements IQuitPrompt {
   public giveCommand(command: CommandRun): void;
 
   /**
+   * Tells the window's page that the system's file or folder dialog a window
+   * part asked for opens on this window now, so the next waiting command may
+   * run though the one that asked goes on. A dialog the main process refuses,
+   * such as a second one, is never told.
+   *
+   * @example
+   * ```ts
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function tellOpened(open: OpenWindow): void {
+   *   open.tellFileDialogOpened();
+   * }
+   * ```
+   */
+  public tellFileDialogOpened(): void;
+
+  /**
    * Gives the page the next command it is to run, once, the oldest first.
    *
    * @returns The command, or `null` when the window has none left.

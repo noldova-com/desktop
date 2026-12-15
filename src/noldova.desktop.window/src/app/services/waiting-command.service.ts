@@ -32,7 +32,7 @@ export class WaitingCommandService {
     }));
     const opened = inject(Dialog).afterOpened.subscribe(() => this.takeNext());
     destroyed.onDestroy(() => opened.unsubscribe());
-    destroyed.onDestroy(this.bridge.onFileDialog(() => this.takeNext()));
+    destroyed.onDestroy(this.bridge.onFileDialogOpened(() => this.takeNext()));
   }
 
   public start(): void {
