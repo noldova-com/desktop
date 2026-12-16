@@ -167,14 +167,11 @@ export class MacFolderProtectorTests {
   @TestMethod
   @PlatformFixture.macOnly()
   public async refusesAFolderOnARealVolumeMountedWithOwnershipIgnored(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
-    const mountPoint = path.join(folder.path, "shared");
-    await mkdir(mountPoint);
-    await using volume = await OwnerlessVolumeFixture.mountAsync(mountPoint);
+    await using volume = await OwnerlessVolumeFixture.createAsync();
     const discovery = path.join(volume.mountPoint, "fd");
 
     const exception = await Assert.throwsAsync(() => FolderProtectorFactory.create("darwin", new SystemCommand(), {}).protectAsync(discovery), FolderNotPrivateException);
 
-    Assert.areEqual(`the volume ${await realpath(mountPoint)} is mounted with ownership ignored, so every account acts as the owner of its files`, exception.access);
+    Assert.areEqual(`the volume ${await realpath(volume.mountPoint)} is mounted with ownership ignored, so every account acts as the owner of its files`, exception.access);
   }
 }
