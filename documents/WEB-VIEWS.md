@@ -23,7 +23,7 @@ The window part reaches its views through `context.webViews`.
 | `handle.mount(host)` | Puts the view in the part's element, which it fills, so that element is positioned, such as with `position: relative`; views mounted in one element lie over each other, and mounting a view in another element moves it there. |
 | `handle.show()`, `handle.hide()` | Shows or hides the view, at once; showing it hides the pane's other views, and the host also hides it while its pane is hidden, with its tab, in the frame that draws the tab chosen next ([WINDOW.md](WINDOW.md#workspace)). |
 | `handle.openLayerAsync(load)` | Shows the part's component over the live view, in the view's [layer](#layers-over-a-view); returns `{ componentRef, closed, close() }`. |
-| `handle.navigateAsync(url, { isOpening })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. |
+| `handle.navigateAsync(url, { isOpening })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin. An address overtaken by a later one that has loaded loads nothing and returns `Started`. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. |
 | `handle.goBackAsync()`, `handle.goForwardAsync()`, `handle.reloadAsync()`, `handle.stopAsync()` | Move through the view's history, reload or stop it; returns `Started`, `Refused` with the origin, or `NoHistory`. |
 | `handle.isFullScreen`, `handle.leaveFullScreenAsync()` | Tells whether the view's page is in [full screen](#full-screen), and ends it; does nothing when it isn't. |
 | `handle.getZoomAsync()`, `handle.setZoomAsync(factor)` | Read or set the view's zoom as a factor, 1 for 100%, held between 0.25 and 5; returns the zoom the view took. |
@@ -98,8 +98,9 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
 - When a session is kept under the key, the opening navigation, `handle.navigateAsync(url, { isOpening: true })`, restores it and answers `Started`; the URL it names doesn't load.
   So the window part calls it once for each view it opens, with the address it wants when there is nothing to restore, such as a browser tab's saved one.
   A call of the relay's `sendAsync` before that also restores it.
-- Only an opening navigation is ever passed over: once the view restored its session or started any navigation, it changes nothing and answers `Started`, however late it comes.
-  Every other `navigateAsync`, from either part, always loads its address: an address a person types or an agent asks for after the restore loads on top of the restored entries, and one that comes before it loads instead of the session, which then isn't restored.
+- An opening navigation never takes the place of another: once the view restored its session or started any navigation, it changes nothing and answers `Started`, however late it comes.
+  Every other `navigateAsync`, from either part, loads its address unless one asked for after it has loaded first, as when the later one's host name is looked up faster; the earlier one then loads nothing and answers `Started`, so the view ends on the address asked for last.
+  An address a person types or an agent asks for after the restore loads on top of the restored entries, and one that comes before it loads instead of the session, which then isn't restored.
   An address the origin check refuses is answered `Refused` by itself: it takes the place of neither the session nor a waiting opening navigation.
 - The origin check judges the kept page first, so the runtime part sets the view's allowed origins before either call.
   When the page may not open any more, the asked URL loads instead; when the engine can't restore the entries, the kept page's address loads without them.
