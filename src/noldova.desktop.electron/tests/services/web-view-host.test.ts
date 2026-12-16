@@ -3350,6 +3350,28 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async holdsAPopUpsFirstDocumentInTheSessionHookUntilItsPrivacyGuardIsInPlace(): Promise<void> {
+    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
+    const guest = await harness.openAsync(null);
+    const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+    await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetPrivacy, null, { profileKey: "workspace-1", privacy: new WebViewPrivacy(WebViewThirdPartyCookies.Block).toJson() }));
+    const popUp = new FakePopUpWindow(804);
+    const guard = Promise.withResolvers<unknown>();
+    popUp.contents.debugger.replies.set("Network.setCookieControls", () => guard.promise);
+
+    guest.contents.inputInPage("mouseDown");
+    guest.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);
+    const first = WebViewHostTests.settled(session.requestAsync({ id: 1, url: "https://example.com/sign-in", webContentsId: 804, resourceType: "mainFrame" }));
+    await Condition.waitAsync(() => popUp.contents.debugger.methods().includes("Network.setCookieControls"));
+    await setImmediate();
+    const isHeld = !first.isSettled;
+    guard.resolve({});
+
+    Assert.isTrue(isHeld);
+    Assert.areEqual(true, await first.answer);
+  }
+
+  @TestMethod
   public async givesAPopUpItsTabsProfilePrivacyBeforeItsFirstPageAndOnItsRequestsHeaders(): Promise<void> {
     const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
     const guest = await harness.openAsync(null);
