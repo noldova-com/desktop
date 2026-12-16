@@ -4,6 +4,42 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.59
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.94 or later, below 0.1.0, with this version: `@noldova/desktop.window` peers on the kit at `>=0.0.94 <0.1.0` (#931, #935).
+
+A module needs no change.
+A test double that implements `IWindowPartContext` of `@noldova/desktop.window` itself now needs `markNote`, or it no longer compiles (#850).
+`FakeWindowPartContext` of `@noldova/desktop.window/testing` already has it.
+
+**Tabs**
+
+- A module can show a blue dot on one of its own tabs for something that can wait for the person, with `markNote` of its window part's context (#850).
+  It gives the text that says why, such as "for you, no rush", which the tab's accessible name ends with, and gets back a function that takes the note away.
+  The dot is still, or pulses while the tab is also marked working; the waiting look comes before it.
+  Desktop keeps no note across a restart, so the part sets it again when it activates.
+- The list of all tabs shows each tab's green, yellow or blue dot and says its state (#850).
+
+**Web views**
+
+- A view that is asked for two addresses shortly after each other ends on the one it was asked for last (#909).
+  The earlier one then loads nothing and answers `Started`.
+- On a slow computer, a module's filter is told the right page for a new page's first requests (#892).
+  They wait until the engine reports the page, no longer for 250 ms at most.
+  [WEB-VIEWS.md](documents/WEB-VIEWS.md) describes the two limits that stay, after which the filter is told no page.
+- When a load ends as a download or without a new page, the page that stays gets its own privacy settings back at once (#892).
+- A web view session of an app's own can tell the listener of `onRequestEnded` whether the request was given up, with an optional third argument; one that leaves it out works as before (#892).
+
+**Runtime**
+
+- When the runtime ends before a slow start is over, the launcher gives the real reason, such as an update in progress, instead of "The runtime did not start in time." (#549).
+
+**Packaging**
+
+- This repository ships and packages with the fixed version of semver (#925).
+  It is an override under `electron-updater` and `app-builder-lib` in its own `package.json`, so an app that uses `@noldova/desktop.electron` or packages with `@noldova/desktop.build` needs the same in its own.
+
 ## 0.0.58
 
 An app or module needs no change.
