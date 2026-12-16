@@ -129,6 +129,7 @@ export class WebViewFrameSessionsTests {
     const { ADD, DISABLE, RUN } = WebViewFrameSessionsTests;
     this.printGuard.start(this.guest);
     await yieldTurn();
+    Assert.isTrue(await this.printGuard.setControlledAsync(true));
     for (const method of [ADD, DISABLE])
       this.guest.debugger.replies.set(method, () => Promise.reject(new Error("refused")));
 
