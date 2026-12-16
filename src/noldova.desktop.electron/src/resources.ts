@@ -629,6 +629,7 @@ export class Resources {
   public static readonly openedFileKindRefused: string = "only documents and text files open, such as .pdf, .docx, .txt or .md; any other file, a program or a script included, never opens.";
   public static readonly openedFileExecutable: string = "the file is marked executable, so it never opens.";
   public static readonly openedFileProgram: string = "the file holds a program or a script, so it never opens.";
+  public static readonly openedFileChanged: string = "the file changed while it was checked, so it doesn't open; ask again once it is saved.";
   public static readonly posixAddonFile: string = "posix-process.node";
   public static readonly storesNoPermissionsFunction: "storesNoPermissions" = "storesNoPermissions";
   public static readonly programMarks: readonly string[] = ["2321", "4d5a", "7f454c46", "feedface", "cefaedfe", "feedfacf", "cffaedfe", "cafebabe", "bebafeca", "cafebabf", "bfbafeca"];

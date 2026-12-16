@@ -9,4 +9,5 @@
 export interface IOpenedFileStart {
   readonly storesNoPermissions: boolean;
   readonly bytes: Uint8Array;
+  readonly isUnchanged: boolean;
 }

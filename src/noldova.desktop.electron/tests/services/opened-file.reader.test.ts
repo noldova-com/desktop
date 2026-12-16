@@ -22,15 +22,59 @@ export class OpenedFileReaderTests {
   @TestMethod
   public async readsTheFirstBytesAndWhatTheAddonSaysOfTheSameOpenFile(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
-    const addon = path.join(folder.path, "fake-addon.cjs");
     const file = path.join(folder.path, "report.pdf");
-    await writeFile(addon, "module.exports = { storesNoPermissions: t => require('node:fs').fstatSync(t).size === 8 };");
     await writeFile(file, "%PDF-1.7");
 
-    const start = await new OpenedFileReader(new NativeAddon<IPosixProcessAddon>(addon, ["storesNoPermissions"])).readAsync(file);
+    const start = await (await OpenedFileReaderTests.createAsync(folder.path, "t => require('node:fs').fstatSync(t).size === 8")).readAsync(file);
 
-    Assert.isTrue(start.storesNoPermissions);
-    Assert.areEqual("%PDF", Buffer.from(start.bytes).toString("latin1"));
+    Assert.areEqual("true %PDF true", [start.storesNoPermissions, Buffer.from(start.bytes).toString("latin1"), start.isUnchanged].join(" "));
+  }
+
+  @TestMethod
+  public async readsAShortFileThatStaysTheSameInFull(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "note.txt");
+    await writeFile(file, "%P");
+
+    const start = await (await OpenedFileReaderTests.createAsync(folder.path, "() => true")).readAsync(file);
+
+    Assert.areEqual("%P true", [Buffer.from(start.bytes).toString("latin1"), start.isUnchanged].join(" "));
+  }
+
+  @TestMethod
+  public async readsNothingOfAFileWhoseDriveStoresPermissions(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "report.pdf");
+    await writeFile(file, "%PDF-1.7");
+
+    const start = await (await OpenedFileReaderTests.createAsync(folder.path, "() => false")).readAsync(file);
+
+    Assert.areEqual("false 0", [start.storesNoPermissions, start.bytes.length].join(" "));
+  }
+
+  @TestMethod
+  public async findsAFileRewrittenWhileItIsRead(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "report.pdf");
+    await writeFile(file, "%PDF-1.7");
+
+    const start = await (await OpenedFileReaderTests.createAsync(folder.path, `() => (require('node:fs').appendFileSync(${JSON.stringify(file)}, '#!'), true)`)).readAsync(file);
+
+    Assert.isFalse(start.isUnchanged);
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  public async findsAFileReplacedWhileItIsRead(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "report.pdf");
+    const other = path.join(folder.path, "other.pdf");
+    await writeFile(file, "%PDF-1.7");
+    await writeFile(other, "%PDF-1.7");
+
+    const start = await (await OpenedFileReaderTests.createAsync(folder.path, `() => (require('node:fs').renameSync(${JSON.stringify(other)}, ${JSON.stringify(file)}), true)`)).readAsync(file);
+
+    Assert.areEqual("%PDF false", [Buffer.from(start.bytes).toString("latin1"), start.isUnchanged].join(" "));
   }
 
   @TestMethod
@@ -47,7 +91,13 @@ export class OpenedFileReaderTests {
     const failure = await reader.readAsync(link).then(() => "read", (error: unknown) => String(error));
 
     Assert.isFalse(start.storesNoPermissions);
-    Assert.areEqual("%P", Buffer.from(start.bytes).toString("latin1"));
+    Assert.areEqual(0, start.bytes.length);
     Assert.isTrue(failure.includes("ELOOP"), failure);
+  }
+
+  private static async createAsync(folder: string, storesNoPermissions: string): Promise<OpenedFileReader> {
+    const addon = path.join(folder, "fake-addon.cjs");
+    await writeFile(addon, `module.exports = { storesNoPermissions: ${storesNoPermissions} };`);
+    return new OpenedFileReader(new NativeAddon<IPosixProcessAddon>(addon, ["storesNoPermissions"]));
   }
 }

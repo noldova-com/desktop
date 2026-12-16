@@ -9,14 +9,14 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
-import type { ICheckedPath } from "../../src/interfaces/i-checked-path.js";
-import type { IOpenedFileReader } from "../../src/interfaces/i-opened-file.reader.js";
+import { OpenedFileStart } from "../../src/models/opened-file-start.js";
 import { OpenedFilePolicy } from "../../src/services/opened-file-policy.js";
 import { LinkedPathsFixture } from "../fixtures/linked-paths.fixture.js";
+import { OpenedFileReaderFixture } from "../fixtures/opened-file-reader.fixture.js";
 
 @TestClass
 export class OpenedFilePolicyTests {
-  private static readonly UNREAD: IOpenedFileReader = { readAsync: () => Promise.reject(new Error("No file is read.")) };
+  private static readonly UNREAD: OpenedFileReaderFixture = new OpenedFileReaderFixture(null);
 
   @TestMethod
   @TestData("/Noldova/report.pdf", "/Noldova/report.pdf", null)
@@ -118,42 +118,37 @@ export class OpenedFilePolicyTests {
 
   @TestMethod
   public async readsOnlyTheFileTheLinksLeadToAndRefusesOneItCannotRead(): Promise<void> {
-    const read: string[] = [];
     const paths = new LinkedPathsFixture("darwin", { "/Drive/linked.pdf": "/Stick/report.pdf", "/Stick/report.pdf": 0o100700 }, { "/Stick/report.pdf": "/Volumes/Stick/report.pdf" });
-    const check = (bytes: Uint8Array | null): Promise<ICheckedPath> => OpenedFilePolicy.checkAsync("/Drive/linked.pdf", "darwin", paths, {
-      readAsync: t => {
-        read.push(t);
-        return Object.isNull(bytes) ? Promise.reject(new Error("EACCES")) : Promise.resolve({ storesNoPermissions: true, bytes });
-      }
-    });
+    const readable = new OpenedFileReaderFixture(new OpenedFileStart(true, Buffer.from("%PDF"), true));
+    const unreadable = new OpenedFileReaderFixture(null);
 
-    const opened = await check(Buffer.from("%PDF"));
-    const unreadable = await check(null);
+    const opened = await OpenedFilePolicy.checkAsync("/Drive/linked.pdf", "darwin", paths, readable);
+    const refused = await OpenedFilePolicy.checkAsync("/Drive/linked.pdf", "darwin", paths, unreadable);
 
     Assert.areEqual(JSON.stringify({ path: "/Volumes/Stick/report.pdf", refusal: null }), JSON.stringify(opened));
-    Assert.areEqual(JSON.stringify({ path: "/Volumes/Stick/report.pdf", refusal: "the file is marked executable, so it never opens." }), JSON.stringify(unreadable));
-    Assert.areEqual("/Volumes/Stick/report.pdf,/Volumes/Stick/report.pdf", read.join(","));
+    Assert.areEqual(JSON.stringify({ path: "/Volumes/Stick/report.pdf", refusal: "the file is marked executable, so it never opens." }), JSON.stringify(refused));
+    Assert.areEqual("/Volumes/Stick/report.pdf,/Volumes/Stick/report.pdf", [...readable.read, ...unreadable.read].join(","));
   }
 
   @TestMethod
   public async readsNoFileThatIsNotMarkedExecutableOrWhoseNameIsRefused(): Promise<void> {
     const paths = new LinkedPathsFixture("darwin", { "/Stick/report.pdf": LinkedPathsFixture.fileMode, "/Stick/run.command": 0o100700 });
-    const read: string[] = [];
-    const reader: IOpenedFileReader = {
-      readAsync: t => {
-        read.push(t);
-        return Promise.resolve({ storesNoPermissions: true, bytes: Buffer.alloc(0) });
-      }
-    };
+    const reader = new OpenedFileReaderFixture(new OpenedFileStart(true, Buffer.alloc(0), true));
 
     const answers = [await OpenedFilePolicy.checkAsync("/Stick/report.pdf", "darwin", paths, reader), await OpenedFilePolicy.checkAsync("/Stick/run.command", "darwin", paths, reader)];
 
     Assert.areEqual("true,false", answers.map(t => Object.isNull(t.refusal)).join(","));
-    Assert.areEqual(0, read.length);
+    Assert.areEqual(0, reader.read.length);
   }
 
-  private static async findRefusalAsync(platform: string, storesNoPermissions: boolean, bytes: Uint8Array): Promise<string | null> {
+  @TestMethod
+  public async refusesADocumentThatChangedWhileItWasRead(): Promise<void> {
+    Assert.areEqual("the file changed while it was checked, so it doesn't open; ask again once it is saved.",
+      await OpenedFilePolicyTests.findRefusalAsync("darwin", true, Buffer.from("%PDF"), false));
+  }
+
+  private static async findRefusalAsync(platform: string, storesNoPermissions: boolean, bytes: Uint8Array, isUnchanged: boolean = true): Promise<string | null> {
     const paths = new LinkedPathsFixture(platform, { "/Stick/report.pdf": 0o100700 });
-    return (await OpenedFilePolicy.checkAsync("/Stick/report.pdf", platform, paths, { readAsync: () => Promise.resolve({ storesNoPermissions, bytes }) })).refusal;
+    return (await OpenedFilePolicy.checkAsync("/Stick/report.pdf", platform, paths, new OpenedFileReaderFixture(new OpenedFileStart(storesNoPermissions, bytes, isUnchanged)))).refusal;
   }
 }

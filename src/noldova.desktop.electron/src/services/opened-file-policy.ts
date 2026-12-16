@@ -46,6 +46,8 @@ export class OpenedFilePolicy {
     const start = platform === Resources.macPlatform ? await reader.readAsync(target).catch(() => null) : null;
     if (Object.isNull(start) || !start.storesNoPermissions)
       return Resources.openedFileExecutable;
+    if (!start.isUnchanged)
+      return Resources.openedFileChanged;
     const bytes = Buffer.from(start.bytes).toString(Resources.hexEncoding);
     return Resources.programMarks.some(t => bytes.startsWith(t)) ? Resources.openedFileProgram : null;
   }

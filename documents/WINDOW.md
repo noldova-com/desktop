@@ -39,11 +39,12 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   It refuses a missing or relative path, text with a null character and a request from anywhere but the window's own page, logs the reason without the path or the sender's address, and the part's promise rejects with that reason.
 - A window part opens a document or text file in the system's default app through the context's `openFileAsync`, which never opens a program or a script.
   The main process checks the path as it does for showing, but refuses a folder, then the file's kind by its name and by the name of the file the path leads to, against the one list of kinds that open, `openedFileExtensions` in the Electron package's resources: PDF, office and OpenDocument files without macros, and plain text and data files such as `.txt`, `.md`, `.csv`, `.json`, `.log`, `.yaml` and `.xml`.
-  Every other file is refused, and on macOS and Linux so is a file marked executable for anyone, whatever its name, unless its drive stores no permissions, as below; on Windows a name with a stream, such as `run.exe:notes.txt`, is refused too.
+  Every other file is refused, and so is a file marked executable for anyone, whatever its name: on Linux always, and on macOS unless its drive stores no permissions, as below; on Windows a name with a stream, such as `run.exe:notes.txt`, is refused too.
   A path is checked, and a kind by its name, before the file is looked at.
   On macOS, a drive that stores no permissions, such as an exFAT or FAT32 stick, makes every file look executable.
   Where macOS itself says so of the drive, a network drive included, the file's first bytes decide instead: a script that starts with `#!` and a program for macOS, Linux or Windows are refused, and a document opens.
-  Desktop reads both from the file its links lead to, opened once, and refuses the file when it can't read either.
+  Desktop reads both from the file its links lead to, opened once, and refuses the file when it can't read either, or when the file changes or is replaced while it reads them.
+  On a drive that stores permissions it reads only the drive's flag, never the file's contents, and refuses the file at once.
   A script without `#!` in a file of a kind that opens, such as `.txt`, opens there as text, as it does elsewhere when it isn't marked executable.
   Then the path the file is at, once its links are followed and with its drive followed too, is checked the same way: on Windows a mapped or substituted drive that leads to a network path is refused, while a network mount on macOS and Linux can still reach another machine.
   The default app is given that checked path, not the path as the part gave it.
