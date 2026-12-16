@@ -17,5 +17,6 @@ export interface IPosixProcessAddon {
   readResponsibleProcessId?(processId: number, systemFunction: string): unknown;
   readEnvironment?(processId: number): unknown;
   readVolume?(folder: string): unknown;
+  storesNoPermissions?(descriptor: number): unknown;
   cloneFile?(file: string, target: string): unknown;
 }

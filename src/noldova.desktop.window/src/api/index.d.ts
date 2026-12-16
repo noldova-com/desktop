@@ -3804,8 +3804,12 @@ export interface IWindowPartContext {
    * file without macros (`.docx`, `.xlsx`, `.pptx`, `.rtf`, `.odt`, `.ods`,
    * `.odp`) and a plain text or data file (`.txt`, `.md`, `.markdown`, `.csv`,
    * `.tsv`, `.json`, `.log`, `.yaml`, `.yml`, `.xml`, `.toml`) open, case aside.
-   * Every other file is refused, and on macOS and Linux so is a file marked
-   * executable, whatever its name. Once its links are followed, the path the file
+   * Every other file is refused, and so is a file marked executable, whatever
+   * its name: on Linux always, and on macOS unless its drive stores no
+   * permissions, such as an exFAT or FAT32 stick, where every file looks
+   * executable. There the file's first bytes decide instead: a script that
+   * starts with `#!` and a program for macOS, Linux or Windows are refused,
+   * and so is a file that changes while it is checked. Once its links are followed, the path the file
    * is at, with its drive followed too, is checked again, so on Windows a mapped
    * drive that leads to a network path is refused; a network mount on macOS and
    * Linux can still reach another machine. The default app is given that
