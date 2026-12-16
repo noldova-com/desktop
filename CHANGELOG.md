@@ -33,7 +33,7 @@ A test double that implements `IWindowPartContext` of `@noldova/desktop.window` 
 
 **Runtime**
 
-- When the runtime ends before a slow start is over, the launcher gives the real reason, such as an update in progress, instead of "The runtime did not start in time." (#549).
+- When the runtime ends before a slow start is over, the launcher gives the real reason, such as an update in progress, instead of saying that the runtime did not start in time (#549).
 
 **Packaging**
 
