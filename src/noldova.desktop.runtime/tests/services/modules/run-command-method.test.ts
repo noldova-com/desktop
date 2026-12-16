@@ -129,7 +129,7 @@ export class RunCommandMethodTests {
   }
 
   @TestMethod
-  public endsARunThatIgnoresItsSignalOnceItsCallerCancelsIt(): Promise<void> {
+  public endsARunThatIgnoresItsSignalOnceItsCallerCancelsItOrHadCancelledItAlready(): Promise<void> {
     const commands = new CommandRegistry();
     const signals: AbortSignal[] = [];
     commands.register(new OwnRuntimeCommand("clock.tick", "Tick", null, null, {
@@ -139,13 +139,18 @@ export class RunCommandMethodTests {
       }
     }));
     const caller = new AbortController();
-    const run = new RunCommandMethod(commands).handleAsync(new RequestContext("tester", new CommandRun(QualifiedName.parse("clock.tick"), null).toJson(), caller.signal, 1));
+    const cancelled = new AbortController();
+    cancelled.abort();
+    const method = new RunCommandMethod(commands);
+    const payload = new CommandRun(QualifiedName.parse("clock.tick"), null).toJson();
+    const run = method.handleAsync(new RequestContext("tester", payload, caller.signal, 1));
+    const late = method.handleAsync(new RequestContext("tester", payload, cancelled.signal, 1));
 
     caller.abort();
 
-    return Assert.throwsAsync(() => run, MethodFailureException).then(t => {
-      Assert.areEqual(FailureCode.Cancelled, t.failure.code);
-      Assert.areEqual("true", signals.map(u => u.aborted).join(","));
+    return Promise.all([Assert.throwsAsync(() => run, MethodFailureException), Assert.throwsAsync(() => late, MethodFailureException)]).then(t => {
+      Assert.areEqual("Cancelled,Cancelled", t.map(u => u.failure.code).join(","));
+      Assert.areEqual("true,true", signals.map(u => u.aborted).join(","));
     });
   }
 }
