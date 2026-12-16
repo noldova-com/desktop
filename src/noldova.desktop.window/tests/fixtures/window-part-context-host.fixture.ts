@@ -464,6 +464,10 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     this.calls.push(`waiting ${tabKey} ${isWaiting}`);
   }
 
+  public setTabNote(tabKey: string, note: string | null): void {
+    this.calls.push(`note ${tabKey} ${note ?? "none"}`);
+  }
+
   public registerSelectionSource(element: HTMLElement, source: ISelectionSource): () => void {
     this.selectionSources.set(element, source);
     return () => this.selectionSources.delete(element);

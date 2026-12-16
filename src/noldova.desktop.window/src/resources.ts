@@ -644,6 +644,8 @@ export class Resources {
   public static readonly breadcrumbIconWithoutBreadcrumb: string = "A breadcrumb's glyph comes with the breadcrumb it goes before.";
   public static readonly breadcrumbSeparator: string = " / ";
   public static readonly textParameter: string = "text";
+  public static readonly noteParameter: string = "note";
+  public static readonly waitingTabText: string = "waiting for your answer";
   public static readonly tooltipParameter: string = "tooltip";
   public static readonly commandParameter: string = "command";
   public static readonly viewKind: string = "view";
@@ -1497,6 +1499,10 @@ export class Resources {
 
   public static formatTabInstanceTitle(title: string, instance: string | number): string {
     return `${title} ${instance}`;
+  }
+
+  public static formatNotedTab(title: string, note: string): string {
+    return `${title}, ${note}`;
   }
 
   public static formatAnnouncement(title: string, text: string): string {

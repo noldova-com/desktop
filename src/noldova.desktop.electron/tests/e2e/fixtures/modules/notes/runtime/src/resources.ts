@@ -33,6 +33,7 @@ export class Resources {
   public static readonly wideMarker: string = "wide";
   public static readonly undoMarker: string = "undo";
   public static readonly cancelMarker: string = "cancel";
+  public static readonly questionMarker: string = "question";
   public static readonly holdFirstOptionsMarker: string = "hold-first-options";
   public static readonly folderScope: string = "notes.folder";
   public static readonly noteScope: string = "notes.entry";

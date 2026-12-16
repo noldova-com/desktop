@@ -573,6 +573,10 @@ export class WindowPartHostService implements IWindowPartHost {
     this.labels.setWaiting(tabKey, isWaiting);
   }
 
+  public setTabNote(tabKey: string, note: string | null): void {
+    this.labels.setNote(tabKey, note);
+  }
+
   public registerSelectionSource(element: HTMLElement, source: ISelectionSource): () => void {
     return this.edits.registerSource(element, source);
   }
