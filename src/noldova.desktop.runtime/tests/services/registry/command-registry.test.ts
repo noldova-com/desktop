@@ -107,6 +107,66 @@ export class CommandRegistryTests {
     Assert.areEqual("tick true", heard.join(","));
   }
 
+  @TestMethod
+  public keepsACommandRegisteredAgainWhenItsEarlierRegistrationIsDisposedAgain(): void {
+    const commands = new CommandRegistry();
+    const name = QualifiedName.parse("clock.tick");
+    const tick = CommandRegistryTests.create("clock.tick");
+    const heard: string[] = [];
+    const first = commands.register(tick);
+    first[Symbol.dispose]();
+    const second = commands.register(tick);
+    commands.onWithdrawn(name, () => heard.push("withdrawn"));
+
+    first[Symbol.dispose]();
+    Assert.areEqual(tick, commands.find(name));
+    Assert.areEqual(0, heard.length);
+    second[Symbol.dispose]();
+
+    Assert.areEqual("withdrawn", heard.join(","));
+  }
+
+  @TestMethod
+  public tellsOnlyTheListenersOfTheWithdrawnCommandWhenTheListRegistersItAgain(): void {
+    const name = QualifiedName.parse("clock.tick");
+    const heard: string[] = [];
+    let isReplacing = false;
+    const commands = new CommandRegistry(() => {
+      if (!isReplacing)
+        return;
+      isReplacing = false;
+      commands.register(CommandRegistryTests.create("clock.tick"));
+      commands.onWithdrawn(name, () => heard.push("replacement"));
+    });
+    const first = commands.register(CommandRegistryTests.create("clock.tick"));
+    commands.onWithdrawn(name, () => heard.push("first"));
+
+    isReplacing = true;
+    first[Symbol.dispose]();
+
+    Assert.areEqual("first", heard.join(","));
+    Assert.isFalse(Object.isUndefined(commands.find(name)));
+  }
+
+  @TestMethod
+  public tellsTheListenersOfAWithdrawnCommandWhenPublishingTheListFails(): void {
+    const name = QualifiedName.parse("clock.tick");
+    const heard: string[] = [];
+    let isBroken = false;
+    const commands = new CommandRegistry(() => {
+      if (isBroken)
+        throw new Error("The list could not be sent.");
+    });
+    const first = commands.register(CommandRegistryTests.create("clock.tick"));
+    commands.onWithdrawn(name, () => heard.push("withdrawn"));
+
+    isBroken = true;
+    const failure = Assert.throws(() => first[Symbol.dispose](), Error);
+
+    Assert.areEqual("The list could not be sent.", failure.message);
+    Assert.areEqual("withdrawn", heard.join(","));
+  }
+
   private static create(name: string): RuntimeCommand {
     return new RuntimeCommand(name, "Title", null, null, { handleAsync: async () => null });
   }

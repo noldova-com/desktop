@@ -36,8 +36,12 @@ export class RunCommandMethod implements IMethodHandler {
       stopping.abort();
       setImmediate(() => stopped.reject(new MethodFailureException(new Failure(FailureCode.Unavailable, Resources.formatModuleStopped(run.name.owner)))));
     });
+    const cancel = (): void => stopped.reject(new MethodFailureException(new Failure(FailureCode.Cancelled, Resources.cancelled)));
+    context.signal.addEventListener(Resources.abortEvent, cancel, { once: true });
     const signal = AbortSignal.any([context.signal, stopping.signal]);
     try {
+      if (context.signal.aborted)
+        cancel();
       return await Promise.race([
         command.handler.handleAsync(new RequestContext(context.client, run.commandArguments, signal, context.connection, context.window, null, context.windowKey)),
         stopped.promise
@@ -45,6 +49,7 @@ export class RunCommandMethod implements IMethodHandler {
     }
     finally {
       withdrawal[Symbol.dispose]();
+      context.signal.removeEventListener(Resources.abortEvent, cancel);
     }
   }
 }

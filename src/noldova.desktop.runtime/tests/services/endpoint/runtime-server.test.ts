@@ -479,6 +479,42 @@ export class RuntimeServerTests {
   }
 
   @TestMethod
+  public answersAReusedIdOnlyWithTheNewCallWhenAWithdrawnHandlerEndsLate(): Promise<void> {
+    return RuntimeServerFixture.runAsync(new ServerSettings(64 * 1024, 1_000, 60_000, 60_000), async fixture => {
+      const late = Promise.withResolvers<JsonValue>();
+      const current = Promise.withResolvers<JsonValue>();
+      const lateStarted = Promise.withResolvers<void>();
+      const currentStarted = Promise.withResolvers<void>();
+      const first = fixture.methods.register(RuntimeServerFixture.WAIT, {
+        handleAsync: () => {
+          lateStarted.resolve();
+          return late.promise;
+        }
+      });
+      const connection = await fixture.authenticateAsync();
+      connection.sendMessages(new Request("tester:1", RuntimeServerFixture.WAIT, null));
+      await lateStarted.promise;
+
+      first[Symbol.dispose]();
+      const ended = await connection.readAnswerAsync("tester:1");
+      fixture.methods.register(RuntimeServerFixture.WAIT, {
+        handleAsync: () => {
+          currentStarted.resolve();
+          return current.promise;
+        }
+      });
+      connection.sendMessages(new Request("tester:1", RuntimeServerFixture.WAIT, null));
+      await currentStarted.promise;
+      late.resolve("late");
+      current.resolve("current");
+      const answer = await connection.readAnswerAsync("tester:1");
+
+      RuntimeServerFixture.assertFailure(ended, FailureCode.Unavailable, "The module notes stopped before it answered this request.", "tester:1");
+      Assert.areEqual("current", answer.payload);
+    });
+  }
+
+  @TestMethod
   public endsRequestsAtTheirDeadline(): Promise<void> {
     return RuntimeServerFixture.runAsync(new ServerSettings(64 * 1024, 1_000, 100, 200), async fixture => {
       fixture.methods.register(RuntimeServerFixture.WAIT, RuntimeServerFixture.createWaitHandler([]));

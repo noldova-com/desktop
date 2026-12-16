@@ -14890,7 +14890,9 @@ export declare class MethodRegistry {
    *
    * @param name The method's name.
    * @param listener Called once, as the registration of the method with this
-   * name is disposed.
+   * name is disposed; disposing an earlier registration again calls nothing.
+   * If a listener throws, the others are still called, and the removal then
+   * throws the first error.
    * @returns The registration; disposing it stops hearing.
    * @example
    * ```ts
@@ -15432,7 +15434,9 @@ export declare class CommandRegistry {
    *
    * @param name The command's name.
    * @param listener Called once, as the registration of the command with this
-   * name is disposed.
+   * name is disposed; disposing an earlier registration again calls nothing.
+   * If a listener throws, the others are still called, and the removal then
+   * throws the first error.
    * @returns The registration; disposing it stops hearing.
    * @example
    * ```ts

@@ -15,6 +15,7 @@ import { Withdrawals } from "./withdrawals.js";
 
 export class CommandRegistry {
   private readonly commands: Map<string, RuntimeCommand> = new Map();
+  private readonly owners: Map<string, Registration> = new Map();
   private readonly watches: Map<RuntimeCommand, Registration> = new Map();
   private readonly withdrawals: Withdrawals = new Withdrawals();
   private readonly changed: (list: CommandList) => void;
@@ -37,10 +38,12 @@ export class CommandRegistry {
     if (this.commands.has(name))
       throw new CommandRegisteredException(name);
 
+    const registration = new Registration(() => this.unregister(command, registration));
     this.commands.set(name, command);
+    this.owners.set(name, registration);
     this.watches.set(command, command.onChanged(() => this.publish()));
     this.publish();
-    return new Registration(() => this.unregister(command));
+    return registration;
   }
 
   public find(name: QualifiedName): RuntimeCommand | undefined {
@@ -51,15 +54,21 @@ export class CommandRegistry {
     return this.withdrawals.listen(name, listener);
   }
 
-  private unregister(command: RuntimeCommand): void {
+  private unregister(command: RuntimeCommand, registration: Registration): void {
     const name = command.info.name.text;
-    if (this.commands.get(name) !== command)
+    if (this.owners.get(name) !== registration)
       return;
+    this.owners.delete(name);
     this.commands.delete(name);
     this.watches.get(command)?.[Symbol.dispose]();
     this.watches.delete(command);
-    this.publish();
-    this.withdrawals.report(command.info.name);
+    const taken = this.withdrawals.take(command.info.name);
+    try {
+      this.publish();
+    }
+    finally {
+      Withdrawals.notify(taken);
+    }
   }
 
   private publish(): void {

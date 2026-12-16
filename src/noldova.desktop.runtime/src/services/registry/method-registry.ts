@@ -15,6 +15,7 @@ import { Withdrawals } from "./withdrawals.js";
 
 export class MethodRegistry {
   private readonly handlers: Map<string, IMethodHandler> = new Map();
+  private readonly owners: Map<string, Registration> = new Map();
   private readonly withdrawals: Withdrawals = new Withdrawals();
 
   public register(name: QualifiedName, handler: IMethodHandler): Registration {
@@ -22,7 +23,9 @@ export class MethodRegistry {
       throw new MethodRegisteredException(name.text);
 
     this.handlers.set(name.text, handler);
-    return new Registration(() => this.unregister(name, handler));
+    const registration = new Registration(() => this.unregister(name, registration));
+    this.owners.set(name.text, registration);
+    return registration;
   }
 
   public find(name: QualifiedName): IMethodHandler | undefined {
@@ -33,10 +36,11 @@ export class MethodRegistry {
     return this.withdrawals.listen(name, listener);
   }
 
-  private unregister(name: QualifiedName, handler: IMethodHandler): void {
-    if (this.handlers.get(name.text) !== handler)
+  private unregister(name: QualifiedName, registration: Registration): void {
+    if (this.owners.get(name.text) !== registration)
       return;
+    this.owners.delete(name.text);
     this.handlers.delete(name.text);
-    this.withdrawals.report(name);
+    Withdrawals.notify(this.withdrawals.take(name));
   }
 }

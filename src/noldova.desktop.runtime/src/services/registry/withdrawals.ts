@@ -20,9 +20,24 @@ export class Withdrawals {
     return new Registration(() => this.listeners.delete(entry));
   }
 
-  public report(name: QualifiedName): void {
-    for (const entry of [...this.listeners].filter(t => t.name === name.text))
-      if (this.listeners.delete(entry))
+  public static notify(taken: readonly WithdrawalListener[]): void {
+    const failures: unknown[] = [];
+    for (const entry of taken) {
+      try {
         entry.listener();
+      }
+      catch (error) {
+        failures.push(error);
+      }
+    }
+    if (failures.length > 0)
+      throw failures[0];
+  }
+
+  public take(name: QualifiedName): WithdrawalListener[] {
+    const taken = [...this.listeners].filter(t => t.name === name.text);
+    for (const entry of taken)
+      this.listeners.delete(entry);
+    return taken;
   }
 }

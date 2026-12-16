@@ -69,4 +69,40 @@ export class MethodRegistryTests {
 
     Assert.areEqual("open true", heard.join(","));
   }
+
+  @TestMethod
+  public keepsAHandlerRegisteredAgainWhenItsEarlierRegistrationIsDisposedAgain(): void {
+    const registry = new MethodRegistry();
+    const heard: string[] = [];
+    const first = registry.register(MethodRegistryTests.NAME, MethodRegistryTests.FIRST);
+    first[Symbol.dispose]();
+    const second = registry.register(MethodRegistryTests.NAME, MethodRegistryTests.FIRST);
+    registry.onWithdrawn(MethodRegistryTests.NAME, () => heard.push("withdrawn"));
+
+    first[Symbol.dispose]();
+    Assert.areEqual(MethodRegistryTests.FIRST, registry.find(MethodRegistryTests.NAME));
+    Assert.areEqual(0, heard.length);
+    second[Symbol.dispose]();
+
+    Assert.areEqual("withdrawn", heard.join(","));
+  }
+
+  @TestMethod
+  public tellsEveryListenerOfAWithdrawalThoughOneThrowsAndThenThrowsItsError(): void {
+    const registry = new MethodRegistry();
+    const heard: string[] = [];
+    const first = registry.register(MethodRegistryTests.NAME, MethodRegistryTests.FIRST);
+    registry.onWithdrawn(MethodRegistryTests.NAME, () => {
+      throw new Error("The listener broke.");
+    });
+    registry.onWithdrawn(MethodRegistryTests.NAME, () => heard.push("first"));
+
+    const failure = Assert.throws(() => first[Symbol.dispose](), Error);
+    const second = registry.register(MethodRegistryTests.NAME, MethodRegistryTests.SECOND);
+    registry.onWithdrawn(MethodRegistryTests.NAME, () => heard.push("second"));
+    second[Symbol.dispose]();
+
+    Assert.areEqual("The listener broke.", failure.message);
+    Assert.areEqual("first,second", heard.join(","));
+  }
 }
