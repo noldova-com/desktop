@@ -163,9 +163,7 @@ export class FakeWebViewSession implements IWebViewSession {
     return Object.isNull(this.clearFailure) ? Promise.resolve() : Promise.reject(this.clearFailure);
   }
 
-  public openStorageReader(): FakeWebViewStorageReader {
-    return this.storage;
-  }
+  public openStorageReader?: () => FakeWebViewStorageReader = () => this.storage;
 
   public locateFolder(): string | null {
     return this.folder;

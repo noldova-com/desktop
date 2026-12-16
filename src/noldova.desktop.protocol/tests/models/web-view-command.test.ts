@@ -37,6 +37,7 @@ export class WebViewCommandTests {
       [WebViewAction.ClearSiteData, null, { profileKey: "workspace-1", origin: "http://sub.example.com:8080" }],
       [WebViewAction.ClearSiteData, null, { profileKey: "workspace-1", origin: "https://[::1]:65535" }],
       [WebViewAction.FindStoredSites, null, { profileKey: "workspace-1", origins: ["https://example.com", "http://sub.example.com:8080"] }],
+      [WebViewAction.FindStoredSites, null, { profileKey: "workspace-1", origins: ["https://example.com.", "http://sub.example.com.:8080", "https://example.com"] }],
       [WebViewAction.FindStoredSites, null, { profileKey: "workspace-1", origins: Array.from({ length: 100 }, (_, t) => `https://s${t}.example`) }]
     ];
 
@@ -94,6 +95,9 @@ export class WebViewCommandTests {
       [WebViewAction.FindStoredSites, { profileKey: "workspace-1", origins: [] }],
       [WebViewAction.FindStoredSites, { profileKey: "workspace-1", origins: [7] }],
       [WebViewAction.FindStoredSites, { profileKey: "workspace-1", origins: ["https://example.com", "https://example.com/path"] }],
+      [WebViewAction.FindStoredSites, { profileKey: "workspace-1", origins: ["https://example.com.."] }],
+      [WebViewAction.FindStoredSites, { profileKey: "workspace-1", origins: ["https://.example.com"] }],
+      [WebViewAction.FindStoredSites, { profileKey: "workspace-1", origins: ["https://[::1]."] }],
       [WebViewAction.FindStoredSites, { profileKey: "workspace-1", origins: Array.from({ length: 101 }, (_, t) => `https://s${t}.example`) }],
       [WebViewAction.FindStoredSites, { profileKey: "Not a key", origins: ["https://example.com"] }]
     ] as const)

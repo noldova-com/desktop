@@ -536,16 +536,19 @@ Without it the module is told nothing and the question is refused.
   A click in a frame counts for the page the frame is in, whatever the frame's site.
 - Only the person's own input counts.
   Input the runtime part sends, events a page's script makes, a key the module or the app takes, a key held down, Escape and a modifier key alone don't, nor does moving the pointer or scrolling.
+  A touch counts once the finger lifts as a tap: one that scrolls, zooms or is cancelled doesn't, nor one that started before the page loaded.
   While input the runtime part sent is still on its way, the host can't tell the person's apart and counts neither, so a later press tells it.
 - A page without an `http:` or `https:` origin, an error page and a stopped page tell nothing.
+  An origin whose host ends in a dot, such as `https://example.com.`, is its own site, and `findStoredSitesAsync` takes it as it comes.
 - The host keeps no list of these sites; what the module keeps of them is its own choice.
 - `findStoredSitesAsync(profileKey, origins)` answers which of the sites it names still store something in the profile, in the order given, and no cookie's name or value.
   The origins are written as `clearSiteDataAsync` takes them, 1 to 100 a call.
+  An app that gives its views its own engine answers it as `Unavailable` while its session has no `openStorageReader`.
 - A site stores something when the profile holds a cookie of the origin's whole site, or local storage, a database, a cache, a file or a service worker of the origin itself.
   A cookie counts also when the site set it inside another site's page, partitioned cookies included, and `clearSiteDataAsync` clears those too.
   Session storage and a local storage whose items were all removed don't count, nor does the other storage the site has inside other sites' pages, which the engine keeps apart for each of them.
 - The host asks the engine on a page that no window shows, which takes the site's address without asking the network for anything and runs no script; the host refuses it any other document.
-  When the engine doesn't answer for a site within 5 seconds, the whole call fails as `Unavailable` rather than leaving the site out.
+  When the engine doesn't list the profile's cookies, or doesn't answer for a site, within 5 seconds, the whole call fails as `Unavailable` rather than leaving the site out, and the host asks nothing more on that page.
 
 ### A script in every frame
 

@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { setImmediate } from "node:timers/promises";
+
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
@@ -39,6 +41,16 @@ export class WebViewStoredSitesTests {
   }
 
   @TestMethod
+  public async takesAHostEndingInADotForASiteOfItsOwnBesideTheSameHostWithoutIt(): Promise<void> {
+    const reader = new FakeWebViewStorageReader();
+    reader.cookieHosts.push("example.com", "dotted.example.");
+
+    const stored = await WebViewStoredSitesTests.create(reader, new FakeClock()).findAsync(["https://example.com.", "https://dotted.example.:8443", "https://dotted.example", "https://example.com"]);
+
+    Assert.areEqual("https://dotted.example.:8443,https://example.com", stored?.join(","));
+  }
+
+  @TestMethod
   public async answersNothingWhenTheEngineFailsOrTakesTooLongForASiteAndClosesItsPage(): Promise<void> {
     const failing = new FakeWebViewStorageReader();
     const slow = new FakeWebViewStorageReader();
@@ -49,15 +61,37 @@ export class WebViewStoredSitesTests {
 
     const failed = await WebViewStoredSitesTests.create(failing, new FakeClock()).findAsync(["https://example.com"]);
     const waiting = WebViewStoredSitesTests.create(slow, clock).findAsync(["https://example.com", "https://example.org"]);
+    while (slow.opened.length === 0 || clock.pending === 0)
+      await Promise.resolve();
+    clock.advance(5000);
+    const late = await waiting;
+    held.resolve();
+    await setImmediate();
+
+    Assert.areEqual("null null", `${String(failed)} ${String(late)}`);
+    Assert.areEqual("https://example.com", slow.opened.join(","));
+    Assert.areEqual(0, slow.asked.length);
+    Assert.areEqual("1 1 0", `${failing.closes} ${slow.closes} ${clock.pending}`);
+  }
+
+  @TestMethod
+  public async answersNothingWhenTheProfileTakesTooLongToListItsCookiesAndClosesItsReader(): Promise<void> {
+    const reader = new FakeWebViewStorageReader();
+    const held = Promise.withResolvers<void>();
+    const clock = new FakeClock();
+    reader.cookieHold = held.promise;
+
+    const waiting = WebViewStoredSitesTests.create(reader, clock).findAsync(["https://example.com"]);
     while (clock.pending === 0)
       await Promise.resolve();
     clock.advance(5000);
     const late = await waiting;
     held.resolve();
+    await setImmediate();
 
-    Assert.areEqual("null null", `${String(failed)} ${String(late)}`);
-    Assert.areEqual("https://example.com", slow.opened.join(","));
-    Assert.areEqual("1 1", `${failing.closes} ${slow.closes}`);
+    Assert.isNull(late);
+    Assert.areEqual(String.empty, `${reader.opened.join(",")}${reader.asked.join(",")}`);
+    Assert.areEqual("1 0", `${reader.closes} ${clock.pending}`);
   }
 
   private static create(reader: FakeWebViewStorageReader, clock: FakeClock): WebViewStoredSites {

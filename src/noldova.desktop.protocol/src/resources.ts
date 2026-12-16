@@ -465,7 +465,7 @@ export class Resources {
   public static readonly webViewAddressLimit: number = 32768;
   public static readonly webViewExemptSitesLimit: number = 1000;
   public static readonly webViewSitePattern: RegExp = /^(?=.{1,253}$)[a-z0-9-]+(?:\.[a-z0-9-]+)*$/;
-  public static readonly webViewOriginPattern: RegExp = /^https?:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*|\[[0-9a-f:.]+\])(?::([1-9][0-9]{0,4}))?$/;
+  public static readonly webViewOriginPattern: RegExp = /^https?:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.?|\[[0-9a-f:.]+\])(?::([1-9][0-9]{0,4}))?$/;
   public static readonly webViewPortLimit: number = 65535;
   public static readonly webViewDefaultPortPattern: RegExp = /^(?:http:.*:80|https:.*:443)$/;
   public static readonly webViewTimeoutLimit: number = 10000;

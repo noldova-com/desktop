@@ -2557,25 +2557,66 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  @TestData("mouseDown", "")
-  @TestData("touchStart", "")
-  @TestData("rawKeyDown", "a")
-  public async tellsThePersonsFirstInputInEachPageOnceWithTheOriginOfThePage(type: string, key: string): Promise<void> {
+  @TestData("mouseDown", "", "")
+  @TestData("touchStart", "", "touchEnd")
+  @TestData("rawKeyDown", "a", "")
+  public async tellsThePersonsFirstInputInEachPageOnceWithTheOriginOfThePage(type: string, key: string, end: string): Promise<void> {
     const harness = await OpenWebViewTests.showUsedAsync();
+    const press = (): void => {
+      harness.contents.inputInPage(type, key);
+      if (end.length > 0)
+        harness.contents.inputInPage(end);
+    };
 
-    harness.contents.inputInPage(type, key);
-    harness.contents.inputInPage(type, key);
+    press();
+    press();
     harness.contents.emit("did-navigate-in-page", {}, "https://example.com/a#part", true, 1, 1);
-    harness.contents.inputInPage(type, key);
+    press();
     const first = OpenWebViewTests.uses(harness);
     harness.contents.url = "https://pending.example/";
     harness.contents.emit("did-navigate", {}, "https://sub.example.net:8443/b?c=1");
     const loaded = OpenWebViewTests.uses(harness);
-    harness.contents.inputInPage(type, key);
+    press();
+    harness.contents.url = "https://example.org./c";
+    harness.contents.emit("did-navigate", {});
+    press();
 
     Assert.areEqual("https://example.com", first);
     Assert.areEqual(first, loaded);
-    Assert.areEqual("https://example.com,https://sub.example.net:8443", OpenWebViewTests.uses(harness));
+    Assert.areEqual("https://example.com,https://sub.example.net:8443,https://example.org.", OpenWebViewTests.uses(harness));
+  }
+
+  @TestMethod
+  public async tellsNoUseForARelayedTapOrATouchThatScrollsOrIsCancelledOrOutlivesItsPageButForALaterTap(): Promise<void> {
+    const harness = await OpenWebViewTests.showUsedAsync();
+    harness.contents.debugger.replies.set("Input.dispatchTouchEvent", () => {
+      harness.contents.inputInPage("touchStart");
+      harness.contents.inputInPage("touchEnd");
+      return Promise.resolve({});
+    });
+
+    await harness.open.sendAsync(1, "Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 1, y: 1 }] }, 1000);
+    harness.contents.inputInPage("touchStart");
+    const started = OpenWebViewTests.uses(harness);
+    harness.contents.inputInPage("gestureScrollBegin");
+    harness.contents.inputInPage("touchEnd");
+    harness.contents.inputInPage("touchStart");
+    harness.contents.inputInPage("touchCancel");
+    harness.contents.inputInPage("touchEnd");
+    harness.contents.inputInPage("touchStart");
+    harness.contents.inputInPage("gesturePinchBegin");
+    harness.contents.inputInPage("touchEnd");
+    harness.contents.inputInPage("touchEnd");
+    const none = OpenWebViewTests.uses(harness);
+    harness.contents.inputInPage("touchStart");
+    harness.contents.show("https://example.org/next");
+    harness.contents.inputInPage("touchEnd");
+    const outlived = OpenWebViewTests.uses(harness);
+    harness.contents.inputInPage("touchStart");
+    harness.contents.inputInPage("touchEnd");
+
+    Assert.areEqual(String.empty, [started, none, outlived].join(""));
+    Assert.areEqual("https://example.org", OpenWebViewTests.uses(harness));
   }
 
   @TestMethod

@@ -4528,18 +4528,18 @@ export interface IWebViewContents {
    * Listens for a new document in the page's main frame.
    *
    * @param event The event's name.
-   * @param listener Called with the event and the address of the new document.
+   * @param listener Called with the event and the address of the new document, which an engine may leave out; the host then reads the page's address.
    * @returns Whatever the contents returns, such as itself.
    * @example
    * ```ts
    * import type { IWebViewContents } from "@noldova/desktop.electron";
    *
    * export function followPage(contents: IWebViewContents, report: (url: string) => void): void {
-   *   contents.on("did-navigate", (_event, url) => report(url));
+   *   contents.on("did-navigate", (_event, url) => report(url ?? contents.getURL()));
    * }
    * ```
    */
-  on(event: "did-navigate", listener: (event: unknown, url: string) => void): unknown;
+  on(event: "did-navigate", listener: (event: unknown, url?: string) => void): unknown;
 
   /**
    * Listens for a load that failed.
@@ -5133,18 +5133,19 @@ export interface IWebViewSession extends ISpellCheckHost {
 
   /**
    * Opens a reader of what the sites of the session store, with which the host answers a module's `findStoredSitesAsync`.
+   * A session without it can't tell, and the host answers that question as unavailable.
    *
    * @returns The reader, which the host closes once it has its answer.
    * @example
    * ```ts
    * import type { IWebViewSession, IWebViewStorageReader } from "@noldova/desktop.electron";
    *
-   * export function readStorage(session: IWebViewSession): IWebViewStorageReader {
-   *   return session.openStorageReader();
+   * export function readStorage(session: IWebViewSession): IWebViewStorageReader | null {
+   *   return session.openStorageReader?.() ?? null;
    * }
    * ```
    */
-  openStorageReader(): IWebViewStorageReader;
+  openStorageReader?(): IWebViewStorageReader;
 
   /**
    * Reads where the session keeps its data, under which the host keeps the sessions of the profile's web views.

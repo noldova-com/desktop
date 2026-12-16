@@ -468,6 +468,8 @@ export class Resources {
   public static readonly siteDataTypes: readonly ("cookies" | "localStorage" | "indexedDB" | "cache" | "serviceWorkers" | "fileSystems" | "webSQL")[] =
     ["cookies", "localStorage", "indexedDB", "cache", "serviceWorkers", "fileSystems", "webSQL"];
   public static readonly emptyPage: string = "data:text/html,";
+  public static readonly storageReaderClosedMessage: string = "The storage reader is closed.";
+  public static readonly dottedHostPattern: RegExp = /\.(?::\d+)?\/?$/;
   public static readonly leadingDotPattern: RegExp = /^\./;
   public static readonly storedSiteMilliseconds: number = 5_000;
   public static readonly getUsageMethod: string = "Storage.getUsageAndQuota";
@@ -578,6 +580,9 @@ export class Resources {
   public static readonly newWindowRequest: string = "newWindow";
   public static readonly personInputTypes: readonly string[] = ["rawKeyDown", "keyDown", "mouseDown", "touchStart"];
   public static readonly personPressTypes: readonly string[] = ["mouseDown", "touchStart"];
+  public static readonly touchStartType: string = "touchStart";
+  public static readonly touchEndType: string = "touchEnd";
+  public static readonly tapBreakTypes: readonly string[] = ["touchCancel", "gestureScrollBegin", "gesturePinchBegin"];
   public static readonly everyFrameMouseTypes: readonly string[] = ["mouseDown", "mouseUp"];
   public static readonly everyFrameKeyTypes: readonly string[] = ["rawKeyDown", "keyDown", "keyUp"];
   public static readonly buttonField: string = "button";

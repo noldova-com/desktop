@@ -34,6 +34,6 @@ export interface IWebViewSession extends ISpellCheckHost {
   readIconAsync(url: string, byteLimit: number, signal: AbortSignal): Promise<Uint8Array | null>;
   clearStorageDataAsync(): Promise<void>;
   clearSiteDataAsync(origin: string): Promise<void>;
-  openStorageReader(): IWebViewStorageReader;
+  openStorageReader?(): IWebViewStorageReader;
   locateFolder(): string | null;
 }

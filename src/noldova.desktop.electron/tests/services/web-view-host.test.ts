@@ -2656,6 +2656,7 @@ export class WebViewHostTests {
 
     const found = await find("browser");
     const refused = [await find("notes"), await find("plain"), await find("unknown"), await find("browser", ["https://127.1"])];
+    const dotted = await find("browser", ["https://example.com.", "https://example.com"]);
     storage.failure = new Error("The page is gone.");
     const failed = await find("browser");
     contents.show("https://example.com/a?secret=1");
@@ -2664,9 +2665,23 @@ export class WebViewHostTests {
 
     Assert.areEqual(JSON.stringify(["https://www.example.com"]), JSON.stringify(found["value"]));
     Assert.areEqual(JSON.stringify(Array.from({ length: 4 }, () => ({ kind: "NotAllowed" }))), JSON.stringify(refused.map(t => t["failure"])));
+    Assert.areEqual(JSON.stringify(["https://example.com"]), JSON.stringify(dotted["value"] ?? dotted["failure"]));
     Assert.areEqual(JSON.stringify({ kind: "Unavailable" }), JSON.stringify(failed["failure"]));
     Assert.areEqual(JSON.stringify([{ origin: "https://example.com" }]), JSON.stringify(WebViewHostTests.runtimeEvents(connection).filter(t => t["kind"] === "PageUsed").map(t => t["details"])));
     Assert.isFalse(WebViewHostTests.windowEvents(window).some(t => t["kind"] === "PageUsed"));
+  }
+
+  @TestMethod
+  public async answersUnavailableWhenTheSessionOfAnEngineCannotReadWhatSitesStore(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ privacy: { siteUse: true } }) });
+    await WebViewHostTests.openAsync(electron);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    delete session.openStorageReader;
+
+    const answer = await this.commandAsync(launcher, connection, WebViewAction.FindStoredSites, null, { profileKey: "workspace-1", origins: ["https://example.com"] }, "browser");
+
+    Assert.areEqual(JSON.stringify({ kind: "Unavailable" }), JSON.stringify(answer["failure"]));
+    Assert.areEqual(0, session.storage.opened.length);
   }
 
   @TestMethod

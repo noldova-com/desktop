@@ -440,7 +440,9 @@ export class WebViewHost {
     const origins = WebViewHost.readStrings(value.readValue(Resources.originsField));
     if (declaration?.privacy?.siteUse !== true || Object.isNull(origins) || !origins.every(t => WebViewOriginCheck.isSiteOrigin(t)))
       return WebViewHost.fail(command.call, WebViewFailureKind.NotAllowed);
-    const reader = this.readSession(Resources.formatWebViewPartition(command.module, value.readString(Resources.profileKeyField))).openStorageReader();
+    const reader = this.readSession(Resources.formatWebViewPartition(command.module, value.readString(Resources.profileKeyField))).openStorageReader?.();
+    if (Object.isUndefined(reader))
+      return WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
     this.storageReaders.add(reader);
     try {
       const stored = await new WebViewStoredSites(reader, (milliseconds, signal) => this.engine.waitAsync(milliseconds, signal)).findAsync(origins);

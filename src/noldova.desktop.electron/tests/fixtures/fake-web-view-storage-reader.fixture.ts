@@ -18,11 +18,13 @@ export class FakeWebViewStorageReader implements IWebViewStorageReader {
   public readonly opened: string[] = [];
   public failure: Error | null = null;
   public hold: Promise<void> = Promise.resolve();
+  public cookieHold: Promise<void> = Promise.resolve();
   public closes: number = 0;
   public contentsId: number | null = null;
 
-  public readCookieHostsAsync(): Promise<readonly string[]> {
-    return Promise.resolve(this.cookieHosts);
+  public async readCookieHostsAsync(): Promise<readonly string[]> {
+    await this.cookieHold;
+    return this.cookieHosts;
   }
 
   public async openAsync(origin: string): Promise<void> {

@@ -172,6 +172,7 @@ export class OpenWebView {
   private isLeaveDue: boolean = false;
   private readonly fullScreenAskers: Set<string | null> = new Set();
   private isAtTopEdge: boolean = false;
+  private isTapping: boolean = false;
   private state: string = String.empty;
   private zoomFactor: number = 1;
   private search: { readonly text: string; readonly matchCase: boolean } | undefined;
@@ -1006,7 +1007,8 @@ export class OpenWebView {
     guest.on(Resources.didNavigateEvent, (_event, url) => {
       if (!this.isBound(guest))
         return;
-      this.unusedOrigin = OpenWebView.siteOf(url);
+      this.unusedOrigin = OpenWebView.siteOf(url ?? guest.getURL());
+      this.isTapping = false;
       this.pressedLink = null;
       this.documentCount += 1;
       this.sizeWait.end(guest);
@@ -1780,6 +1782,12 @@ export class OpenWebView {
 
   private noteInput(input: IWebViewInputEvent, isHeld: boolean = false): void {
     const type = input.type;
+    if (type === Resources.touchEndType || Resources.tapBreakTypes.includes(type)) {
+      const isTap = this.isTapping && type === Resources.touchEndType && this.relayedInputs === 0;
+      this.isTapping = false;
+      if (isTap)
+        this.noteUse();
+    }
     if (!Resources.pointerMoveTypes.includes(type)) {
       this.inputCount += 1;
       this.noteSessionChange();
@@ -1806,7 +1814,9 @@ export class OpenWebView {
         this.lastPress = now;
         this.pressedLink = null;
         this.lastLinkPress = now;
-        if (!isHeld)
+        if (type === Resources.touchStartType)
+          this.isTapping = true;
+        else if (!isHeld)
           this.noteUse();
       }
     }
