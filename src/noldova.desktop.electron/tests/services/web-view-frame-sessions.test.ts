@@ -103,6 +103,31 @@ export class WebViewFrameSessionsTests {
   }
 
   @TestMethod
+  public async givesNoAgentAPersonsTabWhoseFrameLoadedWithoutItsRuleEvenOnceTheLateRepliesArriveUntilTheFrameIsGone(): Promise<void> {
+    const { ADD, RUN } = WebViewFrameSessionsTests;
+    const late: (() => void)[] = [];
+    this.printGuard.start(this.guest);
+    await yieldTurn();
+    this.guest.debugger.replies.set(ADD, () => new Promise(resolve => late.push(() => resolve({ identifier: "1" }))));
+    this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE);
+    await Condition.waitAsync(() => this.guest.debugger.framed.filter(t => t === `a ${ADD}`).length === 2);
+    this.clock.advance(2000);
+    await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${RUN}`));
+    this.guest.debugger.replies.set(ADD, () => Promise.resolve({ identifier: "2" }));
+    for (const reply of late)
+      reply();
+    await yieldTurn();
+
+    const isHeldWithTheFrame = await this.printGuard.setControlledAsync(true);
+    this.sessions.receive(this.guest, "Target.detachedFromTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE);
+    this.printGuard.keepFromAgents("a");
+    const isHeldWithoutIt = await this.printGuard.setControlledAsync(true);
+
+    Assert.isFalse(isHeldWithTheFrame);
+    Assert.isTrue(isHeldWithoutIt);
+  }
+
+  @TestMethod
   @TestData(true)
   @TestData(false)
   public async letsAFrameWithoutItsPrintRuleLoadOnlyWithoutItsScriptsInATabAnAgentActsInAndLeavesItOutOfTheAgentsWay(isRefused: boolean): Promise<void> {

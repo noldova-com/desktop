@@ -54,8 +54,10 @@ export class WebViewFrameSessions {
       await guest.debugger.sendCommand(Resources.disableScriptsMethod, { [Resources.valueField]: true }, session);
       this.log(Resources.formatWebViewFrameWithoutScripts(this.view));
     }
-    else if (!isInPlace)
+    else if (!isInPlace) {
+      this.printGuard.keepFromAgents(session);
       this.log(Resources.formatWebViewFrameWithoutRule(this.view));
+    }
     await guest.debugger.sendCommand(Resources.runIfWaitingMethod, {}, session);
   }
 

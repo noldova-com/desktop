@@ -45,6 +45,12 @@ export class WebViewPrintGuard {
     this.judges.delete(session);
   }
 
+  public keepFromAgents(session: string): void {
+    const judge = this.judges.get(session);
+    if (!Object.isUndefined(judge))
+      judge.hasRunUnconfirmed = true;
+  }
+
   public get isAgents(): boolean {
     return this.isControlled;
   }
@@ -65,7 +71,7 @@ export class WebViewPrintGuard {
     if (!isControlled)
       return true;
     const kept = [...this.judges.values()];
-    const isHeld = this.guest === guest && this.isControlled && asked.filter(t => kept.includes(t)).every(t => t.isInPlace);
+    const isHeld = this.guest === guest && this.isControlled && asked.filter(t => kept.includes(t)).every(t => t.isInPlace && !t.hasRunUnconfirmed);
     if (!isHeld && this.isControlled)
       this.mark(false);
     return isHeld;

@@ -14,6 +14,7 @@ export class WebViewPrintJudge {
   public added: Promise<string | null | undefined> | null = null;
   public isInPlace: boolean = false;
   public isLate: boolean = false;
+  public hasRunUnconfirmed: boolean = false;
 
   public constructor(host: string | null = null, suffix: string | null = null) {
     this.host = host;
