@@ -19,9 +19,11 @@ import type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewRequestAnswer } from "../interfaces/i-web-view-request-answer.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
+import type { IWebViewStorageReader } from "../interfaces/i-web-view-storage.reader.js";
 import { ResponseBody } from "../models/response-body.js";
 import { WebViewDownloadSource } from "../models/web-view-download-source.js";
 import { Resources } from "../resources.js";
+import { ElectronWebViewStorageReader } from "./electron-web-view-storage.reader.js";
 import { FaviconFetch } from "./favicon-fetch.js";
 
 export class ElectronWebViewSession implements IWebViewSession {
@@ -143,5 +145,9 @@ export class ElectronWebViewSession implements IWebViewSession {
     catch (error) {
       throw new ProfileNotClearedException(new ExceptionOptions(error));
     }
+  }
+
+  public openStorageReader(): IWebViewStorageReader {
+    return new ElectronWebViewStorageReader(this.profile);
   }
 }

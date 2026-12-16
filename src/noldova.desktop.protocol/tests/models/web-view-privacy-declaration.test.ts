@@ -15,10 +15,11 @@ import { WebViewPrivacyDeclaration } from "@noldova/desktop.protocol";
 export class WebViewPrivacyDeclarationTests {
   @TestMethod
   public readsAndWritesWhatTheModuleAsksFor(): void {
-    const forms = [{ settings: true }, { partitionConnections: true }, { settings: true, partitionConnections: true }, { settings: true, script: true }].map(t => WebViewPrivacyDeclaration.fromJson(t));
+    const forms = [{ settings: true }, { partitionConnections: true }, { settings: true, partitionConnections: true }, { settings: true, script: true }, { siteUse: true }].map(t => WebViewPrivacyDeclaration.fromJson(t));
 
-    Assert.areEqual("true false false,false true false,true true false,true false true", forms.map(t => `${t.settings} ${t.partitionConnections} ${t.script}`).join(","));
-    Assert.areEqual("[{\"settings\":true},{\"partitionConnections\":true},{\"settings\":true,\"partitionConnections\":true},{\"settings\":true,\"script\":true}]", JSON.stringify(forms.map(t => t.toJson())));
+    Assert.areEqual("true false false,false true false,true true false,true false true,false false false", forms.map(t => `${t.settings} ${t.partitionConnections} ${t.script}`).join(","));
+    Assert.areEqual("[{\"settings\":true},{\"partitionConnections\":true},{\"settings\":true,\"partitionConnections\":true},{\"settings\":true,\"script\":true},{\"siteUse\":true}]", JSON.stringify(forms.map(t => t.toJson())));
+    Assert.areEqual("false,false,false,false,true", forms.map(t => t.siteUse).join(","));
   }
 
   @TestMethod

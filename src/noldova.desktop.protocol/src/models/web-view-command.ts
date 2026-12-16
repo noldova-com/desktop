@@ -19,7 +19,7 @@ export class WebViewCommand {
   private static readonly FIELDS: readonly string[] = [Resources.callField, Resources.moduleField, Resources.actionField, Resources.viewField, Resources.valueField];
   private static readonly SEND_FIELDS: readonly string[] = [Resources.methodField, Resources.paramsField, Resources.timeoutField];
   private static readonly ACTIONS: readonly WebViewAction[] = Object.values(WebViewAction);
-  private static readonly WITHOUT_VIEW: readonly WebViewAction[] = [WebViewAction.List, WebViewAction.ClearProfile, WebViewAction.SetPrivacy, WebViewAction.ClearSiteData];
+  private static readonly WITHOUT_VIEW: readonly WebViewAction[] = [WebViewAction.List, WebViewAction.ClearProfile, WebViewAction.SetPrivacy, WebViewAction.ClearSiteData, WebViewAction.FindStoredSites];
 
   public readonly call: number;
   public readonly module: string;
@@ -83,6 +83,8 @@ export class WebViewCommand {
         return WebViewCommand.isOfProfile(value, Resources.webViewPrivacyField, t => WebViewCommand.isPrivacy(t));
       case WebViewAction.ClearSiteData:
         return WebViewCommand.isOfProfile(value, Resources.originField, t => Object.isString(t) && WebViewCommand.isOrigin(t));
+      case WebViewAction.FindStoredSites:
+        return WebViewCommand.isOfProfile(value, Resources.originsField, t => WebViewCommand.isOrigins(t));
       default:
         return Object.isNull(value);
     }
@@ -93,6 +95,10 @@ export class WebViewCommand {
       return false;
     const key: unknown = Reflect.get(value, Resources.profileKeyField);
     return Object.isString(key) && Resources.profileKeyPattern.test(key) && fits(Reflect.get(value, field));
+  }
+
+  private static isOrigins(value: unknown): boolean {
+    return Array.isArray(value) && value.length > 0 && value.length <= Resources.webViewStoredSitesLimit && value.every(t => Object.isString(t) && WebViewCommand.isOrigin(t));
   }
 
   private static isOrigin(value: string): boolean {

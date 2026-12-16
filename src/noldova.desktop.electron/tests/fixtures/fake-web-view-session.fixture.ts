@@ -11,6 +11,7 @@ import type { IWebViewRequestAnswer } from "../../src/interfaces/i-web-view-requ
 
 import { Resources } from "../../src/resources.js";
 import { FakePreventableEvent } from "./fake-preventable-event.fixture.js";
+import { FakeWebViewStorageReader } from "./fake-web-view-storage-reader.fixture.js";
 import { ListenerRegistry } from "./listener-registry.fixture.js";
 
 export class FakeWebViewSession implements IWebViewSession {
@@ -40,6 +41,7 @@ export class FakeWebViewSession implements IWebViewSession {
   public ignoresIconAborts: boolean = false;
   public clears: number = 0;
   public readonly clearedSites: string[] = [];
+  public readonly storage: FakeWebViewStorageReader = new FakeWebViewStorageReader();
   public folder: string | null = null;
   public readonly spellCalls: string[] = [];
   public isSpellChecking: boolean = true;
@@ -159,6 +161,10 @@ export class FakeWebViewSession implements IWebViewSession {
   public clearSiteDataAsync(origin: string): Promise<void> {
     this.clearedSites.push(origin);
     return Object.isNull(this.clearFailure) ? Promise.resolve() : Promise.reject(this.clearFailure);
+  }
+
+  public openStorageReader(): FakeWebViewStorageReader {
+    return this.storage;
   }
 
   public locateFolder(): string | null {

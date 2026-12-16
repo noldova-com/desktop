@@ -380,6 +380,7 @@ export class Resources {
   public static readonly pageOriginField: string = "pageOrigin";
   public static readonly stylesField: string = "styles";
   public static readonly scriptField: string = "script";
+  public static readonly siteUseField: string = "siteUse";
   public static readonly webViewInjectionLimit: number = 1024 * 1024;
   public static readonly frameOriginField: string = "frameOrigin";
   public static readonly parametersField: string = "parameters";
@@ -416,6 +417,8 @@ export class Resources {
   public static readonly canGoBackField: string = "canGoBack";
   public static readonly canGoForwardField: string = "canGoForward";
   public static readonly originField: string = "origin";
+  public static readonly originsField: string = "origins";
+  public static readonly webViewStoredSitesLimit: number = 100;
   public static readonly isRedirectField: string = "isRedirect";
   public static readonly frameIdField: string = "frameId";
   public static readonly hadRecentInputField: string = "hadRecentInput";
@@ -541,7 +544,7 @@ export class Resources {
   public static readonly webViewRuleInvalid: string = "A parameter's rule gives at most one of values, a minimum and maximum, a maxLength and fields.";
   public static readonly webViewValuesInvalid: string = "A parameter's values must be distinct texts, finite numbers or booleans, at least one.";
   public static readonly webViewFilterEmpty: string = "A web view's filter judges requests, judges pages, injects, or does more than one of them.";
-  public static readonly webViewPrivacyEmpty: string = "A module's web view privacy sets settings, partitions the network, or both.";
+  public static readonly webViewPrivacyEmpty: string = "A module's web view privacy sets settings, partitions the network or follows the sites' use.";
   public static readonly webViewPrivacyScriptAlone: string = "A module's web view privacy script needs its settings too.";
   public static readonly webViewPrivacyScriptTooLong: string = "A web view profile's script has at most 1,048,576 characters.";
   public static readonly webViewExemptSitesInvalid: string = `A profile's exempt sites are at most ${Resources.webViewExemptSitesLimit} host names in lower case, without a scheme or a port.`;
@@ -610,7 +613,7 @@ export class Resources {
   }
 
   public static formatWebViewValueInvalid(action: string): string {
-    return `A web view command's value doesn't fit its action ${action}: an address for navigate, origins for setAllowedOrigins, a profile key for clearProfile, a method with its params and timeoutMilliseconds for send, a boolean for setControlled and setFiltered, a profile key with its privacy for setPrivacy or with an origin for clearSiteData, and none otherwise.`;
+    return `A web view command's value doesn't fit its action ${action}: an address for navigate, origins for setAllowedOrigins, a profile key for clearProfile, a method with its params and timeoutMilliseconds for send, a boolean for setControlled and setFiltered, a profile key with its privacy for setPrivacy, with an origin for clearSiteData or with 1 to 100 origins for findStoredSites, and none otherwise.`;
   }
 
   public static formatFieldPath(path: string, field: string): string {
