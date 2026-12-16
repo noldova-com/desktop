@@ -9,7 +9,7 @@
 import { setImmediate as yieldTurn } from "node:timers/promises";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { WebViewPrivacy, WebViewThirdPartyCookies } from "@noldova/desktop.protocol";
 
 import { WebViewFrameSessions } from "../../src/services/web-view-frame-sessions.js";
@@ -23,6 +23,7 @@ import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.
 export class WebViewFrameSessionsTests {
   private static readonly PAGE: string = "https://example.com/";
   private static readonly ADD: string = "Page.addScriptToEvaluateOnNewDocument";
+  private static readonly DISABLE: string = "Emulation.setScriptExecutionDisabled";
   private static readonly RUN: string = "Runtime.runIfWaitingForDebugger";
 
   private readonly clock: FakeClock = new FakeClock();
@@ -68,6 +69,7 @@ export class WebViewFrameSessionsTests {
 
   @TestMethod
   public async logsAFrameItCantStartUnlessItHasGone(): Promise<void> {
+    this.printGuard.start(this.guest);
     for (const failure of ["Session with given id not found.", "refused"]) {
       this.guest.debugger.replies.set(WebViewFrameSessionsTests.RUN, () => Promise.reject(new Error(failure)));
       await this.attachAsync("c");
@@ -75,6 +77,43 @@ export class WebViewFrameSessionsTests {
     }
 
     Assert.areEqual("Web view 1 loads a frame without its settings: Error: refused", this.logs.join("|"));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async letsAFrameWithoutItsPrintRuleLoadOnlyWithoutItsScriptsAndLeavesItOutOfAnAgentsWay(isRefused: boolean): Promise<void> {
+    const { ADD, DISABLE, RUN } = WebViewFrameSessionsTests;
+    this.printGuard.start(this.guest);
+    await yieldTurn();
+    this.guest.debugger.replies.set(ADD, () => isRefused ? Promise.reject(new Error("refused")) : new Promise(() => undefined));
+    this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE);
+    await Condition.waitAsync(() => this.guest.debugger.framed.filter(t => t === `a ${ADD}`).length === 2);
+    this.clock.advance(2000);
+    await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${RUN}`));
+    this.guest.debugger.replies.set(ADD, () => Promise.resolve({ identifier: "2" }));
+
+    const isHeld = await this.printGuard.setControlledAsync(true);
+
+    Assert.areEqual(`a ${DISABLE},a ${RUN}`, this.guest.debugger.framed.slice(-2).join(","));
+    Assert.areEqual(JSON.stringify({ value: true }), JSON.stringify(this.guest.debugger.sent.find(t => t.method === DISABLE)?.params));
+    Assert.areEqual("Web view 1 loads a frame without its scripts: the engine has not confirmed the print rule", this.logs.at(-1));
+    Assert.isTrue(isHeld);
+  }
+
+  @TestMethod
+  public async keepsAFrameWaitingWhenTheEngineRefusesToTurnItsScriptsOffToo(): Promise<void> {
+    const { ADD, DISABLE, RUN } = WebViewFrameSessionsTests;
+    this.printGuard.start(this.guest);
+    await yieldTurn();
+    for (const method of [ADD, DISABLE])
+      this.guest.debugger.replies.set(method, () => Promise.reject(new Error("refused")));
+
+    this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE);
+    await Condition.waitAsync(() => this.logs.some(t => t.startsWith("Web view 1 loads a frame")));
+
+    Assert.areEqual("Web view 1 loads a frame without its settings: Error: refused", this.logs.at(-1));
+    Assert.isFalse(this.guest.debugger.framed.includes(`a ${RUN}`));
   }
 
   private async attachAsync(session: string): Promise<string> {

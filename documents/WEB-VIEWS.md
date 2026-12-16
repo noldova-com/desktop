@@ -219,7 +219,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `list()` | Lists the module's open views, each with its id, pane and profile key. |
 | `navigateAsync(id, url)`, `actAsync(id, action)` | Load an address, or go back, go forward, reload or stop, with the same answers as the bridge. |
 | `setAllowedOriginsAsync(id, origins, allowPublicNavigation?)` | Sets the origins the view may load; the module sets them from the person's answers and the app's settings, never from a tool's arguments alone. |
-| `setControlledAsync(id, isControlled)` | Marks whether an agent controls the view, so the window [keeps it painted](#a-controlled-view-keeps-painting) while hidden and no page of it [opens the print dialog](#printing); it ends once the engine has the print rule in the open page and its frames, at most 2 seconds later, and closing the view ends the mark. |
+| `setControlledAsync(id, isControlled)` | Marks whether an agent controls the view, so the window [keeps it painted](#a-controlled-view-keeps-painting) while hidden and no page of it [opens the print dialog](#printing); it ends once the engine has the print rule in the open page and its frames, and closing the view ends the mark. When the engine refuses the rule or takes longer than 2 seconds, the view stays the person's and the call fails as `Unavailable`. |
 | `leaveFullScreenAsync(id)` | Ends the [full screen](#full-screen) of the view's page; does nothing when it isn't in it. |
 | `filter(filter)` | Registers the module's [filter](#the-filter) for its views' pages, in place of any it had, and returns a release. |
 | `setFilteredAsync(id, isFiltered)` | Turns the filter on or off for one view, such as for a site the person trusts; it is on when a view opens. |
@@ -716,9 +716,11 @@ The print dialog blocks its page until the person answers it, so the host decide
   The host reports it as `RequestRefused` with `print` and the origin of the frame that asked, and the page's console says why.
 - A `print()` while the page loads waits for its load, as in a browser, and the rule is applied then, so an agent that takes the page in between gets no dialog.
 - The runtime part awaits `setControlledAsync` before the agent's first call, and before the first navigation of a view the agent opens, so the rule holds before any script of the page runs.
+  When that call fails, the agent doesn't have the view and makes no call in it; a later try may succeed, such as once a busy page answers again.
 - The host replaces both calls in each page and frame before its scripts run, and judges them in a world of its own, which the page can't read or change.
   A view that gets its kept session back has no page process yet, so the host starts one first, by a load of `http://start.invalid/` that it stops at once and whose request it refuses, and restores the session once the engine has the rule, at most 2 seconds later.
-  For this, the engine gives each frame of another process a debugging session, which starts the frame a little later.
+  For this, the engine gives each frame of another process a debugging session, which starts the frame a little later, once the engine has confirmed the rule for that frame.
+  When the engine refuses the rule for a frame or takes longer than 2 seconds, the frame loads without its scripts, and the main process logs it; when it refuses that too, the frame stays empty.
 - While the engine hasn't confirmed the rule, a page that loads gets a `Content-Security-Policy` of `sandbox` that allows everything but dialogs, so the engine itself ignores `print()` in the page and its frames, and the main process logs it.
   Its `alert()` and `confirm()` don't open either, its console says so, and no `RequestRefused` comes; this lasts until the page is loaded again after the rule has arrived.
 - Known limits: a page may still open the dialog when two things come together: the site's own service worker serves it, so its load passes no check of the host and it can't get the policy above, and the engine took longer than 2 seconds to take the rule.

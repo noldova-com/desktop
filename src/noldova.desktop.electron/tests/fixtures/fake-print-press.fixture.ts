@@ -9,8 +9,8 @@
 export class FakePrintPress extends Event {
   public readonly relatedTarget: EventTarget | null;
 
-  public constructor(name: string, options: { readonly relatedTarget?: EventTarget } = {}) {
-    super(name);
+  public constructor(name: string, options: { readonly relatedTarget?: EventTarget; readonly cancelable?: boolean } = {}) {
+    super(name, options);
     this.relatedTarget = options.relatedTarget ?? null;
   }
 }

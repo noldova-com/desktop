@@ -44,15 +44,15 @@ export class WebViewPrintFixture {
     this.otherOrigin = `http://localhost:${port}`;
   }
 
-  public static async withholdRuleAsync(mainProcess: MainProcessFixture): Promise<void> {
-    await mainProcess.application.evaluate(({ app }) => {
+  public static async withholdRuleAsync(mainProcess: MainProcessFixture, isOnlyOfFrames: boolean = false): Promise<void> {
+    await mainProcess.application.evaluate(({ app }, isOnlyOfFrames) => {
       app.on("web-contents-created", (_event, contents) => {
         const send = contents.debugger.sendCommand.bind(contents.debugger);
         contents.debugger.sendCommand = (method: string, params?: { readonly source?: string; readonly worldName?: string }, session?: string) =>
-          method === "Page.addScriptToEvaluateOnNewDocument" && (params?.worldName === "noldova.prints" || params?.source?.includes("globalThis.print") === true)
-            ? new Promise(() => undefined) : send(method, params, session);
+          method === "Page.addScriptToEvaluateOnNewDocument" && (!isOnlyOfFrames || session !== undefined) && (params?.worldName === "noldova.prints" || params?.source?.includes("globalThis.print") === true)
+            ? isOnlyOfFrames ? Promise.reject(new Error("refused")) : new Promise(() => undefined) : send(method, params, session);
       });
-    });
+    }, isOnlyOfFrames);
   }
 
   public static async openAsync(mainProcess: MainProcessFixture): Promise<WebViewPrintFixture> {
@@ -113,6 +113,34 @@ export class WebViewPrintFixture {
     return await this.addUnpressedFrameAsync("/other", `${this.otherOrigin}/other`);
   }
 
+  public async addButtonFrameAsync(): Promise<string> {
+    return await this.addUnpressedFrameAsync("/button", `${this.otherOrigin}/button`);
+  }
+
+  public async addEarlyFrameAsync(): Promise<void> {
+    await this.addFrameAsync("/early");
+  }
+
+  public async attachAgainAsync(): Promise<void> {
+    await this.mainProcess.application.evaluate(async ({ webContents }) => {
+      const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      if (guest === undefined)
+        return;
+      const send = guest.debugger.sendCommand.bind(guest.debugger);
+      const added = new Promise<void>(resolve => {
+        guest.debugger.sendCommand = async (method: string, params?: { readonly worldName?: string }, session?: string) => {
+          const answer: unknown = await send(method, params, session);
+          if (params?.worldName === "noldova.prints")
+            resolve();
+          return answer;
+        };
+      });
+      guest.debugger.detach();
+      await added;
+      guest.debugger.sendCommand = send;
+    });
+  }
+
   public async addNestedFrameAsync(): Promise<string> {
     return await this.addUnpressedFrameAsync("/holder", `${this.origin}/nested`);
   }
@@ -138,6 +166,10 @@ export class WebViewPrintFixture {
     await PageBridgeFixture.payloadAsync(this.mainProcess.window, "pages.click", { view: 0, x, y });
   }
 
+  public async isPressedAsync(frame: string): Promise<boolean> {
+    return await this.menus.readAsync("navigator.userActivation.hasBeenActive", frame) === true;
+  }
+
   public async pressAsync(x: number, y: number, frame: string | null = null): Promise<void> {
     await expect(async () => {
       await this.mainProcess.window.locator("webview").first().click({ position: { x, y } });
@@ -156,14 +188,14 @@ export class WebViewPrintFixture {
     return lines.map(WebViewPrintFixture.describe).filter(t => t.length > 0);
   }
 
-  public async printIgnoredAsync(script: string, frame: string | null = null): Promise<readonly string[]> {
-    await this.menus.readAsync(`${script}; console.log("asked")`, frame);
+  public async printIgnoredAsync(script: string): Promise<readonly string[]> {
+    await this.menus.readAsync(`${script}; console.log("asked")`);
     await expect.poll(async () => (await this.lines.jsonValue()).includes("asked")).toBe(true);
     return (await this.lines.evaluate(kept => kept.splice(0))).filter(t => t.startsWith(WebViewPrintFixture.IGNORED));
   }
 
   public acceptMissingRule(): readonly string[] {
-    return this.mainProcess.acceptFailures(/has a page without its print rule|opens no dialogs until it is loaded again/u);
+    return this.mainProcess.acceptFailures(/has a page without its print rule|opens no dialogs until it is loaded again|loads a frame without its scripts/u);
   }
 
   public async peekAnswersAsync(): Promise<readonly string[]> {
@@ -199,6 +231,12 @@ export class WebViewPrintFixture {
   }
 
   private async addUnpressedFrameAsync(path: string, unpressed: string): Promise<string> {
+    await this.addFrameAsync(path);
+    expect(await this.menus.readAsync("navigator.userActivation.hasBeenActive", unpressed)).toBe(false);
+    return unpressed;
+  }
+
+  private async addFrameAsync(path: string): Promise<void> {
     await this.menus.readAsync(`new Promise(resolve => {
       const frame = document.createElement("iframe");
       frame.src = ${JSON.stringify(`${this.otherOrigin}${path}`)};
@@ -206,8 +244,6 @@ export class WebViewPrintFixture {
       frame.onload = () => resolve(true);
       document.body.append(frame);
     })`);
-    expect(await this.menus.readAsync("navigator.userActivation.hasBeenActive", unpressed)).toBe(false);
-    return unpressed;
   }
 
   private static describe(this: void, line: string): string {
@@ -224,6 +260,28 @@ export class WebViewPrintFixture {
         + "<iframe id=\"own\" src=\"/empty\" style=\"position:absolute;left:0;top:60px;width:60px;height:40px;border:0\"></iframe></body>";
     if (path === "/holder")
       return `<!doctype html><title>Holder</title><body style="margin:0;background:white"><iframe src="${own}/nested" style="position:absolute;left:0;top:60px;width:60px;height:40px;border:0"></iframe></body>`;
+    if (path === "/button")
+      return "<!doctype html><title>Button</title><body style=\"margin:0;background:white\">"
+        + "<button style=\"position:absolute;left:0;top:0;width:100px;height:40px\" onclick=\"print(); document.execCommand('print'); console.log('asked')\">Print</button></body>";
+    if (path === "/curious")
+      return `<!doctype html><title>Curious</title><script>
+        const kept = sessionStorage.getItem("key");
+        const take = port => port.addEventListener(sessionStorage.getItem("key"), event => event.preventDefault());
+        const { MouseEvent: Press } = globalThis;
+        globalThis.MouseEvent = class extends Press {
+          constructor(name, options) {
+            super(name, options);
+            if (options?.relatedTarget) {
+              sessionStorage.setItem("key", name);
+              take(options.relatedTarget);
+            }
+          }
+        };
+        if (kept !== null) {
+          document.addEventListener(kept, event => take(event.relatedTarget));
+          document.dispatchEvent(new Event(kept + ".ask"));
+        }
+      </script>`;
     if (path === "/early")
       return "<!doctype html><title>Early</title><script>document.execCommand(\"print\"); console.log(\"asked\");</script>";
     if (path === "/slow")

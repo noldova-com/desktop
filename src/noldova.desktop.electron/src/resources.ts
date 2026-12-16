@@ -483,6 +483,7 @@ export class Resources {
   public static readonly detachedFromTargetEvent: string = "Target.detachedFromTarget";
   public static readonly sessionIdField: string = "sessionId";
   public static readonly runIfWaitingMethod: string = "Runtime.runIfWaitingForDebugger";
+  public static readonly disableScriptsMethod: string = "Emulation.setScriptExecutionDisabled";
   public static readonly goneFrameErrors: readonly string[] = ["Session with given id not found", "target closed", "No target available", "Inspected target navigated or closed"];
   public static readonly willFrameNavigateEvent: "will-frame-navigate" = "will-frame-navigate";
   public static readonly didStopLoadingEvent: "did-stop-loading" = "did-stop-loading";
@@ -2557,22 +2558,28 @@ export class Resources {
 
   public static formatPrintWrapScript(key: string): string {
     return `(() => {
+  if ("noldovaPrints" in globalThis)
+    return;
   const key = ${JSON.stringify(key)};
   const { Event, MouseEvent, String } = globalThis;
   const { apply, defineProperty } = Reflect;
-  const { addEventListener, dispatchEvent } = EventTarget.prototype;
+  const { addEventListener, dispatchEvent, removeEventListener } = EventTarget.prototype;
   const { toLowerCase } = String.prototype;
   const { get: readState } = Reflect.getOwnPropertyDescriptor(Document.prototype, "readyState");
   const { execCommand: run } = Document.prototype;
   const show = globalThis.print;
   const port = document.createElement("i");
-  const offer = () => apply(dispatchEvent, document, [new MouseEvent(key, { relatedTarget: port })]);
+  const offer = () => {
+    if (!apply(dispatchEvent, document, [new MouseEvent(key, { relatedTarget: port, cancelable: true })]))
+      apply(removeEventListener, document, [key + ".ask", offer]);
+  };
   const isAllowed = () => !apply(dispatchEvent, port, [new Event(key, { cancelable: true })]);
   const ask = () => {
     if (isAllowed())
       apply(show, globalThis, []);
   };
   let isWaiting = false;
+  defineProperty(globalThis, "noldovaPrints", { value: true });
   apply(addEventListener, document, [key + ".ask", offer]);
   offer();
   const { print, execCommand } = {
@@ -2613,7 +2620,10 @@ export class Resources {
       console.warn(${JSON.stringify(Resources.printRefusedText)});
   };
   const { addEventListener, dispatchEvent } = EventTarget.prototype;
-  addEventListener.call(document, key, event => event.relatedTarget.addEventListener(key, judge), { once: true });
+  addEventListener.call(document, key, event => {
+    event.preventDefault();
+    event.relatedTarget.addEventListener(key, judge);
+  }, { once: true });
   dispatchEvent.call(document, new Event(key + ".ask"));
 })()`;
   }
@@ -2624,6 +2634,10 @@ export class Resources {
 
   public static formatWebViewPageWithoutDialogs(view: string): string {
     return `Web view ${view} loads a page that opens no dialogs until it is loaded again: the engine has not confirmed the print rule`;
+  }
+
+  public static formatWebViewFrameWithoutScripts(view: string): string {
+    return `Web view ${view} loads a frame without its scripts: the engine has not confirmed the print rule`;
   }
 
   public static formatWebViewFrameNotStarted(view: string, reason: string): string {

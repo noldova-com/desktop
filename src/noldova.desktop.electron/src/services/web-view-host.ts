@@ -367,8 +367,8 @@ export class WebViewHost {
         return new WebViewAnswered(command.call);
       }
       case WebViewAction.SetControlled:
-        await open.setControlledAsync(command.value === true);
-        return new WebViewAnswered(command.call);
+        return await open.setControlledAsync(command.value === true) ? new WebViewAnswered(command.call)
+          : WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
       case WebViewAction.LeaveFullScreen:
         open.leaveFullScreen();
         return new WebViewAnswered(command.call);

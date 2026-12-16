@@ -166,6 +166,7 @@ export class OpenWebView {
   private watching: Promise<void> = Promise.resolve();
   private isClosed: boolean = false;
   private isControlled: boolean = false;
+  private controlled: Promise<boolean> = Promise.resolve(true);
   private isFullScreenValue: boolean = false;
   private isFullScreenAllowed: boolean = false;
   private entering: symbol | null = null;
@@ -404,12 +405,25 @@ export class OpenWebView {
     return true;
   }
 
-  public async setControlledAsync(isControlled: boolean): Promise<void> {
-    if (this.isControlled !== isControlled) {
-      this.isControlled = isControlled;
-      this.emit(WebViewEventKind.Controlled, { [Resources.isControlledField]: isControlled });
-    }
-    await this.printGuard.setControlledAsync(isControlled);
+  public setControlledAsync(isControlled: boolean): Promise<boolean> {
+    this.controlled = this.controlled.then(() => this.changeControlAsync(isControlled));
+    return this.controlled;
+  }
+
+  private async changeControlAsync(isControlled: boolean): Promise<boolean> {
+    if (!isControlled)
+      this.markControlled(false);
+    const isHeld = await this.printGuard.setControlledAsync(isControlled);
+    if (isControlled)
+      this.markControlled(isHeld);
+    return isHeld;
+  }
+
+  private markControlled(isControlled: boolean): void {
+    if (this.isControlled === isControlled)
+      return;
+    this.isControlled = isControlled;
+    this.emit(WebViewEventKind.Controlled, { [Resources.isControlledField]: isControlled });
   }
 
   public async navigateAsync(url: string, isOpening: boolean = false, policy: WebViewNavigationPolicy = this.policy): Promise<JsonObject | null> {

@@ -44,8 +44,16 @@ export class WebViewFrameSessions {
   private async startAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, session: string, page: string): Promise<void> {
     const sent = [guest.debugger.sendCommand(Resources.pageEnableMethod, {}, session), ...this.privacyGuard.startFrame(guest, controls, session)];
     this.printGuard.startFrame(guest, session, page);
-    sent.push(guest.debugger.sendCommand(Resources.runIfWaitingMethod, {}, session));
-    await Promise.all(sent);
+    await Promise.all([...sent, this.resumeAsync(guest, session)]);
+  }
+
+  private async resumeAsync(guest: IWebViewContents, session: string): Promise<void> {
+    if (!await this.printGuard.isInPlaceAsync(guest, session)) {
+      this.printGuard.endFrame(session);
+      await guest.debugger.sendCommand(Resources.disableScriptsMethod, { [Resources.valueField]: true }, session);
+      this.log(Resources.formatWebViewFrameWithoutScripts(this.view));
+    }
+    await guest.debugger.sendCommand(Resources.runIfWaitingMethod, {}, session);
   }
 
   private noteFailure(reason: string): void {

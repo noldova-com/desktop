@@ -50,32 +50,48 @@ export class WebViewPrintGuard {
     this.judges.clear();
   }
 
-  public async setControlledAsync(isControlled: boolean): Promise<void> {
+  public async setControlledAsync(isControlled: boolean): Promise<boolean> {
+    const guest = this.guest;
+    if (this.isControlled !== isControlled)
+      this.mark(isControlled);
+    if (Object.isNull(guest))
+      return true;
+    await this.settleAsync(guest);
+    if (!isControlled)
+      return true;
+    const isHeld = this.guest === guest && this.isControlled && [...this.judges.values()].every(t => t.isInPlace);
+    if (!isHeld && this.isControlled)
+      this.mark(false);
+    return isHeld;
+  }
+
+  public async settleAsync(guest: IWebViewContents): Promise<void> {
+    if (this.guest === guest)
+      await this.settleJudgesAsync([...this.judges.values()]);
+  }
+
+  private mark(isControlled: boolean): void {
     this.isControlled = isControlled;
     const guest = this.guest;
     if (Object.isNull(guest))
       return;
     for (const [session, judge] of this.judges)
       this.renew(guest, judge, session);
-    await this.settleAsync(guest);
   }
 
-  public async settleAsync(guest: IWebViewContents): Promise<void> {
-    if (this.guest !== guest)
-      return;
+  private async settleJudgesAsync(judges: readonly WebViewPrintJudge[]): Promise<void> {
     const abort = new AbortController();
-    const judges = [...this.judges.values()];
     const late = this.waitAsync(Resources.webViewPrintTimeout, abort.signal).then(() => this.noteLate(judges), () => undefined);
     await Promise.race([Promise.all(judges.map(t => t.script)), late]);
     abort.abort();
   }
 
-  public async isInPlaceAsync(guest: IWebViewContents): Promise<boolean> {
-    const judge = this.judges.get(null);
+  public async isInPlaceAsync(guest: IWebViewContents, session: string | null = null): Promise<boolean> {
+    const judge = this.judges.get(session);
     if (this.guest !== guest || Object.isUndefined(judge))
       return false;
     if (!judge.isInPlace && !judge.isLate)
-      await this.settleAsync(guest);
+      await this.settleJudgesAsync([judge]);
     return judge.isInPlace;
   }
 
@@ -119,7 +135,8 @@ export class WebViewPrintGuard {
       return reply.hasField(Resources.identifierField) ? reply.readString(Resources.identifierField) : null;
     }
     catch (error) {
-      this.noteFailure(String(error));
+      if (!this.noteFailure(String(error)) && !Object.isNull(session))
+        this.judges.delete(session);
       return undefined;
     }
   }
@@ -130,8 +147,10 @@ export class WebViewPrintGuard {
     this.noteFailure(Resources.webViewEngineLate);
   }
 
-  private noteFailure(reason: string): void {
-    if (!Resources.goneFrameErrors.some(t => reason.includes(t)))
+  private noteFailure(reason: string): boolean {
+    const isNoted = !Resources.goneFrameErrors.some(t => reason.includes(t));
+    if (isNoted)
       this.log(Resources.formatWebViewPrintsNotHeld(this.view, reason));
+    return isNoted;
   }
 }

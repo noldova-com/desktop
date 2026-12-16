@@ -832,6 +832,27 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async refusesAnAgentAViewWhosePageDoesntTakeThePrintRuleAndNeverMarksIt(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const launcher = new FakeRuntimeLauncher(connection);
+    const [electron] = await WebViewHostTests.startWithAsync(launcher);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await WebViewHostTests.openAsync(electron);
+    WebViewHostTests.expect(electron, "1");
+    const guest = electron.webViews.createGuest(window.webContents.id, WebViewHostTests.PARTITION);
+    await WebViewHostTests.attachAsync(electron, "1", guest.contents.id);
+    guest.contents.debugger.replies.set("Page.addScriptToEvaluateOnNewDocument", () => Promise.reject(new Error("refused")));
+
+    const refused = await this.commandAsync(launcher, connection, WebViewAction.SetControlled, "1", true);
+    const marks = WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Controlled").length;
+    guest.contents.debugger.replies.delete("Page.addScriptToEvaluateOnNewDocument");
+    const given = await this.commandAsync(launcher, connection, WebViewAction.SetControlled, "1", true);
+
+    Assert.areEqual(JSON.stringify([{ kind: "Unavailable" }, 0, null]), JSON.stringify([refused["failure"], marks, given["value"]]));
+    Assert.areEqual(1, WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Controlled").length);
+  }
+
+  @TestMethod
   public async tellsOnlyTheWindowWhenAViewIsMarkedControlledAndKeepsTheMarkThroughAPlacementAndARuntimeRestartUntilTheViewCloses(): Promise<void> {
     const [first, second] = [new FakeRuntimeConnection(), new FakeRuntimeConnection()];
     const launcher = new FakeRuntimeLauncher(first, second);
