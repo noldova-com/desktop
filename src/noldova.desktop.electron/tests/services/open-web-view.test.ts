@@ -71,7 +71,7 @@ class OpenWebViewHarness {
   public static readonly PARTITION: string = "persist:browser.workspace-1";
 
   public readonly view: FakeWebView = new FakeWebView(7, 3, OpenWebViewHarness.PARTITION);
-  public readonly session: FakeWebViewSession = new FakeWebViewSession();
+  public readonly session: FakeWebViewSession;
   public readonly waits: FakeWaits = new FakeWaits();
   public readonly filterCaller: FakeWebViewFilterCaller = new FakeWebViewFilterCaller();
   public readonly events: WebViewEvent[] = [];
@@ -94,7 +94,8 @@ class OpenWebViewHarness {
 
   private markLost: () => void = () => undefined;
 
-  public constructor(declaration: WebViewDeclaration, platform: string = "linux", saved: WebViewSavedSession | null = null) {
+  public constructor(declaration: WebViewDeclaration, platform: string = "linux", saved: WebViewSavedSession | null = null, reportsRequestEnds: boolean = true) {
+    this.session = new FakeWebViewSession(true, reportsRequestEnds);
     this.lost = new Promise(resolve => {
       this.markLost = () => {
         this.isLost = true;
@@ -422,6 +423,92 @@ export class OpenWebViewTests {
     Assert.areEqual(0, before);
     Assert.isTrue(begun > 0);
     Assert.areEqual(isShownExempt ? "true 1" : " 0", `${cookies} ${scripts}`);
+  }
+
+  @TestMethod
+  @TestData("aborted")
+  @TestData("downloaded")
+  @TestData("empty")
+  public async givesThePageThatStaysItsPrivacySettingsBackAsSoonAsALoadEndsWithoutAPageThoughItStillLoadsItself(end: string): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const { contents, open } = harness;
+    const controls = (): string => contents.debugger.sent.filter(t => t.method === "Network.setCookieControls").map(t => String(Reflect.get(t.params, "enableThirdPartyCookieRestriction"))).join(",");
+    const page = (id: number, name: string): IWebViewRequest => ({ id, url: `https://${name}/`, webContentsId: 7, resourceType: "mainFrame" });
+    for (const name of ["example.com", "exempt.org"])
+      harness.session.addresses.set(name, ["93.184.215.14"]);
+    open.setAllowedOrigins(["https://example.com", "https://exempt.org"]);
+    harness.privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block, undefined, undefined, undefined, ["exempt.org"]);
+    await OpenWebViewTests.allowsAsync(open, page(1, "example.com"));
+    contents.show("https://example.com/");
+    contents.loading = true;
+    const exempt = page(3, "exempt.org");
+    const endLoad = async (request: IWebViewRequest): Promise<void> => {
+      if (end === "aborted")
+        open.noteRequestEnd(request.id, true);
+      if (end === "downloaded")
+        open.noteDownload(request.url);
+      if (end === "empty")
+        await open.allowsResponseAsync({ ...request, statusCode: 204 });
+    };
+
+    await OpenWebViewTests.allowsAsync(open, exempt);
+    if (end === "downloaded")
+      await open.allowsResponseAsync({ ...exempt, statusCode: 200 });
+    open.noteRequestEnd(exempt.id, false);
+    await endLoad(page(2, "example.com"));
+    const during = controls();
+    await endLoad(exempt);
+    const after = controls();
+
+    Assert.areEqual("true,false", during);
+    Assert.areEqual("true,false,true", after);
+  }
+
+  @TestMethod
+  public async keepsThePrivacySettingsOfAnAnsweredLoadThatIsGivenUpUntilTheEngineStopsLoading(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const { contents, open } = harness;
+    for (const name of ["example.com", "exempt.org"])
+      harness.session.addresses.set(name, ["93.184.215.14"]);
+    open.setAllowedOrigins(["https://example.com", "https://exempt.org"]);
+    harness.privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block, undefined, undefined, undefined, ["exempt.org"]);
+    await OpenWebViewTests.allowsAsync(open, { id: 1, url: "https://example.com/", webContentsId: 7, resourceType: "mainFrame" });
+    contents.show("https://example.com/");
+    contents.loading = true;
+    const exempt: IWebViewRequest = { id: 2, url: "https://exempt.org/", webContentsId: 7, resourceType: "mainFrame" };
+
+    await OpenWebViewTests.allowsAsync(open, exempt);
+    await open.allowsResponseAsync({ ...exempt, statusCode: 200 });
+    open.noteRequestEnd(exempt.id, true);
+    await OpenWebViewTests.drainAsync();
+    const during = OpenWebViewTests.readCookieControls(contents);
+    contents.emit("did-stop-loading");
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("true,false|true,false,true", [during, OpenWebViewTests.readCookieControls(contents)].join("|"));
+  }
+
+  @TestMethod
+  public async givesAPageThatNeedsNoRequestItsOwnPrivacySettingsOnceItStopsLoading(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const { contents, open } = harness;
+    for (const name of ["example.com", "exempt.org"])
+      harness.session.addresses.set(name, ["93.184.215.14"]);
+    open.setAllowedOrigins(["https://example.com", "https://exempt.org"]);
+    harness.privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block, undefined, undefined, undefined, ["exempt.org"]);
+    for (const [index, name] of ["example.com", "exempt.org"].entries()) {
+      await OpenWebViewTests.allowsAsync(open, { id: index + 1, url: `https://${name}/`, webContentsId: 7, resourceType: "mainFrame" });
+      contents.show(`https://${name}/`);
+      contents.emit("did-stop-loading");
+      await OpenWebViewTests.drainAsync();
+    }
+    const before = OpenWebViewTests.readCookieControls(contents);
+
+    contents.show("about:blank");
+    contents.emit("did-stop-loading");
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("true,false|true,false,true", [before, OpenWebViewTests.readCookieControls(contents)].join("|"));
   }
 
   @TestMethod
@@ -1299,7 +1386,7 @@ export class OpenWebViewTests {
 
     const first = await harness.open.judgeRequestAsync(page);
     const again = await harness.open.judgeRequestAsync(page);
-    harness.open.endRequest(page.id);
+    harness.open.noteRequestEnd(page.id, false);
     const next = await harness.open.judgeRequestAsync(page);
     harness.open.setAllowedOrigins([]);
     const refused = await harness.open.judgeRequestAsync({ ...page, id: 2 });
@@ -1442,7 +1529,7 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async asksTheFilterAboutANewPagesFirstRequestOnlyOnceThePageIsShownOrWithoutAPageAtTheLimitAndNeverWithTheLastOne(): Promise<void> {
+  public async asksTheFilterAboutANewPagesFirstRequestOnlyOnceThePageIsShownOrWithoutAPageAtABlockingRequestsLimitAndNeverWithTheLastOne(): Promise<void> {
     const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true } })).startAsync();
     const { contents, filterCaller, open } = harness;
     open.setAllowedOrigins(["https://example.com", "https://example.org"]);
@@ -1451,7 +1538,7 @@ export class OpenWebViewTests {
     contents.show("https://example.com/");
     const receiveAsync = (statusCode?: number): Promise<boolean> =>
       open.allowsResponseAsync({ id: 1, url: "https://example.org/", resourceType: "mainFrame", ...Object.isUndefined(statusCode) ? {} : { statusCode } });
-    const askAsync = (): Promise<boolean> => OpenWebViewTests.allowsAsync(open, { id: 2, url: "https://example.org/a.js", resourceType: "script" });
+    const askAsync = (resourceType: string = "script"): Promise<boolean> => OpenWebViewTests.allowsAsync(open, { id: 2, url: "https://example.org/a.js", resourceType });
 
     await receiveAsync(200);
     await askAsync();
@@ -1475,19 +1562,22 @@ export class OpenWebViewTests {
     contents.emit("did-stop-loading");
     await downloaded;
     await receiveAsync(200);
-    const late = askAsync();
-    harness.waits.elapse(250);
+    const late = askAsync("xhr");
+    await OpenWebViewTests.drainAsync();
+    harness.waits.elapse(1_000);
     await late;
-    await askAsync();
+    const last = askAsync();
     contents.emit("did-stop-loading");
+    await last;
+    await receiveAsync(204);
     await askAsync();
 
     Assert.areEqual("2,3", [held, heldAgain].join(","));
-    Assert.areEqual("https://example.com,https://example.com,https://example.org,https://example.org,https://example.org,null,null,https://example.org", filterCaller.requests.map(t => t.pageOrigin).join(","));
+    Assert.areEqual("https://example.com,https://example.com,https://example.org,https://example.org,https://example.org,null,https://example.org,https://example.org", filterCaller.requests.map(t => t.pageOrigin).join(","));
   }
 
   @TestMethod
-  public async asksTheFilterAboutAMovedFramesRequestOnlyOnceTheEngineSaysItMovedOrWithoutADocumentAtTheLimitAndNeverWithTheLastOne(): Promise<void> {
+  public async asksTheFilterAboutAMovedFramesRequestOnlyOnceTheEngineSaysItMovedOrWithoutADocumentAtABlockingRequestsLimitAndNeverWithTheLastOne(): Promise<void> {
     const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true } })).startAsync();
     const { contents, filterCaller, open } = harness;
     open.setAllowedOrigins(["https://example.com", "https://example.org"]);
@@ -1497,7 +1587,7 @@ export class OpenWebViewTests {
     const before = new FakeWebViewFrame(9, "https://example.com");
     const after = new FakeWebViewFrame(9, "https://example.org");
     const receiveAsync = (statusCode: number = 200): Promise<boolean> => open.allowsResponseAsync({ id: 1, url: "https://example.org/f", resourceType: "subFrame", frame: before, statusCode });
-    const askAsync = (frame: FakeWebViewFrame): Promise<boolean> => OpenWebViewTests.allowsAsync(open, { id: 2, url: "https://example.org/a.png", resourceType: "image", frame });
+    const askAsync = (frame: FakeWebViewFrame, resourceType: string = "image"): Promise<boolean> => OpenWebViewTests.allowsAsync(open, { id: 2, url: "https://example.org/a.png", resourceType, frame });
     const moved = (routingId: number, isMainFrame: boolean = false, processId: number = FakeWebViewContents.PROCESS): void =>
       contents.emit("did-frame-navigate", {}, "https://example.org/f", 200, "OK", isMainFrame, processId, routingId);
     const heldAsync = async (): Promise<number> => {
@@ -1528,15 +1618,18 @@ export class OpenWebViewTests {
     contents.emit("did-stop-loading");
     await downloaded;
     await receiveAsync();
-    const late = askAsync(before);
-    harness.waits.elapse(250);
+    const late = askAsync(before, "xhr");
+    await OpenWebViewTests.drainAsync();
+    harness.waits.elapse(1_000);
     await late;
-    await askAsync(before);
+    const last = askAsync(before);
+    open.noteDownload("https://example.org/f");
+    await last;
     contents.show("https://example.com/next");
     await askAsync(before);
 
     Assert.areEqual("2,3", [held, heldAgain].join(","));
-    Assert.areEqual("https://example.com,https://example.com,https://example.org,https://example.com,https://example.com,null,null,https://example.com", filterCaller.requests.map(t => String(t.frameOrigin)).join(","));
+    Assert.areEqual("https://example.com,https://example.com,https://example.org,https://example.com,https://example.com,null,https://example.com,https://example.com", filterCaller.requests.map(t => String(t.frameOrigin)).join(","));
     Assert.areEqual("https://example.com", [...new Set(filterCaller.requests.map(t => t.pageOrigin))].join(","));
   }
 
@@ -1562,6 +1655,118 @@ export class OpenWebViewTests {
     await asked;
 
     Assert.areEqual("0,https://example.com", [held, ...filterCaller.requests.map(t => String(t.frameOrigin))].join(","));
+  }
+
+  @TestMethod
+  @TestData("downloaded", "https://example.com")
+  @TestData("crashed", "https://example.com")
+  @TestData("gone", "null")
+  @TestData("closed", "null")
+  public async endsTheWaitForANewPageOnceItsLoadOrItsViewEnds(end: string, page: string): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true } })).startAsync();
+    const { contents, filterCaller, open } = harness;
+    const frame = new FakeWebViewFrame(9, "https://example.com");
+    open.setAllowedOrigins(["https://example.com"]);
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
+    contents.show("https://example.com/");
+    contents.loading = true;
+    contents.frames = [9];
+    const load = { url: "https://example.com/next", statusCode: 200 };
+    await open.allowsResponseAsync({ ...load, id: 1, resourceType: "mainFrame" });
+    const inner = { ...load, url: "https://example.com/frame" };
+    await open.allowsResponseAsync({ ...inner, id: 2, resourceType: "subFrame", frame });
+
+    const asked = OpenWebViewTests.allowsAsync(open, { id: 3, url: "https://example.com/a.png", resourceType: "image", frame });
+    await OpenWebViewTests.drainAsync();
+    const early = filterCaller.requests.length;
+    if (end === "downloaded")
+      for (const { url } of [load, inner])
+        open.noteDownload(url);
+    if (end === "crashed")
+      contents.emit("render-process-gone", {}, { reason: "crashed" });
+    if (end === "gone")
+      contents.emit("destroyed");
+    if (end === "closed")
+      open.close();
+    const isAllowed = await asked;
+
+    Assert.areEqual([0, page, page === "null" ? "false" : "true"].join(","), [early, ...filterCaller.requests.map(t => t.pageOrigin), isAllowed].join(","));
+  }
+
+  @TestMethod
+  @TestData("shown", true, "0,https://example.org")
+  @TestData("unreported", true, "0,null")
+  @TestData("unreported", false, "0,null")
+  public async waitsForTheEnginesWordOfAnAnsweredLoadThatIsGivenUpAndNamesNoPageWithoutIt(word: string, reportsRequestEnds: boolean, expected: string): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true } }), "linux", null, reportsRequestEnds).startAsync();
+    const { contents, filterCaller, open } = harness;
+    open.setAllowedOrigins(["https://example.com", "https://example.org"]);
+    for (const name of ["example.com", "example.org"])
+      harness.session.addresses.set(name, ["93.184.216.34"]);
+    contents.show("https://example.com/");
+    contents.loading = true;
+    await open.allowsResponseAsync({ id: 1, url: "https://example.org/film.mp4", resourceType: "mainFrame", statusCode: 200 });
+
+    const asked = OpenWebViewTests.allowsAsync(open, { id: 2, url: "https://example.org/film.mp4", resourceType: "media" });
+    if (reportsRequestEnds)
+      open.noteRequestEnd(1, true);
+    await OpenWebViewTests.drainAsync();
+    const early = filterCaller.requests.length;
+    if (word === "shown")
+      contents.show("https://example.org/film.mp4");
+    else
+      harness.waits.elapse(10_000);
+    await asked;
+
+    Assert.areEqual(expected, [early, ...filterCaller.requests.map(t => t.pageOrigin)].join(","));
+  }
+
+  @TestMethod
+  public async startsNoWaitForALoadThatEndedWhileItsInjectionWasRead(): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true, inject: true } })).startAsync();
+    const { contents, filterCaller, open } = harness;
+    const injection = Promise.withResolvers<WebViewInjection | null>();
+    open.setAllowedOrigins(["https://example.com"]);
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
+    contents.show("https://example.com/");
+    contents.loading = true;
+    filterCaller.injection = () => injection.promise;
+    const load: IWebViewRequest = { id: 1, url: "https://example.com/next", resourceType: "mainFrame", method: "GET" };
+    await OpenWebViewTests.allowsAsync(open, load);
+
+    const answered = open.allowsResponseAsync({ ...load, statusCode: 200 });
+    await OpenWebViewTests.drainAsync();
+    open.noteRequestEnd(load.id, true);
+    injection.resolve(null);
+    await answered;
+    void OpenWebViewTests.allowsAsync(open, { id: 2, url: "https://example.com/a.png", resourceType: "image" });
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("https://example.com", filterCaller.requests.map(t => t.pageOrigin).join(","));
+  }
+
+  @TestMethod
+  public async keepsLoadsOfOneAddressWaitingWhenADownloadCanBeEithers(): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true } })).startAsync();
+    const { contents, filterCaller, open } = harness;
+    const frame = new FakeWebViewFrame(9, "https://example.com");
+    open.setAllowedOrigins(["https://example.com", "https://example.org"]);
+    harness.session.addresses.set("example.org", ["93.184.216.34"]);
+    contents.show("https://example.com/");
+    contents.loading = true;
+    contents.frames = [9];
+    const load = { url: "https://example.org/next", statusCode: 200 };
+    await open.allowsResponseAsync({ ...load, id: 1, resourceType: "mainFrame" });
+    await open.allowsResponseAsync({ ...load, id: 2, resourceType: "subFrame", frame });
+
+    const asked = OpenWebViewTests.allowsAsync(open, { id: 3, url: "https://example.org/a.png", resourceType: "image" });
+    open.noteDownload(load.url);
+    await OpenWebViewTests.drainAsync();
+    const held = filterCaller.requests.length;
+    contents.show(load.url);
+    await asked;
+
+    Assert.areEqual("0,https://example.org", [held, ...filterCaller.requests.map(t => t.pageOrigin)].join(","));
   }
 
   @TestMethod
@@ -4094,6 +4299,10 @@ export class OpenWebViewTests {
     await harness.open.bindAsync(contents);
     harness.events.length = 0;
     return contents;
+  }
+
+  private static readCookieControls(contents: FakeWebViewContents): string {
+    return contents.debugger.sent.filter(t => t.method === "Network.setCookieControls").map(t => String(Reflect.get(t.params, "enableThirdPartyCookieRestriction"))).join(",");
   }
 
   private static async allowsAsync(open: OpenWebView, request: IWebViewRequest): Promise<boolean> {

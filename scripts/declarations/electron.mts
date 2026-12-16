@@ -9,3 +9,10 @@
 import type * as entry from "@noldova/desktop.electron";
 
 export type Entries = [typeof entry];
+
+export const requests: Pick<entry.IWebViewSession, "onRequestEnded"> = {
+  onRequestEnded(listener) {
+    listener(1, 2);
+    listener(1, 2, true);
+  }
+};

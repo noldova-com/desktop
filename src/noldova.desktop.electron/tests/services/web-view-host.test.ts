@@ -1347,6 +1347,37 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async endsOnlyTheWaitOfTheViewWhoseRequestEndedWithoutAContentsId(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ filter: { requests: true } }) });
+    await WebViewHostTests.openAsync(electron);
+    await WebViewHostTests.openAsync(electron);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    session.addresses.set("example.com", ["93.184.216.34"]);
+    connection.answers.set("desktop.webViewFilterRequests", Response.success("r", ["Allow"]));
+    const pages = [1, 2].map(t => WebViewHostTests.view(electron, t - 1).contents);
+    for (const [index, contents] of pages.entries()) {
+      await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, `${index + 1}`, [...WebViewHostTests.ALLOWED]);
+      contents.show("https://example.com/");
+      contents.loading = true;
+      const load = { id: index + 1, url: `https://example.com/${index + 1}`, webContentsId: contents.id, resourceType: "mainFrame", statusCode: 200 };
+      Assert.isTrue(await session.requestAsync(load) && await session.receiveAsync(load));
+    }
+    const readAsked = (): string => connection.payloads.filter((_, i) => connection.calls[i] === "desktop.webViewFilterRequests")
+      .flatMap(t => Array.isArray(t) ? t.map(u => WebViewHostTests.json(u)) : []).map(t => `${String(t["url"])} ${String(t["pageOrigin"])}`).join(",");
+    const held = pages.map((t, i) => session.requestAsync({ id: i + 11, url: `https://example.com/${i + 1}.png`, webContentsId: t.id, resourceType: "image" }));
+
+    session.endRequest(undefined, 1);
+    electron.webViews.clock.advance(10_000);
+    await Condition.waitAsync(() => !String.isNullOrWhitespace(readAsked()));
+    const first = readAsked();
+    pages[1]?.show("https://example.com/2");
+
+    Assert.areEqual("true,true", (await Promise.all(held)).join(","));
+    Assert.areEqual("https://example.com/1.png null", first);
+    Assert.areEqual("https://example.com/1.png null,https://example.com/2.png https://example.com", readAsked());
+  }
+
+  @TestMethod
   public async appliesPublicNavigationToOneViewOnlyAndRestrictsItAfterAnInvalidChange(): Promise<void> {
     const [electron, launcher, connection] = await WebViewHostTests.startAsync();
     await WebViewHostTests.openAsync(electron);
