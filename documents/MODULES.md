@@ -234,7 +234,8 @@ The runtime decides which modules are active, and the window and the command lin
    Their refusals live in the main process, so these five calls answer without checking their values.
 8. A module whose `switchSetting` is `false` is off: no host activates it, it shows as off with no cause, and each module that depends on it shows as blocked by it.
    When that setting changes while the app runs, the runtime turns the module off or on at once, and the window and the command line follow it.
-   Turning it off deactivates its dependents, then the module, in every host, as in step 7; a method call in flight to one of them sees its signal abort.
+   Turning it off deactivates its dependents, then the module, in every host, as in step 7; a method call or a command run in flight to one of them sees its signal abort.
+   An answer its handler gives right then still counts; the runtime answers any other itself, as `Unavailable` with "The module clock stopped before it answered this request.", naming the module.
    The runtime takes one change at a time, in the order they come, and each reads the setting when it runs, so changes in a row settle on the value the setting ends with.
    It hears changes from before the first module starts, and applies one made while the modules start once they have all started.
    Turning it on activates the module, then each dependent that it alone blocked, in dependency order, as in steps 2 to 4; no other module restarts.

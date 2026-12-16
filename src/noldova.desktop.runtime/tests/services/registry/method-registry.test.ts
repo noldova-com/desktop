@@ -50,4 +50,23 @@ export class MethodRegistryTests {
 
     Assert.areEqual(MethodRegistryTests.SECOND, registry.find(MethodRegistryTests.NAME));
   }
+
+  @TestMethod
+  public tellsWhoeverListensOnceWhenAMethodIsWithdrawn(): void {
+    const registry = new MethodRegistry();
+    const heard: string[] = [];
+    const first = registry.register(MethodRegistryTests.NAME, MethodRegistryTests.FIRST);
+    const other = registry.register(new QualifiedName("notes", "close"), MethodRegistryTests.FIRST);
+    registry.onWithdrawn(MethodRegistryTests.NAME, () => heard.push(`open ${Object.isUndefined(registry.find(MethodRegistryTests.NAME))}`));
+    registry.onWithdrawn(MethodRegistryTests.NAME, () => heard.push("disposed"))[Symbol.dispose]();
+
+    other[Symbol.dispose]();
+    Assert.areEqual(0, heard.length);
+    first[Symbol.dispose]();
+    const second = registry.register(MethodRegistryTests.NAME, MethodRegistryTests.SECOND);
+    first[Symbol.dispose]();
+    second[Symbol.dispose]();
+
+    Assert.areEqual("open true", heard.join(","));
+  }
 }

@@ -87,6 +87,26 @@ export class CommandRegistryTests {
     Assert.areEqual(4, commands.list.sequence);
   }
 
+  @TestMethod
+  public tellsWhoeverListensOnceWhenACommandIsWithdrawn(): void {
+    const commands = new CommandRegistry();
+    const name = QualifiedName.parse("clock.tick");
+    const heard: string[] = [];
+    const first = commands.register(CommandRegistryTests.create("clock.tick"));
+    const other = commands.register(CommandRegistryTests.create("clock.reset"));
+    commands.onWithdrawn(name, () => heard.push(`tick ${Object.isUndefined(commands.find(name))}`));
+    commands.onWithdrawn(name, () => heard.push("disposed"))[Symbol.dispose]();
+
+    other[Symbol.dispose]();
+    Assert.areEqual(0, heard.length);
+    first[Symbol.dispose]();
+    const second = commands.register(CommandRegistryTests.create("clock.tick"));
+    first[Symbol.dispose]();
+    second[Symbol.dispose]();
+
+    Assert.areEqual("tick true", heard.join(","));
+  }
+
   private static create(name: string): RuntimeCommand {
     return new RuntimeCommand(name, "Title", null, null, { handleAsync: async () => null });
   }

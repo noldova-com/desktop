@@ -11,10 +11,12 @@ import { CommandList, type QualifiedName } from "@noldova/desktop.protocol";
 import { CommandRegisteredException } from "../../exceptions/command-registered.exception.js";
 import { Registration } from "../../models/registration.js";
 import type { RuntimeCommand } from "../../models/runtime-command.js";
+import { Withdrawals } from "./withdrawals.js";
 
 export class CommandRegistry {
   private readonly commands: Map<string, RuntimeCommand> = new Map();
   private readonly watches: Map<RuntimeCommand, Registration> = new Map();
+  private readonly withdrawals: Withdrawals = new Withdrawals();
   private readonly changed: (list: CommandList) => void;
   private sequence: number = 0;
 
@@ -45,6 +47,10 @@ export class CommandRegistry {
     return this.commands.get(name.text);
   }
 
+  public onWithdrawn(name: QualifiedName, listener: () => void): Registration {
+    return this.withdrawals.listen(name, listener);
+  }
+
   private unregister(command: RuntimeCommand): void {
     const name = command.info.name.text;
     if (this.commands.get(name) !== command)
@@ -53,6 +59,7 @@ export class CommandRegistry {
     this.watches.get(command)?.[Symbol.dispose]();
     this.watches.delete(command);
     this.publish();
+    this.withdrawals.report(command.info.name);
   }
 
   private publish(): void {

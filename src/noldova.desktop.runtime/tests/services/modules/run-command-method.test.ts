@@ -6,10 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { once } from "node:events";
+
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { CommandRun, FailureCode, QualifiedName, Request, ShellMethods } from "@noldova/desktop.protocol";
-import { RuntimeBuild } from "@noldova/desktop.runtime";
+import { RuntimeBuild, RuntimeCommand } from "@noldova/desktop.runtime";
 
 import { ModuleSourceFixture } from "../../fixtures/module-source.fixture.js";
 import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
@@ -41,6 +43,43 @@ export class RunCommandMethodTests {
       Assert.areEqual(FailureCode.InvalidParams, invalid.failure?.code);
       Assert.areEqual(FailureCode.Unavailable, refused.failure?.code);
       Assert.areEqual("The command clock.tick is not enabled now.", refused.failure?.message);
+    });
+  }
+
+  @TestMethod
+  public answersTheOpenRunsOfAWithdrawnCommandAtOnce(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const host = await fixture.startAsync();
+      const signals: AbortSignal[] = [];
+      const started = Promise.withResolvers<void>();
+      const answering = host.commands.register(new RuntimeCommand("clock.tick", "Tick", null, null, {
+        handleAsync: async t => {
+          await once(t.signal, "abort");
+          return "last";
+        }
+      }));
+      const ignoring = host.commands.register(new RuntimeCommand("clock.pause", "Pause", null, null, {
+        handleAsync: t => {
+          signals.push(t.signal);
+          started.resolve();
+          return new Promise(() => undefined);
+        }
+      }));
+      const { connection } = await fixture.handshakeAsync("tester", RuntimeBuild.identity);
+      connection.sendMessages(
+        new Request("tester:1", ShellMethods.runCommand, new CommandRun(QualifiedName.parse("clock.tick"), null).toJson()),
+        new Request("tester:2", ShellMethods.runCommand, new CommandRun(QualifiedName.parse("clock.pause"), null).toJson()));
+      await started.promise;
+
+      answering[Symbol.dispose]();
+      ignoring[Symbol.dispose]();
+      const answered = await connection.readAnswerAsync("tester:1");
+      const ended = await connection.readAnswerAsync("tester:2");
+
+      Assert.areEqual("last", answered.payload);
+      Assert.areEqual(FailureCode.Unavailable, ended.failure?.code);
+      Assert.areEqual("The module clock stopped before it answered this request.", ended.failure?.message);
+      Assert.areEqual("true", signals.map(t => t.aborted).join(","));
     });
   }
 }

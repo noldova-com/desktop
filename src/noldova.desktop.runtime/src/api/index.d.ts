@@ -9126,7 +9126,9 @@ export interface IRuntimePartContext {
   /**
    * Registers a handler for one of the methods the module's declaration
    * contributes. The signal a call gets also aborts when the module
-   * deactivates, such as when its switch setting turns it off.
+   * deactivates, such as when its switch setting turns it off. The runtime
+   * then answers a call the handler leaves open itself, as `Unavailable`; an
+   * answer the handler gives as the signal aborts still counts.
    *
    * @param name The method's name, `<id>.<name>`.
    * @param handler Its handler.
@@ -9164,7 +9166,8 @@ export interface IRuntimePartContext {
   /**
    * Registers one of the commands the module's declaration contributes. A
    * window runs it through `desktop.runCommand`; it is withdrawn when the
-   * module deactivates.
+   * module deactivates, and a run still open then sees its signal abort and is
+   * answered as a method's call is.
    *
    * @param command The command, its title, icon, default key and handler.
    * @throws {RegistrationException} When the declaration does not contribute
@@ -14880,6 +14883,26 @@ export declare class MethodRegistry {
    * ```
    */
   public find(name: QualifiedName): IMethodHandler | undefined;
+
+  /**
+   * Hears the next removal of a method, such as when its module deactivates.
+   * The runtime uses it to answer the requests still open then.
+   *
+   * @param name The method's name.
+   * @param listener Called once, as the registration of the method with this
+   * name is disposed.
+   * @returns The registration; disposing it stops hearing.
+   * @example
+   * ```ts
+   * import { QualifiedName } from "@noldova/desktop.protocol";
+   * import type { MethodRegistry, Registration } from "@noldova/desktop.runtime";
+   *
+   * export function watch(methods: MethodRegistry, gone: () => void): Registration {
+   *   return methods.onWithdrawn(QualifiedName.parse("notes.open"), gone);
+   * }
+   * ```
+   */
+  public onWithdrawn(name: QualifiedName, listener: () => void): Registration;
 }
 
 /**
@@ -15402,6 +15425,26 @@ export declare class CommandRegistry {
    * ```
    */
   public find(name: QualifiedName): RuntimeCommand | undefined;
+
+  /**
+   * Hears the next removal of a command, such as when its module deactivates.
+   * The runtime uses it to answer the runs still open then.
+   *
+   * @param name The command's name.
+   * @param listener Called once, as the registration of the command with this
+   * name is disposed.
+   * @returns The registration; disposing it stops hearing.
+   * @example
+   * ```ts
+   * import { QualifiedName } from "@noldova/desktop.protocol";
+   * import type { CommandRegistry, Registration } from "@noldova/desktop.runtime";
+   *
+   * export function watch(commands: CommandRegistry, gone: () => void): Registration {
+   *   return commands.onWithdrawn(QualifiedName.parse("clock.tick"), gone);
+   * }
+   * ```
+   */
+  public onWithdrawn(name: QualifiedName, listener: () => void): Registration;
 }
 
 /**
