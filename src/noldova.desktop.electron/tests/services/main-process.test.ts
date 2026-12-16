@@ -199,6 +199,8 @@ export class MainProcessTests {
     Assert.areEqual(1, MainProcessStartFixture.closeRequests(window).length);
     Assert.areEqual("Ask,Save", kinds.join(","));
     Assert.isFalse(window.isGone);
+    Assert.isFalse(electron.ipcMain.invoke("desktop:setUnsavedText", { ...MainProcessStartFixture.trustedEvent("linux"), senderFrame: null }, true) === true);
+    Assert.isTrue(electron.ipcMain.invoke("desktop:setUnsavedText", MainProcessStartFixture.trustedEvent("linux"), true) === true);
     Assert.isFalse(electron.ipcMain.invoke("desktop:closeHold", { ...MainProcessStartFixture.trustedEvent("linux"), senderFrame: null }, request) === true);
     Assert.isTrue(electron.ipcMain.invoke("desktop:closeHold", MainProcessStartFixture.trustedEvent("linux"), request) === true);
     Assert.isTrue(electron.ipcMain.invoke("desktop:closeAnswer", MainProcessStartFixture.trustedEvent("linux"), request, true) === true);

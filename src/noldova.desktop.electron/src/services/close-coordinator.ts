@@ -19,23 +19,44 @@ export class CloseCoordinator {
   private readonly timeout: number;
   private readonly pending: Map<string, (canClose: boolean) => void> = new Map();
   private readonly timers: Map<string, ReturnType<typeof setTimeout>> = new Map();
+  private hasUnsavedText: boolean = false;
+  private confirmAsync: (signal: AbortSignal) => Promise<boolean> = () => Promise.resolve(false);
+  private question: AbortController | undefined;
+  private decision: Promise<boolean> | undefined;
 
   public constructor(send: (requestId: string, kind: CloseRequestKind) => boolean, timeout: number) {
     ArgumentOutOfRangeException.throwIfNotPositiveInteger(timeout, Resources.timeoutParameter);
 
     this.send = send;
     this.timeout = timeout;
+    this.question = undefined;
+    this.decision = undefined;
+  }
+
+  public onUnsavedTextTimeout(confirmAsync: (signal: AbortSignal) => Promise<boolean>): void {
+    this.confirmAsync = confirmAsync;
+  }
+
+  public setUnsavedText(value: unknown): boolean {
+    if (!Object.isBoolean(value))
+      return false;
+    this.hasUnsavedText = value;
+    this.decision = undefined;
+    this.question?.abort();
+    return true;
   }
 
   public requestAsync(kind: CloseRequestKind = CloseRequestKind.Close): Promise<boolean> {
+    if (kind !== CloseRequestKind.Save && this.pending.size === 0 && Object.isUndefined(this.question))
+      this.decision = undefined;
     const requestId = randomUUID();
     return new Promise<boolean>(resolve => {
-      const finish = (canClose: boolean): void => {
+      const finish = (canClose: boolean | Promise<boolean>): void => {
         this.stopTimer(requestId);
         this.pending.delete(requestId);
         resolve(canClose);
       };
-      this.timers.set(requestId, setTimeout(() => finish(true), this.timeout));
+      this.timers.set(requestId, setTimeout(() => finish(this.allowTimeoutAsync()), this.timeout));
       this.pending.set(requestId, finish);
       if (!this.send(requestId, kind))
         finish(true);
@@ -58,8 +79,31 @@ export class CloseCoordinator {
   }
 
   public release(): void {
+    this.setUnsavedText(false);
     for (const finish of [...this.pending.values()])
       finish(true);
+  }
+
+  private allowTimeoutAsync(): Promise<boolean> {
+    if (!this.hasUnsavedText)
+      return Promise.resolve(true);
+    this.decision ??= this.askAsync();
+    return this.decision;
+  }
+
+  private async askAsync(): Promise<boolean> {
+    const question = new AbortController();
+    this.question = question;
+    try {
+      return await this.confirmAsync(question.signal) && !question.signal.aborted;
+    }
+    catch {
+      return false;
+    }
+    finally {
+      if (this.question === question)
+        this.question = undefined;
+    }
   }
 
   private stopTimer(requestId: string): void {

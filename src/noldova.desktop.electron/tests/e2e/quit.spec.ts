@@ -18,6 +18,7 @@ import { ClockWorkFixture } from "./fixtures/clock-work.fixture.ts";
 import { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { MediaFixture } from "./fixtures/media.fixture.ts";
+import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import { TabContentFixture } from "./fixtures/tab-content.fixture.ts";
 
 async function quitAsync(mainProcess: MainProcessFixture): Promise<void> {
@@ -177,6 +178,71 @@ test.describe("quitting while a module works", () => {
     expect(existsSync(path.join(mainProcess.dataDirectory, "work", "clock", "stopped"))).toBe(true);
     expect(await readFile(path.join(mainProcess.dataDirectory, "logs", "runtime.log"), "utf8")).toContain("clock: The clock began counting.\n");
   });
+});
+
+test.describe("a blocked page at close", () => {
+  for (const action of ["Close", "Quit"])
+    for (const draft of [true, false])
+      test(`${action} ${draft ? "asks before losing unsaved text" : "continues after a cleared draft"}`, async ({ mainProcess }) => {
+        const page = mainProcess.window;
+        const note = await TabContentFixture.openAsync(page, "document/notes.note/1");
+        const summary = note.getByRole("textbox", { name: "Summary" });
+        await summary.fill("Draft kept only in this window");
+        if (!draft)
+          await summary.clear();
+        const exits = action === "Quit" || process.platform !== "darwin" && !await PageBridgeFixture.evaluateAsync(page, t => t.readTrayAvailable());
+        await mainProcess.stopTracingAsync();
+        await mainProcess.application.evaluate(async ({ BrowserWindow, dialog }) => {
+          const win = BrowserWindow.getAllWindows()[0];
+          if (win === undefined)
+            throw new Error("The Notes window is missing.");
+          const asked: string[] = [];
+          globalThis.desktopAskedBoxes = asked;
+          dialog.showMessageBox = (first: unknown, second?: unknown) => {
+            const options = second ?? first;
+            const message = typeof options === "object" && options !== null && "message" in options ? String(options.message) : "";
+            const buttons = typeof options === "object" && options !== null && "buttons" in options && Array.isArray(options.buttons) ? options.buttons.map(String) : [];
+            asked.push(`${message} ${buttons.join("/")}`);
+            return Promise.resolve({ response: asked.length === 2 ? 1 : 0, checkboxChecked: false });
+          };
+          const debug = win.webContents.debugger;
+          debug.attach();
+          await debug.sendCommand("Debugger.enable");
+          const paused = new Promise<void>(resolve => debug.on("message", (_event, method) => {
+            if (method === "Debugger.paused")
+              resolve();
+          }));
+          void debug.sendCommand("Runtime.evaluate", { expression: "debugger;" }).catch(() => undefined);
+          await paused;
+          win.on("close", event => {
+            if (!event.defaultPrevented && debug.isAttached())
+              debug.detach();
+          });
+        });
+        const closeAsync = async (): Promise<void> => {
+          if (action === "Quit")
+            await quitAsync(mainProcess);
+          else
+            await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
+        };
+        const started = Date.now();
+        if (draft) {
+          await closeAsync();
+          await expect.poll(() => mainProcess.application.evaluate(() => globalThis.desktopAskedBoxes), { timeout: 20_000 })
+            .toEqual(["This window hasn’t finished saving. Keep open/Close anyway"]);
+          expect(Date.now() - started).toBeGreaterThanOrEqual(5_000);
+          expect(await mainProcess.isVisibleAsync()).toBe(true);
+        }
+        const exit = exits ? waitForExitAsync(mainProcess) : null;
+        const closed = page.waitForEvent("close", { timeout: 30_000 });
+        await closeAsync();
+        await closed;
+        if (!Object.isNull(exit))
+          expect(await exit).toBe(0);
+        const choices = mainProcess.acceptFailures(/^main: \S+ The person chose (?:Keep open|Close anyway)\.$/);
+        expect(choices.map(t => t.replace(/^main: \S+ The person chose /, ""))).toEqual(draft ? ["Keep open.", "Close anyway."] : []);
+        expect(Date.now() - started).toBeGreaterThanOrEqual(5_000);
+      });
 });
 
 test.describe("saving before quitting", () => {
