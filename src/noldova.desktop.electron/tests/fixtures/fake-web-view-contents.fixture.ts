@@ -319,7 +319,7 @@ export class FakeWebViewContents implements IWebViewContents {
 
   public show(url: string, title: string = String.empty): void {
     this.commit(url, title);
-    this.emit("did-navigate");
+    this.emit("did-navigate", {}, url);
   }
 
   public showError(url: string): void {

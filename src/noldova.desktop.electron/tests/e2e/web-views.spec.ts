@@ -588,6 +588,10 @@ async function startServerAsync(hasDefaultIcon: boolean = false): Promise<Server
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end("<!doctype html><title>Rebound page</title><p>Rebound page</p>");
       return;
     }
+    if (request.url === "/partitioned") {
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Set-Cookie": "p=1; Path=/; Max-Age=9999; Secure; SameSite=None; Partitioned" }).end("<!doctype html><title>Framed</title>");
+      return;
+    }
     if (request.url === "/forward") {
       response.writeHead(302, { Location: `http://localhost:${request.socket.localPort}/second` }).end();
       return;
@@ -3423,6 +3427,137 @@ test.describe("web views", () => {
       expect([direct, cleared, kept]).toEqual([["own own=b; kept=b - 1"], ["own - - 1"], ["own own=a - 1"]]);
       const sharing = [...privacySockets.values()].filter(t => t.size > 1);
       expect([privacySockets.size > 1, sharing]).toEqual([true, []]);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a person's first click or key press in a page, also in a frame of another site, tells the module its origin once, and a script's click, a relayed one and Escape don't", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      const frameOrigin = `http://localhost:${portOf(server)}`;
+      const page = `${origin}/framed?${encodeURIComponent(`${frameOrigin}/link-frame`)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin, frameOrigin]);
+      const usesAsync = (): Promise<unknown> => requestAsync(window, "pages.uses", null);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: page })).toEqual({ kind: "Started", origin: null });
+      await expect.poll(() => mainProcess.readFrameInViewAtAsync(page, "document.body.innerText")).toEqual({ address: `${frameOrigin}/link-frame`, value: "Out" });
+      await expect(view(window, 0)).toHaveText("Framed");
+      const box = await readViewBoxAsync(window);
+      if (Object.isNull(box))
+        throw new Error("The page's view has no box.");
+      let moves = 0;
+      await expect(async () => {
+        moves += 1;
+        await window.mouse.move(box.x + 30 + moves % 2, box.y + 70);
+        expect((await mainProcess.readFrameInViewAtAsync(page, "globalThis.isPointed === true"))?.value).toBe(true);
+      }).toPass({ timeout: 20000 });
+
+      expect(await runInFirstViewAsync(mainProcess, "void document.body.click()")).toBe(true);
+      await requestAsync(window, "pages.click", { view: 0, x: 30, y: 70 });
+      await expect.poll(() => mainProcess.readFrameAddressInViewAtAsync(page)).toBe(`${frameOrigin}/first`);
+      expect(await usesAsync()).toEqual([]);
+
+      await window.mouse.click(box.x + 30, box.y + 70);
+      await expect.poll(usesAsync).toEqual([origin]);
+      await window.mouse.click(box.x + 30, box.y + 70);
+      await requestAsync(window, "pages.navigate", { view: 0, url: `${frameOrigin}/links` });
+      await expect(view(window, 0)).toHaveText("Links");
+      await pressInFirstViewAsync(mainProcess, "Escape");
+      expect(await usesAsync()).toEqual([origin]);
+      await pressInFirstViewAsync(mainProcess, "a");
+      await pressInFirstViewAsync(mainProcess, "b");
+      await expect.poll(usesAsync).toEqual([origin, frameOrigin]);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a module asks which sites still store something: a cookie, local storage, a database, a cache or a file counts, also after a restart, and the question asks no site for anything", async ({ mainProcess }) => {
+    const server = await startServerAsync();
+    const asked: string[] = [];
+    let shown = String.empty;
+    server.on("request", (request: IncomingMessage) => asked.push(`${request.headers.host ?? String.empty}${request.url ?? String.empty}`));
+    const origins = ["cookie", "local", "database", "cache", "file", "emptied", "never"].map(t => `http://${t}.localhost:${portOf(server)}`);
+    const [cookie, local, database, cache, file] = origins;
+    const openAsync = async (): Promise<Page> => {
+      const window = mainProcess.window;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      return window;
+    };
+    const storingAsync = async (window: Page): Promise<unknown> => {
+      const before = asked.length;
+      const answer = await requestAsync(window, "pages.storing", origins);
+      expect(asked.slice(before).filter(t => !t.startsWith(`${shown}/`))).toEqual([]);
+      return answer;
+    };
+    const scripts = [
+      "document.cookie = 'a=1; path=/deep; max-age=9999'; 1",
+      "localStorage.setItem('a', '1'); 1",
+      "new Promise((done, fail) => { const request = indexedDB.open('d', 1); request.onupgradeneeded = () => request.result.createObjectStore('s'); request.onsuccess = () => { request.result.close(); done(1); }; request.onerror = () => fail(request.error); })",
+      "caches.open('c').then(t => t.put('/x', new Response('hello'))).then(() => 1)",
+      "navigator.storage.getDirectory().then(t => t.getFileHandle('f', { create: true })).then(t => t.createWritable()).then(async t => { await t.write('hello'); await t.close(); return 1; })",
+      "sessionStorage.setItem('a', '1'); localStorage.setItem('a', '1'); localStorage.removeItem('a'); 1"
+    ];
+    try {
+      const window = await openAsync();
+      await requestAsync(window, "pages.allow", origins);
+      expect(await storingAsync(window)).toEqual([]);
+      for (const [index, script] of scripts.entries()) {
+        const url = `${origins[index] ?? String.empty}/links`;
+        expect(await requestAsync(window, "pages.navigate", { view: 0, url })).toEqual({ kind: "Started", origin: null });
+        await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: url, isLoading: false });
+        expect(await readFirstViewAsync(mainProcess, script)).toBe(1);
+        shown = new URL(url).host;
+      }
+      await expect.poll(() => storingAsync(window)).toEqual([cookie, local, database, cache, file]);
+      await requestAsync(window, "pages.clearSite", database ?? null);
+      expect(await storingAsync(window)).toEqual([cookie, local, cache, file]);
+
+      await mainProcess.restartAsync();
+
+      expect(await storingAsync(await openAsync())).toEqual([cookie, local, cache, file]);
+      expect(mainProcess.diagnostics).toEqual([]);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a partitioned cookie a site set inside another site's page counts as stored for that site, and clearing the site's data removes it", async ({ mainProcess }) => {
+    const server = await startServerAsync();
+    const [top, framed] = ["top", "framed"].map(t => `http://${t}.localhost:${portOf(server)}`);
+    const origins = [top ?? String.empty, framed ?? String.empty];
+    const script = `new Promise((done, fail) => { const frame = document.createElement("iframe"); frame.onload = () => done(1); frame.onerror = () => fail(new Error("no frame")); frame.src = "${framed ?? String.empty}/partitioned"; document.body.append(frame); })`;
+    try {
+      const window = mainProcess.window;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", origins);
+      const url = `${top ?? String.empty}/links`;
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url })).toEqual({ kind: "Started", origin: null });
+      await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: url, isLoading: false });
+      expect(await readFirstViewAsync(mainProcess, script)).toBe(1);
+
+      await expect.poll(() => requestAsync(window, "pages.storing", origins)).toEqual([framed]);
+      await requestAsync(window, "pages.clearSite", framed ?? null);
+      expect(await requestAsync(window, "pages.storing", origins)).toEqual([]);
+      expect(mainProcess.diagnostics).toEqual([]);
     }
     finally {
       await stopServerAsync(server);

@@ -37,6 +37,7 @@ import type { IWebViewHeadersAnswer } from "../interfaces/i-web-view-headers-ans
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
+import type { IWebViewStorageReader } from "../interfaces/i-web-view-storage.reader.js";
 import { ShortcutPress } from "../models/shortcut-press.js";
 import { WebViewFindRequest } from "../models/web-view-find-request.js";
 import { WebViewRefusedPage } from "../models/web-view-refused-page.js";
@@ -53,10 +54,12 @@ import { WebViewPrivacyHeaders } from "./web-view-privacy-headers.js";
 import { WebViewSessionKeeper } from "./web-view-session-keeper.js";
 import { WebViewSessionRecord } from "./web-view-session-record.js";
 import type { WebViewSessionStore } from "./web-view-session-store.js";
+import { WebViewStoredSites } from "./web-view-stored-sites.js";
 
 export class WebViewHost {
   private static readonly MOVES: readonly WebViewAction[] = [WebViewAction.Back, WebViewAction.Forward, WebViewAction.Reload, WebViewAction.Stop];
   private static readonly DOWNLOADS: readonly WebViewDownloads[] = Object.values(WebViewDownloads);
+  private static readonly RUNTIME_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Protocol, WebViewEventKind.PageUsed];
   private static readonly WINDOW_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Key, WebViewEventKind.WatchedKey, WebViewEventKind.Zoom, WebViewEventKind.Found, WebViewEventKind.Favicon,
     WebViewEventKind.Controlled, WebViewEventKind.ContextMenu];
 
@@ -83,6 +86,7 @@ export class WebViewHost {
   private readonly kept: OpenWebView[] = [];
   private readonly expected: OpenWebView[] = [];
   private readonly closedContents: Set<number> = new Set();
+  private readonly storageReaders: Set<IWebViewStorageReader> = new Set();
   private readonly sessions: Map<string, IWebViewSession> = new Map();
   private readonly privacies: Map<string, WebViewPrivacy> = new Map();
   private readonly shortcuts: Map<number, readonly KeyChord[]> = new Map();
@@ -340,6 +344,8 @@ export class WebViewHost {
       return new WebViewAnswered(command.call, [...this.views.values()].filter(t => t.info.module === command.module).map(t => t.info.toJson()));
     if (command.action === WebViewAction.ClearProfile)
       return this.clearProfileAsync(command);
+    if (command.action === WebViewAction.FindStoredSites)
+      return this.findStoredSitesAsync(command);
     if (command.action === WebViewAction.SetPrivacy || command.action === WebViewAction.ClearSiteData)
       return this.changePrivacyAsync(command);
     const open = this.views.get(String(command.view));
@@ -428,6 +434,30 @@ export class WebViewHost {
       : WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
   }
 
+  private async findStoredSitesAsync(command: WebViewCommand): Promise<WebViewAnswered> {
+    const declaration = (await this.readDeclarationsAsync()).get(command.module);
+    const value = JsonReader.fromValue(command.value);
+    const origins = WebViewHost.readStrings(value.readValue(Resources.originsField));
+    if (declaration?.privacy?.siteUse !== true || Object.isNull(origins) || !origins.every(t => WebViewOriginCheck.isSiteOrigin(t)))
+      return WebViewHost.fail(command.call, WebViewFailureKind.NotAllowed);
+    const reader = this.readSession(Resources.formatWebViewPartition(command.module, value.readString(Resources.profileKeyField))).openStorageReader?.();
+    if (Object.isUndefined(reader))
+      return WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
+    this.storageReaders.add(reader);
+    try {
+      const stored = await new WebViewStoredSites(reader, (milliseconds, signal) => this.engine.waitAsync(milliseconds, signal)).findAsync(origins);
+      return Object.isNull(stored) ? WebViewHost.fail(command.call, WebViewFailureKind.Unavailable) : new WebViewAnswered(command.call, [...stored]);
+    }
+    finally {
+      this.storageReaders.delete(reader);
+    }
+  }
+
+  private isStoragePage(request: IWebViewRequest): boolean {
+    return request.url === Resources.emptyPage && request.resourceType === Resources.mainFrameResource
+      && Object.isNumber(request.webContentsId) && [...this.storageReaders].some(t => t.contentsId === request.webContentsId);
+  }
+
   private judgeHeaders(partition: string, request: IWebViewRequest): IWebViewHeadersAnswer {
     if (request.requestHeaders?.[Resources.serviceWorkerHeader] === Resources.serviceWorkerScript)
       return { cancel: true };
@@ -459,6 +489,10 @@ export class WebViewHost {
       this.findByContents(contentsId)?.refuse(Resources.permissionRequest);
     });
     session.onBeforeRequest((request, callback) => {
+      if (this.isStoragePage(request)) {
+        callback({ cancel: false });
+        return;
+      }
       const open = this.findByContents(request.webContentsId);
       if (Object.isNull(open) && Object.isNumber(request.webContentsId) && !this.closedContents.has(request.webContentsId) && request.resourceType === Resources.mainFrameResource)
         this.log(Resources.formatWebViewPageWithoutView(request.webContentsId, request.url));
@@ -471,7 +505,7 @@ export class WebViewHost {
     session.onHeadersReceived((request, callback) => {
       const open = this.findByContents(request.webContentsId);
       if (Object.isNull(open))
-        callback({ cancel: !this.allowsIconRequest(partition, request) });
+        callback({ cancel: !this.allowsIconRequest(partition, request) && !this.isStoragePage(request) });
       else
         void open.allowsResponseAsync(request).then(allows => callback({ cancel: !allows }));
     });
@@ -626,7 +660,7 @@ export class WebViewHost {
   }
 
   private report(open: OpenWebView, event: WebViewEvent): void {
-    if (event.kind !== WebViewEventKind.Protocol)
+    if (!WebViewHost.RUNTIME_EVENTS.includes(event.kind))
       this.sendToWindow(open.windowId, event);
     if (event.kind === WebViewEventKind.FullScreen)
       this.fillScreen(open.windowId, [...this.views.values()].some(t => t.windowId === open.windowId && t.isFullScreen));

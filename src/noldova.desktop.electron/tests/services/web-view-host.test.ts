@@ -2642,6 +2642,80 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async answersWhichSitesStoreSomethingOnlyForAModuleThatDeclaresItAndTellsItsUseOfAPageToTheRuntimeAlone(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync({
+      browser: WebViewDeclaration.fromJson({ privacy: { siteUse: true } }), notes: WebViewDeclaration.fromJson({ privacy: { settings: true } }), plain: new WebViewDeclaration()
+    });
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await WebViewHostTests.openAsync(electron);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    const storage = electron.webViews.session(WebViewHostTests.PARTITION).storage;
+    storage.cookieHosts.push("example.com");
+    const find = (module: string, origins: readonly string[] = ["https://example.org", "https://www.example.com"]): Promise<JsonObject> =>
+      this.commandAsync(launcher, connection, WebViewAction.FindStoredSites, null, { profileKey: "workspace-1", origins: [...origins] }, module);
+
+    const found = await find("browser");
+    const refused = [await find("notes"), await find("plain"), await find("unknown"), await find("browser", ["https://127.1"])];
+    const dotted = await find("browser", ["https://example.com.", "https://example.com"]);
+    storage.failure = new Error("The page is gone.");
+    const failed = await find("browser");
+    contents.show("https://example.com/a?secret=1");
+    contents.inputInPage("mouseDown");
+    await Condition.waitAsync(() => WebViewHostTests.runtimeEvents(connection).some(t => t["kind"] === "PageUsed"));
+
+    Assert.areEqual(JSON.stringify(["https://www.example.com"]), JSON.stringify(found["value"]));
+    Assert.areEqual(JSON.stringify(Array.from({ length: 4 }, () => ({ kind: "NotAllowed" }))), JSON.stringify(refused.map(t => t["failure"])));
+    Assert.areEqual(JSON.stringify(["https://example.com"]), JSON.stringify(dotted["value"] ?? dotted["failure"]));
+    Assert.areEqual(JSON.stringify({ kind: "Unavailable" }), JSON.stringify(failed["failure"]));
+    Assert.areEqual(JSON.stringify([{ origin: "https://example.com" }]), JSON.stringify(WebViewHostTests.runtimeEvents(connection).filter(t => t["kind"] === "PageUsed").map(t => t["details"])));
+    Assert.isFalse(WebViewHostTests.windowEvents(window).some(t => t["kind"] === "PageUsed"));
+  }
+
+  @TestMethod
+  public async answersUnavailableWhenTheSessionOfAnEngineCannotReadWhatSitesStore(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ privacy: { siteUse: true } }) });
+    await WebViewHostTests.openAsync(electron);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    delete session.openStorageReader;
+
+    const answer = await this.commandAsync(launcher, connection, WebViewAction.FindStoredSites, null, { profileKey: "workspace-1", origins: ["https://example.com"] }, "browser");
+
+    Assert.areEqual(JSON.stringify({ kind: "Unavailable" }), JSON.stringify(answer["failure"]));
+    Assert.areEqual(0, session.storage.opened.length);
+  }
+
+  @TestMethod
+  public async letsThePageThatReadsStorageLoadOnlyItsEmptyDocumentAndOnlyWhileTheQuestionIsOpen(): Promise<void> {
+    const [electron, launcher, connection, process] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ privacy: { siteUse: true } }) });
+    await WebViewHostTests.openAsync(electron);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    const held = Promise.withResolvers<void>();
+    session.storage.hold = held.promise;
+    session.storage.contentsId = 77;
+    const empty = { id: 1, url: "data:text/html,", webContentsId: 77, resourceType: "mainFrame" };
+    const before = await session.requestAsync(empty);
+
+    const asking = this.commandAsync(launcher, connection, WebViewAction.FindStoredSites, null, { profileKey: "workspace-1", origins: ["https://example.com"] }, "browser");
+    await Condition.waitAsync(() => session.storage.opened.length === 1);
+    const open = [
+      await session.requestAsync(empty),
+      await session.receiveAsync(empty),
+      await session.requestAsync({ ...empty, url: "https://example.com/" }),
+      await session.receiveAsync({ ...empty, url: "https://example.com/" }),
+      await session.requestAsync({ ...empty, resourceType: "subFrame" }),
+      await session.requestAsync({ ...empty, webContentsId: 78 }),
+      await session.requestAsync({ id: 1, url: empty.url, resourceType: "mainFrame" })
+    ];
+    held.resolve();
+    const answer = await asking;
+    const after = await session.requestAsync(empty);
+
+    Assert.areEqual("false|true,true,false,false,false,false,false|false", [before, open.join(","), after].join("|"));
+    Assert.areEqual(JSON.stringify([]), JSON.stringify(answer["value"]));
+    Assert.areEqual(4, MainProcessStartFixture.readErrors(process, "A page load was refused").length);
+  }
+
+  @TestMethod
   public async passesOnAFailureToReadTheProfileRatherThanAnsweringUnavailable(): Promise<void> {
     const host = new WebViewHost(new UnreadableSessionEngineFixture(), new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
       () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),

@@ -143,6 +143,39 @@ export class ModuleWebViewsTests {
   }
 
   @TestMethod
+  public async asksWhichSitesStoreSomethingOnlyForAModuleThatDeclaresItAndAnswersInItsOrder(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const sink = new EventSinkFixture();
+    const center = new WebViewCenter(new TextOutputFixture(), new EventRegistry(sink).declare(ShellEvents.webViewCommand));
+    const create = (webViews: WebViewDeclaration): ModuleContext => ModuleContextFixture.create(
+      settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, center,
+      new ModuleDeclaration("notes", "0.0.1", "Notes", "Keeps notes.", new Map(), "@noldova/desktop.notes.runtime", new Map(), [], null, [], webViews));
+    const origins = ["https://example.com", "https://example.org", "https://example.net"];
+    const undeclared = create(WebViewDeclaration.fromJson({ privacy: { settings: true } }));
+    const refused = await Assert.throwsAsync(() => undeclared.webViews.findStoredSitesAsync("workspace-1", origins), WebViewFailureException);
+    undeclared[Symbol.dispose]();
+    const declared = create(WebViewDeclaration.fromJson({ privacy: { siteUse: true } }));
+    center.check(7);
+    const before = sink.sent.length;
+    const none = await Assert.throwsAsync(() => declared.webViews.findStoredSitesAsync("workspace-1", []), ArgumentException);
+
+    const asked = declared.webViews.findStoredSitesAsync("workspace-1", origins);
+    const command = JsonReader.fromValue(sink.sent[before]?.[0].payload).toJson();
+    center.answer(7, new WebViewAnswered(Number(command["call"]), ["https://example.net", "https://other.example", "https://example.com"]));
+    const stored = await asked;
+    const empty = declared.webViews.findStoredSitesAsync("workspace-1", origins);
+    center.answer(7, new WebViewAnswered(Number(JsonReader.fromValue(sink.sent[before + 1]?.[0].payload).toJson()["call"])));
+    const unanswered = await empty;
+    declared[Symbol.dispose]();
+
+    Assert.areEqual("NotAllowed", refused.failure.kind);
+    Assert.areEqual("value", none.parameterName);
+    Assert.areEqual(JSON.stringify(["FindStoredSites", { profileKey: "workspace-1", origins }]), JSON.stringify([command["action"], command["value"]]));
+    Assert.areEqual("https://example.com,https://example.net", stored.join(","));
+    Assert.areEqual(0, unanswered.length);
+  }
+
+  @TestMethod
   public async registersAFilterOnlyForAModuleThatDeclaresOneAndUntilItDeactivates(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     const center = new WebViewCenter(new TextOutputFixture(), new EventRegistry(new EventSinkFixture()).declare(ShellEvents.webViewCommand));
