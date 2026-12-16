@@ -166,8 +166,11 @@ export class WebViewPrintFixture {
     await PageBridgeFixture.payloadAsync(this.mainProcess.window, "pages.click", { view: 0, x, y });
   }
 
-  public async isPressedAsync(frame: string): Promise<boolean> {
-    return await this.menus.readAsync("navigator.userActivation.hasBeenActive", frame) === true;
+  public async pressAsAgentAsync(x: number, y: number, frame: string): Promise<void> {
+    await expect(async () => {
+      await this.clickAsAgentAsync(x, y);
+      expect(await this.menus.readAsync("navigator.userActivation.hasBeenActive", frame)).toBe(true);
+    }).toPass({ timeout: 20_000 });
   }
 
   public async pressAsync(x: number, y: number, frame: string | null = null): Promise<void> {
