@@ -310,6 +310,7 @@ export class OpenWebView {
     }
     this.guest = guest;
     this.unusedOrigin = OpenWebView.siteOf(guest.getURL());
+    this.isTapping = false;
     const ready = Promise.withResolvers<void>();
     this.pageReady = ready.promise;
     this.isPageReady = false;

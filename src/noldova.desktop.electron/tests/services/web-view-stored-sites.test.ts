@@ -61,8 +61,8 @@ export class WebViewStoredSitesTests {
 
     const failed = await WebViewStoredSitesTests.create(failing, new FakeClock()).findAsync(["https://example.com"]);
     const waiting = WebViewStoredSitesTests.create(slow, clock).findAsync(["https://example.com", "https://example.org"]);
-    while (slow.opened.length === 0 || clock.pending === 0)
-      await Promise.resolve();
+    await setImmediate();
+    Assert.areEqual("https://example.com 1", `${slow.opened.join(",")} ${clock.pending}`);
     clock.advance(5000);
     const late = await waiting;
     held.resolve();
@@ -82,8 +82,7 @@ export class WebViewStoredSitesTests {
     reader.cookieHold = held.promise;
 
     const waiting = WebViewStoredSitesTests.create(reader, clock).findAsync(["https://example.com"]);
-    while (clock.pending === 0)
-      await Promise.resolve();
+    Assert.areEqual(1, clock.pending);
     clock.advance(5000);
     const late = await waiting;
     held.resolve();

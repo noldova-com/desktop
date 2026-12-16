@@ -2620,6 +2620,42 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async tellsNoUseForATapThatEndsWhileRelayedInputIsOnItsWayButForALaterTap(): Promise<void> {
+    const harness = await OpenWebViewTests.showUsedAsync();
+    harness.contents.debugger.replies.set("Input.dispatchKeyEvent", () => {
+      harness.contents.inputInPage("touchEnd");
+      harness.contents.inputInPage("rawKeyDown", "b");
+      return Promise.resolve({});
+    });
+
+    harness.contents.inputInPage("touchStart");
+    await harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "rawKeyDown", key: "b" }, 1000);
+    const during = OpenWebViewTests.uses(harness);
+    harness.contents.inputInPage("touchStart");
+    harness.contents.inputInPage("touchEnd");
+
+    Assert.areEqual(String.empty, during);
+    Assert.areEqual("https://example.com", OpenWebViewTests.uses(harness));
+  }
+
+  @TestMethod
+  public async tellsNoUseInAReplacementGuestForATouchThatStartedInTheGuestBeforeButForATapInIt(): Promise<void> {
+    const harness = await OpenWebViewTests.showUsedAsync();
+    const next = new FakeWebView(8, 3, OpenWebViewHarness.PARTITION);
+    next.contents.url = "https://example.org/shown";
+
+    harness.contents.inputInPage("touchStart");
+    await harness.open.bindAsync(next.contents);
+    next.contents.inputInPage("touchEnd");
+    const stray = OpenWebViewTests.uses(harness);
+    next.contents.inputInPage("touchStart");
+    next.contents.inputInPage("touchEnd");
+
+    Assert.areEqual(String.empty, stray);
+    Assert.areEqual("https://example.org", OpenWebViewTests.uses(harness));
+  }
+
+  @TestMethod
   public async tellsNoUseForKeysThatDoNothingAHeldKeyRelayedInputOrAModuleThatDoesNotAskForIt(): Promise<void> {
     const harness = await OpenWebViewTests.showUsedAsync();
     const other = await OpenWebViewTests.showAsync();
