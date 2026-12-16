@@ -10787,7 +10787,7 @@ export declare class RuntimeOptions {
    * @param idleGraceMilliseconds The idle grace in milliseconds. Defaults to 30 seconds.
    * @param serverSettings The server's limits. Defaults to {@link ServerSettings}' defaults.
    * @param declarationsFile The build's module declarations. Defaults to the build's file beside the installed runtime.
-   * @param startLogName The start log's file name, `start-<UUID>.log`, or `null`. Defaults to `null`.
+   * @param startLogName The launcher's existing start log, `start-<UUID>.log`, or `null`. Defaults to `null`.
    * @param takeoverMilliseconds How long to keep trying to take over from an owner without a discovery file, in milliseconds. Defaults to 5 seconds.
    * @param installationFolder The folder of the installation the runtime belongs to, whose record it joins and whose launch barrier it checks once it owns the data directory, or `null`. Defaults to `null`.
    * @param launchTimeoutMilliseconds How long to wait for the first client after publishing discovery, in milliseconds. Defaults to 20 seconds.
@@ -12680,7 +12680,7 @@ export declare class RuntimeLog {
   private constructor();
 
   /**
-   * Opens a new log. The current log becomes the previous one, replacing it; when that fails the open is rejected and the current log keeps what it holds. Start logs other than the runtime's own are removed, and those that cannot be removed are left.
+   * Opens a new log. The current log becomes the previous one, replacing it; when that fails the open is rejected and the current log keeps what it holds. The runtime keeps its own start log and those of other launchers still waiting. It removes abandoned start logs where possible.
    *
    * @param lock The held ownership of the data directory.
    * @param ownStartLogName The start log of the launcher that started this runtime, which is kept, or `null`.
@@ -13382,7 +13382,8 @@ export declare class RuntimeHost implements IIdleParticipant {
    * @param timeline Writes, at debug level, when startup reaches each of its steps to the runtime's log; {@link StartupTimeline.off} when omitted.
    * @returns A promise of the running host.
    * @throws {DeclarationsFormatException} Rejected, before taking ownership, when the build's module declarations cannot be read.
-   * @throws {DataDirectoryOwnedException} Rejected when another runtime owns the directory and has published its discovery file, or still owns it once the options' takeover time has passed.
+   * @throws {DataDirectoryOwnedException} Rejected when another runtime owns the directory and has published its discovery file, still owns it once the options' takeover time has passed,
+   * or the named start log has disappeared by the time this runtime takes ownership.
    * @example
    * ```ts
    * import { ProcessPresence, RuntimeHost, RuntimeOptions } from "@noldova/desktop.runtime";

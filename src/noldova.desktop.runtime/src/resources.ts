@@ -113,6 +113,7 @@ export class Resources {
   public static readonly previousMainProcessLogFileName: string = "main.previous.log";
   public static readonly startLogPrefix: string = "start-";
   public static readonly startLogExtension: string = ".log";
+  public static readonly waitingSuffix: string = ".waiting";
   public static readonly copyRecordPrefix: string = "copy-";
   public static readonly discoveryFileName: string = "runtime.json";
   public static readonly backupsFolderName: string = "backups";

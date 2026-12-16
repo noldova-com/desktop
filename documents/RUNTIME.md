@@ -191,6 +191,12 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   A launcher that reaches the runtime it started, by its process id, renames that start log to `logs/runtime.errors.log`, after the earlier one's last 1 MiB is written, redacted, to `logs/runtime.previous.errors.log`, so what the runtime writes there later, such as the failure it ends with, is still there after it ends; the runtime keeps writing to the renamed file.
   When the earlier one can't move aside, the start log stays under its own name, and the next runtime's start removes it.
   A launcher that reaches another runtime, or none, removes its start log, as it does after it reports why the runtime exited.
+  Before starting a process, the launcher writes its process id to `logs/start-<id>.log.waiting` and removes that record when it finishes connecting or gives up.
+  When another runtime opens its log, it leaves a start log alone while the recorded launcher is running, so a waiting launch can take over if the first runtime exits before publishing discovery.
+  It removes a record left by an exited launcher even if the start log is gone, but leaves an empty record without a log alone because the launcher may still be writing its process id.
+  A runtime started with a named log checks that the file still exists as soon as it takes ownership, before opening the database or publishing discovery.
+  If the log is gone, it releases ownership and exits with the same code as a runtime that lost the race for the directory.
+  This keeps a competing launch from starting after the runtime both clients joined has quit.
 - A launcher taking over waits for the older runtime to stop for as long as that stop may take: 18 seconds for its programs, which end together, when the grace and each wait take as long as they may, plus 10 for the rest of its stop; then it waits its 20 seconds again for the runtime it starts.
 
 ## Programs modules start
