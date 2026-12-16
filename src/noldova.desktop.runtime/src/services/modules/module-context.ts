@@ -344,8 +344,14 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
 
   public [Symbol.dispose](): void {
     this.stopping.abort();
-    for (const registration of this.registrations.splice(0).reverse())
-      registration[Symbol.dispose]();
+    for (const registration of this.registrations.splice(0).reverse()) {
+      try {
+        registration[Symbol.dispose]();
+      }
+      catch (error) {
+        this.log.write(Resources.formatRegistrationNotReleased(inspect(error)));
+      }
+    }
     this.notifications.dismissOwnedBy(this.declaration.id);
     this.work.endOwnedBy(this.declaration.id);
     this.awake.endOwnedBy(this.declaration.id);

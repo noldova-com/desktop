@@ -2084,6 +2084,14 @@ export class Resources {
     return `${moduleId}: ${line}\n`;
   }
 
+  public static formatRegistrationNotReleased(error: string): string {
+    return `Removing one of the module's registrations as it stopped failed; the others were removed: ${error}`;
+  }
+
+  public static formatModuleStopped(moduleId: string): string {
+    return `The module ${moduleId} stopped before it answered this request.`;
+  }
+
   public static formatModuleBlocked(dependency: string): string {
     return `It depends on ${dependency}, which is not active.`;
   }

@@ -422,9 +422,12 @@ export class RuntimeServer implements IEventSink {
         return;
       isSettled = true;
       clearTimeout(timer);
+      withdrawal[Symbol.dispose]();
       session.releaseRequest(request.id);
       this.answer(session, response, request.method);
     };
+    const withdrawal = this.methods.onWithdrawn(request.method, () => setImmediate(() =>
+      settle(Response.failure(request.id, new Failure(FailureCode.Unavailable, Resources.formatModuleStopped(request.method.owner))))));
     controller.signal.addEventListener(Resources.abortEvent, () => {
       const code = controller.signal.reason === FailureCode.DeadlineExceeded ? FailureCode.DeadlineExceeded : FailureCode.Cancelled;
       settle(Response.failure(request.id, new Failure(code, code === FailureCode.DeadlineExceeded ? Resources.deadlineExceeded : Resources.cancelled)));
