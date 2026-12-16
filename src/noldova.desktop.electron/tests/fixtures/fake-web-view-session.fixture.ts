@@ -22,7 +22,7 @@ export class FakeWebViewSession implements IWebViewSession {
   private headersListener: ((request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void) | null = null;
   private responseListener: ((request: IWebViewRequest, callback: (response: IWebViewResponseAnswer) => void) => void) | null = null;
   private redirectListener: ((redirect: IWebViewRedirect) => void) | null = null;
-  private endedListener: ((webContentsId: number | undefined, requestId: number) => void) | null = null;
+  private endedListener: ((webContentsId: number | undefined, requestId: number, isAborted?: boolean) => void) | null = null;
   public checkHandler: (() => boolean) | null = null;
   public deviceHandler: (() => boolean) | null = null;
   public readonly addresses: Map<string, readonly string[]> = new Map();
@@ -47,7 +47,13 @@ export class FakeWebViewSession implements IWebViewSession {
   public clearFailure: Error | null = null;
   public readonly readPinnedIconAsync?: (url: string, address: string, signal: AbortSignal) => Promise<Uint8Array | null>;
 
-  public constructor(supportsPinning: boolean = true) {
+  public readonly onRequestEnded?: NonNullable<IWebViewSession["onRequestEnded"]>;
+
+  public constructor(supportsPinning: boolean = true, reportsRequestEnds: boolean = true) {
+    if (reportsRequestEnds)
+      this.onRequestEnded = listener => {
+        this.endedListener = listener;
+      };
     if (supportsPinning)
       this.readPinnedIconAsync = (url, address, signal) => {
         this.pinnedIconReads.push(`${url} ${address}`);
@@ -88,12 +94,8 @@ export class FakeWebViewSession implements IWebViewSession {
     this.redirectListener = listener;
   }
 
-  public onRequestEnded(listener: (webContentsId: number | undefined, requestId: number) => void): void {
-    this.endedListener = listener;
-  }
-
-  public endRequest(webContentsId: number, requestId: number): void {
-    this.endedListener?.(webContentsId, requestId);
+  public endRequest(webContentsId: number | undefined, requestId: number, isAborted?: boolean): void {
+    this.endedListener?.(webContentsId, requestId, isAborted);
   }
 
   public setSpellCheckerEnabled(isEnabled: boolean): void {

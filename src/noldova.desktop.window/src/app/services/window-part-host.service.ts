@@ -229,8 +229,8 @@ export class WindowPartHostService implements IWindowPartHost {
     return Object.isUndefined(owner) ? 0 : revisions.get(owner) ?? 0;
   }
 
-  public requestAsync(method: string, payload: JsonValue): Promise<JsonValue> {
-    return this.bridge.requestAsync(method, payload);
+  public requestAsync(method: string, payload: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
+    return this.bridge.requestAsync(method, payload, signal);
   }
 
   public onEvent(name: string, listener: (payload: JsonValue) => void): () => void {

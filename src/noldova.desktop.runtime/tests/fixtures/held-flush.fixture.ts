@@ -15,23 +15,15 @@ export class HeldFlushFixture implements Disposable {
   private readonly restore: () => void;
 
   public readonly held: string[] = [];
+  public readonly flushes: DatabaseFlush[] = [];
   public settled: number = 0;
 
   public constructor(held: string) {
-    const flushing = new DatabaseFlush();
-    const run = flushing.runAsync.bind(flushing);
+    const run = DatabaseFlush.prototype.runAsync;
+    const hold = this.holdAsync.bind(this);
     void this.gate.promise.catch(() => undefined);
-    const holding = mock.method(DatabaseFlush.prototype, "runAsync", async (file: string): Promise<void> => {
-      if (file !== held)
-        return await run(file);
-      this.held.push(file);
-      try {
-        await this.gate.promise;
-        return await run(file);
-      }
-      finally {
-        this.settled += 1;
-      }
+    const holding = mock.method(DatabaseFlush.prototype, "runAsync", function (this: DatabaseFlush, file: string, statement?: string): Promise<void> {
+      return file === held ? hold(this, file, () => run.call(this, file, statement)) : run.call(this, file, statement);
     });
     this.restore = () => holding.mock.restore();
   }
@@ -47,5 +39,17 @@ export class HeldFlushFixture implements Disposable {
   public [Symbol.dispose](): void {
     this.release();
     this.restore();
+  }
+
+  private async holdAsync(flush: DatabaseFlush, file: string, run: () => Promise<void>): Promise<void> {
+    this.held.push(file);
+    this.flushes.push(flush);
+    try {
+      await this.gate.promise;
+      return await run();
+    }
+    finally {
+      this.settled += 1;
+    }
   }
 }

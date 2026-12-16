@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { ModuleRangeFolderFixture } from "./fixtures/module-range-folder.fixture.ts";
+import { ModuleRangeRegistryFixture } from "./fixtures/module-range-registry.fixture.ts";
 
 const IS_POSIX = process.platform !== "win32";
 const FLAGS = ["--no-save", "--no-audit", "--no-fund", "--ignore-scripts"];
@@ -66,7 +67,7 @@ const WORKSPACE = {
 
 describe("module-range.yml's move step", { skip: !IS_POSIX }, () => {
   it("keeps a peer the lockfile holds at its locked version when the registry has published a newer one, and names only registry copies by their own names", async () => {
-    await using folder = await ModuleRangeFolderFixture.createAsync(ROOT, { fields: FIELDS, newest: { "@noldova/context.collections": "0.0.11" }, forced: {} });
+    await using folder = await ModuleRangeFolderFixture.createAsync(ROOT, new ModuleRangeRegistryFixture(FIELDS, {}, [], { "@noldova/context.collections": "0.0.11" }));
 
     const result = await folder.runAsync("0.0.11");
 
@@ -78,7 +79,7 @@ describe("module-range.yml's move step", { skip: !IS_POSIX }, () => {
   });
 
   it("keeps the packages the root lockfile holds under a workspace's own folder at their locked versions", async () => {
-    await using folder = await ModuleRangeFolderFixture.createAsync(WORKSPACE, { fields: FIELDS, newest: { "@noldova/context.collections": "0.0.11" }, forced: {} });
+    await using folder = await ModuleRangeFolderFixture.createAsync(WORKSPACE, new ModuleRangeRegistryFixture(FIELDS, {}, [], { "@noldova/context.collections": "0.0.11" }));
 
     const result = await folder.runAsync("0.0.11");
 
@@ -89,7 +90,7 @@ describe("module-range.yml's move step", { skip: !IS_POSIX }, () => {
   });
 
   it("fails naming a locked package the install moved anyway", async () => {
-    await using folder = await ModuleRangeFolderFixture.createAsync(ROOT, { fields: FIELDS, newest: {}, forced: { "@noldova/context.core": "0.0.12" } });
+    await using folder = await ModuleRangeFolderFixture.createAsync(ROOT, new ModuleRangeRegistryFixture(FIELDS, {}, [], {}, { "@noldova/context.core": "0.0.12" }));
 
     const result = await folder.runAsync("0.0.11");
 

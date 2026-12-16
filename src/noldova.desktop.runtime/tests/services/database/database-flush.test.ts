@@ -19,6 +19,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DatabaseBusyException } from "@noldova/desktop.runtime";
 
 import { CheckpointFixture } from "../../fixtures/checkpoint.fixture.js";
+import { WaitFixture } from "../../fixtures/wait.fixture.js";
 import { Resources } from "../../../src/resources.js";
 import { DatabaseFlush } from "../../../src/services/database/database-flush.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
@@ -26,6 +27,8 @@ import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-fo
 @TestClass
 export class DatabaseFlushTests {
   private static readonly NAME: string = "notes #1 50% é.sqlite";
+  private static readonly ENDLESS_MILLISECONDS: number = 3_600_000;
+  private static readonly WAIT_LIMIT_MILLISECONDS: number = 30_000;
 
   @TestMethod
   public async movesTheLogIntoTheFileWhileAConnectionIsOpen(): Promise<void> {
@@ -78,6 +81,38 @@ export class DatabaseFlushTests {
   }
 
   @TestMethod
+  public async flushesWithoutWaitingWhileAnotherConnectionWrites(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, DatabaseFlushTests.NAME);
+    using writer = DatabaseFlushTests.create(file);
+    const created = statSync(file).size;
+    writer.exec("BEGIN IMMEDIATE; INSERT INTO notes VALUES ('Not committed yet')");
+
+    await new DatabaseFlush().runAsync(file, Resources.flushWithoutWaitingStatement);
+    const flushed = statSync(file).size;
+    writer.exec("COMMIT");
+
+    Assert.isTrue(flushed > created);
+  }
+
+  @TestMethod
+  public async saysTheDatabaseIsBusyWhenAnOlderReaderKeepsAPartOfTheLogFromAFlushThatDoesNotWait(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, DatabaseFlushTests.NAME);
+    using database = DatabaseFlushTests.create(file);
+    using reader = new DatabaseSync(file);
+    reader.exec("BEGIN");
+    reader.prepare("SELECT count(*) FROM notes").get();
+    database.exec("INSERT INTO notes VALUES ('After the reader began')");
+
+    const failure = await Assert.throwsAsync(() => new DatabaseFlush(0).runAsync(file, Resources.flushWithoutWaitingStatement), DatabaseBusyException);
+    reader.exec("COMMIT");
+    await new DatabaseFlush().runAsync(file, Resources.flushWithoutWaitingStatement);
+
+    Assert.areEqual(file, failure.file);
+  }
+
+  @TestMethod
   public async asksForAFullFlushOfTheDriveOnlyWhileItFlushes(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const file = path.join(folder.path, DatabaseFlushTests.NAME);
@@ -106,7 +141,12 @@ export class DatabaseFlushTests {
         synchronous: Resources.openSynchronousStatement,
         fullFlush: Resources.fullFlushStatement,
         statement: "PRAGMA checkpoint_fullfsync",
-        column: "checkpoint_fullfsync"
+        column: "checkpoint_fullfsync",
+        state: new DatabaseFlush().state,
+        stateIndex: Resources.flushStateIndex,
+        waiting: Resources.flushWaiting,
+        running: Resources.flushRunning,
+        ended: Resources.flushEnded
       }
     });
 
@@ -153,6 +193,61 @@ export class DatabaseFlushTests {
 
     Assert.isTrue(flushed > created);
     Assert.isTrue(Object.isNull(failure) || failure instanceof DatabaseBusyException, String(failure));
+  }
+
+  @TestMethod
+  public async neverOpensTheFileWhenItStopsBeforeItsThreadStarts(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, DatabaseFlushTests.NAME);
+    const flush = new DatabaseFlush();
+
+    flush.stop();
+    const failure = await Assert.throwsAsync(() => flush.runAsync(file), DatabaseBusyException);
+
+    Assert.areEqual(file, failure.file);
+    Assert.areEqual(Resources.flushStopped, flush.state[Resources.flushStateIndex]);
+  }
+
+  @TestMethod
+  public async endsItsWaitForAnotherConnectionWhenItStops(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, DatabaseFlushTests.NAME);
+    using writer = DatabaseFlushTests.create(file);
+    writer.exec("BEGIN IMMEDIATE");
+    const flush = new DatabaseFlush(DatabaseFlushTests.ENDLESS_MILLISECONDS);
+    const run = flush.runAsync(file).then(() => null, (error: unknown) => error);
+    const hasStarted = await WaitFixture.untilAsync(() => flush.state[Resources.flushStateIndex] === Resources.flushRunning, DatabaseFlushTests.WAIT_LIMIT_MILLISECONDS);
+
+    flush.stop();
+    const state = flush.state[Resources.flushStateIndex];
+    const failure = await run;
+
+    Assert.isTrue(hasStarted);
+    Assert.areEqual(Resources.flushEnded, state);
+    Assert.isTrue(failure instanceof DatabaseBusyException, String(failure));
+  }
+
+  @TestMethod
+  public waitsNoLongerThanItsLimitForAStepOfTheDiskWhenItStops(): void {
+    const flush = new DatabaseFlush();
+    Atomics.store(flush.state, Resources.flushStateIndex, Resources.flushRunning);
+
+    flush.stop(1);
+
+    Assert.areEqual(Resources.flushRunning, flush.state[Resources.flushStateIndex]);
+  }
+
+  @TestMethod
+  public async stopsAtOnceAfterItHasEnded(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, DatabaseFlushTests.NAME);
+    using _database = DatabaseFlushTests.create(file);
+    const flush = new DatabaseFlush();
+
+    await flush.runAsync(file);
+    flush.stop();
+
+    Assert.areEqual(Resources.flushEnded, flush.state[Resources.flushStateIndex]);
   }
 
   private static readFullFlush(database: DatabaseSync): string {

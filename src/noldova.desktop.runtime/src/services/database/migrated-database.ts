@@ -129,8 +129,10 @@ export class MigratedDatabase implements Disposable {
   }
 
   public close(): void {
-    if (this.connection.isOpen)
-      this.connection.close();
+    if (!this.connection.isOpen)
+      return;
+    this.flush?.background.stop();
+    MigratedDatabase.closeConnection(this.connection, !Object.isNull(this.flush) && !this.flush.isFileFlushed);
   }
 
   public [Symbol.dispose](): void {
@@ -148,6 +150,7 @@ export class MigratedDatabase implements Disposable {
     made: string[],
     progress: StartProgress = StartProgress.none): Promise<[DatabaseSync, readonly string[]]> {
     await DatabaseBackup.removeLeftoversAsync(backupsFolder, diagnostics);
+    const hasLog = await MigratedDatabase.measureAsync(`${file}${Resources.writeAheadLogSuffix}`) > 0;
     const isNew = await MigratedDatabase.prepareFileAsync(file, moment, diagnostics);
     const connection = DatabaseIo.run(file, () => new DatabaseSync(file, { timeout: Resources.databaseBusyTimeout }));
     let appliedCount = 0;
@@ -181,15 +184,16 @@ export class MigratedDatabase implements Disposable {
       }
       for (const migration of pending) {
         progress.reportUnmeasured(Resources.migrateActivity);
-        MigratedDatabase.apply(connection, name, migration, appliedCount + 1);
+        MigratedDatabase.apply(connection, name, migration, appliedCount + 1, isNew);
         appliedCount++;
         progress.report();
       }
-      MigratedDatabase.useIncrementalVacuum(connection, file, diagnostics);
+      MigratedDatabase.useIncrementalVacuum(connection, file, diagnostics, isNew);
       connection.exec(Resources.openSynchronousStatement);
-      if (isNew) {
+      if (isNew)
         connection.exec(Resources.emptyLogAtTimesStatement);
-        const flush = new NewFileFlush(file);
+      if (isNew || hasLog) {
+        const flush = new NewFileFlush(file, isNew, new DatabaseFlush(isNew ? Resources.databaseBusyTimeout : 0));
         MigratedDatabase.flushes.set(connection, flush);
         setImmediate(() => void MigratedDatabase.flushAsync(connection, flush, diagnostics));
       }
@@ -197,7 +201,7 @@ export class MigratedDatabase implements Disposable {
     }
     catch (error) {
       if (!(error instanceof MigrationException) || !MigratedDatabase.hasCode(error.cause, Resources.fullErrorCode)) {
-        connection.close();
+        MigratedDatabase.closeConnection(connection, isNew || hasLog);
         throw DatabaseIo.describe(error, file);
       }
       let leftBytes: number;
@@ -205,9 +209,26 @@ export class MigratedDatabase implements Disposable {
         leftBytes = await BackupSpace.measureFreeAsync(path.dirname(file));
       }
       finally {
-        connection.close();
+        MigratedDatabase.closeConnection(connection, isNew || hasLog);
       }
       throw await MigrationSpace.describeAsync(error, file, leftBytes, appliedCount > 0 ? backupsFolder : null);
+    }
+  }
+
+  private static closeConnection(connection: DatabaseSync, isUnflushed: boolean): void {
+    try {
+      if (isUnflushed) {
+        connection.exec(Resources.fullFlushStatement);
+        connection.exec(Resources.openSynchronousStatement);
+        connection.exec(Resources.formatBusyTimeout(0));
+        connection.prepare(Resources.flushDatabaseStatement).get();
+      }
+    }
+    catch (error) {
+      SystemErrorCode.expect(error, Resources.sqliteErrorCode);
+    }
+    finally {
+      connection.close();
     }
   }
 
@@ -221,7 +242,7 @@ export class MigratedDatabase implements Disposable {
     }
   }
 
-  private static useIncrementalVacuum(connection: DatabaseSync, file: string, diagnostics: Writable): void {
+  private static useIncrementalVacuum(connection: DatabaseSync, file: string, diagnostics: Writable, isNew: boolean): void {
     if (connection.prepare(Resources.readAutoVacuumStatement).get()?.[Resources.autoVacuumColumn] === Resources.incrementalAutoVacuum)
       return;
     try {
@@ -232,7 +253,8 @@ export class MigratedDatabase implements Disposable {
       diagnostics.write(Resources.formatAutoVacuumNotConverted(file, String(error)));
       return;
     }
-    connection.prepare(Resources.truncateLogStatement).get();
+    if (!isNew)
+      connection.prepare(Resources.truncateLogStatement).get();
   }
 
   private static hasCode(error: unknown, code: number): boolean {
@@ -287,20 +309,26 @@ export class MigratedDatabase implements Disposable {
     if (flush.isFileFlushed || !connection.isOpen)
       return;
     try {
-      await new DatabaseFlush().runAsync(flush.file);
+      await flush.background.runAsync(flush.file, flush.isNew ? Resources.flushDatabaseStatement : Resources.flushWithoutWaitingStatement);
       flush.isFileFlushed = true;
     }
     catch (error) {
-      if (connection.isOpen && !flush.isFileFlushed)
+      if (connection.isOpen && !flush.isFileFlushed && (flush.isNew || !(error instanceof DatabaseBusyException)))
         diagnostics.write(Resources.formatNewDatabaseNotFlushed(flush.file, String(error)));
     }
   }
 
   private flushNewFile(): void {
-    if (Object.isNull(this.flush) || this.flush.isFileFlushed)
+    if (Object.isNull(this.flush) || this.flush.isFileFlushed || this.connection.isTransaction)
       return;
-    new DatabaseFlush().run(this.connection, this.file);
-    this.flush.isFileFlushed = true;
+    try {
+      new DatabaseFlush(this.flush.isNew ? Resources.databaseBusyTimeout : 0).run(this.connection, this.file);
+      this.flush.isFileFlushed = true;
+    }
+    catch (error) {
+      if (this.flush.isNew || !(error instanceof DatabaseBusyException))
+        throw error;
+    }
   }
 
   private static prepareHistory(connection: DatabaseSync, name: string, migrations: readonly Migration[]): readonly string[] {
@@ -321,13 +349,15 @@ export class MigratedDatabase implements Disposable {
     return known.slice(0, history.length);
   }
 
-  private static apply(connection: DatabaseSync, name: string, migration: Migration, position: number): void {
+  private static apply(connection: DatabaseSync, name: string, migration: Migration, position: number, isNew: boolean): void {
     if (!connection.isTransaction)
       connection.exec(Resources.beginMigrationStatement);
     try {
       for (const statement of migration.statements)
         connection.exec(statement);
       connection.prepare(Resources.insertHistoryStatement).run(position, migration.id);
+      if (isNew)
+        connection.exec(Resources.keepLogStatement);
       connection.exec(Resources.commitStatement);
     }
     catch (error) {

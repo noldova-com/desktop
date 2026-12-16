@@ -3996,12 +3996,22 @@ export interface IWindowPartContext {
   /**
    * Calls a method of the module's runtime part or a dependency's.
    *
+   * When `signal` aborts while the request waits, the promise rejects at once
+   * and the signal of the method's handler aborts, so a handler that follows it
+   * stops its work; a result it still returns is dropped. A signal that aborted
+   * before the call sends nothing, and one that aborts after the promise has
+   * settled does nothing.
+   *
    * @param method The method's name.
    * @param parameters The parameters.
+   * @param signal Cancels the request when it aborts. Without one, the part
+   * can't cancel the request, but it's still cancelled when the window's page
+   * is replaced or the window closes.
    * @returns A promise of the method's result; it rejects when the method
    * belongs to neither the module nor a dependency, and with a
    * {@link RuntimeRequestException}, whose `code` and `details` say why, when
-   * the runtime refuses or fails the request.
+   * the runtime refuses or fails the request. Its `code` is `Cancelled` when
+   * `signal` aborted.
    * @example
    * ```ts
    * import type { JsonValue } from "@noldova/context.json";
@@ -4010,9 +4020,13 @@ export interface IWindowPartContext {
    * export function listNotes(context: IWindowPartContext): Promise<JsonValue> {
    *   return context.requestAsync("notes.list", { limit: 50 });
    * }
+   *
+   * export function listNotesUntil(context: IWindowPartContext, closed: AbortSignal): Promise<JsonValue> {
+   *   return context.requestAsync("notes.list", { limit: 50 }, closed);
+   * }
    * ```
    */
-  requestAsync(method: string, parameters: JsonValue): Promise<JsonValue>;
+  requestAsync(method: string, parameters: JsonValue, signal?: AbortSignal): Promise<JsonValue>;
 
   /**
    * Listens to an event of the module's runtime part or a dependency's.
