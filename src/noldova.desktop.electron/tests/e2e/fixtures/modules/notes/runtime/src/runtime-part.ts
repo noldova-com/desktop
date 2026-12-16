@@ -32,6 +32,7 @@ export class RuntimePart implements IRuntimePart {
     const hasWide = existsSync(path.join(context.moduleFolder, Resources.wideMarker));
     const hasUndo = existsSync(path.join(context.moduleFolder, Resources.undoMarker));
     const hasCancel = existsSync(path.join(context.moduleFolder, Resources.cancelMarker));
+    const hasQuestion = existsSync(path.join(context.moduleFolder, Resources.questionMarker));
     this.isHolding = existsSync(path.join(context.moduleFolder, Resources.holdFirstOptionsMarker));
     const runtime = randomUUID();
     const inbox = new SettingScope(QualifiedName.parse(Resources.folderScope), Resources.inbox);
@@ -43,7 +44,7 @@ export class RuntimePart implements IRuntimePart {
           this.isHolding = false;
           await new Promise<void>(resolve => this.held.push(resolve));
         }
-        return { isMany, isLongCount, hasWelcome, hasSessions, hasFeed, hasBoard, hasWide, hasUndo, hasCancel, runtime };
+        return { isMany, isLongCount, hasWelcome, hasSessions, hasFeed, hasBoard, hasWide, hasUndo, hasCancel, hasQuestion, runtime };
       }
     });
     context.registerMethod(Resources.holdOptionsMethod, {

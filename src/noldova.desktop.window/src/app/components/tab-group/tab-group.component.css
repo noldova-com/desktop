@@ -246,9 +246,9 @@
 
 .nol-tab-group-overflow-dot::before {
   box-sizing: border-box;
-  width: 0.5rem;
-  height: 0.5rem;
-  border: 0.25rem solid currentColor;
+  width: var(--nol-tab-dot);
+  height: var(--nol-tab-dot);
+  border: calc(var(--nol-tab-dot) / 2) solid currentColor;
   border-radius: 50%;
   content: "";
   animation: nol-tab-group-overflow-fade 1.6s ease-in-out infinite;

@@ -2748,8 +2748,11 @@ export interface IWindowPartContext {
    *
    * The note lasts until every note on the tab is cleared or the part is
    * withdrawn, also while the person moves the tab to another group; of
-   * several, the latest one still set is said. Desktop doesn't keep it: the
-   * part sets it again when it activates, and each window's part sets its own.
+   * several, the latest one still set is said. Like the working and waiting
+   * marks, it belongs to this window: Desktop doesn't keep it or carry it to
+   * another window, so the part sets it again when it activates, and where the
+   * person opens the same document in another window, the module's part there
+   * marks the tab itself.
    *
    * @param name The view's or document's name, which the module declares in
    * `contributes.views` or `contributes.documents`.

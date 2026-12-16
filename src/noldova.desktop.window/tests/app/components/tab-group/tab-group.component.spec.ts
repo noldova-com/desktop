@@ -624,6 +624,34 @@ describe("TabGroupComponent", () => {
     expect(rows.map(t => t.getAttribute("aria-busy"))).toEqual(["true", null, null, "true", null, null]);
   });
 
+  it("draws the dot in the list of all tabs at the size the theme gives the tab's own dot", async () => {
+    const many = Array.from({ length: 12 }, (_, index) => new DocumentTab("notes.note", `note ${index}`));
+    const noted = DomFixture.present(many[1]);
+    TestBed.inject(TabLabelService).setNote(noted.key, "for you, no rush");
+    document.documentElement.style.setProperty("--nol-tab-dot", "0.625rem");
+    try {
+      await renderAsync(many.reduce((current, t) => current.openDocument(t), Layout.createDefault(registry)), 60);
+      update();
+      await fixture.whenStable();
+      update();
+      const list = new AllTabsFixture(fixture);
+      await list.openByKeyAsync();
+      const sizeOf = (element: HTMLElement, selector: string): readonly string[] => {
+        const look = getComputedStyle(find(element, selector), "::before");
+        return [look.width, look.height, look.borderTopWidth];
+      };
+
+      const row = sizeOf(list.row(noted), ".nol-tab-group-overflow-dot");
+      const tab = sizeOf(tabOf(noted.key), ".nol-tab-work-dot");
+
+      expect(row).toEqual(["10px", "10px", "5px"]);
+      expect(tab).toEqual(row);
+    }
+    finally {
+      document.documentElement.style.removeProperty("--nol-tab-dot");
+    }
+  });
+
   it("shows the tooltip a document gives in place of its cut title in the list of all tabs, under the pointer and for the keys", async () => {
     const many = Array.from({ length: 12 }, (_, index) => new DocumentTab("notes.note", `note ${index}`));
     const named = DomFixture.present(many[1]);

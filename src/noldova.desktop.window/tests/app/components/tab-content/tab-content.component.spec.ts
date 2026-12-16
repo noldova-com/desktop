@@ -220,6 +220,7 @@ describe("TabContentComponent", () => {
     noteIcon: () => undefined,
     setTabWorking: () => undefined,
     setTabWaiting: () => undefined,
+    setTabNote: () => undefined,
     registerSelectionSource: () => () => undefined,
     provideUndo: () => () => undefined,
     openLinkAsync: () => Promise.resolve(),
