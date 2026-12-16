@@ -418,7 +418,7 @@ export class WebViewPrivacyGuardTests {
       return JSON.stringify(guest.debugger.sent.slice(sent).map(t => Object.values(t.params).filter(u => !Object.isBoolean(u))));
     };
     const attachAsync = async (type: string, waitingForDebugger: boolean): Promise<string> => {
-      this.receive(guard, guest, "Target.attachedToTarget", { sessionId: "s", targetInfo: { type }, waitingForDebugger });
+      this.receive(guard, guest, "Target.attachedToTarget", { sessionId: "s", targetInfo: { type }, waitingForDebugger }, true);
       await Condition.waitAsync(() => guest.debugger.framed.includes("s Runtime.runIfWaitingForDebugger"));
       return guest.debugger.framed.splice(0).map(t => t.slice(2)).join(",");
     };
@@ -434,7 +434,7 @@ export class WebViewPrivacyGuardTests {
 
     Assert.areEqual(JSON.stringify([[targets], [source("https://example.com")]]), first);
     Assert.areEqual("[]", same);
-    Assert.areEqual(["Page.enable,Target.setAutoAttach,Page.addScriptToEvaluateOnNewDocument,Runtime.runIfWaitingForDebugger",
+    Assert.areEqual(["Page.enable,Target.setAutoAttach,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Runtime.runIfWaitingForDebugger",
       "Target.setAutoAttach,Runtime.evaluate,Runtime.runIfWaitingForDebugger", "Target.setAutoAttach,Runtime.runIfWaitingForDebugger"].join("|"), attached.join("|"));
     Assert.areEqual(JSON.stringify([["script-1"], [source("https://example.net")]]), other);
     Assert.areEqual(JSON.stringify([["script-1"], [[{ type: "iframe" }]]]), exempt);
@@ -727,8 +727,10 @@ export class WebViewPrivacyGuardTests {
     guard.noteNavigation(guest);
   }
 
-  private receive(guard: WebViewPrivacyGuard, guest: FakeWebViewContents, method: string, params: object): void {
+  private receive(guard: WebViewPrivacyGuard, guest: FakeWebViewContents, method: string, params: object, isPrintHeld: boolean = false): void {
     const printGuard = new WebViewPrintGuard("1", "key-1", (t, signal) => this.clock.waitAsync(t, signal), t => this.logs.push(t));
+    if (isPrintHeld)
+      printGuard.start(guest);
     new WebViewFrameSessions("1", guard, printGuard, t => this.logs.push(t)).receive(guest, method, params, WebViewPrivacyGuardTests.PAGE);
   }
 
