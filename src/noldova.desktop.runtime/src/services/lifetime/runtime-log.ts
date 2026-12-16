@@ -51,8 +51,10 @@ export class RuntimeLog {
     const file = new LogFile(directory.runtimeLog, directory.previousRuntimeLog, new DiagnosticRedactor(homeFolder, [ProductInfo.current.name]), now, Resources.logSizeLimit, writeWait);
     file.open();
     const log = new RuntimeLog(file, error);
-    const others = (await readdir(directory.logsFolder)).filter(t => Resources.startLogNamePattern.test(t) && t !== ownStartLogName);
-    await Promise.allSettled(others.map(t => RuntimeLog.removeAbandonedAsync(path.join(directory.logsFolder, t))));
+    const entries = new Set(await readdir(directory.logsFolder));
+    const starts = new Set([...entries].map(t => t.endsWith(Resources.waitingSuffix) ? t.slice(0, -Resources.waitingSuffix.length) : t));
+    const others = [...starts].filter(t => Resources.startLogNamePattern.test(t) && t !== ownStartLogName);
+    await Promise.allSettled(others.map(t => RuntimeLog.removeAbandonedAsync(path.join(directory.logsFolder, t), entries.has(t))));
     return log;
   }
 
@@ -91,16 +93,19 @@ export class RuntimeLog {
       });
   }
 
-  private static async removeAbandonedAsync(file: string): Promise<void> {
+  private static async removeAbandonedAsync(file: string, hasLog: boolean): Promise<void> {
     const marker = file + Resources.waitingSuffix;
     const owner = await FilePresence.unlessMissingAsync(readFile(marker, Resources.utf8Encoding));
     if (!Object.isNull(owner)) {
+      if (!hasLog && owner === String.empty)
+        return;
       const processId = Number(owner);
       if (Number.isInteger(processId) && processId > 0 && ProcessSignals.isRunning(processId))
         return;
       await rm(marker, { force: true });
     }
-    await rm(file);
+    if (hasLog)
+      await rm(file);
   }
 
   private fail(failure: unknown): void {

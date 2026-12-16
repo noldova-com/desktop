@@ -193,6 +193,7 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   A launcher that reaches another runtime, or none, removes its start log, as it does after it reports why the runtime exited.
   Before starting a process, the launcher writes its process id to `logs/start-<id>.log.waiting` and removes that record when it finishes connecting or gives up.
   When another runtime opens its log, it leaves a start log alone while the recorded launcher is running, so a waiting launch can take over if the first runtime exits before publishing discovery.
+  It removes a record left by an exited launcher even if the start log is gone, but leaves an empty record without a log alone because the launcher may still be writing its process id.
   A runtime started with a named log checks that the file still exists as soon as it takes ownership, before opening the database or publishing discovery.
   If the log is gone, it releases ownership and exits with the same code as a runtime that lost the race for the directory.
   This keeps a competing launch from starting after the runtime both clients joined has quit.
