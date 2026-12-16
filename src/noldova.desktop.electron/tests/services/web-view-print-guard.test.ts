@@ -147,6 +147,24 @@ export class WebViewPrintGuardTests {
   }
 
   @TestMethod
+  public async givesAnAgentThePageWhenAFrameAttachesWhileTheCallWaitsAndLeavesThatFrameToItsOwnRule(): Promise<void> {
+    this.guard.start(this.guest);
+    await yieldTurn();
+    const held = Promise.withResolvers<unknown>();
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => held.promise);
+
+    const asked = this.guard.setControlledAsync(true);
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => Promise.reject(new Error("refused")));
+    this.guard.startFrame(this.guest, "frame-1", "https://ads.test/");
+    held.resolve({ identifier: "9" });
+    const isHeld = await asked;
+
+    Assert.isTrue(isHeld);
+    Assert.isTrue(this.guard.isAgents);
+    Assert.isFalse(await this.guard.isInPlaceAsync(this.guest, "frame-1"));
+  }
+
+  @TestMethod
   public async givesNoAgentAPageWhoseSessionEndsWhileItWaitsAndStartsTheNextOneAsThePersons(): Promise<void> {
     this.guard.start(this.guest);
 

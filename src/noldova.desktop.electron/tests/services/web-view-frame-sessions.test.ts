@@ -82,10 +82,33 @@ export class WebViewFrameSessionsTests {
   @TestMethod
   @TestData(true)
   @TestData(false)
-  public async letsAFrameWithoutItsPrintRuleLoadOnlyWithoutItsScriptsAndLeavesItOutOfAnAgentsWay(isRefused: boolean): Promise<void> {
+  public async letsAFrameWithoutItsPrintRuleLoadWithItsScriptsInAPersonsTabAndGivesNoAgentThatTab(isRefused: boolean): Promise<void> {
     const { ADD, DISABLE, RUN } = WebViewFrameSessionsTests;
     this.printGuard.start(this.guest);
     await yieldTurn();
+    this.guest.debugger.replies.set(ADD, () => isRefused ? Promise.reject(new Error("refused")) : new Promise(() => undefined));
+    this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE);
+    await Condition.waitAsync(() => this.guest.debugger.framed.filter(t => t === `a ${ADD}`).length === 2);
+    this.clock.advance(2000);
+    await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${RUN}`));
+    this.guest.debugger.replies.set(ADD, () => Promise.resolve({ identifier: "2" }));
+
+    const asked = this.printGuard.setControlledAsync(true);
+    this.clock.advance(2000);
+    const isHeld = await asked;
+
+    Assert.isFalse(this.guest.debugger.framed.includes(`a ${DISABLE}`));
+    Assert.isTrue(this.logs.includes("Web view 1 loads a frame with its scripts but without its print rule: the engine has not confirmed it"));
+    Assert.isFalse(isHeld);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async letsAFrameWithoutItsPrintRuleLoadOnlyWithoutItsScriptsInATabAnAgentActsInAndLeavesItOutOfTheAgentsWay(isRefused: boolean): Promise<void> {
+    const { ADD, DISABLE, RUN } = WebViewFrameSessionsTests;
+    this.printGuard.start(this.guest);
+    Assert.isTrue(await this.printGuard.setControlledAsync(true));
     this.guest.debugger.replies.set(ADD, () => isRefused ? Promise.reject(new Error("refused")) : new Promise(() => undefined));
     this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE);
     await Condition.waitAsync(() => this.guest.debugger.framed.filter(t => t === `a ${ADD}`).length === 2);

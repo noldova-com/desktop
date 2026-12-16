@@ -45,6 +45,10 @@ export class WebViewPrintGuard {
     this.judges.delete(session);
   }
 
+  public get isAgents(): boolean {
+    return this.isControlled;
+  }
+
   public reset(): void {
     this.guest = null;
     this.judges.clear();
@@ -56,10 +60,12 @@ export class WebViewPrintGuard {
       this.mark(isControlled);
     if (Object.isNull(guest))
       return true;
-    await this.settleAsync(guest);
+    const asked = [...this.judges.values()];
+    await this.settleJudgesAsync(asked);
     if (!isControlled)
       return true;
-    const isHeld = this.guest === guest && this.isControlled && [...this.judges.values()].every(t => t.isInPlace);
+    const kept = [...this.judges.values()];
+    const isHeld = this.guest === guest && this.isControlled && asked.filter(t => kept.includes(t)).every(t => t.isInPlace);
     if (!isHeld && this.isControlled)
       this.mark(false);
     return isHeld;

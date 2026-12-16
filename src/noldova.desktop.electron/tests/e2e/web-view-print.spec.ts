@@ -88,7 +88,7 @@ test("a page whose debugger session starts again keeps the print rule, though th
   expect(await prints.printAsync("print()")).toEqual(["shown"]);
 });
 
-test("a frame of another site whose print rule the engine refused loads without its scripts, while its page prints", async ({ mainProcess }) => {
+test("a frame of another site whose print rule the engine refused loads with its scripts in a person's tab, while its page prints", async ({ mainProcess }) => {
   await WebViewPrintFixture.withholdRuleAsync(mainProcess, true);
   await using prints = await WebViewPrintFixture.openAsync(mainProcess);
   await prints.loadAsync("/page");
@@ -96,10 +96,22 @@ test("a frame of another site whose print rule the engine refused loads without 
   await prints.addEarlyFrameAsync();
 
   expect(await prints.printAsync("print()")).toEqual(["shown"]);
+  expect(prints.acceptMissingRule().some(t => t.includes("loads a frame with its scripts"))).toBe(true);
+});
+
+test("a frame of another site whose print rule the engine refused loads without its scripts in a tab an agent acts in, and the agent keeps the tab", async ({ mainProcess }) => {
+  await WebViewPrintFixture.withholdRuleAsync(mainProcess, true);
+  await using prints = await WebViewPrintFixture.openAsync(mainProcess);
+  await prints.loadAsync("/page");
+  await prints.controlAsync(true);
+
+  await prints.addEarlyFrameAsync();
+
+  expect(await prints.printAsync("print()")).toEqual(["refused"]);
   expect(prints.acceptMissingRule().some(t => t.includes("loads a frame without its scripts"))).toBe(true);
 });
 
-test("a page that loads before the engine confirmed the print rule has no dialogs, and a frame of another site in it has no scripts, though the page's server allows both", async ({ mainProcess }) => {
+test("a page that loads before the engine confirmed the print rule has no dialogs, and neither has a frame of another site in it, though the page's server allows both", async ({ mainProcess }) => {
   await WebViewPrintFixture.withholdRuleAsync(mainProcess);
   await using prints = await WebViewPrintFixture.openAsync(mainProcess);
   await prints.loadAsync("/plain");
@@ -108,5 +120,5 @@ test("a page that loads before the engine confirmed the print rule has no dialog
   await prints.addEarlyFrameAsync();
   expect(await prints.peekAnswersAsync()).toEqual([]);
   const noted = prints.acceptMissingRule();
-  expect(["opens no dialogs", "loads a frame without its scripts"].filter(t => noted.some(line => line.includes(t)))).toHaveLength(2);
+  expect(["opens no dialogs", "loads a frame with its scripts"].filter(t => noted.some(line => line.includes(t)))).toHaveLength(2);
 });

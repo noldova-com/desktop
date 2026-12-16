@@ -2646,6 +2646,10 @@ export class Resources {
     return `Web view ${view} loads a frame without its scripts: the engine has not confirmed the print rule`;
   }
 
+  public static formatWebViewFrameWithoutRule(view: string): string {
+    return `Web view ${view} loads a frame with its scripts but without its print rule: the engine has not confirmed it`;
+  }
+
   public static formatWebViewFrameNotStarted(view: string, reason: string): string {
     return `Web view ${view} loads a frame without its settings: ${reason}`;
   }

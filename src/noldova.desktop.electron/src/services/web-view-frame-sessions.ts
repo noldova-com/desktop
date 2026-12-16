@@ -48,11 +48,14 @@ export class WebViewFrameSessions {
   }
 
   private async resumeAsync(guest: IWebViewContents, session: string): Promise<void> {
-    if (!await this.printGuard.isInPlaceAsync(guest, session)) {
+    const isInPlace = await this.printGuard.isInPlaceAsync(guest, session);
+    if (!isInPlace && this.printGuard.isAgents) {
       this.printGuard.endFrame(session);
       await guest.debugger.sendCommand(Resources.disableScriptsMethod, { [Resources.valueField]: true }, session);
       this.log(Resources.formatWebViewFrameWithoutScripts(this.view));
     }
+    else if (!isInPlace)
+      this.log(Resources.formatWebViewFrameWithoutRule(this.view));
     await guest.debugger.sendCommand(Resources.runIfWaitingMethod, {}, session);
   }
 

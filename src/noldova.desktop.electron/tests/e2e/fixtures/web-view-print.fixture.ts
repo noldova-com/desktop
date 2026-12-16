@@ -198,7 +198,7 @@ export class WebViewPrintFixture {
   }
 
   public acceptMissingRule(): readonly string[] {
-    return this.mainProcess.acceptFailures(/has a page without its print rule|opens no dialogs until it is loaded again|loads a frame without its scripts/u);
+    return this.mainProcess.acceptFailures(/has a page without its print rule|opens no dialogs until it is loaded again|loads a frame (with|without) its scripts/u);
   }
 
   public async peekAnswersAsync(): Promise<readonly string[]> {
