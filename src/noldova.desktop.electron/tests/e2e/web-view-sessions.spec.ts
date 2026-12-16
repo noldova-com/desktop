@@ -115,4 +115,23 @@ test.describe("web view sessions", () => {
     expect(await sessions.readPagesAsync()).toEqual(isKept ? ["/first", "/second", "/third"] : ["/third"]);
     expect(mainProcess.acceptFailures(unprotected)).toHaveLength(isKept ? 0 : 2);
   });
+
+  test("a page a kept session brings back in a view an agent controls has its first script's print refused", async ({ mainProcess }) => {
+    await sessions.showTwoPagesAsync();
+    const isKept = await sessions.isProtectedAsync();
+    await sessions.navigateAsync("early");
+    await expect(sessions.title).toHaveText("Early");
+    await expect.poll(() => sessions.readPagesAsync()).toEqual(["/first", "/second", "/early"]);
+    await expect.poll(() => sessions.listAsync()).toHaveLength(isKept ? 1 : 0);
+    await mainProcess.reopenAsync();
+    await sessions.waitForViewsAsync();
+
+    await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.control", { view: 0, isControlled: true });
+    await sessions.openAsync("early");
+
+    await expect(sessions.title).toHaveText("Early");
+    await expect.poll(async () => JSON.stringify(await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.events", null))).toContain("RequestRefused");
+    expect(await sessions.readPagesAsync()).toEqual(isKept ? ["/first", "/second", "/early"] : ["/early"]);
+    expect(mainProcess.acceptFailures(unprotected)).toHaveLength(isKept ? 0 : 2);
+  });
 });

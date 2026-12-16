@@ -36,6 +36,7 @@ export class FakeWebViewContents implements IWebViewContents {
   public url: string = String.empty;
   public title: string = String.empty;
   public loading: boolean = false;
+  public processStarts: number = 0;
   public destroyed: boolean = false;
   public frames: readonly number[] = [];
   public history: string[] = [];
@@ -73,6 +74,11 @@ export class FakeWebViewContents implements IWebViewContents {
     this.calls.push(`load ${url}`);
     this.begin();
     return Object.isNull(this.loadFailure) ? Promise.resolve() : Promise.reject(this.loadFailure);
+  }
+
+  public startProcess(): void {
+    this.processStarts += 1;
+    this.begin();
   }
 
   public getURL(): string {

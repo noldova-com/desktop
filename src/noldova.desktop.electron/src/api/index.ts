@@ -65,6 +65,8 @@ export type { ISystemNotification } from "../interfaces/i-system-notification.js
 export type { IUtilityProcessHost } from "../interfaces/i-utility-process-host.js";
 export type { IUtilityProcess } from "../interfaces/i-utility-process.js";
 export type { IContextMenuParams } from "../interfaces/i-context-menu-params.js";
+export type { IWebViewConsoleFrame } from "../interfaces/i-web-view-console-frame.js";
+export type { IWebViewConsoleMessage } from "../interfaces/i-web-view-console-message.js";
 export type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 export type { IWebViewDebugger } from "../interfaces/i-web-view-debugger.js";
 export type { IWebViewDownloadItem } from "../interfaces/i-web-view-download-item.js";
@@ -85,6 +87,7 @@ export type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-even
 export type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
 export type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 export type { IWebViewRequestAnswer } from "../interfaces/i-web-view-request-answer.js";
+export type { IWebViewResponseAnswer } from "../interfaces/i-web-view-response-answer.js";
 export type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 export type { IWindowContents } from "../interfaces/i-window-contents.js";
 export type { IWindowNavigation } from "../interfaces/i-window-navigation.js";

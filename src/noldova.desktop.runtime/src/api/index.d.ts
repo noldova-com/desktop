@@ -18282,6 +18282,10 @@ export interface IRuntimeWebViews {
    * ends it. The runtime part marks the whole span, from the agent's first call or its opening the view until it closes the
    * view, the person takes over or stops it, or the session ends.
    *
+   * An agent gets the view only once its open page and frames refuse the print dialog. When the engine refuses that rule, or
+   * doesn't confirm it within 2 seconds, such as for a page that is busy, the view stays the person's and the call fails as
+   * `Unavailable`; no agent may act in the view until a later call succeeds.
+   *
    * @param id The view's id.
    * @param isControlled Whether an agent controls the view.
    * @returns A promise that settles once the main process applied it.

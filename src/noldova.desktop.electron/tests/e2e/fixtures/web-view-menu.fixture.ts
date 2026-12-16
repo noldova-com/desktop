@@ -147,6 +147,11 @@ export class WebViewMenuFixture {
     return kept.filter(t => t.readString("kind") === "ContextMenu").map(t => t.readObject("details").readObject("menu"));
   }
 
+  public async readRefusedRequestsAsync(): Promise<readonly string[]> {
+    const kept = (await this.events.jsonValue()).map(t => JsonReader.fromValue(t));
+    return kept.filter(t => t.readString("kind") === "RequestRefused").map(t => t.readObject("details")).map(t => `${t.readString("request")} ${t.readString("origin")}`);
+  }
+
   public async askAsync(x: number, y: number, isMouse: boolean = false): Promise<JsonReader> {
     const count = (await this.readMenusAsync()).length;
     await (isMouse ? this.clickAsync(x, y) : this.pressAsync(x, y));

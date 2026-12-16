@@ -4030,6 +4030,31 @@ export interface IWebViewGuest {
 }
 
 /**
+ * The frame that wrote to a web view's console, as Electron's `WebFrameMain` gives it.
+ */
+export interface IWebViewConsoleFrame {
+  /**
+   * The frame's origin, such as `https://example.com`, or `null` as text for one without its own.
+   */
+  readonly origin: string;
+}
+
+/**
+ * A line a web view's page wrote to its console, as Electron's event gives it.
+ */
+export interface IWebViewConsoleMessage {
+  /**
+   * The line's text.
+   */
+  readonly message: string;
+
+  /**
+   * The frame that wrote it, or null when it has gone.
+   */
+  readonly frame: IWebViewConsoleFrame | null;
+}
+
+/**
  * A web view's page, as Electron's `WebContents` provides it.
  */
 export interface IWebViewContents {
@@ -4058,6 +4083,21 @@ export interface IWebViewContents {
    * ```
    */
   loadURL(url: string): Promise<void>;
+
+  /**
+   * Starts the process of a page that has loaded nothing, so the page's debugger answers before its first load.
+   * The page keeps its empty address and gets no history entry, so a kept history can still be restored into it.
+   *
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function prepare(contents: IWebViewContents): void {
+   *   contents.startProcess();
+   * }
+   * ```
+   */
+  startProcess(): void;
 
   /**
    * Reads the page's address.
@@ -4615,6 +4655,15 @@ export interface IWebViewContents {
   on(event: "context-menu", listener: (event: unknown, params: IWebViewMenuParams) => void): unknown;
 
   /**
+   * Listens for lines in the console of the page and its frames, from their own scripts and the host's.
+   *
+   * @param event The event's name.
+   * @param listener Receives each line.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "console-message", listener: (event: IWebViewConsoleMessage) => void): unknown;
+
+  /**
    * Listens for the page naming its icons, after a navigation or when it changes them.
    *
    * @param event The event's name.
@@ -4825,6 +4874,21 @@ export interface IWebViewRequestAnswer {
 }
 
 /**
+ * What becomes of a response before the page reads it.
+ */
+export interface IWebViewResponseAnswer {
+  /**
+   * Whether the response is cancelled.
+   */
+  readonly cancel: boolean;
+
+  /**
+   * All the headers the page gets in place of the server's; left out, it gets the server's.
+   */
+  readonly responseHeaders?: Record<string, string[]>;
+}
+
+/**
  * What becomes of a request whose headers are known.
  */
 export interface IWebViewHeadersAnswer {
@@ -4920,9 +4984,9 @@ export interface IWebViewSession extends ISpellCheckHost {
   /**
    * Judges every response of the session, a redirect's too, once its headers arrive and before the page reads it.
    *
-   * @param listener Receives the request, with the address the response came from when the engine knows it, and the callback that lets the response through or cancels it.
+   * @param listener Receives the request, with the address the response came from when the engine knows it, and the callback that lets the response through, with other headers when the answer has them, or cancels it.
    */
-  onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void;
+  onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: IWebViewResponseAnswer) => void) => void): void;
 
   /**
    * Listens for a response that redirects a request.
@@ -5123,6 +5187,11 @@ export interface IWebViewRequest {
    * The response's status, such as `200`; left out before there is one.
    */
   readonly statusCode?: number;
+
+  /**
+   * The response's headers, each name with its values; left out before there are any.
+   */
+  readonly responseHeaders?: Readonly<Record<string, string[]>>;
 }
 
 /**

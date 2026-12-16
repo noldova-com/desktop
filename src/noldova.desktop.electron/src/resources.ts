@@ -120,6 +120,7 @@ export class Resources {
   public static readonly clearSelection: "clearSelection" = "clearSelection";
   public static readonly foundInPageEvent: "found-in-page" = "found-in-page";
   public static readonly zoomChangedEvent: "zoom-changed" = "zoom-changed";
+  public static readonly consoleMessageEvent: "console-message" = "console-message";
   public static readonly pageFaviconUpdatedEvent: "page-favicon-updated" = "page-favicon-updated";
   public static readonly imageField: string = "image";
   public static readonly factorField: string = "factor";
@@ -281,6 +282,7 @@ export class Resources {
   public static readonly webViewTrailingDotPattern: RegExp = /\.$/u;
   public static readonly webViewZoneSeparator: string = "%";
   public static readonly blankPage: string = "about:blank";
+  public static readonly processStartPage: string = "http://start.invalid/";
   public static readonly webViewMarker: string = "noldovaView=view:";
   public static readonly sourceDocument: string = "about:srcdoc";
   public static readonly sourceDocumentPath: string = "srcdoc";
@@ -468,7 +470,10 @@ export class Resources {
     ["cookies", "localStorage", "indexedDB", "cache", "serviceWorkers", "fileSystems", "webSQL"];
   public static readonly privacyField: string = "privacy";
   public static readonly webViewPrivacyTimeout: number = 2_000;
-  public static readonly webViewPrivacyLate: string = "the engine did not answer in time";
+  public static readonly webViewPrintTimeout: number = 2_000;
+  public static readonly contentPolicyHeader: string = "content-security-policy";
+  public static readonly noDialogsPolicy: string = "sandbox allow-downloads allow-forms allow-orientation-lock allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation allow-top-navigation-to-custom-protocols";
+  public static readonly webViewEngineLate: string = "the engine did not answer in time";
   public static readonly networkDomain: string = "Network";
   public static readonly networkDomainPrefix: string = "Network.";
   public static readonly networkEnableMethod: string = "Network.enable";
@@ -477,8 +482,10 @@ export class Resources {
   public static readonly setCookieControlsMethod: string = "Network.setCookieControls";
   public static readonly setAutoAttachMethod: string = "Target.setAutoAttach";
   public static readonly attachedToTargetEvent: string = "Target.attachedToTarget";
+  public static readonly detachedFromTargetEvent: string = "Target.detachedFromTarget";
   public static readonly sessionIdField: string = "sessionId";
   public static readonly runIfWaitingMethod: string = "Runtime.runIfWaitingForDebugger";
+  public static readonly disableScriptsMethod: string = "Emulation.setScriptExecutionDisabled";
   public static readonly goneFrameErrors: readonly string[] = ["Session with given id not found", "target closed", "No target available", "Inspected target navigated or closed"];
   public static readonly willFrameNavigateEvent: "will-frame-navigate" = "will-frame-navigate";
   public static readonly didStopLoadingEvent: "did-stop-loading" = "did-stop-loading";
@@ -613,6 +620,9 @@ export class Resources {
   public static readonly authenticationRequest: string = "authentication";
   public static readonly certificateRequest: string = "certificate";
   public static readonly nestedViewRequest: string = "nestedView";
+  public static readonly printRequest: string = "print";
+  public static readonly printWorld: string = "noldova.prints";
+  public static readonly printRefusedText: string = "The print dialog stays closed: an agent controls this page, or this frame is from another site and nobody has pressed anything in it.";
   public static readonly addressParameter: string = "address";
   public static readonly linkRefused: string = "A link was not opened: only well-formed http, https and mailto links without credentials open.";
   public static readonly nullCharacter: string = "\u0000";
@@ -2558,8 +2568,100 @@ export class Resources {
     return { enableThirdPartyCookieRestriction: isBlocking, disableThirdPartyCookieMetadata: isBlocking, disableThirdPartyCookieHeuristics: isBlocking };
   }
 
-  public static createAttachment(isOn: boolean, reachesWorkers: boolean): JsonObject {
-    return { autoAttach: isOn, waitForDebuggerOnStart: isOn, flatten: true, ...isOn ? { filter: [Resources.frameTarget, ...reachesWorkers ? [Resources.workerTarget] : []].map(type => ({ type })) } : {} };
+  public static formatPrintWrapScript(key: string): string {
+    return `(() => {
+  if ("noldovaPrints" in globalThis)
+    return;
+  const key = ${JSON.stringify(key)};
+  const { Event, MouseEvent, String } = globalThis;
+  const { apply, defineProperty } = Reflect;
+  const { addEventListener, dispatchEvent, removeEventListener } = EventTarget.prototype;
+  const { toLowerCase } = String.prototype;
+  const { get: readState } = Reflect.getOwnPropertyDescriptor(Document.prototype, "readyState");
+  const { execCommand: run } = Document.prototype;
+  const show = globalThis.print;
+  const port = document.createElement("i");
+  const offer = () => {
+    if (!apply(dispatchEvent, document, [new MouseEvent(key, { relatedTarget: port, cancelable: true })]))
+      apply(removeEventListener, document, [key + ".ask", offer]);
+  };
+  const isAllowed = () => !apply(dispatchEvent, port, [new Event(key, { cancelable: true })]);
+  const ask = () => {
+    if (isAllowed())
+      apply(show, globalThis, []);
+  };
+  let isWaiting = false;
+  defineProperty(globalThis, "noldovaPrints", { value: true });
+  apply(addEventListener, document, [key + ".ask", offer]);
+  offer();
+  const { print, execCommand } = {
+    print() {
+      if (apply(readState, document, []) === "complete")
+        ask();
+      else if (!isWaiting) {
+        isWaiting = true;
+        apply(addEventListener, globalThis, ["load", ask, { once: true }]);
+      }
+    },
+    execCommand(command, ...rest) {
+      const name = String(command);
+      return apply(toLowerCase, name, []) === "print" && !isAllowed() ? false : apply(run, this, [name, ...rest]);
+    }
+  };
+  defineProperty(globalThis, "print", { value: print, writable: true, enumerable: true, configurable: true });
+  defineProperty(Document.prototype, "execCommand", { value: execCommand, writable: true, enumerable: true, configurable: true });
+})()`;
+  }
+
+  public static formatPrintJudgeScript(key: string, isControlled: boolean, host: string | null, suffix: string | null): string {
+    return `(() => {
+  const isKnown = Object.hasOwn(globalThis, "noldovaPrintRule");
+  globalThis.noldovaPrintRule = ${JSON.stringify({ isControlled, host, suffix })};
+  if (isKnown)
+    return;
+  const key = ${JSON.stringify(key)};
+  const needsPress = ({ host, suffix }) => {
+    const own = URL.parse(origin)?.hostname ?? "";
+    return host !== null && own !== host && (suffix === null || !("." + own).endsWith(suffix));
+  };
+  const judge = event => {
+    const rule = globalThis.noldovaPrintRule;
+    if (!rule.isControlled && (!needsPress(rule) || navigator.userActivation.hasBeenActive))
+      event.preventDefault();
+    else
+      console.warn(${JSON.stringify(Resources.printRefusedText)});
+  };
+  const { addEventListener, dispatchEvent } = EventTarget.prototype;
+  addEventListener.call(document, key, event => {
+    event.preventDefault();
+    event.relatedTarget.addEventListener(key, judge);
+  }, { once: true });
+  dispatchEvent.call(document, new Event(key + ".ask"));
+})()`;
+  }
+
+  public static formatWebViewPrintsNotHeld(view: string, reason: string): string {
+    return `Web view ${view} has a page without its print rule: ${reason}`;
+  }
+
+  public static formatWebViewPageWithoutDialogs(view: string): string {
+    return `Web view ${view} loads a page that opens no dialogs until it is loaded again: the engine has not confirmed the print rule`;
+  }
+
+  public static formatWebViewFrameWithoutScripts(view: string): string {
+    return `Web view ${view} loads a frame without its scripts: the engine has not confirmed the print rule`;
+  }
+
+  public static formatWebViewFrameWithoutRule(view: string): string {
+    return `Web view ${view} loads a frame with its scripts but without its print rule: the engine has not confirmed it`;
+  }
+
+  public static formatWebViewFrameNotStarted(view: string, reason: string): string {
+    return `Web view ${view} loads a frame without its settings: ${reason}`;
+  }
+
+  public static createAttachment(reachesWorkers: boolean): JsonObject {
+    return { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [Resources.frameTarget, ...reachesWorkers ? [Resources.workerTarget] : []].map(type => ({ type })) };
   }
 
   public static formatPrivacyScript(script: string, page: string): string {

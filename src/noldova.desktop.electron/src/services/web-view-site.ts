@@ -26,12 +26,17 @@ export class WebViewSite {
     return !Object.isNull(site) && site === WebViewSite.read(other);
   }
 
+  public static hostOf(url: string): string {
+    return URL.parse(url)?.hostname ?? String.empty;
+  }
+
+  public static suffixOf(url: string): string | null {
+    const site = WebViewSite.read(WebViewSite.hostOf(url));
+    return Object.isNull(site) ? null : Resources.formatSubdomainSuffix(site);
+  }
+
   private static read(host: string): string | null {
     const result = parse(host, { allowPrivateDomains: true, extractHostname: false });
     return result.isIcann === true || result.isPrivate === true ? result.domain : null;
-  }
-
-  private static hostOf(url: string): string {
-    return URL.parse(url)?.hostname ?? String.empty;
   }
 }

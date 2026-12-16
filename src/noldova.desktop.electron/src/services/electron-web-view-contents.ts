@@ -41,6 +41,11 @@ export class ElectronWebViewContents implements IWebViewContents {
     return this.page.loadURL(url);
   }
 
+  public startProcess(): void {
+    void this.page.loadURL(Resources.processStartPage).catch(() => undefined);
+    this.page.stop();
+  }
+
   public getURL(): string {
     return this.page.getURL();
   }

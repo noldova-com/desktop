@@ -220,7 +220,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `list()` | Lists the module's open views, each with its id, pane and profile key. |
 | `navigateAsync(id, url)`, `actAsync(id, action)` | Load an address, or go back, go forward, reload or stop, with the same answers as the bridge. |
 | `setAllowedOriginsAsync(id, origins, allowPublicNavigation?)` | Sets the origins the view may load; the module sets them from the person's answers and the app's settings, never from a tool's arguments alone. |
-| `setControlledAsync(id, isControlled)` | Marks whether an agent controls the view, so the window [keeps it painted](#a-controlled-view-keeps-painting) while hidden; closing the view ends it. |
+| `setControlledAsync(id, isControlled)` | Marks whether an agent controls the view, so the window [keeps it painted](#a-controlled-view-keeps-painting) while hidden and no page of it [opens the print dialog](#printing); it ends once the engine has the print rule in the open page and its frames, and closing the view ends the mark. When the engine refuses the rule or takes longer than 2 seconds, the view stays the person's and the call fails as `Unavailable`. |
 | `leaveFullScreenAsync(id)` | Ends the [full screen](#full-screen) of the view's page; does nothing when it isn't in it. |
 | `filter(filter)` | Registers the module's [filter](#the-filter) for its views' pages, in place of any it had, and returns a release. |
 | `setFilteredAsync(id, isFiltered)` | Turns the filter on or off for one view, such as for a site the person trusts; it is on when a view opens. |
@@ -256,7 +256,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `Crashed` | That the view's page stopped; the view stays closed until it is navigated again, and sends no `State` until then, even when a load the crash cut short ends after it. |
 | `ProfileCleared` | The profile key. |
 | `Dropped` | How many of the view's events the host dropped while the runtime was away. |
-| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission`, `fileChooser`, `authentication`, `certificate` or `nestedView`, and the origin that asked; one a second for the same request and origin, however many the page makes. |
+| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission`, `fileChooser`, `authentication`, `certificate`, `nestedView` or [`print`](#printing), and the origin that asked; one a second for the same request and origin, however many the page makes. |
 | `NewWindowRequested` | A new-window request the module takes, as [New windows](#new-windows) says: the address, `hadRecentInput`, `origin`, `disposition`, `fromPress` and `fromLink`. |
 
 ### A link the person pressed
@@ -711,6 +711,33 @@ The file is an object with eight optional fields: `methods`, each `{ "name": "<D
   A runtime endpoint on a Unix socket has no port, and a view can't reach a socket, so it isn't listed.
 - The app's shortcuts reach the window when the person presses them in a view, and the keys the module declares reach its window part, as [Keys from a view](#keys-from-a-view) says.
 
+## Printing
+
+The print dialog blocks its page until the person answers it, so the host decides which page may open it, for every module:
+
+| What asks | When the dialog opens |
+|---|---|
+| The page, or a frame of its site | Always, as in a browser. |
+| A frame of another site, where ads sit | Only after the person has pressed something in that frame; a press in the page or in another frame doesn't count. |
+| Any page or frame of a view an agent controls | Never, whether a script or the agent's click asks. |
+
+- A refused `print()` returns at once, and `document.execCommand("print")` answers `false`, so the page goes on.
+  The host reports it as `RequestRefused` with `print` and the origin of the frame that asked, and the page's console says why.
+- A `print()` while the page loads waits for its load, as in a browser, and the rule is applied then, so an agent that takes the page in between gets no dialog.
+- The runtime part awaits `setControlledAsync` before the agent's first call, and before the first navigation of a view the agent opens, so the rule holds before any script of the page runs.
+  When that call fails, the agent doesn't have the view and makes no call in it; a later try may succeed, such as once a busy page answers again.
+- The host replaces both calls in each page and frame before its scripts run, and judges them in a world of its own, which the page can't read or change.
+  A view that gets its kept session back has no page process yet, so the host starts one first, by a load of `http://start.invalid/` that it stops at once and whose request it refuses, and restores the session once the engine has the rule, at most 2 seconds later.
+  For this, the engine gives each frame of another process a debugging session, which starts the frame a little later, once the engine has confirmed the rule for that frame.
+  When the engine refuses the rule for a frame or takes longer than 2 seconds, the main process logs it, and the frame loads as in a browser, with its scripts, in a person's view, since a payment or sign-in frame must not come up dead; such a frame could open the dialog.
+  In a view an agent controls, such a frame loads without its scripts, and when the engine refuses that too, it stays empty.
+  An agent keeps a view in which such a frame starts while it takes the view, since that frame waits for its own rule; a view that holds a frame which loaded with its scripts but without the rule can't be taken by an agent until that frame is gone.
+- While the engine hasn't confirmed the rule, a page that loads gets a `Content-Security-Policy` of `sandbox` that allows everything but dialogs, so the engine itself ignores `print()` in the page and its frames, and the main process logs it.
+  Its `alert()` and `confirm()` don't open either, its console says so, and no `RequestRefused` comes; this lasts until the page is loaded again after the rule has arrived.
+- Known limits: a page may still open the dialog when two things come together: the site's own service worker serves it, so its load passes no check of the host and it can't get the policy above, and the engine took longer than 2 seconds to take the rule.
+  A script that runs in an isolated world, such as a module's own, calls the engine's `print` itself, and so does the print button of the engine's PDF viewer.
+  A page can write the console's line itself and so raise a `RequestRefused` of `print` that nobody refused; it opens nothing.
+
 ## Limits
 
 | What | Limit |
@@ -753,6 +780,8 @@ The file is an object with eight optional fields: `methods`, each `{ "name": "<D
 - A crash, a cleared profile or a closed view ends every pending call with its kind.
 - A reply or an event that doesn't have the expected shape is a failure, never a guess.
 - The module's [filter](#the-filter) fails open, on purpose: it only adds to the checks above, which run before it and still refuse what they refuse.
+- The [print rule](#printing) fails closed for a page that loads: until the engine has confirmed the rule, the page opens no dialog at all, unless the site's own service worker serves it.
+  A page that is already open when an agent takes the view keeps the rule it had until the engine takes the new one, which comes before anything the agent does there.
 - The [privacy settings](#privacy) fail open, on purpose, and the main process logs it: a page loads without those the engine doesn't take in time.
 - A method, an event or a parameter outside `webViews.json` is refused, and so is a view for a module without the file.
 

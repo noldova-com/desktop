@@ -14,6 +14,7 @@ import type { IFrameNavigation } from "./i-frame-navigation.js";
 import type { IIsolatedScript } from "./i-isolated-script.js";
 import type { ILoginDetails } from "./i-login-details.js";
 import type { IPreventableEvent } from "./i-preventable-event.js";
+import type { IWebViewConsoleMessage } from "./i-web-view-console-message.js";
 import type { IWebViewDebugger } from "./i-web-view-debugger.js";
 import type { IWebViewInput } from "./i-web-view-input.js";
 import type { IWebViewInputEvent } from "./i-web-view-input-event.js";
@@ -31,6 +32,7 @@ export interface IWebViewContents {
   readonly debugger: IWebViewDebugger;
 
   loadURL(url: string): Promise<void>;
+  startProcess(): void;
   getURL(): string;
   getTitle(): string;
   isLoading(): boolean;
@@ -92,5 +94,6 @@ export interface IWebViewContents {
   on(event: "found-in-page", listener: (event: unknown, result: IFoundInPageResult) => void): unknown;
   on(event: "zoom-changed", listener: (event: unknown, direction: string) => void): unknown;
   on(event: "context-menu", listener: (event: unknown, params: IWebViewMenuParams) => void): unknown;
+  on(event: "console-message", listener: (event: IWebViewConsoleMessage) => void): unknown;
   on(event: "page-favicon-updated", listener: (event: unknown, favicons: string[]) => void): unknown;
 }
