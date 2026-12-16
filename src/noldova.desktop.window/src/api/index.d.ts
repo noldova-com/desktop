@@ -1200,7 +1200,7 @@ export interface IWebViewNavigateOptions {
    * instead of loading the address, which loads when there is nothing to
    * restore. Once the view restored its session or started any navigation, it
    * changes nothing and answers `Started`. Leave it out for an address a
-   * person or an agent asks for, which always loads; `false` by default.
+   * person or an agent asks for; `false` by default.
    */
   readonly isOpening?: boolean;
 }
@@ -1361,12 +1361,13 @@ export interface IWebViewHandle {
 
   /**
    * Loads an address in the view, after the origin check on the origins its
-   * runtime part allowed. Without options the address always loads, also when
-   * the view restored a kept session before; only an opening navigation
-   * restores a session or is passed over.
+   * runtime part allowed. Without options the address loads, also when the
+   * view restored a kept session before, unless an address asked for after it
+   * has loaded first: the earlier one then loads nothing and answers
+   * `Started`. Only an opening navigation restores a session.
    *
    * @param url The address.
-   * @param options What the navigation is; left out, one that always loads.
+   * @param options What the navigation is; left out, one to an address that was asked for.
    * @returns A promise of `Started`, or `Refused` with the origin the check
    * refused; it rejects once the view is closed.
    * @example
