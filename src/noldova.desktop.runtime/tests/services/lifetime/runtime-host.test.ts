@@ -22,7 +22,7 @@ import {
 } from "@noldova/desktop.protocol";
 import {
   AppImageCopyRecord, DataDirectory, DataDirectoryOwnedException, DeclarationsUnreadableException, Endpoint, IdleMonitor, Migration, ModuleDatabase,
-  OwnershipLock, ProcessPresence, RuntimeBuild, RuntimeEntry, RuntimeHost, RuntimeOptions, ServerSettings, ShellDatabase, ShellMigrations
+  OwnershipLock, ProcessPresence, RuntimeBuild, RuntimeEntry, RuntimeHost, RuntimeLog, RuntimeOptions, ServerSettings, ShellDatabase, ShellMigrations
 } from "@noldova/desktop.runtime";
 
 import { BackupRecord } from "../../../src/services/database/backup-record.js";
@@ -399,6 +399,29 @@ export class RuntimeHostTests {
 
       Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
       Assert.isFalse(existsSync(fixture.dataDirectory.discoveryFile));
+    });
+  }
+
+  @TestMethod
+  public aWaitingLaunchTakesOverWhenTheFirstRuntimeOpensItsLogButExitsBeforeDiscovery(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const folder = fixture.dataDirectory.logsFolder;
+      const first = "start-aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.log";
+      await mkdir(folder, { recursive: true });
+      await writeFile(path.join(folder, first), String.empty);
+      await writeFile(path.join(folder, RuntimeHostTests.START_LOG + ".waiting"), String(process.pid));
+      await writeFile(path.join(folder, RuntimeHostTests.START_LOG), String.empty);
+      {
+        using lock = OwnershipLock.acquire(fixture.dataDirectory);
+        const log = await RuntimeLog.openAsync(lock, first);
+        await log.closeAsync();
+      }
+
+      Assert.isFalse(existsSync(fixture.dataDirectory.discoveryFile));
+      await fixture.startAsync(30_000, undefined, undefined, process.env, new ServerSettings(), null, RuntimeHostTests.PRESENCE, RuntimeHostTests.START_LOG);
+
+      Assert.isTrue(OwnershipLock.isOwned(fixture.dataDirectory));
+      Assert.isTrue(existsSync(fixture.dataDirectory.discoveryFile));
     });
   }
 

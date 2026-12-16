@@ -12653,7 +12653,7 @@ export declare class RuntimeLog {
   private constructor();
 
   /**
-   * Opens a new log. The current log becomes the previous one, replacing it; when that fails the open is rejected and the current log keeps what it holds. Start logs other than the runtime's own are removed, and those that cannot be removed are left.
+   * Opens a new log. The current log becomes the previous one, replacing it; when that fails the open is rejected and the current log keeps what it holds. The runtime keeps its own start log and those of other launchers still waiting. It removes abandoned start logs where possible.
    *
    * @param lock The held ownership of the data directory.
    * @param ownStartLogName The start log of the launcher that started this runtime, which is kept, or `null`.

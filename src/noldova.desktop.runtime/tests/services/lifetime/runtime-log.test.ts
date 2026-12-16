@@ -192,6 +192,20 @@ export class RuntimeLogTests {
   }
 
   @TestMethod
+  public removesAStartLogWithAnInvalidLauncherRecord(): Promise<void> {
+    return RuntimeLogTests.runAsync(async lock => {
+      const file = path.join(lock.dataDirectory.logsFolder, RuntimeLogTests.STALE);
+      await writeFile(file, String.empty);
+      await writeFile(file + ".waiting", "0");
+
+      const log = await RuntimeLogTests.openAsync(lock, null);
+      await log.closeAsync();
+
+      Assert.areEqual("runtime.log", (await readdir(lock.dataDirectory.logsFolder)).join(","));
+    });
+  }
+
+  @TestMethod
   public removesStartLogsLeftBehindButKeepsItsOwn(): Promise<void> {
     return RuntimeLogTests.runAsync(async lock => {
       const folder = lock.dataDirectory.logsFolder;

@@ -147,6 +147,26 @@ export class RuntimeLauncherTests {
   }
 
   @TestMethod
+  public async marksTheWaitingLauncherBeforeStartingAndClearsTheRecordOnFailure(): Promise<void> {
+    await using launch = await RuntimeLaunchFixture.createAsync();
+    const failure = new Error("The process could not start.");
+    const start = mock.method(launch.starter, "startAsync", async (_executable: string, _arguments: readonly string[], _environment: NodeJS.ProcessEnv, errorFile: string) => {
+      Assert.areEqual(String(process.pid), await fs.readFile(errorFile + ".waiting", "utf8"));
+      throw failure;
+    });
+    try {
+      const launcher = UpdateBarrierFixture.createLauncher(launch.createSettings(), RuntimeBuild.identity, launch.starter);
+      const error = await Assert.throwsAsync(() => launcher.attachAsync("main", new ClientListenerFixture()), Error);
+
+      Assert.areEqual(failure.message, error.message);
+      Assert.areEqual(String.empty, (await readdir(launch.dataDirectory.logsFolder)).join(","));
+    }
+    finally {
+      start.mock.restore();
+    }
+  }
+
+  @TestMethod
   public async startsARuntimeAndStopsItOnRequest(): Promise<void> {
     await using launch = await RuntimeLaunchFixture.createAsync();
     const client = await UpdateBarrierFixture.createLauncher(launch.createSettings(), RuntimeBuild.identity, launch.starter).attachAsync("main", new ClientListenerFixture());
