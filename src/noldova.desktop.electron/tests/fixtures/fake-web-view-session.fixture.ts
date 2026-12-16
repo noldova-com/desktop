@@ -94,7 +94,7 @@ export class FakeWebViewSession implements IWebViewSession {
     this.redirectListener = listener;
   }
 
-  public endRequest(webContentsId: number, requestId: number, isAborted?: boolean): void {
+  public endRequest(webContentsId: number | undefined, requestId: number, isAborted?: boolean): void {
     this.endedListener?.(webContentsId, requestId, isAborted);
   }
 
