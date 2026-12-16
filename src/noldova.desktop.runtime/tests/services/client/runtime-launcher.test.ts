@@ -1240,6 +1240,19 @@ export class RuntimeLauncherTests {
   }
 
   @TestMethod
+  public async reportsWhyTheRuntimeItStartedExitedWhenStartingItTookLongerThanItsTimeout(): Promise<void> {
+    await using launch = await RuntimeLaunchFixture.createAsync();
+    const starter = await FinishedStarterFixture.prepareAsync(0, "The database is damaged.");
+    const settings = new LaunchSettings(launch.dataDirectory, process.execPath, RuntimeEntry.entryPath, {}, process.platform, 1_000, 1);
+
+    const exception = await Assert.throwsAsync(
+      () => UpdateBarrierFixture.createLauncher(settings, RuntimeBuild.identity, starter).attachAsync("main", new ClientListenerFixture()), RuntimeExitedException);
+
+    Assert.areEqual("The runtime exited while starting: The database is damaged.", exception.message);
+    Assert.areEqual(1, starter.processIds.length);
+  }
+
+  @TestMethod
   public async connectsOnceTheRuntimeItWaitsForPublishesItsDiscovery(): Promise<void> {
     await using fake = await FakeRuntimeFixture.ownAsync();
     using reads = new FileReadsFixture(fake.dataDirectory.discoveryFile);

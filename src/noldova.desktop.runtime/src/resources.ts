@@ -168,6 +168,7 @@ export class Resources {
   public static readonly freePagesColumn: string = "freelist_count";
   public static readonly reclaimPagesPerStep: number = 1_024;
   public static readonly flushDatabaseStatement: string = "PRAGMA wal_checkpoint(FULL)";
+  public static readonly flushWithoutWaitingStatement: string = "PRAGMA wal_checkpoint(PASSIVE)";
   public static readonly fullFlushStatement: string = "PRAGMA checkpoint_fullfsync = ON";
   public static readonly plainFlushStatement: string = "PRAGMA checkpoint_fullfsync = OFF";
   public static readonly keepLogStatement: string = "PRAGMA wal_autocheckpoint = 0";
@@ -183,8 +184,11 @@ export class Resources {
   public static readonly rollbackJournalStatement: string = "PRAGMA journal_mode = DELETE";
   public static readonly databaseFileSuffixes: readonly string[] = [String.empty, "-wal", "-shm", "-journal"];
   public static readonly recordSuffix: string = "-record";
+  public static readonly uncheckedSuffix: string = "-unchecked";
+  public static readonly unreportedSuffix: string = "-unreported";
+  public static readonly damagedSuffix: string = "-damaged";
   public static readonly recordSeparator: string = " ";
-  public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record", "-source"];
+  public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record", "-source", "-unchecked", "-unreported", "-damaged"];
   public static readonly backupSpaceMargin: number = 1.1;
   public static readonly minimumMigrationSpaceBytes: number = 100_000_000;
   public static readonly windowsTemporaryVariables: readonly string[] = ["TMP", "TEMP", "USERPROFILE"];
@@ -275,19 +279,57 @@ export class Resources {
     "  database.close();",
     "}"
   ].join("\n");
+  public static readonly backupCheckScript: string = [
+    "const { DatabaseSync } = require('node:sqlite');",
+    "const damaged = [11, 26];",
+    "try {",
+    "  const database = new DatabaseSync(process.argv[1], { readOnly: true });",
+    "  const rows = database.prepare('PRAGMA integrity_check').all();",
+    "  database.close();",
+    "  process.stdout.write(rows.map(row => row.integrity_check).join('\\n'));",
+    "} catch (error) {",
+    "  if (!damaged.includes(Number(error.errcode) % 256))",
+    "    throw error;",
+    "  process.stdout.write(error.message);",
+    "}"
+  ].join("\n");
   public static readonly openModeParameter: string = "mode";
   public static readonly existingFileMode: string = "rw";
+  public static readonly flushStopLimit: number = 5_000;
+  public static readonly flushStateIndex: number = 0;
+  public static readonly flushStopIndex: number = 1;
+  public static readonly flushWaiting: number = 0;
+  public static readonly flushRunning: number = 1;
+  public static readonly flushEnded: number = 2;
+  public static readonly flushStopped: number = 3;
   public static readonly databaseFlushScript: string = [
     "const { DatabaseSync } = require('node:sqlite');",
     "const { parentPort, workerData } = require('node:worker_threads');",
-    "const database = new DatabaseSync(new URL(workerData.location), { timeout: workerData.timeout });",
-    "try {",
-    "  database.exec(workerData.synchronous);",
-    "  database.exec(workerData.fullFlush);",
-    "  parentPort.postMessage(database.prepare(workerData.statement).get()[workerData.column]);",
-    "} finally {",
-    "  database.close();",
-    "}"
+    "const { state } = workerData;",
+    "if (Atomics.compareExchange(state, workerData.stateIndex, workerData.waiting, workerData.running) === workerData.waiting) {",
+    "  try {",
+    "    const database = new DatabaseSync(new URL(workerData.location), { timeout: 0 });",
+    "    try {",
+    "      const deadline = performance.now() + workerData.timeout;",
+    "      const flush = () => {",
+    "        const row = database.prepare(workerData.statement).get();",
+    "        return row.log === row.checkpointed ? row[workerData.column] : workerData.busy;",
+    "      };",
+    "      database.exec(workerData.synchronous);",
+    "      database.exec(workerData.fullFlush);",
+    "      let answer = flush();",
+    "      while (answer === workerData.busy && performance.now() < deadline && Atomics.wait(state, workerData.stopIndex, 0, workerData.pause) === 'timed-out')",
+    "        answer = flush();",
+    "      parentPort.postMessage(answer);",
+    "    } finally {",
+    "      database.close();",
+    "    }",
+    "  } finally {",
+    "    Atomics.store(state, workerData.stateIndex, workerData.ended);",
+    "    Atomics.notify(state, workerData.stateIndex);",
+    "  }",
+    "} else",
+    "  parentPort.postMessage(workerData.busy);"
   ].join("\n");
   public static readonly windowStateWriterScript: string = [
     "const { DatabaseSync } = require('node:sqlite');",
@@ -393,11 +435,12 @@ export class Resources {
   public static readonly updateBackupInfix: string = "-before-update-";
   public static readonly backupExtension: string = ".sqlite";
   public static readonly backupGuardFileName: string = ".backup-guard";
-  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-clone)?$/u;
+  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-unchecked|-unreported|-damaged|-clone)?$/u;
   public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-before-(?:migration|update)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
   public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-(?:[2-9]|[1-9]\d+)|update)-(\d{8}T\d{6}Z)\.sqlite\.tmp(?:-journal|-wal|-shm|-clone)?$/u;
   public static readonly timestampPattern: RegExp = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/u;
   public static readonly timestampReplacement: string = "$1-$2-$3T$4:$5:$6Z";
+  public static readonly uncheckedBackupPattern: RegExp = /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-before-migration-\d+-\d{8}T\d{6}Z\.sqlite$/u;
   public static readonly backupTailPattern: RegExp = /^(?:(\d+)-)?(\d{8}T\d{6}Z)\.sqlite$/;
   public static readonly discoveryFormatVersion: number = 1;
   public static readonly declarationsFormatVersion: number = 2;
@@ -508,6 +551,9 @@ export class Resources {
   public static readonly commandOutputLimit: number = 1024 * 1024;
   public static readonly ownershipReleased: string = "The data directory's ownership has been released.";
   public static readonly systemRootMissing: string = "SystemRoot is not set, so the Windows system tools cannot be found.";
+  public static readonly loggedProblemLines: number = 3;
+  public static readonly problemSeparator: string = "; ";
+  public static readonly noCheckedBackup: string = "There is no older backup that passed its check.";
   public static readonly backupUnverified: string = "The database backup did not pass its integrity check.";
   public static readonly shellDatabaseName: string = "shell database";
   public static readonly moduleDatabaseExtension: string = ".sqlite";
@@ -978,6 +1024,7 @@ export class Resources {
   public static readonly mixedPartPattern: RegExp = /^(?=.*[0-9])(?=.*[a-z])(?=.*[A-Z])/;
   public static readonly tokenTextPattern: RegExp = /^[A-Za-z0-9+=]+$/;
   public static readonly identifierPattern: RegExp = /^[A-Z][a-z]{2,}(?:[A-Z][a-z]{2,})+$/;
+  public static readonly backupValuePattern: RegExp = /^[a-z][a-z0-9-]{0,30}-before-(?:migration-\d{1,6}|update)-\d{8}T\d{6}Z$/;
   public static readonly tokenPartAverageLength: number = 12;
   public static readonly urlCredentialsPattern: RegExp = /([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\s/?#]+@/g;
   public static get urlCredentialsReplacement(): string {
@@ -2291,7 +2338,7 @@ export class Resources {
   }
 
   public static formatNewDatabaseNotFlushed(file: string, reason: string): string {
-    return `The runtime could not flush the new database ${file} to disk in the background, so its first write flushes it: ${reason}\n`;
+    return `The runtime could not flush the database ${file} to disk in the background, so its first write flushes it: ${reason}\n`;
   }
 
   public static formatLeftoverNotRemoved(file: string, reason: string): string {
@@ -2365,6 +2412,38 @@ export class Resources {
 
   public static formatBackupNotRecorded(file: string, reason: string): string {
     return `The runtime could not record the verified backup ${file}, so it never keeps that backup in place of an older one: ${reason}\n`;
+  }
+
+  public static formatBackupsNotChecked(folder: string, reason: string): string {
+    return `The runtime could not finish checking the backups in ${folder}, so the next start checks them again: ${reason}\n`;
+  }
+
+  public static formatBackupCheckUnfinished(file: string, reason: string): string {
+    return `The check of the backup ${file} ended without a result, so the next start checks it again: ${reason}\n`;
+  }
+
+  public static formatBackupChangedDuringCheck(file: string): string {
+    return `The backup ${file} changed during its check, so the next start checks it again.\n`;
+  }
+
+  public static formatBackupDamaged(file: string, checkedFile: string | null, problem: string): string {
+    return `The backup ${file} is damaged, and so is the database it was cloned from: ${problem}. ${Resources.formatCheckedBackup(checkedFile)}\n`;
+  }
+
+  public static formatCheckedBackup(checkedFile: string | null): string {
+    return Object.isNull(checkedFile) ? Resources.noCheckedBackup : `The last backup that passed its check is ${checkedFile}.`;
+  }
+
+  public static formatDamageNotSettled(file: string, reason: string): string {
+    return `The runtime could not note that the damage of the backup ${file} was seen, so the next start reports it again: ${reason}\n`;
+  }
+
+  public static formatDatabaseDamagedTitle(name: string): string {
+    return `${name}'s database is damaged`;
+  }
+
+  public static formatDatabaseDamagedText(checkedFile: string | null): string {
+    return `Some of its data may be missing or wrong. ${Resources.formatCheckedBackup(checkedFile)}`;
   }
 
   public static formatSettingsSourceMissing(folder: string): string {

@@ -927,6 +927,7 @@ export class Resources {
   public static readonly injectField: string = "inject";
   public static readonly webViewPrivacyField: string = "privacy";
   public static readonly partitionConnectionsField: string = "partitionConnections";
+  public static readonly scriptField: string = "script";
   public static readonly parametersField: string = "parameters";
   public static readonly valuesField: string = "values";
   public static readonly minimumField: string = "minimum";
@@ -1168,7 +1169,7 @@ export class Resources {
   public static readonly webViewRefusedDomains: readonly string[] = ["Target", "Browser", "Fetch", "Security"];
   public static readonly webViewFields: readonly string[] = [Resources.methodsKind, Resources.eventsKind, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField, Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField];
   public static readonly webViewFilterFields: readonly string[] = [Resources.requestsField, Resources.injectField, Resources.pagesField];
-  public static readonly webViewPrivacyFields: readonly string[] = [Resources.webViewSettingsField, Resources.partitionConnectionsField];
+  public static readonly webViewPrivacyFields: readonly string[] = [Resources.webViewSettingsField, Resources.partitionConnectionsField, Resources.scriptField];
   public static readonly webViewMethodFields: readonly string[] = [Resources.nameField, Resources.parametersField];
   public static readonly webViewKeyFields: readonly string[] = [Resources.nameField, Resources.keysField, Resources.macKeysField];
   public static readonly webViewWatchedKeyFields: readonly string[] = [Resources.nameField, Resources.keysField];
@@ -1184,7 +1185,7 @@ export class Resources {
     "must list its events once each as a debugging protocol domain, a dot and a name, such as Page.loadEventFired";
   public static readonly webViewNewWindowsNotBoolean: string = `must say ${Resources.newWindowsField} as true or false`;
   public static readonly webViewFilterInvalid: string = `must give ${Resources.filterField} ${Resources.requestsField}, ${Resources.injectField} or ${Resources.pagesField}, each as true or false, at least one of them true`;
-  public static readonly webViewPrivacyInvalid: string = `must give ${Resources.webViewPrivacyField} ${Resources.webViewSettingsField}, ${Resources.partitionConnectionsField} or both as true or false, at least one of them true`;
+  public static readonly webViewPrivacyInvalid: string = `must give ${Resources.webViewPrivacyField} ${Resources.webViewSettingsField}, ${Resources.partitionConnectionsField} or ${Resources.scriptField}, each as true or false, at least one of the first two true, and ${Resources.scriptField} only with ${Resources.webViewSettingsField}`;
   public static readonly webViewKeysInvalid: string = `must name each of its keys and loading keys once, with at most ${Resources.webViewKeysLimit} names in all`;
   public static readonly webViewWatchedKeysInvalid: string = `must name at most ${Resources.webViewWatchedKeysLimit} watched keys, each with a name no other key has`;
   public static readonly modulePackageFixturesFolder: string = `${Resources.moduleFixtureFolder}/packages`;

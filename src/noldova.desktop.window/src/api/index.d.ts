@@ -1200,7 +1200,7 @@ export interface IWebViewNavigateOptions {
    * instead of loading the address, which loads when there is nothing to
    * restore. Once the view restored its session or started any navigation, it
    * changes nothing and answers `Started`. Leave it out for an address a
-   * person or an agent asks for, which always loads; `false` by default.
+   * person or an agent asks for; `false` by default.
    */
   readonly isOpening?: boolean;
 }
@@ -1361,12 +1361,13 @@ export interface IWebViewHandle {
 
   /**
    * Loads an address in the view, after the origin check on the origins its
-   * runtime part allowed. Without options the address always loads, also when
-   * the view restored a kept session before; only an opening navigation
-   * restores a session or is passed over.
+   * runtime part allowed. Without options the address loads, also when the
+   * view restored a kept session before, unless an address asked for after it
+   * has loaded first: the earlier one then loads nothing and answers
+   * `Started`. Only an opening navigation restores a session.
    *
    * @param url The address.
-   * @param options What the navigation is; left out, one that always loads.
+   * @param options What the navigation is; left out, one to an address that was asked for.
    * @returns A promise of `Started`, or `Refused` with the origin the check
    * refused; it rejects once the view is closed.
    * @example
@@ -3996,12 +3997,22 @@ export interface IWindowPartContext {
   /**
    * Calls a method of the module's runtime part or a dependency's.
    *
+   * When `signal` aborts while the request waits, the promise rejects at once
+   * and the signal of the method's handler aborts, so a handler that follows it
+   * stops its work; a result it still returns is dropped. A signal that aborted
+   * before the call sends nothing, and one that aborts after the promise has
+   * settled does nothing.
+   *
    * @param method The method's name.
    * @param parameters The parameters.
+   * @param signal Cancels the request when it aborts. Without one, the part
+   * can't cancel the request, but it's still cancelled when the window's page
+   * is replaced or the window closes.
    * @returns A promise of the method's result; it rejects when the method
    * belongs to neither the module nor a dependency, and with a
    * {@link RuntimeRequestException}, whose `code` and `details` say why, when
-   * the runtime refuses or fails the request.
+   * the runtime refuses or fails the request. Its `code` is `Cancelled` when
+   * `signal` aborted.
    * @example
    * ```ts
    * import type { JsonValue } from "@noldova/context.json";
@@ -4010,9 +4021,13 @@ export interface IWindowPartContext {
    * export function listNotes(context: IWindowPartContext): Promise<JsonValue> {
    *   return context.requestAsync("notes.list", { limit: 50 });
    * }
+   *
+   * export function listNotesUntil(context: IWindowPartContext, closed: AbortSignal): Promise<JsonValue> {
+   *   return context.requestAsync("notes.list", { limit: 50 }, closed);
+   * }
    * ```
    */
-  requestAsync(method: string, parameters: JsonValue): Promise<JsonValue>;
+  requestAsync(method: string, parameters: JsonValue, signal?: AbortSignal): Promise<JsonValue>;
 
   /**
    * Listens to an event of the module's runtime part or a dependency's.

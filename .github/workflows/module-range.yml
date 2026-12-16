@@ -160,20 +160,21 @@ jobs:
             const manifest = JSON.parse(readFileSync(file, "utf8"));
             roots.push(...Object.keys({ ...manifest.dependencies, ...manifest.devDependencies }).filter(isCore));
           }
-          const lists = new Map();
-          const listOf = name => {
-            if (!lists.has(name)) {
+          const releases = new Map();
+          const releasesOf = name => {
+            if (!releases.has(name)) {
               let text;
               try {
-                text = npm(name, "versions");
+                text = npm(`${name}@>=0.0.0`, "name", "version", "dependencies", "peerDependencies");
               } catch (error) {
                 if (!`${error.stdout ?? ""}${error.stderr ?? ""}`.includes("E404"))
                   throw error;
                 text = "";
               }
-              lists.set(name, new Set([JSON.parse(text === "" ? "[]" : text)].flat()));
+              releases.set(name, new Map([JSON.parse(text === "" ? "[]" : text)].flat()
+                .map(t => [t.version, Object.keys({ ...t.dependencies, ...t.peerDependencies }).filter(isCore)])));
             }
-            return lists.get(name);
+            return releases.get(name);
           };
           const missingAt = version => {
             const read = new Set();
@@ -184,19 +185,16 @@ jobs:
               if (read.has(name))
                 continue;
               read.add(name);
-              if (!listOf(name).has(version)) {
+              const needed = releasesOf(name).get(version);
+              if (needed === undefined)
                 missing.push(name);
-                continue;
-              }
-              for (const field of ["dependencies", "peerDependencies"]) {
-                const text = npm(`${name}@${version}`, field);
-                waiting.push(...Object.keys(text === "" ? {} : JSON.parse(text)).filter(isCore));
-              }
+              else
+                waiting.push(...needed);
             }
             return missing.sort();
           };
           const chosen = join(process.env.RUNNER_TEMP, "module-range-outputs.txt");
-          let versions = [...listOf(build)];
+          let versions = [...releasesOf(build).keys()];
           for (;;) {
             writeFileSync(chosen, "");
             const command = join(process.env.RUNNER_TEMP, "desktop.build", "package", "services", "release-command-line.js");

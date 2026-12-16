@@ -36,7 +36,7 @@ export class RuntimeRequests {
     return Response.failure(null, new Failure(code, message)).toJson();
   }
 
-  public async requestAsync(event: IIpcEvent, method: unknown, payload: unknown, page: unknown): Promise<JsonObject> {
+  public async requestAsync(event: IIpcEvent, method: unknown, payload: unknown, page: unknown, id: unknown): Promise<JsonObject> {
     const open = this.windows.findTrusted(event);
     if (Object.isNull(open))
       return RuntimeRequests.fail(FailureCode.Unauthorized, Resources.untrustedRequest);
@@ -53,8 +53,21 @@ export class RuntimeRequests {
     if (Resources.deviceMethods.includes(name.text))
       return await this.requestForDeviceAsync(name, value);
     const current = this.windows.pageOf(event.sender.id, page);
-    return (await this.runtime.callAsync(name, value, event.sender.id, current?.signal ?? AbortSignal.abort(), current?.serial, undefined,
-      open.key)).toJson();
+    const signal = current?.startRequest(id) ?? AbortSignal.abort();
+    try {
+      return (await this.runtime.callAsync(name, value, event.sender.id, signal, current?.serial, undefined, open.key)).toJson();
+    }
+    finally {
+      current?.endRequest(id);
+    }
+  }
+
+  public cancel(event: IIpcEvent, page: unknown, id: unknown): void {
+    if (Object.isNull(this.windows.findTrusted(event)))
+      return;
+    const current = this.windows.findPage(event.sender.id);
+    if (!Object.isNull(current) && current.id === page)
+      current.cancelRequest(id);
   }
 
   private async requestForDeviceAsync(name: QualifiedName, value: JsonValue): Promise<JsonObject> {

@@ -144,7 +144,12 @@ export class OpenWebView {
   private keptScroll: ScrollPosition | null = null;
   private pendingScroll: { readonly guest: IWebViewContents; readonly scroll: ScrollPosition; readonly url: string | null; readonly count: number; readonly inputs: number } | null = null;
   private documentCount: number = 0;
+  private pageLoad: IWebViewRequest | null = null;
+  private answeredPage: number | null = null;
+  private readonly answering: Set<number> = new Set();
   private navigationCount: number = 0;
+  private askedCount: number = 0;
+  private loadedAsk: number = 0;
   private inputCount: number = 0;
   private refocusGuest: IWebViewContents | null = null;
   private isCrashed: boolean = false;
@@ -216,8 +221,9 @@ export class OpenWebView {
     this.readWindowTop = readWindowTop;
     this.filtering = filtering;
     this.privacyGuard = privacyGuard;
-    this.commit = new WebViewCommit(waitAsync);
-    this.frameCommits = new WebViewFrameCommits(waitAsync);
+    const hasRequestEnds = !Object.isUndefined(session.onRequestEnded);
+    this.commit = new WebViewCommit(waitAsync, hasRequestEnds);
+    this.frameCommits = new WebViewFrameCommits(waitAsync, hasRequestEnds);
     this.keeper = keeper;
     this.saved = keeper.saved;
     this.isSavedPending = !Object.isNull(keeper.saved);
@@ -293,6 +299,7 @@ export class OpenWebView {
       this.setFullScreen(false);
       this.favicon.close();
       this.filtering.endRequests();
+      this.endCommits();
       this.loadStop.end(previous);
       this.sizeWait.end(previous);
       this.endFind();
@@ -400,13 +407,19 @@ export class OpenWebView {
     this.emit(WebViewEventKind.Controlled, { [Resources.isControlledField]: isControlled });
   }
 
-  public async navigateAsync(url: string, isOpening: boolean = false, policy: WebViewNavigationPolicy = this.policy): Promise<JsonObject | null> {
+  public navigateAsync(url: string, isOpening: boolean = false, policy: WebViewNavigationPolicy = this.policy): Promise<JsonObject | null> {
+    if (!isOpening)
+      this.askedCount += 1;
+    return this.loadAskedAsync(url, isOpening, policy, isOpening ? this.loadedAsk : this.askedCount);
+  }
+
+  private async loadAskedAsync(url: string, isOpening: boolean, policy: WebViewNavigationPolicy, ask: number): Promise<JsonObject | null> {
     if (this.isClosed)
       return null;
     if (isOpening && this.isStarted)
       return OpenWebView.started();
     if (Object.isNull(this.guest) || this.isSavedPending) {
-      const request = new WebViewNavigationRequest(url, isOpening, policy);
+      const request = new WebViewNavigationRequest(url, isOpening, policy, ask);
       this.waiting.push(request);
       this.asked.resolve(policy);
       return request.answered;
@@ -416,12 +429,13 @@ export class OpenWebView {
     const guest = this.guest;
     if (!allows || this.isClosed || Object.isNull(guest)) {
       this.endLookup();
-      return allows ? this.navigateAsync(url, isOpening, policy) : OpenWebView.refused(url);
+      return allows ? this.loadAskedAsync(url, isOpening, policy, ask) : OpenWebView.refused(url);
     }
-    if (isOpening && this.isStarted) {
+    if (isOpening && this.isStarted || ask < this.loadedAsk) {
       this.endLookup();
       return OpenWebView.started();
     }
+    this.loadedAsk = ask;
     this.isStarted = true;
     this.isCrashed = false;
     this.navigationCount += 1;
@@ -526,6 +540,8 @@ export class OpenWebView {
     const isRedirect = this.redirects.has(request.id);
     const isPage = request.resourceType === Resources.mainFrameResource;
     const isFrame = request.resourceType === Resources.subFrameResource;
+    if (isPage && (!isRedirect || this.pageLoad?.id === request.id))
+      this.pageLoad = request;
     const policy = isPage && isRedirect
       ? this.pagePolicies.get(request.id) ?? this.loadingPolicy ?? new WebViewNavigationPolicy(this.policy.origins)
       : isPage ? this.loadingPolicy ?? this.policy : this.policy;
@@ -545,13 +561,21 @@ export class OpenWebView {
       this.filtering.startLoad(request);
     }
     const [answer] = await Promise.all([
-      isAdmitted ? { cancel: false } : this.filtering.judgeAsync(request, () => this.readPageAsync(guest), t => this.frameCommits.isShownAsync(t.frameTreeNodeId)),
-      isPage && !Object.isNull(guest) ? this.privacyGuard.prepareAsync(guest, request.url, this.enabledDomains.has(Resources.networkDomain)) : undefined
+      isAdmitted ? { cancel: false } : this.filtering.judgeAsync(request, () => this.readPageAsync(guest, request), t => this.frameCommits.isShownAsync(t.frameTreeNodeId, request)),
+      isPage && !Object.isNull(guest) && this.pageLoad?.id === request.id ? this.preparePageAsync(guest, request.url, isRedirect) : undefined
     ]);
     if (!answer.cancel && this.guest === guest && (!isPage || this.permits(request.url, policy)))
       return answer;
     this.endRequest(request.id);
     return { cancel: true };
+  }
+
+  private async preparePageAsync(guest: IWebViewContents, url: string, isRedirect: boolean): Promise<void> {
+    if (this.privacyGuard.mayRunOldScript(guest, url, isRedirect)) {
+      this.log(Resources.formatWebViewSessionRenewed(this.info.id));
+      guest.debugger.detach();
+    }
+    await this.privacyGuard.prepareAsync(guest, url, this.enabledDomains.has(Resources.networkDomain), isRedirect);
   }
 
   public async allowsResponseAsync(request: IWebViewRequest): Promise<boolean> {
@@ -562,9 +586,11 @@ export class OpenWebView {
     const isCurrent = (): boolean => !isPage || (Object.isUndefined(policy)
       ? this.check.allowsNavigation(request.url, this.policy.origins, false)
       : this.permits(request.url, policy));
+    this.answering.add(request.id);
     const reaches = await this.reachesAllowedAsync(request);
     if (this.guest !== guest || !reaches || !isCurrent()) {
       this.pagePolicies.delete(request.id);
+      this.answering.delete(request.id);
       if (this.guest === guest)
         this.refuseLoad(request, isRedirect);
       return false;
@@ -575,7 +601,7 @@ export class OpenWebView {
     const allowed = this.guest === guest && isCurrent();
     if (!allowed || !isForward)
       this.pagePolicies.delete(request.id);
-    if (allowed && !isForward)
+    if (this.answering.delete(request.id) && allowed && !isForward)
       this.startCommit(request);
     return allowed;
   }
@@ -588,12 +614,18 @@ export class OpenWebView {
   private startCommit(request: IWebViewRequest): void {
     const guest = this.guest;
     const frame = request.frame ?? null;
+    if (Resources.statusesWithoutPage.includes(request.statusCode ?? 0)) {
+      this.keepShownPage(request.id);
+      return;
+    }
+    if (request.resourceType === Resources.mainFrameResource)
+      this.answeredPage = request.id;
     if (Object.isNull(guest) || !guest.isLoading())
       return;
     if (request.resourceType === Resources.mainFrameResource)
-      this.commit.start();
+      this.commit.start(request);
     else if (request.resourceType === Resources.subFrameResource && !Object.isNull(frame))
-      this.frameCommits.start(frame.frameTreeNodeId, guest.readFrameIds());
+      this.frameCommits.start(frame.frameTreeNodeId, request, guest.readFrameIds());
   }
 
   private endFrameCommit(guest: IWebViewContents, processId: number, routingId: number): void {
@@ -602,8 +634,13 @@ export class OpenWebView {
       this.frameCommits.end(frame);
   }
 
-  private async readPageAsync(guest: IWebViewContents | null): Promise<string | null> {
-    return await this.commit.isShownAsync() && this.guest === guest ? guest?.getURL() ?? String.empty : null;
+  private endCommits(): void {
+    this.commit.end();
+    this.frameCommits.clear();
+  }
+
+  private async readPageAsync(guest: IWebViewContents | null, request: IWebViewRequest): Promise<string | null> {
+    return await this.commit.isShownAsync(request) && this.guest === guest ? guest?.getURL() ?? String.empty : null;
   }
 
   private async reachesAllowedAsync(request: IWebViewRequest): Promise<boolean> {
@@ -616,7 +653,40 @@ export class OpenWebView {
     this.redirects.add(redirect.id);
   }
 
-  public endRequest(requestId: number): void {
+  public noteRequestEnd(requestId: number, isAborted: boolean): void {
+    this.endRequest(requestId);
+    this.answering.delete(requestId);
+    if (isAborted && this.answeredPage !== requestId)
+      this.keepShownPage(requestId);
+    this.commit.endRequest(requestId);
+    this.frameCommits.endRequest(requestId);
+  }
+
+  public noteDownload(url: string): void {
+    const page = this.commit.findLoad(url);
+    const frames = this.frameCommits.findFrames(url);
+    if (frames.length + Number(!Object.isNull(page)) !== 1)
+      return;
+    for (const frame of frames)
+      this.frameCommits.end(frame);
+    if (Object.isNull(page))
+      return;
+    this.commit.end();
+    this.keepShownPage(page);
+  }
+
+  private keepShownPage(requestId: number): void {
+    const guest = this.guest;
+    if (!Object.isNull(guest) && this.pageLoad?.id === requestId)
+      this.endPageLoad(guest);
+  }
+
+  private endPageLoad(guest: IWebViewContents): void {
+    this.pageLoad = null;
+    void this.privacyGuard.noteStopAsync(guest, this.enabledDomains.has(Resources.networkDomain));
+  }
+
+  private endRequest(requestId: number): void {
     this.pagePolicies.delete(requestId);
     this.redirects.delete(requestId);
     this.filtering.endRequest(requestId);
@@ -736,6 +806,7 @@ export class OpenWebView {
       request.settle(null);
     const guest = this.guest;
     this.guest = null;
+    this.endCommits();
     this.loadStop.end(null);
     this.sizeWait.end(null);
     if (!Object.isNull(guest) && !guest.isDestroyed()) {
@@ -934,9 +1005,9 @@ export class OpenWebView {
       this.pressedLink = null;
       this.documentCount += 1;
       this.sizeWait.end(guest);
-      this.commit.end();
-      this.frameCommits.clear();
+      this.endCommits();
       this.filtering.noteNavigation(guest);
+      this.privacyGuard.noteNavigation(guest);
       this.endNavigation();
       this.menu.clear();
       this.noteCommitted(guest);
@@ -949,10 +1020,10 @@ export class OpenWebView {
       this.loadStop.end(guest);
       if (!this.isBound(guest))
         return;
-      this.commit.end();
-      this.frameCommits.clear();
+      this.endCommits();
       this.endNavigation();
       this.watchLinks(guest);
+      this.endPageLoad(guest);
       void this.favicon.noteStopAsync(guest);
     });
     guest.on(Resources.pageFaviconUpdatedEvent, (_event, favicons) => {
@@ -1022,6 +1093,7 @@ export class OpenWebView {
     this.favicon.close();
     this.filtering.endRequests();
     this.guest = null;
+    this.endCommits();
     this.refocusGuest = null;
     this.loadStop.end(guest);
     this.sizeWait.end(guest);
@@ -1251,11 +1323,11 @@ export class OpenWebView {
   }
 
   private goToAsync(url: string | undefined, policy: WebViewNavigationPolicy): Promise<JsonObject | null> {
-    return Object.isUndefined(url) ? Promise.resolve(null) : this.navigateAsync(url, false, policy);
+    return Object.isUndefined(url) ? Promise.resolve(null) : this.loadAskedAsync(url, false, policy, this.loadedAsk);
   }
 
   private static latestAddress(requests: readonly WebViewNavigationRequest[]): WebViewNavigationRequest | undefined {
-    return requests.findLast(t => !t.isOpening && t.isWaiting);
+    return requests.filter(t => !t.isOpening && t.isWaiting).sort((a, b) => a.ask - b.ask).at(-1);
   }
 
   private async findAllowedAsync(requests: readonly WebViewNavigationRequest[]): Promise<WebViewNavigationRequest | undefined> {
@@ -1269,7 +1341,12 @@ export class OpenWebView {
 
   private goToRequestAsync(address: WebViewNavigationRequest | undefined, requests: readonly WebViewNavigationRequest[]): Promise<JsonObject | null> {
     const target = address ?? requests.find(t => t.isOpening);
-    return Object.isUndefined(target) ? Promise.resolve(null) : this.navigateAsync(target.url, target.isOpening, target.policy);
+    return Object.isUndefined(target) ? Promise.resolve(null) : this.loadAskedAsync(target.url, target.isOpening, target.policy, target.ask);
+  }
+
+  private async goToNewerAsync(requests: readonly WebViewNavigationRequest[]): Promise<JsonObject> {
+    const newer = requests.filter(t => t.ask > this.loadedAsk);
+    return await this.goToRequestAsync(await this.findAllowedAsync(newer), newer) ?? OpenWebView.started();
   }
 
   private async startSavedAsync(guest: IWebViewContents, count: number): Promise<void> {
@@ -1317,7 +1394,7 @@ export class OpenWebView {
     this.keptScroll = null;
     if (this.lookupCount > 0)
       await this.lookupsAsync();
-    const answer = this.navigationCount !== count ? OpenWebView.started()
+    const answer = this.navigationCount !== count ? await this.goToNewerAsync(waiting)
       : waiting.length > 0 ? await this.goToRequestAsync(await this.findAllowedAsync(waiting), waiting)
         : Object.isNull(kept) ? await this.goToAsync(this.committedUrl, policy) : await this.restoreAsync(guest, kept, scroll, policy);
     for (const request of waiting)
@@ -1762,6 +1839,7 @@ export class OpenWebView {
     this.favicon.cancel();
     this.isCrashed = true;
     this.menu.clear();
+    this.endCommits();
     this.sizeWait.end(null);
     this.setFullScreen(false);
     this.end(WebViewFailureKind.Crashed);
@@ -1772,6 +1850,7 @@ export class OpenWebView {
 
   private detach(guest: IWebViewContents): void {
     this.privacyGuard.reset();
+    this.filtering.forgetScripts();
     this.releaseWatchedKeys();
     this.isAttached = false;
     this.isReady = false;
@@ -1782,8 +1861,11 @@ export class OpenWebView {
     void this.attachAsync(guest).then(async t => {
       if (!this.isBound(guest) || guest.isDestroyed())
         return;
-      if (Object.isNull(t))
-        await this.privacyGuard.prepareAsync(guest, guest.getURL(), this.enabledDomains.has(Resources.networkDomain));
+      if (Object.isNull(t)) {
+        const prepared = this.privacyGuard.isPrepared ? null : this.privacyGuard.prepareAsync(guest, guest.getURL(), this.enabledDomains.has(Resources.networkDomain));
+        this.privacyGuard.noteNavigation(guest);
+        await prepared;
+      }
       else
         this.loseUnlessEnding(guest, t);
     });

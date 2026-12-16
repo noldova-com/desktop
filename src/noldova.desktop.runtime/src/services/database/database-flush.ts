@@ -17,6 +17,8 @@ export class DatabaseFlush {
   private readonly pause: Int32Array = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
   private readonly timeout: number;
 
+  public readonly state: Int32Array = new Int32Array(new SharedArrayBuffer(2 * Int32Array.BYTES_PER_ELEMENT));
+
   public constructor(timeout: number = Resources.databaseBusyTimeout) {
     this.timeout = timeout;
   }
@@ -40,7 +42,7 @@ export class DatabaseFlush {
     }
   }
 
-  public async runAsync(file: string): Promise<void> {
+  public async runAsync(file: string, statement: string = Resources.flushDatabaseStatement): Promise<void> {
     const location = pathToFileURL(file);
     location.searchParams.set(Resources.openModeParameter, Resources.existingFileMode);
     const worker = new Worker(Resources.databaseFlushScript, {
@@ -50,8 +52,16 @@ export class DatabaseFlush {
         timeout: this.timeout,
         synchronous: Resources.openSynchronousStatement,
         fullFlush: Resources.fullFlushStatement,
-        statement: Resources.flushDatabaseStatement,
-        column: Resources.busyColumn
+        statement,
+        column: Resources.busyColumn,
+        busy: Resources.checkpointBusy,
+        state: this.state,
+        stateIndex: Resources.flushStateIndex,
+        stopIndex: Resources.flushStopIndex,
+        waiting: Resources.flushWaiting,
+        running: Resources.flushRunning,
+        ended: Resources.flushEnded,
+        pause: Resources.flushRetryPause
       }
     });
     const busy = await new Promise<unknown>((resolve, reject) => {
@@ -64,5 +74,12 @@ export class DatabaseFlush {
     });
     if (busy === Resources.checkpointBusy)
       throw new DatabaseBusyException(file);
+  }
+
+  public stop(limit: number = Resources.flushStopLimit): void {
+    Atomics.store(this.state, Resources.flushStopIndex, 1);
+    Atomics.notify(this.state, Resources.flushStopIndex);
+    Atomics.compareExchange(this.state, Resources.flushStateIndex, Resources.flushWaiting, Resources.flushStopped);
+    Atomics.wait(this.state, Resources.flushStateIndex, Resources.flushRunning, limit);
   }
 }

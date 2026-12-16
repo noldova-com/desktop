@@ -1313,6 +1313,23 @@ describe("WindowPartContext", () => {
     expect(host.calls).toEqual(["request notes.read", "request tasks.list"]);
   });
 
+  it("gives the host a request's signal", async () => {
+    const signal = new AbortController().signal;
+
+    await context.requestAsync("notes.read", null, signal);
+    await context.requestAsync("notes.read", null);
+
+    expect(host.requestSignals).toEqual([signal, undefined]);
+    expect(host.requestSignals[0]).toBe(signal);
+  });
+
+  it("gives a part the host's own promise of a request, so a signal that aborts before the part has the answer still cancels it", () => {
+    const request = Promise.resolve<JsonValue>(null);
+    vi.spyOn(host, "requestAsync").mockReturnValue(request);
+
+    expect(context.requestAsync("notes.read", null)).toBe(request);
+  });
+
   it("sends its own module's secrets to Noldova Desktop's methods, which its requests may not call, and refuses a dependency's", async () => {
     await context.secrets.saveAsync("notes.syncToken", "s3cret");
 

@@ -3127,6 +3127,18 @@ describe("WindowPartHostService", () => {
     expect(heard).toEqual([{ id: 1 }]);
   });
 
+  it("cancels a request whose signal aborts", async () => {
+    const { host } = start([], []);
+    const cancellation = new AbortController();
+    bridge.responses.set("notes.read", new Promise<unknown>(() => undefined));
+
+    const request = host.requestAsync("notes.read", null, cancellation.signal);
+    cancellation.abort();
+
+    await expect(request).rejects.toThrowError("The request was cancelled.");
+    expect(bridge.cancelledIds).toHaveLength(1);
+  });
+
   it("asks the menu service whether a module declares a dynamic menu group and passes on the items of a group it supplies", () => {
     const { host } = start([], []);
     const menus = TestBed.inject(MenuService);
@@ -3412,7 +3424,7 @@ describe("WindowPartHostService", () => {
     const switched = [brokenLoads, host.findFailure(new ViewTab("broken.list"))?.cause, log.splice(0)];
     vi.spyOn(bridge, "request").mockImplementation((method, payload) => method === "desktop.commands" ? commands : request(method, payload));
     bridge.publishEvent("desktop.modulesChanged", { modules: [status("broken"), status("clock"), radioOff] });
-    await vi.waitFor(() => expect(bridge.request).toHaveBeenCalledWith("desktop.commands", null));
+    await vi.waitFor(() => expect(bridge.request).toHaveBeenCalledWith("desktop.commands", null, expect.any(Number)));
     bridge.publishStartup({ kind: "Connecting", details: [] });
     releaseCommands(await request("desktop.commands", null));
     bridge.responses.set("desktop.modules", { payload: { modules: [status("broken"), clockOff, radioOff] } });

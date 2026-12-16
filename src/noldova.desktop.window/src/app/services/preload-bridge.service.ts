@@ -53,6 +53,7 @@ export class PreloadBridgeService extends ClipboardWriter {
   private readonly eventListeners: Set<(name: string, payload: JsonValue) => void> = new Set();
   private readonly namedEventListeners: Map<string, Set<(payload: JsonValue) => void>> = new Map();
   private stopEvents: (() => void) | null = null;
+  private nextRequest: number = 1;
   private exitFocus: AbortController | null = null;
   private isCopyingImage: boolean = false;
 
@@ -146,8 +147,24 @@ export class PreloadBridgeService extends ClipboardWriter {
     PreloadBridgeService.readAnswer(await this.bridge.writeLayout(layout));
   }
 
-  public async requestAsync(method: string, payload: JsonValue): Promise<JsonValue> {
-    return PreloadBridgeService.readAnswer(await this.bridge.request(method, payload));
+  public requestAsync(method: string, payload: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
+    if (signal?.aborted === true)
+      return Promise.reject(new RuntimeRequestException(FailureCode.Cancelled, Resources.requestCancelled));
+    const id = this.nextRequest++;
+    const settled = new AbortController();
+    return new Promise<JsonValue>((resolve, reject) => {
+      signal?.addEventListener(Resources.abortEvent, () => {
+        this.bridge.cancelRequest(id);
+        reject(new RuntimeRequestException(FailureCode.Cancelled, Resources.requestCancelled));
+      }, { once: true, signal: settled.signal });
+      this.readRequestAsync(method, payload, id).then(answer => {
+        settled.abort();
+        resolve(answer);
+      }, (error: unknown) => {
+        settled.abort();
+        reject(error);
+      });
+    });
   }
 
   public onEvent(listener: (name: string, payload: JsonValue) => void): () => void {
@@ -616,6 +633,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     };
   }
 
+  private async readRequestAsync(method: string, payload: JsonValue, id: number): Promise<JsonValue> {
+    return PreloadBridgeService.readAnswer(await this.bridge.request(method, payload, id));
+  }
+
   private static readAnswer(value: unknown): JsonValue {
     if (JsonValueCheck.isJsonObject(value) && !Object.hasOwn(value, Resources.failureField)) {
       const payload = value[Resources.payloadField];
@@ -668,6 +689,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readLayout))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.writeLayout))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.request))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.cancelRequest))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onEvent))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readBuild))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.copyText))) &&

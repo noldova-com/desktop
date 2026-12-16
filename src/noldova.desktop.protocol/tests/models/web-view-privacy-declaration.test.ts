@@ -15,16 +15,17 @@ import { WebViewPrivacyDeclaration } from "@noldova/desktop.protocol";
 export class WebViewPrivacyDeclarationTests {
   @TestMethod
   public readsAndWritesWhatTheModuleAsksFor(): void {
-    const forms = [{ settings: true }, { partitionConnections: true }, { settings: true, partitionConnections: true }].map(t => WebViewPrivacyDeclaration.fromJson(t));
+    const forms = [{ settings: true }, { partitionConnections: true }, { settings: true, partitionConnections: true }, { settings: true, script: true }].map(t => WebViewPrivacyDeclaration.fromJson(t));
 
-    Assert.areEqual("true false,false true,true true", forms.map(t => `${t.settings} ${t.partitionConnections}`).join(","));
-    Assert.areEqual("[{\"settings\":true},{\"partitionConnections\":true},{\"settings\":true,\"partitionConnections\":true}]", JSON.stringify(forms.map(t => t.toJson())));
+    Assert.areEqual("true false false,false true false,true true false,true false true", forms.map(t => `${t.settings} ${t.partitionConnections} ${t.script}`).join(","));
+    Assert.areEqual("[{\"settings\":true},{\"partitionConnections\":true},{\"settings\":true,\"partitionConnections\":true},{\"settings\":true,\"script\":true}]", JSON.stringify(forms.map(t => t.toJson())));
   }
 
   @TestMethod
-  public refusesADeclarationThatAsksForNothingAndAFieldItDoesNotKnow(): void {
+  public refusesADeclarationThatAsksForNothingOrForAScriptWithoutSettingsAndAFieldItDoesNotKnow(): void {
     Assert.areEqual("settings", Assert.throws(() => new WebViewPrivacyDeclaration(false), ArgumentException).parameterName);
     Assert.areEqual("$.settings", Assert.throws(() => WebViewPrivacyDeclaration.fromJson({}), JsonException).path);
+    Assert.areEqual("script", Assert.throws(() => new WebViewPrivacyDeclaration(false, true, true), ArgumentException).parameterName);
     Assert.areEqual("$.cookies", Assert.throws(() => WebViewPrivacyDeclaration.fromJson({ settings: true, cookies: false }), JsonException).path);
   }
 }

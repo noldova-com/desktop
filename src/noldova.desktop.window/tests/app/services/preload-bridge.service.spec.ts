@@ -57,6 +57,7 @@ describe("PreloadBridgeService", () => {
     readLayout: (): Promise<unknown> => Promise.resolve(null),
     writeLayout: (): Promise<unknown> => Promise.resolve({ payload: null }),
     request: (): Promise<unknown> => Promise.resolve(null),
+    cancelRequest: (): void => undefined,
     onEvent: (): (() => void) => () => undefined,
     readBuild: (): Promise<unknown> => Promise.resolve(null),
     copyText: (): Promise<boolean> => Promise.resolve(true),
@@ -141,6 +142,7 @@ describe("PreloadBridgeService", () => {
     ["no readLayout", { ...complete, readLayout: null }],
     ["no writeLayout", { ...complete, writeLayout: null }],
     ["no request", { ...complete, request: null }],
+    ["no cancelRequest", { ...complete, cancelRequest: null }],
     ["no onEvent", { ...complete, onEvent: null }],
     ["no readBuild", { ...complete, readBuild: null }],
     ["no copyText", { ...complete, copyText: null }],
@@ -341,6 +343,93 @@ describe("PreloadBridgeService", () => {
     expect([FailureFixture.of(bare, RuntimeRequestException).code, FailureFixture.of(bare, RuntimeRequestException).details]).toEqual(["Unavailable", undefined]);
     expect(bare).not.toBeInstanceOf(RuntimeDisconnectedException);
     expect(disconnected).toBeInstanceOf(RuntimeDisconnectedException);
+  });
+
+  it("sends nothing for a request whose signal aborted before it", async () => {
+    const bridge = PreloadBridgeFixture.install();
+
+    const failure = await TestBed.inject(PreloadBridgeService).requestAsync("notes.open", null, AbortSignal.abort()).catch((error: unknown) => error);
+    const cancelled = FailureFixture.of(failure, RuntimeRequestException);
+
+    expect([cancelled.code, cancelled.message]).toEqual(["Cancelled", "The request was cancelled."]);
+    expect([bridge.requests, bridge.cancelledIds]).toEqual([[], []]);
+  });
+
+  it("cancels a request by its number and rejects it at once when its signal aborts, dropping the late answer, and leaves the others", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const cancellation = new AbortController();
+    let failLate: (error: Error) => void = () => undefined;
+    bridge.responses.set("notes.read", new Promise<unknown>((_resolve, reject) => {
+      failLate = reject;
+    }));
+    bridge.answer = { payload: 1 };
+
+    const read = service.requestAsync("notes.read", null, cancellation.signal).catch((error: unknown) => error);
+    const other = service.requestAsync("notes.open", null, new AbortController().signal);
+    cancellation.abort();
+    const failure = await read;
+    failLate(new Error("The answer came too late."));
+
+    expect(FailureFixture.of(failure, RuntimeRequestException).code).toBe("Cancelled");
+    expect(await other).toBe(1);
+    expect(new Set(bridge.requestIds).size).toBe(2);
+    expect(bridge.cancelledIds).toEqual([bridge.requestIds[0]]);
+  });
+
+  it("rejects a request as cancelled when its signal aborts after the answer arrived and before the part has it", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const cancellation = new AbortController();
+    let answer: (value: unknown) => void = () => undefined;
+    bridge.responses.set("notes.read", new Promise<unknown>(resolve => {
+      answer = resolve;
+    }));
+
+    const read = service.requestAsync("notes.read", null, cancellation.signal).catch((error: unknown) => error);
+    answer({ payload: 1 });
+    cancellation.abort();
+
+    expect(FailureFixture.of(await read, RuntimeRequestException).code).toBe("Cancelled");
+  });
+
+  it("cancels nothing when the part aborts the signal as it gets the answer", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const cancellation = new AbortController();
+    bridge.answer = { payload: 1 };
+
+    const answer = await TestBed.inject(PreloadBridgeService).requestAsync("notes.open", null, cancellation.signal).finally(() => cancellation.abort());
+
+    expect([answer, bridge.cancelledIds]).toEqual([1, []]);
+  });
+
+  it("stops listening to a request's signal once the request is answered or fails", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const cancellation = new AbortController();
+    bridge.answer = { payload: 1 };
+
+    const answered = await service.requestAsync("notes.open", null, cancellation.signal);
+    bridge.answer = { failure: { code: "NotFound", message: "There is no such note." } };
+    const failure = await service.requestAsync("notes.open", null, cancellation.signal).catch((error: unknown) => error);
+    cancellation.abort();
+
+    expect([answered, FailureFixture.of(failure, RuntimeRequestException).code]).toEqual([1, "NotFound"]);
+    expect(bridge.cancelledIds).toEqual([]);
+  });
+
+  it("stops listening to a request's signal once it aborts, while the answer is still to come", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const cancellation = new AbortController();
+    bridge.responses.set("notes.read", new Promise<unknown>(() => undefined));
+
+    const read = TestBed.inject(PreloadBridgeService).requestAsync("notes.read", null, cancellation.signal).catch((error: unknown) => error);
+    cancellation.abort();
+    const failure = await read;
+    cancellation.signal.dispatchEvent(new Event("abort"));
+
+    expect(FailureFixture.of(failure, RuntimeRequestException).code).toBe("Cancelled");
+    expect(bridge.cancelledIds).toEqual([bridge.requestIds[0]]);
   });
 
   it("refuses an answer that is not a JSON object, or has no payload", async () => {

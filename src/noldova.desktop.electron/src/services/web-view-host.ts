@@ -414,7 +414,10 @@ export class WebViewHost {
     const value = JsonReader.fromValue(command.value);
     const partition = Resources.formatWebViewPartition(command.module, value.readString(Resources.profileKeyField));
     if (command.action === WebViewAction.SetPrivacy) {
-      this.privacies.set(partition, WebViewPrivacy.fromJson(value.readValue(Resources.privacyField)));
+      const privacy = WebViewPrivacy.fromJson(value.readValue(Resources.privacyField));
+      if (!Object.isNull(privacy.script) && !declaration.privacy.script)
+        return WebViewHost.fail(command.call, WebViewFailureKind.NotAllowed);
+      this.privacies.set(partition, privacy);
       return new WebViewAnswered(command.call);
     }
     const origin = value.readString(Resources.originField);
@@ -473,9 +476,14 @@ export class WebViewHost {
         void open.allowsResponseAsync(request).then(allows => callback({ cancel: !allows }));
     });
     session.onBeforeRedirect(redirect => this.findByContents(redirect.webContentsId)?.noteRedirect(redirect));
-    session.onRequestEnded?.((contentsId, requestId) => this.findByContents(contentsId)?.endRequest(requestId));
+    session.onRequestEnded?.((contentsId, requestId, isAborted = false) => {
+      const views = [...this.views.values()];
+      for (const open of views.filter(t => Object.isUndefined(contentsId) ? t.partition === partition : t.contents?.id === contentsId))
+        open.noteRequestEnd(requestId, isAborted);
+    });
     session.on(Resources.willDownloadEvent, (event, item, contentsId) => {
       const open = this.findByContents(contentsId);
+      open?.noteDownload(item.getURL());
       const choice = Object.isNull(open) ? undefined : this.downloadChoices.get(open);
       if (!Object.isNull(open) && !Object.isUndefined(choice) && open.takeDownload()
         && this.downloads.start(open.windowId, open.info.module, open.info.id, item, choice))

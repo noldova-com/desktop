@@ -7,6 +7,7 @@
  */
 
 import fs, { existsSync } from "node:fs";
+import { readdir } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { mock } from "node:test";
@@ -16,7 +17,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ModuleStatusList, QualifiedName, SettingDefinition, SettingKey, SettingLocality, SettingType, SettingValue } from "@noldova/desktop.protocol";
 import {
-  DataDirectory, type IRuntimePart, type IRuntimePartContext, MethodRegistry, Migration, ModuleActivationException, ModuleDatabase, ModuleDeclaration,
+  BackupGuard, DataDirectory, type IRuntimePart, type IRuntimePartContext, MethodRegistry, Migration, ModuleActivationException, ModuleDatabase, ModuleDeclaration,
   ModuleHost, ModuleStoppingException, type OwnedProcess, ProcessSettings, RequestContext, SettingsService, StartProgress, StartupTimeline, type ToolFailure,
   type ToolResult, ToolRisk, WorkTracker
 } from "@noldova/desktop.runtime";
@@ -431,6 +432,7 @@ export class ModuleHostTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
+    using _clone = new FileCloneFixture(false);
     await fs.promises.mkdir(directory.logsFolder);
     const items = new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"]);
     (await ModuleDatabase.openAsync(directory, "notes", [items])).close();
@@ -809,6 +811,7 @@ export class ModulePlatformsTests {
 @TestClass
 export class ModuleSwitchTests {
   private static readonly SWITCH: string = "clock.enabled";
+  private static readonly READS: number = 500;
 
   @TestMethod
   public async startsAModuleWhoseSwitchIsFalseOffWithItsDependentsBlockedAndItsOptionalDependentsRunningWithoutIt(): Promise<void> {
@@ -855,6 +858,71 @@ export class ModuleSwitchTests {
     Assert.areEqual("clock false,clock true", heard.join(","));
     const changes = events.broadcasts.filter(t => t.name.text === "desktop.modulesChanged").map(t => ModuleStatusList.fromJson(t.payload).modules.map(u => u.state).join(" "));
     Assert.areEqual("Off Active Blocked Active,Active Active Active Active", changes.join(","));
+    await host.deactivateAsync();
+  }
+
+  @TestMethod
+  public async tellsItsListenersOnceASwitchHasBeenHandledUntilTheyStopListening(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync([ModuleSwitchTests.define(true)]);
+    const host = ModuleSwitchTests.create([], [], new MethodRegistry(), new EventSinkFixture());
+    const heard: string[] = [];
+    const registration = host.onSwitched(() => heard.push(ModuleSwitchTests.describe(host).split(",", 1).join()));
+    await host.activateAsync(settings.service, settings.processes);
+
+    ModuleSwitchTests.write(settings, false);
+    await host.switching;
+    ModuleSwitchTests.write(settings, true);
+    await host.switching;
+    registration[Symbol.dispose]();
+    ModuleSwitchTests.write(settings, false);
+    await host.switching;
+
+    Assert.areEqual("clock Off clock.enabled,clock Active clock.enabled", heard.join());
+    await host.deactivateAsync();
+  }
+
+  @TestMethod
+  public async migratesAModuleItTurnsOnOnlyAfterTheWorkThatHoldsTheBackupGuard(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync([ModuleSwitchTests.define(false)]);
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const items = new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"]);
+    (await ModuleDatabase.openAsync(directory, "clock", [items])).close();
+    const part = new RuntimePartFixture("clock", [], () => undefined, null, [items, new Migration("create-tags", ["CREATE TABLE tags (name TEXT) STRICT"])]);
+    const host = ModuleHostFixture.create([ModuleSwitchTests.declare("clock", [], ModuleSwitchTests.SWITCH)], new Map<string, IRuntimePart>([["clock-runtime", part]]),
+      new MethodRegistry(), new TextOutputFixture(), folder.path);
+    await host.activateAsync(settings.service, settings.processes);
+
+    const states: string[] = [];
+    await host.runBetweenSwitchesAsync(async () => {
+      const guard = await BackupGuard.holdAloneAsync(directory.backupsFolder);
+      Assert.isNotNull(guard);
+      ModuleSwitchTests.write(settings, true);
+      for (let read = 0; read < ModuleSwitchTests.READS; read++)
+        await readdir(directory.backupsFolder);
+      states.push(ModuleSwitchTests.describe(host));
+      guard.release();
+    });
+    await host.switching;
+
+    Assert.areEqual("clock Off clock.enabled", states.join());
+    Assert.areEqual("clock Active clock.enabled", ModuleSwitchTests.describe(host));
+    Assert.areEqual(1, host.backups.length);
+    await host.deactivateAsync();
+  }
+
+  @TestMethod
+  public async handlesTheNextSwitchAfterWorkBetweenSwitchesFailed(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync([ModuleSwitchTests.define(true)]);
+    const host = ModuleSwitchTests.create([], []);
+    await host.activateAsync(settings.service, settings.processes);
+
+    const failure = await Assert.throwsAsync(() => host.runBetweenSwitchesAsync(() => Promise.reject(new Error("refused"))), Error);
+    ModuleSwitchTests.write(settings, false);
+    await host.switching;
+
+    Assert.areEqual("refused", failure.message);
+    Assert.isTrue(ModuleSwitchTests.describe(host).startsWith("clock Off clock.enabled,"));
     await host.deactivateAsync();
   }
 
