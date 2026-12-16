@@ -36,7 +36,7 @@ test("a view an agent controls opens no print dialog, from a script or the agent
   await expect.poll(() => prints.readRefusedRequestsAsync()).toContain(`print ${prints.origin}`);
   expect(await prints.readRuntimeEventsAsync()).toContain("RequestRefused");
   const other = await prints.addButtonFrameAsync();
-  await prints.pressAsAgentAsync(280, 100, other);
+  await prints.pressAsAgentAsync(170, 60, other);
   await prints.clickAsAgentAsync(170, 20);
   expect(await prints.readAnswersAsync()).toEqual(["refused", "refused"]);
   await prints.clickAsAgentAsync(50, 20);
