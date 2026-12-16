@@ -628,6 +628,11 @@ export class Resources {
   public static readonly openedFileLinkElsewhere: string = "a link in the path leads to a network or device path, which is never opened.";
   public static readonly openedFileKindRefused: string = "only documents and text files open, such as .pdf, .docx, .txt or .md; any other file, a program or a script included, never opens.";
   public static readonly openedFileExecutable: string = "the file is marked executable, so it never opens.";
+  public static readonly openedFileProgram: string = "the file holds a program or a script, so it never opens.";
+  public static readonly posixAddonFile: string = "posix-process.node";
+  public static readonly storesNoPermissionsFunction: "storesNoPermissions" = "storesNoPermissions";
+  public static readonly programMarks: readonly string[] = ["2321", "4d5a", "7f454c46", "feedface", "cefaedfe", "feedfacf", "cffaedfe", "cafebabe", "bebafeca", "cafebabf", "bfbafeca"];
+  public static readonly programMarkLength: number = 4;
   public static readonly openedFileFailed: string = "the system couldn't open the file.";
   public static readonly openedFileExtensions: ReadonlySet<string> = new Set([
     ".pdf", ".docx", ".xlsx", ".pptx", ".rtf", ".odt", ".ods", ".odp",

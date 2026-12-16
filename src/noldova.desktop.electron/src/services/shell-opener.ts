@@ -10,11 +10,13 @@ import "@noldova/context.core";
 import { LinkPolicy } from "@noldova/desktop.protocol";
 import { FolderCreation } from "@noldova/desktop.runtime";
 
+import type { IOpenedFileReader } from "../interfaces/i-opened-file.reader.js";
 import type { IShellHost } from "../interfaces/i-shell-host.js";
 import type { IShownPathFiles } from "../interfaces/i-shown-path-files.js";
 import { Resources } from "../resources.js";
 import type { OpenWindow } from "./open-window.js";
 import { OpenedFilePolicy } from "./opened-file-policy.js";
+import { OpenedFileReader } from "./opened-file.reader.js";
 import { ShownFilePolicy } from "./shown-file-policy.js";
 
 export class ShellOpener {
@@ -24,14 +26,17 @@ export class ShellOpener {
   private readonly logsFolder: string;
   private readonly licensesFolder: string;
   private readonly log: (text: string) => void;
+  private readonly reader: IOpenedFileReader;
 
-  public constructor(shell: IShellHost, platform: string, files: IShownPathFiles, logsFolder: string, licensesFolder: string, log: (text: string) => void) {
+  public constructor(shell: IShellHost, platform: string, files: IShownPathFiles, logsFolder: string, licensesFolder: string, log: (text: string) => void,
+    reader: IOpenedFileReader = OpenedFileReader.create()) {
     this.shell = shell;
     this.platform = platform;
     this.files = files;
     this.logsFolder = logsFolder;
     this.licensesFolder = licensesFolder;
     this.log = log;
+    this.reader = reader;
   }
 
   public async openLogFolderAsync(): Promise<boolean> {
@@ -90,7 +95,7 @@ export class ShellOpener {
       return this.refuseOpen(Resources.shownFileUntrusted);
     if (!Object.isString(file))
       return this.refuseOpen(Resources.shownFileNotText);
-    const checked = await OpenedFilePolicy.checkAsync(file, this.platform, this.files);
+    const checked = await OpenedFilePolicy.checkAsync(file, this.platform, this.files, this.reader);
     if (!Object.isNull(checked.refusal))
       return this.refuseOpen(checked.refusal);
     const failure = await this.shell.openPath(checked.path);

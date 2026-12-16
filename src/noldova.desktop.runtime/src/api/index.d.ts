@@ -6846,6 +6846,25 @@ export interface IPosixProcessAddon {
   readVolume?(folder: string): unknown;
 
   /**
+   * Reads with `fgetattrlist` whether the volume that holds an open file
+   * stores no permissions, as macOS says of an exFAT or FAT32 drive, where
+   * every file looks executable; macOS builds only.
+   *
+   * @param descriptor The open file.
+   * @returns `true` when macOS says the volume stores none.
+   * @throws {Error} When `fgetattrlist` fails, with its `errno` and `syscall`.
+   * @example
+   * ```ts
+   * import type { IPosixProcessAddon } from "@noldova/desktop.runtime";
+   *
+   * export function storesNoPermissions(addon: IPosixProcessAddon, descriptor: number): unknown {
+   *   return addon.storesNoPermissions?.(descriptor);
+   * }
+   * ```
+   */
+  storesNoPermissions?(descriptor: number): unknown;
+
+  /**
    * Clones a file with `clonefile`, since Node.js can't clone on macOS; macOS
    * builds only. It never replaces a file.
    *
