@@ -193,6 +193,10 @@ export class WebViewPrintFixture {
 
   public async printIgnoredAsync(script: string): Promise<readonly string[]> {
     await this.menus.readAsync(`${script}; console.log("asked")`);
+    return await this.readIgnoredAsync();
+  }
+
+  public async readIgnoredAsync(): Promise<readonly string[]> {
     await expect.poll(async () => (await this.lines.jsonValue()).includes("asked")).toBe(true);
     return (await this.lines.evaluate(kept => kept.splice(0))).filter(t => t.startsWith(WebViewPrintFixture.IGNORED));
   }

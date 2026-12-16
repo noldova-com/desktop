@@ -88,13 +88,14 @@ test("a page whose debugger session starts again keeps the print rule, though th
   expect(await prints.printAsync("print()")).toEqual(["shown"]);
 });
 
-test("a frame of another site whose print rule the engine refused loads with its scripts in a person's tab, while its page prints", async ({ mainProcess }) => {
+test("a frame of another site whose print rule the engine refused loads with its scripts in a person's tab and may print, as its page does", async ({ mainProcess }) => {
   await WebViewPrintFixture.withholdRuleAsync(mainProcess, true);
   await using prints = await WebViewPrintFixture.openAsync(mainProcess);
   await prints.loadAsync("/page");
 
   await prints.addEarlyFrameAsync();
 
+  expect(await prints.readAnswersAsync()).toEqual(["shown"]);
   expect(await prints.printAsync("print()")).toEqual(["shown"]);
   expect(prints.acceptMissingRule().some(t => t.includes("loads a frame with its scripts"))).toBe(true);
 });
@@ -111,14 +112,14 @@ test("a frame of another site whose print rule the engine refused loads without 
   expect(prints.acceptMissingRule().some(t => t.includes("loads a frame without its scripts"))).toBe(true);
 });
 
-test("a page that loads before the engine confirmed the print rule has no dialogs, and neither has a frame of another site in it, though the page's server allows both", async ({ mainProcess }) => {
+test("a page that loads before the engine confirmed the print rule has no dialogs, and neither has a frame of another site in it, which loads with its scripts, though the page's server allows both", async ({ mainProcess }) => {
   await WebViewPrintFixture.withholdRuleAsync(mainProcess);
   await using prints = await WebViewPrintFixture.openAsync(mainProcess);
   await prints.loadAsync("/plain");
 
   expect(await prints.printIgnoredAsync("print(); document.execCommand(\"print\")")).toHaveLength(2);
   await prints.addEarlyFrameAsync();
-  expect(await prints.peekAnswersAsync()).toEqual([]);
+  expect((await prints.readIgnoredAsync()).map(t => t.includes("sandboxed"))).toEqual([true]);
   const noted = prints.acceptMissingRule();
   expect(["opens no dialogs", "loads a frame with its scripts"].filter(t => noted.some(line => line.includes(t)))).toHaveLength(2);
 });
