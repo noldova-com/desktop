@@ -1,0 +1,242 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { isIP } from "node:net";
+
+import "@noldova/context.core";
+import type { IKeyStroke } from "@noldova/desktop.protocol";
+
+import type { IPopUpWindow } from "../interfaces/i-pop-up-window.js";
+import type { IPreventableEvent } from "../interfaces/i-preventable-event.js";
+import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
+import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
+import type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
+import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
+import type { IWebViewRequestAnswer } from "../interfaces/i-web-view-request-answer.js";
+import type { IWebViewResponseAnswer } from "../interfaces/i-web-view-response-answer.js";
+import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
+import type { WebViewNavigationPolicy } from "../models/web-view-navigation-policy.js";
+import { WindowOpenAnswer } from "../models/window-open-answer.js";
+import { Resources } from "../resources.js";
+import { WebViewFrameSessions } from "./web-view-frame-sessions.js";
+import { WebViewKeyInput } from "./web-view-key-input.js";
+import type { WebViewOriginCheck } from "./web-view-origin-check.js";
+import { WebViewPrintGuard } from "./web-view-print-guard.js";
+import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
+
+export class WebViewPopUp {
+  private readonly window: IPopUpWindow;
+  private readonly session: IWebViewSession;
+  private readonly check: WebViewOriginCheck;
+  private readonly readPolicy: () => WebViewNavigationPolicy;
+  private readonly isShortcut: (stroke: IKeyStroke) => boolean;
+  private readonly pressShortcut: (stroke: IKeyStroke, answer: (hasRun: boolean) => void) => void;
+  private readonly platform: string;
+  private readonly privacyGuard: WebViewPrivacyGuard;
+  private readonly printGuard: WebViewPrintGuard;
+  private readonly frameSessions: WebViewFrameSessions;
+  private readonly closed: () => void;
+  private readonly log: (text: string) => void;
+  private readonly name: string;
+  private readonly redirects: Set<number> = new Set();
+  private readonly replays: IKeyStroke[] = [];
+  private readonly attached: Promise<boolean>;
+  private isClosed: boolean = false;
+
+  public readonly opener: string;
+  public readonly windowId: number;
+
+  public constructor(
+    opener: string,
+    windowId: number,
+    window: IPopUpWindow,
+    session: IWebViewSession,
+    check: WebViewOriginCheck,
+    readPolicy: () => WebViewNavigationPolicy,
+    isShortcut: (stroke: IKeyStroke) => boolean,
+    pressShortcut: (stroke: IKeyStroke, answer: (hasRun: boolean) => void) => void,
+    platform: string,
+    privacyGuard: WebViewPrivacyGuard,
+    printGuard: WebViewPrintGuard,
+    closed: () => void,
+    log: (text: string) => void) {
+    this.opener = opener;
+    this.windowId = windowId;
+    this.window = window;
+    this.session = session;
+    this.check = check;
+    this.readPolicy = readPolicy;
+    this.isShortcut = isShortcut;
+    this.pressShortcut = pressShortcut;
+    this.platform = platform;
+    this.privacyGuard = privacyGuard;
+    this.printGuard = printGuard;
+    this.closed = closed;
+    this.log = log;
+    this.name = Resources.formatPopUpName(opener);
+    this.frameSessions = new WebViewFrameSessions(this.name, privacyGuard, printGuard, log);
+    this.listen(window.contents);
+    this.attached = this.attachAsync(window.contents);
+  }
+
+  public get contents(): IWebViewContents {
+    return this.window.contents;
+  }
+
+  public async judgeRequestAsync(request: IWebViewRequest): Promise<IWebViewRequestAnswer> {
+    const contents = this.window.contents;
+    const isPage = request.resourceType === Resources.mainFrameResource;
+    const policy = this.readPolicy();
+    const allows = await this.attached && !this.isClosed && this.allows(request, policy) && await this.connectsAsync(request.url, policy, isPage);
+    if (allows && isPage)
+      await this.privacyGuard.prepareAsync(contents, request.url, false, this.redirects.has(request.id));
+    if (allows && !this.isClosed)
+      return { cancel: false };
+    this.redirects.delete(request.id);
+    if (isPage && !this.isClosed)
+      this.log(Resources.formatWebViewPopUpPageRefused(this.name));
+    return { cancel: true };
+  }
+
+  public async judgeResponseAsync(request: IWebViewRequest): Promise<IWebViewResponseAnswer> {
+    const contents = this.window.contents;
+    this.redirects.delete(request.id);
+    const isPage = request.resourceType === Resources.mainFrameResource;
+    const isRuled = isPage ? await this.printGuard.isInPlaceAsync(contents) : true;
+    if (this.isClosed || !await this.reachesAsync(request))
+      return { cancel: true };
+    if (isRuled)
+      return { cancel: false };
+    this.log(Resources.formatWebViewPageWithoutDialogs(this.name));
+    return { cancel: false, responseHeaders: WebViewPrintGuard.withoutDialogs(request.responseHeaders ?? {}) };
+  }
+
+  public noteRedirect(redirect: IWebViewRedirect): void {
+    this.redirects.add(redirect.id);
+  }
+
+  public close(): void {
+    this.end();
+    if (!this.window.isDestroyed())
+      this.window.close();
+  }
+
+  private allows(request: IWebViewRequest, policy: WebViewNavigationPolicy): boolean {
+    if (request.resourceType === Resources.mainFrameResource)
+      return this.check.allowsNavigation(request.url, policy.origins, false, !Object.isNull(policy.permission));
+    if (request.resourceType === Resources.subFrameResource)
+      return this.check.allowsNavigation(request.url, policy.origins, true);
+    return this.check.allowsRequest(request.url, policy.origins);
+  }
+
+  private async connectsAsync(url: string, policy: WebViewNavigationPolicy, isPage: boolean): Promise<boolean> {
+    const parsed = new URL(url);
+    if (!Resources.webViewSchemes.includes(parsed.protocol) && !Resources.webViewSocketSchemes.has(parsed.protocol))
+      return true;
+    const host = parsed.hostname.replace(Resources.webViewBracketsPattern, String.empty);
+    const addresses = isIP(host) !== 0 ? [host] : await this.session.resolveHostAsync(host).catch(() => []);
+    if (isPage && addresses.length === 0 && !Object.isNull(policy.permission) && !this.check.allowsNavigation(url, policy.origins, false))
+      return false;
+    return addresses.every(t => this.check.allowsConnection(url, policy.origins, t));
+  }
+
+  private async reachesAsync(request: IWebViewRequest): Promise<boolean> {
+    const ip = request.ip ?? String.empty;
+    return String.isNullOrWhitespace(ip) || this.check.allowsConnection(request.url, this.readPolicy().origins, ip)
+      || await this.session.resolveProxyAsync(request.url).catch(() => Resources.directProxy) !== Resources.directProxy;
+  }
+
+  private async attachAsync(contents: IWebViewContents): Promise<boolean> {
+    try {
+      if (!contents.debugger.isAttached())
+        contents.debugger.attach(Resources.webViewProtocolVersion);
+      this.printGuard.start(contents);
+      await contents.debugger.sendCommand(Resources.pageEnableMethod, {});
+      await this.privacyGuard.attachAsync(contents);
+      await contents.debugger.sendCommand(Resources.interceptFileChooserMethod, { [Resources.enabledField]: true });
+      return true;
+    }
+    catch (error) {
+      this.log(Resources.formatWebViewPopUpNotStarted(this.name, String(error)));
+      this.close();
+      return false;
+    }
+  }
+
+  private listen(contents: IWebViewContents): void {
+    contents.setWindowOpenHandler(() => WindowOpenAnswer.denied);
+    contents.on(Resources.willAttachWebviewEvent, event => event.preventDefault());
+    contents.on(Resources.certificateErrorEvent, (event, _url, _error, _certificate, callback) => {
+      event.preventDefault();
+      callback(false);
+    });
+    contents.on(Resources.selectClientCertificateEvent, (event, _url, _list, callback) => {
+      event.preventDefault();
+      callback();
+    });
+    contents.on(Resources.loginEvent, (event, _details, _info, callback) => {
+      event.preventDefault();
+      callback();
+    });
+    contents.on(Resources.beforeInputEvent, (event, input) => this.judgeKey(event, input));
+    contents.on(Resources.didNavigateEvent, () => {
+      this.privacyGuard.noteNavigation(contents);
+      this.window.showOrigin();
+    });
+    contents.on(Resources.didNavigateInPageEvent, () => this.window.showOrigin());
+    contents.on(Resources.didStopLoadingEvent, () => void this.privacyGuard.noteStopAsync(contents, false));
+    contents.on(Resources.renderProcessGoneEvent, () => this.close());
+    contents.on(Resources.destroyedEvent, () => this.end());
+    contents.debugger.on(Resources.messageEvent, (_event, method, params) => {
+      if (!this.isClosed)
+        this.frameSessions.receive(contents, method, params, contents.getURL());
+    });
+    contents.debugger.on(Resources.detachEvent, () => this.close());
+    this.window.on(Resources.closedEvent, () => this.end());
+    this.window.showOrigin();
+  }
+
+  private judgeKey(event: IPreventableEvent, input: IWebViewInput): void {
+    if (!Resources.keyDownInputs.includes(input.type))
+      return;
+    const stroke: IKeyStroke = { key: input.key, code: input.code, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta };
+    const replay = this.replays.findIndex(t => WebViewPopUp.isSameStroke(t, stroke));
+    if (replay >= 0) {
+      this.replays.splice(replay, 1);
+      return;
+    }
+    if (!this.isShortcut(stroke))
+      return;
+    event.preventDefault();
+    if (!input.isAutoRepeat)
+      this.pressShortcut(stroke, hasRun => this.replayUnlessRun(input, hasRun));
+  }
+
+  private replayUnlessRun(input: IWebViewInput, hasRun: boolean): void {
+    const contents = this.window.contents;
+    if (hasRun || this.isClosed || contents.isDestroyed())
+      return;
+    this.replays.push({ key: input.key, code: String.empty, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta });
+    for (const event of WebViewKeyInput.fromInput(input, this.platform))
+      contents.sendInputEvent(event);
+  }
+
+  private end(): void {
+    if (this.isClosed)
+      return;
+    this.isClosed = true;
+    this.redirects.clear();
+    this.privacyGuard.reset();
+    this.printGuard.reset();
+    this.closed();
+  }
+
+  private static isSameStroke(replayed: IKeyStroke, pressed: IKeyStroke): boolean {
+    return replayed.key === pressed.key && replayed.ctrlKey === pressed.ctrlKey && replayed.altKey === pressed.altKey && replayed.shiftKey === pressed.shiftKey && replayed.metaKey === pressed.metaKey;
+  }
+}

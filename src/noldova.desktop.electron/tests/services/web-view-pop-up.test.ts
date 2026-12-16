@@ -1,0 +1,305 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { WebViewPrivacy, WebViewThirdPartyCookies } from "@noldova/desktop.protocol";
+
+import type { IWebViewRequest } from "../../src/interfaces/i-web-view-request.js";
+import type { IWebViewRequestAnswer } from "../../src/interfaces/i-web-view-request-answer.js";
+import { WebViewNavigationPolicy } from "../../src/models/web-view-navigation-policy.js";
+import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
+import { WebViewPopUp } from "../../src/services/web-view-pop-up.js";
+import { WebViewPrintGuard } from "../../src/services/web-view-print-guard.js";
+import { WebViewPrivacyGuard } from "../../src/services/web-view-privacy-guard.js";
+import { Condition } from "../fixtures/condition.fixture.js";
+import { FakePopUpWindow } from "../fixtures/fake-pop-up-window.fixture.js";
+import { FakeWebViewSession } from "../fixtures/fake-web-view-session.fixture.js";
+
+class PopUpHarness {
+  public readonly window: FakePopUpWindow = new FakePopUpWindow(21);
+  public readonly session: FakeWebViewSession = new FakeWebViewSession();
+  public readonly logs: string[] = [];
+  public readonly presses: string[] = [];
+  public readonly answers: ((hasRun: boolean) => void)[] = [];
+  public readonly shortcuts: string[] = ["F6"];
+  public policy: WebViewNavigationPolicy = new WebViewNavigationPolicy(["https://example.com"]);
+  public privacy: WebViewPrivacy | null = null;
+  public closings: number = 0;
+  public popUp: WebViewPopUp | null = null;
+
+  public constructor() {
+    this.session.addresses.set("example.com", ["93.184.215.14"]);
+    this.session.addresses.set("example.net", ["93.184.215.15"]);
+    this.session.addresses.set("intranet.example.org", ["10.0.0.5"]);
+  }
+
+  public get contents(): FakePopUpWindow["contents"] {
+    return this.window.contents;
+  }
+
+  public start(): WebViewPopUp {
+    const waitAsync = (_milliseconds: number, signal: AbortSignal): Promise<void> => new Promise((_resolve, reject) => {
+      signal.addEventListener("abort", () => reject(new Error("The wait was aborted.")), { once: true });
+    });
+    const log = (text: string): number => this.logs.push(text);
+    this.popUp = new WebViewPopUp("4", 3, this.window, this.session, new WebViewOriginCheck(), () => this.policy, t => this.shortcuts.includes(t.key),
+      (t, answer) => {
+        this.presses.push(t.key);
+        this.answers.push(answer);
+      }, "linux", new WebViewPrivacyGuard("4's pop-up", () => this.privacy, waitAsync, log), new WebViewPrintGuard("4's pop-up", "key-4", waitAsync, log), () => {
+        this.closings += 1;
+      }, log);
+    return this.popUp;
+  }
+
+  public static page(url: string, id: number = 1): IWebViewRequest {
+    return { id, url, webContentsId: 21, resourceType: "mainFrame" };
+  }
+}
+
+@TestClass
+export class WebViewPopUpTests {
+  @TestMethod
+  public holdsItsFirstPageUntilItsOwnSettingsAndPrintRuleAreInPlace(): Promise<void> {
+    return WebViewPopUpTests.holdsFirstPageAsync();
+  }
+
+  @TestMethod
+  public async allowsOnlyTheSitesItsOpenerAllowsAsTheyAreWhenItAsks(): Promise<void> {
+    const harness = new PopUpHarness();
+    const popUp = harness.start();
+
+    const answers = [
+      await popUp.judgeRequestAsync(PopUpHarness.page("https://example.com/sign-in")),
+      await popUp.judgeRequestAsync(PopUpHarness.page("https://example.net/sign-in", 2)),
+      await popUp.judgeRequestAsync({ id: 3, url: "https://example.net/frame", webContentsId: 21, resourceType: "subFrame" }),
+      await popUp.judgeRequestAsync({ id: 4, url: "https://example.net/image.png", webContentsId: 21, resourceType: "image" }),
+      await popUp.judgeRequestAsync({ id: 5, url: "https://example.com/image.png", webContentsId: 21, resourceType: "image" }),
+      await popUp.judgeRequestAsync(PopUpHarness.page("about:blank", 6)),
+      await popUp.judgeRequestAsync({ id: 10, url: "data:image/png;base64,AA==", webContentsId: 21, resourceType: "image" })
+    ];
+    harness.policy = new WebViewNavigationPolicy(["https://example.com"], Symbol());
+    const publicPage = await popUp.judgeRequestAsync(PopUpHarness.page("https://example.net/sign-in", 7));
+    const publicFrame = await popUp.judgeRequestAsync({ id: 8, url: "https://example.net/frame", webContentsId: 21, resourceType: "subFrame" });
+    harness.policy = new WebViewNavigationPolicy(["https://example.net"]);
+    const changed = await popUp.judgeRequestAsync(PopUpHarness.page("https://example.com/sign-in", 9));
+
+    Assert.areEqual("false,true,true,false,false,false,false", answers.map(t => t.cancel).join(","));
+    Assert.areEqual("false,true,true", [publicPage.cancel, publicFrame.cancel, changed.cancel].join(","));
+    Assert.areEqual(2, harness.logs.filter(t => t === "Web view 4's pop-up refused a page its view's allowed sites leave out").length);
+    Assert.isFalse(harness.logs.some(t => t.includes("example.")));
+  }
+
+  @TestMethod
+  public async refusesAPageWhoseNameLeadsToAPrivateAddressOrNowhereUnlessItsSiteIsAllowed(): Promise<void> {
+    const harness = new PopUpHarness();
+    harness.policy = new WebViewNavigationPolicy(["https://example.com", "https://unknown.example.com"], Symbol());
+    const popUp = harness.start();
+
+    const answers = [
+      await popUp.judgeRequestAsync(PopUpHarness.page("https://intranet.example.org/")),
+      await popUp.judgeRequestAsync(PopUpHarness.page("https://nowhere.example.org/", 2)),
+      await popUp.judgeRequestAsync(PopUpHarness.page("https://unknown.example.com/", 3)),
+      await popUp.judgeRequestAsync(PopUpHarness.page("https://93.184.215.16/", 4)),
+      await popUp.judgeRequestAsync({ id: 5, url: "wss://example.com/socket", webContentsId: 21, resourceType: "webSocket" })
+    ];
+
+    Assert.areEqual("true,true,false,false,false", answers.map(t => t.cancel).join(","));
+  }
+
+  @TestMethod
+  public async refusesAnAnswerFromAPrivateAddressUnlessAProxyCarriedIt(): Promise<void> {
+    const harness = new PopUpHarness();
+    harness.session.proxies.set("example.com", "PROXY proxy.example.org:8080");
+    harness.session.proxies.set("example.org", new Error("The proxy could not be resolved."));
+    const popUp = harness.start();
+    const answer = (url: string, ip?: string): Promise<boolean> =>
+      popUp.judgeResponseAsync({ id: 1, url, webContentsId: 21, resourceType: "image", ...Object.isUndefined(ip) ? {} : { ip } }).then(t => t.cancel);
+
+    const answers = [
+      await answer("https://example.net/a.png"),
+      await answer("https://example.net/a.png", "93.184.215.15"),
+      await answer("https://example.net/a.png", "10.0.0.5"),
+      await answer("https://example.com/a.png", "10.0.0.5"),
+      await answer("https://example.org/a.png", "10.0.0.5")
+    ];
+
+    Assert.areEqual("false,false,true,false,true", answers.join(","));
+  }
+
+  @TestMethod
+  public async opensAPageWithoutDialogsWhenItsPrintRuleIsNotInPlace(): Promise<void> {
+    const harness = new PopUpHarness();
+    harness.contents.debugger.replies.set("Page.addScriptToEvaluateOnNewDocument", () => Promise.reject(new Error("The engine refused the script.")));
+    const popUp = harness.start();
+
+    const answer = await popUp.judgeResponseAsync({ ...PopUpHarness.page("https://example.com/"), responseHeaders: { "Content-Type": ["text/html"] } });
+    const bare = await popUp.judgeResponseAsync(PopUpHarness.page("https://example.com/", 2));
+
+    Assert.isFalse(answer.cancel);
+    Assert.areEqual(JSON.stringify(WebViewPrintGuard.withoutDialogs({})), JSON.stringify(bare.responseHeaders));
+    Assert.areEqual(JSON.stringify(WebViewPrintGuard.withoutDialogs({ "Content-Type": ["text/html"] })), JSON.stringify(answer.responseHeaders));
+    Assert.isTrue(harness.logs.includes("Web view 4's pop-up loads a page that opens no dialogs until it is loaded again: the engine has not confirmed the print rule"));
+  }
+
+  @TestMethod
+  public async blocksThirdPartyCookiesBeforeItsFirstPageWhenItsOpenersProfileDoes(): Promise<void> {
+    const harness = new PopUpHarness();
+    harness.privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block);
+    const popUp = harness.start();
+
+    const answer = await popUp.judgeRequestAsync(PopUpHarness.page("https://example.com/"));
+    const sentBefore = harness.contents.debugger.methods();
+    harness.contents.url = "https://example.com/";
+    harness.contents.emit("did-navigate");
+    harness.contents.emit("did-stop-loading");
+    harness.contents.debugger.receive("Target.attachedToTarget", { sessionId: "frame-1", targetInfo: { type: "iframe" }, waitingForDebugger: true });
+    await Condition.waitAsync(() => harness.contents.debugger.framed.includes("frame-1 Runtime.runIfWaitingForDebugger"));
+
+    Assert.isFalse(answer.cancel);
+    Assert.isTrue(sentBefore.includes("Network.setCookieControls"));
+    Assert.isTrue(harness.contents.debugger.framed.includes("frame-1 Network.setCookieControls"));
+  }
+
+  @TestMethod
+  public async refusesEveryWindowWebviewCertificateAndSignInPromptOfItsOwn(): Promise<void> {
+    const harness = new PopUpHarness();
+    harness.start();
+    const answers: string[] = [];
+
+    const window = harness.contents.openWindow("https://example.com/third", "https://example.com/", "new-window", "popup");
+    const prevented = [
+      harness.contents.prevent("will-attach-webview"),
+      harness.contents.prevent("certificate-error", "https://example.com/", "net::ERR_CERT_INVALID", {}, (isTrusted: boolean) => answers.push(`certificate ${isTrusted}`)),
+      harness.contents.prevent("select-client-certificate", "https://example.com/", [], () => answers.push("client certificate")),
+      harness.contents.prevent("login", { url: "https://example.com/" }, {}, () => answers.push("login"))
+    ];
+    await Promise.resolve();
+
+    Assert.areEqual(false, window?.isAllowed);
+    Assert.areEqual("true,true,true,true", prevented.join(","));
+    Assert.areEqual("certificate false,client certificate,login", answers.join(","));
+  }
+
+  @TestMethod
+  public async showsItsDocumentsOriginFromTheStartAndOnEveryNavigation(): Promise<void> {
+    const harness = new PopUpHarness();
+    harness.start();
+    const shownAtStart = harness.window.shownOrigins;
+
+    harness.contents.emit("did-navigate");
+    harness.contents.emit("did-navigate-in-page", {}, "https://example.com/#done", true, 7, 1);
+    await Promise.resolve();
+
+    Assert.areEqual(1, shownAtStart);
+    Assert.areEqual(3, harness.window.shownOrigins);
+  }
+
+  @TestMethod
+  public keepsTheAppsShortcutsFromItsPageAndGivesThemBackWhenTheAppDoesNotRunThem(): void {
+    const harness = new PopUpHarness();
+    harness.start();
+    const key = (key: string, type: string = "keyDown", isAutoRepeat: boolean = false): boolean =>
+      harness.contents.prevent("before-input-event", { type, key, code: String.empty, isAutoRepeat, control: false, alt: false, shift: false, meta: false });
+
+    const plain = key("a");
+    const released = key("F6", "keyUp");
+    const shortcut = key("F6");
+    const repeated = key("F6", "keyDown", true);
+    harness.answers[0]?.(true);
+    const declined = key("F6");
+    harness.answers[1]?.(false);
+    const replayed = harness.contents.inputs.map(t => `${t.type} ${t.keyCode}`).join(",");
+    const replayPassed = key("F6");
+    const late = key("F6");
+    harness.window.close();
+    harness.answers[2]?.(false);
+
+    Assert.areEqual("false,false,true,true,true,false,true", [plain, released, shortcut, repeated, declined, replayPassed, late].join(","));
+    Assert.areEqual("F6,F6,F6", harness.presses.join(","));
+    Assert.areEqual("keyDown F6", replayed);
+    Assert.areEqual(1, harness.contents.inputs.length);
+  }
+
+  @TestMethod
+  public async closesOnceWhenItsPageIsGoneOrItsDebuggerLetsGo(): Promise<void> {
+    const crashed = new PopUpHarness();
+    crashed.start();
+    const detached = new PopUpHarness();
+    detached.start();
+    const destroyed = new PopUpHarness();
+    destroyed.start();
+
+    crashed.contents.emit("render-process-gone", {}, { reason: "crashed" });
+    detached.contents.debugger.lose();
+    destroyed.contents.emit("destroyed");
+    destroyed.popUp?.close();
+    crashed.popUp?.close();
+    const afterClose = await crashed.popUp?.judgeRequestAsync(PopUpHarness.page("https://example.com/"));
+    const answerAfterClose = await crashed.popUp?.judgeResponseAsync(PopUpHarness.page("https://example.com/"));
+    crashed.contents.debugger.receive("Target.attachedToTarget", { sessionId: "frame-1", targetInfo: { type: "iframe" }, waitingForDebugger: true });
+    await Promise.resolve();
+
+    Assert.areEqual("1,1,1", [crashed.closings, detached.closings, destroyed.closings].join(","));
+    Assert.areEqual("1,1,1", [crashed.window.closes, detached.window.closes, destroyed.window.closes].join(","));
+    Assert.areEqual("true,true", [afterClose?.cancel, answerAfterClose?.cancel].join(","));
+    Assert.areEqual(0, crashed.contents.debugger.framed.length);
+    Assert.isFalse(crashed.logs.some(t => t.includes("refused a page")));
+  }
+
+  @TestMethod
+  public async closesWithoutLoadingAnythingWhenItsSettingsCannotBeSet(): Promise<void> {
+    const harness = new PopUpHarness();
+    harness.contents.debugger.isRefusingAttach = true;
+    const popUp = harness.start();
+
+    const answer = await popUp.judgeRequestAsync(PopUpHarness.page("https://example.com/"));
+
+    Assert.isTrue(answer.cancel);
+    Assert.areEqual(1, harness.closings);
+    Assert.areEqual(1, harness.window.closes);
+    Assert.isTrue(harness.logs.includes("Web view 4's pop-up closed before loading anything: its settings could not be set: Error: Another debugger is attached."));
+  }
+
+  @TestMethod
+  public async keepsAnAttachedDebuggerAndJudgesARedirectedPageAsARedirect(): Promise<void> {
+    const harness = new PopUpHarness();
+    harness.contents.debugger.attach("1.3");
+    const popUp = harness.start();
+
+    popUp.noteRedirect({ id: 1, url: "https://example.com/", redirectURL: "https://example.com/next", webContentsId: 21 });
+    const redirected = await popUp.judgeRequestAsync(PopUpHarness.page("https://example.com/next"));
+    popUp.noteRedirect({ id: 2, url: "https://example.com/", redirectURL: "https://example.net/next", webContentsId: 21 });
+    const refused = await popUp.judgeRequestAsync(PopUpHarness.page("https://example.net/next", 2));
+
+    Assert.isFalse(redirected.cancel);
+    Assert.isTrue(refused.cancel);
+    Assert.areEqual("1.3", harness.contents.debugger.versions.join(","));
+  }
+
+  private static async holdsFirstPageAsync(): Promise<void> {
+    const harness = new PopUpHarness();
+    const enabled = Promise.withResolvers<unknown>();
+    harness.contents.debugger.replies.set("Page.enable", () => enabled.promise);
+    const popUp = harness.start();
+    const answers: IWebViewRequestAnswer[] = [];
+
+    const judged = popUp.judgeRequestAsync(PopUpHarness.page("https://example.com/sign-in")).then(t => answers.push(t));
+    await Promise.resolve();
+    const heldAnswers = answers.length;
+    enabled.resolve({});
+    await judged;
+    const sent = harness.contents.debugger.methods();
+
+    Assert.areEqual(0, heldAnswers);
+    Assert.areEqual("false", answers.map(t => t.cancel).join(","));
+    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog",
+      sent.slice(0, 5).join(","));
+  }
+}

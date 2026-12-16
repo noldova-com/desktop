@@ -3884,6 +3884,77 @@ export interface IWindowOpenDetails {
    * Electron always gives it; without it, the request's event carries none.
    */
   readonly disposition?: string;
+
+  /**
+   * The window features the page asked for, such as `popup` or `noopener`, comma separated, as Electron gives them.
+   */
+  readonly features?: string;
+}
+
+/**
+ * A small window the host opened for a page's popup request, which keeps its tie to the page that asked.
+ */
+export interface IPopUpWindow {
+  /**
+   * The pop-up's page.
+   */
+  readonly contents: IWebViewContents;
+
+  /**
+   * Shows the origin of the pop-up's document in its title bar, outside the page's reach.
+   */
+  showOrigin(): void;
+
+  /**
+   * Closes the pop-up.
+   */
+  close(): void;
+
+  /**
+   * Whether the pop-up is closed and gone.
+   */
+  isDestroyed(): boolean;
+
+  /**
+   * Listens for the pop-up to close.
+   *
+   * @param event `closed`.
+   * @param listener Runs once the pop-up is closed.
+   */
+  on(event: "closed", listener: () => void): unknown;
+}
+
+/**
+ * The host's answer to a page's request for a new window: refused, or a pop-up window the host prepares before it loads anything.
+ */
+export declare class WindowOpenAnswer {
+  /**
+   * The answer that refuses the window.
+   */
+  public static readonly denied: WindowOpenAnswer;
+
+  /**
+   * Prepares the pop-up the engine opens, before its page loads anything, or `null` when the window is refused.
+   */
+  public readonly open: ((window: IPopUpWindow) => void) | null;
+
+  /**
+   * Creates the answer.
+   *
+   * @param open Prepares the pop-up, or `null` to refuse the window.
+   * @example
+   * ```ts
+   * import { WindowOpenAnswer, type IPopUpWindow } from "@noldova/desktop.electron";
+   *
+   * export const answer: WindowOpenAnswer = new WindowOpenAnswer((window: IPopUpWindow) => window.showOrigin());
+   * ```
+   */
+  public constructor(open: ((window: IPopUpWindow) => void) | null);
+
+  /**
+   * Whether the engine opens the window.
+   */
+  public get isAllowed(): boolean;
 }
 
 /**
@@ -4251,17 +4322,17 @@ export interface IWebViewContents {
   /**
    * Answers the page's requests for a new window.
    *
-   * @param handler Receives each request's address and referrer, and answers it.
+   * @param handler Receives each request's address, referrer, disposition and features, and answers it.
    * @example
    * ```ts
-   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   * import { WindowOpenAnswer, type IWebViewContents } from "@noldova/desktop.electron";
    *
    * export function refuseWindows(contents: IWebViewContents): void {
-   *   contents.setWindowOpenHandler(() => ({ action: "deny" }));
+   *   contents.setWindowOpenHandler(() => WindowOpenAnswer.denied);
    * }
    * ```
    */
-  setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenHandlerResponse): void;
+  setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenAnswer): void;
 
   /**
    * Sets which routes real-time media may take.

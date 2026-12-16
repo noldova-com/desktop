@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import { ShellClients, ShellMethods, WebViewResourceType, type WorkCount } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
-import type { KeyboardInputEvent, MouseInputEvent } from "electron";
+import type { KeyboardInputEvent, MouseInputEvent, WebPreferences } from "electron";
 
 import { CommandLineResources } from "./command-line.resources.js";
 import { MainProcessFailureKind } from "./enums/main-process-failure-kind.js";
@@ -613,6 +613,10 @@ export class Resources {
   public static readonly unpressedDownloadLimit: number = 3;
   public static readonly pressedDownloadLimit: number = 3;
   public static readonly newWindowRequestLimit: number = 5;
+  public static readonly newWindowDisposition: string = "new-window";
+  public static readonly featureSeparator: string = ",";
+  public static readonly featureValueSeparator: string = "=";
+  public static readonly noOpenerFeatures: readonly string[] = ["noopener", "noreferrer"];
   public static readonly newWindowRequestMilliseconds: number = 1000;
   public static readonly refusalMilliseconds: number = 1000;
   public static readonly permissionRequest: string = "permission";
@@ -1080,6 +1084,28 @@ export class Resources {
   public static readonly windowVibrancy: "under-window" = "under-window";
   public static readonly clearBackground: string = "#00000000";
   public static readonly denyWindowOpen: "deny" = "deny";
+  public static readonly allowWindowOpen: "allow" = "allow";
+  public static readonly popUpPreferences: Readonly<WebPreferences> = {
+    sandbox: true,
+    contextIsolation: true,
+    nodeIntegration: false,
+    nodeIntegrationInSubFrames: false,
+    nodeIntegrationInWorker: false,
+    webviewTag: false,
+    devTools: false,
+    spellcheck: false,
+    webSecurity: true,
+    allowRunningInsecureContent: false,
+    navigateOnDragDrop: false,
+    safeDialogs: true,
+    experimentalFeatures: false
+  };
+  public static readonly popUpWidth: number = 500;
+  public static readonly popUpHeight: number = 640;
+  public static readonly popUpMinimumSize: number = 320;
+  public static readonly popUpMaximumWidth: number = 1200;
+  public static readonly popUpMaximumHeight: number = 900;
+  public static readonly popUpUnknownOrigin: string = "Unknown site";
   public static readonly trafficLightPosition: Readonly<{ x: number; y: number }> = { x: 12, y: 9 };
   public static readonly willNavigateEvent: "will-navigate" = "will-navigate";
   public static readonly willRedirectEvent: "will-redirect" = "will-redirect";
@@ -2654,6 +2680,22 @@ export class Resources {
 
   public static formatWebViewFrameWithoutRule(view: string): string {
     return `Web view ${view} loads a frame with its scripts but without its print rule: the engine has not confirmed it`;
+  }
+
+  public static formatPopUpName(view: string): string {
+    return `${view}'s pop-up`;
+  }
+
+  public static formatWebViewPopUpOpened(view: string): string {
+    return `Web view ${view} opened a pop-up for a page's popup request on the person's press`;
+  }
+
+  public static formatWebViewPopUpPageRefused(view: string): string {
+    return `Web view ${view} refused a page its view's allowed sites leave out`;
+  }
+
+  public static formatWebViewPopUpNotStarted(view: string, reason: string): string {
+    return `Web view ${view} closed before loading anything: its settings could not be set: ${reason}`;
   }
 
   public static formatWebViewFrameNotStarted(view: string, reason: string): string {

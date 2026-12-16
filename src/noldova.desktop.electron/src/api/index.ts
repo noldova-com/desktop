@@ -91,6 +91,7 @@ export type { IWebViewResponseAnswer } from "../interfaces/i-web-view-response-a
 export type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 export type { IWindowContents } from "../interfaces/i-window-contents.js";
 export type { IWindowNavigation } from "../interfaces/i-window-navigation.js";
+export type { IPopUpWindow } from "../interfaces/i-pop-up-window.js";
 export type { IWindowOpenDetails } from "../interfaces/i-window-open-details.js";
 export type { IIsolatedScript } from "../interfaces/i-isolated-script.js";
 export type { IFindInPageOptions } from "../interfaces/i-find-in-page-options.js";
@@ -174,6 +175,7 @@ export { DetachedStartReply } from "../models/detached-start-reply.js";
 export { DetachedStartRequest } from "../models/detached-start-request.js";
 export { FeedSource } from "../models/feed-source.js";
 export { WebViewHistory } from "../models/web-view-history.js";
+export { WindowOpenAnswer } from "../models/window-open-answer.js";
 export { FileGrantRequest } from "../models/file-grant-request.js";
 export { FilePathChoice } from "../models/file-path-choice.js";
 export { IssuedFiles } from "../models/issued-files.js";
