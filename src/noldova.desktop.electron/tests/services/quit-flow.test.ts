@@ -17,6 +17,23 @@ import { FakeQuitPrompt } from "../fixtures/fake-quit-prompt.fixture.js";
 @TestClass
 export class QuitFlowTests {
   @TestMethod
+  public async aCloseDuringQuitRespectsARefusalInEitherPhase(): Promise<void> {
+    for (const ask of [false, true]) {
+      const host = new FakeQuitHost();
+      host.isLastWindow = false;
+      host.asks.push(ask);
+      host.saves.push(false);
+      const flow = QuitFlowTests.create(host, null);
+
+      const quit = flow.quitAsync();
+      const close = flow.canCloseAsync(new FakeQuitPrompt());
+
+      Assert.areEqual(ask ? QuitAnswer.SaveFailed : QuitAnswer.KeptOpen, await quit);
+      Assert.isFalse(await close);
+    }
+  }
+
+  @TestMethod
   public async closesAWindowThatIsNotTheLastOrOneAppKeepsRunningWithoutAndQuitsForTheLastOtherwise(): Promise<void> {
     const host = new FakeQuitHost();
     const flow = QuitFlowTests.create(host, null);

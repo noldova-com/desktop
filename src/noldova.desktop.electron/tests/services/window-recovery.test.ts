@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mock } from "node:test";
 import { setImmediate } from "node:timers/promises";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -22,6 +23,7 @@ import { FakeDisplayHost } from "../fixtures/fake-display-host.fixture.js";
 class Recovered {
   public readonly window: FakeMainProcessWindow = new FakeMainProcessWindow({}, 7);
   public readonly log: FakeMainProcessLog = new FakeMainProcessLog();
+  public readonly open: OpenWindow = new OpenWindow(this.window, new FakeDisplayHost(), this.log, new FakeCloseGuard(), "win32");
   public readonly dialog: FakeDialogHost;
   public readonly process: FakeMainProcessEnvironment = new FakeMainProcessEnvironment("linux");
   public quits: number = 0;
@@ -30,7 +32,7 @@ class Recovered {
 
   public constructor(answers: readonly number[], reloadCrashLimit: number = 10_000, rendererEndLimit: number = 1_000) {
     this.dialog = new FakeDialogHost(answers);
-    new WindowRecovery(new OpenWindow(this.window, new FakeDisplayHost(), this.log, new FakeCloseGuard(), "win32"), this.dialog, this.log, this.process, () => this.quits++, () => {
+    new WindowRecovery(this.open, this.dialog, this.log, this.process, () => this.quits++, () => {
       this.logFolders++;
       return Promise.resolve(true);
     }, reloadCrashLimit, rendererEndLimit, () => this.time);
@@ -50,6 +52,33 @@ export class WindowRecoveryTests {
   private static readonly STOPPED: string = "7 Noldova Desktop Sample's window stopped unexpectedly. | Reload it to continue. Your layout comes back from the last save. | [\"Reload\",\"Quit\"] 0 1";
   private static readonly STOPPED_AGAIN: string = "7 Noldova Desktop Sample's window stopped unexpectedly. | It stopped again right after it was reloaded. The log folder has what it recorded. | [\"Open log folder\",\"Quit\"] 0 1";
   private static readonly NOT_RESPONDING: string = "7 Noldova Desktop Sample's window isn't responding. | You can wait for it or reload it. | [\"Wait\",\"Reload\"] 0 0";
+
+  @TestMethod
+  public async asksOnceForUnsavedTextInsteadOfReloadAndKeepsTheWindowByDefault(): Promise<void> {
+    const recovered = new Recovered([]);
+    const coordinator = recovered.open.coordinator;
+    coordinator.setUnsavedText(true);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      recovered.window.change("unresponsive");
+      const close = coordinator.requestAsync();
+      mock.timers.tick(5_000);
+      recovered.window.change("responsive");
+      recovered.window.change("unresponsive");
+      Assert.isTrue(recovered.dialog.boxes[0]?.options.signal?.aborted === true);
+      Assert.areEqual(2, recovered.boxes.length);
+      Assert.areEqual('7 This window hasn’t finished saving. | Closing now may lose unsaved text. | ["Keep open","Close anyway"] 0 0', recovered.boxes[1]);
+      recovered.dialog.pendingBoxes[1]?.({ response: 0, checkboxChecked: false });
+      Assert.isFalse(await close);
+      recovered.dialog.answers.push(1);
+      const retry = coordinator.requestAsync();
+      mock.timers.tick(5_000);
+      Assert.isTrue(await retry);
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
 
   @TestMethod
   public async showsAWindowWhosePageWentAndReloadsItWhenThePersonChoosesReload(): Promise<void> {

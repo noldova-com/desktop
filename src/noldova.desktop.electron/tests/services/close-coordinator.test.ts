@@ -13,6 +13,57 @@ import { CloseCoordinator, CloseRequestKind } from "@noldova/desktop.electron";
 @TestClass
 export class CloseCoordinatorTests {
   @TestMethod
+  public async sharesConsentAcrossOverlappingRequestsAndQuitSavesButNotAnotherCloseOrDraft(): Promise<void> {
+    const ids: string[] = [];
+    const coordinator = new CloseCoordinator(t => ids.push(t) > 0, 1);
+    let asked = 0;
+    coordinator.onUnsavedTextTimeout(() => Promise.resolve(++asked === 1));
+    Assert.isFalse(coordinator.setUnsavedText("true"));
+    coordinator.setUnsavedText(true);
+
+    const close = coordinator.requestAsync();
+    const quit = coordinator.requestAsync(CloseRequestKind.Ask);
+
+    Assert.isTrue(await close);
+    Assert.isTrue(await quit);
+    Assert.isFalse(coordinator.answer(ids[0], false));
+    Assert.isTrue(await coordinator.requestAsync(CloseRequestKind.Save));
+    Assert.isTrue(await coordinator.requestAsync(CloseRequestKind.Save));
+    Assert.areEqual(1, asked);
+    coordinator.setUnsavedText(false);
+    coordinator.setUnsavedText(true);
+    Assert.isFalse(await coordinator.requestAsync(CloseRequestKind.Save));
+    Assert.isFalse(await coordinator.requestAsync());
+    Assert.areEqual(3, asked);
+    coordinator.release();
+    Assert.isTrue(await coordinator.requestAsync());
+    Assert.areEqual(3, asked);
+  }
+
+  @TestMethod
+  public async keepsTextWhenTheQuestionIsMissingFailsOrBelongsToAReplacedPage(): Promise<void> {
+    const coordinator = new CloseCoordinator(() => true, 1);
+    coordinator.setUnsavedText(true);
+    Assert.isFalse(await coordinator.requestAsync());
+    coordinator.onUnsavedTextTimeout(() => Promise.reject(new Error("Cannot show dialog")));
+    Assert.isFalse(await coordinator.requestAsync());
+    const asked = Promise.withResolvers<void>();
+    const reply = Promise.withResolvers<boolean>();
+    coordinator.onUnsavedTextTimeout(() => {
+      asked.resolve();
+      return reply.promise;
+    });
+
+    const closing = coordinator.requestAsync();
+    await asked.promise;
+    coordinator.release();
+    coordinator.setUnsavedText(true);
+    reply.resolve(true);
+
+    Assert.isFalse(await closing);
+  }
+
+  @TestMethod
   @TestData(0)
   @TestData(1.5)
   public needsAPositiveWholeTimeout(timeout: number): void {

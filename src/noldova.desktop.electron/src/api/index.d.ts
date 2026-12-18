@@ -1810,8 +1810,8 @@ export declare class QuitFlow implements ICloseGuard {
   public get isQuitting(): boolean;
 
   /**
-   * See {@link ICloseGuard.canCloseAsync}. While a quit runs, closing the window that asks its question cancels the
-   * quit; the window is then judged as any other once the quit has ended, and stays open when Noldova Desktop Sample exits.
+   * See {@link ICloseGuard.canCloseAsync}. Closing the window that asks about running work cancels that
+   * question before the close proceeds. A refusal or a failed save during Quit also stops an overlapping Close.
    *
    * @param prompt The closing window.
    * @returns A promise of whether the window may close.
@@ -8011,8 +8011,8 @@ export declare class CommandLineStart {
 
 /**
  * Asks one window to save before it closes, and decides whether it may close: a window that reports a failed save,
- * or a document it asked that stays open, stays open, while a window that is gone or does not answer in time does
- * not block closing. A window that holds its request is waited for past the timeout.
+ * or a document it asked that stays open, stays open. A timeout permits closing unless the page reported unsaved text.
+ * A window that holds its request is waited for past the timeout.
  */
 export declare class CloseCoordinator {
   /**
@@ -8031,11 +8031,43 @@ export declare class CloseCoordinator {
   public constructor(send: (requestId: string, kind: CloseRequestKind) => boolean, timeout: number);
 
   /**
+   * Provides the native question for a page that reported unsaved text and timed out.
+   * Without a question, or if the question fails, the window stays open.
+   *
+   * @param confirmAsync Asks whether to close anyway. The signal cancels an obsolete question.
+   * @example
+   * ```ts
+   * import type { CloseCoordinator } from "@noldova/desktop.electron";
+   *
+   * export function keepDrafts(coordinator: CloseCoordinator): void {
+   *   coordinator.onUnsavedTextTimeout(() => Promise.resolve(false));
+   * }
+   * ```
+   */
+  public onUnsavedTextTimeout(confirmAsync: (signal: AbortSignal) => Promise<boolean>): void;
+
+  /**
+   * Records whether this page has unsaved text. Releasing the page clears the report.
+   *
+   * @param value The flag from the trusted page.
+   * @returns Whether the flag was a boolean.
+   * @example
+   * ```ts
+   * import type { CloseCoordinator } from "@noldova/desktop.electron";
+   *
+   * export function reportDraft(coordinator: CloseCoordinator): boolean {
+   *   return coordinator.setUnsavedText(true);
+   * }
+   * ```
+   */
+  public setUnsavedText(value: unknown): boolean;
+
+  /**
    * Asks the window to save.
    *
    * @param kind What the request asks; `Close` by default.
-   * @returns A promise of `true` when the window may close: it saved, or its documents may close, it is gone or it did
-   * not answer in time; `false` when it reported a failed save or a document kept open.
+   * @returns Whether the window may close. A timeout with unsaved text needs explicit consent,
+   * shared across overlapping requests and the save phases of the same quit.
    * @example
    * ```ts
    * import { CloseCoordinator } from "@noldova/desktop.electron";
@@ -8077,7 +8109,8 @@ export declare class CloseCoordinator {
   public hold(requestId: unknown): boolean;
 
   /**
-   * Lets every waiting request close, held ones too, as when the window is gone or its page went away or reloaded.
+   * Releases requests awaiting the page, including held requests, when the page goes away or reloads.
+   * Clears the unsaved text report and cancels any outstanding native question.
    *
    * @example
    * ```ts
@@ -8532,8 +8565,9 @@ export declare class OpenWindow implements IQuitPrompt {
 
   /**
    * Asks the page's documents that have a close check whether they may close, as a quit does before any window saves;
-   * nothing saves. A page that has crashed, or does not answer within five seconds without saying a document is
-   * asking, counts as letting them close; so does one that goes away or reloads while a document asks.
+   * nothing saves. A crashed page counts as allowing close. A document asking holds the request until the
+   * page answers, goes away or reloads. Otherwise a five-second timeout permits closing unless the page
+   * reported unsaved text, in which case the person decides.
    *
    * @returns A promise of whether every document the page asked may close.
    * @example
@@ -8549,8 +8583,8 @@ export declare class OpenWindow implements IQuitPrompt {
 
   /**
    * Asks the page to save, as closing does, then saves the window's bounds. A page that has crashed counts as saved
-   * at once, and so does one that does not answer within five seconds, unless it said a document is asking whether
-   * it may close, when the window waits for its answer until the page answers, goes away or reloads.
+   * at once. A document asking holds the request until the page answers, goes away or reloads. Otherwise a
+   * five-second timeout with unsaved text requires consent to close, shared across the phases of one quit.
    *
    * @param kind `Close`, by default, to ask the documents that have a close check first, or `Save` to only save, when a
    * quit asked them already.

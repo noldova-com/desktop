@@ -33,7 +33,9 @@ export class QuitFlow implements ICloseGuard {
   public async canCloseAsync(prompt: IQuitPrompt): Promise<boolean> {
     if (!Object.isUndefined(this.quitting)) {
       this.asker.dismiss(prompt);
-      await this.quitting;
+      const answer = await this.quitting;
+      if (answer === QuitAnswer.KeptOpen || answer === QuitAnswer.SaveFailed)
+        return false;
     }
     if (this.host.isExiting())
       return false;

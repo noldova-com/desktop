@@ -622,6 +622,14 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - Closing a window, and quitting, then wait for each window to save: the window runs the save steps its parts register with its own layout save.
   A part whose save fails keeps the app open and is reported as `desktop.saveFailed`; a part whose save hasn't settled after 4 seconds doesn't block closing and is reported as `desktop.saveUnfinished`.
   The main process waits at most 5 seconds for each window's answer, unless a document is asking.
+  A window part calls `registerUnsavedText()` for each draft and calls the returned function when it saves or discards that draft.
+  Calling it again does nothing, and deactivating a part releases its remaining registrations.
+  Only the presence of unsaved text goes to the main process.
+  If the page misses the deadline with any registration outstanding, a native dialog warns that closing now may lose unsaved text.
+  Keep open is the default, and Escape or a failed dialog keeps the window open too.
+  Only Close anyway permits closing on that timeout.
+  Overlapping requests and the save phases of one quit share the choice until the page clears its report or goes away.
+  With no registration, a timeout still permits closing.
 - A failed save of the layout is logged and closing goes on.
 - Quitting asks the runtime to stop as [RUNTIME.md](RUNTIME.md#work-and-quitting) says, and asks the person first when work is in progress; closing the window that asks answers Cancel, so the app stays open.
 - On Linux and macOS the main process quits this way on SIGTERM and SIGHUP.
