@@ -4,6 +4,35 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.60
+
+An app must act on one point:
+- An app moves Angular to 22.3.4 and `@noldova/ui.components.angular` to 0.0.95 with this version: `@noldova/desktop.window` peers on Angular 22.3.4 and the kit at 0.0.95 or later, below 0.1.0 (#946).
+
+A module needs no change.
+
+**Web views**
+
+- The host decides which page of a web view may open the print dialog (#912).
+  In a person's tab, the page and frames of its own site open it as in a browser, and a frame of another site only after a press in that frame.
+  In a tab an agent controls, every print is refused.
+  A refused print returns at once, and the window part and the runtime part get `RequestRefused` with `print` and the frame's origin, so a module can tell its agent.
+
+**Modules**
+
+- A module that stops, such as when its switch turns it off, leaves no request open (#940, #877).
+  A method call or command run whose handler ignores its signal is answered at once as `Unavailable`, not at its deadline, and a command run now also sees its signal abort when its module stops.
+  `MethodRegistry` and `CommandRegistry` have `onWithdrawn(name, listener)`, called once when that method or command is removed.
+
+**Runtime**
+
+- A runtime launch that lost the race to another client no longer takes over the data folder after Quit, which could make Quit take about 20 seconds longer (#923).
+
+**Documents**
+
+- On macOS, a document opens from a drive that stores no permissions, such as exFAT or FAT32 (#939, #840).
+  There every file looks executable, so on such a drive the file's first bytes decide instead: scripts and Windows, ELF and Mach-O programs are still refused.
+
 ## 0.0.59
 
 An app must act on one point:
