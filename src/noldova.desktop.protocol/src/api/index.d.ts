@@ -4215,6 +4215,14 @@ export declare class WebViewDeclaration {
   public readonly privacy: WebViewPrivacyDeclaration | null;
 
   /**
+   * Whether a script's `window.open` that asks for a popup, on the person's
+   * own press and without `noopener`, opens a small window of the host's that
+   * keeps its tie to the page; such requests go the `newWindows` way
+   * otherwise.
+   */
+  public readonly popUps: boolean;
+
+  /**
    * Creates the declaration.
    *
    * @param methods The methods; none by default.
@@ -4227,6 +4235,8 @@ export declare class WebViewDeclaration {
    * @param filter What the module's filter does; `null`, for none, by default.
    * @param privacy What the module asks of its views' privacy; `null`, for
    * nothing, by default.
+   * @param popUps Whether a page's popup request opens a pop-up window tied to
+   * it; `false` by default.
    * @throws ArgumentException synchronously when a method or an event is
    * named twice, an event is not a domain, a dot and a name, a key is named
    * twice across `keys` and `loadingKeys`, a platform's key belongs to two of
@@ -4242,7 +4252,7 @@ export declare class WebViewDeclaration {
    * ```
    */
   public constructor(methods?: readonly WebViewMethod[], events?: readonly string[], keys?: readonly WebViewKey[], newWindows?: boolean, loadingKeys?: readonly WebViewKey[],
-    watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null);
+    watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null, popUps?: boolean);
 
   /**
    * Reads a declaration from its wire form; every field is optional.

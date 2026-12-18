@@ -31,6 +31,7 @@ import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
+import { FakePopUpWindow } from "../fixtures/fake-pop-up-window.fixture.js";
 import type { FakeMainProcessWindow } from "../fixtures/fake-main-process-window.fixture.js";
 import { FakeRuntimeConnection } from "../fixtures/fake-runtime-connection.fixture.js";
 import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.js";
@@ -59,13 +60,13 @@ class SessionHostHarness {
   public readonly profile: string;
   public readonly host: WebViewHost;
 
-  public constructor(folder: string, downloads: WebViewDownloadRegistry) {
+  public constructor(folder: string, downloads: WebViewDownloadRegistry, declaration: WebViewDeclaration = new WebViewDeclaration()) {
     this.profile = join(folder, "browser.workspace-1");
     this.store = new WebViewSessionStore(() => folder, new ProtectedStorage(this.storage, "linux"), t => this.logs.push(t));
     const session = this.engine.readSession(SessionHostHarness.PARTITION);
     session.folder = this.profile;
     session.addresses.set("example.com", ["93.184.216.34"]);
-    this.host = new WebViewHost(this.engine, new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", new WebViewDeclaration()]])), "linux",
+    this.host = new WebViewHost(this.engine, new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", declaration]])), "linux",
       () => undefined, () => undefined, () => undefined, () => false, () => undefined, t => this.logs.push(t), () => null, () => undefined, () => undefined, downloads,
       new FakeWebViewFilterCaller(), () => undefined, this.store, t => t === 1 ? "main" : undefined);
   }
@@ -119,6 +120,7 @@ export class WebViewHostTests {
   });
   private static readonly DOMAIN_METHODS: readonly string[] = ["Runtime.enable", "Network.enable", "Log.enable", "Log.disable"];
   private static readonly NEW_WINDOWS: WebViewDeclaration = new WebViewDeclaration(WebViewHostTests.DECLARATION.methods, WebViewHostTests.DECLARATION.events, [], true);
+  private static readonly POP_UPS: WebViewDeclaration = WebViewDeclaration.fromJson({ popUps: true, privacy: { settings: true } });
   private static readonly KEYS: WebViewDeclaration = WebViewDeclaration.fromJson({
     ...WebViewHostTests.DECLARATION.toJson(),
     keys: [{ name: "reload", keys: ["Mod+R", "F5"], macKeys: ["Mod+R"] }, { name: "newTab", keys: ["Mod+T"] }]
@@ -2037,7 +2039,7 @@ export class WebViewHostTests {
     ];
     contents.debugger.receive("Page.fileChooserOpened", { frameId: "f", mode: "selectSingle" });
 
-    Assert.areEqual("deny", popup?.action);
+    Assert.areEqual(false, popup?.isAllowed);
     Assert.areEqual("true,true,true,true,true,true,false", prevented.join(","));
     Assert.areEqual("false,2", `${String(certificate)},${calledBack}`);
     Assert.areEqual("newWindow,download,certificate,authentication,nestedView,fileChooser",
@@ -2904,7 +2906,7 @@ export class WebViewHostTests {
       { address: "https://example.net/other", hadRecentInput: false, origin: null, disposition: "new-window", fromPress: false, fromLink: false },
       { address: "https://example.com/data", hadRecentInput: false, origin: null, disposition: "background-tab", fromPress: false, fromLink: false }
     ]);
-    Assert.areEqual("deny,deny,deny", answers.map(t => t?.action).join(","));
+    Assert.areEqual("false,false,false", answers.map(t => t?.isAllowed).join(","));
     Assert.areEqual(expected, JSON.stringify(WebViewHostTests.requested(WebViewHostTests.windowEvents(window))));
     Assert.areEqual(expected, JSON.stringify(WebViewHostTests.requested(WebViewHostTests.runtimeEvents(connection))));
     Assert.areEqual(0, WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "RequestRefused").length);
@@ -3306,6 +3308,87 @@ export class WebViewHostTests {
     const answers = await Promise.all(["", "tab 1", "../tab", "a".repeat(65), 1].map(t => harness.host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1", null, "Refuse", t)));
 
     Assert.areEqual("null,null,null,null,null", answers.map(t => String(t)).join(","));
+  }
+
+  @TestMethod
+  public async routesAPopUpsRequestsByItsOwnContentsToItsOwnTabsAllowedSitesSoOneSitesRuleCantReachAnotherSitesPopUp(): Promise<void> {
+    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
+    const first = await harness.openAsync(null);
+    const second = await harness.openAsync(null);
+    await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetAllowedOrigins, "2", ["https://example.net"]));
+    const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+    session.addresses.set("example.net", ["93.184.215.14"]);
+    const fromFirst = new FakePopUpWindow(801);
+    const fromSecond = new FakePopUpWindow(802);
+    const open = (guest: FakeWebView, popUp: FakePopUpWindow): void => {
+      guest.contents.inputInPage("mouseDown");
+      guest.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);
+    };
+    const page = (id: number, url: string, contentsId: number): Promise<boolean> => session.requestAsync({ id, url, webContentsId: contentsId, resourceType: "mainFrame" });
+
+    open(first, fromFirst);
+    open(second, fromSecond);
+    const pages = [
+      await page(1, "https://example.com/sign-in", 801),
+      await page(2, "https://example.net/sign-in", 801),
+      await page(3, "https://example.net/sign-in", 802),
+      await page(4, "https://example.com/sign-in", 802)
+    ];
+    const received = await session.receiveAsync({ id: 1, url: "https://example.com/sign-in", webContentsId: 801, resourceType: "mainFrame", statusCode: 200 });
+    session.redirect({ id: 5, url: "https://example.net/a", redirectURL: "https://example.net/b", webContentsId: 802, ip: "93.184.215.14" });
+    const headers = session.sendHeaders({ id: 6, url: "https://example.net/a.js", webContentsId: 802, resourceType: "script", requestHeaders: {} });
+    const asked = [session.askPermission(801, "media"), session.askPermission(801, "fullscreen"), session.askDisplayMedia(802), session.download(new FakeWebViewDownloadItem(), 801)];
+    fromFirst.close();
+    const afterClose = await page(7, "https://example.com/after", 801);
+
+    Assert.areEqual("true,false,true,false", pages.join(","));
+    Assert.areEqual("true,true", [received, headers].join(","));
+    Assert.areEqual("false,false,true,true", asked.join(","));
+    Assert.isFalse(afterClose);
+    Assert.areEqual(2, harness.logs.filter(t => t.includes("opened a pop-up")).length);
+    Assert.isFalse(harness.logs.some(t => t.includes("example.")), harness.logs.join("|"));
+  }
+
+  @TestMethod
+  public async holdsAPopUpsFirstDocumentInTheSessionHookUntilItsPrivacyGuardIsInPlace(): Promise<void> {
+    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
+    const guest = await harness.openAsync(null);
+    const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+    await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetPrivacy, null, { profileKey: "workspace-1", privacy: new WebViewPrivacy(WebViewThirdPartyCookies.Block).toJson() }));
+    const popUp = new FakePopUpWindow(804);
+    const guard = Promise.withResolvers<unknown>();
+    popUp.contents.debugger.replies.set("Network.setCookieControls", () => guard.promise);
+
+    guest.contents.inputInPage("mouseDown");
+    guest.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);
+    const first = WebViewHostTests.settled(session.requestAsync({ id: 1, url: "https://example.com/sign-in", webContentsId: 804, resourceType: "mainFrame" }));
+    await Condition.waitAsync(() => popUp.contents.debugger.methods().includes("Network.setCookieControls"));
+    await setImmediate();
+    const isHeld = !first.isSettled;
+    guard.resolve({});
+
+    Assert.isTrue(isHeld);
+    Assert.areEqual(true, await first.answer);
+  }
+
+  @TestMethod
+  public async givesAPopUpItsTabsProfilePrivacyBeforeItsFirstPageAndOnItsRequestsHeaders(): Promise<void> {
+    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
+    const guest = await harness.openAsync(null);
+    const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+    const privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block, undefined, undefined, true).toJson();
+    const set = await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetPrivacy, null, { profileKey: "workspace-1", privacy }));
+    const popUp = new FakePopUpWindow(803);
+
+    guest.contents.inputInPage("mouseDown");
+    guest.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);
+    const loaded = await session.requestAsync({ id: 1, url: "https://example.com/sign-in", webContentsId: 803, resourceType: "mainFrame" });
+    const answer = session.answerHeaders({ id: 2, url: "https://example.com/a.png", resourceType: "image", requestHeaders: { Accept: "*/*" }, webContentsId: 803 });
+
+    Assert.isNull(set.failure);
+    Assert.isTrue(loaded);
+    Assert.areEqual(JSON.stringify({ cancel: false, requestHeaders: { "Accept": "*/*", "Sec-GPC": "1" } }), JSON.stringify(answer));
+    Assert.isTrue(popUp.contents.debugger.methods().includes("Network.setCookieControls"));
   }
 
   private static createSessions(): WebViewSessionStore {

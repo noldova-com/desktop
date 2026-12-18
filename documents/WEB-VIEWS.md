@@ -330,8 +330,25 @@ A link with `target="_blank"`, a form or a script's `window.open` in a view asks
   The host hears a touch only through `input-event`, which the engine raises only for the page's own frame, and Electron offers no event for a touch in another frame, so a touch in a frame of another site doesn't count, a stated limit.
   While an `Input.*` call the runtime part relayed is unanswered, the person's input to that view doesn't count either, so a call the engine never answers, even once the relay has timed it out, keeps `hadRecentInput` false for that view.
 - The module answers by opening the address in a view of its own, such as a new view in the same pane, with `openAsync` and `navigateAsync`, where the origin check runs as on every navigation.
-- The new page never gets the opener's `window.opener` or any reference back to it, since the host opens no window for it.
+- The new page never gets the opener's `window.opener` or any reference back to it, since the host opens no window for it; only a [pop-up](#pop-ups) keeps one.
 - Each view takes up to 5 requests a second; the host refuses the rest with `RequestRefused`, and so it does an address longer than [the limit](#limits).
+
+### Pop-ups
+
+A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, such as a provider's sign-in page that answers its opener with `postMessage`.
+
+- The host opens one only for a `window.open` whose features ask for a popup, `disposition` `new-window`, without `noopener` or `noreferrer`, to an address within [the limit](#limits), on the person's own press in the last 5 seconds with no input the runtime part relayed since.
+  The pop-up uses up that press, and a view has at most one pop-up at a time.
+- Every other request takes the path [New windows](#new-windows) describes, and the module gets no event for a request the host opened as a pop-up, so it never learns the pop-up's address.
+- The pop-up is a small window of its own over the app's window, in its view's profile, and its page keeps `window.opener`, so it can answer the page that opened it.
+- It closes with its view, when its view takes another page's contents, and when its page's process ends; the person can close it at any time.
+- It loads only what its view's allowed sites allow, as they are at each request, and gets its view's profile [privacy](#privacy) and the host's print rule before its first page, which waits until they are in place, as a view's does.
+- Its title shows its page's origin, never the page's own title.
+- Its page runs sandboxed and with context isolation, with no Node.js, no preload, no developer tools, no spell checker and no `<webview>`, so nothing of the app reaches it.
+- It refuses a window of its own, a nested view, a certificate error, a client certificate, a sign-in prompt, every permission, full screen included, a download and a file chooser.
+- The app's shortcuts pressed in it run as in the app's window.
+- A stated limit: the module's [filter](#the-filter) sees none of its requests and injects nothing in it.
+- The main process logs that a view opened a pop-up, and never its address.
 
 ## Downloads
 
@@ -599,7 +616,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 
 ### webViews.json
 
-The file is an object with eight optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, or any of these together; and `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default.
+The file is an object with nine optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; and `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default.
 
 ```json
 {

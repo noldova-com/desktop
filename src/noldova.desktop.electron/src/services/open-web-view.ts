@@ -25,6 +25,7 @@ import {
 } from "@noldova/desktop.protocol";
 import { HeldInputKind } from "../enums/held-input-kind.js";
 import type { IFrameNavigation } from "../interfaces/i-frame-navigation.js";
+import type { IPopUpWindow } from "../interfaces/i-pop-up-window.js";
 import type { IPreventableEvent } from "../interfaces/i-preventable-event.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewFrame } from "../interfaces/i-web-view-frame.js";
@@ -51,6 +52,7 @@ import { WebViewNavigationPolicy } from "../models/web-view-navigation-policy.js
 import { WebViewNavigationRequest } from "../models/web-view-navigation-request.js";
 import type { WebViewRefusedPage } from "../models/web-view-refused-page.js";
 import { WebViewSavedSession } from "../models/web-view-saved-session.js";
+import { WindowOpenAnswer } from "../models/window-open-answer.js";
 import { Resources } from "../resources.js";
 import { WebViewCommit } from "./web-view-commit.js";
 import { WebViewEventCut } from "./web-view-event-cut.js";
@@ -84,6 +86,7 @@ export class OpenWebView {
   private readonly filtering: WebViewFiltering;
   private readonly privacyGuard: WebViewPrivacyGuard;
   private readonly printGuard: WebViewPrintGuard;
+  private readonly openPopUp: (window: IPopUpWindow) => void;
   private readonly frameSessions: WebViewFrameSessions;
   private readonly commit: WebViewCommit;
   private readonly frameCommits: WebViewFrameCommits;
@@ -112,6 +115,8 @@ export class OpenWebView {
   private refusals: ReadonlyMap<string, number> = new Map();
   private lastInput: number | undefined;
   private lastPress: number | undefined;
+  private pressRelays: number = 0;
+  private popUp: IPopUpWindow | null = null;
   private lastLinkPress: number | undefined;
   private pressedLink: string | null = null;
   private relays: number = 0;
@@ -208,7 +213,8 @@ export class OpenWebView {
     allowsInspect: boolean,
     keeper: WebViewSessionKeeper,
     privacyGuard: WebViewPrivacyGuard,
-    printGuard: WebViewPrintGuard) {
+    printGuard: WebViewPrintGuard,
+    openPopUp: (window: IPopUpWindow) => void) {
     this.info = info;
     this.windowId = windowId;
     this.partition = partition;
@@ -229,6 +235,7 @@ export class OpenWebView {
     this.filtering = filtering;
     this.privacyGuard = privacyGuard;
     this.printGuard = printGuard;
+    this.openPopUp = openPopUp;
     this.frameSessions = new WebViewFrameSessions(info.id, privacyGuard, printGuard, log);
     const hasRequestEnds = !Object.isUndefined(session.onRequestEnded);
     this.commit = new WebViewCommit(waitAsync, hasRequestEnds);
@@ -263,6 +270,10 @@ export class OpenWebView {
 
   public get isFullScreen(): boolean {
     return this.isFullScreenValue;
+  }
+
+  public get navigationPolicy(): WebViewNavigationPolicy {
+    return this.policy;
   }
 
   public get zoom(): number {
@@ -836,6 +847,7 @@ export class OpenWebView {
       return;
     this.setFullScreen(false);
     this.isClosed = true;
+    this.closePopUp();
     this.keeper.stop();
     this.asked.resolve(this.policy);
     this.favicon.close();
@@ -968,9 +980,12 @@ export class OpenWebView {
   private listen(guest: IWebViewContents): void {
     guest.setWebRTCIPHandlingPolicy(Resources.webViewRtcPolicy);
     guest.setWindowOpenHandler(details => {
-      if (this.isBound(guest))
-        this.askForWindow(guest, details);
-      return { action: Resources.denyWindowOpen };
+      if (!this.isBound(guest))
+        return WindowOpenAnswer.denied;
+      if (this.takesPopUp(details))
+        return new WindowOpenAnswer(t => this.startPopUp(guest, t));
+      this.askForWindow(guest, details);
+      return WindowOpenAnswer.denied;
     });
     guest.on(Resources.inputEvent, (_event, input) => {
       if (this.isBound(guest))
@@ -1131,6 +1146,7 @@ export class OpenWebView {
   private unbind(guest: IWebViewContents): void {
     if (!this.isBound(guest))
       return;
+    this.closePopUp();
     this.releaseWatchedKeys();
     this.entering = null;
     this.setFullScreen(false);
@@ -1706,6 +1722,37 @@ export class OpenWebView {
     this.answerInOrder(guest, this.readLink(guest, details.url), isFromLink => this.emit(WebViewEventKind.NewWindowRequested, { ...request, [Resources.fromLinkField]: isFromLink }));
   }
 
+  private takesPopUp(details: IWindowOpenDetails): boolean {
+    const now = this.now();
+    const asked = (details.features ?? String.empty).trim();
+    const features = asked.split(Resources.featureSeparator).map(t => t.split(Resources.featureValueSeparator, 1).join(String.empty).trim().toLowerCase());
+    const isPressed = !Object.isUndefined(this.lastPress) && now - this.lastPress <= Resources.recentInputMilliseconds && this.pressRelays === this.relays
+      && this.relayedInputs === 0;
+    if (!this.declaration.popUps || details.disposition !== Resources.newWindowDisposition || asked.length === 0 || features.some(t => Resources.noOpenerFeatures.includes(t))
+      || !Object.isNull(this.popUp) || details.url.length > Resources.webViewAddressLimit || !isPressed)
+      return false;
+    this.lastPress = undefined;
+    return true;
+  }
+
+  private startPopUp(guest: IWebViewContents, window: IPopUpWindow): void {
+    this.popUp = window;
+    window.on(Resources.closedEvent, () => {
+      if (this.popUp === window)
+        this.popUp = null;
+    });
+    this.openPopUp(window);
+    if (!this.isBound(guest) || this.isClosed)
+      this.closePopUp();
+  }
+
+  private closePopUp(): void {
+    const window = this.popUp;
+    this.popUp = null;
+    if (!Object.isNull(window) && !window.isDestroyed())
+      window.close();
+  }
+
   private readLink(guest: IWebViewContents, address: string): Promise<boolean> | null {
     return this.hasLinkPress() ? this.takeLinkAsync(guest, address) : null;
   }
@@ -1850,6 +1897,7 @@ export class OpenWebView {
       }
       if (Object.isUndefined(input.key) || !Resources.nonActivatingKeys.includes(input.key)) {
         this.lastPress = now;
+        this.pressRelays = this.relays;
         this.pressedLink = null;
         this.lastLinkPress = now;
       }
