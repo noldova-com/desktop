@@ -30,11 +30,11 @@ export class CommandsMethodTests {
       await host.waitForStopAsync();
 
       Assert.areEqual(
-        "{\"commands\":[{\"name\":\"desktop.stopAgentControl\",\"title\":\"Stop agents\",\"icon\":\"stop_circle\",\"defaultKey\":\"Mod+Shift+Period\"},{\"name\":\"desktop.resumeAgentControl\",\"title\":\"Resume agents\",\"icon\":\"play_circle\",\"isEnabled\":false},{\"name\":\"clock.tick\",\"title\":\"Tick\",\"icon\":\"timer\",\"defaultKey\":\"Mod+Alt+T\"},{\"name\":\"clock.pause\",\"title\":\"Pause\",\"isChecked\":false}],\"sequence\":4}",
+        "{\"commands\":[{\"name\":\"desktop.stopAgentControl\",\"title\":\"Stop agents\",\"icon\":\"stop_circle\",\"defaultKey\":\"Ctrl+Shift+Period\"},{\"name\":\"desktop.resumeAgentControl\",\"title\":\"Resume agents\",\"icon\":\"play_circle\",\"isEnabled\":false},{\"name\":\"clock.tick\",\"title\":\"Tick\",\"icon\":\"timer\",\"defaultKey\":\"Mod+Alt+T\"},{\"name\":\"clock.pause\",\"title\":\"Pause\",\"isChecked\":false}],\"sequence\":4}",
         JSON.stringify(CommandList.fromJson(listed.payload).toJson()));
       Assert.areEqual("desktop.commandsChanged", changes.map(t => t.name.text).join(","));
       Assert.areEqual(
-        "{\"commands\":[{\"name\":\"desktop.stopAgentControl\",\"title\":\"Stop agents\",\"icon\":\"stop_circle\",\"defaultKey\":\"Mod+Shift+Period\"},{\"name\":\"desktop.resumeAgentControl\",\"title\":\"Resume agents\",\"icon\":\"play_circle\",\"isEnabled\":false},{\"name\":\"clock.tick\",\"title\":\"Tick\",\"icon\":\"timer\",\"defaultKey\":\"Mod+Alt+T\",\"isEnabled\":false},{\"name\":\"clock.pause\",\"title\":\"Pause\",\"isChecked\":false}],\"sequence\":5}",
+        "{\"commands\":[{\"name\":\"desktop.stopAgentControl\",\"title\":\"Stop agents\",\"icon\":\"stop_circle\",\"defaultKey\":\"Ctrl+Shift+Period\"},{\"name\":\"desktop.resumeAgentControl\",\"title\":\"Resume agents\",\"icon\":\"play_circle\",\"isEnabled\":false},{\"name\":\"clock.tick\",\"title\":\"Tick\",\"icon\":\"timer\",\"defaultKey\":\"Mod+Alt+T\",\"isEnabled\":false},{\"name\":\"clock.pause\",\"title\":\"Pause\",\"isChecked\":false}],\"sequence\":5}",
         changes.map(t => JSON.stringify(t.payload)).join("|"));
       Assert.isFalse(paused.hasFailed);
     });

@@ -974,6 +974,10 @@ export class Resources {
   public static readonly turnOffDoNotDisturbLabel: string = "Turn off Do not disturb";
   public static readonly stopAgentsLabel: string = "Stop agents";
   public static readonly resumeAgentsLabel: string = "Resume agents";
+  public static readonly agentsStoppedTitle: string = "Agents are stopped";
+  public static readonly stopSourceTray: string = "Stop agents in the tray";
+  public static readonly stopSourceCommand: string = "a command in the app";
+  public static readonly heldKeyMilliseconds: number = 1_200;
   public static readonly stopKeyRefusedTitle: string = "The stop key works only in the app";
   public static readonly preloadFileName: string = "preload.cjs";
   public static readonly preloadArgument: string = "--desktop-preload=";
@@ -2220,6 +2224,22 @@ export class Resources {
 
   public static formatStopKeyNoticeFailed(reason: string): string {
     return `The operating system did not show the notice that the stop key works only in the app: ${reason}`;
+  }
+
+  public static formatAgentsStopped(source: string): string {
+    return `Agents were stopped by ${source}.`;
+  }
+
+  public static formatStopSourceKey(key: string): string {
+    return `the stop key ${key}`;
+  }
+
+  public static formatAgentsStoppedBody(key: string): string {
+    return `${key} stops every agent. To let them go on, choose Resume in ${Resources.applicationName}.`;
+  }
+
+  public static formatAgentsStoppedNoticeFailed(reason: string): string {
+    return `The operating system did not show the notice that agents are stopped: ${reason}`;
   }
 
   public static formatAgentCommandFailed(command: string, reason: string): string {

@@ -90,9 +90,25 @@ export class TrayNoticesTests {
   }
 
   @TestMethod
+  public saysThatAgentsAreStoppedOnceForAHeldKeyAndAgainForALaterPress(): void {
+    const host = new FakeNotificationHost();
+    let now = 0;
+    const notices = new TrayNotices(host, "win32", new AppIcons(resolve("icons"), "win32", new FakeElectron().theme, new Set()), () => undefined, () => undefined, () => now);
+    const shown: number[] = [];
+
+    for (const at of [0, 1_000, 1_030, 1_060, 2_200, 3_400]) {
+      now = at;
+      notices.showStoppedNotice(KeyChord.parse("Ctrl+Shift+Period"));
+      shown.push(host.created.length);
+    }
+
+    Assert.areEqual("1,1,1,1,1,2", shown.join(","));
+  }
+
+  @TestMethod
   public removesItsStopKeyNoticeWhenItClosesAfterWindowsFiledIt(): void {
     const host = new FakeNotificationHost();
-    const notices = new TrayNotices(host, "win32", new AppIcons(resolve("icons"), "win32", new FakeElectron().theme, new Set()), () => undefined, () => undefined);
+    const notices = new TrayNotices(host, "win32", new AppIcons(resolve("icons"), "win32", new FakeElectron().theme, new Set()), () => undefined, () => undefined, () => 0);
     notices.showStopKeyNotice(KeyChord.parse("Mod+Shift+Period"));
     const [notice] = host.created;
     notice?.dismiss();
@@ -106,7 +122,7 @@ export class TrayNoticesTests {
   @TestMethod
   public replacesAnEarlierStopKeyNoticeSoTheQuitLeavesNeitherFiled(): void {
     const host = new FakeNotificationHost();
-    const notices = new TrayNotices(host, "win32", new AppIcons(resolve("icons"), "win32", new FakeElectron().theme, new Set()), () => undefined, () => undefined);
+    const notices = new TrayNotices(host, "win32", new AppIcons(resolve("icons"), "win32", new FakeElectron().theme, new Set()), () => undefined, () => undefined, () => 0);
     notices.showStopKeyNotice(KeyChord.parse("Mod+Shift+Period"));
     const [first] = host.created;
     first?.dismiss();

@@ -6002,7 +6002,7 @@ export interface IShortcutHost {
    * import type { IShortcutHost } from "@noldova/desktop.electron";
    *
    * export function take(host: IShortcutHost, stop: () => void): boolean {
-   *   return host.register("CommandOrControl+Shift+.", stop);
+   *   return host.register("Control+Shift+.", stop);
    * }
    * ```
    */
@@ -6017,7 +6017,7 @@ export interface IShortcutHost {
    * import type { IShortcutHost } from "@noldova/desktop.electron";
    *
    * export function release(host: IShortcutHost): void {
-   *   host.unregister("CommandOrControl+Shift+.");
+   *   host.unregister("Control+Shift+.");
    * }
    * ```
    */

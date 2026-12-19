@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { KeyChord } from "@noldova/desktop.protocol";
+
 import type { KnownDevice } from "../models/known-device.js";
 import type { WindowRegistry } from "../models/window-registry.js";
 import type { DeviceState } from "../services/device-state.js";
@@ -20,6 +22,7 @@ export interface IMainProcessTrayParts extends Omit<ITrayActions, "setDoNotDistu
   readonly device: KnownDevice;
   readonly notifier: SystemNotifier;
 
+  stopAgentsByKeyAsync(key: KeyChord): Promise<boolean>;
   followTrayIcon(isShown: boolean): void;
   followHideDock(): void;
 }
