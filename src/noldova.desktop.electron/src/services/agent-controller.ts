@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { AgentControlState, CommandRun, type QualifiedName, ShellMethods } from "@noldova/desktop.protocol";
+import { AgentControlState, CommandRun, type Failure, type QualifiedName, ShellMethods } from "@noldova/desktop.protocol";
 import { ShellCommands } from "@noldova/desktop.runtime";
 
 import { Resources } from "../resources.js";
@@ -24,7 +24,8 @@ export class AgentController {
   private readonly log: (text: string) => void;
   private epoch: number;
   private isStopped: boolean | null;
-  private stopSource: string;
+  private pendingStops: number;
+  private unnamedStops: number;
 
   public constructor(runtime: RuntimeCaller, stopKey: StopKeyController, tray: TrayController, keyBindings: DeviceSettingFollower, log: (text: string) => void) {
     this.runtime = runtime;
@@ -34,7 +35,8 @@ export class AgentController {
     this.log = log;
     this.epoch = 0;
     this.isStopped = null;
-    this.stopSource = Resources.stopSourceCommand;
+    this.pendingStops = 0;
+    this.unnamedStops = 0;
   }
 
   public async refreshAsync(): Promise<void> {
@@ -61,20 +63,29 @@ export class AgentController {
   }
 
   public async stopAsync(source: string): Promise<boolean> {
-    if (this.hasStopped())
-      return true;
-    this.stopSource = source;
-    const isRun = await this.runCommandAsync(ShellCommands.stopAgentControl);
-    if (!isRun)
-      this.stopSource = Resources.stopSourceCommand;
-    return isRun || this.hasStopped();
+    this.pendingStops++;
+    const failure = await this.callCommandAsync(ShellCommands.stopAgentControl);
+    this.pendingStops--;
+    if (Object.isUndefined(failure))
+      this.nameStop(source);
+    else if (!this.hasStopped())
+      this.logFailure(ShellCommands.stopAgentControl, failure);
+    this.nameCommandStops();
+    return Object.isUndefined(failure) || this.hasStopped();
   }
 
-  public async runCommandAsync(command: QualifiedName): Promise<boolean> {
-    const failure = (await this.runtime.callAsync(ShellMethods.runCommand, new CommandRun(command, null).toJson())).failure;
+  public async runCommandAsync(command: QualifiedName): Promise<void> {
+    const failure = await this.callCommandAsync(command);
     if (!Object.isUndefined(failure))
-      this.log(Resources.formatAgentCommandFailed(command.text, failure.message));
-    return Object.isUndefined(failure);
+      this.logFailure(command, failure);
+  }
+
+  private async callCommandAsync(command: QualifiedName): Promise<Failure | undefined> {
+    return (await this.runtime.callAsync(ShellMethods.runCommand, new CommandRun(command, null).toJson())).failure;
+  }
+
+  private logFailure(command: QualifiedName, failure: Failure): void {
+    this.log(Resources.formatAgentCommandFailed(command.text, failure.message));
   }
 
   private hasStopped(): boolean {
@@ -94,10 +105,26 @@ export class AgentController {
   }
 
   private noteStop(isStopped: boolean): void {
-    if (this.isStopped === false && isStopped) {
-      this.log(Resources.formatAgentsStopped(this.stopSource));
-      this.stopSource = Resources.stopSourceCommand;
-    }
+    if (this.isStopped === false && isStopped)
+      this.unnamedStops++;
     this.isStopped = isStopped;
+    this.nameCommandStops();
+  }
+
+  private nameStop(source: string): void {
+    if (this.unnamedStops > 0)
+      this.unnamedStops--;
+    else {
+      this.epoch++;
+      this.isStopped = true;
+    }
+    this.log(Resources.formatAgentsStopped(source));
+  }
+
+  private nameCommandStops(): void {
+    if (this.pendingStops > 0)
+      return;
+    for (; this.unnamedStops > 0; this.unnamedStops--)
+      this.log(Resources.formatAgentsStopped(Resources.stopSourceCommand));
   }
 }

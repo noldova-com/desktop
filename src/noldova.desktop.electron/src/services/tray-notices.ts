@@ -20,15 +20,19 @@ export class TrayNotices {
   private readonly reopen: () => void;
   private readonly log: (text: string) => void;
   private readonly replaced: Map<string, ISystemNotification> = new Map();
+  private readonly now: () => number;
   private closeHint: ISystemNotification | undefined;
+  private heldUntil: number;
 
-  public constructor(notifications: INotificationHost, platform: string, icons: AppIcons, reopen: () => void, log: (text: string) => void) {
+  public constructor(notifications: INotificationHost, platform: string, icons: AppIcons, reopen: () => void, log: (text: string) => void, now: () => number) {
     this.notifications = notifications;
     this.platform = platform;
     this.icons = icons;
     this.reopen = reopen;
     this.log = log;
+    this.now = now;
     this.closeHint = undefined;
+    this.heldUntil = 0;
   }
 
   public showCloseHintAsync(): Promise<boolean> {
@@ -60,6 +64,11 @@ export class TrayNotices {
   }
 
   public showStoppedNotice(key: KeyChord): void {
+    const at = this.now();
+    const isHeld = at < this.heldUntil;
+    this.heldUntil = at + Resources.heldKeyMilliseconds;
+    if (isHeld)
+      return;
     this.showInPlace(Resources.agentsStoppedTitle, Resources.formatAgentsStoppedBody(key.label(this.platform)), t => Resources.formatAgentsStoppedNoticeFailed(t));
   }
 

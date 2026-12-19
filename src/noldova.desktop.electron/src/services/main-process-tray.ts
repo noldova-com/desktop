@@ -37,7 +37,7 @@ export class MainProcessTray {
   public constructor(options: IMainProcessOptions, parts: IMainProcessTrayParts) {
     const { electron, process, icons, log } = options;
     this.deviceState = parts.deviceState;
-    this.notices = new TrayNotices(electron.notifications, options.settings.platform, icons, () => parts.open(), t => log.write(t));
+    this.notices = new TrayNotices(electron.notifications, options.settings.platform, icons, () => parts.open(), t => log.write(t), () => performance.now());
     this.tray = new TrayController(electron.tray, electron.menu, icons, process.platform,
       { open: () => parts.open(), openNewWindow: () => parts.openNewWindow(), openNotification: t => parts.openNotification(t),
         openWaiting: t => parts.openWaiting(t), setDoNotDisturb: t => void this.refresher.setDoNotDisturbAsync(t), stopAgents: () => parts.stopAgents(),
@@ -53,7 +53,7 @@ export class MainProcessTray {
       () => parts.followHideDock(), t => log.write(t));
     this.refresher = new TrayRefresher(this.tray, process.platform === Resources.macPlatform ? [this.icon, this.hideDock] : [this.icon], parts.deviceState, parts.windows, parts.runtime, parts.device, parts.notifier, t => log.write(t));
     this.stopKey = new StopKeyController(electron.shortcuts, process.platform, t => void this.stopByKeyAsync(t, parts), t => this.notices.showStopKeyNotice(t),
-      () => this.tray.setRefusedKey(this.stopKey.refused?.label(process.platform) ?? null), t => log.write(t), () => performance.now(), this.tray.claimsStopKey);
+      () => this.tray.setRefusedKey(this.stopKey.refused?.label(process.platform) ?? null), t => log.write(t), this.tray.claimsStopKey);
   }
 
   public start(state: JsonObject): void {

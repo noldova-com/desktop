@@ -191,7 +191,7 @@ Use `onSessionEnded` to release anything already held.
 - While agents act, Noldova Desktop also takes the stop key system-wide, so it works in every application, and it takes the same key from other applications then, such as a word processor's key that enlarges text.
 - The system-wide key is the person's own binding of `desktop.stopAgentControl`: a change takes effect at once, and with no binding Noldova Desktop takes no system-wide key.
 - When the key is pressed while none of the app's windows is in front, a notification says that agents are stopped, names the key and says how to resume; a click on it brings the app forward.
-  A press while agents are already stopped shows it again, and a held key counts as one press.
+  A press while agents are already stopped shows it again, and a held key shows it once.
 - The app's log has a line for each stop, which names where it came from: the stop key, the tray, or a command in the app, which is also a stop from the command line or from a part.
 - When the system refuses the key, such as when another program holds it, Noldova Desktop says so in a notification and on the tray's Stop, which still works, and the key works only inside the app.
   On Linux under Wayland the desktop's portal decides and never tells the app, so a declined key, or a desktop without the portal, says nothing; the key then works only inside the app, as [WINDOW.md](WINDOW.md#keys-and-menus) says.

@@ -33,5 +33,6 @@ test.describe("agent control", () => {
 
     await expect(bars).toHaveCount(0);
     expect(shown).toBe(slots);
+    expect(mainProcess.acceptFailures(/^main: \S+ Agents were stopped by a command in the app\.$/u)).toHaveLength(1);
   });
 });

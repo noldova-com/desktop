@@ -21,7 +21,6 @@ export class StopKeyController {
   private readonly refuse: (key: KeyChord) => void;
   private readonly change: () => void;
   private readonly log: (text: string) => void;
-  private readonly now: () => number;
   private readonly isClaimed: boolean;
   private readonly told: Set<string> = new Set();
   private key: KeyChord | null = KeyChord.parse(ShellCommands.stopAgentControlKey);
@@ -29,17 +28,15 @@ export class StopKeyController {
   private isDisposed: boolean = false;
   private taken: string | null = null;
   private refusedKey: KeyChord | null = null;
-  private heldUntil: number = 0;
 
   public constructor(host: IShortcutHost, platform: string, stop: (key: KeyChord) => void, refuse: (key: KeyChord) => void, change: () => void, log: (text: string) => void,
-    now: () => number, isClaimed: boolean = true) {
+    isClaimed: boolean = true) {
     this.host = host;
     this.isMac = platform === Resources.macPlatform;
     this.stop = stop;
     this.refuse = refuse;
     this.change = change;
     this.log = log;
-    this.now = now;
     this.isClaimed = isClaimed;
   }
 
@@ -84,20 +81,12 @@ export class StopKeyController {
 
   private take(key: KeyChord, accelerator: string): boolean {
     try {
-      return this.host.register(accelerator, () => this.press(key));
+      return this.host.register(accelerator, () => this.stop(key));
     }
     catch (error) {
       this.log(Resources.formatStopKeyNotTaken(accelerator, String(error)));
       return false;
     }
-  }
-
-  private press(key: KeyChord): void {
-    const at = this.now();
-    const isHeld = at < this.heldUntil;
-    this.heldUntil = at + Resources.heldKeyMilliseconds;
-    if (!isHeld)
-      this.stop(key);
   }
 
   private acceleratorOf(key: KeyChord): string {
