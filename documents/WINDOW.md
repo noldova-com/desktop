@@ -291,8 +291,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The window shows one palette at a time: the call answers null without a window row, while a palette is open, or when the part is withdrawn while the component loads, which is then never created; the search's keys close a module's palette and open the search.
   The call rejects with what the loading rejects with, or with what the component throws as it is created, and leaves no palette open.
   A palette closes on a pointer outside it, on Escape that it doesn't handle itself, when the window row moves away or is hidden, when its part is withdrawn, or when asked; its `closed` resolves once, and focus goes back where it was when that is still there.
-- While any agent session is open, the main process takes the stop key system-wide: the person's binding of `desktop.stopAgentControl`, `Mod+Shift+Period` by default.
+- While any agent session is open, the main process takes the stop key system-wide: the person's binding of `desktop.stopAgentControl`, `Ctrl+Shift+Period` by default.
   A change of the binding takes effect at once, and with the binding removed no key is taken.
+- A press of the stop key while none of the app's windows is in front shows a notification that agents are stopped, and so does each later press while they are; a click on it brings the app forward, where the bar with Resume is.
 - When the system refuses the stop key, because another program holds it, a notification says so once per key while the app runs, the tray's Stop agents says the key works only in the app, and the key still works inside the app.
   On Linux under Wayland the main process asks the desktop's GlobalShortcuts portal for the key, with Chromium's `GlobalShortcutsPortalPreferredTrigger` feature added to any `--enable-features` the app was started with, so that GNOME is asked too, and the portal never tells the app the answer: GNOME asks the person once and KDE Plasma takes the key without asking.
   When the person declined, or the desktop runs no portal, the key works only inside the app and no notice says so, while the tray's Stop agents always works.

@@ -6110,7 +6110,7 @@ export declare class AppShortcut {
    * ```ts
    * import { AppShortcut, KeyChord } from "@noldova/desktop.protocol";
    *
-   * export const stop: AppShortcut = new AppShortcut(KeyChord.parse("Mod+Shift+Period"), "desktop.stopAgentControl", true);
+   * export const stop: AppShortcut = new AppShortcut(KeyChord.parse("Ctrl+Shift+Period"), "desktop.stopAgentControl", true);
    * ```
    */
   public constructor(key: KeyChord, command: string | null, isGlobal: boolean);
@@ -6277,7 +6277,7 @@ export declare class AgentControlState {
  */
 export declare class ShellKeys {
   /**
-   * The stop key's default, `Mod+Shift+Period`, for `desktop.stopAgentControl`.
+   * The stop key's default, `Ctrl+Shift+Period`, for `desktop.stopAgentControl`.
    */
   public static readonly stopAgentControl: KeyChord;
 
