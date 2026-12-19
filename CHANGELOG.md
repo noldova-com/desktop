@@ -4,6 +4,19 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.61
+
+An app and a module need no change.
+
+**Agent tools**
+
+- The stop key is now Ctrl+Shift+Period on every system, ⌃⇧. on macOS (#952, #951).
+  It was Mod+Shift+Period, which on macOS is the key that shows hidden files, so pressing it in Finder stopped every agent instead.
+  A person's own key for "Stop agents" stays as it is.
+- When the key stops agents while the app isn't in front, a notification says so and how to resume (#952, #951).
+  A press while agents are already stopped shows it again.
+- The log has a line for each stop, with where it came from: the stop key, the tray or a command in the app (#952, #951).
+
 ## 0.0.60
 
 An app must act on one point:
