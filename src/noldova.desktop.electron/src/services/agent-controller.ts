@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 import { AgentControlState, CommandRun, type QualifiedName, ShellMethods } from "@noldova/desktop.protocol";
+import { ShellCommands } from "@noldova/desktop.runtime";
 
 import { Resources } from "../resources.js";
 import type { DeviceSettingFollower } from "./device-setting-follower.js";
@@ -22,6 +23,8 @@ export class AgentController {
   private readonly keyBindings: DeviceSettingFollower;
   private readonly log: (text: string) => void;
   private epoch: number;
+  private isStopped: boolean | null;
+  private stopSource: string;
 
   public constructor(runtime: RuntimeCaller, stopKey: StopKeyController, tray: TrayController, keyBindings: DeviceSettingFollower, log: (text: string) => void) {
     this.runtime = runtime;
@@ -30,6 +33,8 @@ export class AgentController {
     this.keyBindings = keyBindings;
     this.log = log;
     this.epoch = 0;
+    this.isStopped = null;
+    this.stopSource = Resources.stopSourceCommand;
   }
 
   public async refreshAsync(): Promise<void> {
@@ -51,13 +56,29 @@ export class AgentController {
 
   public disconnect(): void {
     this.epoch++;
+    this.isStopped = null;
     this.stopKey.receiveActing(false);
   }
 
-  public async runCommandAsync(command: QualifiedName): Promise<void> {
+  public async stopAsync(source: string): Promise<boolean> {
+    if (this.hasStopped())
+      return true;
+    this.stopSource = source;
+    const isRun = await this.runCommandAsync(ShellCommands.stopAgentControl);
+    if (!isRun)
+      this.stopSource = Resources.stopSourceCommand;
+    return isRun || this.hasStopped();
+  }
+
+  public async runCommandAsync(command: QualifiedName): Promise<boolean> {
     const failure = (await this.runtime.callAsync(ShellMethods.runCommand, new CommandRun(command, null).toJson())).failure;
     if (!Object.isUndefined(failure))
       this.log(Resources.formatAgentCommandFailed(command.text, failure.message));
+    return Object.isUndefined(failure);
+  }
+
+  private hasStopped(): boolean {
+    return this.isStopped === true;
   }
 
   private receive(payload: unknown): void {
@@ -65,9 +86,18 @@ export class AgentController {
       const state = AgentControlState.fromJson(payload);
       this.stopKey.receiveActing(state.isActing);
       this.tray.receiveAgentControl(state);
+      this.noteStop(state.isStopped);
     }
     catch (error) {
       this.log(Resources.formatAgentControlNotRead(String(error)));
     }
+  }
+
+  private noteStop(isStopped: boolean): void {
+    if (this.isStopped === false && isStopped) {
+      this.log(Resources.formatAgentsStopped(this.stopSource));
+      this.stopSource = Resources.stopSourceCommand;
+    }
+    this.isStopped = isStopped;
   }
 }

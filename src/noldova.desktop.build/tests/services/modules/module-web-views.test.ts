@@ -43,7 +43,7 @@ export class ModuleWebViewsTests {
   @TestData("[{\"name\":\"back\",\"keys\":[\"F6\"],\"macKeys\":[\"Mod+BracketLeft\"]}]", "back.macKeys Mod+BracketLeft", "macOS")
   @TestData("[{\"name\":\"hide\",\"keys\":[\"Mod+H\"]}]", "hide.keys Mod+H", "macOS")
   @TestData("[{\"name\":\"next\",\"keys\":[\"Ctrl+Tab\"]}]", "next.keys Ctrl+Tab", "Windows and Linux")
-  @TestData("[{\"name\":\"stop\",\"keys\":[\"Mod+Shift+Period\"]}]", "stop.keys Mod+Shift+Period", "Windows and Linux")
+  @TestData("[{\"name\":\"stop\",\"keys\":[\"Ctrl+Shift+Period\"]}]", "stop.keys Ctrl+Shift+Period", "Windows and Linux")
   @TestData("[{\"name\":\"copy\",\"keys\":[\"Ctrl+C\"]}]", "copy.keys Ctrl+C", "Windows and Linux")
   @TestData("[{\"name\":\"close\",\"keys\":[\"Alt+F4\"]}]", "close.keys Alt+F4", "Windows and Linux")
   @TestData("[{\"name\":\"type\",\"keys\":[\"Shift+R\"]}]", "type.keys Shift+R", "Windows and Linux")
@@ -99,7 +99,7 @@ export class ModuleWebViewsTests {
   @TestMethod
   @TestData("Enter", "Windows and Linux")
   @TestData("Mod+Escape", "Windows and Linux")
-  @TestData("Mod+Shift+Period", "Windows and Linux")
+  @TestData("Ctrl+Shift+Period", "Windows and Linux")
   public refusesALoadingKeyThatIsTypingOtherThanEscapeOrHeld(key: string, platform: string): Promise<void> {
     return ModuleWebViewsTests.assertOutputAsync({ loadingKeys: [{ name: "stop", keys: [key] }] },
       `${ModuleWebViewsTests.FILE}gives stop.keys ${key}, which cannot be declared on ${platform}: ${ModuleWebViewsTests.REFUSED}`);

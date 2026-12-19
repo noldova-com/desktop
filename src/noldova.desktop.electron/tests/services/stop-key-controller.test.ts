@@ -9,16 +9,20 @@
 import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { CommandRun, Failure, FailureCode, Response } from "@noldova/desktop.protocol";
 
+import { StopKeyController } from "../../src/services/stop-key-controller.js";
 import { Condition } from "../fixtures/condition.fixture.js";
+import type { FakeSystemNotification } from "../fixtures/fake-notification-host.fixture.js";
+import { FakeShortcutHost } from "../fixtures/fake-shortcut-host.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { TrayFixture } from "../fixtures/tray.fixture.js";
 
 @TestClass
 export class StopKeyControllerTests {
   private static readonly REFUSED_TITLE: string = "The stop key works only in the app";
+  private static readonly STOPPED_TITLE: string = "Agents are stopped";
   private static readonly NOT_READ: string = "The runtime's agent control could not be read, so the stop key waits for its next change: ";
 
   @TestMethod
@@ -61,8 +65,8 @@ export class StopKeyControllerTests {
     fixture.send("settingsChanged", { name: "desktop.keyBindings", value: {}, isSet: false });
 
     Assert.areEqual(
-      ["take Command+Shift+.", "release Command+Shift+.", "take Control+Alt+F12", "release Control+Alt+F12", "take Command+Shift+.", "release Command+Shift+.",
-        "take Command+Alt+`", "release Command+Alt+`", "take Command+Shift+."].join(","),
+      ["take Control+Shift+.", "release Control+Shift+.", "take Control+Alt+F12", "release Control+Alt+F12", "take Control+Shift+.", "release Control+Shift+.",
+        "take Command+Alt+`", "release Command+Alt+`", "take Control+Shift+."].join(","),
       fixture.electron.shortcuts.steps.join(","));
     Assert.areEqual("release Control+Alt+F12", removed);
   }
@@ -151,7 +155,7 @@ export class StopKeyControllerTests {
     const shown = new TrayFixture("darwin");
     const hidden = new TrayFixture("darwin");
     for (const fixture of [shown, hidden])
-      fixture.electron.shortcuts.refused.add("Command+Shift+.");
+      fixture.electron.shortcuts.refused.add("Control+Shift+.");
     hidden.electron.notifications.isSupportedNow = false;
     await shown.startAsync();
     await hidden.startAsync();
@@ -205,5 +209,160 @@ export class StopKeyControllerTests {
     fixture.electron.app.emit("will-quit");
 
     Assert.areEqual("take Control+Shift+.,release Control+Shift+.", fixture.electron.shortcuts.steps.join(","));
+  }
+
+  @TestMethod
+  @TestData("win32")
+  @TestData("linux")
+  @TestData("darwin")
+  public async takesControlShiftPeriodByDefaultOnEveryPlatformAndKeepsThePersonsOwnBindingAlsoWhenItIsTheOldKey(platform: string): Promise<void> {
+    const fixture = new TrayFixture(platform);
+    await fixture.startAsync();
+
+    fixture.send("agentControl", { isStopped: false, isActing: true });
+    const byDefault = [...fixture.electron.shortcuts.held.keys()];
+    fixture.send("settingsChanged", { name: "desktop.keyBindings", value: { "desktop.stopAgentControl": "Mod+Shift+Period" }, isSet: true });
+
+    Assert.areEqual("Control+Shift+.", byDefault.join(","));
+    Assert.areEqual(platform === "darwin" ? "Command+Shift+." : "Control+Shift+.", [...fixture.electron.shortcuts.held.keys()].join(","));
+  }
+
+  @TestMethod
+  @TestData("win32", "Ctrl+Shift+.")
+  @TestData("darwin", "\u2303\u21e7.")
+  public async saysThatAgentsAreStoppedWhenTheKeyIsPressedBehindAnotherAppAndBringsTheAppForwardOnAClick(platform: string, key: string): Promise<void> {
+    const fixture = await StopKeyControllerTests.startActingAsync(platform);
+    const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    fixture.electron.ipcMain.send("desktop:ready", MainProcessStartFixture.trustedEvent(platform), MainProcessStartFixture.APPEARANCE);
+    await Condition.waitAsync(() => window.isShown);
+    window.isFocusedNow = false;
+
+    await StopKeyControllerTests.stopByKeyAsync(fixture);
+    await Condition.waitAsync(() => StopKeyControllerTests.stoppedNotices(fixture).length > 0);
+    const [notice] = StopKeyControllerTests.stoppedNotices(fixture);
+    const focused = window.calls.filter(t => t === "focus").length;
+    notice?.click();
+
+    Assert.areEqual(1, StopKeyControllerTests.stoppedNotices(fixture).length);
+    Assert.areEqual(`${key} stops every agent. To let them go on, choose Resume in Noldova Desktop Sample.`, notice?.options.body);
+    Assert.areEqual(focused + 1, window.calls.filter(t => t === "focus").length);
+    Assert.areEqual(JSON.stringify([`Agents were stopped by the stop key ${key}.`]), JSON.stringify(MainProcessStartFixture.readErrors(fixture.process, "Agents were stopped")));
+  }
+
+  @TestMethod
+  public async saysNothingWhenTheKeyIsPressedInTheAppWhichShowsItsBar(): Promise<void> {
+    const fixture = await StopKeyControllerTests.startActingAsync("win32");
+    MainProcessStartFixture.firstWindow(fixture.electron).isFocusedNow = true;
+
+    await StopKeyControllerTests.stopByKeyAsync(fixture);
+    await setImmediate();
+
+    Assert.areEqual(0, StopKeyControllerTests.stoppedNotices(fixture).length);
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(fixture.process, "Agents were stopped by the stop key Ctrl+Shift+.").length);
+  }
+
+  @TestMethod
+  public async saysItAgainWithoutASecondStopWhenAgentsAreAlreadyStopped(): Promise<void> {
+    const fixture = await StopKeyControllerTests.startActingAsync("win32");
+    MainProcessStartFixture.firstWindow(fixture.electron).isFocusedNow = false;
+    fixture.send("agentControl", { isStopped: true, isActing: true });
+
+    fixture.electron.shortcuts.press("Control+Shift+.");
+    await Condition.waitAsync(() => StopKeyControllerTests.stoppedNotices(fixture).length === 1);
+
+    Assert.isFalse(fixture.connection.calls.includes("desktop.runCommand"));
+    Assert.areEqual(JSON.stringify(["Agents were stopped by a command in the app."]), JSON.stringify(MainProcessStartFixture.readErrors(fixture.process, "Agents were stopped")));
+  }
+
+  @TestMethod
+  public async saysNothingOfAStopThatTheRuntimeRefusedAndNamesTheNextStopsOwnSource(): Promise<void> {
+    const fixture = await StopKeyControllerTests.startActingAsync("win32");
+    MainProcessStartFixture.firstWindow(fixture.electron).isFocusedNow = false;
+    fixture.connection.answers.set("desktop.runCommand", Response.failure("r", new Failure(FailureCode.Unavailable, "The runtime is stopping.")));
+
+    fixture.electron.shortcuts.press("Control+Shift+.");
+    await Condition.waitAsync(() => MainProcessStartFixture.readErrors(fixture.process, "The command desktop.stopAgentControl could not run").length > 0);
+    await setImmediate();
+    fixture.send("agentControl", { isStopped: true, isActing: true });
+
+    Assert.areEqual(0, StopKeyControllerTests.stoppedNotices(fixture).length);
+    Assert.areEqual(JSON.stringify(["Agents were stopped by a command in the app."]), JSON.stringify(MainProcessStartFixture.readErrors(fixture.process, "Agents were stopped")));
+  }
+
+  @TestMethod
+  public async saysThatAgentsAreStoppedWhenAnotherStopCameFirstAndTheRuntimeRefusedThisOne(): Promise<void> {
+    const fixture = await StopKeyControllerTests.startActingAsync("win32");
+    MainProcessStartFixture.firstWindow(fixture.electron).isFocusedNow = false;
+    const answer = Promise.withResolvers<Response>();
+    fixture.connection.deferred.set("desktop.runCommand", () => answer.promise);
+
+    fixture.electron.shortcuts.press("Control+Shift+.");
+    fixture.send("agentControl", { isStopped: true, isActing: true });
+    answer.resolve(Response.failure("r", new Failure(FailureCode.Unavailable, "The command is not enabled now.")));
+    await Condition.waitAsync(() => StopKeyControllerTests.stoppedNotices(fixture).length > 0);
+
+    Assert.areEqual(1, StopKeyControllerTests.stoppedNotices(fixture).length);
+  }
+
+  @TestMethod
+  public async logsTheTraysStopOnceAndEachLaterStopWithItsOwnSource(): Promise<void> {
+    const fixture = await StopKeyControllerTests.startActingAsync("win32");
+
+    fixture.click("Stop agents");
+    fixture.send("agentControl", { isStopped: true, isActing: true });
+    fixture.send("agentControl", { isStopped: true, isActing: false });
+    fixture.send("agentControl", { isStopped: false, isActing: true });
+    fixture.send("agentControl", { isStopped: true, isActing: true });
+    await setImmediate();
+
+    Assert.areEqual(JSON.stringify(["Agents were stopped by Stop agents in the tray.", "Agents were stopped by a command in the app."]),
+      JSON.stringify(MainProcessStartFixture.readErrors(fixture.process, "Agents were stopped")));
+    Assert.areEqual(0, StopKeyControllerTests.stoppedNotices(fixture).length);
+  }
+
+  @TestMethod
+  public async stopsAgentsAndLogsWhyNoNoticeShowsWhenTheSystemRefusesNotifications(): Promise<void> {
+    const fixture = await StopKeyControllerTests.startActingAsync("win32");
+    MainProcessStartFixture.firstWindow(fixture.electron).isFocusedNow = false;
+    fixture.electron.notifications.refusal = "Notifications are turned off.";
+
+    await StopKeyControllerTests.stopByKeyAsync(fixture);
+    await Condition.waitAsync(() => MainProcessStartFixture.readErrors(fixture.process, "The operating system did not show").length > 0);
+
+    Assert.areEqual(JSON.stringify(["The operating system did not show the notice that agents are stopped: Notifications are turned off."]),
+      JSON.stringify(MainProcessStartFixture.readErrors(fixture.process, "The operating system did not show")));
+  }
+
+  @TestMethod
+  public takesAHeldKeyAsOnePressAndALaterPressAsAnother(): void {
+    const host = new FakeShortcutHost();
+    const pressed: string[] = [];
+    let now = 0;
+    const controller = new StopKeyController(host, "win32", t => pressed.push(`${now} ${t.text}`), () => undefined, () => undefined, () => undefined, () => now);
+    controller.receiveActing(true);
+
+    for (const at of [0, 1_000, 1_030, 1_060, 2_000, 3_300]) {
+      now = at;
+      host.press("Control+Shift+.");
+    }
+
+    Assert.areEqual("0 Ctrl+Shift+Period,3300 Ctrl+Shift+Period", pressed.join(","));
+  }
+
+  private static async startActingAsync(platform: string): Promise<TrayFixture> {
+    const fixture = new TrayFixture(platform);
+    await fixture.startAsync();
+    fixture.send("agentControl", { isStopped: false, isActing: true });
+    return fixture;
+  }
+
+  private static async stopByKeyAsync(fixture: TrayFixture): Promise<void> {
+    fixture.electron.shortcuts.press("Control+Shift+.");
+    await Condition.waitAsync(() => fixture.connection.calls.includes("desktop.runCommand"));
+    fixture.send("agentControl", { isStopped: true, isActing: true });
+  }
+
+  private static stoppedNotices(fixture: TrayFixture): readonly FakeSystemNotification[] {
+    return fixture.electron.notifications.created.filter(t => t.title === StopKeyControllerTests.STOPPED_TITLE);
   }
 }

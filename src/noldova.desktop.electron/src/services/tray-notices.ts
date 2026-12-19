@@ -19,8 +19,8 @@ export class TrayNotices {
   private readonly icons: AppIcons;
   private readonly reopen: () => void;
   private readonly log: (text: string) => void;
+  private readonly replaced: Map<string, ISystemNotification> = new Map();
   private closeHint: ISystemNotification | undefined;
-  private stopKeyNotice: ISystemNotification | undefined;
 
   public constructor(notifications: INotificationHost, platform: string, icons: AppIcons, reopen: () => void, log: (text: string) => void) {
     this.notifications = notifications;
@@ -29,7 +29,6 @@ export class TrayNotices {
     this.reopen = reopen;
     this.log = log;
     this.closeHint = undefined;
-    this.stopKeyNotice = undefined;
   }
 
   public showCloseHintAsync(): Promise<boolean> {
@@ -57,13 +56,25 @@ export class TrayNotices {
   }
 
   public showStopKeyNotice(key: KeyChord): void {
+    this.showInPlace(Resources.stopKeyRefusedTitle, Resources.formatStopKeyRefusedBody(key.label(this.platform), this.platform), t => Resources.formatStopKeyNoticeFailed(t));
+  }
+
+  public showStoppedNotice(key: KeyChord): void {
+    this.showInPlace(Resources.agentsStoppedTitle, Resources.formatAgentsStoppedBody(key.label(this.platform)), t => Resources.formatAgentsStoppedNoticeFailed(t));
+  }
+
+  public close(): void {
+    this.closeHint?.close();
+    this.replaced.forEach(t => t.close());
+  }
+
+  private showInPlace(title: string, body: string, describeFailure: (reason: string) => string): void {
     if (!this.notifications.isSupported())
       return;
-    const notice = this.notifications.create({ title: Resources.stopKeyRefusedTitle, body: Resources.formatStopKeyRefusedBody(key.label(this.platform), this.platform),
-      icon: this.icons.window, silent: true });
+    const notice = this.notifications.create({ title, body, icon: this.icons.window, silent: true });
     const release = (): void => {
-      if (this.stopKeyNotice === notice)
-        this.stopKeyNotice = undefined;
+      if (this.replaced.get(title) === notice)
+        this.replaced.delete(title);
     };
     notice.on(Resources.clickEvent, () => {
       release();
@@ -71,15 +82,10 @@ export class TrayNotices {
     });
     notice.on(Resources.failedEvent, (_event, error) => {
       release();
-      this.log(Resources.formatStopKeyNoticeFailed(error));
+      this.log(describeFailure(error));
     });
-    this.stopKeyNotice?.close();
-    this.stopKeyNotice = notice;
+    this.replaced.get(title)?.close();
+    this.replaced.set(title, notice);
     notice.show();
-  }
-
-  public close(): void {
-    this.closeHint?.close();
-    this.stopKeyNotice?.close();
   }
 }

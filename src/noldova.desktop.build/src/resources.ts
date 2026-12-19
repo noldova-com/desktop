@@ -1155,7 +1155,7 @@ export class Resources {
     ["desktop.focusNextRegion", ["Mod+F6"], ["Mod+F6"]],
     ["desktop.focusPreviousRegion", ["Mod+Shift+F6"], ["Mod+Shift+F6"]]
   ];
-  public static readonly webViewStopAgentControlKey: string = "Mod+Shift+Period";
+  public static readonly webViewStopAgentControlKey: string = "Ctrl+Shift+Period";
   public static readonly webViewKeysLimit: number = 32;
   public static readonly webViewChordsLimit: number = 4;
   public static readonly webViewWatchedKeysLimit: number = 4;

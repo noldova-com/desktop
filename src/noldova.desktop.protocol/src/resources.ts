@@ -276,7 +276,7 @@ export class Resources {
   public static readonly pageFirstShellKeys: readonly (readonly [string, readonly string[], readonly string[]])[] = [
     ["desktop.showShortcuts", ["Mod+Slash"], ["Mod+Slash"]]
   ];
-  public static readonly stopAgentControlKey: string = "Mod+Shift+Period";
+  public static readonly stopAgentControlKey: string = "Ctrl+Shift+Period";
   public static readonly stopMember: string = "stop";
   public static readonly moveAsideMember: string = "moveAside";
   public static readonly modulesMember: string = "modules";

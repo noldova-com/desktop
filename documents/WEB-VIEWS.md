@@ -654,11 +654,11 @@ The file is an object with eight optional fields: `methods`, each `{ "name": "<D
 - A name and a platform's key appear once across `keys` and `loadingKeys` together, with at most 32 names in all, and the `Key` event names a loading key the same way.
 - A watched key's keys are one to four of `Space` and the function keys, with no modifier, the same on every platform, and never a key that the operating system or Noldova Desktop holds; letters, digits, punctuation and editing keys can't be watched, so no module can follow what the person types.
   There are at most four watched keys, each named once across the file, and none of their keys is also in `keys` or `loadingKeys` on either platform.
-- A declared key goes ahead of the app's shortcuts in its views, so the build refuses one that is one of Noldova Desktop's default keys on that platform, but F6, Shift+F6 and `Mod+Slash` below, and the stop key's default, `Mod+Shift+Period`, which is never declarable:
+- A declared key goes ahead of the app's shortcuts in its views, so the build refuses one that is one of Noldova Desktop's default keys on that platform, but F6, Shift+F6 and `Mod+Slash` below, and the stop key's default, `Ctrl+Shift+Period`, which is never declarable:
 
 | Platform | Refused as Noldova Desktop's keys |
 |---|---|
-| Every platform | `Mod+Shift+P`, `Mod+Comma`, `Mod+W`, `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Mod+B`, `Mod+J`, `Mod+Alt+B`, `Mod+Shift+Quote`, `Mod+F6`, `Mod+Shift+F6`, `Mod+Shift+Period` |
+| Every platform | `Mod+Shift+P`, `Mod+Comma`, `Mod+W`, `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Mod+B`, `Mod+J`, `Mod+Alt+B`, `Mod+Shift+Quote`, `Mod+F6`, `Mod+Shift+F6`, `Ctrl+Shift+Period` |
 | Windows and Linux | `Alt+ArrowLeft`, `Alt+ArrowRight`, `Ctrl+PageDown`, `Ctrl+PageUp` |
 | macOS | `Mod+BracketLeft`, `Mod+BracketRight`, `Mod+Alt+ArrowRight`, `Mod+Alt+ArrowLeft` |
 

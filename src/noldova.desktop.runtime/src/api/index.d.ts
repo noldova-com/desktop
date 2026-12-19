@@ -5749,7 +5749,7 @@ export declare class AppSurface {
    * import type { AppSurface } from "@noldova/desktop.runtime";
    *
    * export function isStopKey(surface: AppSurface): boolean {
-   *   return surface.hasShortcut(KeyChord.parse("Mod+Shift+Period"));
+   *   return surface.hasShortcut(KeyChord.parse("Ctrl+Shift+Period"));
    * }
    * ```
    */
@@ -14049,7 +14049,7 @@ export declare class ShellCommands {
   public static readonly resumeAgentControl: QualifiedName;
 
   /**
-   * The stop command's default key, `Mod+Shift+Period`, which the person's `desktop.keyBindings` can change or remove.
+   * The stop command's default key, `Ctrl+Shift+Period`, which the person's `desktop.keyBindings` can change or remove.
    */
   public static readonly stopAgentControlKey: string;
 }
