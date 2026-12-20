@@ -123,3 +123,32 @@ test("a page that loads before the engine confirmed the print rule has no dialog
   const noted = prints.acceptMissingRule();
   expect(["opens no dialogs", "loads a frame with its scripts"].filter(t => noted.some(line => line.includes(t)))).toHaveLength(2);
 });
+
+test("an agent takes a page that waits for its next page's answer at once, presses nothing there, and the next page opens no dialog", async ({ mainProcess }) => {
+  await using prints = await WebViewPrintFixture.openAsync(mainProcess);
+  await prints.loadAsync("/page");
+  await prints.leaveForHeldPageAsync();
+
+  expect(await prints.succeedsAsync("pages.control", { view: 0, isControlled: true })).toBe(true);
+  expect(await prints.succeedsAsync("pages.click", { view: 0, x: 50, y: 20 })).toBe(false);
+  expect(await prints.peekAnswersAsync()).toEqual([]);
+  await prints.releasePageAsync("/early", true);
+
+  expect(await prints.readAnswersAsync()).toHaveLength(1);
+  expect(await prints.readAsync("self.confirm()")).toBe(false);
+  expect(await prints.printAsync("print()")).toEqual(["refused"]);
+  expect(prints.acceptMissingRule().map(t => t.includes("opens no dialogs until it is loaded again"))).toEqual([true]);
+});
+
+test("a page whose agent lets go while it waits for its next page's answer gets that page with its dialogs", async ({ mainProcess }) => {
+  await using prints = await WebViewPrintFixture.openAsync(mainProcess);
+  await prints.loadAsync("/page");
+  await prints.controlAsync(true);
+  await prints.leaveForHeldPageAsync();
+
+  await prints.controlAsync(false);
+  await prints.releasePageAsync("/empty", false);
+
+  await expect(async () => expect(await prints.printAsync("print()")).toEqual(["shown"])).toPass({ timeout: 20_000 });
+  expect(prints.acceptMissingRule()).toEqual([]);
+});
