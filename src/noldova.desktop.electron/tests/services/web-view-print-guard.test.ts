@@ -165,6 +165,70 @@ export class WebViewPrintGuardTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async givesAnAgentAPageThatWaitsForItsNextPageAndOwesItTheRuleUntilTheEngineTakesIt(isLeavingFirst: boolean): Promise<void> {
+    const added = Promise.withResolvers<unknown>();
+    this.guard.start(this.guest);
+    await yieldTurn();
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => added.promise);
+
+    if (isLeavingFirst)
+      this.guard.noteLeave(7);
+    const asked = this.guard.setControlledAsync(true);
+    if (!isLeavingFirst)
+      this.guard.noteLeave(7);
+    const isHeld = await asked;
+    const isAgainHeld = await this.guard.setControlledAsync(true);
+    const before = this.guard.isOwed;
+    added.resolve({ identifier: "9" });
+    await yieldTurn();
+
+    Assert.areEqual("true,true,true,false", [isHeld, isAgainHeld, before, this.guard.isOwed].join(","));
+    Assert.isTrue(await this.guard.coversNextPageAsync(this.guest));
+    Assert.areEqual(String.empty, this.logs.join("|"));
+    Assert.areEqual(0, this.clock.pending);
+  }
+
+  @TestMethod
+  public async saysAtOnceThatTheNextPageLacksARuleAskedForWhileItLoadedUnlessThePageKeepsAStricterOne(): Promise<void> {
+    this.guard.start(this.guest);
+    await yieldTurn();
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => new Promise(() => undefined));
+    this.guard.noteLeave(7);
+
+    await this.guard.setControlledAsync(true);
+    this.guard.endLeave(7);
+    const isTaken = await this.guard.coversNextPageAsync(this.guest);
+    this.guard.noteLeave(8);
+    await this.guard.setControlledAsync(false);
+    const isLetGo = await this.guard.coversNextPageAsync(this.guest);
+
+    Assert.areEqual("false,true,false", [isTaken, isLetGo, this.guard.isOwed].join(","));
+    Assert.isFalse(await this.guard.coversNextPageAsync(new FakeWebViewContents(99)));
+    Assert.areEqual(String.empty, this.logs.join("|"));
+  }
+
+  @TestMethod
+  @TestData(7, false)
+  @TestData(null, false)
+  @TestData(6, true)
+  public async waitsForTheRuleAgainOnceThePagesOwnRequestHasItsAnswer(ended: number | null, isGiven: boolean): Promise<void> {
+    this.guard.start(this.guest);
+    await yieldTurn();
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => new Promise(() => undefined));
+    this.guard.noteLeave(7);
+    this.guard.endLeave(ended);
+
+    const asked = this.guard.setControlledAsync(true);
+    await yieldTurn();
+    this.clock.advance(WebViewPrintGuardTests.LIMIT);
+
+    Assert.areEqual(isGiven, await asked);
+    Assert.areEqual(isGiven, this.guard.isOwed);
+  }
+
+  @TestMethod
   public async givesNoAgentAPageWhoseSessionEndsWhileItWaitsAndStartsTheNextOneAsThePersons(): Promise<void> {
     this.guard.start(this.guest);
 

@@ -22,6 +22,7 @@ export class WebViewPrintFixture {
   private static readonly POLICY: string = "sandbox allow-scripts allow-same-origin";
   private static readonly EMPTY: string = "<!doctype html><title>Empty</title><body style=\"margin:0;background:white\">Frame</body>";
   private static readonly OPEN_PATH: string = "/plain";
+  private static readonly HELD_PATH: string = "/held";
   private static readonly IGNORED: string = "Ignored call to 'print()'";
   private static readonly PASSED: string = "shown";
   private static readonly REFUSED: string = "refused";
@@ -59,7 +60,7 @@ export class WebViewPrintFixture {
     const menus = await WebViewMenuFixture.openAsync(mainProcess);
     const held: ServerResponse[] = [];
     const server = createServer((request, response) => {
-      if (request.url === "/held.png")
+      if (request.url === "/held.png" || request.url === WebViewPrintFixture.HELD_PATH)
         held.push(response);
       else
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", ...request.url === WebViewPrintFixture.OPEN_PATH ? {} : { "Content-Security-Policy": WebViewPrintFixture.POLICY } })
@@ -152,6 +153,27 @@ export class WebViewPrintFixture {
 
   public countHeldImages(): number {
     return this.held.length;
+  }
+
+  public async leaveForHeldPageAsync(): Promise<void> {
+    await this.menus.readAsync(`void setTimeout(() => location.assign("${WebViewPrintFixture.HELD_PATH}"))`);
+    await expect.poll(() => this.held.length).toBe(1);
+  }
+
+  public async releasePageAsync(path: string, isOpen: boolean): Promise<void> {
+    for (const response of this.held.splice(0))
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", ...isOpen ? {} : { "Content-Security-Policy": WebViewPrintFixture.POLICY } })
+        .end(WebViewPrintFixture.createPage(path, String.empty));
+    await expect.poll(() => this.mainProcess.application.evaluate(({ webContents }) =>
+      webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0]?.mainFrame.url)).toBe(`${this.origin}${WebViewPrintFixture.HELD_PATH}`);
+  }
+
+  public readAsync(script: string): Promise<unknown> {
+    return this.menus.readAsync(script);
+  }
+
+  public async succeedsAsync(method: string, payload: object): Promise<boolean> {
+    return (await PageBridgeFixture.answerAsync(this.mainProcess.window, method, payload)).hasField("payload");
   }
 
   public async navigateAsync(view: number, path: string): Promise<void> {

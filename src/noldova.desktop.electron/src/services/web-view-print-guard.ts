@@ -22,6 +22,8 @@ export class WebViewPrintGuard {
   private readonly judges: Map<string | null, WebViewPrintJudge> = new Map();
   private guest: IWebViewContents | null = null;
   private isControlled: boolean = false;
+  private leaving: number | null = null;
+  private left: PromiseWithResolvers<void> = Promise.withResolvers<void>();
 
   public constructor(view: string, key: string, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, log: (text: string) => void) {
     this.view = view;
@@ -55,6 +57,22 @@ export class WebViewPrintGuard {
     return this.isControlled;
   }
 
+  public get isOwed(): boolean {
+    return this.judges.get(null)?.isOwed === true;
+  }
+
+  public noteLeave(request: number): void {
+    this.leaving = request;
+    this.left.resolve();
+  }
+
+  public endLeave(request: number | null = null): void {
+    if (Object.isNull(this.leaving) || !Object.isNull(request) && this.leaving !== request)
+      return;
+    this.leaving = null;
+    this.left = Promise.withResolvers<void>();
+  }
+
   public reset(): void {
     this.guest = null;
     this.judges.clear();
@@ -67,11 +85,11 @@ export class WebViewPrintGuard {
     if (Object.isNull(guest))
       return true;
     const asked = [...this.judges.values()];
-    await this.settleJudgesAsync(asked);
+    await this.settleJudgesAsync(asked, this.judges.get(null));
     if (!isControlled)
       return true;
     const kept = [...this.judges.values()];
-    const isHeld = this.guest === guest && this.isControlled && asked.filter(t => kept.includes(t)).every(t => t.isInPlace && !t.hasRunUnconfirmed);
+    const isHeld = this.guest === guest && this.isControlled && asked.filter(t => kept.includes(t)).every(t => (t.isInPlace || t.isOwed) && !t.hasRunUnconfirmed);
     if (!isHeld && this.isControlled)
       this.mark(false);
     return isHeld;
@@ -91,11 +109,30 @@ export class WebViewPrintGuard {
       this.renew(guest, judge, session);
   }
 
-  private async settleJudgesAsync(judges: readonly WebViewPrintJudge[]): Promise<void> {
+  private async settleJudgesAsync(judges: readonly WebViewPrintJudge[], page?: WebViewPrintJudge): Promise<void> {
     const abort = new AbortController();
     const late = this.waitAsync(Resources.webViewPrintTimeout, abort.signal).then(() => this.noteLate(judges), () => undefined);
-    await Promise.race([Promise.all(judges.map(t => t.script)), late]);
+    await Promise.race([Promise.all(judges.map(t => t === page ? this.settlePageAsync(t) : t.script)), late]);
     abort.abort();
+  }
+
+  private async settlePageAsync(judge: WebViewPrintJudge): Promise<void> {
+    if (judge.isInPlace)
+      return;
+    const added = judge.added;
+    await Promise.race([judge.script, this.left.promise.then(() => {
+      if (judge.added === added)
+        judge.isOwed = this.isControlled && !judge.isInPlace;
+    })]);
+  }
+
+  public async coversNextPageAsync(guest: IWebViewContents): Promise<boolean> {
+    const judge = this.judges.get(null);
+    if (this.guest !== guest || Object.isUndefined(judge))
+      return false;
+    if (judge.isInPlace || !this.isControlled && judge.hasEarlier)
+      return true;
+    return !judge.isHeldBack && await this.isInPlaceAsync(guest);
   }
 
   public async isInPlaceAsync(guest: IWebViewContents, session: string | null = null): Promise<boolean> {
@@ -127,13 +164,19 @@ export class WebViewPrintGuard {
     judge.added = added;
     judge.isInPlace = false;
     judge.isLate = false;
+    judge.isOwed = false;
+    judge.isHeldBack = Object.isNull(session) && !Object.isNull(this.leaving);
     judge.script = this.replaceAsync(guest, session, judge, judge.script, added);
   }
 
   private async replaceAsync(guest: IWebViewContents, session: string | null, judge: WebViewPrintJudge, earlier: Promise<string | null>, added: Promise<string | null | undefined>): Promise<string | null> {
     const [before, after, wrapper] = await Promise.all([earlier, added, judge.wrapper]);
-    if (judge.added === added)
-      judge.isInPlace = !Object.isUndefined(after) && !Object.isUndefined(wrapper);
+    const isTaken = !Object.isUndefined(after) && !Object.isUndefined(wrapper);
+    judge.hasEarlier ||= isTaken;
+    if (judge.added === added) {
+      judge.isInPlace = isTaken;
+      judge.isOwed &&= !isTaken;
+    }
     if (Object.isUndefined(after))
       return before;
     if (!Object.isNull(before))

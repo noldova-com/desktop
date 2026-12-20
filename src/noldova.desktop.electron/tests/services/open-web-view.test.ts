@@ -1778,9 +1778,10 @@ export class OpenWebViewTests {
     contents.show("https://example.com/");
     contents.loading = true;
     const load: IWebViewRequest = { id: 1, url: "https://example.com/next", resourceType: "mainFrame", method: "GET" };
-    await OpenWebViewTests.allowsAsync(open, load);
     contents.debugger.replies.set("Page.addScriptToEvaluateOnNewDocument", () => added.promise);
     const controlled = open.setControlledAsync(true);
+    await OpenWebViewTests.drainAsync();
+    await OpenWebViewTests.allowsAsync(open, load);
     await OpenWebViewTests.drainAsync();
 
     let isAnswered = false;
@@ -3325,11 +3326,14 @@ export class OpenWebViewTests {
   @TestData("subFrame", false, "{\"cancel\":false}")
   @TestData("mainFrame", false, "{\"cancel\":false,\"responseHeaders\":[\"Age\",\"content-security-policy\"]}")
   public async givesAPageThatLoadsBeforeTheEngineConfirmedThePrintRuleNoDialogs(resourceType: string, isTaken: boolean, expected: string): Promise<void> {
-    const harness = await OpenWebViewTests.showAsync();
-    if (!isTaken) {
-      harness.contents.debugger.replies.set("Page.addScriptToEvaluateOnNewDocument", () => Promise.reject(new Error("refused")));
-      await harness.open.setControlledAsync(true);
-    }
+    const harness = new OpenWebViewHarness(OpenWebViewTests.DECLARATION);
+    if (!isTaken)
+      harness.contents.debugger.replies.set("Page.addScriptToEvaluateOnNewDocument",
+        params => Reflect.get(params, "worldName") === "noldova.prints" ? Promise.reject(new Error("refused")) : Promise.resolve({}));
+    await harness.startAsync();
+    harness.open.setAllowedOrigins(["https://example.com"]);
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
+    harness.contents.show("https://example.com/a");
     const response = { ...OpenWebViewTests.CUT_PAGE, resourceType, ip: "93.184.216.34", statusCode: 200, responseHeaders: { Age: ["1"] } };
 
     const { cancel, responseHeaders } = await harness.open.judgeResponseAsync(response);
@@ -3341,6 +3345,45 @@ export class OpenWebViewTests {
     Assert.areEqual(isChanged, !Object.isUndefined(bare.responseHeaders));
     Assert.areEqual("{\"cancel\":true}", JSON.stringify(refused));
     Assert.areEqual(isChanged ? 2 : 0, harness.logs.filter(t => t.includes("opens no dialogs until it is loaded again")).length);
+  }
+
+  @TestMethod
+  public async givesAnAgentAPageThatWaitsForItsNextPageAtOnceButNoInputAndTheNextPageNoDialogs(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    const { contents, open } = harness;
+    const added = Promise.withResolvers<unknown>();
+    const load = OpenWebViewTests.CUT_PAGE;
+    contents.debugger.replies.set("Page.addScriptToEvaluateOnNewDocument", () => added.promise);
+    await open.judgeRequestAsync(load);
+
+    const isHeld = await open.setControlledAsync(true);
+    const press = { type: "keyUp", key: "a" };
+    const refused = await open.sendAsync(1, "Input.dispatchKeyEvent", press, 1000);
+    const answer = await open.judgeResponseAsync({ ...load, ip: "93.184.216.34", statusCode: 200 });
+    added.resolve({ identifier: "3" });
+    await OpenWebViewTests.drainAsync();
+    const sent = await open.sendAsync(2, "Input.dispatchKeyEvent", press, 1000);
+
+    Assert.isTrue(isHeld);
+    Assert.areEqual("Unavailable,", [refused, sent].map(t => t.failure?.kind ?? String.empty).join(","));
+    Assert.areEqual("content-security-policy", Object.keys(answer.responseHeaders ?? {}).join(","));
+    Assert.isFalse(harness.logs.some(t => t.includes("did not answer in time")));
+  }
+
+  @TestMethod
+  public async keepsTheDialogsOfAPageWhoseAgentLetsGoWhileItLoads(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    const { contents, open } = harness;
+    const load = OpenWebViewTests.CUT_PAGE;
+    await open.setControlledAsync(true);
+    contents.debugger.replies.set("Page.addScriptToEvaluateOnNewDocument", () => new Promise(() => undefined));
+    await open.judgeRequestAsync(load);
+
+    await open.setControlledAsync(false);
+    const answer = await open.judgeResponseAsync({ ...load, ip: "93.184.216.34", statusCode: 200 });
+
+    Assert.areEqual("{\"cancel\":false}", JSON.stringify(answer));
+    Assert.areEqual(String.empty, harness.logs.join("|"));
   }
 
   @TestMethod
