@@ -4,6 +4,20 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.62
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.101 with this version: `@noldova/desktop.window` peers on the kit at 0.0.101 or later, below 0.1.0 (#950).
+
+A module needs no change.
+
+**Web views**
+
+- An agent can take a web view again while its page waits for its next page's answer, as up to 0.0.59 (#957, #956).
+  Since 0.0.60 the take failed there as `Unavailable` after 2 seconds, and the next page came 2 seconds late with no `alert()` or `confirm()`.
+  The agent still can't print there: its input calls are refused as `Unavailable` until the engine confirms the page's print rule.
+- An agent that lets go of such a page no longer costs the person's next page its dialogs (#957, #956).
+
 ## 0.0.61
 
 An app and a module need no change.
