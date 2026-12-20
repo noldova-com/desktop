@@ -132,7 +132,7 @@ export class WebViewPrintGuard {
       return false;
     if (judge.isInPlace || !this.isControlled && judge.hasEarlier)
       return true;
-    return !judge.isHeldBack && await this.isInPlaceAsync(guest);
+    return !judge.isHeldBack && !judge.isOwed && await this.isInPlaceAsync(guest);
   }
 
   public async isInPlaceAsync(guest: IWebViewContents, session: string | null = null): Promise<boolean> {

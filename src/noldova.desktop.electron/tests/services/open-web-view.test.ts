@@ -1770,17 +1770,18 @@ export class OpenWebViewTests {
 
   @TestMethod
   public async startsNoWaitForALoadThatEndedWhileItsAnswerWaitedForThePrintRule(): Promise<void> {
-    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true } })).startAsync();
+    const harness = new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true } }));
     const { contents, filterCaller, open } = harness;
     const added = Promise.withResolvers<unknown>();
+    contents.debugger.replies.set(
+      "Page.addScriptToEvaluateOnNewDocument",
+      params => Reflect.get(params, "worldName") === "noldova.prints" ? added.promise : Promise.resolve({}));
+    await harness.startAsync();
     open.setAllowedOrigins(["https://example.com"]);
     harness.session.addresses.set("example.com", ["93.184.216.34"]);
     contents.show("https://example.com/");
     contents.loading = true;
     const load: IWebViewRequest = { id: 1, url: "https://example.com/next", resourceType: "mainFrame", method: "GET" };
-    contents.debugger.replies.set("Page.addScriptToEvaluateOnNewDocument", () => added.promise);
-    const controlled = open.setControlledAsync(true);
-    await OpenWebViewTests.drainAsync();
     await OpenWebViewTests.allowsAsync(open, load);
     await OpenWebViewTests.drainAsync();
 
@@ -1792,7 +1793,7 @@ export class OpenWebViewTests {
     const early = isAnswered;
     open.noteRequestEnd(load.id, true);
     added.resolve({ identifier: "3" });
-    await Promise.all([answered, controlled]);
+    await answered;
     void OpenWebViewTests.allowsAsync(open, { id: 2, url: "https://example.com/a.png", resourceType: "image" });
     await OpenWebViewTests.drainAsync();
 

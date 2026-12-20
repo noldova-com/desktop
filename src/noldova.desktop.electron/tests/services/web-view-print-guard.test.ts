@@ -191,6 +191,25 @@ export class WebViewPrintGuardTests {
   }
 
   @TestMethod
+  public async saysAtOnceThatTheNextPageLacksTheRuleOwedByATakeAskedJustBeforeThePageLeft(): Promise<void> {
+    this.guard.start(this.guest);
+    await yieldTurn();
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => new Promise(() => undefined));
+
+    const asked = this.guard.setControlledAsync(true);
+    await yieldTurn();
+    this.guard.noteLeave(7);
+    const isHeld = await asked;
+    this.guard.endLeave(7);
+    const waits = this.clock.pending;
+    const covers = await this.guard.coversNextPageAsync(this.guest);
+
+    Assert.areEqual("true,false", [isHeld, covers].join(","));
+    Assert.areEqual(waits, this.clock.pending);
+    Assert.areEqual(String.empty, this.logs.join("|"));
+  }
+
+  @TestMethod
   public async saysAtOnceThatTheNextPageLacksARuleAskedForWhileItLoadedUnlessThePageKeepsAStricterOne(): Promise<void> {
     this.guard.start(this.guest);
     await yieldTurn();
