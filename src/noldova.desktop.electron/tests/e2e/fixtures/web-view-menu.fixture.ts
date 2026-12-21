@@ -7,7 +7,7 @@
  */
 
 import { once } from "node:events";
-import { createServer, type Server } from "node:http";
+import { createServer, type Server, type ServerResponse } from "node:http";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
@@ -23,6 +23,7 @@ import { SpellingCheckFixture } from "./spelling-check.fixture.ts";
 
 export class WebViewMenuFixture {
   private static readonly HOST: string = "127.0.0.1";
+  private static readonly HELD_PATH: string = "/held";
   private static readonly IMAGE: Buffer = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
   private static readonly SOUND: Buffer = WebViewMenuFixture.createSound();
   private static readonly MENUS: string = "<!doctype html><title>Menus</title><body style=\"margin:0\">"
@@ -54,6 +55,7 @@ export class WebViewMenuFixture {
   ]);
 
   private readonly server: Server;
+  private readonly held: ServerResponse[];
   private readonly mainProcess: MainProcessFixture;
   private readonly window: Page;
   private readonly events: JSHandle<unknown[]>;
@@ -61,8 +63,9 @@ export class WebViewMenuFixture {
   public readonly origin: string;
   public readonly otherOrigin: string;
 
-  private constructor(server: Server, mainProcess: MainProcessFixture, events: JSHandle<unknown[]>, view: string, port: number) {
+  private constructor(server: Server, held: ServerResponse[], mainProcess: MainProcessFixture, events: JSHandle<unknown[]>, view: string, port: number) {
     this.server = server;
+    this.held = held;
     this.mainProcess = mainProcess;
     this.window = mainProcess.window;
     this.events = events;
@@ -74,14 +77,15 @@ export class WebViewMenuFixture {
   public static async openAsync(mainProcess: MainProcessFixture): Promise<WebViewMenuFixture> {
     const window = mainProcess.window;
     const view = window.locator("[data-fixture-content=pages-view-0]");
-    const server = await WebViewMenuFixture.startServerAsync();
+    const held: ServerResponse[] = [];
+    const server = await WebViewMenuFixture.startServerAsync(held);
     try {
       await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
       await CommandSearchFixture.searchAsync(window, "Open the page");
       await window.keyboard.press("Enter");
       await expect(window.locator("[data-fixture-content=pages-view-1]")).toHaveAttribute("data-view", /./);
       const id = await view.getAttribute("data-view") ?? String.empty;
-      const menus = new WebViewMenuFixture(server, mainProcess, await WebViewMenuFixture.listenAsync(window), id, WebViewMenuFixture.portOf(server));
+      const menus = new WebViewMenuFixture(server, held, mainProcess, await WebViewMenuFixture.listenAsync(window), id, WebViewMenuFixture.portOf(server));
       await PageBridgeFixture.payloadAsync(window, "pages.allow", [menus.origin, menus.otherOrigin]);
       await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${menus.origin}/menus` });
       await expect(view).toHaveText("Menus");
@@ -109,12 +113,23 @@ export class WebViewMenuFixture {
     }, [script, frame, view] as const);
   }
 
-  public keepBusyAsync(frame: string, milliseconds: number): Promise<void> {
-    return this.mainProcess.application.evaluate(({ webContents }, [address, length]) => {
+  public async keepBusyAsync(frame: string): Promise<void> {
+    await this.mainProcess.application.evaluate(({ webContents }, [address, path]) => {
       const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
       const place = guest?.mainFrame.framesInSubtree.find(t => t.url === address);
-      void place?.executeJavaScript(`for (const end = Date.now() + ${length}; Date.now() < end;); globalThis.busyUntil = Date.now();`);
-    }, [frame, milliseconds] as const);
+      void place?.executeJavaScript(`{
+        const request = new XMLHttpRequest();
+        request.open("GET", ${JSON.stringify(path)}, false);
+        request.send();
+        globalThis.releasedWith = request.status;
+      }`);
+    }, [frame, WebViewMenuFixture.HELD_PATH] as const);
+    await expect.poll(() => this.held.length).toBe(1);
+  }
+
+  public release(): void {
+    for (const response of this.held.splice(0))
+      response.writeHead(200).end();
   }
 
   public readFocusAsync(view: number = 0): Promise<string | null> {
@@ -235,7 +250,7 @@ export class WebViewMenuFixture {
     });
   }
 
-  private static async startServerAsync(): Promise<Server> {
+  private static async startServerAsync(held: ServerResponse[]): Promise<Server> {
     const server = createServer((request, response) => {
       const page = WebViewMenuFixture.PAGES.get(request.url ?? String.empty);
       if (!Object.isUndefined(page))
@@ -244,6 +259,8 @@ export class WebViewMenuFixture {
         response.writeHead(200, { "Content-Type": "image/png" }).end(WebViewMenuFixture.IMAGE);
       else if (request.url === "/tone.wav")
         response.writeHead(200, { "Content-Type": "audio/wav", "Content-Length": WebViewMenuFixture.SOUND.length }).end(WebViewMenuFixture.SOUND);
+      else if (request.url === WebViewMenuFixture.HELD_PATH)
+        held.push(response);
       else
         response.writeHead(404).end();
     });
