@@ -172,6 +172,7 @@ export type { IModuleDatabase } from "../interfaces/i-module-database.js";
 export type { IModuleLog } from "../interfaces/i-module-log.js";
 export type { IModuleSecrets } from "../interfaces/i-module-secrets.js";
 export type { IModuleSettings } from "../interfaces/i-module-settings.js";
+export type { IModuleTrash } from "../interfaces/i-module-trash.js";
 export type { IPermissionAnswerer } from "../interfaces/i-permission-answerer.js";
 export type { IPermissionDetail } from "../interfaces/i-permission-detail.js";
 export type { IPermissionRequest } from "../interfaces/i-permission-request.js";

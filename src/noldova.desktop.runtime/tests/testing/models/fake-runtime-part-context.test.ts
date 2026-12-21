@@ -33,6 +33,7 @@ export class FakeRuntimePartContextTests {
     webViews: ["fake", t => t.webViews],
     files: ["fake", t => t.files],
     secrets: ["fake", t => t.secrets],
+    trash: ["fake", t => t.trash],
     appWindows: ["fake", t => t.appWindows],
     shortcuts: ["fake", t => t.shortcuts],
     getWorkFolderAsync: ["answered", t => t.getWorkFolderAsync()],

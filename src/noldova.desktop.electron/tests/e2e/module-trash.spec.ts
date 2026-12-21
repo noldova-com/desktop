@@ -1,0 +1,55 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { lstat, mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
+import { expect, test } from "./fixtures/main-process-test.fixture.ts";
+import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
+
+test.describe("module trash", () => {
+  const moveAsync = async (mainProcess: MainProcessFixture, folder: string, name: string): Promise<string> => {
+    const answer = await PageBridgeFixture.answerAsync(mainProcess.window, "notes.moveToTrash", { folder, name });
+    return answer.hasField("failure") ? answer.readObject("failure").readString("code") : "moved";
+  };
+
+  test("a module's runtime part moves its own file, folder and link to the system's trash, a link's target stays untouched, and nothing outside its folders moves", async ({ mainProcess }) => {
+    await expect(mainProcess.window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+    const modules = path.join(mainProcess.dataDirectory, "modules");
+    const own = path.join(modules, "notes", "scratch");
+    const outside = path.join(modules, "outside");
+    await mkdir(path.join(own, "old notes"), { recursive: true });
+    await mkdir(outside, { recursive: true });
+    await writeFile(path.join(own, "draft.txt"), "a draft");
+    await writeFile(path.join(own, "old notes", "note.txt"), "an old note");
+    await writeFile(path.join(outside, "keep.txt"), "kept");
+    await symlink(outside, path.join(own, "linked"), "junction");
+
+    const refused = [
+      await moveAsync(mainProcess, path.join("scratch", "linked"), "keep.txt"),
+      await moveAsync(mainProcess, path.join("..", "outside"), "keep.txt"),
+      await moveAsync(mainProcess, "scratch", path.join("..", "scratch")),
+      await moveAsync(mainProcess, "scratch", "missing.txt")
+    ];
+    const before = (await readdir(own)).sort();
+    const moved = [
+      await moveAsync(mainProcess, "scratch", "linked"),
+      await moveAsync(mainProcess, "scratch", "draft.txt"),
+      await moveAsync(mainProcess, "scratch", "old notes")
+    ];
+
+    expect(refused).toEqual(["InvalidParams", "InvalidParams", "InvalidParams", "NotFound"]);
+    expect(before).toEqual(["draft.txt", "linked", "old notes"]);
+    expect(moved).toEqual(["moved", "moved", "moved"]);
+    expect(await readdir(own)).toEqual([]);
+    expect((await lstat(outside)).isDirectory()).toBe(true);
+    expect(await readFile(path.join(outside, "keep.txt"), "utf8")).toBe("kept");
+    await mainProcess.checkpointAsync("module-items-trashed");
+  });
+});

@@ -1784,6 +1784,14 @@ export class Resources {
     return `The runtime sent a web view command that is not valid, so it was not answered: ${reason}`;
   }
 
+  public static formatTrashCommandInvalid(reason: string): string {
+    return `The runtime sent a trash command that is not valid, so it was not answered: ${reason}`;
+  }
+
+  public static formatTrashRefused(reason: string): string {
+    return `An item was not moved to the trash: ${reason}`;
+  }
+
   public static formatSecretCommandInvalid(reason: string): string {
     return `The runtime sent a secret command that is not valid, so it was not answered: ${reason}`;
   }
