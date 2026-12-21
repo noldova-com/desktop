@@ -83,7 +83,7 @@ export class ModuleTrashTests {
 
     const outcomes: string[] = [];
     for (const folder of [outside, temporary.path, `${data}-other`, path.join(data, "out"), path.join(data, "out") + path.sep, path.join(data, "in"), path.join(data, "file"),
-      path.join(data, "out", "deep"), path.join(data, "..", "outside"), path.join(data, "gone"), "data", "", `${data}\0`])
+      path.join(data, "out", "deep"), [data, "..", "..", "outside"].join(path.sep), path.join(data, "gone"), "data", "", `${data}\0`])
       outcomes.push(await ModuleTrashTests.outcomeAsync(trash.moveAsync(folder, "draft.txt")));
 
     Assert.areEqual([
@@ -126,6 +126,7 @@ export class ModuleTrashTests {
       cli.sendMessages(new Request("cli:3", ShellMethods.trashAnswered, new TrashAnswered(1, TrashFailureKind.Refused).toJson()));
       const forged = await RuntimeHostFixture.readAnswerAsync(cli);
       main.sendMessages(new Request("main:1", ShellMethods.trashAnswered, new TrashAnswered(1).toJson()));
+      await RuntimeHostFixture.readAnswerAsync(main);
       const moved = await RuntimeHostFixture.readAnswerAsync(cli);
       cli.sendMessages(new Request("cli:4", echo, { name: "old", isWork: true }));
       const second = await UpdateBarrierFixture.readEventAsync(main, ShellEvents.trashCommand);

@@ -7,6 +7,7 @@
  */
 
 import { lstat, mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 
 import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
@@ -14,6 +15,9 @@ import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 
 test.describe("module trash", () => {
+  const userData = path.join(os.tmpdir(), "user-data");
+  test.use({ mainProcessEnvironment: process.platform === "linux" ? { HOME: os.tmpdir(), XDG_DATA_HOME: userData } : {} });
+
   const moveAsync = async (mainProcess: MainProcessFixture, folder: string, name: string): Promise<string> => {
     const answer = await PageBridgeFixture.answerAsync(mainProcess.window, "notes.moveToTrash", { folder, name });
     return answer.hasField("failure") ? answer.readObject("failure").readString("code") : "moved";
@@ -48,6 +52,8 @@ test.describe("module trash", () => {
     expect(before).toEqual(["draft.txt", "linked", "old notes"]);
     expect(moved).toEqual(["moved", "moved", "moved"]);
     expect(await readdir(own)).toEqual([]);
+    if (process.platform === "linux")
+      expect((await readdir(path.join(userData, "Trash", "files"))).sort()).toEqual(["draft.txt", "linked", "old notes"]);
     expect((await lstat(outside)).isDirectory()).toBe(true);
     expect(await readFile(path.join(outside, "keep.txt"), "utf8")).toBe("kept");
     await mainProcess.checkpointAsync("module-items-trashed");
