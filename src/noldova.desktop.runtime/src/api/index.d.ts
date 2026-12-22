@@ -196,6 +196,38 @@ export declare class DatabaseBusyException extends RuntimeException {
 }
 
 /**
+ * The exception a save in the background fails with when it isn't known to be on the disk: the thread that flushes it
+ * ended first, or the transaction it belongs to is still open. The change stays in the database, but a power loss may
+ * undo it.
+ */
+export declare class SaveNotFlushedException extends RuntimeException {
+  /**
+   * The absolute path of the database.
+   */
+  public readonly file: string;
+
+  /**
+   * Why the save isn't known to be on the disk.
+   */
+  public readonly reason: string;
+
+  /**
+   * Creates the exception, with its message from the package's own text.
+   *
+   * @param file The absolute path of the database.
+   * @param reason Why the save isn't known to be on the disk.
+   * @param options The cause, when another error is behind it.
+   * @example
+   * ```ts
+   * import { SaveNotFlushedException } from "@noldova/desktop.runtime";
+   *
+   * export const failure: SaveNotFlushedException = new SaveNotFlushedException("notes.sqlite", "it exited with code 1");
+   * ```
+   */
+  public constructor(file: string, reason: string, options?: ExceptionOptions);
+}
+
+/**
  * The exception thrown when SQLite fails to read or write a database's files,
  * its "disk I/O error", so the failure names the file and SQLite's extended
  * code, such as 266 for a failed read. It keeps the SQLite error as its cause,
@@ -1889,7 +1921,8 @@ export declare class MigratedDatabase implements Disposable {
    * wait for the disk. The change outlives a crash of the process, since the write-ahead log keeps it, but not
    * necessarily a crash or power loss of the system, so use it only for a record that matters within the system's
    * current boot, such as one naming a running process. Every commit after it flushes again. Inside a transaction,
-   * the transaction's commit flushes as usual.
+   * the transaction's commit flushes as usual. `IBackgroundSaves.savedAsync` covers it only while a thread saves in
+   * the background.
    * @param statement The SQL statement, with `?` placeholders.
    * @param values The placeholders' values, in order.
    * @returns How many rows changed and the last inserted row id.
@@ -1967,10 +2000,27 @@ export declare class MigratedDatabase implements Disposable {
   public reclaimSpaceAsync(): Promise<void>;
 
   /**
+   * Saves this database's changes without holding the calling thread while the disk stalls, once
+   * {@link IBackgroundSaves.start} is called. Until then every save waits for the disk itself.
+   *
+   * @example
+   * ```ts
+   * import type { MigratedDatabase } from "@noldova/desktop.runtime";
+   *
+   * export function start(database: MigratedDatabase): void {
+   *   database.backgroundSaves.start();
+   * }
+   * ```
+   */
+  public get backgroundSaves(): IBackgroundSaves;
+
+  /**
    * Closes the database; closing again does nothing. Once this returns, nothing of the runtime's uses the database or
    * makes a file in its folder, so the folder can be moved or removed: the flush that the runtime starts after opening
    * has ended, or never starts. It never waits for another connection, and for a step of that flush that a slow disk
-   * hasn't finished, it waits up to 5 seconds; the flush then ends on its own.
+   * hasn't finished, it waits up to 5 seconds; the flush then ends on its own. When its saves run in the background,
+   * it waits without a limit for the step their thread is at, since that thread must not write once this has returned,
+   * then flushes what was saved itself; when that fails, it says so in the diagnostics and the waiting saves reject.
    *
    * @example
    * ```ts
@@ -8252,6 +8302,75 @@ export interface IRuntimePart {
 }
 
 /**
+ * Saves a database's changes in the background: `run` and `transaction` return once SQLite has written the change to
+ * its write-ahead log, which outlives a crash of the process, and a thread of the runtime's makes it outlive a power
+ * loss. {@link IBackgroundSaves.savedAsync} says when it does; until then a power loss may undo the change, whole.
+ */
+export interface IBackgroundSaves {
+  /**
+   * Starts the thread, until the database closes. When the thread fails, the saves that wait for it reject, the
+   * database says why in its diagnostics, and each later save waits for the disk itself, as before this call. Calling
+   * it again does nothing.
+   *
+   * @throws Error synchronously when the database is closed, the flush of a file this opening created fails, or the thread can't start; saves then keep waiting for the disk themselves.
+   * @example
+   * ```ts
+   * import type { IBackgroundSaves } from "@noldova/desktop.runtime";
+   *
+   * export function start(saves: IBackgroundSaves): void {
+   *   saves.start();
+   * }
+   * ```
+   */
+  start(): void;
+
+  /**
+   * Waits while the thread moves the write-ahead log into the file and begins it anew, which it does each time the log
+   * reaches about 4 MB, so a save right after it doesn't hold the calling thread. A save that doesn't wait for it is as
+   * safe, but may hold the thread until the log has started. When another connection locks the emptied log first, it
+   * waits until that one lets go, as the save itself would. Never wait for it inside a transaction.
+   *
+   * @returns A promise that resolves at once unless the log is starting anew.
+   * @example
+   * ```ts
+   * import type { IBackgroundSaves, IModuleDatabase } from "@noldova/desktop.runtime";
+   *
+   * export async function addNoteAsync(database: IModuleDatabase, saves: IBackgroundSaves, id: string): Promise<void> {
+   *   await saves.readyAsync();
+   *   database.run("INSERT INTO notes (id) VALUES (?)", id);
+   *   await saves.savedAsync();
+   * }
+   * ```
+   */
+  readyAsync(): Promise<void>;
+
+  /**
+   * Waits until every change committed before the call is on the disk, so a power loss can't undo it: it resolves only
+   * after a flush that began after the change was written has succeeded. One flush covers all the saves that wait for
+   * it. Before {@link IBackgroundSaves.start} it resolves at once, since each commit has waited for the disk itself;
+   * so it doesn't cover a `ModuleDatabase.runUnflushed` made while no thread saves in the background, which waits for
+   * no flush on purpose.
+   * Call it after every save, also one that may be lost, since it is what starts the flush. A rejection nobody awaits
+   * doesn't end the runtime; the diagnostics say when the thread or the flush at the close failed, not each rejection.
+   *
+   * @returns A promise that resolves once the changes are on the disk.
+   * @throws {SaveNotFlushedException} As the rejection of the promise, when the thread failed before it had flushed the changes, or a transaction is still open. The changes are still in the database; after a failure, calling it again flushes them.
+   * @throws {DatabaseBusyException} As the rejection of the promise, when the thread failed or the database closed, and another connection kept the changes from being flushed then; calling it again on an open database tries again.
+   * @throws {DatabaseIoException} As the rejection of the promise, when SQLite failed to flush the changes after the thread failed or as the database closed; they are still in the database, but a power loss may undo them.
+   * @example
+   * ```ts
+   * import type { IBackgroundSaves, IModuleDatabase } from "@noldova/desktop.runtime";
+   *
+   * export async function deleteNoteAsync(database: IModuleDatabase, saves: IBackgroundSaves, id: string): Promise<void> {
+   *   database.run("DELETE FROM notes WHERE id = ?", id);
+   *   await saves.savedAsync();
+   * }
+   * ```
+   */
+  savedAsync(): Promise<void>;
+}
+
+/**
  * A module's own database as its runtime part uses it: queries, changes and
  * transactions. The runtime owns its lifetime.
  */
@@ -8360,6 +8479,22 @@ export interface IModuleDatabase {
    * ```
    */
   reclaimSpaceAsync(): Promise<void>;
+
+  /**
+   * Saves this database's changes without holding the calling thread while the disk stalls, once
+   * {@link IBackgroundSaves.start} is called. Every database the runtime opens has it; an implementation of a
+   * module's own may leave it out, and its saves then count as on the disk once they return.
+   *
+   * @example
+   * ```ts
+   * import type { IModuleDatabase } from "@noldova/desktop.runtime";
+   *
+   * export function start(database: IModuleDatabase): void {
+   *   database.backgroundSaves?.start();
+   * }
+   * ```
+   */
+  readonly backgroundSaves?: IBackgroundSaves;
 }
 
 /**
@@ -8815,7 +8950,7 @@ export interface IModuleLog {
  * `tools.openSession`, `startProcessAsync`, `startPseudoTerminalAsync`, the web
  * views' `navigateAsync`, `actAsync`, `setAllowedOriginsAsync`,
  * `setControlledAsync`, `leaveFullScreenAsync`, `setFilteredAsync`,
- * `setPrivacyAsync`, `clearSiteDataAsync` and `clearProfileAsync`, and their relay's `sendAsync`
+ * `setPrivacyAsync`, `clearSiteDataAsync`, `findStoredSitesAsync` and `clearProfileAsync`, and their relay's `sendAsync`
  * throw {@link ModuleDeactivatedException} and send nothing. So the part's next
  * activation registers the same names again.
  */
@@ -17342,8 +17477,11 @@ export interface IPermissionAnswerer {
    * Answers one request that no remembered answer decides.
    *
    * @param question The request, with the module that raised it and the call's session and scope.
-   * @param signal Aborts when the answer is no longer wanted: the request expired after 5 minutes, or its call was
-   * aborted, so the answerer removes its card.
+   * @param signal Aborts when the question ends so the answerer can remove its card. Its reason is the
+   * `PermissionDecision` that ended the wait, including `Expired` on timeout, `Withdrawn` on cancellation and
+   * `Denied` on removal of the answerer. It contains no request content or caller abort reason.
+   * Older runtimes give a generic `AbortError`. If the reason is not a recognized `PermissionDecision`,
+   * the answerer knows only that the wait ended.
    * @returns A promise of the decision. An allowing or remembered decision counts only when the request offers its
    * option; any other answer, a rejection or a throw denies the request, and `Expired` expires it.
    * @example
@@ -18440,6 +18578,32 @@ export interface IRuntimeWebViews {
    * deactivated, and nothing is sent.
    */
   clearSiteDataAsync(profileKey: string, origin: string): Promise<void>;
+
+  /**
+   * Asks which of some sites still store something in one of the module's profiles: a cookie of the origin's whole site, or
+   * local storage, a database, a cache, a file or a service worker of the origin itself. What a site keeps only for the open
+   * page, its session storage, doesn't count, nor does the storage other than cookies it keeps inside other sites' pages.
+   *
+   * @param profileKey The profile's key.
+   * @param origins The sites' origins, 1 to 100, each such as `https://example.com`.
+   * @returns Those of the origins that store something, in the order given. It holds no cookie's name or value.
+   * @throws {WebViewFailureException} The promise rejects as `NotAllowed` when the module's `webViews.json` declares no
+   * `privacy.siteUse`, as `Unavailable` when the engine doesn't answer for one of the sites, and when the main process fails
+   * the call or can't be reached.
+   * @throws {ArgumentException} The promise rejects when the profile's key or an origin isn't valid, or there are none or more than 100.
+   * @throws {ModuleDeactivatedException} The promise rejects once the part has
+   * deactivated, and nothing is sent.
+   *
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export async function isStoringAsync(context: IRuntimePartContext, origin: string): Promise<boolean> {
+   *   return (await context.webViews.findStoredSitesAsync("default", [origin])).length > 0;
+   * }
+   * ```
+   */
+  findStoredSitesAsync(profileKey: string, origins: readonly string[]): Promise<readonly string[]>;
 
   /**
    * Clears a profile's cookies, storage and cache, and ends the pending calls

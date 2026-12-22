@@ -13,6 +13,7 @@ export enum WebViewEventKind {
   LoadFailed = "LoadFailed",
   NavigationRefused = "NavigationRefused",
   LinkPressed = "LinkPressed",
+  PageUsed = "PageUsed",
   FrameNavigationRefused = "FrameNavigationRefused",
   Crashed = "Crashed",
   ProfileCleared = "ProfileCleared",

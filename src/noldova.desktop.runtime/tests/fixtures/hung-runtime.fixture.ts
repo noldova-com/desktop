@@ -8,18 +8,32 @@
 
 import { type ChildProcessByStdio, spawn } from "node:child_process";
 import { once } from "node:events";
+import { writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
+import path from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
-import { DataDirectory, DiscoveryPublisher, Endpoint, OwnershipLock, RuntimeDiscovery } from "@noldova/desktop.runtime";
+import { DataDirectory, DiscoveryPublisher, Endpoint, Migration, ModuleDatabase, OwnershipLock, RuntimeDiscovery } from "@noldova/desktop.runtime";
 
 import { FolderProtectorFixture } from "./folder-protector.fixture.js";
 import { RuntimeServerFixture } from "./runtime-server.fixture.js";
 
 export class HungRuntimeFixture implements AsyncDisposable {
+  public static readonly NOTES: Migration = new Migration("create-notes", ["CREATE TABLE notes (id INTEGER PRIMARY KEY) STRICT"]);
+
   private static readonly LOADED: string = "loaded";
+  private static readonly HOLDING: string = "holding";
+  private static readonly HOLD_FLUSHES: string = [
+    "const fs = require('node:fs');",
+    "const { isMainThread } = require('node:worker_threads');",
+    "if (!isMainThread)",
+    "  fs.fdatasyncSync = () => {",
+    `    fs.writeSync(1, '${HungRuntimeFixture.HOLDING}\\n');`,
+    "    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);",
+    "  };"
+  ].join("\n");
 
   private readonly child: ChildProcessByStdio<Writable, Readable, null>;
   private held: number = 0;
@@ -54,7 +68,9 @@ export class HungRuntimeFixture implements AsyncDisposable {
   }
 
   public static async loadAsync(root: string): Promise<HungRuntimeFixture> {
-    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), root], { stdio: ["pipe", "pipe", "inherit"], windowsHide: true });
+    const hold = path.join(path.dirname(root), "hold-flushes.cjs");
+    await writeFile(hold, HungRuntimeFixture.HOLD_FLUSHES);
+    const child = spawn(process.execPath, ["--require", hold, fileURLToPath(import.meta.url), root], { stdio: ["pipe", "pipe", "inherit"], windowsHide: true });
     child.stdout.setEncoding("utf8");
     const report = await HungRuntimeFixture.readAsync(child);
     if (report !== HungRuntimeFixture.LOADED)
@@ -74,6 +90,14 @@ export class HungRuntimeFixture implements AsyncDisposable {
     if (!Number.isInteger(held) || held <= 0)
       throw new Error(`The hung runtime did not start: ${await report}`);
     this.held = held;
+  }
+
+  public async closeOnAHeldFlushAsync(): Promise<void> {
+    const report = HungRuntimeFixture.readAsync(this.child);
+    this.child.stdin.write("\n");
+    if (await report !== HungRuntimeFixture.HOLDING)
+      throw new Error(`The hung runtime did not reach its flush: ${await report}`);
+    this.child.stdin.write("\n");
   }
 
   public async giveUpAsync(): Promise<void> {
@@ -99,6 +123,7 @@ export class HungRuntimeFixture implements AsyncDisposable {
     const identity = RuntimeServerFixture.IDENTITY;
     await new DiscoveryPublisher(lock, new FolderProtectorFixture()).publishAsync(new RuntimeDiscovery(
       String(Endpoint.tcp(port)), RuntimeServerFixture.TOKEN, process.pid, process.execPath, identity.productVersion, identity.protocolVersion, identity.fingerprint));
+    process.stdin.once("data", () => void HungRuntimeFixture.saveOwnAsync(root, () => lock.release()));
     process.stdin.once("end", () => {
       held.kill("SIGKILL");
       server.close();
@@ -106,6 +131,18 @@ export class HungRuntimeFixture implements AsyncDisposable {
       process.exit(0);
     });
     process.stdout.write(`${String(held.pid)}\n`);
+  }
+
+  private static async saveOwnAsync(root: string, release: () => void): Promise<void> {
+    const database = await ModuleDatabase.openAsync(new DataDirectory(root), "notes", [HungRuntimeFixture.NOTES]);
+    process.stdin.once("data", () => {
+      database.close();
+      release();
+      process.exit(0);
+    });
+    database.backgroundSaves.start();
+    database.run("INSERT INTO notes (id) VALUES (1)");
+    void database.backgroundSaves.savedAsync();
   }
 
   private static readAsync(child: ChildProcessByStdio<Writable, Readable, null>): Promise<string> {

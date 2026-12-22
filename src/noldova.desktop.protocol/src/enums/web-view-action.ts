@@ -21,5 +21,6 @@ export enum WebViewAction {
   LeaveFullScreen = "LeaveFullScreen",
   SetFiltered = "SetFiltered",
   SetPrivacy = "SetPrivacy",
-  ClearSiteData = "ClearSiteData"
+  ClearSiteData = "ClearSiteData",
+  FindStoredSites = "FindStoredSites"
 }

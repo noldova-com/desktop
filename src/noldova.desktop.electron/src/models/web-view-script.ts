@@ -9,6 +9,7 @@
 export class WebViewScript {
   public readonly source: string;
   public id: string | null = null;
+  public answered: Promise<void> = Promise.resolve();
   public isDropped: boolean = false;
 
   public constructor(source: string) {
