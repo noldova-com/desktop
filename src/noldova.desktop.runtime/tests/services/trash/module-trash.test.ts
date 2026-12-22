@@ -20,6 +20,7 @@ import { EventChannel } from "../../../src/models/event-channel.js";
 import { ModuleTrash } from "../../../src/services/trash/module-trash.js";
 import { TrashCenter } from "../../../src/services/trash/trash-center.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
+import { ModuleFoldersFixture } from "../../fixtures/module-folders.fixture.js";
 import { ModuleSourceFixture } from "../../fixtures/module-source.fixture.js";
 import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
 import { UpdateBarrierFixture } from "../../fixtures/update-barrier.fixture.js";
@@ -51,7 +52,7 @@ export class ModuleTrashTests {
   @TestMethod
   public async asksForAnItemOfItsFoldersAndTheirFoldersByTheRealFolderAndTheName(): Promise<void> {
     await using temporary = await TemporaryFolderFixture.createAsync();
-    const { data, work } = await ModuleTrashTests.createFoldersAsync(temporary.path);
+    const { data, work } = await ModuleFoldersFixture.createAsync(temporary.path);
     const inner = path.join(data, "chats", "one");
     await mkdir(inner, { recursive: true });
     const trash = this.createTrash([data, work, path.join(temporary.path, "missing")]);
@@ -72,7 +73,7 @@ export class ModuleTrashTests {
   @TestMethod
   public async refusesAFolderOutsideItsOwnOneThatIsALinkOrAFileAndAMissingOneAndAsksForNothing(): Promise<void> {
     await using temporary = await TemporaryFolderFixture.createAsync();
-    const { data, work } = await ModuleTrashTests.createFoldersAsync(temporary.path);
+    const { data, work } = await ModuleFoldersFixture.createAsync(temporary.path);
     const outside = path.join(temporary.path, "outside");
     await mkdir(path.join(outside, "deep"), { recursive: true });
     await symlink(outside, path.join(data, "out"), "junction");
@@ -97,7 +98,7 @@ export class ModuleTrashTests {
   @TestMethod
   public async passesOnAFailureThatSaysNothingIsMissing(): Promise<void> {
     await using temporary = await TemporaryFolderFixture.createAsync();
-    const { data } = await ModuleTrashTests.createFoldersAsync(temporary.path);
+    const { data } = await ModuleFoldersFixture.createAsync(temporary.path);
     const loop = path.join(data, "loop");
     await symlink(loop, loop, "junction");
 
@@ -110,7 +111,7 @@ export class ModuleTrashTests {
   @TestMethod
   public async refusesANameThatIsAPathAndOnWindowsOneThatReadsAsAnotherName(): Promise<void> {
     await using temporary = await TemporaryFolderFixture.createAsync();
-    const { data } = await ModuleTrashTests.createFoldersAsync(temporary.path);
+    const { data } = await ModuleFoldersFixture.createAsync(temporary.path);
 
     const refused: string[] = [];
     for (const name of ["", ".", "..", "../outside", "a/b", "/"])
@@ -160,13 +161,6 @@ export class ModuleTrashTests {
     }, () => undefined));
     center.check(ModuleTrashTests.MAIN);
     return new ModuleTrash(center, folders, platform);
-  }
-
-  private static async createFoldersAsync(root: string): Promise<{ readonly data: string; readonly work: string }> {
-    const folders = { data: path.join(root, "modules", "notes"), work: path.join(root, "work", "notes") };
-    await mkdir(folders.data, { recursive: true });
-    await mkdir(folders.work, { recursive: true });
-    return folders;
   }
 
   private static outcomeAsync(move: Promise<void>): Promise<string> {

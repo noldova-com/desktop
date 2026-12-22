@@ -312,6 +312,7 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
 - A runtime part moves its module's own files to the system's trash with its context's `trash.moveAsync(folder, name)`: the Trash on macOS, the Recycle Bin on Windows and the desktop's trash on Linux, where the person can take them back.
   Nothing is ever deleted for good instead.
   Where the system has no trash, as on Linux for a file on a system mount of its own such as a separate `/tmp`, the call fails as `Unavailable` and the item stays where it is.
+  It fails the same way on Windows for an item the drive's Recycle Bin wouldn't keep, such as a file larger than the bin.
 - The call moves one file, folder or link, named by its folder and its name in it, as [RUNTIME.md](RUNTIME.md#the-systems-trash) says.
   The folder is the module's own data folder, its work folder or a folder in them, and never itself a link; the name is a single name, never a path.
 - A link moves as a link, and what it points to stays untouched, a Windows junction's target too.

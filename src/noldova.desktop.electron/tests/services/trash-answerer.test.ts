@@ -23,6 +23,7 @@ import { FakeRuntimeConnection } from "../fixtures/fake-runtime-connection.fixtu
 import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { StartedMainProcessFixture } from "../fixtures/started-main-process.fixture.js";
+import { WindowsDiskFixture } from "../fixtures/windows-disk.fixture.js";
 
 @TestClass
 export class TrashAnswererTests {
@@ -99,15 +100,35 @@ export class TrashAnswererTests {
       const started = await TrashAnswererTests.startAsync();
       await writeFile(path.join(folder, "draft.txt"), "text");
 
-      started.electron.shell.trashFailure = new Error("Failed to move item to trash");
+      started.electron.shell.trashFailure = new Error("The file “draft.txt” doesn’t exist.");
       const refused = await this.moveAsync(started, folder, "draft.txt");
       const unreadable = await TrashAnswererTests.startAsync(process.platform, `EACCES: permission denied, lstat '${path.join(folder, "draft.txt")}'`);
       const denied = await this.moveAsync(unreadable, folder, "draft.txt");
 
       Assert.areEqual("Refused,Refused", [refused["failure"], denied["failure"]].join(","));
-      Assert.areEqual(`${TrashAnswererTests.REFUSED}Error: Failed to move item to trash`, MainProcessStartFixture.readErrors(started.process, TrashAnswererTests.REFUSED).join("\n"));
+      Assert.areEqual(`${TrashAnswererTests.REFUSED}the system gave no error code`, MainProcessStartFixture.readErrors(started.process, TrashAnswererTests.REFUSED).join("\n"));
       Assert.areEqual(`${TrashAnswererTests.REFUSED}EACCES`, MainProcessStartFixture.readErrors(unreadable.process, TrashAnswererTests.REFUSED).join("\n"));
       Assert.areEqual(0, unreadable.electron.shell.trashed.length);
+    });
+  }
+
+  @TestMethod
+  public givesANewRuntimeNoAnswerToACommandOfTheOneBeforeIt(): Promise<void> {
+    return TrashAnswererTests.runAsync(async folder => {
+      const next = new FakeRuntimeConnection();
+      const { electron, launcher, connection } = await TrashAnswererTests.startAsync(process.platform, null, next);
+      const moved = Promise.withResolvers<void>();
+      electron.shell.trashHold = moved.promise;
+      await writeFile(path.join(folder, "draft.txt"), "text");
+
+      launcher.listener?.onEvent(new Event(ShellEvents.trashCommand, new TrashCommand(1, folder, "draft.txt").toJson()));
+      await Condition.waitAsync(() => electron.shell.trashed.length === 1);
+      launcher.listener?.onDisconnected(null);
+      await Condition.waitAsync(() => next.calls.length > 0);
+      moved.resolve();
+      await Condition.waitAsync(() => TrashAnswererTests.answers(connection).length === 1);
+
+      Assert.areEqual(0, TrashAnswererTests.answers(next).length);
     });
   }
 
@@ -137,12 +158,15 @@ export class TrashAnswererTests {
     }
   }
 
-  private static async startAsync(platform: string = process.platform, unreadable: string | null = null): Promise<StartedMainProcessFixture> {
+  private static async startAsync(platform: string = process.platform, unreadable: string | null = null,
+    ...later: readonly FakeRuntimeConnection[]): Promise<StartedMainProcessFixture> {
     const connection = new FakeRuntimeConnection();
-    const launcher = new FakeRuntimeLauncher(connection);
+    const launcher = new FakeRuntimeLauncher(connection, ...later);
     const environment = new FakeMainProcessEnvironment(platform);
+    const disk = new WindowsDiskFixture();
+    environment.programs.answers = (file, programArguments) => disk.answer(file, programArguments);
     if (!Object.isNull(unreadable))
-      environment.files = { ...environment.files, lstat: () => Promise.reject(Object.assign(new Error(unreadable), { code: "EACCES" })) };
+      environment.diskFiles = { ...environment.diskFiles, lstat: () => Promise.reject(Object.assign(new Error(unreadable), { code: "EACCES" })) };
     const electron = await MainProcessStartFixture.startReadyAsync(platform, launcher, new FakeElectron(), new FakeDeviceIdentity(), environment);
     return new StartedMainProcessFixture(electron, launcher, connection, environment);
   }

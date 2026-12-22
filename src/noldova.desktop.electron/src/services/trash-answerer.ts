@@ -12,30 +12,35 @@ import "@noldova/context.core";
 import { JsonException, type JsonValue } from "@noldova/context.json";
 import { ShellMethods, TrashAnswered, TrashCommand, TrashFailureKind } from "@noldova/desktop.protocol";
 
+import type { IDiskFiles } from "../interfaces/i-disk-files.js";
 import type { IShellHost } from "../interfaces/i-shell-host.js";
-import type { IShownPathFiles } from "../interfaces/i-shown-path-files.js";
 import { CaughtFailure } from "../models/caught-failure.js";
 import { ErrorCode } from "../models/error-code.js";
 import { Resources } from "../resources.js";
+import type { RecycleBin } from "./recycle-bin.js";
 import type { RuntimeCaller } from "./runtime-caller.js";
 import { ShownFilePolicy } from "./shown-file-policy.js";
 
 export class TrashAnswerer {
   private readonly shell: IShellHost;
   private readonly platform: string;
-  private readonly files: IShownPathFiles;
+  private readonly files: IDiskFiles;
+  private readonly bin: RecycleBin;
   private readonly runtime: RuntimeCaller;
   private readonly log: (text: string) => void;
 
-  public constructor(shell: IShellHost, platform: string, files: IShownPathFiles, runtime: RuntimeCaller, log: (text: string) => void) {
+  public constructor(shell: IShellHost, platform: string, files: IDiskFiles, bin: RecycleBin, runtime: RuntimeCaller,
+    log: (text: string) => void) {
     this.shell = shell;
     this.platform = platform;
     this.files = files;
+    this.bin = bin;
     this.runtime = runtime;
     this.log = log;
   }
 
   public async answerAsync(payload: JsonValue): Promise<void> {
+    const asker = this.runtime.pinned();
     let command: TrashCommand;
     try {
       command = TrashCommand.fromJson(payload);
@@ -45,35 +50,42 @@ export class TrashAnswerer {
       return;
     }
     const failure = await this.moveAsync(command);
-    await this.runtime.callAsync(ShellMethods.trashAnswered, new TrashAnswered(command.call, failure).toJson());
+    await asker.callAsync(ShellMethods.trashAnswered, new TrashAnswered(command.call, failure).toJson());
   }
 
   private async moveAsync(command: TrashCommand): Promise<TrashFailureKind | null> {
     const { folder, name } = command;
     if (!TrashCommand.isItemName(name, this.platform) || !Object.isNull(ShownFilePolicy.findPathRefusal(folder, this.platform, Resources.shownFileNotAbsolute)))
       return TrashFailureKind.Unsafe;
-    const item = (this.platform === Resources.windowsPlatform ? win32 : posix).join(folder, name);
+    const isWindows = this.platform === Resources.windowsPlatform;
+    const item = (isWindows ? win32 : posix).join(folder, name);
     try {
       if (await this.files.realpath(folder) !== folder || !(await this.files.lstat(folder)).isDirectory())
         return TrashFailureKind.Unsafe;
-      await this.files.lstat(item);
+      const status = await this.files.lstat(item);
+      if (isWindows && !await this.bin.takesAsync(item, status))
+        return this.refuse(Resources.trashNotKept);
     }
     catch (error) {
       if (ErrorCode.isOneOf(error, Resources.missingFolderCodes))
         return TrashFailureKind.Missing;
-      return this.refuse(error);
+      return this.refuse(TrashAnswerer.reasonOf(error));
     }
     try {
       await this.shell.trashItem(item);
       return null;
     }
     catch (error) {
-      return this.refuse(error);
+      return this.refuse(TrashAnswerer.reasonOf(error));
     }
   }
 
-  private refuse(error: unknown): TrashFailureKind {
-    this.log(Resources.formatTrashRefused(ErrorCode.of(error) ?? String(error)));
+  private refuse(reason: string): TrashFailureKind {
+    this.log(Resources.formatTrashRefused(reason));
     return TrashFailureKind.Refused;
+  }
+
+  private static reasonOf(error: unknown): string {
+    return ErrorCode.of(error) ?? Resources.trashFailureWithoutCode;
   }
 }

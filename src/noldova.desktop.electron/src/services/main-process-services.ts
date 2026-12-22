@@ -20,6 +20,7 @@ import { FileDialogs } from "./file-dialogs.js";
 import { FileGrantIssuer } from "./file-grant-issuer.js";
 import type { RuntimeCaller } from "./runtime-caller.js";
 import { ProtectedStorage } from "./protected-storage.js";
+import { RecycleBin } from "./recycle-bin.js";
 import { SecretAnswerer } from "./secret-answerer.js";
 import { SharedFileServer } from "./shared-file-server.js";
 import { ShellOpener } from "./shell-opener.js";
@@ -48,6 +49,7 @@ export class MainProcessServices {
     this.commandInstaller = new CommandInstaller(electron.dialog, process.platform, process.execPath, t => options.createPathCommand(t), t => log.write(t));
     this.protectedStorage = new ProtectedStorage(electron.safeStorage, process.platform);
     this.secrets = new SecretAnswerer(this.protectedStorage, () => device.readAsync(), runtime, t => log.write(t));
-    this.trash = new TrashAnswerer(electron.shell, process.platform, process.files, runtime, t => log.write(t));
+    this.trash = new TrashAnswerer(electron.shell, process.platform, process.diskFiles, new RecycleBin(process.programs, process.env, process.diskFiles), runtime,
+      t => log.write(t));
   }
 }

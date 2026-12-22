@@ -6,9 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { lstat, mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { lstat, mkdir, readdir, readFile, symlink, truncate, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 
 import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
@@ -23,6 +25,12 @@ test.describe("module trash", () => {
     return answer.hasField("failure") ? answer.readObject("failure").readString("code") : "moved";
   };
 
+  const readRecycledAsync = async (folder: string): Promise<readonly string[]> => {
+    const script = "(New-Object -ComObject Shell.Application).Namespace(10).Items() | Where-Object { $_.ExtendedProperty('System.Recycle.DeletedFrom') -eq $env:TRASHED_FROM } | ForEach-Object Name";
+    const { stdout } = await promisify(execFile)("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { env: { ...process.env, TRASHED_FROM: folder } });
+    return stdout.split("\r\n").filter(t => t.length > 0).map(t => path.parse(t).name).sort();
+  };
+
   test("a module's runtime part moves its own file, folder and link to the system's trash, a link's target stays untouched, and nothing outside its folders moves", async ({ mainProcess }) => {
     await expect(mainProcess.window.locator("[data-fixture-content=notes-list]")).toBeVisible();
     const modules = path.join(mainProcess.dataDirectory, "modules");
@@ -31,6 +39,7 @@ test.describe("module trash", () => {
     await mkdir(path.join(own, "old notes"), { recursive: true });
     await mkdir(outside, { recursive: true });
     await writeFile(path.join(own, "draft.txt"), "a draft");
+    await writeFile(path.join(own, "app.asar"), "no archive");
     await writeFile(path.join(own, "old notes", "note.txt"), "an old note");
     await writeFile(path.join(outside, "keep.txt"), "kept");
     await symlink(outside, path.join(own, "linked"), "junction");
@@ -45,17 +54,36 @@ test.describe("module trash", () => {
     const moved = [
       await moveAsync(mainProcess, "scratch", "linked"),
       await moveAsync(mainProcess, "scratch", "draft.txt"),
+      await moveAsync(mainProcess, "scratch", "app.asar"),
       await moveAsync(mainProcess, "scratch", "old notes")
     ];
 
     expect(refused).toEqual(["InvalidParams", "InvalidParams", "InvalidParams", "NotFound"]);
-    expect(before).toEqual(["draft.txt", "linked", "old notes"]);
-    expect(moved).toEqual(["moved", "moved", "moved"]);
+    expect(before).toEqual(["app.asar", "draft.txt", "linked", "old notes"]);
+    expect(moved).toEqual(["moved", "moved", "moved", "moved"]);
     expect(await readdir(own)).toEqual([]);
     if (process.platform === "linux")
-      expect((await readdir(path.join(userData, "Trash", "files"))).sort()).toEqual(["draft.txt", "linked", "old notes"]);
+      expect((await readdir(path.join(userData, "Trash", "files"))).sort()).toEqual(["app.asar", "draft.txt", "linked", "old notes"]);
+    if (process.platform === "win32")
+      expect(await readRecycledAsync(own)).toEqual(["app", "draft", "linked", "old notes"]);
     expect((await lstat(outside)).isDirectory()).toBe(true);
     expect(await readFile(path.join(outside, "keep.txt"), "utf8")).toBe("kept");
     await mainProcess.checkpointAsync("module-items-trashed");
+  });
+
+  test("a file larger than the Recycle Bin stays where it is", async ({ mainProcess }) => {
+    test.skip(process.platform !== "win32", "Only Windows deletes a file its bin can't hold.");
+    await expect(mainProcess.window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+    const own = path.join(mainProcess.dataDirectory, "modules", "notes", "scratch");
+    const large = path.join(own, "large.bin");
+    const size = 4 * 1024 ** 4;
+    await mkdir(own, { recursive: true });
+    await writeFile(large, "");
+    await promisify(execFile)("fsutil.exe", ["sparse", "setflag", large]);
+    await truncate(large, size);
+
+    expect(await moveAsync(mainProcess, "scratch", "large.bin")).toBe("Unavailable");
+    expect((await lstat(large)).size).toBe(size);
+    await mainProcess.checkpointAsync("large-file-kept");
   });
 });

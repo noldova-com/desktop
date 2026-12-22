@@ -511,13 +511,23 @@ A runtime part moves its module's own files to the system's trash through its co
   A single name isn't empty, `.` or `..` and holds no slash or null character, and on Windows no backslash or colon and no dot or space at its end.
 - It asks the main process through `desktop.trashCommand`, a `TrashCommand` with a call number, the folder's real path and the name, since only the main process reaches the system's trash.
 - The main process checks both again just before it moves anything: the name as above, and that the folder is an absolute path, on Windows on a drive, whose real path is still the same and which is still a folder, so a folder swapped for a link since the runtime's check is refused.
-  It reads the item without following a link and gives its path to Electron's `shell.trashItem`.
+  It reads the item without following a link, an `.asar` archive as the file it is, and gives its path to Electron's `shell.trashItem`.
+- On Windows it first checks that the drive's Recycle Bin keeps the item, since Windows deletes a file for good, without an error, when the bin doesn't take it.
+  The item is refused when:
+  - it is a file larger than the bin's size in the person's settings, or than 5% of the drive while the bin has no setting yet;
+  - the bin is set to delete files at once, or a policy sets its size or turns it off;
+  - it lies on a volume mounted in a folder, or on a drive that isn't fixed and has no bin setting;
+  - one of these can't be read.
+
+  Windows itself refuses a folder larger than the bin.
+  A file that grows between this check and the move isn't noticed.
 - It answers with a `TrashAnswered` of the same call, holding no failure when the item moved, or:
   - `Missing`, when the item or its folder isn't there, which the part gets as `NotFound`;
   - `Unsafe`, when a check fails, which the part gets as `InvalidParams`;
-  - `Refused`, when the item can't be read or the system doesn't take it, which the part gets as `Unavailable`; the main process logs the reason without the item's path, and deletes nothing instead.
+  - `Refused`, when the item can't be read or the system doesn't take it, which the part gets as `Unavailable`; the main process logs the reason or the system's error code, never the item's path, and deletes nothing instead.
 - While no main process is connected, a call fails as `Unavailable`, saying to open the app.
   When the main process goes while a call waits, the call fails as `Unavailable` too, and the item may have moved, so a part looks at the folder again.
+- Only the runtime that asked gets the answer: when another has started since, the answer isn't sent to it.
 - A command the main process can't read is logged and left unanswered.
 
 ## Work and quitting
