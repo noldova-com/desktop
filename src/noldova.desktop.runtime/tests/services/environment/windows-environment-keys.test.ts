@@ -8,6 +8,7 @@
 
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { promisify } from "node:util";
 
@@ -15,6 +16,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { AddonIncompleteException, AddonUnexpectedValueException } from "@noldova/desktop.runtime";
 
+import { EnvironmentUnsettledException } from "../../../src/exceptions/environment-unsettled.exception.js";
 import type { RegistryVariable } from "../../../src/models/registry-variable.js";
 import { WindowsEnvironmentKeys } from "../../../src/services/environment/windows-environment-keys.js";
 import { AddonModuleFixture } from "../../fixtures/addon-module.fixture.js";
@@ -72,6 +74,23 @@ export class WindowsEnvironmentKeysTests {
     await using fake = await AddonModuleFixture.createAsync(`{ readEnvironmentKey: () => ${answer} }`);
 
     Assert.throws(() => new WindowsEnvironmentKeys(fake.file).readMachine(), AddonUnexpectedValueException);
+  }
+
+  @TestMethod
+  public async readsAKeyUntilTwoReadsInARowGiveTheSameVariables(): Promise<void> {
+    await using fake = await AddonModuleFixture.createAsync(
+      "(texts => ({ readEnvironmentKey: () => [[\"Path\", texts.shift(), false]] }))([\"first\", \"second\", \"third\", \"third\", \"fourth\"])");
+
+    Assert.areEqual("P|Path|False|third", WindowsEnvironmentKeysTests.describe("P", new WindowsEnvironmentKeys(fake.file).readPerson()).join(","));
+  }
+
+  @TestMethod
+  public async stopsReadingAKeyThatKeepsChangingAfterTenReads(): Promise<void> {
+    await using fake = await AddonModuleFixture.createAsync("(reads => ({ readEnvironmentKey: () => [[\"Path\", String(++reads.count), false]], reads }))({ count: 0 })");
+    const keys = new WindowsEnvironmentKeys(fake.file);
+
+    Assert.throws(() => keys.readPerson(), EnvironmentUnsettledException);
+    Assert.areEqual(10, createRequire(import.meta.url)(fake.file).reads.count);
   }
 
   @TestMethod
