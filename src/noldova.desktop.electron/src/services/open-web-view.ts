@@ -742,6 +742,8 @@ export class OpenWebView {
     if (!this.isBound(load.guest) || load.guest.isDestroyed() || !this.permits(load.url, load.policy))
       return;
     this.log(Resources.formatWebViewLoadDropped(this.info.id));
+    if (load.guest.isLoading())
+      load.guest.stop();
     this.loadingPolicy = load.policy;
     void load.guest.loadURL(load.url).catch(() => undefined);
   }

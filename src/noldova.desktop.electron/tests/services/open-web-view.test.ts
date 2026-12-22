@@ -1931,9 +1931,12 @@ export class OpenWebViewTests {
         drop();
         break;
     }
+    const again = contents.calls.slice(-2).join("|");
     if (course !== "dropped")
       stop();
 
+    if (["dropped", "dropped twice", "dropped after an error page"].includes(course))
+      Assert.areEqual("stop|load https://example.com/b#part", again);
     Assert.areEqual(loads, contents.calls.filter(t => t === "load https://example.com/b#part").length);
     Assert.areEqual(loads - 1, harness.logs.filter(t => t.includes("loads its newest address once more")).length);
   }

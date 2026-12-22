@@ -102,7 +102,7 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   A call of the relay's `sendAsync` before that also restores it.
 - An opening navigation never takes the place of another: once the view restored its session or started any navigation, it changes nothing and answers `Started`, however late it comes.
   Every other `navigateAsync`, from either part, loads its address unless one asked for after it has loaded first, as when the later one's host name is looked up faster; the earlier one then loads nothing and answers `Started`, so the view ends on the address asked for last.
-  The engine can drop that newest load, without a word, when it shows an older page just then, most often in a view's first load; the view then loads the address once more, once only.
+  The engine can drop that newest load, without a word, when it shows an older page just then, most often in a view's first load; the view then stops the older page's load, loads the address once more, once only, and writes a line to the main process's log.
   It doesn't when the load was answered, failed or was stopped, or when anything came after it: a newer navigation, a link or the page's own redirect, the person's use of the page, or a change that no longer allows the address.
   When the app's own `IWebViewSession` tells no `isBlocked`, the third value of `onRequestEnded`'s listener after the view's id, the view learns of the drop only once the older page has stopped loading.
   An address a person types or an agent asks for after the restore loads on top of the restored entries, and one that comes before it loads instead of the session, which then isn't restored.
