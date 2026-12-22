@@ -348,10 +348,11 @@ export class RuntimeHostTests {
       await first.waitForStopAsync();
       await CorruptDatabaseFixture.damageAsync(owner === "notes" ? directory.locateModuleDatabase(owner) : directory.shellDatabase);
       await mkdir(directory.backupsFolder, { recursive: true });
+      const copy = await RuntimeHostTests.writeCountedCopyAsync(directory, owner);
       const found: string[] = [];
 
       for (let round = 0; round < 2; round++) {
-        const copy = await RuntimeHostTests.writeCountedCopyAsync(directory, owner);
+        await writeFile(`${copy}-days`, RuntimeHostTests.SIX_DAYS);
         const host = await fixture.startAsync(30_000, declarations);
         await host.backupChecks;
         found.push(`${String(existsSync(copy))} ${String(existsSync(`${copy}-days`))} ${host.notifications.list.notifications.map(t => t.post.title).join()}`);

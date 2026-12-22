@@ -51,7 +51,8 @@ export class BackupDays {
       if (!Object.isNull(backup) && !failed.has(backup.owner) && !damaged.has(backup.owner))
         await this.tryAsync(backup, async file => {
           const isCounted = started.has(backup.owner) && !unchecked.has(backup.owner);
-          if (await this.keepAsync(backup, file, isCounted ? today : null) >= Resources.backupGoodDays && isCounted)
+          const count = await this.keepAsync(backup, file, isCounted ? today : null);
+          if (isCounted && count >= Resources.backupGoodDays && !Object.isNull(await BackupRetention.findOwnAsync(this.locate(backup))))
             complete.push(backup);
         });
     }
@@ -62,7 +63,7 @@ export class BackupDays {
     await this.tryAsync(backup, async file => {
       const days = BackupDays.parse(await FilePresence.unlessMissingAsync(readFile(file, Resources.utf8Encoding)) ?? String.empty);
       if (days.length >= Resources.backupGoodDays)
-        await BackupRetention.removeUnneededAsync(path.join(this.folder, backup.name), days.length, this.diagnostics);
+        await BackupRetention.removeUnneededAsync(this.locate(backup), days.length, this.diagnostics);
     });
   }
 
@@ -80,6 +81,10 @@ export class BackupDays {
     await rm(file, { force: true });
     await writeFile(file, days.map(t => `${t}${Resources.lineSeparator}`).join(String.empty), { flag: Resources.exclusiveWriteFlag, mode: Resources.privateFileMode });
     return days.length;
+  }
+
+  private locate(backup: UncheckedBackup): string {
+    return path.join(this.folder, backup.name);
   }
 
   private async readNamesAsync(): Promise<readonly string[]> {

@@ -434,6 +434,7 @@ SQLite holds every durable record.
   While a clone of its database is marked `-unreported` or `-damaged`, nothing is counted and every copy of it stays.
   Another migration before the seven days are over makes a copy with a count of its own, and the older copy goes as described above.
   Only a regular file with exactly the name of a migration's backup and a record that matches it goes, with its side files and while the runtime holds the folder's guard alone; a copy that has a second name in the file system stays.
+  The runtime looks at that before the full check too, so a copy that couldn't go, such as one whose data directory was moved to another computer, starts no check.
   The runtime's log then names the copy, its size and the number of days; when the copy can't be removed, the next good start tries again.
   A failure, even in releasing the guard, is written to the log and never fails the start.
 - Related writes and their change records commit together in one database.

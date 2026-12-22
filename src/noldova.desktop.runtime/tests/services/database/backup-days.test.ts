@@ -17,6 +17,7 @@ import { BackupDays } from "../../../src/services/database/backup-days.js";
 import { BackupGuard } from "../../../src/services/database/backup-guard.js";
 import { BackupRecord } from "../../../src/services/database/backup-record.js";
 import { BackupRetention } from "../../../src/services/database/backup-retention.js";
+import { UncheckedBackup } from "../../../src/services/database/unchecked-backup.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
@@ -156,7 +157,7 @@ export class BackupDaysTests {
   @TestData("changed")
   @TestData("linked")
   @TestData("folder")
-  public async keepsWhatIsNotItsOwnUnchangedCopyOrHasASecondName(kind: string): Promise<void> {
+  public async keepsAndNeverReportsAsCompleteWhatIsNotItsOwnUnchangedCopyOrHasASecondName(kind: string): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const copy = path.join(folder.path, BackupDaysTests.COPY);
     if (kind === "folder")
@@ -170,9 +171,13 @@ export class BackupDaysTests {
       await writeFile(copy, "another text");
     await writeFile(`${copy}-days`, BackupDaysTests.SIX);
     const output = new TextOutputFixture();
+    const days = await BackupDays.takeAsync(folder.path, output);
 
-    await BackupDaysTests.startAsync(folder.path, "2026-10-08", output);
+    const complete = await days.countAsync(BackupDaysTests.NOTES, BackupDaysTests.NONE, new Date("2026-10-08T12:00:00Z"));
+    for (const backup of UncheckedBackup.list([BackupDaysTests.COPY, `${BackupDaysTests.COPY}-days`], "-days"))
+      await days.removeAsync(backup);
 
+    Assert.areEqual(0, complete.length, complete.map(t => t.name).join());
     Assert.isTrue(existsSync(copy));
     Assert.areEqual(`${BackupDaysTests.SIX}20261008\n`, await readFile(`${copy}-days`, "utf8"));
     Assert.areEqual(String.empty, output.text);
