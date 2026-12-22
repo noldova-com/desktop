@@ -35,23 +35,30 @@ export class SearchPaletteComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly label: Signal<string> = inject(SearchService).placeholder;
   protected readonly query: WritableSignal<string> = signal(this.palette.request.query);
+  protected readonly isTooLong: Signal<boolean> = computed(() => {
+    const limit = Resources.searchCharacterLimit;
+    const maximumUtf16Units = 2 * limit;
+    const text = this.query();
+    return text.length > maximumUtf16Units || Array.from(text).length > limit;
+  });
   protected readonly filters: Signal<readonly SearchFilter[]> = this.session.filters;
   protected readonly isSearching: Signal<boolean> = this.session.isSearching;
-  protected readonly itemsQuery: Signal<string> = this.session.answeredText;
-  protected readonly emptyText: Signal<string> = computed(() => this.session.query().isEmpty ? String.empty : Resources.nothingFound);
-  protected readonly items: Signal<readonly QuickInputItem[]> = computed(() => this.session.groups().flatMap(group => group.rows.map((t, index) =>
+  protected readonly itemsQuery: Signal<string> = computed(() => this.isTooLong() ? this.query() : this.session.answeredText());
+  protected readonly emptyText: Signal<string> = computed(() =>
+    this.isTooLong() ? Resources.searchTooLong : this.session.query().isEmpty ? String.empty : Resources.nothingFound);
+  protected readonly items: Signal<readonly QuickInputItem[]> = computed(() => this.isTooLong() ? [] : this.session.groups().flatMap(group => group.rows.map((t, index) =>
     new QuickInputItem(t.id, t.result.title, KnownIcon.of(t.source.icon), t.result.detail, t.result.keyLabel, SearchPaletteComponent.indicesOf(t.result.titleMatch),
       SearchPaletteComponent.indicesOf(t.result.detailMatch), index === 0 ? group.heading : null))));
 
   public constructor() {
     this.session.choose(this.palette.request.source);
-    this.session.search(this.query());
+    this.search(this.query());
     inject(DestroyRef).onDestroy(() => this.session.close());
   }
 
   protected search(text: string): void {
     this.query.set(text);
-    this.session.search(text);
+    this.session.search(this.isTooLong() ? String.empty : text);
   }
 
   protected choose(filter: SearchFilter): void {

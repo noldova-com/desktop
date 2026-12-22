@@ -323,6 +323,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - Clicking the field or pressing its key opens the search palette in the field's place, 40rem wide, its top at the field's top, with its field focused; the key of `desktop.showCommands`, Ctrl+Shift+P by default, opens it with `>` typed.
   The field keeps its place, hidden, while the palette covers it.
   `desktop.search` with `{ "source": name }`, the name of a source, opens the palette under that source's filter; it, `desktop.openSettings` and `desktop.maximizeDock` are the three Noldova Desktop commands a window part may run with its context's `runCommandAsync`; the View menu runs `desktop.search` and `desktop.showCommands` as Search and Show all commands.
+- The search palette accepts up to 256 characters, counting Unicode code points including spaces and the commands prefix.
+  A longer query stays editable and shows “Search takes up to 256 characters.” The palette cancels the previous search and sends no query to sources until the text fits again.
 - Escape, a pointer outside the palette and opening a result close it, and focus goes back where it was when that is still there.
 - Under the field, a filter for All and one for each source, each source's with its match count while there is a query, with a `+` right after a count the source capped; Tab moves to the next filter, Shift+Tab to the one before, and a filter shows only its source.
 - Before the person types, the palette shows each source's recent items in a group of its own under the source's recent heading, such as Recent chats and Recent commands, with the first row selected.
