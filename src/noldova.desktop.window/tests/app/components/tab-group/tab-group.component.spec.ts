@@ -610,15 +610,15 @@ describe("TabGroupComponent", () => {
     };
     const lookOf = (row: HTMLElement, selector: string): string => {
       const dot = DomFixture.maybe(row, selector);
-      return Object.isNull(dot) ? "none" : `${getComputedStyle(dot).color} ${getComputedStyle(dot, "::before").animationName === "none" ? "still" : "pulsing"}`;
+      return Object.isNull(dot) ? "none" : `${getComputedStyle(dot).color} ${getComputedStyle(dot, "::before").animationName}`;
     };
     const sayOf = (element: HTMLElement): string | null => element.getAttribute("aria-label")?.replace(/^[^,]*(, )?/, String.empty) ?? null;
 
     const rows = shown.map(t => list.row(t));
     const tabs = shown.map(t => tabOf(t.key));
 
-    expect(rows.map(t => lookOf(t, ".nol-tab-group-overflow-dot"))).toEqual([`${colorOf("--nol-status-ok")} pulsing`, `${colorOf("--nol-warning")} still`,
-      `${colorOf("--nol-accent")} still`, `${colorOf("--nol-accent")} pulsing`, "none", "none"]);
+    expect(rows.map(t => lookOf(t, ".nol-tab-group-overflow-dot"))).toEqual([`${colorOf("--nol-status-ok")} nol-motion-pulse`, `${colorOf("--nol-warning")} none`,
+      `${colorOf("--nol-accent")} none`, `${colorOf("--nol-accent")} nol-motion-pulse`, "none", "none"]);
     expect(tabs.map(t => lookOf(t, ".nol-tab-work-dot"))).toEqual(rows.map(t => lookOf(t, ".nol-tab-group-overflow-dot")));
     expect(rows.map(sayOf)).toEqual([null, "waiting for your answer", "for you, no rush", "for you, no rush", null, null]);
     expect(rows.map(t => t.getAttribute("aria-busy"))).toEqual(["true", null, null, "true", null, null]);
