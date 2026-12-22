@@ -91,6 +91,13 @@ const RUNTIME = "@noldova/desktop.runtime";
 const WINDOW = "@noldova/desktop.window";
 const PROTOCOL = "@noldova/desktop.protocol";
 
+const RUNTIME_ONLY = {
+  "package.json": { name: "@example/root", private: true, workspaces: ["packages/notes"], devDependencies: { [RUNTIME]: "0.0.10" } },
+  "packages/notes/package.json": { name: "@example/notes", devDependencies: { [RUNTIME]: "0.0.10" } }
+};
+
+const NEEDING_PROTOCOL = new ModuleRangeRegistryFixture({ [RUNTIME]: { dependencies: { [PROTOCOL]: "0.0.11" }, peerDependencies: {} } });
+
 async function readManifestsAsync(folder: ModuleRangeFolderFixture): Promise<readonly string[]> {
   return [await folder.readManifestAsync("."), await folder.readManifestAsync("packages/notes")];
 }
@@ -134,6 +141,25 @@ describe("module-range.yml's move step", { skip: !IS_POSIX }, () => {
       if ("unrelated" in own)
         assert.equal(await folder.readVersionAsync("unrelated", "packages/notes"), "2.0.0");
       assert.deepEqual(await readManifestsAsync(folder), MANIFESTS);
+    });
+
+  for (const place of ["", "packages/notes/"])
+    it(`moves a package that only a named one needs, held at its old version ${place === "" ? "at the root" : "under a workspace"}`, async () => {
+      const old = { [RUNTIME]: "0.0.10", [PROTOCOL]: "0.0.10" };
+      const entries = Object.entries(old).map(([name, version]) => [`${place}node_modules/${name}`, locked(name, version)]);
+      await using folder = await ModuleRangeFolderFixture.createAsync({
+        ...RUNTIME_ONLY,
+        "package-lock.json": { name: "@example/root", lockfileVersion: 3, packages: { "": {}, "packages/notes": {}, ...Object.fromEntries(entries) } },
+        ...installed("", old),
+        ...installed(place, old)
+      }, NEEDING_PROTOCOL);
+
+      const result = await folder.runAsync("0.0.11");
+
+      assert.equal(result.status, 0, result.output);
+      assert.deepEqual(await folder.readInstallsAsync(), [JSON.stringify([".", ...FLAGS, `${RUNTIME}@0.0.11`, `${PROTOCOL}@0.0.11`])]);
+      assert.deepEqual([await folder.readVersionAsync(RUNTIME), await folder.readVersionAsync(PROTOCOL)], ["0.0.11", "0.0.11"]);
+      await assert.rejects(folder.readVersionAsync(PROTOCOL, "packages/notes"), { code: "ENOENT" });
     });
 
   for (const [name, registry, said] of [

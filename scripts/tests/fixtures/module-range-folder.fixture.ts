@@ -61,6 +61,8 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
     "    for (const [name, version] of Object.entries(registry.newest))",
     "      if (pins[name] === undefined && has(name, workspace))",
     "        write(name, version, workspace);",
+    "    for (const name of named.map(t => t.slice(0, t.lastIndexOf(\"@\"))).filter(t => pins[t] === undefined))",
+    "      rmSync(path.join(workspace, \"node_modules\", name), { recursive: true, force: true });",
     "    for (const [name, version] of Object.entries(pins))",
     "      if (!has(name) || read(path.join(\"node_modules\", name, \"package.json\")).version !== version)",
     "        write(name, version, workspace);",

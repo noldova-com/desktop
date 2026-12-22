@@ -251,29 +251,38 @@ jobs:
             if (!manifests.some(t => t.names.some(isCore)))
               installs.delete(folder);
           const pinned = new Map();
-          const seen = new Set();
+          const needs = new Map();
           const waiting = ["@noldova/desktop.build", ...[...installs.values()].flat().flatMap(t => t.names.filter(isCore))];
           while (waiting.length > 0) {
             const name = waiting.shift();
-            if (seen.has(name))
+            if (needs.has(name))
               continue;
-            seen.add(name);
+            needs.set(name, []);
             for (const field of ["dependencies", "peerDependencies"]) {
               const text = execFileSync("npm", ["view", `${name}@${process.env.VERSION}`, field, "--json"], { encoding: "utf8" }).trim();
               for (const [dependency, version] of Object.entries(text === "" ? {} : JSON.parse(text)))
-                if (isCore(dependency))
+                if (isCore(dependency)) {
+                  needs.get(name).push(dependency);
                   waiting.push(dependency);
-                else if (isFoundation(dependency) && isExact(version))
+                } else if (isFoundation(dependency) && isExact(version))
                   pinned.set(dependency, version);
             }
           }
-          console.error(`Pins read from ${[...seen].sort().join(", ")}.`);
+          console.error(`Pins read from ${[...needs.keys()].sort().join(", ")}.`);
           const versionOf = name => isCore(name) ? process.env.VERSION : pinned.get(name);
+          // The Noldova Desktop packages a named one needs move with it, since the lockfile holds them at the version the old one needed.
+          const movedOf = names => {
+            const reached = new Set(names);
+            for (const name of reached)
+              for (const needed of needs.get(name) ?? [])
+                reached.add(needed);
+            return [...reached].filter(t => versionOf(t) !== undefined);
+          };
           const expected = [];
           const nested = new Map();
           for (const [folder, manifests] of installs) {
-            const moved = new Set(manifests.flatMap(t => t.names).filter(t => versionOf(t) !== undefined));
-            expected.push(...manifests.flatMap(t => t.names.filter(u => moved.has(u)).map(u => [t.place, u, versionOf(u)])));
+            const moved = new Set(manifests.flatMap(t => movedOf(t.names)));
+            expected.push(...manifests.flatMap(t => movedOf(t.names).map(u => [t.place, u, versionOf(u)])));
             const kept = [];
             for (const [key, entry] of Object.entries(readLocked(folder))) {
               const [, workspace, name] = /^((?:(?!node_modules\/)[^/]+\/)*)node_modules\/((?:@[^/]+\/)?[^/]+)$/.exec(key) ?? [];
