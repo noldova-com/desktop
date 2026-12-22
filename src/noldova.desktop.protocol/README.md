@@ -27,7 +27,7 @@ The second entry, `@noldova/desktop.protocol/testing`, holds `Fake`, the base of
 | Frames | `FrameWriter` writes one message a line and `FrameReader` splits the lines back, each refusing a frame over its maximum length, 16 MiB by default, with `ProtocolException` and `FailureCode.FrameTooLarge`. |
 | Messages | `Handshake`, `Request`, `Response`, `Event` and `Cancel`, the envelopes `WireDecoder` reads from a frame, with `Failure` and its `FailureCode` for a request that fails. |
 | Names | `QualifiedName`, a method's or event's owner and member, such as `desktop.handshake`, and `ShellMethods`, `ShellEvents`, `ShellNotifications` and `ShellClients`, Noldova Desktop's own. |
-| Payloads | The models of Noldova Desktop's own methods and events: modules' status, commands, settings, notifications, file grants, secrets, web views, windows, keys, updates, quitting and agent control. |
+| Payloads | The models of Noldova Desktop's own methods and events: modules' status, commands, settings, notifications, file grants, secrets, the trash, web views, windows, keys, updates, quitting and agent control. |
 | Checks | `WireContract`, which a module's own models use to refuse unknown fields and to name the field a model refused; `LinkPolicy`, which allows only the links a window may open. |
 
 ## 4. Failures

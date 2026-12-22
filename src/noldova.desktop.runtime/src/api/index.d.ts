@@ -8669,6 +8669,40 @@ export interface IModuleSecrets {
 }
 
 /**
+ * A runtime part's way to the system's trash: the Trash on macOS, the Recycle
+ * Bin on Windows and the desktop's trash on Linux, as `documents/MODULES.md`
+ * says. The person can take an item back from there, and nothing is ever
+ * deleted for good instead.
+ */
+export interface IModuleTrash {
+  /**
+   * Moves one file, folder or link of the module's own folder or work folder,
+   * or of a folder in them, to the system's trash. A link moves as a link, and
+   * what it points to stays untouched, a Windows junction's target too. Check
+   * first that nothing uses the item: the call doesn't.
+   *
+   * @param folder The absolute path of the item's folder, which must not itself
+   * be a link.
+   * @param name The item's name in that folder, never a path.
+   * @throws {MethodFailureException} asynchronously, as `InvalidParams` when the
+   * folder is outside the module's folders, is a link or isn't a folder, or the
+   * name isn't a single name; as `NotFound` when the item isn't there; and as
+   * `Unavailable` when the system doesn't take the item or the app's main
+   * process isn't connected. When the main process goes while it moves the
+   * item, the call fails as `Unavailable` too, and the item may have moved.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export async function discardAsync(context: IRuntimePartContext): Promise<void> {
+   *   await context.trash.moveAsync(context.moduleFolder, "draft.txt");
+   * }
+   * ```
+   */
+  moveAsync(folder: string, name: string): Promise<void>;
+}
+
+/**
  * Where secrets are kept: this machine's store is the only one, and a test
  * passes its own to a `ModuleContext` or `ModuleHost`. Names are checked
  * before they reach it.
@@ -8853,6 +8887,12 @@ export interface IRuntimePartContext {
    * this part alone, in its own process.
    */
   readonly secrets: IModuleSecrets;
+
+  /**
+   * Moves the module's own files to the system's trash, as
+   * `documents/MODULES.md` says.
+   */
+  readonly trash: IModuleTrash;
 
   /**
    * The app's own windows, with their platform identity and process id, so a module that acts on the screen can
@@ -13492,6 +13532,9 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * main process sends to, so the listener is never called, by default.
    * @param awake The runtime's open asks to keep the computer awake, which the
    * module's `keepAwake` asks join; a tracker no one hears by default.
+   * @param trash The way to the system's trash its `trash` reaches; a center
+   * no main process reaches, so that every call fails as `Unavailable`, by
+   * default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -13534,7 +13577,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
     secrets?: ISecretBackend,
     appSurface?: AppSurface,
     windowKeys?: WindowKeys,
-    awake?: WorkTracker);
+    awake?: WorkTracker,
+    trash?: IModuleTrash);
 
   /**
    * The module's id.
@@ -13582,6 +13626,11 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * See {@link IRuntimePartContext.secrets}.
    */
   public readonly secrets: IModuleSecrets;
+
+  /**
+   * See {@link IRuntimePartContext.trash}.
+   */
+  public readonly trash: IModuleTrash;
 
   /**
    * See {@link IRuntimePartContext.appWindows}.
@@ -14611,6 +14660,8 @@ export declare class ModuleHost {
    * one hears by default.
    * @param progress What each module's database reports to while it backs up and migrates, so a launcher keeps waiting
    * for the start while that moves; {@link StartProgress.none} by default.
+   * @param trash The way to the system's trash every module's `trash` reaches, which the runtime connects to its main
+   * process; a center no main process reaches, so that every call fails as `Unavailable`, by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -14649,7 +14700,8 @@ export declare class ModuleHost {
     noldovaDesktop?: string | null,
     windowKeys?: WindowKeys,
     awake?: WorkTracker,
-    progress?: StartProgress);
+    progress?: StartProgress,
+    trash?: IModuleTrash);
 
   /**
    * Where every module stands, in activation order, as `desktop.modules`

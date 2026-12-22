@@ -259,6 +259,7 @@ export class MainProcess {
       agents: this.agents,
       awake: this.awake,
       secrets: this.services.secrets,
+      trash: this.services.trash,
       trayIcon: this.trays.icon,
       hideDock: this.trays.hideDock,
       keyBindings,

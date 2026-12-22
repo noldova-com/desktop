@@ -1160,6 +1160,31 @@ export class Resources {
   public static readonly errorCodeField: "code" = "code";
   public static readonly busyFileErrorCodes: readonly string[] = ["EPERM", "EACCES", "EBUSY"];
   public static readonly deniedErrorCodes: readonly string[] = ["EACCES", "EPERM"];
+  public static readonly trashNotKept: string = "its drive's Recycle Bin may not keep it, so Windows would delete it";
+  public static readonly systemRootVariable: string = "SystemRoot";
+  public static readonly defaultSystemRoot: string = "C:\\Windows";
+  public static readonly systemProgramsFolder: string = "System32";
+  public static readonly volumeProgram: string = "mountvol.exe";
+  public static readonly volumeNameOption: string = "/L";
+  public static readonly volumeIdPattern: RegExp = /\{[0-9a-f-]+\}/iu;
+  public static readonly registryProgram: string = "reg.exe";
+  public static readonly registryQuery: string = "query";
+  public static readonly registrySubkeysOption: string = "/s";
+  public static readonly registryKeyMissingExitCode: number = 1;
+  public static readonly registryKeyStartPattern: RegExp = /(?=^HKEY_)/mu;
+  public static readonly lineEndPattern: RegExp = /\r?\n/u;
+  public static readonly recycleBinKey: string = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket";
+  public static readonly recycleBinPolicyKeys: readonly string[] = ["HKCU", "HKLM"].map(t => `${t}\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer`);
+  public static readonly recycleBinPolicyPattern: RegExp = /\b(?:RecycleBinSize|NoRecycleFiles)\b/iu;
+  public static readonly powerShellProgram: string = "WindowsPowerShell\\v1.0\\powershell.exe";
+  public static readonly powerShellOptions: readonly string[] = ["-NoProfile", "-NonInteractive", "-Command"];
+  public static readonly fixedDriveKind: string = "Fixed";
+  public static readonly recycleBinSizePattern: RegExp = /MaxCapacity\s+REG_DWORD\s+(0x[0-9a-f]+)/iu;
+  public static readonly recycleBinKeepsPattern: RegExp = /NukeOnDelete\s+REG_DWORD\s+0x0\b/iu;
+  public static readonly recycleBinSpareDivisor: number = 10;
+  public static readonly recycleBinSmallestShare: number = 0.05;
+  public static readonly bytesPerMebibyte: number = 1_048_576;
+  public static readonly trashFailureWithoutCode: string = "the system gave no error code";
   public static readonly missingFolderCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
   public static readonly unreadablePathCodes: readonly string[] = ["ENOENT", "ENOTDIR", "ELOOP", "EINVAL", "EACCES", "EPERM"];
   public static readonly windowStoppedDetail: string = "Reload it to continue. Your layout comes back from the last save.";
@@ -1782,6 +1807,18 @@ export class Resources {
 
   public static formatWebViewCommandInvalid(reason: string): string {
     return `The runtime sent a web view command that is not valid, so it was not answered: ${reason}`;
+  }
+
+  public static formatTrashCommandInvalid(reason: string): string {
+    return `The runtime sent a trash command that is not valid, so it was not answered: ${reason}`;
+  }
+
+  public static formatDriveKindCommand(drive: string): string {
+    return `[IO.DriveInfo]::new('${drive}').DriveType`;
+  }
+
+  public static formatTrashRefused(reason: string): string {
+    return `An item was not moved to the trash: ${reason}`;
   }
 
   public static formatSecretCommandInvalid(reason: string): string {

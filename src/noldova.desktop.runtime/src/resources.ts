@@ -983,6 +983,13 @@ export class Resources {
   public static readonly fileShareUnknown: string = "The shared file is unknown or has ended.";
   public static readonly sharedFileOutside: string = "The file to share is outside the module's own data and work folders, so it is not shared.";
   public static readonly sharedFileNotRegular: string = "The file to share is not a regular file, so it is not shared.";
+  public static readonly nullCharacter: string = "\u0000";
+  public static readonly trashNameRefused: string = "An item to move to the trash is named by its name in its folder, never by a path, so nothing was moved.";
+  public static readonly trashFolderOutside: string = "The folder is outside the module's own data and work folders, so nothing was moved to the trash.";
+  public static readonly trashFolderNotFolder: string = "The folder is a link or not a folder, so nothing was moved to the trash.";
+  public static readonly trashItemMissing: string = "The item is no longer there, so nothing was moved to the trash.";
+  public static readonly trashItemUnsafe: string = "The item's folder changed or can't be used, so nothing was moved to the trash.";
+  public static readonly trashItemRefused: string = "The system did not move the item to its trash, and nothing was deleted instead.";
   public static readonly sharedMediaType: string = "application/octet-stream";
   public static readonly mainProcessRefusedAgain: string = "The runtime refused this app's main process, also after the app restarted it from its own program.";
   public static readonly handshakeUnanswered: string = "The handshake has not been answered yet.";
@@ -2142,6 +2149,14 @@ export class Resources {
 
   public static formatWebViewsNotListed(moduleId: string, reason: string): string {
     return `The runtime could not list the web views of the module ${moduleId}: ${reason}\n`;
+  }
+
+  public static formatTrashNeedsApp(productName: string): string {
+    return `Open ${productName} to move files to the trash: only its main process reaches the system's trash.`;
+  }
+
+  public static formatTrashNotAnswered(productName: string): string {
+    return `${productName} closed before it said whether the item was moved to the trash.`;
   }
 
   public static formatSecretsNotAnswered(productName: string): string {

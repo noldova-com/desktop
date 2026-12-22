@@ -26,7 +26,7 @@ export class RuntimePart implements IRuntimePart {
 }
 ```
 
-The context hands the part its database, settings, log, secrets, tools, permissions, web views, files, the app's windows and shortcuts, and lets it start programs and pseudo-terminals, register methods and commands, declare events, post notifications, and publish and find services.
+The context hands the part its database, settings, log, secrets, the system's trash, tools, permissions, web views, files, the app's windows and shortcuts, and lets it start programs and pseudo-terminals, register methods and commands, declare events, post notifications, and publish and find services.
 
 ## 3. Entry points
 
