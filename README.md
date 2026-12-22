@@ -368,7 +368,7 @@ The time is the higher of the latest Linux and macOS runs, the sum of the file's
 | `tests/services/client/runtime-launcher.test.ts` | 24.2 s | 43 tests, nearly each starting a real runtime process and stopping it, some two of them for a takeover or a handover. |
 | `tests/services/process/posix-process-ender.test.ts` | 23.5 s | 34 tests start and end real programs; one waits out a 1 s grace before the kill. |
 | `tests/services/process/process-supervisor.test.ts` | 20.7 s | 46 tests start and end real programs and real pseudo-terminals. |
-| `tests/services/client/hung-runtime-ender.test.ts` | 20.5 s | 7 tests start real runtime processes and end them; the longest waits out the launch limit of a runtime that never answers, one the stop timeout, and one a close held by a flush that never ends; #1004 is to find how much of it is waiting. |
+| `tests/services/client/hung-runtime-ender.test.ts` | 8.0 s | 7 tests start real runtime processes and end them; one waits out a 3 s stop timeout while a flush that never ends holds the close, and one the client's real 2 s answer limit for a runtime that never answers. |
 | `tests/services/process/windows-process-ender.test.ts` | 6.4 s | 19 tests start and end real programs. |
 | `tests/services/database/background-saves.test.ts` | 5.4 s | 18 tests on a fresh SQLite database each, with real flushes, for which macOS empties the drive's cache; on Linux they take 1.2 s. |
 | `tests/services/runtime-entry.test.ts` | 19.3 s | One test waits out the runtime's 5 s takeover time while another holder owns the data directory without publishing discovery; one lets a module take 4 s to stop, longer than the 3 s after which the runtime's process is ended, and two wait out those 3 s. |
