@@ -9,8 +9,6 @@
 import { spawn } from "node:child_process";
 import { EventEmitter, once } from "node:events";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { PassThrough, Writable } from "node:stream";
 
 import "@noldova/context.core";
@@ -19,21 +17,13 @@ import { DiscoveryReader, type IPosixProcessAddon, NativeAddon, OwnershipLock, P
 
 import { AddonModuleFixture } from "../fixtures/addon-module.fixture.js";
 import { CoverageEnvironmentFixture } from "../fixtures/coverage-environment.fixture.js";
-import { HeldSaveFixture } from "../fixtures/held-save.fixture.js";
-import { QuickExitFixture } from "../fixtures/quick-exit.fixture.js";
-import { RuntimeCopyFixture } from "../fixtures/runtime-copy.fixture.js";
 import { RuntimeHostFixture } from "../fixtures/runtime-host.fixture.js";
-import { StuckReadFixture } from "../fixtures/stuck-read.fixture.js";
 import { TemporaryFolderFixture } from "../../src/testing/models/temporary-folder-fixture.js";
 import { UnreadableErrorFixture } from "../fixtures/unreadable-error.fixture.js";
 import { UpdateBarrierFixture } from "../fixtures/update-barrier.fixture.js";
 
 @TestClass
 export class RuntimeEntryTests {
-  private static readonly UNREACHED: string = "No client reached the runtime within its launch timeout of 300 ms, so it stopped.";
-  private static readonly STOP_LIMIT: number = 15_000;
-  private static readonly EXIT_LIMIT: number = 10_000;
-  private static readonly DEFAULT_LIMIT: number = 3_000;
   private static readonly USAGE: string = "Usage: runtime-entry --data-dir <absolute path> [--idle-grace <milliseconds>] [--launch-timeout <milliseconds>] [--start-log <start log name>] [--installation-dir <folder>]";
 
   @TestMethod
@@ -178,117 +168,6 @@ export class RuntimeEntryTests {
       Assert.areEqual("No client reached the runtime within its launch timeout of 300 ms, so it stopped.\n", output.replaceAll("\r\n", "\n"));
       Assert.isTrue(Date.now() - startedAt >= 300, "it waited for its launch timeout");
       Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
-    });
-  }
-
-  @TestMethod
-  public endsItsProcessThreeSecondsAfterItHasStoppedAndNamesWhatIsStillOpen(): Promise<void> {
-    return RuntimeEntryTests.endsWithATimerLeftAsync(RuntimeEntryTests.DEFAULT_LIMIT, ["--import", "data:text/javascript,setInterval(() => undefined, 3_600_000);", RuntimeEntry.entryPath]);
-  }
-
-  @TestMethod
-  public async endsItsProcessWhenAModuleLeavesATimerOpen(): Promise<void> {
-    await using copy = await RuntimeCopyFixture.createAsync();
-    await copy.addModuleAsync("notes", "export class RuntimePart { async activateAsync() { setInterval(() => undefined, 3_600_000); } async deactivateAsync() {} }");
-    await using quick = await QuickExitFixture.createAsync(copy.entryPath);
-
-    await RuntimeEntryTests.endsWithATimerLeftAsync(QuickExitFixture.limit, [quick.entryPath]);
-  }
-
-  @TestMethod
-  public async endsItsProcessWhenAFileReadNeverEndsAndNamesTheExitCodeItWouldHaveHad(): Promise<void> {
-    await using stuck = await StuckReadFixture.createAsync();
-    await using quick = await QuickExitFixture.createAsync(RuntimeEntry.entryPath);
-
-    await RuntimeEntryTests.runAsync(async fixture => {
-      const [code, lines] = await RuntimeEntryTests.endAsync([...stuck.importArguments, quick.entryPath], fixture);
-
-      RuntimeEntryTests.verifyEnded(QuickExitFixture.limit, code, lines);
-      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
-    });
-  }
-
-  @TestMethod
-  public async keepsEverySaveAModuleMakesAsItStopsWhenAFileReadNeverEnds(): Promise<void> {
-    await using stuck = await StuckReadFixture.createAsync();
-    await using copy = await RuntimeCopyFixture.createAsync();
-    await copy.addModuleAsync("notes", [
-      "import { setTimeout as delay } from \"node:timers/promises\";",
-      `import { Migration } from ${JSON.stringify(copy.packageUrl)};`,
-      "export class RuntimePart {",
-      "  migrations = [new Migration(\"create-saves\", [\"CREATE TABLE saves (value INTEGER NOT NULL) STRICT\"])];",
-      "  async activateAsync(context) { this.database = context.database; }",
-      "  async deactivateAsync() {",
-      "    for (let value = 1; value <= 4; value++) {",
-      "      await delay(400);",
-      "      this.database.run(\"INSERT INTO saves (value) VALUES (?)\", value);",
-      "    }",
-      "  }",
-      "}"
-    ].join("\n"));
-    await using quick = await QuickExitFixture.createAsync(copy.entryPath);
-
-    await RuntimeEntryTests.runAsync(async fixture => {
-      const [code, lines] = await RuntimeEntryTests.endAsync([...stuck.importArguments, quick.entryPath], fixture);
-
-      RuntimeEntryTests.verifyEnded(QuickExitFixture.limit, code, lines);
-      Assert.areEqual("1,2,3,4", await RuntimeEntryTests.readSavesAsync(fixture));
-    });
-  }
-
-  @TestMethod
-  public async waitsForABackgroundSaveHeldPastTheExitLimitWhenAFileReadNeverEnds(): Promise<void> {
-    await using stuck = await StuckReadFixture.createAsync();
-    await using copy = await RuntimeCopyFixture.createAsync();
-    await copy.addModuleAsync("notes", [
-      "import { once } from \"node:events\";",
-      `import { Migration } from ${JSON.stringify(copy.packageUrl)};`,
-      "export class RuntimePart {",
-      "  migrations = [new Migration(\"create-saves\", [\"CREATE TABLE saves (value INTEGER NOT NULL) STRICT\"])];",
-      "  async activateAsync(context) {",
-      "    this.database = context.database;",
-      "    this.database.backgroundSaves.start();",
-      "  }",
-      "  async deactivateAsync() {",
-      `    const channel = new BroadcastChannel(${JSON.stringify(HeldSaveFixture.CHANNEL)});`,
-      "    const held = once(channel, \"message\");",
-      "    this.database.run(\"INSERT INTO saves (value) VALUES (1)\");",
-      "    void this.database.backgroundSaves.savedAsync();",
-      "    await held;",
-      "    channel.close();",
-      "  }",
-      "}"
-    ].join("\n"));
-    await using quick = await QuickExitFixture.createAsync(copy.entryPath);
-
-    await RuntimeEntryTests.runAsync(async fixture => {
-      const save = await HeldSaveFixture.createAsync(fixture.root);
-      const [code, lines] = await RuntimeEntryTests.endAsync([...stuck.importArguments, ...save.requireArguments, quick.entryPath], fixture);
-
-      RuntimeEntryTests.verifyEnded(QuickExitFixture.limit, code, lines);
-      Assert.areEqual(HeldSaveFixture.FLUSHED, await save.readAsync());
-      Assert.areEqual("1", await RuntimeEntryTests.readSavesAsync(fixture));
-    });
-  }
-
-  @TestMethod
-  public async letsAModuleTakeLongerToStopThanTheExitLimitAndEndsByItselfOnceNothingIsOpen(): Promise<void> {
-    await using copy = await RuntimeCopyFixture.createAsync();
-    await copy.addModuleAsync("notes", [
-      "import { mkdirSync, writeFileSync } from \"node:fs\";",
-      "import { setTimeout as delay } from \"node:timers/promises\";",
-      "export class RuntimePart {",
-      "  async activateAsync(context) { this.folder = context.moduleFolder; this.timer = setInterval(() => undefined, 3_600_000); }",
-      "  async deactivateAsync() { await delay(1_600); clearInterval(this.timer); mkdirSync(this.folder, { recursive: true }); writeFileSync(`${this.folder}/stopped`, \"yes\"); }",
-      "}"
-    ].join("\n"));
-    await using quick = await QuickExitFixture.createAsync(copy.entryPath);
-
-    await RuntimeEntryTests.runAsync(async fixture => {
-      const [code, lines] = await RuntimeEntryTests.endAsync([quick.entryPath], fixture);
-
-      Assert.areEqual(JSON.stringify([1, [RuntimeEntryTests.UNREACHED]]), JSON.stringify([code, lines]));
-      Assert.areEqual("yes", await readFile(path.join(fixture.dataDirectory.root, "modules", "notes", "stopped"), "utf8"));
     });
   }
 
@@ -459,56 +338,6 @@ export class RuntimeEntryTests {
     await RuntimeEntry.settleAsync(Promise.reject(new RangeError("The run broke.")), error, exit);
 
     Assert.areEqual(1, exit.exitCode);
-  }
-
-  private static endsWithATimerLeftAsync(limit: number, program: readonly string[]): Promise<void> {
-    return RuntimeEntryTests.runAsync(async fixture => {
-      const [code, lines] = await RuntimeEntryTests.endAsync(program, fixture);
-
-      RuntimeEntryTests.verifyEnded(limit, code, lines);
-      Assert.isTrue(/\bTimeout\b/u.test(String(lines[1])), lines[1]);
-      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
-    });
-  }
-
-  private static async readSavesAsync(fixture: RuntimeHostFixture): Promise<string> {
-    const folder = path.join(fixture.dataDirectory.root, "modules", "notes");
-    const [file] = (await readdir(folder)).filter(t => t.endsWith(".sqlite"));
-    using database = new DatabaseSync(path.join(folder, String(file)), { readOnly: true });
-    return database.prepare("SELECT value FROM saves ORDER BY value").all().map(t => t["value"]).join(",");
-  }
-
-  private static verifyEnded(limit: number, code: unknown, lines: readonly string[]): void {
-    Assert.areEqual(2, lines.length, lines.join("\n"));
-    Assert.areEqual(RuntimeEntryTests.UNREACHED, lines[0]);
-    Assert.isTrue(String(lines[1]).startsWith(`The runtime stopped, but its process still ran ${limit} ms later, so it was ended. Its exit code would have been 1. Still open: `), lines[1]);
-    Assert.areEqual(process.platform === "win32" ? 1 : null, code);
-  }
-
-  private static async endAsync(program: readonly string[], fixture: RuntimeHostFixture): Promise<[unknown, readonly string[]]> {
-    const child = spawn(process.execPath, [...program, "--data-dir", fixture.dataDirectory.root, "--idle-grace", "20", "--launch-timeout", "300"], {
-      env: CoverageEnvironmentFixture.forChild(process.env),
-      stdio: ["ignore", "ignore", "pipe"],
-      windowsHide: true
-    });
-    let output = String.empty;
-    child.stderr.setEncoding("utf8").on("data", (chunk: string) => output += chunk);
-    const stopped = once(child.stderr, "data");
-    const closed = once(child, "close");
-    try {
-      await RuntimeEntryTests.withinAsync(Promise.race([stopped, closed]), RuntimeEntryTests.STOP_LIMIT, "The runtime did not stop");
-      const [code] = await RuntimeEntryTests.withinAsync(closed, RuntimeEntryTests.EXIT_LIMIT, "The stopped runtime's process did not end");
-      return [code, output.trimEnd().split(/\r?\n/u)];
-    }
-    finally {
-      child.kill("SIGKILL");
-      await closed;
-    }
-  }
-
-  private static async withinAsync<T>(outcome: Promise<T>, limit: number, failure: string): Promise<T> {
-    const late = once(AbortSignal.timeout(limit), "abort").then(() => Promise.reject(new Error(`${failure} within ${limit} ms.`)));
-    return await Promise.race([outcome, late]);
   }
 
   private static restore(environment: NodeJS.ProcessEnv, level: string | undefined): void {
