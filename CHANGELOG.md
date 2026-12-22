@@ -4,6 +4,30 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.64
+
+An app needs no change.
+
+A module must act on one point:
+- A module whose tests implement the whole `IRuntimePartContext` themselves adds `trash` to that double.
+  `FakeRuntimePartContext` has it already (#969).
+
+**The system's trash**
+
+- A module can move its own files to the system's trash, where the person can take them back (#969).
+  A runtime part's context has `trash.moveAsync(folder, name)`, for one file, folder or link in the module's data folder or work folder.
+- Nothing is deleted for good instead: when the system doesn't take an item, the item stays and the call fails with the reason.
+  On Windows, an item moves only when the drive's Recycle Bin will keep it, since Windows would otherwise delete it for good without an error.
+  Windows can't check and move in one step, so a module moves only what nothing writes to any more; [RUNTIME.md](documents/RUNTIME.md#the-systems-trash) says what stays of that risk.
+
+**Packaging and CI**
+
+- `@noldova/desktop.build`'s Debian package smoke uses the package indexes the machine already has, and refreshes them only when they don't resolve the install or a download fails (#971).
+  A refresh that runs out of time is now really ended, so it no longer holds the lock against the next attempt.
+- The module range job builds and tests with one copy of each Noldova Desktop package (#977, #974).
+  An npm workspace that pins an older version used to keep a copy of its own, so the job could pass without testing the newest version, or fail for the two copies' types.
+  A module gets this by moving its `uses:` of `module-range.yml` to this version.
+
 ## 0.0.63
 
 An app must act on one point:
