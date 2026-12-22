@@ -2410,7 +2410,7 @@ export class OpenWebViewTests {
 
   @TestMethod
   public async opensAPopUpOnlyForAPopupRequestOnThePersonsOwnPressWithoutNoopenerAndOneAtATime(): Promise<void> {
-    const harness = await new OpenWebViewHarness(OpenWebViewTests.POP_UPS).startAsync();
+    const harness = await OpenWebViewTests.openWithPopUpsAsync();
     const plain = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS_AND_WINDOWS).startAsync();
     const ask = (target: OpenWebViewHarness, disposition: string = "new-window", features: string = "popup,width=480", url: string = "https://example.com/sign-in"): boolean => {
       target.time += 100;
@@ -2457,7 +2457,7 @@ export class OpenWebViewTests {
 
   @TestMethod
   public async asksTheModuleForAWindowInsteadOfAPopUpToASiteTheViewDoesNotAllowAndOpensAnEmptyOne(): Promise<void> {
-    const harness = await new OpenWebViewHarness(OpenWebViewTests.POP_UPS).startAsync();
+    const harness = await OpenWebViewTests.openWithPopUpsAsync();
     const results: string[] = [];
 
     for (const url of ["https://elsewhere.example/sign-in", String.empty, "about:blank"]) {
@@ -2475,7 +2475,7 @@ export class OpenWebViewTests {
   public async usesUpThePressForAPopUpThatClosedOrNeverOpened(): Promise<void> {
     const results: string[] = [];
     for (const opens of [true, false]) {
-      const harness = await new OpenWebViewHarness(OpenWebViewTests.POP_UPS).startAsync();
+      const harness = await OpenWebViewTests.openWithPopUpsAsync();
       const ask = (): WindowOpenAnswer | undefined => harness.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup");
       harness.contents.inputInPage("mouseDown");
       const first = ask();
@@ -2492,7 +2492,7 @@ export class OpenWebViewTests {
 
   @TestMethod
   public async refusesAPopUpForContentsItsTabNoLongerShows(): Promise<void> {
-    const harness = await new OpenWebViewHarness(OpenWebViewTests.POP_UPS).startAsync();
+    const harness = await OpenWebViewTests.openWithPopUpsAsync();
     harness.contents.inputInPage("mouseDown");
 
     harness.contents.emit("destroyed");
@@ -2504,7 +2504,7 @@ export class OpenWebViewTests {
 
   @TestMethod
   public async givesNoPopUpForAPressThatInputTheModuleRelayedCameAfter(): Promise<void> {
-    const harness = await new OpenWebViewHarness(OpenWebViewTests.POP_UPS).startAsync();
+    const harness = await OpenWebViewTests.openWithPopUpsAsync();
     const held = Promise.withResolvers<unknown>();
     const ask = (): boolean => harness.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.isAllowed ?? false;
 
@@ -2529,7 +2529,7 @@ export class OpenWebViewTests {
 
   @TestMethod
   public async keepsItsPopUpsAddressOutOfItsEventsUntilItShowsAnotherPageWithoutOne(): Promise<void> {
-    const harness = await new OpenWebViewHarness(new WebViewDeclaration(OpenWebViewTests.PAGE_CALLS.methods, ["Log.entryAdded"], [], true, [], [], null, null, true)).startAsync();
+    const harness = await OpenWebViewTests.openWithPopUpsAsync(new WebViewDeclaration(OpenWebViewTests.PAGE_CALLS.methods, ["Log.entryAdded"], [], true, [], [], null, null, true));
     const popUp = new FakePopUpWindow(45);
     const report = (url: string): number => {
       const before = harness.events.length;
@@ -2556,10 +2556,10 @@ export class OpenWebViewTests {
 
   @TestMethod
   public async closesItsPopUpWithItsTabOrItsPageAndAPopUpThatOpensAfterwards(): Promise<void> {
-    const closing = await new OpenWebViewHarness(OpenWebViewTests.POP_UPS).startAsync();
-    const losing = await new OpenWebViewHarness(OpenWebViewTests.POP_UPS).startAsync();
-    const late = await new OpenWebViewHarness(OpenWebViewTests.POP_UPS).startAsync();
-    const gone = await new OpenWebViewHarness(OpenWebViewTests.POP_UPS).startAsync();
+    const closing = await OpenWebViewTests.openWithPopUpsAsync();
+    const losing = await OpenWebViewTests.openWithPopUpsAsync();
+    const late = await OpenWebViewTests.openWithPopUpsAsync();
+    const gone = await OpenWebViewTests.openWithPopUpsAsync();
     const open = (harness: OpenWebViewHarness, popUp: FakePopUpWindow, isOpened: boolean = true): ((window: IPopUpWindow) => void) | null => {
       harness.time += 100;
       harness.contents.inputInPage("mouseDown");
@@ -5414,6 +5414,12 @@ export class OpenWebViewTests {
     await answering;
     contents.onIsolated = () => Promise.resolve(0);
     return answered;
+  }
+
+  private static async openWithPopUpsAsync(declaration: WebViewDeclaration = OpenWebViewTests.POP_UPS): Promise<OpenWebViewHarness> {
+    const harness = await new OpenWebViewHarness(declaration).startAsync();
+    harness.open.setAllowedOrigins(["https://example.com"]);
+    return harness;
   }
 
   private static drainAsync(): Promise<void> {
