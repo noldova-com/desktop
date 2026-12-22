@@ -452,6 +452,11 @@ export class Resources {
   public static readonly agentControlChangedMember: string = "agentControlChanged";
   public static readonly saveSecretMember: string = "saveSecret";
   public static readonly removeSecretMember: string = "removeSecret";
+  public static readonly restoreDatabaseMember: string = "restoreDatabase";
+  public static readonly backupMadeAtField: string = "backupMadeAt";
+  public static readonly backupMadeAtInvalid: string = "The time the backup was made must be a date and time.";
+  public static readonly restorableFromField: string = "restorableFrom";
+  public static readonly moduleRestorableInvalid: string = "Only a failed module can be restorable, from a date and time.";
   public static readonly secretStatusMember: string = "secretStatus";
   public static readonly secretCommandMember: string = "secretCommand";
   public static readonly secretAnsweredMember: string = "secretAnswered";

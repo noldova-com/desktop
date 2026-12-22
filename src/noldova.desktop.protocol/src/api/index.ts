@@ -81,6 +81,7 @@ export { RecentCommands } from "../models/recent-commands.js";
 export { RecentCommandsQuery } from "../models/recent-commands-query.js";
 export { Request } from "../models/request.js";
 export { Response } from "../models/response.js";
+export { RestoreDatabaseRequest } from "../models/restore-database-request.js";
 export { RunningWork } from "../models/running-work.js";
 export { RuntimeHandover } from "../models/runtime-handover.js";
 export { SecretAnswered } from "../models/secret-answered.js";

@@ -82,6 +82,21 @@ export class ModuleStatusTests {
   }
 
   @TestMethod
+  public saysFromWhenAFailedModulesDatabaseCanBeRestoredAndRefusesItInAnotherState(): void {
+    const failed = `{${ModuleStatusTests.DECLARED},"state":"Failed","cause":"Its database is damaged.","restorableFrom":"2026-10-01T08:00:00.000Z"}`;
+    const status = ModuleStatus.fromJson(JsonReader.parse(failed).toJson());
+
+    Assert.areEqual("2026-10-01T08:00:00.000Z", String(status.restorableFrom));
+    Assert.areEqual(failed, JSON.stringify(status.toJson()));
+    Assert.isNull(status.withState(ModuleState.Active, null).restorableFrom);
+    for (const [state, restorableFrom] of [["Active", "2026-10-01T08:00:00.000Z"], ["Failed", "yesterday"]]) {
+      const cause = state === "Failed" ? { cause: "Its database is damaged." } : {};
+      Assert.areEqual("$.restorableFrom",
+        Assert.throws(() => ModuleStatus.fromJson({ ...JsonReader.parse(`{${ModuleStatusTests.DECLARED}}`).toJson(), ...cause, state, restorableFrom }), JsonException).path);
+    }
+  }
+
+  @TestMethod
   public returnsTheSameModuleInAnotherState(): void {
     const blocked = ModuleStatusTests.create(ModuleState.Active, null).withState(ModuleState.Blocked, "It depends on tasks, which is not active.", "tasks");
     const failed = blocked.withState(ModuleState.Failed, "Its window part could not be loaded.");
