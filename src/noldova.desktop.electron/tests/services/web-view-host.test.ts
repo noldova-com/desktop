@@ -3322,14 +3322,14 @@ export class WebViewHostTests {
     session.addresses.set("example.net", ["93.184.215.14"]);
     const fromFirst = new FakePopUpWindow(801);
     const fromSecond = new FakePopUpWindow(802);
-    const open = (guest: FakeWebView, popUp: FakePopUpWindow): void => {
+    const open = (guest: FakeWebView, popUp: FakePopUpWindow, url: string): void => {
       guest.contents.inputInPage("mouseDown");
-      guest.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);
+      guest.contents.openWindow(url, "https://example.com/", "new-window", "popup")?.open?.(popUp);
     };
     const page = (id: number, url: string, contentsId: number): Promise<boolean> => session.requestAsync({ id, url, webContentsId: contentsId, resourceType: "mainFrame" });
 
-    open(first, fromFirst);
-    open(second, fromSecond);
+    open(first, fromFirst, "https://example.com/sign-in");
+    open(second, fromSecond, "https://example.net/sign-in");
     const pages = [
       await page(1, "https://example.com/sign-in", 801),
       await page(2, "https://example.net/sign-in", 801),
