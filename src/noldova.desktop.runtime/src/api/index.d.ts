@@ -18995,9 +18995,12 @@ export declare class ToolCall {
    * `Expired` or `Withdrawn` otherwise, and fails it as `Stale` when what the person allowed changed before it acts.
    *
    * @param request The action, subject, title, details, risk and options.
+   * @param signal Withdraws this one request when it aborts, such as when what the request is about is gone: its card
+   * goes away, the decision is `Withdrawn`, and nothing is kept. The call goes on, and one that already returned gives
+   * up its resource's turn. When absent, only the call's own signal withdraws the request.
    * @returns A promise of the decision; it never rejects. A request that is invalid or over a limit, a second one
    * while one waits, one raised after the call ended, and every request while the app has no answerer are
-   * `Denied`, and the module's log says why; a request raised after the call was aborted is `Withdrawn`.
+   * `Denied`, and the module's log says why; a request raised after the call or `signal` was aborted is `Withdrawn`.
    * @example
    * ```ts
    * import {
@@ -19020,7 +19023,7 @@ export declare class ToolCall {
    * }
    * ```
    */
-  public requestPermissionAsync(request: IPermissionRequest): Promise<PermissionOutcome>;
+  public requestPermissionAsync(request: IPermissionRequest, signal?: AbortSignal): Promise<PermissionOutcome>;
 }
 
 /**

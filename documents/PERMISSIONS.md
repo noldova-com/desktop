@@ -12,7 +12,7 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
 
 ## Raising a request
 
-- A handler raises a request through its call, `call.requestPermissionAsync(request)`, so the session and the scope come from the call and can't be named by the module or the agent.
+- A handler raises a request through its call, `call.requestPermissionAsync(request, signal?)`, so the session and the scope come from the call and can't be named by the module or the agent.
 - A request holds:
 
 | Field | Holds |
@@ -32,6 +32,8 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
 - A call of a tool whose `hints.isReadOnly` is `true` and whose `risk.maximum` is `low` raises no request: the grant the person gave the app's agents covers it.
 - A call may raise several requests, one at a time, and each counts on its own.
 - Aborting the call's signal withdraws its waiting request and removes its card.
+- A module withdraws one request, without ending its call, by aborting the `signal` it raised the request with, such as when the page the request is about has closed: the card goes away, the decision is `withdrawn`, and nothing is kept.
+  It works also after the call has returned.
 - A request for an action whose exact input the module can't show in its details is refused before it is raised: the module fails the call as `Refused`.
 
 ## The decision
@@ -46,7 +48,7 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
 | `denied` | This call may not act. |
 | `deniedAlways` | This call may not act, and the answer is kept for later calls. |
 | `expired` | Nobody answered in time. |
-| `withdrawn` | The call was aborted before an answer, for any of the reasons in [TOOLS.md](TOOLS.md#how-an-aborted-call-ends). |
+| `withdrawn` | Before an answer, the module withdrew the request, or the call was aborted, for any of the reasons in [TOOLS.md](TOOLS.md#how-an-aborted-call-ends). |
 | `takenOver` | This call may not act, and the person takes the action over; nothing is kept. |
 
 - On `takenOver` the module hands the action to the person, such as by focusing the field they will type into, and fails the call as `Denied`.
