@@ -71,7 +71,7 @@ export class WebViewOriginCheck {
     return !Object.isNull(url) && Resources.webViewSchemes.includes(url.protocol) && url.origin === text;
   }
 
-  public allowsRequest(url: string, allowed: readonly string[]): boolean {
+  public allowsRequest(url: string, allowed: readonly string[], allowPublicSockets: boolean = false): boolean {
     const parsed = url.length > Resources.webViewAddressLimit ? null : URL.parse(url);
     if (Object.isNull(parsed))
       return false;
@@ -91,7 +91,8 @@ export class WebViewOriginCheck {
     const origin = WebViewOriginCheck.originOf(parsed);
     if (kind === WebAddressKind.Loopback || kind === WebAddressKind.Private)
       return allowed.includes(origin);
-    return Object.isUndefined(socketScheme) || WebViewOriginCheck.matches(origin, allowed);
+    return Object.isUndefined(socketScheme) || WebViewOriginCheck.matches(origin, allowed)
+      || (allowPublicSockets && !Resources.plainProtocols.includes(parsed.protocol) && !this.localOrigins.has(origin));
   }
 
   public allowsNavigation(url: string, allowed: readonly string[], isFrame: boolean, allowPublicNavigation: boolean = false): boolean {
@@ -101,7 +102,7 @@ export class WebViewOriginCheck {
     if (Object.isNull(parsed) || !Resources.webViewSchemes.includes(parsed.protocol))
       return false;
     return this.allowsRequest(url, allowed) && (WebViewOriginCheck.matches(parsed.origin, allowed)
-      || (allowPublicNavigation && !isFrame && !this.localOrigins.has(parsed.origin)));
+      || (allowPublicNavigation && !this.localOrigins.has(parsed.origin)));
   }
 
   public allowsConnection(url: string, allowed: readonly string[], address: string | null): boolean {

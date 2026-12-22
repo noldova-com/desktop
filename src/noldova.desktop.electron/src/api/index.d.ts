@@ -9924,6 +9924,8 @@ export declare class WebViewOriginCheck {
    *
    * @param url The request's address.
    * @param allowed The view's allowed origins.
+   * @param allowPublicSockets Whether a `wss:` WebSocket to any public origin may also pass, as in a view opened to public pages. A `ws:`
+   * one always needs an allowed origin. The caller must still check resolved addresses.
    * @returns True when the request may go out.
    * @example
    * ```ts
@@ -9932,7 +9934,7 @@ export declare class WebViewOriginCheck {
    * export const isAllowed: boolean = new WebViewOriginCheck().allowsRequest("http://192.168.1.1/a.png", ["https://example.com"]);
    * ```
    */
-  public allowsRequest(url: string, allowed: readonly string[]): boolean;
+  public allowsRequest(url: string, allowed: readonly string[], allowPublicSockets?: boolean): boolean;
 
   /**
    * The address and navigation checks, for a page or a frame that loads an address: only `http:` and `https:` of an allowed origin,
@@ -9941,7 +9943,7 @@ export declare class WebViewOriginCheck {
    * @param url The address it loads.
    * @param allowed The view's allowed origins.
    * @param isFrame Whether a frame, rather than the page, loads it.
-   * @param allowPublicNavigation Whether public HTTP(S) pages may also pass the origin check. The caller must still check resolved addresses.
+   * @param allowPublicNavigation Whether public HTTP(S) pages and frames may also pass the origin check. The caller must still check resolved addresses.
    * @returns True when it may load.
    * @example
    * ```ts
