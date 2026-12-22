@@ -1768,6 +1768,7 @@ export class OpenWebViewTests {
   @TestData("link pressed", 1)
   @TestData("refused link pressed", 1)
   @TestData("page pressed", 1)
+  @TestData("page pressed before its own load failed", 1)
   @TestData("another page asked for by the engine", 1)
   @TestData("origins withdrawn", 1)
   @TestData("public navigation withdrawn", 1)
@@ -1902,6 +1903,11 @@ export class OpenWebViewTests {
         pass();
         contents.inputInPage("mouseDown");
         drop();
+        break;
+      case "page pressed before its own load failed":
+        pass();
+        contents.inputInPage("mouseDown");
+        contents.emit("did-fail-load", {}, -106, "ERR_INTERNET_DISCONNECTED", "https://example.com/a", true, 7, 1);
         break;
       case "another page asked for by the engine":
         pass();

@@ -48,7 +48,7 @@ export class WebViewAskedLoad {
   }
 
   public passOver(inputs: number): void {
-    this.passedInputs = inputs;
+    this.passedInputs ??= inputs;
   }
 
   public isDropped(navigation: number, inputs: number): boolean {
