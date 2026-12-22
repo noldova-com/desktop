@@ -46,6 +46,8 @@ export class InstalledAppFixture implements AsyncDisposable {
     await app.writeAsync(["package.json"], JSON.stringify({
       name: "sample-app",
       version: "1.2.3",
+      description: "Keeps samples",
+      license: "MIT",
       desktop: {
         protocolVersion: 1,
         modules: [],

@@ -924,6 +924,7 @@ export class PackageSmokeTests {
     const file = path.join(app.path, "_build", "package", "out", "Sample App-1.2.3-linux-x64.deb");
     Assert.areEqual(0, result.exitCode, result.output);
     Assert.areEqual([
+      Resources.formatOutputLine(Resources.formatDebianFieldsChecked("Keeps samples", "MIT")),
       Resources.formatOutputLine(Resources.debianDependenciesInstalled),
       Resources.formatOutputLine([
         Resources.formatDebianSandboxHelperChecked(`${runner.debianFolder}/chrome-sandbox`, "0:755", true),
