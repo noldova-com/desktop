@@ -11,6 +11,8 @@ import { DatabaseSync } from "node:sqlite";
 
 import "@noldova/context.core";
 
+import { Resources } from "../../src/resources.js";
+
 export class LoggedNotesFixture implements Disposable {
   private static readonly VERSION: number = 7;
   private static readonly LONG_LOG_COMMITS: number = 1_010;
@@ -22,7 +24,7 @@ export class LoggedNotesFixture implements Disposable {
 
   public constructor(file: string) {
     this.file = file;
-    this.database = new DatabaseSync(file);
+    this.database = new DatabaseSync(file, { timeout: Resources.databaseBusyTimeout });
     this.database.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA wal_autocheckpoint = 0; PRAGMA secure_delete = ON; PRAGMA user_version = ${LoggedNotesFixture.VERSION};`
       + "CREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT NOT NULL) STRICT; CREATE TABLE lengths (length INTEGER NOT NULL) STRICT; INSERT INTO lengths VALUES (0)");
   }

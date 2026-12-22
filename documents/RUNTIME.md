@@ -363,10 +363,12 @@ SQLite holds every durable record.
   A commit then only writes the log (NORMAL), and a thread of the runtime's, with its own connection, flushes it; one flush covers every save made before it.
   `savedAsync` resolves only after a flush that began after the save was written has succeeded; anything else, such as a thread that failed, rejects it.
   A change may be shown as saved, or start something outside the database, only after `savedAsync`; a power loss undoes a save that never waited for it, whole.
+  It doesn't cover a `runUnflushed` made while no thread saves in the background, which asks for no flush at all.
   When the log reaches about 4 MB, that thread flushes it, moves it into the file, flushes the file and empties the log (a `TRUNCATE` checkpoint), then writes and flushes the new log's first record itself, since SQLite flushes a new log's header in the connection that writes first.
   `readyAsync` holds new saves back from before that copy until the new log has begun; the runtime keeps running meanwhile.
   That first record writes the file's `user_version` again with its own value, read inside the same write transaction, so a version another connection writes meanwhile is kept.
   When another connection writes or reads for longer than a second just then, the thread leaves the log as it is and tries again after a later save.
+  When one takes the write lock of the emptied log before that first record, new saves wait until it lets go, as their own writes would, and the thread then writes the record.
   Three connections of the runtime's can be open to such a database at once: the module's own, this thread's, and, just after the opening, the one that flushes a new file or a log left behind; a backup or another program can add its own.
   When the thread fails, the waiting saves reject, the runtime logs why, and each later save waits for the disk itself until the next start; the first `savedAsync` after it empties the log with a `TRUNCATE` checkpoint, and rejects until one has succeeded.
   A close waits, without a limit, for the step the thread is at, since the thread must not write once the close has returned and another process may own the database, and then flushes the log itself; when that flush fails, the waiting saves reject and the runtime logs it.

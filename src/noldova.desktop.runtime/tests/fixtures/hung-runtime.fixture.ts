@@ -21,6 +21,8 @@ import { FolderProtectorFixture } from "./folder-protector.fixture.js";
 import { RuntimeServerFixture } from "./runtime-server.fixture.js";
 
 export class HungRuntimeFixture implements AsyncDisposable {
+  public static readonly NOTES: Migration = new Migration("create-notes", ["CREATE TABLE notes (id INTEGER PRIMARY KEY) STRICT"]);
+
   private static readonly LOADED: string = "loaded";
   private static readonly HOLDING: string = "holding";
   private static readonly HOLD_FLUSHES: string = [
@@ -32,8 +34,6 @@ export class HungRuntimeFixture implements AsyncDisposable {
     "    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);",
     "  };"
   ].join("\n");
-
-  public static readonly NOTES: Migration = new Migration("create-notes", ["CREATE TABLE notes (id INTEGER PRIMARY KEY) STRICT"]);
 
   private readonly child: ChildProcessByStdio<Writable, Readable, null>;
   private held: number = 0;

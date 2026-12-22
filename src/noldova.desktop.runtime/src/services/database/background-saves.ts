@@ -36,7 +36,7 @@ export class BackgroundSaves implements IBackgroundSaves {
   private isStarted: boolean = false;
   private isFlushOwed: boolean = false;
 
-  public constructor(connection: DatabaseSync, file: string, prepare: () => void = () => undefined, diagnostics: Writable = process.stderr,
+  public constructor(connection: DatabaseSync, file: string, prepare: () => void, diagnostics: Writable = process.stderr,
     busyTimeout: number = Resources.backgroundSaveBusyTimeout) {
     this.connection = connection;
     this.file = file;
@@ -132,6 +132,7 @@ export class BackgroundSaves implements IBackgroundSaves {
         busyCode: Resources.busyErrorCode,
         codeModulus: Resources.sqlitePrimaryCodeModulus,
         restartStep: BackgroundSaveStep.Restart,
+        beginStep: BackgroundSaveStep.Begin,
         state: this.state,
         stateIndex: Resources.flushStateIndex,
         stopIndex: Resources.flushStopIndex,
@@ -148,11 +149,15 @@ export class BackgroundSaves implements IBackgroundSaves {
   }
 
   private take(worker: Worker, step: BackgroundSaveStep): void {
-    this.step = step;
     this.covered.push(...this.waiting.splice(0));
     if (step === BackgroundSaveStep.Restart)
       this.gate = Promise.withResolvers<void>();
     worker.ref();
+    this.send(worker, step);
+  }
+
+  private send(worker: Worker, step: BackgroundSaveStep): void {
+    this.step = step;
     worker.postMessage(step);
   }
 
@@ -164,6 +169,10 @@ export class BackgroundSaves implements IBackgroundSaves {
       this.waiting.unshift(...this.covered.splice(0));
     for (const save of this.covered.splice(0))
       save.resolve();
+    if (step === BackgroundSaveStep.Begin ? !answer : step === BackgroundSaveStep.Restart && answer) {
+      this.send(worker, BackgroundSaveStep.Begin);
+      return;
+    }
     this.openGate();
     if (step === BackgroundSaveStep.Save && answer)
       this.take(worker, BackgroundSaveStep.Restart);
