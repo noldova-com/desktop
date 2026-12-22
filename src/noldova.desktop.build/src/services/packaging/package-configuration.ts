@@ -205,6 +205,7 @@ export class PackageConfiguration {
             perMachine: false,
             packElevateHelper: false,
             deleteAppDataOnUninstall: false,
+            createStartMenuShortcut: false,
             shortcutName: product.name,
             uninstallDisplayName: product.name,
             artifactName,

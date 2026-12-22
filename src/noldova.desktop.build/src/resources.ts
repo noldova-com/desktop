@@ -596,6 +596,21 @@ export class Resources {
     Resources.powershellStopLine,
     `(Microsoft.PowerShell.Utility\\New-Object -ComObject WScript.Shell).CreateShortcut($env:${Resources.shortcutVariable}).TargetPath`
   ].join(Resources.lineSeparator);
+  public static readonly heldShortcutVariable: string = "NOLDOVA_DESKTOP_SHORTCUT_HELD";
+  public static readonly installerVariable: string = "NOLDOVA_DESKTOP_INSTALLER";
+  public static readonly heldUpdateScript: string = [
+    Resources.powershellStopLine,
+    `$handle = [System.IO.File]::Open($env:${Resources.heldShortcutVariable}, 'Open', 'Read', 'Read')`,
+    "try {",
+    `  $update = Microsoft.PowerShell.Management\\Start-Process -FilePath $env:${Resources.installerVariable} -ArgumentList '/S' -Wait -PassThru`,
+    "}",
+    "finally {",
+    "  $handle.Dispose()",
+    "}",
+    "exit $update.ExitCode"
+  ].join(Resources.lineSeparator);
+  public static readonly smokeGoneFolder: string = "Smoke Gone";
+  public static readonly exclusiveCreateFlag: string = "wx";
   public static readonly shortcutCreatedVariable: string = "NOLDOVA_DESKTOP_SHORTCUT_CREATED";
   public static readonly shortcutTargetVariable: string = "NOLDOVA_DESKTOP_SHORTCUT_TARGET";
   public static readonly shortcutCreateScript: string = [
@@ -3017,15 +3032,31 @@ export class Resources {
   }
 
   public static formatShortcutUpdated(shortcut: string): string {
-    return `An update in place moved the earlier version's Start menu entry to ${shortcut}, left another app's entry in the old one's folder, and a taskbar pin still starts the app.`;
+    return `An update in place kept the app's one Start menu entry, ${shortcut}, left another app's entry beside it or in an earlier one's folder, and a taskbar pin still starts the app.`;
   }
 
   public static formatShortcutNotCreated(shortcut: string, exitCode: number | null, output: string): string {
     return `${shortcut} could not be created: ${Resources.windowsPowershellCommand} exited with ${exitCode}:${Resources.lineSeparator}${output}`;
   }
 
-  public static formatOtherShortcutTaken(shortcut: string): string {
-    return `The uninstall removed or changed ${shortcut}, though it started another program.`;
+  public static formatOtherShortcutsTaken(shortcuts: readonly string[]): string {
+    return `An update or uninstall removed or changed ${shortcuts.join(Resources.listSeparator)}, though it started another program.`;
+  }
+
+  public static formatOtherShortcutsKept(shortcuts: readonly string[]): string {
+    return `An update and an uninstall left ${shortcuts.join(Resources.listSeparator)}, which started another program under the app's name.`;
+  }
+
+  public static formatHeldShortcutChanged(shortcut: string): string {
+    return `The update changed ${shortcut}, though another process held it open.`;
+  }
+
+  public static formatHeldUpdateTookEntry(earlier: string, shortcut: string): string {
+    return `The update removed ${earlier}, though it couldn't write ${shortcut}, so the app has no entry that starts it.`;
+  }
+
+  public static formatShortcutRemoved(shortcut: string): string {
+    return `The uninstall after the notification removed ${shortcut}.`;
   }
 
   public static formatShortcutNotRestored(shortcut: string, reason: string, log: string): string {

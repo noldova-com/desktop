@@ -94,71 +94,124 @@
   ${EndIf}
 !macroend
 
+!define START_MENU_SHORTCUT "$SMPROGRAMS\${SHORTCUT_NAME}.lnk"
 !ifdef MENU_FILENAME
-  !define NOTIFICATION_SHORTCUT "$SMPROGRAMS\${SHORTCUT_NAME}.lnk"
-  !define SHELL_LINK_CLASS "{00021401-0000-0000-C000-000000000046}"
-  !define SHELL_LINK_INTERFACE "{000214F9-0000-0000-C000-000000000046}"
-  !define PERSIST_FILE_INTERFACE "{0000010B-0000-0000-C000-000000000046}"
-
-  !macro placeStartMenuShortcut
-    ${If} ${FileExists} "$newStartMenuLink"
-      ${If} ${FileExists} "${NOTIFICATION_SHORTCUT}"
-        Delete "${NOTIFICATION_SHORTCUT}"
-      ${EndIf}
-      Rename "$newStartMenuLink" "${NOTIFICATION_SHORTCUT}"
-      RMDir "$SMPROGRAMS\${MENU_FILENAME}"
-    ${EndIf}
-    ${If} ${FileExists} "${NOTIFICATION_SHORTCUT}"
-      StrCpy $launchLink "${NOTIFICATION_SHORTCUT}"
-    ${EndIf}
-    ClearErrors
-  !macroend
-
-  !macro readLongPath FILE
-    System::Call 'kernel32::GetLongPathNameW(w "${FILE}", w .r1, i ${NSIS_MAX_STRLEN}) i .r2'
-    ${If} $2 > 0
-    ${AndIf} $2 < ${NSIS_MAX_STRLEN}
-      StrCpy ${FILE} $1
-    ${EndIf}
-  !macroend
-
-  !macro removeStartMenuShortcut
-    ${If} ${FileExists} "${NOTIFICATION_SHORTCUT}"
-      Push $0
-      Push $1
-      Push $2
-      Push $3
-      Push $4
-      StrCpy $3 ""
-      StrCpy $4 "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
-      System::Call 'ole32::CoCreateInstance(g "${SHELL_LINK_CLASS}", p 0, i 1, g "${SHELL_LINK_INTERFACE}", *p .r0) i .r1'
-      ${If} $1 = 0
-        System::Call '$0->0(g "${PERSIST_FILE_INTERFACE}", *p .r2) i .r1'
-        ${If} $1 = 0
-          System::Call '$2->5(w "${NOTIFICATION_SHORTCUT}", i 0) i .r1'
-          ${If} $1 = 0
-            System::Call '$0->3(w .r3, i ${NSIS_MAX_STRLEN}, p 0, i 0) i .r1'
-          ${EndIf}
-          System::Call '$2->2()'
-        ${EndIf}
-        System::Call '$0->2()'
-      ${EndIf}
-      !insertmacro readLongPath $3
-      !insertmacro readLongPath $4
-      ${If} $3 == $4
-        WinShell::UninstShortcut "${NOTIFICATION_SHORTCUT}"
-        Delete "${NOTIFICATION_SHORTCUT}"
-      ${Else}
-        DetailPrint "${NOTIFICATION_SHORTCUT} starts $\"$3$\", not $4, so the uninstall left it."
-      ${EndIf}
-      Pop $4
-      Pop $3
-      Pop $2
-      Pop $1
-      Pop $0
-    ${EndIf}
-  !macroend
+  !define EARLIER_MENU_FOLDER "$SMPROGRAMS\${MENU_FILENAME}"
+  !define EARLIER_MENU_SHORTCUT "${EARLIER_MENU_FOLDER}\${SHORTCUT_NAME}.lnk"
 !endif
+!define SHELL_LINK_CLASS "{00021401-0000-0000-C000-000000000046}"
+!define SHELL_LINK_INTERFACE "{000214F9-0000-0000-C000-000000000046}"
+!define PERSIST_FILE_INTERFACE "{0000010B-0000-0000-C000-000000000046}"
+
+!macro readLongPath FILE
+  System::Call 'kernel32::GetLongPathNameW(w "${FILE}", w .r1, i ${NSIS_MAX_STRLEN}) i .r2'
+  ${If} $2 > 0
+  ${AndIf} $2 < ${NSIS_MAX_STRLEN}
+    StrCpy ${FILE} $1
+  ${EndIf}
+!macroend
+
+!macro readShortcutOwner LINK OWNER
+  StrCpy ${OWNER} "none"
+  ${If} ${FileExists} "${LINK}"
+    StrCpy ${OWNER} "other"
+    Push $0
+    Push $1
+    Push $2
+    Push $3
+    Push $4
+    StrCpy $3 ""
+    StrCpy $4 "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+    System::Call 'ole32::CoCreateInstance(g "${SHELL_LINK_CLASS}", p 0, i 1, g "${SHELL_LINK_INTERFACE}", *p .r0) i .r1'
+    ${If} $1 = 0
+      System::Call '$0->0(g "${PERSIST_FILE_INTERFACE}", *p .r2) i .r1'
+      ${If} $1 = 0
+        System::Call '$2->5(w "${LINK}", i 0) i .r1'
+        ${If} $1 = 0
+          System::Call '$0->3(w .r3, i ${NSIS_MAX_STRLEN}, p 0, i 0) i .r1'
+        ${EndIf}
+        System::Call '$2->2()'
+      ${EndIf}
+      System::Call '$0->2()'
+    ${EndIf}
+    !insertmacro readLongPath $3
+    !insertmacro readLongPath $4
+    ${If} $3 == $4
+      StrCpy ${OWNER} "app"
+    ${ElseIf} $3 != ""
+    ${AndIfNot} ${FileExists} "$3"
+      ${GetFileName} $3 $0
+      ${If} $0 == "${APP_EXECUTABLE_FILENAME}"
+        StrCpy ${OWNER} "gone"
+      ${EndIf}
+    ${EndIf}
+    Pop $4
+    Pop $3
+    Pop $2
+    Pop $1
+    Pop $0
+  ${EndIf}
+!macroend
+
+!macro writeStartMenuShortcut LINK OWNER
+  CreateShortCut "${LINK}" "$appExe" "" "$appExe" 0 "" "" "${APP_DESCRIPTION}"
+  WinShell::SetLnkAUMI "${LINK}" "${APP_ID}"
+  !insertmacro readShortcutOwner "${LINK}" ${OWNER}
+!macroend
+
+!macro placeStartMenuShortcut
+  StrCpy $launchLink "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+  !insertmacro readShortcutOwner "${START_MENU_SHORTCUT}" $R0
+  StrCpy $R1 "none"
+  !ifdef MENU_FILENAME
+    !insertmacro readShortcutOwner "${EARLIER_MENU_SHORTCUT}" $R1
+  !endif
+  StrCpy $R2 "unwanted"
+  ${If} $keepShortcuts == "false"
+  ${OrIf} $R0 == "gone"
+  ${OrIf} $R1 == "gone"
+  ${OrIf} $R1 == "app"
+    StrCpy $R2 "wanted"
+  ${EndIf}
+  ${If} $R2 == "wanted"
+    ${If} $R0 == "none"
+    ${OrIf} $R0 == "gone"
+      !insertmacro writeStartMenuShortcut "${START_MENU_SHORTCUT}" $R0
+    ${EndIf}
+  ${EndIf}
+  !ifdef MENU_FILENAME
+    ${If} $R0 == "app"
+      ${If} $R1 == "app"
+      ${OrIf} $R1 == "gone"
+        Delete "${EARLIER_MENU_SHORTCUT}"
+      ${EndIf}
+    ${ElseIf} $R2 == "wanted"
+      ${If} $R1 == "none"
+      ${OrIf} $R1 == "gone"
+        CreateDirectory "${EARLIER_MENU_FOLDER}"
+        !insertmacro writeStartMenuShortcut "${EARLIER_MENU_SHORTCUT}" $R1
+      ${EndIf}
+      ${If} $R1 == "app"
+        StrCpy $launchLink "${EARLIER_MENU_SHORTCUT}"
+      ${EndIf}
+    ${EndIf}
+    RMDir "${EARLIER_MENU_FOLDER}"
+  !endif
+  ${If} $R0 == "app"
+    StrCpy $launchLink "${START_MENU_SHORTCUT}"
+  ${EndIf}
+  ClearErrors
+!macroend
+
+!macro removeStartMenuShortcut LINK
+  !insertmacro readShortcutOwner "${LINK}" $R0
+  ${If} $R0 == "app"
+    WinShell::UninstShortcut "${LINK}"
+    Delete "${LINK}"
+  ${ElseIf} $R0 != "none"
+    DetailPrint "${LINK} doesn't start $INSTDIR\${APP_EXECUTABLE_FILENAME}, so the uninstall left it."
+  ${EndIf}
+!macroend
 
 !macro readAppFolder
   System::Call 'kernel32::GetLongPathNameW(w "$INSTDIR", w .R6, i ${NSIS_MAX_STRLEN}) i .R8'
@@ -329,8 +382,6 @@
   Push $R3
   !ifdef MENU_FILENAME
     ${If} $movedFrom != ""
-      !insertmacro repointShortcut $newStartMenuLink
-      !insertmacro repointShortcut "${NOTIFICATION_SHORTCUT}"
       !insertmacro repointShortcut $newDesktopLink
       ClearErrors
       ReadRegStr $R0 HKCU "Environment" "Path"
@@ -347,9 +398,8 @@
         ${EndIf}
       ${EndIf}
     ${EndIf}
-    !insertmacro placeStartMenuShortcut
   !endif
-  ClearErrors
+  !insertmacro placeStartMenuShortcut
   ReadRegStr $R0 HKCU "Environment" "Path"
   ${If} ${Errors}
     StrCpy $R1 0
@@ -417,11 +467,13 @@
         ${EndIf}
       ${EndIf}
     ${EndIf}
+    !insertmacro removeStartMenuShortcut "${START_MENU_SHORTCUT}"
+    !ifdef MENU_FILENAME
+      !insertmacro removeStartMenuShortcut "${EARLIER_MENU_SHORTCUT}"
+      RMDir "${EARLIER_MENU_FOLDER}"
+    !endif
     Pop $R1
     Pop $R0
-    !ifdef MENU_FILENAME
-      !insertmacro removeStartMenuShortcut
-    !endif
     !insertmacro removeProgramFiles
     !ifdef MENU_FILENAME
       Push $R0

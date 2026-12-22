@@ -288,16 +288,18 @@ export class PackageSmoke {
     }
     if (Object.isNull(installed.command))
       return;
-    await installer.installAsync(target, product, manifest.productVersion, folder);
-    await this.requireOnPathAsync(userPath, installed.command, Resources.smokePathHoldsAgainIntro);
     const entry = installer.createStartMenuEntry(product, product.installFolder, folder);
-    if (!Object.isNull(product.installFolder)) {
-      this.output.write(Resources.formatOutputLine(await entry.requireUpdateAsync(installed.program,
-        () => installer.reinstallWindowsAsync(target, product, manifest.productVersion, folder))));
-      await entry.placeOtherAsync(process.execPath);
-    }
-    await installer.uninstallWindowsAsync(target, product, manifest.productVersion, folder, entry);
-    entry.requireGone();
+    const updateAsync = (): Promise<void> => installer.updateWindowsAsync(target, product, manifest.productVersion, folder);
+    await installer.uninstallWindowsOnceAsync(product, folder);
+    this.output.write(Resources.formatOutputLine(entry.requireGone()));
+    await updateAsync();
+    this.output.write(Resources.formatOutputLine(await entry.requireUpdateAsync(installed.program, updateAsync,
+      t => installer.updateWindowsWhileHeldAsync(target, product, manifest.productVersion, folder, t))));
+    await this.requireOnPathAsync(userPath, installed.command, Resources.smokePathHoldsAgainIntro);
+    this.output.write(Resources.formatOutputLine(await entry.requireOthersKeptAsync(process.execPath, async () => {
+      await updateAsync();
+      await installer.uninstallWindowsAsync(target, product, manifest.productVersion, folder);
+    })));
     const pathAfter = await userPath.readAsync();
     if (pathAfter !== pathBefore)
       throw new BuildException(Resources.formatSmokePathChanged(pathAfter, pathBefore));

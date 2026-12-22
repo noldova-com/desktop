@@ -169,6 +169,7 @@ export class PackageConfigurationTests {
       PackageConfigurationTests.FOLDERED));
 
     Assert.areEqual("Sample Makers", json.readObject("nsis").readString("menuCategory"));
+    Assert.isFalse(json.readObject("nsis").readBoolean("createStartMenuShortcut"));
     Assert.isFalse(PackageConfigurationTests.read(PackageConfigurationTests.create(new PackageTarget("windows", "x64"), false, null, false)).readObject("nsis")
       .hasField("menuCategory"));
   }

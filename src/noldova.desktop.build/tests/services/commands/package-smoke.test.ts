@@ -257,7 +257,10 @@ export class PackageSmokeTests {
       Resources.formatOutputLine(Resources.formatShortcutRestored(PackageSmokeTests.shortcutIn(parent.path))),
       Resources.smokeMainQuit,
       Resources.smokeRuntimeStopped,
+      Resources.formatOutputLine(Resources.formatShortcutRemoved(PackageSmokeTests.shortcutIn(parent.path))),
+      Resources.formatOutputLine(Resources.formatShortcutUpdated(PackageSmokeTests.shortcutIn(parent.path))),
       Resources.formatSmokePathHolds(Resources.smokePathHoldsAgainIntro, bin),
+      Resources.formatOutputLine(Resources.formatOtherShortcutsKept([PackageSmokeTests.shortcutIn(parent.path)])),
       Resources.smokeUninstalled
     ].join(String.empty), PackageSmokeTests.withoutTimes(result.output));
     Assert.isTrue(result.output.includes(` s: ${path.join(installed, `${SmokeRunnerFixture.PRODUCT_NAME}.exe`)}\n`), result.output);
@@ -328,8 +331,12 @@ export class PackageSmokeTests {
 
     Assert.areEqual(0, result.exitCode, result.output);
     Assert.isTrue(result.output.includes(Resources.formatOutputLine(Resources.formatShortcutUpdated(PackageSmokeTests.shortcutIn(parent.path)))), result.output);
-    Assert.isTrue(runner.environments.some(t => t["NOLDOVA_DESKTOP_SHORTCUT_CREATED"] === PackageSmokeTests.shortcutIn(parent.path)
-      && t["NOLDOVA_DESKTOP_SHORTCUT_TARGET"] === process.execPath));
+    const shortcut = PackageSmokeTests.shortcutIn(parent.path);
+    const earlier = path.join(path.dirname(shortcut), "Sample Makers", path.basename(shortcut));
+    Assert.isTrue(result.output.includes(Resources.formatOutputLine(Resources.formatOtherShortcutsKept([shortcut, earlier]))), result.output);
+    Assert.areEqual(1, runner.environments.filter(t => t["NOLDOVA_DESKTOP_SHORTCUT_HELD"] === shortcut).length);
+    Assert.areEqual([shortcut, earlier].join(), runner.environments.filter(t => t["NOLDOVA_DESKTOP_SHORTCUT_TARGET"] === process.execPath)
+      .map(t => t["NOLDOVA_DESKTOP_SHORTCUT_CREATED"]).join());
     Assert.areEqual(String.empty, (await readdir(path.dirname(PackageSmokeTests.shortcutIn(parent.path)))).join());
   }
 
@@ -344,6 +351,19 @@ export class PackageSmokeTests {
 
     Assert.areEqual(1, result.exitCode);
     Assert.isTrue(result.output.endsWith(Resources.formatOutputLine(`The Start menu still has ${PackageSmokeTests.shortcutIn(parent.path)} after the uninstall.`)), result.output);
+  }
+
+  @TestMethod
+  public async refusesAnUpdateThatTakesTheEntryOfAnotherProgramAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createAppAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const runner = new SmokeRunnerFixture();
+    runner.updateTakesOthers = true;
+
+    const result = await PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner, [], PackageSmokeTests.windowsEnvironment(parent.path));
+
+    Assert.areEqual(1, result.exitCode);
+    Assert.isTrue(result.output.endsWith(Resources.formatOutputLine(Resources.formatOtherShortcutsTaken([PackageSmokeTests.shortcutIn(parent.path)]))), result.output);
   }
 
   @TestMethod

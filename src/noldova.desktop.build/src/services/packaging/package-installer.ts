@@ -64,6 +64,23 @@ export class PackageInstaller {
       Resources.installerTimeout, this.createInstallerEnvironment());
   }
 
+  public async updateWindowsAsync(target: PackageTarget, product: ProductIdentity, version: string, folder: string): Promise<void> {
+    PackageInstaller.requireUpdated(await this.reinstallWindowsAsync(target, product, version, folder));
+  }
+
+  public async updateWindowsWhileHeldAsync(target: PackageTarget, product: ProductIdentity, version: string, folder: string, shortcut: string): Promise<void> {
+    const environment = this.createInstallerEnvironment();
+    environment[Resources.heldShortcutVariable] = shortcut;
+    environment[Resources.installerVariable] = this.locatePackage(target, product, version, Resources.installerTarget);
+    const command = Buffer.from(Resources.heldUpdateScript, Resources.powershellScriptEncoding).toString(Resources.powershellCommandEncoding);
+    PackageInstaller.requireUpdated(await this.runner.captureAsync(Resources.windowsPowershellCommand, [...Resources.powershellOptions, command], folder, Resources.installerTimeout,
+      environment));
+  }
+
+  public uninstallWindowsOnceAsync(product: ProductIdentity, folder: string): Promise<void> {
+    return this.uninstallInPlaceAsync(this.locateWindowsFolder(product), product, folder);
+  }
+
   public startForOtherUserAsync(program: string, folder: string): Promise<ProcessResult> {
     const command = Buffer.from(Resources.otherUserStartScript, Resources.powershellScriptEncoding).toString(Resources.powershellCommandEncoding);
     const environment = this.createInstallerEnvironment();
@@ -99,10 +116,9 @@ export class PackageInstaller {
     return elapsed;
   }
 
-  public async uninstallWindowsAsync(target: PackageTarget, product: ProductIdentity, version: string, folder: string, entry: StartMenuEntry | null = null): Promise<void> {
+  public async uninstallWindowsAsync(target: PackageTarget, product: ProductIdentity, version: string, folder: string): Promise<void> {
     const installFolder = this.locateWindowsFolder(product);
     await this.uninstallInPlaceAsync(installFolder, product, folder);
-    await entry?.requireOtherKeptAsync();
     const neighbour = this.locateWindowsNeighbour(product);
     if (Object.isNull(neighbour))
       return;
@@ -167,6 +183,11 @@ export class PackageInstaller {
     if (appData.length === 0)
       throw new BuildException(Resources.appDataMissing);
     return new StartMenuEntry(this.runner, this.createInstallerEnvironment(), appData, product.name, menuFolder, folder);
+  }
+
+  private static requireUpdated(update: ProcessResult): void {
+    if (!update.isSuccessful)
+      throw new BuildException(Resources.formatSmokeReinstallRefused(update.exitCode, update.text));
   }
 
   private static requireFiles(files: readonly string[]): void {

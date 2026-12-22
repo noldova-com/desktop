@@ -483,6 +483,23 @@ export class PackageInstallerTests {
   }
 
   @TestMethod
+  public async updatesWhileAShortcutIsHeldOpenAndRefusesAnUpdateThatFails(): Promise<void> {
+    await PackageInstallerTests.withMovingAsync(async (folder, runner, installer) => {
+      const product = PackageInstallerTests.foldered("Sample Makers");
+      runner.shortcutAnswer = new ProcessResult(0, String.empty, String.empty);
+
+      await installer.updateWindowsWhileHeldAsync(PackageInstallerTests.WINDOWS, product, "1.2.3", folder, runner.shortcut);
+      runner.shortcutAnswer = new ProcessResult(2, String.empty, "refused");
+      const error = await Assert.throwsAsync(() => installer.updateWindowsWhileHeldAsync(PackageInstallerTests.WINDOWS, product, "1.2.3", folder, runner.shortcut), BuildException);
+
+      const script = Buffer.from((runner.calls[0] ?? String.empty).split(" ").at(-1) ?? String.empty, "base64").toString("utf16le");
+      Assert.isTrue(script.includes("[System.IO.File]::Open($env:NOLDOVA_DESKTOP_SHORTCUT_HELD, 'Open', 'Read', 'Read')"), script);
+      Assert.isTrue(script.includes("Start-Process -FilePath $env:NOLDOVA_DESKTOP_INSTALLER -ArgumentList '/S' -Wait -PassThru"), script);
+      Assert.areEqual(Resources.formatSmokeReinstallRefused(2, "refused"), error.message);
+    });
+  }
+
+  @TestMethod
   public async refusesAnInstallPlacedInTheOldDefaultFolderWithoutItsProgram(): Promise<void> {
     await PackageInstallerTests.withMovingAsync(async (folder, runner, installer) => {
       runner.isOldProgramWritten = false;

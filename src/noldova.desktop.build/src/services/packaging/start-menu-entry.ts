@@ -6,8 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync } from "node:fs";
-import { copyFile, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { constants, existsSync } from "node:fs";
+import { copyFile, readdir, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -25,8 +26,7 @@ export class StartMenuEntry {
   private readonly folder: string;
   private readonly shortcut: string;
   private readonly earlier: string | null;
-  private readonly pinned: string;
-  private other: Buffer | null = null;
+  private readonly pins: string;
 
   public constructor(runner: ProcessRunner, environment: NodeJS.ProcessEnv, appData: string, name: string, menuFolder: string | null, folder: string) {
     const programs = path.join(appData, ...Resources.startMenuProgramsSegments);
@@ -36,7 +36,7 @@ export class StartMenuEntry {
     this.folder = folder;
     this.shortcut = path.join(programs, file);
     this.earlier = Object.isNull(menuFolder) ? null : path.join(programs, menuFolder, file);
-    this.pinned = path.join(appData, ...Resources.taskbarPinsSegments, `${Resources.smokeNeighbourName}${Resources.shortcutExtension}`);
+    this.pins = path.join(appData, ...Resources.taskbarPinsSegments);
   }
 
   private get shortcuts(): readonly string[] {
@@ -48,7 +48,7 @@ export class StartMenuEntry {
       return;
     this.requireShortcut();
     await FolderCreation.createAsync(path.dirname(this.earlier));
-    await copyFile(this.shortcut, this.earlier);
+    await copyFile(this.shortcut, this.earlier, constants.COPYFILE_EXCL);
   }
 
   public async requireAsync(program: string): Promise<void> {
@@ -60,42 +60,58 @@ export class StartMenuEntry {
     await this.requireTargetAsync(this.shortcut, program);
   }
 
-  public async requireUpdateAsync(program: string, updateAsync: () => Promise<ProcessResult>): Promise<string> {
-    await this.placeEarlierAsync();
-    const neighbour = path.join(path.dirname(this.earlier ?? this.shortcut), path.basename(this.pinned));
-    await writeFile(neighbour, String.empty);
-    await FolderCreation.createAsync(path.dirname(this.pinned));
-    await copyFile(this.shortcut, this.pinned);
+  public async requireUpdateAsync(program: string, updateAsync: () => Promise<void>, updateWhileHeldAsync: (shortcut: string) => Promise<void>): Promise<string> {
+    const file = `${Resources.smokeNeighbourName} ${randomUUID()}${Resources.shortcutExtension}`;
+    const neighbour = path.join(path.dirname(this.earlier ?? this.shortcut), file);
+    const pinned = path.join(this.pins, file);
+    const created: string[] = [];
     try {
-      const update = await updateAsync();
-      if (!update.isSuccessful)
-        throw new BuildException(Resources.formatSmokeReinstallRefused(update.exitCode, update.text));
+      await FolderCreation.createAsync(path.dirname(neighbour));
+      await writeFile(neighbour, String.empty, { flag: Resources.exclusiveCreateFlag });
+      created.push(neighbour);
+      await FolderCreation.createAsync(this.pins);
+      await copyFile(this.shortcut, pinned, constants.COPYFILE_EXCL);
+      created.push(pinned);
+      if (!Object.isNull(this.earlier))
+        await this.requireHeldUpdateAsync(this.earlier, program, updateWhileHeldAsync);
+      await updateAsync();
       await this.requireAsync(program);
-      const missing = [neighbour, this.pinned].filter(t => !existsSync(t));
+      const missing = created.filter(t => !existsSync(t));
       if (missing.length > 0)
         throw new BuildException(Resources.formatShortcutsTaken(missing));
-      await this.requireTargetAsync(this.pinned, program);
+      await this.requireTargetAsync(pinned, program);
     }
     finally {
-      await rm(neighbour, { force: true });
-      await rm(this.pinned, { force: true });
+      for (const shortcut of created)
+        await rm(shortcut, { force: true });
     }
     return Resources.formatShortcutUpdated(this.shortcut);
   }
 
-  public async placeOtherAsync(program: string): Promise<void> {
-    const result = await this.runAsync(Resources.shortcutCreateScript, { [Resources.shortcutCreatedVariable]: this.shortcut, [Resources.shortcutTargetVariable]: program });
-    if (!result.isSuccessful)
-      throw new BuildException(Resources.formatShortcutNotCreated(this.shortcut, result.exitCode, result.text));
-    this.other = await readFile(this.shortcut);
-  }
-
-  public async requireOtherKeptAsync(): Promise<void> {
-    if (Object.isNull(this.other))
-      return;
-    if (!existsSync(this.shortcut) || !this.other.equals(await readFile(this.shortcut)))
-      throw new BuildException(Resources.formatOtherShortcutTaken(this.shortcut));
+  public async requireOthersKeptAsync(program: string, changeAsync: () => Promise<void>): Promise<string> {
+    const others = new Map<string, Buffer>();
     await rm(this.shortcut);
+    try {
+      for (const shortcut of this.shortcuts) {
+        await FolderCreation.createAsync(path.dirname(shortcut));
+        await this.createAsync(shortcut, program);
+        others.set(shortcut, await readFile(shortcut));
+      }
+      await changeAsync();
+      const taken: string[] = [];
+      for (const [shortcut, content] of others)
+        if (!existsSync(shortcut) || !content.equals(await readFile(shortcut)))
+          taken.push(shortcut);
+      if (taken.length > 0)
+        throw new BuildException(Resources.formatOtherShortcutsTaken(taken));
+    }
+    finally {
+      for (const shortcut of others.keys())
+        await rm(shortcut, { force: true });
+      if (!Object.isNull(this.earlier) && existsSync(path.dirname(this.earlier)) && (await readdir(path.dirname(this.earlier))).length === 0)
+        await rmdir(path.dirname(this.earlier));
+    }
+    return Resources.formatOtherShortcutsKept([...others.keys()]);
   }
 
   public async requireRestoredAsync(program: string, mainProcess: StartedProcess, pauseAsync: (delay: number) => Promise<unknown>, readTailAsync: () => Promise<string>): Promise<string> {
@@ -117,10 +133,30 @@ export class StartMenuEntry {
     return Resources.formatShortcutRestored(this.shortcut);
   }
 
-  public requireGone(): void {
+  public requireGone(): string {
     const left = this.shortcuts.filter(t => existsSync(t));
     if (left.length > 0)
       throw new BuildException(Resources.formatShortcutKept(left, Resources.shortcutMomentUninstalled));
+    return Resources.formatShortcutRemoved(this.shortcut);
+  }
+
+  private async requireHeldUpdateAsync(earlier: string, program: string, updateWhileHeldAsync: (shortcut: string) => Promise<void>): Promise<void> {
+    await this.placeEarlierAsync();
+    await rm(this.shortcut);
+    await this.createAsync(this.shortcut, path.join(path.dirname(program), Resources.smokeGoneFolder, path.basename(program)));
+    const held = await readFile(this.shortcut);
+    await updateWhileHeldAsync(this.shortcut);
+    if (!held.equals(await readFile(this.shortcut)))
+      throw new BuildException(Resources.formatHeldShortcutChanged(this.shortcut));
+    if (!existsSync(earlier))
+      throw new BuildException(Resources.formatHeldUpdateTookEntry(earlier, this.shortcut));
+    await this.requireTargetAsync(earlier, program);
+  }
+
+  private async createAsync(shortcut: string, program: string): Promise<void> {
+    const result = await this.runAsync(Resources.shortcutCreateScript, { [Resources.shortcutCreatedVariable]: shortcut, [Resources.shortcutTargetVariable]: program });
+    if (!result.isSuccessful)
+      throw new BuildException(Resources.formatShortcutNotCreated(shortcut, result.exitCode, result.text));
   }
 
   private requireShortcut(): void {

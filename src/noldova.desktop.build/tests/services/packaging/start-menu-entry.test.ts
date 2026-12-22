@@ -6,8 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync } from "node:fs";
-import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -22,7 +21,6 @@ import { SmokeRunnerFixture } from "../../fixtures/smoke-runner.fixture.js";
 @TestClass
 export class StartMenuEntryTests {
   private static readonly PROGRAM: string = "C:\\Programs\\Sample App.exe";
-  private static readonly SUCCEEDED: ProcessResult = new ProcessResult(0, String.empty, String.empty);
 
   @TestMethod
   public async placesNoEarlierShortcutForAnAppThatNamesNoFolderAsync(): Promise<void> {
@@ -37,17 +35,35 @@ export class StartMenuEntryTests {
   }
 
   @TestMethod
-  public async checksAnUpdateAndRemovesTheEntriesItPlacedForItAsync(): Promise<void> {
+  public async checksAnUpdateAndRemovesOnlyTheFilesItPlacedForItAsync(): Promise<void> {
     await StartMenuEntryTests.withFolderAsync(async folder => {
       const placed: string[] = [];
+      const pins = StartMenuEntryTests.locatePins(folder);
+      await mkdir(pins, { recursive: true });
+      await writeFile(path.join(pins, "Smoke Neighbour.lnk"), "the person's");
+      const entry = StartMenuEntryTests.createEntry(StartMenuEntryTests.createRunner(), folder, null);
 
-      await StartMenuEntryTests.createEntry(StartMenuEntryTests.createRunner(), folder, null).requireUpdateAsync(StartMenuEntryTests.PROGRAM, async () => {
+      await entry.requireUpdateAsync(StartMenuEntryTests.PROGRAM, async () => {
         placed.push(...await StartMenuEntryTests.listAsync(folder));
-        return StartMenuEntryTests.SUCCEEDED;
-      });
+      }, StartMenuEntryTests.refuseAsync);
 
-      Assert.areEqual("Sample App.lnk,Smoke Neighbour.lnk,Smoke Neighbour.lnk", placed.join());
-      Assert.areEqual("Sample App.lnk", (await StartMenuEntryTests.listAsync(folder)).join());
+      Assert.areEqual("Sample App.lnk,Smoke Neighbour #.lnk,Smoke Neighbour #.lnk,Smoke Neighbour.lnk", placed.map(StartMenuEntryTests.withoutId).join());
+      Assert.areEqual("Sample App.lnk,Smoke Neighbour.lnk", (await StartMenuEntryTests.listAsync(folder)).join());
+      Assert.areEqual("the person's", await readFile(path.join(pins, "Smoke Neighbour.lnk"), "utf8"));
+    });
+  }
+
+  @TestMethod
+  public async removesTheNeighbourWhenTheTaskbarPinCannotBePlacedAsync(): Promise<void> {
+    await StartMenuEntryTests.withFolderAsync(async folder => {
+      const pins = StartMenuEntryTests.locatePins(folder);
+      await mkdir(path.dirname(pins), { recursive: true });
+      await writeFile(pins, "a file");
+      const entry = StartMenuEntryTests.createEntry(StartMenuEntryTests.createRunner(), folder, "Sample Makers");
+
+      await Assert.throwsAsync(() => entry.requireUpdateAsync(StartMenuEntryTests.PROGRAM, StartMenuEntryTests.refuseAsync, StartMenuEntryTests.refuseAsync), Error);
+
+      Assert.areEqual("Sample App.lnk,TaskBar", (await StartMenuEntryTests.listAsync(folder)).join());
     });
   }
 
@@ -56,43 +72,67 @@ export class StartMenuEntryTests {
     await StartMenuEntryTests.withFolderAsync(async folder => {
       const menu = path.join(StartMenuEntryTests.locatePrograms(folder), "Sample Makers");
       const entry = StartMenuEntryTests.createEntry(StartMenuEntryTests.createRunner(), folder, "Sample Makers");
+      const updateAsync = (changeAsync: () => Promise<void>): Promise<BuildException> => Assert.throwsAsync(
+        () => entry.requireUpdateAsync(StartMenuEntryTests.PROGRAM, changeAsync, () => Promise.resolve()), BuildException);
 
-      const failed = await Assert.throwsAsync(() => entry.requireUpdateAsync(StartMenuEntryTests.PROGRAM, () => Promise.resolve(new ProcessResult(2, String.empty, "refused"))), BuildException);
-      const emptied = await Assert.throwsAsync(() => entry.requireUpdateAsync(StartMenuEntryTests.PROGRAM, async () => {
+      const failed = await updateAsync(async () => {
+        await rm(path.join(menu, "Sample App.lnk"));
+        throw new BuildException("refused");
+      });
+      const emptied = await updateAsync(async () => {
         await rm(menu, { recursive: true });
         await mkdir(menu);
-        return StartMenuEntryTests.SUCCEEDED;
-      }), BuildException);
-      const taken = await Assert.throwsAsync(() => entry.requireUpdateAsync(StartMenuEntryTests.PROGRAM, async () => {
-        await rm(menu, { recursive: true });
-        return StartMenuEntryTests.SUCCEEDED;
-      }), BuildException);
+      });
+      const taken = await updateAsync(() => rm(menu, { recursive: true }));
 
-      Assert.isTrue(failed.message.includes("refused"), failed.message);
+      Assert.areEqual("refused", failed.message);
       Assert.areEqual(`The install left ${menu} in the Start menu, with nothing in it.`, emptied.message);
-      Assert.areEqual(`The update removed ${path.join(menu, "Smoke Neighbour.lnk")}, which isn't the app's Start menu entry.`, taken.message);
+      Assert.areEqual(`The update removed ${path.join(menu, "Smoke Neighbour #.lnk")}, which isn't the app's Start menu entry.`, StartMenuEntryTests.withoutId(taken.message));
     });
   }
 
   @TestMethod
-  public async refusesAnUninstallThatTakesAShortcutToAnotherProgramAsync(): Promise<void> {
+  public async refusesAnUpdateThatTakesTheWorkingEntryWhileTheNewOneIsHeldOpenAsync(): Promise<void> {
     await StartMenuEntryTests.withFolderAsync(async folder => {
       const shortcut = path.join(StartMenuEntryTests.locatePrograms(folder), "Sample App.lnk");
-      const entry = StartMenuEntryTests.createEntry(new SmokeRunnerFixture(), folder, "Sample Makers");
+      const earlier = path.join(path.dirname(shortcut), "Sample Makers", "Sample App.lnk");
+      const entry = StartMenuEntryTests.createEntry(StartMenuEntryTests.createRunner(), folder, "Sample Makers");
+      const updateAsync = (changeAsync: (shortcut: string) => Promise<void>): Promise<BuildException> => Assert.throwsAsync(
+        () => entry.requireUpdateAsync(StartMenuEntryTests.PROGRAM, StartMenuEntryTests.refuseAsync, changeAsync), BuildException);
 
-      await entry.requireOtherKeptAsync();
-      await entry.placeOtherAsync(process.execPath);
-      await entry.requireOtherKeptAsync();
-      const isRemoved = !existsSync(shortcut);
-      await entry.placeOtherAsync(process.execPath);
-      await writeFile(shortcut, "changed");
-      const changed = await Assert.throwsAsync(() => entry.requireOtherKeptAsync(), BuildException);
-      await rm(shortcut);
-      const removed = await Assert.throwsAsync(() => entry.requireOtherKeptAsync(), BuildException);
+      const changed = await updateAsync(t => writeFile(t, "changed"));
+      await rm(earlier);
+      const taken = await updateAsync(() => rm(earlier));
 
-      Assert.isTrue(isRemoved);
-      Assert.areEqual(`The uninstall removed or changed ${shortcut}, though it started another program.`, changed.message);
-      Assert.areEqual(changed.message, removed.message);
+      Assert.areEqual(`The update changed ${shortcut}, though another process held it open.`, changed.message);
+      Assert.areEqual(`The update removed ${earlier}, though it couldn't write ${shortcut}, so the app has no entry that starts it.`, taken.message);
+    });
+  }
+
+  @TestMethod
+  public async refusesAChangeThatTakesAShortcutToAnotherProgramInEitherPlaceAsync(): Promise<void> {
+    await StartMenuEntryTests.withFolderAsync(async folder => {
+      const shortcut = path.join(StartMenuEntryTests.locatePrograms(folder), "Sample App.lnk");
+      const earlier = path.join(path.dirname(shortcut), "Sample Makers", "Sample App.lnk");
+      const entry = StartMenuEntryTests.createEntry(StartMenuEntryTests.createRunner(), folder, "Sample Makers");
+      const placed: string[] = [];
+
+      const kept = await entry.requireOthersKeptAsync(process.execPath, async () => {
+        placed.push(await readFile(shortcut, "utf8"), await readFile(earlier, "utf8"));
+      });
+      const left = (await readdir(path.dirname(shortcut))).join();
+      await writeFile(shortcut, "shortcut");
+      const taken = await Assert.throwsAsync(() => entry.requireOthersKeptAsync(process.execPath, async () => {
+        await writeFile(shortcut, "changed");
+        await rm(earlier);
+        await writeFile(path.join(path.dirname(earlier), "Other App.lnk"), "another app's");
+      }), BuildException);
+
+      Assert.areEqual([process.execPath, process.execPath].join(), placed.join());
+      Assert.areEqual(`An update and an uninstall left ${shortcut}, ${earlier}, which started another program under the app's name.`, kept);
+      Assert.areEqual(String.empty, left);
+      Assert.areEqual(`An update or uninstall removed or changed ${shortcut}, ${earlier}, though it started another program.`, taken.message);
+      Assert.areEqual("Other App.lnk", (await StartMenuEntryTests.listAsync(folder)).join());
     });
   }
 
@@ -102,10 +142,23 @@ export class StartMenuEntryTests {
       const runner = new SmokeRunnerFixture();
       runner.answer = () => new ProcessResult(1, String.empty, "no shell");
 
-      const error = await Assert.throwsAsync(() => StartMenuEntryTests.createEntry(runner, folder, "Sample Makers").placeOtherAsync(process.execPath), BuildException);
+      const error = await Assert.throwsAsync(() => StartMenuEntryTests.createEntry(runner, folder, "Sample Makers").requireOthersKeptAsync(process.execPath, StartMenuEntryTests.refuseAsync),
+        BuildException);
 
       Assert.areEqual(`${path.join(StartMenuEntryTests.locatePrograms(folder), "Sample App.lnk")} could not be created: powershell.exe exited with 1:\nno shell`, error.message);
     });
+  }
+
+  private static refuseAsync(): Promise<void> {
+    return Promise.reject(new Error("This update must not run."));
+  }
+
+  private static withoutId(text: string): string {
+    return text.replace(/Smoke Neighbour [0-9a-f-]{36}/u, "Smoke Neighbour #");
+  }
+
+  private static locatePins(folder: string): string {
+    return path.join(folder, "roaming", "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar");
   }
 
   private static locatePrograms(folder: string): string {
@@ -118,7 +171,8 @@ export class StartMenuEntryTests {
 
   private static createRunner(): SmokeRunnerFixture {
     const runner = new SmokeRunnerFixture();
-    runner.answer = () => new ProcessResult(0, `${StartMenuEntryTests.PROGRAM}\r\n`, String.empty);
+    runner.answer = (_name, _arguments, environment) => Object.isUndefined(environment?.["NOLDOVA_DESKTOP_SHORTCUT"]) ? null
+      : new ProcessResult(0, `${StartMenuEntryTests.PROGRAM}\r\n`, String.empty);
     return runner;
   }
 
