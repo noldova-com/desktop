@@ -229,8 +229,6 @@ export class WebViewService {
     return guest;
   }
 
-  // A guest starts on an empty page, which the engine paints white, so it stays unseen until its first page commits, again each time the
-  // element attaches anew, as after a move in the window.
   private static showFromFirstPage(guest: IWebViewGuest): void {
     guest.addEventListener(Resources.webViewGuestAttachedEvent, () => guest.style.setProperty(Resources.opacityStyle, Resources.unseenOpacity));
     guest.addEventListener(Resources.webViewLoadCommitEvent, event => {
