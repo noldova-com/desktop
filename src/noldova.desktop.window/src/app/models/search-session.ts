@@ -74,7 +74,7 @@ export class SearchSession {
     const isMixed = shown.length > 1;
     const arrived = [...answers.keys()];
     const best = isMixed ? [...found].sort((a, b) => arrived.indexOf(a.source.name) - arrived.indexOf(b.source.name))
-      .reduce<SearchRow | null>((kept, t) => kept ?? SearchSession.bestOf(query.text, t.rows), null) : null;
+      .reduce<SearchRow | null>((kept, t) => kept ?? SearchSession.bestOf(query.text.trim(), t.rows), null) : null;
     const groups = found.flatMap(t => {
       const rows = t.rows.filter(u => u !== best).slice(0, isMixed ? Resources.searchGroupRows : t.rows.length);
       return rows.length === 0 ? [] : [new SearchGroup(t.source.name, t.source.heading, rows)];
@@ -162,7 +162,8 @@ export class SearchSession {
 
   private askAnswer(source: SearchSourceContribution, query: SearchQuery, controller: AbortController): void {
     this.waitingValue.update(t => new Set([...t, source.name]));
-    void this.askAsync(source, Resources.answerAsk, controller.signal, t => source.searchAsync(query.text, t),
+    const text = source.name === this.commandsSource || source.name === Resources.settingsSearchSource ? query.text.trim() : query.text;
+    void this.askAsync(source, Resources.answerAsk, controller.signal, t => source.searchAsync(text, t),
       answer => this.answersValue.update(t => new Map([...t, [source.name, answer]])),
       () => {
         this.waitingValue.update(t => new Set([...t].filter(u => u !== source.name)));
