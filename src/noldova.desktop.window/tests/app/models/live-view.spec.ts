@@ -248,6 +248,42 @@ describe("LiveView", () => {
     expect([element.scrollTop, list.scrollTop, document.activeElement]).toEqual([80, 120, field]);
   });
 
+  it("leaves the place its content moved to while it was concealed in its slot, and puts back only what the browser lost", () => {
+    const list = DomFixture.one(element, ".list");
+    view.enter(first);
+    scroll(element, 80);
+    scroll(list, 120);
+
+    view.conceal();
+    list.scrollTop = 240;
+    view.reveal();
+    view.restore();
+    const moved = [element.scrollTop, list.scrollTop];
+    view.conceal();
+    first.remove();
+    document.body.append(first);
+    const lost = [element.scrollTop, list.scrollTop];
+    view.reveal();
+    view.restore();
+
+    expect([moved, lost]).toEqual([[80, 240], [0, 0]]);
+    expect([element.scrollTop, list.scrollTop]).toEqual([80, 240]);
+  });
+
+  it("leaves content at its start when it moves there between being in sight again and being restored", () => {
+    const list = DomFixture.one(element, ".list");
+    view.enter(first);
+    scroll(element, 80);
+    scroll(list, 120);
+
+    view.conceal();
+    view.reveal();
+    list.scrollTop = 0;
+    view.restore();
+
+    expect([element.scrollTop, list.scrollTop]).toEqual([80, 0]);
+  });
+
   it("keeps the place it had when it was concealed, not the one it has when it leaves, and comes into its next slot in sight", () => {
     const field = DomFixture.oneOf(element, "textarea", HTMLTextAreaElement);
     view.enter(first);

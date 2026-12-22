@@ -337,6 +337,15 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
   The edit menu's keys, such as copy, paste, undo and select all, are not on it, so agents can use them freely.
 - `appWindows.list()` and `shortcuts.list()` are empty while the app's main process isn't connected; `onChanged` is called when a list changes and each time the main process connects or goes, even with no window open, but not when the same main process reports the same list again, and the runtime withdraws its listeners when the part deactivates.
 
+## An update being prepared
+
+- While Noldova Desktop prepares an update, the runtime starts no program, and a runtime part's `startProcessAsync` or `startPseudoTerminalAsync` fails with an `UpdatePreparingException`.
+- A runtime part's context says whether an update is being prepared with `updates.isPreparing`, also to a part that starts during the preparation, and calls the listeners of `updates.onChanged(listener)` when that changes.
+  They hear a preparation that starts before the runtime refuses any program for it, so a module can hold its work back and nothing fails, and they hear one that is given up once programs start again, so the module goes on.
+- An update that goes on stops the runtime, and the listeners hear nothing more; the module does what it held back after the restart.
+- A preparation whose updater goes away without a word counts as given up, as [RUNTIME.md](RUNTIME.md) says.
+- The runtime withdraws the listeners when the part deactivates.
+
 ## Undo
 
 - A window part with an undo of its own gives it to the window with the context's `provideUndo({ canUndo, undoAsync })`, which returns a function that withdraws it; deactivation withdraws it too.

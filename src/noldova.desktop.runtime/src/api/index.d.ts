@@ -5847,6 +5847,75 @@ export declare class ClientClosure {
 }
 
 /**
+ * Whether the runtime prepares for an update, for every module's `updates`.
+ */
+export declare class AppUpdates {
+  /**
+   * Creates the state, with no update being prepared.
+   *
+   * @param diagnostics Where a listener's failure is written.
+   *
+   * @example
+   * ```ts
+   * import { AppUpdates } from "@noldova/desktop.runtime";
+   *
+   * export const updates: AppUpdates = new AppUpdates(process.stderr);
+   * ```
+   */
+  public constructor(diagnostics: Writable);
+
+  /**
+   * Whether an update is being prepared.
+   */
+  public get isPreparing(): boolean;
+
+  /**
+   * Records that an update is being prepared, and tells the listeners unless one already was.
+   *
+   * @example
+   * ```ts
+   * import type { AppUpdates } from "@noldova/desktop.runtime";
+   *
+   * export function prepare(updates: AppUpdates): void {
+   *   updates.begin();
+   * }
+   * ```
+   */
+  public begin(): void;
+
+  /**
+   * Records that the update was given up, and tells the listeners unless none was being prepared.
+   *
+   * @example
+   * ```ts
+   * import type { AppUpdates } from "@noldova/desktop.runtime";
+   *
+   * export function giveUp(updates: AppUpdates): void {
+   *   updates.end();
+   * }
+   * ```
+   */
+  public end(): void;
+
+  /**
+   * Listens for a preparation that starts or is given up. A listener that fails is reported and stops no other one.
+   *
+   * @param listener Called after each change.
+   * @returns The registration, which stops the listening when it is disposed.
+   *
+   * @example
+   * ```ts
+   * import type { AppUpdates, Registration } from "@noldova/desktop.runtime";
+   *
+   * export function watch(updates: AppUpdates, report: (isPreparing: boolean) => void): Registration {
+   *   return updates.onChanged(() => report(updates.isPreparing));
+   * }
+   * ```
+   */
+  public onChanged(listener: () => void): Registration;
+}
+
+/**
  * The app's own windows and shortcuts as the main process reports them, through `desktop.appWindowsChanged` and
  * `desktop.appShortcutsChanged`, for every module's `appWindows` and `shortcuts`. Each list is the whole list its last
  * report gave, and empties when the connection that gave it closes.
@@ -9206,6 +9275,12 @@ export interface IRuntimePartContext {
    * The app's shortcuts as key chords, so a module that sends keys can refuse them, as `documents/MODULES.md` says.
    */
   readonly shortcuts: IAppShortcuts;
+
+  /**
+   * Whether an update is being prepared, during which no program starts, so a module can hold its work back and go on
+   * when the update is given up, as `documents/MODULES.md` says.
+   */
+  readonly updates: IAppUpdates;
 
   /**
    * The module's folder in the data directory's `work` folder,
@@ -13837,6 +13912,9 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * @param trash The way to the system's trash its `trash` reaches; a center
    * no main process reaches, so that every call fails as `Unavailable`, by
    * default.
+   * @param updates Whether an update is being prepared, which its `updates`
+   * reads; a state in which none ever is, by default.
+   * @param openDailyBackup Opens the daily backup of a module's database; one that is never made by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -13881,6 +13959,7 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
     windowKeys?: WindowKeys,
     awake?: WorkTracker,
     trash?: IModuleTrash,
+    updates?: AppUpdates,
     openDailyBackup?: (moduleId: string) => IModuleDailyBackup & Disposable);
 
   /**
@@ -13951,6 +14030,11 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * See {@link IRuntimePartContext.shortcuts}.
    */
   public readonly shortcuts: IAppShortcuts;
+
+  /**
+   * See {@link IRuntimePartContext.updates}.
+   */
+  public readonly updates: IAppUpdates;
 
   /**
    * See {@link IRuntimePartContext.getWorkFolderAsync}.
@@ -14973,6 +15057,9 @@ export declare class ModuleHost {
    * @param trash The way to the system's trash every module's `trash` reaches, which the runtime connects to its main
    * process; a center no main process reaches, so that every call fails as `Unavailable`, by default.
    * @param onDatabaseDamaged Called with a module's id and each error that shows its database is damaged; nothing by default.
+   * @param updates Whether an update is being prepared, which every module's `updates` reads; a state in which none ever
+   * is, by default.
+   * @param openDailyBackup Opens the daily backup of a module's database; one that is never made by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -15014,6 +15101,7 @@ export declare class ModuleHost {
     progress?: StartProgress,
     trash?: IModuleTrash,
     onDatabaseDamaged?: (moduleId: string, damage: DatabaseDamagedException) => void,
+    updates?: AppUpdates,
     openDailyBackup?: (moduleId: string) => IModuleDailyBackup & Disposable);
 
   /**
@@ -18446,6 +18534,39 @@ export interface IAppWindows {
    *
    * export function watch(context: IRuntimePartContext, report: (count: number) => void): () => void {
    *   return context.appWindows.onChanged(() => report(context.appWindows.list().length));
+   * }
+   * ```
+   */
+  onChanged(listener: () => void): () => void;
+}
+
+/**
+ * Whether an update of the app is being prepared, as a runtime part sees it. While one is, the runtime starts no
+ * program and refuses each with an {@link UpdatePreparingException}, so a module holds back what needs one.
+ */
+export interface IAppUpdates {
+  /**
+   * Whether an update is being prepared now, also for a part that starts during the preparation. It is false again once
+   * the update is given up; an update that goes on stops the runtime instead.
+   */
+  readonly isPreparing: boolean;
+
+  /**
+   * Listens for a preparation that starts, told before the runtime refuses any program for it, or that is given up, told
+   * once programs start again. A preparation whose updater goes away without a word counts as given up. The runtime
+   * withdraws the listener when the part deactivates.
+   *
+   * @param listener Called after each change.
+   * @returns A function that stops the listening.
+   *
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export function follow(context: IRuntimePartContext, hold: () => void, goOn: () => void): () => void {
+   *   if (context.updates.isPreparing)
+   *     hold();
+   *   return context.updates.onChanged(() => context.updates.isPreparing ? hold() : goOn());
    * }
    * ```
    */
