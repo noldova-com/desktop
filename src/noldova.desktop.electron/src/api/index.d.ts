@@ -5004,9 +5004,9 @@ export interface IWebViewSession extends ISpellCheckHost {
   /**
    * Reports the end of a request after its redirects, including a cancellation or network error.
    *
-   * @param listener Receives the page's id when known, the request's id and whether it was given up, such as by a page that stopped loading, rather than answered in full or failed. A session that leaves the last one out says it wasn't given up.
+   * @param listener Receives the page's id when known, the request's id and whether it was given up, such as by a page that stopped loading, rather than answered in full or failed, and whether the engine or a request handler blocked it, as the engine does to a page load it drops for an older page. A session that leaves one of the last two out says it wasn't so.
    */
-  onRequestEnded?(listener: (webContentsId: number | undefined, requestId: number, isAborted?: boolean) => void): void;
+  onRequestEnded?(listener: (webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean) => void): void;
 
   /**
    * Listens for a download, which the listener may cancel.

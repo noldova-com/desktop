@@ -480,10 +480,10 @@ export class WebViewHost {
         void open.judgeResponseAsync(request).then(callback);
     });
     session.onBeforeRedirect(redirect => this.findByContents(redirect.webContentsId)?.noteRedirect(redirect));
-    session.onRequestEnded?.((contentsId, requestId, isAborted = false) => {
+    session.onRequestEnded?.((contentsId, requestId, isAborted = false, isBlocked = false) => {
       const views = [...this.views.values()];
       for (const open of views.filter(t => Object.isUndefined(contentsId) ? t.partition === partition : t.contents?.id === contentsId))
-        open.noteRequestEnd(requestId, isAborted);
+        open.noteRequestEnd(requestId, isAborted, isBlocked);
     });
     session.on(Resources.willDownloadEvent, (event, item, contentsId) => {
       const open = this.findByContents(contentsId);

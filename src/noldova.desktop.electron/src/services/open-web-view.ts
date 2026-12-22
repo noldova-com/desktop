@@ -52,6 +52,7 @@ import { WebViewNavigationRequest } from "../models/web-view-navigation-request.
 import type { WebViewRefusedPage } from "../models/web-view-refused-page.js";
 import { WebViewSavedSession } from "../models/web-view-saved-session.js";
 import { Resources } from "../resources.js";
+import { WebViewAskedLoad } from "./web-view-asked-load.js";
 import { WebViewCommit } from "./web-view-commit.js";
 import { WebViewEventCut } from "./web-view-event-cut.js";
 import { WebViewFavicon } from "./web-view-favicon.js";
@@ -155,6 +156,7 @@ export class OpenWebView {
   private navigationCount: number = 0;
   private askedCount: number = 0;
   private loadedAsk: number = 0;
+  private askedLoad: WebViewAskedLoad | null = null;
   private inputCount: number = 0;
   private refocusGuest: IWebViewContents | null = null;
   private isCrashed: boolean = false;
@@ -392,6 +394,7 @@ export class OpenWebView {
       this.pressedLink = null;
       this.pagePolicies.clear();
       this.loadingPolicy = null;
+      this.askedLoad = null;
       if (!Object.isNull(guest) && !guest.isDestroyed() && (guest.isLoading() || this.isNavigating))
         guest.stop();
     }
@@ -466,6 +469,7 @@ export class OpenWebView {
     this.navigationCount += 1;
     this.endLookup();
     this.loadingPolicy = policy;
+    this.askedLoad = new WebViewAskedLoad(guest, url, policy, this.navigationCount);
     void guest.loadURL(url).catch(() => undefined);
     const failure = this.isAttached ? null : await this.attachAsync(guest);
     if (!Object.isNull(failure) && this.guest === guest)
@@ -569,6 +573,8 @@ export class OpenWebView {
     const isFrame = request.resourceType === Resources.subFrameResource;
     if (isPage && !isRedirect && request.url === Resources.processStartPage)
       return { cancel: true };
+    if (isPage && (!isRedirect || this.askedLoad?.owns(request.id)) && this.askedLoad?.takesRequest(request) === false)
+      this.askedLoad = null;
     if (isPage && (!isRedirect || this.pageLoad?.id === request.id)) {
       this.pageLoad = request;
       this.printGuard.noteLeave(request.id);
@@ -598,6 +604,7 @@ export class OpenWebView {
     if (!answer.cancel && this.guest === guest && (!isPage || this.permits(request.url, policy)))
       return answer;
     this.endRequest(request.id);
+    this.endAskedLoad(request.id);
     return { cancel: true };
   }
 
@@ -630,6 +637,8 @@ export class OpenWebView {
     const isCurrent = (): boolean => !isPage || (Object.isUndefined(policy)
       ? this.check.allowsNavigation(request.url, this.policy.origins, false)
       : this.permits(request.url, policy));
+    if (!Resources.redirectStatuses.includes(request.statusCode ?? 0))
+      this.endAskedLoad(request.id);
     this.answering.add(request.id);
     await ruled;
     const reaches = await this.reachesAllowedAsync(request);
@@ -699,7 +708,7 @@ export class OpenWebView {
     this.redirects.add(redirect.id);
   }
 
-  public noteRequestEnd(requestId: number, isAborted: boolean): void {
+  public noteRequestEnd(requestId: number, isAborted: boolean, isBlocked: boolean = false): void {
     this.endRequest(requestId);
     this.printGuard.endLeave(requestId);
     this.answering.delete(requestId);
@@ -707,6 +716,34 @@ export class OpenWebView {
       this.keepShownPage(requestId);
     this.commit.endRequest(requestId);
     this.frameCommits.endRequest(requestId);
+    if (isAborted)
+      this.endAskedLoad(requestId);
+    if (isBlocked && this.askedLoad?.owns(requestId))
+      this.loadDroppedAgain();
+  }
+
+  private endAskedLoad(requestId: number): void {
+    if (this.askedLoad?.owns(requestId))
+      this.askedLoad = null;
+  }
+
+  private noteShown(guest: IWebViewContents, url: string): void {
+    if (this.askedLoad?.isAt(url))
+      this.askedLoad = null;
+    else if (guest.getURL() === url)
+      this.askedLoad?.passOver(this.inputCount);
+  }
+
+  private loadDroppedAgain(): void {
+    const load = this.askedLoad;
+    if (Object.isNull(load) || !load.isDropped(this.navigationCount, this.inputCount))
+      return;
+    this.askedLoad = null;
+    if (!this.isBound(load.guest) || load.guest.isDestroyed() || !this.permits(load.url, load.policy))
+      return;
+    this.log(Resources.formatWebViewLoadDropped(this.info.id));
+    this.loadingPolicy = load.policy;
+    void load.guest.loadURL(load.url).catch(() => undefined);
   }
 
   public noteDownload(url: string): void {
@@ -1032,6 +1069,7 @@ export class OpenWebView {
       if (this.isBound(guest) && isMainFrame) {
         this.commit.end();
         this.endNavigation();
+        this.noteShown(guest, url);
       }
       if (this.isBound(guest) && isMainFrame && code !== Resources.webViewAbortedLoadCode && !OpenWebView.isSourceDocument(url)) {
         const committed = guest.getURL() === url;
@@ -1056,6 +1094,7 @@ export class OpenWebView {
       this.filtering.noteNavigation(guest);
       this.privacyGuard.noteNavigation(guest);
       this.endNavigation();
+      this.noteShown(guest, guest.getURL());
       this.menu.clear();
       this.noteCommitted(guest);
       this.watchLinks(guest);
@@ -1072,6 +1111,10 @@ export class OpenWebView {
       this.watchLinks(guest);
       this.endPageLoad(guest);
       void this.favicon.noteStopAsync(guest);
+      if (guest.isLoading())
+        return;
+      this.loadDroppedAgain();
+      this.askedLoad = null;
     });
     guest.on(Resources.consoleMessageEvent, event => {
       if (this.isBound(guest) && event.message === Resources.printRefusedText)
@@ -1617,6 +1660,7 @@ export class OpenWebView {
   }
 
   private refuseLoad(request: IWebViewRequest, isRedirect: boolean): void {
+    this.endAskedLoad(request.id);
     if (request.resourceType === Resources.mainFrameResource)
       this.answerInOrder(this.guest, null, () => this.emitRefusedNavigation(request.url, isRedirect, false));
     if (request.resourceType === Resources.subFrameResource)
@@ -1632,6 +1676,7 @@ export class OpenWebView {
     if (navigation.isMainFrame) {
       this.lastPress = undefined;
       this.pressedLink = null;
+      this.askedLoad = null;
     }
     if (navigation.isMainFrame ? this.permits(navigation.url, this.policy) : this.check.allowsNavigation(navigation.url, this.policy.origins, true)) {
       if (navigation.isMainFrame) {
@@ -1897,6 +1942,7 @@ export class OpenWebView {
     this.releaseWatchedKeys();
     this.favicon.cancel();
     this.isCrashed = true;
+    this.askedLoad = null;
     this.menu.clear();
     this.endCommits();
     this.sizeWait.end(null);
