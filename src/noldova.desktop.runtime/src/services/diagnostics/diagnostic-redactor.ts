@@ -32,7 +32,8 @@ export class DiagnosticRedactor {
   }
 
   public redact(text: string): string {
-    const withoutAccounts = text.replace(Resources.urlCredentialsPattern, Resources.urlCredentialsReplacement).replace(Resources.emailPattern, Resources.redactedValue);
+    const withoutAccounts = text.replace(Resources.urlCredentialsPattern, Resources.urlCredentialsReplacement)
+      .replace(Resources.wordOrEmailPattern, (t: string, domain: string | undefined) => Object.isUndefined(domain) ? t : Resources.redactedValue);
     const withoutHome = withoutAccounts.replace(this.homeFolder, Resources.homeAbbreviation);
     const withoutUser = this.redactUserName(withoutHome);
     return withoutUser.replace(Resources.opaqueValuePattern, t => DiagnosticRedactor.redactOpaqueValue(t));
@@ -47,15 +48,24 @@ export class DiagnosticRedactor {
 
   private static redactOpaqueValue(value: string): string {
     const parts = value.split(Resources.opaqueValueSeparator);
-    const start = parts.findIndex((t, i) => Resources.tokenPartPattern.test(t) || (Resources.mixedPartPattern.test(t) && DiagnosticRedactor.isToken(parts.slice(i))));
+    const start = DiagnosticRedactor.tokenStart(parts);
     return start < 0
       ? parts.map(t => t.length < Resources.opaqueValueLength || Resources.identifierPattern.test(t) || Resources.backupValuePattern.test(t) ? t : Resources.redactedValue).join(Resources.opaqueValueSeparator)
       : [...parts.slice(0, start), Resources.redactedValue].join(Resources.opaqueValueSeparator);
   }
 
-  private static isToken(parts: readonly string[]): boolean {
-    const text = parts.join(String.empty);
-    return text.length >= Resources.opaqueValueLength && text.length >= parts.length * Resources.tokenPartAverageLength && Resources.tokenTextPattern.test(text);
+  private static tokenStart(parts: readonly string[]): number {
+    let start = -1;
+    let length = 0;
+    let isTokenText = true;
+    for (const [i, part] of [...parts.entries()].reverse()) {
+      length += part.length;
+      isTokenText &&= part.length === 0 || Resources.tokenTextPattern.test(part);
+      const isToken = isTokenText && length >= Math.max(Resources.opaqueValueLength, (parts.length - i) * Resources.tokenPartAverageLength);
+      if (Resources.tokenPartPattern.test(part) || (isToken && Resources.mixedPartPattern.test(part)))
+        start = i;
+    }
+    return start;
   }
 
   private static shortNameOf(name: string): string | null {

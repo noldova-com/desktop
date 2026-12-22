@@ -4647,6 +4647,23 @@ export interface IWebViewContents {
   on(event: "did-start-loading" | "did-stop-loading" | "dom-ready" | "did-navigate" | "did-navigate-in-page" | "page-title-updated" | "destroyed" | "blur", listener: () => void): unknown;
 
   /**
+   * Listens for a new document in the page's main frame.
+   *
+   * @param event The event's name.
+   * @param listener Called with the event and the address of the new document, which an engine may leave out; the host then reads the page's address.
+   * @returns Whatever the contents returns, such as itself.
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function followPage(contents: IWebViewContents, report: (url: string) => void): void {
+   *   contents.on("did-navigate", (_event, url) => report(url ?? contents.getURL()));
+   * }
+   * ```
+   */
+  on(event: "did-navigate", listener: (event: unknown, url?: string) => void): unknown;
+
+  /**
    * Listens for a load that failed.
    *
    * @param event The event's name.
@@ -5001,6 +5018,79 @@ export interface IWebViewPermissionRequest {
 }
 
 /**
+ * Reads what the sites of a web view profile store, through the engine's developer tools protocol on a page that no window shows.
+ * The page takes a site's address without asking the network for anything and runs no script.
+ */
+export interface IWebViewStorageReader {
+  /**
+   * The id of the page's web contents, or null while none is open. The host lets that page load only the empty document with which it takes a site's address.
+   */
+  readonly contentsId: number | null;
+
+  /**
+   * Reads the hosts that cookies of the session belong to.
+   *
+   * @returns The hosts, one per cookie, as the engine writes a cookie's domain, so with a leading dot when the cookie also goes to the hosts under it.
+   * @example
+   * ```ts
+   * import type { IWebViewStorageReader } from "@noldova/desktop.electron";
+   *
+   * export async function hasCookiesAsync(reader: IWebViewStorageReader): Promise<boolean> {
+   *   return (await reader.readCookieHostsAsync()).length > 0;
+   * }
+   * ```
+   */
+  readCookieHostsAsync(): Promise<readonly string[]>;
+
+  /**
+   * Gives the page the address of a site, so that the engine answers for that site's storage.
+   *
+   * @param origin The site's origin, such as `https://example.com`.
+   * @returns A promise that settles once the page has the address; it rejects when the engine can't load it.
+   * @example
+   * ```ts
+   * import type { IWebViewStorageReader } from "@noldova/desktop.electron";
+   *
+   * export function openAsync(reader: IWebViewStorageReader): Promise<void> {
+   *   return reader.openAsync("https://example.com");
+   * }
+   * ```
+   */
+  openAsync(origin: string): Promise<void>;
+
+  /**
+   * Sends the page a method of the developer tools protocol.
+   *
+   * @param method The method's name.
+   * @param params Its parameters.
+   * @returns The engine's answer; it rejects when the engine refuses the method.
+   * @example
+   * ```ts
+   * import type { IWebViewStorageReader } from "@noldova/desktop.electron";
+   *
+   * export function readUsageAsync(reader: IWebViewStorageReader): Promise<unknown> {
+   *   return reader.sendAsync("Storage.getUsageAndQuota", { origin: "https://example.com" });
+   * }
+   * ```
+   */
+  sendAsync(method: string, params: object): Promise<unknown>;
+
+  /**
+   * Closes the page, if one was opened.
+   *
+   * @example
+   * ```ts
+   * import type { IWebViewStorageReader } from "@noldova/desktop.electron";
+   *
+   * export function finish(reader: IWebViewStorageReader): void {
+   *   reader.close();
+   * }
+   * ```
+   */
+  close(): void;
+}
+
+/**
  * A web view profile's session: the permissions, requests and downloads of its pages, as Electron's `Session` provides them.
  */
 export interface IWebViewSession extends ISpellCheckHost {
@@ -5080,9 +5170,9 @@ export interface IWebViewSession extends ISpellCheckHost {
   /**
    * Reports the end of a request after its redirects, including a cancellation or network error.
    *
-   * @param listener Receives the page's id when known, the request's id and whether it was given up, such as by a page that stopped loading, rather than answered in full or failed. A session that leaves the last one out says it wasn't given up.
+   * @param listener Receives the page's id when known, the request's id and whether it was given up, such as by a page that stopped loading, rather than answered in full or failed, and whether the engine or a request handler blocked it, as the engine does to a page load it drops for an older page. A session that leaves one of the last two out says it wasn't so.
    */
-  onRequestEnded?(listener: (webContentsId: number | undefined, requestId: number, isAborted?: boolean) => void): void;
+  onRequestEnded?(listener: (webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean) => void): void;
 
   /**
    * Listens for a download, which the listener may cancel.
@@ -5186,6 +5276,22 @@ export interface IWebViewSession extends ISpellCheckHost {
    * ```
    */
   clearSiteDataAsync(origin: string): Promise<void>;
+
+  /**
+   * Opens a reader of what the sites of the session store, with which the host answers a module's `findStoredSitesAsync`.
+   * A session without it can't tell, and the host answers that question as unavailable.
+   *
+   * @returns The reader, which the host closes once it has its answer.
+   * @example
+   * ```ts
+   * import type { IWebViewSession, IWebViewStorageReader } from "@noldova/desktop.electron";
+   *
+   * export function readStorage(session: IWebViewSession): IWebViewStorageReader | null {
+   *   return session.openStorageReader?.() ?? null;
+   * }
+   * ```
+   */
+  openStorageReader?(): IWebViewStorageReader;
 
   /**
    * Reads where the session keeps its data, under which the host keeps the sessions of the profile's web views.

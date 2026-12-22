@@ -1372,6 +1372,31 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  @TestData(true, 2)
+  @TestData(false, 1)
+  public async loadsADroppedAddressOnceMoreWhileTheOlderPageLoadsOnlyWhenItsSessionSaysTheEngineBlockedIt(isBlocked: boolean, loads: number): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync();
+    await WebViewHostTests.openAsync(electron);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    session.addresses.set("example.com", ["93.184.216.34"]);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", [...WebViewHostTests.ALLOWED]);
+    await this.commandAsync(launcher, connection, WebViewAction.Navigate, "1", "https://example.com/a");
+    contents.loading = true;
+    Assert.isTrue(await session.requestAsync({ id: 1, url: "https://example.com/a", webContentsId: contents.id, resourceType: "mainFrame" }));
+    await this.commandAsync(launcher, connection, WebViewAction.Navigate, "1", "https://example.com/b");
+    Assert.isTrue(await session.requestAsync({ id: 2, url: "https://example.com/b", webContentsId: contents.id, resourceType: "mainFrame" }));
+    contents.show("https://example.com/a");
+
+    if (isBlocked)
+      session.endRequest(contents.id, 2, false, true);
+    else
+      session.endRequest(contents.id, 2, false);
+
+    Assert.areEqual(loads, contents.calls.filter(t => t === "load https://example.com/b").length);
+  }
+
+  @TestMethod
   public async endsOnlyTheWaitOfTheViewWhoseRequestEndedWithoutAContentsId(): Promise<void> {
     const [electron, launcher, connection] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ filter: { requests: true } }) });
     await WebViewHostTests.openAsync(electron);
@@ -2669,6 +2694,80 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async answersWhichSitesStoreSomethingOnlyForAModuleThatDeclaresItAndTellsItsUseOfAPageToTheRuntimeAlone(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync({
+      browser: WebViewDeclaration.fromJson({ privacy: { siteUse: true } }), notes: WebViewDeclaration.fromJson({ privacy: { settings: true } }), plain: new WebViewDeclaration()
+    });
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await WebViewHostTests.openAsync(electron);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    const storage = electron.webViews.session(WebViewHostTests.PARTITION).storage;
+    storage.cookieHosts.push("example.com");
+    const find = (module: string, origins: readonly string[] = ["https://example.org", "https://www.example.com"]): Promise<JsonObject> =>
+      this.commandAsync(launcher, connection, WebViewAction.FindStoredSites, null, { profileKey: "workspace-1", origins: [...origins] }, module);
+
+    const found = await find("browser");
+    const refused = [await find("notes"), await find("plain"), await find("unknown"), await find("browser", ["https://127.1"])];
+    const dotted = await find("browser", ["https://example.com.", "https://example.com"]);
+    storage.failure = new Error("The page is gone.");
+    const failed = await find("browser");
+    contents.show("https://example.com/a?secret=1");
+    contents.inputInPage("mouseDown");
+    await Condition.waitAsync(() => WebViewHostTests.runtimeEvents(connection).some(t => t["kind"] === "PageUsed"));
+
+    Assert.areEqual(JSON.stringify(["https://www.example.com"]), JSON.stringify(found["value"]));
+    Assert.areEqual(JSON.stringify(Array.from({ length: 4 }, () => ({ kind: "NotAllowed" }))), JSON.stringify(refused.map(t => t["failure"])));
+    Assert.areEqual(JSON.stringify(["https://example.com"]), JSON.stringify(dotted["value"] ?? dotted["failure"]));
+    Assert.areEqual(JSON.stringify({ kind: "Unavailable" }), JSON.stringify(failed["failure"]));
+    Assert.areEqual(JSON.stringify([{ origin: "https://example.com" }]), JSON.stringify(WebViewHostTests.runtimeEvents(connection).filter(t => t["kind"] === "PageUsed").map(t => t["details"])));
+    Assert.isFalse(WebViewHostTests.windowEvents(window).some(t => t["kind"] === "PageUsed"));
+  }
+
+  @TestMethod
+  public async answersUnavailableWhenTheSessionOfAnEngineCannotReadWhatSitesStore(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ privacy: { siteUse: true } }) });
+    await WebViewHostTests.openAsync(electron);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    delete session.openStorageReader;
+
+    const answer = await this.commandAsync(launcher, connection, WebViewAction.FindStoredSites, null, { profileKey: "workspace-1", origins: ["https://example.com"] }, "browser");
+
+    Assert.areEqual(JSON.stringify({ kind: "Unavailable" }), JSON.stringify(answer["failure"]));
+    Assert.areEqual(0, session.storage.opened.length);
+  }
+
+  @TestMethod
+  public async letsThePageThatReadsStorageLoadOnlyItsEmptyDocumentAndOnlyWhileTheQuestionIsOpen(): Promise<void> {
+    const [electron, launcher, connection, process] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ privacy: { siteUse: true } }) });
+    await WebViewHostTests.openAsync(electron);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    const held = Promise.withResolvers<void>();
+    session.storage.hold = held.promise;
+    session.storage.contentsId = 77;
+    const empty = { id: 1, url: "data:text/html,", webContentsId: 77, resourceType: "mainFrame" };
+    const before = await session.requestAsync(empty);
+
+    const asking = this.commandAsync(launcher, connection, WebViewAction.FindStoredSites, null, { profileKey: "workspace-1", origins: ["https://example.com"] }, "browser");
+    await Condition.waitAsync(() => session.storage.opened.length === 1);
+    const open = [
+      await session.requestAsync(empty),
+      await session.receiveAsync(empty),
+      await session.requestAsync({ ...empty, url: "https://example.com/" }),
+      await session.receiveAsync({ ...empty, url: "https://example.com/" }),
+      await session.requestAsync({ ...empty, resourceType: "subFrame" }),
+      await session.requestAsync({ ...empty, webContentsId: 78 }),
+      await session.requestAsync({ id: 1, url: empty.url, resourceType: "mainFrame" })
+    ];
+    held.resolve();
+    const answer = await asking;
+    const after = await session.requestAsync(empty);
+
+    Assert.areEqual("false|true,true,false,false,false,false,false|false", [before, open.join(","), after].join("|"));
+    Assert.areEqual(JSON.stringify([]), JSON.stringify(answer["value"]));
+    Assert.areEqual(4, MainProcessStartFixture.readErrors(process, "A page load was refused").length);
+  }
+
+  @TestMethod
   public async passesOnAFailureToReadTheProfileRatherThanAnsweringUnavailable(): Promise<void> {
     const host = new WebViewHost(new UnreadableSessionEngineFixture(), new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
       () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),
@@ -3387,6 +3486,42 @@ export class WebViewHostTests {
     Assert.areEqual("true", loads.join(","));
     Assert.areEqual("true,true,true,true", [isHeld, isRefused, released, trusted].join(","));
     Assert.areEqual(`1 ${ad} true,1 https://example.com/app.js true`, harness.filterCaller.requests.map(t => `${t.viewId} ${t.url} ${String(t.isPopUp)}`).join(","));
+  }
+
+  @TestMethod
+  public async tellsThePersonsUseOfAPopUpsPageMarkedAsThePopUpsToTheRuntimeAloneAndOnlyForAModuleThatDeclaresIt(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync({
+      browser: WebViewDeclaration.fromJson({ popUps: true, privacy: { siteUse: true } }), notes: WebViewDeclaration.fromJson({ popUps: true, privacy: { settings: true } })
+    });
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const opened: boolean[] = [];
+    for (const module of ["notes", "browser"]) {
+      const info = await WebViewHostTests.openAsync(electron, { name: `${module}.pane` }, "workspace-1", module);
+      await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, String(info?.["id"]), ["https://example.com"], module);
+    }
+    const uses = (): readonly JsonObject[] => WebViewHostTests.runtimeEvents(connection).filter(t => t["kind"] === "PageUsed");
+    const pressIn = (contents: FakeWebView["contents"], id: number): void => {
+      const popUp = new FakePopUpWindow(id);
+      contents.inputInPage("mouseDown");
+      const open = contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open;
+      open?.(popUp);
+      opened.push(Object.isFunction(open));
+      popUp.contents.show("https://example.com/sign-in?secret=1");
+      popUp.contents.inputInPage("rawKeyDown", "a");
+      popUp.contents.inputInPage("rawKeyDown", "b");
+    };
+
+    for (const [index, id] of [808, 809].entries()) {
+      const contents = WebViewHostTests.view(electron, index).contents;
+      contents.show("https://example.com/");
+      pressIn(contents, id);
+    }
+    await Condition.waitAsync(() => uses().length === 2);
+
+    Assert.areEqual("true,true", opened.join(","));
+    Assert.areEqual(JSON.stringify([{ origin: "https://example.com" }, { origin: "https://example.com", isPopUp: true }]), JSON.stringify(uses().map(t => t["details"])));
+    Assert.areEqual("browser", [...new Set(uses().map(t => String(t["module"])))].join(","));
+    Assert.isFalse(WebViewHostTests.windowEvents(window).some(t => t["kind"] === "PageUsed"));
   }
 
   @TestMethod

@@ -96,6 +96,13 @@ export class ModuleWebViews implements IRuntimeWebViews {
     await this.center.commandAsync(this.moduleId, WebViewAction.ClearSiteData, null, { [Resources.webViewProfileKeyField]: profileKey, [Resources.webViewOriginField]: origin });
   }
 
+  public async findStoredSitesAsync(profileKey: string, origins: readonly string[]): Promise<readonly string[]> {
+    this.requireActive();
+    ModuleWebViews.requireDeclared(this.declaration?.privacy?.siteUse === true);
+    const stored = await this.center.commandAsync(this.moduleId, WebViewAction.FindStoredSites, null, { [Resources.webViewProfileKeyField]: profileKey, [Resources.webViewOriginsField]: [...origins] });
+    return Array.isArray(stored) ? origins.filter(t => stored.includes(t)) : [];
+  }
+
   public async clearProfileAsync(profileKey: string): Promise<void> {
     this.requireActive();
     await this.center.commandAsync(this.moduleId, WebViewAction.ClearProfile, null, profileKey);

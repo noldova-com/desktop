@@ -23,5 +23,5 @@
   "newWindows": true,
   "popUps": true,
   "filter": { "requests": true, "inject": true, "pages": true },
-  "privacy": { "settings": true, "partitionConnections": true, "script": true }
+  "privacy": { "settings": true, "partitionConnections": true, "script": true, "siteUse": true }
 }

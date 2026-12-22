@@ -1,6 +1,7 @@
 {
   "name": "@noldova/desktop",
   "version": "0.0.66",
+  "description": "A sample app that shows what Noldova Desktop offers to its modules",
   "desktop": {
     "protocolVersion": 1,
     "modules": [],
@@ -23,6 +24,9 @@
       "titleBarName": "Noldova Desktop Sample",
       "titleBarIcon": "assets/icons/icon-dark-512.png",
       "manyWindows": true
+    },
+    "packaging": {
+      "description": "Noldova Desktop is a platform for desktop apps made of modules. This sample app shows its windows, panels, terminals, notifications and settings, and tests the platform's own packages."
     },
     "supportedTargets": [],
     "signedPlatforms": [
@@ -74,7 +78,7 @@
     "@playwright/test": "1.65.1",
     "@types/node": "26.6.6",
     "@types/semver": "7.8.0",
-    "electron": "44.9.1",
+    "electron": "44.13.3",
     "electron-builder": "26.16.1",
     "resedit": "3.1.0",
     "typescript": "6.0.3"

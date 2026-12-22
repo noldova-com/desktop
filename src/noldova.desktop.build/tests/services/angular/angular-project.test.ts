@@ -37,6 +37,7 @@ export class AngularProjectTests {
   private static readonly NPM: string = "npm.mjs";
   private static readonly WORKSPACE: string = "src/app.window.app/angular.json";
   private static readonly CLI: string = "node_modules/@angular/cli/bin/ng.js";
+  private static readonly CLI_MANIFEST: string = "node_modules/@angular/cli/package.json";
   private static readonly RECORD: string = "node_modules/.noldova-install";
   private static readonly LOCKFILE: string = "package-lock.json";
   private static readonly INSTALLED: string = "node_modules/.package-lock.json";
@@ -218,6 +219,7 @@ export class AngularProjectTests {
     await using tree = await AngularProjectTests.createTreeAsync({
       [AngularProjectTests.CLI]: String.empty,
       [AngularProjectTests.LOCKFILE]: lockfile,
+      [AngularProjectTests.CLI_MANIFEST]: "{}",
       [AngularProjectTests.INSTALLED]: AngularProjectTests.lockfile({ "node_modules/@angular/cli": { version: "22.2.6" } })
     }, false);
     const runner = new ScriptedRunnerFixture(AngularProjectTests.answer());
@@ -235,6 +237,7 @@ export class AngularProjectTests {
     await using tree = await AngularProjectTests.createTreeAsync({
       [AngularProjectTests.CLI]: String.empty,
       [AngularProjectTests.LOCKFILE]: AngularProjectTests.lockfile(held),
+      [AngularProjectTests.CLI_MANIFEST]: "{}",
       [AngularProjectTests.INSTALLED]: AngularProjectTests.lockfile(held),
       [AngularProjectTests.RECORD]: `${process.platform} ${process.arch} other\n`
     }, false);
@@ -261,6 +264,7 @@ export class AngularProjectTests {
     await using tree = await AngularProjectTests.createTreeAsync({
       [AngularProjectTests.CLI]: String.empty,
       [AngularProjectTests.LOCKFILE]: lockfile,
+      [AngularProjectTests.CLI_MANIFEST]: "{}",
       [AngularProjectTests.INSTALLED]: lockfile,
       [AngularProjectTests.RECORD]: record(createHash("sha256").update(lockfile).digest("hex"))
     }, false);

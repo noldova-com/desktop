@@ -9,7 +9,7 @@
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { SettingChange, WebViewEvent } from "@noldova/desktop.protocol";
 import { Fake, type UnansweredCallException } from "@noldova/desktop.protocol/testing";
-import type { ClientClosure, FolderCreation, IAppShortcuts, IAppWindows, IModuleDatabase, IModuleLog, IModuleSecrets, IModuleSettings, IModuleTrash, IPermissionsContext, IRuntimeFiles,
+import type { ClientClosure, FolderCreation, IAppShortcuts, IAppUpdates, IAppWindows, IModuleDatabase, IModuleLog, IModuleSecrets, IModuleSettings, IModuleTrash, IPermissionsContext, IRuntimeFiles,
   IRuntimePartContext, IRuntimeWebViews, IToolsContext, IWebViewRelay, PermissionRevocation, Registration, RegistrationException,
   WebViewFailureException, WebViewProtocolEvent } from "@noldova/desktop.runtime";
 
@@ -122,6 +122,12 @@ export declare class FakeRuntimePartContext extends Fake<IRuntimePartContext> im
    * calls and answers of its own.
    */
   public readonly shortcuts: FakeAppShortcuts;
+
+  /**
+   * The fake that stands in for {@link IRuntimePartContext.updates}, with
+   * calls and answers of its own.
+   */
+  public readonly updates: FakeAppUpdates;
 
   /**
    * Stands in for {@link IRuntimePartContext.getWorkFolderAsync}. Records each
@@ -794,6 +800,25 @@ export declare class FakeModuleDatabase extends Fake<IModuleDatabase> implements
    * ```
    */
   public readonly reclaimSpaceAsync: IModuleDatabase["reclaimSpaceAsync"];
+
+  /**
+   * Stands in for {@link IModuleDatabase.backgroundSaves}. Reads the value
+   * that {@link Fake.answer} gives.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import type { IBackgroundSaves } from "@noldova/desktop.runtime";
+   * import type { FakeModuleDatabase } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerBackgroundSaves(fake: FakeModuleDatabase, value: IBackgroundSaves): void {
+   *   fake.answer("backgroundSaves", value);
+   * }
+   * ```
+   */
+  public get backgroundSaves(): NonNullable<IModuleDatabase["backgroundSaves"]>;
 
   /**
    * Stands in for {@link IModuleDatabase.transaction}. Records each call, which
@@ -2085,6 +2110,28 @@ export declare class FakeRuntimeWebViews extends Fake<IRuntimeWebViews> implemen
   public readonly clearSiteDataAsync: IRuntimeWebViews["clearSiteDataAsync"];
 
   /**
+   * Stands in for {@link IRuntimeWebViews.findStoredSitesAsync}. Records each
+   * call, which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IRuntimeWebViews } from "@noldova/desktop.runtime";
+   * import type { FakeRuntimeWebViews } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerFindStoredSitesAsync(fake: FakeRuntimeWebViews, value: Awaited<ReturnType<IRuntimeWebViews["findStoredSitesAsync"]>>): void {
+   *   fake.answer("findStoredSitesAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly findStoredSitesAsync: IRuntimeWebViews["findStoredSitesAsync"];
+
+  /**
    * Stands in for {@link IRuntimeWebViews.clearProfileAsync}. Records each
    * call, which {@link Fake.callsOf} reads, and returns what the answer that
    * {@link Fake.answer} gives returns; while unanswered, the promise it returns
@@ -2355,6 +2402,90 @@ export declare class FakeRuntimeFiles extends Fake<IRuntimeFiles> implements IRu
    * ```
    */
   public readonly shareAsync: IRuntimeFiles["shareAsync"];
+}
+
+/**
+ * A fake of {@link IRuntimePartContext.updates}, whether an update is being
+ * prepared, for a module's tests: it records every call, and a test answers
+ * `isPreparing` with {@link Fake.answer}.
+ *
+ * A member that returns a value, or a property, throws
+ * {@link UnansweredCallException}, naming it, until the test answers it, so
+ * that no test passes on a value the fake made up.
+ *
+ * @example
+ * ```ts
+ * import { FakeAppUpdates } from "@noldova/desktop.runtime/testing";
+ *
+ * export function preparing(): FakeAppUpdates {
+ *   const updates = new FakeAppUpdates();
+ *   updates.answer("isPreparing", true);
+ *   return updates;
+ * }
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
+ * import { FakeAppUpdates } from "@noldova/desktop.runtime/testing";
+ *
+ * export function isUnanswered(): boolean {
+ *   const fake = new FakeAppUpdates();
+ *   try {
+ *     void fake.isPreparing;
+ *   } catch (error) {
+ *     return error instanceof UnansweredCallException;
+ *   }
+ *   return false;
+ * }
+ * ```
+ */
+export declare class FakeAppUpdates extends Fake<IAppUpdates> implements IAppUpdates {
+  /**
+   * Stands in for {@link IAppUpdates.isPreparing}. Reads the value that
+   * {@link Fake.answer} gives.
+   *
+   * @throws {UnansweredCallException} Naming the member, while the test has
+   * given it no answer.
+   */
+  public get isPreparing(): boolean;
+
+  /**
+   * Stands in for {@link IAppUpdates.onChanged}. Records each listener, which
+   * {@link FakeAppUpdates.raiseChanged} calls and {@link Fake.activeCallsOf}
+   * lists until the disposer it returns runs; it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeAppUpdates } from "@noldova/desktop.runtime/testing";
+   *
+   * export function activeOnChanged(fake: FakeAppUpdates): number {
+   *   return fake.activeCallsOf("onChanged").length;
+   * }
+   * ```
+   */
+  public readonly onChanged: IAppUpdates["onChanged"];
+
+  /**
+   * Tells each listener of {@link IAppUpdates.onChanged} that a preparation
+   * started or was given up; the test answers `isPreparing` first.
+   *
+   * As Noldova Desktop's own dispatch does, it skips a listener that an earlier
+   * one removes during the call, and one that throws stops no other:
+   * {@link Fake.errors} keeps what it threw, where Noldova Desktop reports it in a
+   * place a test can't read.
+   *
+   * @example
+   * ```ts
+   * import { FakeAppUpdates } from "@noldova/desktop.runtime/testing";
+   *
+   * export function giveUp(updates: FakeAppUpdates): void {
+   *   updates.answer("isPreparing", false);
+   *   updates.raiseChanged();
+   * }
+   * ```
+   */
+  public raiseChanged(): void;
 }
 
 /**

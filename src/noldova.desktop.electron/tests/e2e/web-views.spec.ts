@@ -23,6 +23,7 @@ import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { MarkedServerFixture } from "./fixtures/marked-server.fixture.ts";
 import { MediaFixture } from "./fixtures/media.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
+import { PressRecordFixture } from "./fixtures/press-record.fixture.ts";
 import { TabDragFixture } from "./fixtures/tab-drag.fixture.ts";
 import { WebViewLookFixture } from "./fixtures/web-view-look.fixture.ts";
 import { WindowModeFixture } from "./fixtures/window-mode.fixture.ts";
@@ -60,7 +61,7 @@ const formPage = "<!doctype html><title>Form</title><body style=\"margin:0\"><in
 const manualFormPage = formPage.replace("<script>", "<script>history.scrollRestoration = \"manual\"; ");
 const formScript = "[document.querySelector(\"input\").value, Math.round(scrollY), globalThis.kept === true]";
 const focusPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"><input id=\"first\" style=\"position:absolute;left:10px;top:10px;width:150px;height:30px\"><input id=\"second\" style=\"position:absolute;left:200px;top:10px;width:150px;height:30px\"><p style=\"position:absolute;left:400px;top:10px;margin:0\">Focus</p><a href=\"/focus?linked\" style=\"position:absolute;left:10px;top:60px;width:150px;height:30px;display:block\">Next</a><script>const first = document.getElementById(\"first\"); const second = document.getElementById(\"second\"); const keys = []; let painted = false; let blurs = 0; const show = () => { if (painted) document.title = [\"Focus\", first.value || \"-\", second.value || \"-\", document.activeElement?.id || \"-\", blurs, ...keys].join(\" \"); }; new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); painted = true; show(); } }).observe({ type: \"paint\", buffered: true }); for (const field of [first, second]) { field.addEventListener(\"input\", show); field.addEventListener(\"focus\", show); } addEventListener(\"blur\", () => { blurs += 1; show(); }); addEventListener(\"keydown\", event => { keys.push(event.key); show(); });</script></body>";
-const fieldPage = "<!doctype html><title>Field</title><body style=\"margin:0\"><input style=\"position:fixed;inset:0;box-sizing:border-box;width:100%;height:100%\"><script>globalThis.pressed = false; globalThis.blurs = 0; addEventListener(\"mousedown\", event => { if (event.isTrusted) globalThis.pressed = true; }, true); addEventListener(\"blur\", event => { if (event.isTrusted && globalThis.pressed) globalThis.blurs += 1; }, true);</script></body>";
+const fieldPage = `<!doctype html><title>Field</title><body style="margin:0"><input style="position:fixed;inset:0;box-sizing:border-box;width:100%;height:100%"><script>globalThis.pressed = false; globalThis.blurs = 0; addEventListener("mousedown", event => { if (event.isTrusted) globalThis.pressed = true; }, true); addEventListener("blur", event => { if (event.isTrusted && globalThis.pressed) globalThis.blurs += 1; }, true); ${PressRecordFixture.pageScript}</script></body>`;
 const clicksPage ="<!doctype html><title>Clicks 0</title><body style=\"margin:0;height:100vh\"><script>let clicks = 0; addEventListener(\"mousedown\", () => { clicks += 1; document.title = `Clicks ${clicks}`; });</script></body>";
 const linksPage = "<!doctype html><title>Loading</title><body style=\"margin:0;display:flex\"><a id=\"l\" href=\"/first\" style=\"width:50px;height:50px\">L</a><div id=\"d\" style=\"width:50px;height:50px\">D</div><a id=\"p\" href=\"/second\" style=\"width:50px;height:50px\">P</a><script>const d = document.getElementById(\"d\"); const p = document.getElementById(\"p\"); d.addEventListener(\"mousedown\", e => { if (e.button === 1) e.preventDefault(); }); d.addEventListener(\"auxclick\", e => { if (e.button === 1) window.open(\"/a\"); }); for (const type of [\"auxclick\", \"click\"]) p.addEventListener(type, e => { e.preventDefault(); window.open(p.href); }); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Links\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
 const pressPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"><div id=\"d\" style=\"width:200px;height:100px\">D</div><script>const d = document.getElementById(\"d\"); d.addEventListener(\"pointerdown\", e => { if (e.button === 1) { e.preventDefault(); window.open(\"/a\"); window.open(\"/b\"); } else if (e.pointerType === \"mouse\" && e.button === 0) window.open(\"/r\"); }); addEventListener(\"touchend\", () => window.open(\"/t\")); addEventListener(\"keydown\", e => window.open(\"/k/\" + e.key)); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Presses\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
@@ -637,6 +638,10 @@ async function startServerAsync(hasDefaultIcon: boolean = false): Promise<Server
     if (request.url?.startsWith(`http://${reboundName}:`) === true) {
       proxiedRequests.push(`${request.method ?? String.empty} ${request.url}`);
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end("<!doctype html><title>Rebound page</title><p>Rebound page</p>");
+      return;
+    }
+    if (request.url === "/partitioned") {
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Set-Cookie": "p=1; Path=/; Max-Age=9999; Secure; SameSite=None; Partitioned" }).end("<!doctype html><title>Framed</title>");
       return;
     }
     if (request.url === "/forward") {
@@ -1466,16 +1471,20 @@ test.describe("web views", () => {
       const box = await readViewBoxAsync(window);
       if (box === null)
         throw new Error("The page's view has no box.");
+      const record = await PressRecordFixture.startAsync(mainProcess);
+      const losses: string[] = [];
       let lostPresses = 0;
       let lostKeys = 0;
       const blurs: number[] = [];
       for (let round = 0; round < rounds; round++) {
+        await record.clearAsync();
         await TabDragFixture.tab(window, noteKey).click();
         await expect(window.locator("[data-fixture-content=notes-note-1]")).toBeVisible();
         expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/field?${String(round)}` })).toEqual({ kind: "Started", origin: null });
         await expect.poll(() => readFirstViewAsync(mainProcess, "document.readyState === \"complete\" && globalThis.pressed === false")).toBe(true);
         await TabDragFixture.tab(window, pageKey).click();
         await expect(window.locator("webview").first()).toBeVisible();
+        const pressedAt = Date.now();
         await window.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
         await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.pressed === true && document.hasFocus() && document.activeElement === document.querySelector(\"input\")"), { timeout: 5000 }).toBe(true).catch(() => undefined);
         await expect.poll(() => mainProcess.readKeyboardFrameAsync(), { timeout: 5000 }).toBe(`${origin}/field?${String(round)}`).catch(() => undefined);
@@ -1485,10 +1494,12 @@ test.describe("web views", () => {
         const isTyped = await readFirstViewAsync(mainProcess, "document.querySelector(\"input\").value") === "kept";
         lostPresses += isPressed ? 0 : 1;
         lostKeys += isPressed && !isTyped ? 1 : 0;
+        if (!isPressed || !isTyped)
+          losses.push(`Round ${String(round)}, times in ms from the press: ${await record.readAsync(pressedAt)}`);
         blurs.push(Number(await readFirstViewAsync(mainProcess, "globalThis.blurs")));
       }
 
-      expect(`${String(lostPresses)} lost presses, ${String(lostKeys)} lost keys of ${String(rounds)}`).toBe(`0 lost presses, 0 lost keys of ${String(rounds)}`);
+      expect(`${String(lostPresses)} lost presses, ${String(lostKeys)} lost keys of ${String(rounds)}`, losses.join("\n")).toBe(`0 lost presses, 0 lost keys of ${String(rounds)}`);
       expect(blurs.filter(t => t > 2)).toEqual([]);
     }
     finally {
@@ -2166,7 +2177,7 @@ test.describe("web views", () => {
     }
   });
 
-  test("LinkPressed reports the link before a redirect, never a scripted click or a restricted press", async ({ mainProcess }) => {
+  test("LinkPressed reports the link before a redirect in both modes, never a scripted or relayed click or a refused link", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();
     try {
@@ -2199,9 +2210,20 @@ test.describe("web views", () => {
 
       await requestAsync(window, "pages.allow", origins);
       await openLinksAsync();
-      expect(await clickInFirstViewAsync(mainProcess, 20, 25)).toBe(true);
+      await requestAsync(window, "pages.click", { view: 0, x: 20, y: 25 });
       await expect(view(window, 0)).toHaveText("Second page");
       expect(await pressed()).toEqual([`${id} LinkPressed ${origin}/forward`]);
+
+      await openLinksAsync();
+      expect(await clickInFirstViewAsync(mainProcess, 20, 25)).toBe(true);
+      await expect(view(window, 0)).toHaveText("Second page");
+      await expect.poll(pressed).toEqual([`${id} LinkPressed ${origin}/forward`, `${id} LinkPressed ${origin}/forward`]);
+
+      await openLinksAsync();
+      expect(await runInFirstViewAsync(mainProcess, 'void (document.getElementById("l").href = "http://elsewhere.test/")')).toBe(true);
+      expect(await clickInFirstViewAsync(mainProcess, 20, 25)).toBe(true);
+      await expect.poll(async () => (await eventsAsync(window)).filter(t => t.startsWith(`${id} NavigationRefused`)).length).toBe(1);
+      expect(await pressed()).toHaveLength(2);
     }
     finally {
       await stopServerAsync(server);
@@ -3043,7 +3065,7 @@ test.describe("web views", () => {
     }
   });
 
-  test("a page decides neither its pop-up's frame nor whether the person can leave it, and a pop-up can't refuse to close for the person or with its view", async ({ mainProcess }) => {
+  test("a page decides neither its pop-up's frame nor whether the person can leave it, a pop-up can't refuse to close for the person or with its view, and the module is told each pop-up's page the person used once, as the pop-up's", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();
     try {
@@ -3068,7 +3090,10 @@ test.describe("web views", () => {
           isFocusable: found.isFocusable(), isMovable: found.isMovable(), opacity: found.getOpacity(), isParentEnabled: found.getParentWindow()?.isEnabled(),
           hasFrame: process.platform === "linux" || found.getBounds().height > found.getContentBounds().height };
       });
+      expect(await requestAsync(window, "pages.uses", null)).toEqual([origin]);
       await pressInHoldingPopUpAsync(mainProcess);
+      await pressInHoldingPopUpAsync(mainProcess);
+      await expect.poll(() => requestAsync(window, "pages.uses", null)).toEqual([origin, `${origin} pop-up`]);
       await closePopUpsAsync(mainProcess);
 
       await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.popUp.closed")).toBe(true);
@@ -3077,6 +3102,7 @@ test.describe("web views", () => {
       expect(await clickInFirstViewAsync(mainProcess, 50, 20)).toBe(true);
       await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.answer ?? null")).toBe("shown");
       await pressInHoldingPopUpAsync(mainProcess);
+      await expect.poll(() => requestAsync(window, "pages.uses", null)).toEqual([origin, `${origin} pop-up`, `${origin} pop-up`]);
       const tab = window.locator("nol-tab[data-tab-key=\"document/pages.page/1\"]");
       await tab.focus();
       await window.keyboard.press("ControlOrMeta+KeyW");
@@ -3771,6 +3797,166 @@ test.describe("web views", () => {
       expect([direct, cleared, kept]).toEqual([["own own=b; kept=b - 1"], ["own - - 1"], ["own own=a - 1"]]);
       const sharing = [...privacySockets.values()].filter(t => t.size > 1);
       expect([privacySockets.size > 1, sharing]).toEqual([true, []]);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a person's first click or key press in a page, also in a frame of another site, tells the module its origin once, and a script's click, a relayed one and Escape don't", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      const frameOrigin = `http://localhost:${portOf(server)}`;
+      const page = `${origin}/framed?${encodeURIComponent(`${frameOrigin}/link-frame`)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin, frameOrigin]);
+      const usesAsync = (): Promise<unknown> => requestAsync(window, "pages.uses", null);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: page })).toEqual({ kind: "Started", origin: null });
+      await expect.poll(() => mainProcess.readFrameInViewAtAsync(page, "document.body.innerText")).toEqual({ address: `${frameOrigin}/link-frame`, value: "Out" });
+      await expect(view(window, 0)).toHaveText("Framed");
+      const box = await readViewBoxAsync(window);
+      if (Object.isNull(box))
+        throw new Error("The page's view has no box.");
+      let moves = 0;
+      await expect(async () => {
+        moves += 1;
+        await window.mouse.move(box.x + 30 + moves % 2, box.y + 70);
+        expect((await mainProcess.readFrameInViewAtAsync(page, "globalThis.isPointed === true"))?.value).toBe(true);
+      }).toPass({ timeout: 20000 });
+
+      expect(await runInFirstViewAsync(mainProcess, "void document.body.click()")).toBe(true);
+      await requestAsync(window, "pages.click", { view: 0, x: 30, y: 70 });
+      await expect.poll(() => mainProcess.readFrameAddressInViewAtAsync(page)).toBe(`${frameOrigin}/first`);
+      expect(await usesAsync()).toEqual([]);
+
+      await window.mouse.click(box.x + 30, box.y + 70);
+      await expect.poll(usesAsync).toEqual([origin]);
+      await window.mouse.click(box.x + 30, box.y + 70);
+      await requestAsync(window, "pages.navigate", { view: 0, url: `${frameOrigin}/links` });
+      await expect(view(window, 0)).toHaveText("Links");
+      await pressInFirstViewAsync(mainProcess, "Escape");
+      expect(await usesAsync()).toEqual([origin]);
+      await pressInFirstViewAsync(mainProcess, "a");
+      await pressInFirstViewAsync(mainProcess, "b");
+      await expect.poll(usesAsync).toEqual([origin, frameOrigin]);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a module asks which sites still store something: a cookie, local storage, a database, a cache or a file counts, also after a restart, and the question asks no site for anything", async ({ mainProcess }) => {
+    const server = await startServerAsync();
+    const asked: string[] = [];
+    let shown = String.empty;
+    server.on("request", (request: IncomingMessage) => asked.push(`${request.headers.host ?? String.empty}${request.url ?? String.empty}`));
+    const origins = ["cookie", "local", "database", "cache", "file", "emptied", "never"].map(t => `http://${t}.localhost:${portOf(server)}`);
+    const [cookie, local, database, cache, file] = origins;
+    const openAsync = async (): Promise<Page> => {
+      const window = mainProcess.window;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      return window;
+    };
+    const storingAsync = async (window: Page): Promise<unknown> => {
+      const before = asked.length;
+      const answer = await requestAsync(window, "pages.storing", origins);
+      expect(asked.slice(before).filter(t => !t.startsWith(`${shown}/`))).toEqual([]);
+      return answer;
+    };
+    const scripts = [
+      "document.cookie = 'a=1; path=/deep; max-age=9999'; 1",
+      "localStorage.setItem('a', '1'); 1",
+      "new Promise((done, fail) => { const request = indexedDB.open('d', 1); request.onupgradeneeded = () => request.result.createObjectStore('s'); request.onsuccess = () => { request.result.close(); done(1); }; request.onerror = () => fail(request.error); })",
+      "caches.open('c').then(t => t.put('/x', new Response('hello'))).then(() => 1)",
+      "navigator.storage.getDirectory().then(t => t.getFileHandle('f', { create: true })).then(t => t.createWritable()).then(async t => { await t.write('hello'); await t.close(); return 1; })",
+      "sessionStorage.setItem('a', '1'); localStorage.setItem('a', '1'); localStorage.removeItem('a'); 1"
+    ];
+    try {
+      const window = await openAsync();
+      await requestAsync(window, "pages.allow", origins);
+      expect(await storingAsync(window)).toEqual([]);
+      for (const [index, script] of scripts.entries()) {
+        const url = `${origins[index] ?? String.empty}/links`;
+        expect(await requestAsync(window, "pages.navigate", { view: 0, url })).toEqual({ kind: "Started", origin: null });
+        await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: url, isLoading: false });
+        expect(await readFirstViewAsync(mainProcess, script)).toBe(1);
+        shown = new URL(url).host;
+      }
+      await expect.poll(() => storingAsync(window)).toEqual([cookie, local, database, cache, file]);
+      await requestAsync(window, "pages.clearSite", database ?? null);
+      expect(await storingAsync(window)).toEqual([cookie, local, cache, file]);
+
+      await mainProcess.restartAsync();
+
+      expect(await storingAsync(await openAsync())).toEqual([cookie, local, cache, file]);
+      expect(mainProcess.diagnostics).toEqual([]);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("the page that reads what sites store lives until the question is answered, however often the main process collects its garbage", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const origins = Array.from({ length: 40 }, (_, index) => `http://site${index}.localhost`);
+    await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+    await CommandSearchFixture.searchAsync(window, "Open the page");
+    await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+    await window.keyboard.press("Enter");
+    await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+
+    await mainProcess.application.evaluate(() => {
+      process.getBuiltinModule("node:v8").setFlagsFromString("--expose-gc");
+      const collect: unknown = process.getBuiltinModule("node:vm").runInNewContext("gc");
+      if (typeof collect !== "function")
+        throw new Error("The main process can't collect its garbage on demand.");
+      Reflect.set(globalThis, "isCollecting", true);
+      const turn = (): void => {
+        collect();
+        if (Reflect.get(globalThis, "isCollecting") === true)
+          setImmediate(turn);
+      };
+      turn();
+    });
+    const answer = await requestAsync(window, "pages.storing", origins);
+    await mainProcess.application.evaluate(() => Reflect.set(globalThis, "isCollecting", false));
+
+    expect(answer).toEqual([]);
+    expect(mainProcess.diagnostics).toEqual([]);
+  });
+
+  test("a partitioned cookie a site set inside another site's page counts as stored for that site, and clearing the site's data removes it", async ({ mainProcess }) => {
+    const server = await startServerAsync();
+    const [top, framed] = ["top", "framed"].map(t => `http://${t}.localhost:${portOf(server)}`);
+    const origins = [top ?? String.empty, framed ?? String.empty];
+    const script = `new Promise((done, fail) => { const frame = document.createElement("iframe"); frame.onload = () => done(1); frame.onerror = () => fail(new Error("no frame")); frame.src = "${framed ?? String.empty}/partitioned"; document.body.append(frame); })`;
+    try {
+      const window = mainProcess.window;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", origins);
+      const url = `${top ?? String.empty}/links`;
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url })).toEqual({ kind: "Started", origin: null });
+      await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: url, isLoading: false });
+      expect(await readFirstViewAsync(mainProcess, script)).toBe(1);
+
+      await expect.poll(() => requestAsync(window, "pages.storing", origins)).toEqual([framed]);
+      await requestAsync(window, "pages.clearSite", framed ?? null);
+      expect(await requestAsync(window, "pages.storing", origins)).toEqual([]);
+      expect(mainProcess.diagnostics).toEqual([]);
     }
     finally {
       await stopServerAsync(server);

@@ -102,6 +102,9 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   A call of the relay's `sendAsync` before that also restores it.
 - An opening navigation never takes the place of another: once the view restored its session or started any navigation, it changes nothing and answers `Started`, however late it comes.
   Every other `navigateAsync`, from either part, loads its address unless one asked for after it has loaded first, as when the later one's host name is looked up faster; the earlier one then loads nothing and answers `Started`, so the view ends on the address asked for last.
+  The engine can drop that newest load, without a word, when it shows an older page just then, most often in a view's first load; the view then stops the older page's load, loads the address once more, once only, and writes a line to the main process's log.
+  It doesn't when the load was answered, failed or was stopped, or when anything came after it: a newer navigation, a link or the page's own redirect, the person's use of the page, or a change that no longer allows the address.
+  When the app's own `IWebViewSession` tells no `isBlocked`, the third value of `onRequestEnded`'s listener after the view's id, the view learns of the drop only once the older page has stopped loading.
   An address a person types or an agent asks for after the restore loads on top of the restored entries, and one that comes before it loads instead of the session, which then isn't restored.
   An address the origin check refuses is answered `Refused` by itself: it takes the place of neither the session nor a waiting opening navigation.
 - The origin check judges the kept page first, so the runtime part sets the view's allowed origins before either call.
@@ -228,6 +231,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `setFilteredAsync(id, isFiltered)` | Turns the filter on or off for one view, such as for a site the person trusts; it is on when a view opens. |
 | `setPrivacyAsync(profileKey, privacy)` | Sets the profile's [privacy settings](#privacy), in place of any it had. |
 | `clearSiteDataAsync(profileKey, origin)` | Clears what one site stored in the profile, as [Privacy](#privacy) says. |
+| `findStoredSitesAsync(profileKey, origins)` | Answers which of 1 to 100 sites still store something in the profile, as [Sites the person uses](#sites-the-person-uses) says. |
 | `clearProfileAsync(profileKey)` | Clears the profile's cookies, storage, cache and [kept sessions](#a-kept-session), and ends the pending calls of its views. |
 | `onViewEvent(listener)` | Reports every event of the module's views but the relay's, with the view's id, and returns a release. |
 
@@ -250,7 +254,8 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `State` | The address, the title, whether it is loading, and `canGoBack` and `canGoForward`; sent when the view binds a page already at an address and whenever any of them changes. |
 | `FullScreen` | `isFullScreen` and the page's `origin`, null for a page without one, as the view's page enters or leaves [full screen](#full-screen). |
 | `LoadFailed` | The address, the engine's code and its description. |
-| `LinkPressed` | The clicked `address` of a same-tab link in public mode, as [A link the person pressed](#a-link-the-person-pressed) describes. |
+| `LinkPressed` | The clicked `address` of a permitted same-tab link, as [A link the person pressed](#a-link-the-person-pressed) describes. |
+| `PageUsed` | The page's `origin`, and `isPopUp` for a page in the view's [pop-up](#pop-ups), at the person's first click, tap or key press in it, as [Sites the person uses](#sites-the-person-uses) describes; only the runtime part of a module that declares it gets it. |
 | `NavigationRefused` | The address, its origin, whether a redirect led there, and `fromPress`, as [A refused page navigation](#a-refused-page-navigation) says; the main frame's only, and the page stays where it was. |
 | `FrameNavigationRefused` | The same for one of the page's frames, with its `frameId`, as [A frame's refused navigation](#a-frames-refused-navigation) says. |
 | `Download` | A [download](#downloads) the view's page started, as it starts, moves on, pauses, resumes and ends; only the window part gets it. |
@@ -263,7 +268,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 
 ### A link the person pressed
 
-In public mode a permitted same-tab link in the main frame can raise `LinkPressed` when it starts a document navigation.
+A permitted same-tab link in the main frame can raise `LinkPressed` when it starts a document navigation, in public mode and in a view that keeps to its allowed origins.
 Its only detail is the clicked `address`, even if the link forwards elsewhere.
 Links that stay in the current document, including fragment jumps and links the page handles with the Navigation API’s `intercept()`, raise no event.
 An in-page navigation clears the pending match only when the main frame reaches the pressed address.
@@ -272,9 +277,10 @@ The isolated world checks the same trusted link record as `NavigationRefused.fro
 It reports the address only for a user-initiated navigation from that link, before a redirect can replace the document.
 The host matches the address against the next main-frame navigation and checks that the main frame initiated it.
 Navigation proceeds without waiting for this event.
-Ending public mode discards a pending match.
+Starting or ending public mode discards a pending match.
 A load by itself, a script, a redirect, a link in a child frame and input sent by the runtime part never supply this signal.
-Restricted views keep the existing refusal events.
+A link to an address the view refuses before it looks up the name raises only `NavigationRefused`, whose `fromPress` tells the press.
+A press this event reports can still be refused later, by the addresses its name leads to or by a redirect; `NavigationRefused` then follows with `fromPress` false.
 
 The module decides what the press grants.
 It must never read the event as proof that the site was visited.
@@ -351,7 +357,7 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
   Once a view's pop-ups have had more than 1,000 addresses, or addresses of more than 262,144 characters together, no other event that names an address with a path, except the view's own page's, is sent until then.
   A stated limit: what the opener's own script learns from its pop-up and then shows or writes itself, such as a code it got by `postMessage`, is the opener's own content, and the view's events and pictures carry it like any other.
   A pop-up of the opener's own site can also write into the opener's page and console itself, as any page can with a window of its own site; what it writes there, its own text included, is the opener's content too, and reaches a tool like the page's own.
-  Only the module's filter hears the pop-up's addresses, marked `isPopUp`; a module that gives an agent tools must keep them, and everything else about the pop-up, out of what a tool answers.
+  Only the module's filter hears the pop-up's addresses, and [`PageUsed`](#sites-the-person-uses) its page's origin, both marked `isPopUp`; a module that gives an agent tools must keep them, and everything else about the pop-up, out of what a tool answers.
 - The pop-up is a small window of its own over the app's window, in its view's profile, and its page keeps `window.opener`, so it can answer the page that opened it.
   Of what the page asks for, only its width and height count, within limits; the page decides nothing about its frame, its buttons, whether it stays on top or whether the person can use the window behind it.
 - It closes with its view, when its view takes another page's contents, and when its page's process ends; the person can close it at any time, and its page can't refuse that with `beforeunload`.
@@ -560,6 +566,31 @@ The limits:
 - The engine holds each new frame until the host has sent its settings, except a sandboxed `srcdoc` frame without `allow-same-origin`, which starts at once and takes them a moment later, so its first scripts can run without them.
 - Names a module looks up itself aren't part of this, such as for a check of its own.
 
+### Sites the person uses
+
+A module whose `webViews.json` says `"privacy": { "siteUse": true }` can tell a site the person used from one a link only passed through, such as for bounce-tracking protection.
+Without it the module is told nothing and the question is refused.
+
+- `PageUsed` tells the module's runtime part that the person clicked, tapped or pressed a key in a page.
+  It comes at most once for each document the view loads, and it holds only the page's `origin`: no key, no position and no full address.
+  A page in the view's [pop-up](#pop-ups) counts in the same way on its own, and its event adds `isPopUp`; so a sign-in page the person types into there counts as a site they used.
+  A click in a frame counts for the page the frame is in, whatever the frame's site.
+- Only the person's own input counts.
+  Input the runtime part sends, events a page's script makes, a key the module or the app takes, a key held down, Escape and a modifier key alone don't, nor does moving the pointer or scrolling.
+  A touch counts once the finger lifts as a tap: one that scrolls, zooms or is cancelled doesn't, nor one that started before the page loaded.
+  While input the runtime part sent is still on its way, the host can't tell the person's apart and counts neither, so a later press tells it.
+- A page without an `http:` or `https:` origin, an error page and a stopped page tell nothing.
+  An origin whose host ends in a dot, such as `https://example.com.`, is its own site, and `findStoredSitesAsync` takes it as it comes.
+- The host keeps no list of these sites; what the module keeps of them is its own choice.
+- `findStoredSitesAsync(profileKey, origins)` answers which of the sites it names still store something in the profile, in the order given, and no cookie's name or value.
+  The origins are written as `clearSiteDataAsync` takes them, 1 to 100 a call.
+  An app that gives its views its own engine answers it as `Unavailable` while its session has no `openStorageReader`.
+- A site stores something when the profile holds a cookie of the origin's whole site, or local storage, a database, a cache, a file or a service worker of the origin itself.
+  A cookie counts also when the site set it inside another site's page, partitioned cookies included, and `clearSiteDataAsync` clears those too.
+  Session storage and a local storage whose items were all removed don't count, nor does the other storage the site has inside other sites' pages, which the engine keeps apart for each of them.
+- The host asks the engine on a page that no window shows, which takes the site's address without asking the network for anything and runs no script; the host refuses it any other document.
+  When the engine doesn't list the profile's cookies, or doesn't answer for a site, within 5 seconds, the whole call fails as `Unavailable` rather than leaving the site out, and the host asks nothing more on that page.
+
 ### A script in every frame
 
 A [filter's script](#the-filter) runs in a page and its frames of the same origin only.
@@ -576,7 +607,8 @@ A module that has to change what any script of a page reads, such as the reading
   An origin takes its settings at its first request in a load and keeps them for that load, also when a redirect leads to another origin and back.
   An origin that the load reaches for the first time after a change of the settings gets the new ones, so one load can use both.
   For an origin the load already reached, the change takes effect with the next load, also of the same address.
-  Should the engine not have named the old script of the same origin by then, or have refused earlier to remove it, the host starts the view's debugger session again, which drops it for certain.
+  When the engine hasn't named the old script of the same origin by then, the load waits for that, at most half a second.
+  Should the name still be missing, or the engine have refused earlier to remove the script, the host starts the view's debugger session again, which drops it for certain.
   Calls the module has running in the view then end as `Unavailable`, the host's log says so, and that one page can load without the new script.
   One exception stays: the host learns that the engine refused a removal only once the page has started, so if the engine still has the old script, it runs in the first page of that origin after the change, also when the site is exempt by then.
   The only refusal seen so far says that the engine no longer has the script, and then nothing runs.
@@ -635,7 +667,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 
 ### webViews.json
 
-The file is an object with nine optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; and `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default.
+The file is an object with nine optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; and `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default.
 
 ```json
 {
@@ -660,7 +692,7 @@ The file is an object with nine optional fields: `methods`, each `{ "name": "<Do
   ],
   "events": ["Page.loadEventFired"],
   "filter": { "requests": true, "inject": true, "pages": true },
-  "privacy": { "settings": true, "partitionConnections": true, "script": true }
+  "privacy": { "settings": true, "partitionConnections": true, "script": true, "siteUse": true }
 }
 ```
 

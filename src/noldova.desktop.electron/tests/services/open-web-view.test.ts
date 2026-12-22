@@ -32,6 +32,7 @@ import type { IWebViewMouseEvent } from "../../src/interfaces/i-web-view-mouse-e
 import type { IWebViewPermissionRequest } from "../../src/interfaces/i-web-view-permission-request.js";
 import type { IWebViewRequest } from "../../src/interfaces/i-web-view-request.js";
 import { FakePopUpWindow } from "../fixtures/fake-pop-up-window.fixture.js";
+import { FakePreventableEvent } from "../fixtures/fake-preventable-event.fixture.js";
 import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
 import { FakeWebView } from "../fixtures/fake-web-view.fixture.js";
 import { FakeWebViewFilterCaller } from "../fixtures/fake-web-view-filter-caller.fixture.js";
@@ -172,6 +173,7 @@ export class OpenWebViewTests {
     ...OpenWebViewTests.DECLARATION.toJson(),
     watchedKeys: [{ name: "pan", keys: ["Space"] }]
   });
+  private static readonly SITE_USE: WebViewDeclaration = WebViewDeclaration.fromJson({ ...OpenWebViewTests.DECLARATION.toJson(), privacy: { siteUse: true } });
   private static readonly TEXT: WebViewDeclaration = WebViewDeclaration.fromJson({ methods: [{ name: "Input.insertText", parameters: { text: { required: true } } }] });
   private static readonly SCREENSHOT: string = "Page.captureScreenshot";
   private static readonly MOUSE: string = "Input.dispatchMouseEvent";
@@ -389,7 +391,10 @@ export class OpenWebViewTests {
     harness.session.addresses.set("example.com", ["93.184.215.14"]);
     open.setAllowedOrigins(["https://example.com"]);
     const showAsync = async (id: number): Promise<number> => {
-      await OpenWebViewTests.allowsAsync(open, { ...page, id });
+      const allowed = OpenWebViewTests.allowsAsync(open, { ...page, id });
+      await OpenWebViewTests.drainAsync();
+      harness.waits.elapse(500);
+      await allowed;
       contents.show(page.url);
       await OpenWebViewTests.drainAsync();
       return renewals();
@@ -407,6 +412,47 @@ export class OpenWebViewTests {
     Assert.areEqual("0,0", same);
     Assert.areEqual(isLate ? "1,1" : "0,1", [first, second].join(","));
     Assert.areEqual("host|host,new;", [exempt, scripts(begun)].join("|"));
+  }
+
+  @TestMethod
+  @TestData("named")
+  @TestData("stopped")
+  @TestData("replaced")
+  public async waitsForTheNameOfAnOldScriptAndRemovesItWithoutStartingTheSessionAgain(end: string): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const { contents, open } = harness;
+    const { replies, sent } = contents.debugger;
+    const named = Promise.withResolvers<unknown>();
+    const set = (sites: readonly string[]): void => {
+      harness.privacy = new WebViewPrivacy(undefined, undefined, undefined, undefined, sites, "old;");
+    };
+    const page = (id: number, name: string): IWebViewRequest => ({ id, url: `https://${name}/`, webContentsId: 7, resourceType: "mainFrame" });
+    const removed = (): string => sent.filter(t => t.method === "Page.removeScriptToEvaluateOnNewDocument").map(t => String(Reflect.get(t.params, "identifier"))).join(",");
+    for (const name of ["example.com", "example.net"])
+      harness.session.addresses.set(name, ["93.184.215.14"]);
+    open.setAllowedOrigins(["https://example.com", "https://example.net"]);
+    set([]);
+    replies.set("Page.addScriptToEvaluateOnNewDocument", () => named.promise);
+    await OpenWebViewTests.allowsAsync(open, page(1, "example.com"));
+
+    set(["example.com"]);
+    const answers: boolean[] = [];
+    const asked = OpenWebViewTests.allowsAsync(open, page(2, "example.com")).then(t => answers.push(t));
+    await OpenWebViewTests.drainAsync();
+    const waiting = `${answers.length},${harness.waits.count(500)}`;
+    if (end === "stopped")
+      contents.emit("did-stop-loading");
+    if (end === "replaced")
+      await OpenWebViewTests.allowsAsync(open, page(3, "example.net"));
+    named.resolve({ identifier: "7" });
+    await asked;
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("0,1", waiting);
+    Assert.areEqual("true", answers.join(","));
+    Assert.areEqual(0, harness.waits.count(500));
+    Assert.areEqual("7", removed());
+    Assert.areEqual(String.empty, harness.logs.join("|"));
   }
 
   @TestMethod
@@ -1814,6 +1860,221 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("dropped", 2)
+  @TestData("dropped before its request", 2)
+  @TestData("dropped twice", 2)
+  @TestData("dropped with its request and its loading", 2)
+  @TestData("dropped after an error page", 2)
+  @TestData("dropped after its own redirect", 2)
+  @TestData("dropped after the older page's redirect", 2)
+  @TestData("dropped under a moving pointer", 2)
+  @TestData("dropped for a page without an address", 2)
+  @TestData("dropped and then not found", 2)
+  @TestData("still loading", 1)
+  @TestData("not passed over", 1)
+  @TestData("answered", 1)
+  @TestData("shown without a request", 1)
+  @TestData("failed", 1)
+  @TestData("aborted", 1)
+  @TestData("refused by its address", 1)
+  @TestData("stopped", 1)
+  @TestData("moved back", 1)
+  @TestData("reloaded", 1)
+  @TestData("link pressed", 1)
+  @TestData("refused link pressed", 1)
+  @TestData("page pressed", 1)
+  @TestData("page pressed before its own load failed", 1)
+  @TestData("another page asked for by the engine", 1)
+  @TestData("origins withdrawn", 1)
+  @TestData("public navigation withdrawn", 1)
+  @TestData("crashed", 1)
+  @TestData("replaced", 1)
+  @TestData("destroyed", 1)
+  @TestData("closed", 1)
+  public async loadsTheNewestAddressOnceMoreOnlyWhenTheEngineDroppedItForAnOlderPage(course: string, loads: number): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const { contents, open } = harness;
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
+    open.setAllowedOrigins(["https://example.com"], course === "public navigation withdrawn");
+    const load = (id: number, page: string): IWebViewRequest => ({ id, url: `https://example.com/${page}`, resourceType: "mainFrame", method: "GET" });
+    const pass = (): void => contents.show("https://example.com/a");
+    const drop = (): void => open.noteRequestEnd(2, false, true);
+    const stop = (): void => {
+      contents.loading = false;
+      contents.emit("did-stop-loading");
+    };
+    await open.navigateAsync("https://example.com/a");
+    contents.loading = true;
+    await open.judgeRequestAsync(load(1, "a"));
+    if (course !== "dropped after the older page's redirect")
+      await open.judgeResponseAsync({ ...load(1, "a"), statusCode: 200 });
+    await open.navigateAsync("https://example.com/b#part");
+    if (!["dropped before its request", "shown without a request"].includes(course))
+      await open.judgeRequestAsync(load(2, "b"));
+
+    switch (course) {
+      case "dropped before its request":
+        pass();
+        break;
+      case "dropped twice":
+        pass();
+        drop();
+        await open.judgeRequestAsync(load(3, "b"));
+        pass();
+        open.noteRequestEnd(3, false, true);
+        break;
+      case "dropped after an error page":
+        contents.showError("https://example.com/a");
+        contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", "https://example.com/a", true, 7, 1);
+        drop();
+        break;
+      case "dropped after its own redirect":
+        await open.judgeResponseAsync({ ...load(2, "b"), statusCode: 302 });
+        open.noteRedirect({ id: 2, url: "https://example.com/b", redirectURL: "https://example.com/c" });
+        await open.judgeRequestAsync(load(2, "c"));
+        pass();
+        drop();
+        break;
+      case "dropped after the older page's redirect":
+        open.noteRedirect({ id: 1, url: "https://example.com/a", redirectURL: "https://example.com/d" });
+        await open.judgeRequestAsync(load(1, "d"));
+        contents.show("https://example.com/d");
+        drop();
+        break;
+      case "dropped under a moving pointer":
+        pass();
+        contents.inputInPage("mouseMove");
+        drop();
+        break;
+      case "dropped for a page without an address":
+        contents.show(String.empty);
+        drop();
+        break;
+      case "dropped and then not found":
+        pass();
+        contents.loadFailure = new Error("ERR_NAME_NOT_RESOLVED");
+        drop();
+        await OpenWebViewTests.drainAsync();
+        break;
+      case "still loading":
+        pass();
+        contents.emit("did-stop-loading");
+        contents.show("https://example.com/b#part");
+        break;
+      case "not passed over":
+        drop();
+        break;
+      case "answered":
+        pass();
+        await open.judgeResponseAsync({ ...load(2, "b"), statusCode: 200 });
+        drop();
+        break;
+      case "shown without a request":
+        pass();
+        contents.show("https://example.com/b");
+        break;
+      case "failed":
+        pass();
+        contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", "https://example.com/b", true, 7, 1);
+        drop();
+        break;
+      case "aborted":
+        pass();
+        open.noteRequestEnd(2, true);
+        break;
+      case "refused by its address":
+        pass();
+        harness.session.addresses.set("example.com", ["127.0.0.1"]);
+        await open.judgeRequestAsync(load(2, "b"));
+        drop();
+        break;
+      case "stopped":
+        pass();
+        await open.actAsync(WebViewAction.Stop);
+        drop();
+        break;
+      case "moved back":
+        contents.show("https://example.com/first");
+        pass();
+        await open.actAsync(WebViewAction.Back);
+        drop();
+        break;
+      case "reloaded":
+        pass();
+        await open.actAsync(WebViewAction.Reload);
+        drop();
+        break;
+      case "link pressed":
+        pass();
+        Assert.isFalse(contents.navigateFrame("https://example.com/link", true));
+        drop();
+        break;
+      case "refused link pressed":
+        pass();
+        Assert.isTrue(contents.navigateFrame("https://example.org/", true));
+        drop();
+        break;
+      case "page pressed":
+        pass();
+        contents.inputInPage("mouseDown");
+        drop();
+        break;
+      case "page pressed before its own load failed":
+        pass();
+        contents.inputInPage("mouseDown");
+        contents.emit("did-fail-load", {}, -106, "ERR_INTERNET_DISCONNECTED", "https://example.com/a", true, 7, 1);
+        break;
+      case "another page asked for by the engine":
+        pass();
+        await open.judgeRequestAsync(load(3, "other"));
+        drop();
+        break;
+      case "origins withdrawn":
+        pass();
+        open.setAllowedOrigins([]);
+        drop();
+        break;
+      case "public navigation withdrawn":
+        pass();
+        open.revokePublicNavigation();
+        drop();
+        break;
+      case "crashed":
+        pass();
+        contents.emit("render-process-gone", {}, { reason: "crashed" });
+        drop();
+        break;
+      case "replaced":
+        pass();
+        await OpenWebViewTests.replaceContentsAsync(harness);
+        drop();
+        break;
+      case "destroyed":
+        pass();
+        contents.destroyed = true;
+        drop();
+        break;
+      case "closed":
+        pass();
+        open.close();
+        drop();
+        break;
+      default:
+        pass();
+        drop();
+        break;
+    }
+    const again = contents.calls.slice(-2).join("|");
+    if (course !== "dropped")
+      stop();
+
+    if (["dropped", "dropped twice", "dropped after an error page"].includes(course))
+      Assert.areEqual("stop|load https://example.com/b#part", again);
+    Assert.areEqual(loads, contents.calls.filter(t => t === "load https://example.com/b#part").length);
+    Assert.areEqual(loads - 1, harness.logs.filter(t => t.includes("loads its newest address once more")).length);
+  }
+
+  @TestMethod
   public async startsNoWaitForALoadThatEndedWhileItsInjectionWasRead(): Promise<void> {
     const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true, inject: true } })).startAsync();
     const { contents, filterCaller, open } = harness;
@@ -2880,6 +3141,146 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("mouseDown", "", "")
+  @TestData("touchStart", "", "touchEnd")
+  @TestData("rawKeyDown", "a", "")
+  public async tellsThePersonsFirstInputInEachPageOnceWithTheOriginOfThePage(type: string, key: string, end: string): Promise<void> {
+    const harness = await OpenWebViewTests.showUsedAsync();
+    const press = (): void => {
+      harness.contents.inputInPage(type, key);
+      if (end.length > 0)
+        harness.contents.inputInPage(end);
+    };
+
+    press();
+    press();
+    harness.contents.emit("did-navigate-in-page", {}, "https://example.com/a#part", true, 1, 1);
+    press();
+    const first = OpenWebViewTests.uses(harness);
+    harness.contents.url = "https://pending.example/";
+    harness.contents.emit("did-navigate", {}, "https://sub.example.net:8443/b?c=1");
+    const loaded = OpenWebViewTests.uses(harness);
+    press();
+    harness.contents.url = "https://example.org./c";
+    harness.contents.emit("did-navigate", {});
+    press();
+
+    Assert.areEqual("https://example.com", first);
+    Assert.areEqual(first, loaded);
+    Assert.areEqual("https://example.com,https://sub.example.net:8443,https://example.org.", OpenWebViewTests.uses(harness));
+  }
+
+  @TestMethod
+  public async tellsNoUseForARelayedTapOrATouchThatScrollsOrIsCancelledOrOutlivesItsPageButForALaterTap(): Promise<void> {
+    const harness = await OpenWebViewTests.showUsedAsync();
+    harness.contents.debugger.replies.set("Input.dispatchTouchEvent", () => {
+      harness.contents.inputInPage("touchStart");
+      harness.contents.inputInPage("touchEnd");
+      return Promise.resolve({});
+    });
+
+    await harness.open.sendAsync(1, "Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 1, y: 1 }] }, 1000);
+    harness.contents.inputInPage("touchStart");
+    const started = OpenWebViewTests.uses(harness);
+    harness.contents.inputInPage("gestureScrollBegin");
+    harness.contents.inputInPage("touchEnd");
+    harness.contents.inputInPage("touchStart");
+    harness.contents.inputInPage("touchCancel");
+    harness.contents.inputInPage("touchEnd");
+    harness.contents.inputInPage("touchStart");
+    harness.contents.inputInPage("gesturePinchBegin");
+    harness.contents.inputInPage("touchEnd");
+    harness.contents.inputInPage("touchEnd");
+    const none = OpenWebViewTests.uses(harness);
+    harness.contents.inputInPage("touchStart");
+    harness.contents.show("https://example.org/next");
+    harness.contents.inputInPage("touchEnd");
+    const outlived = OpenWebViewTests.uses(harness);
+    harness.contents.inputInPage("touchStart");
+    harness.contents.inputInPage("touchEnd");
+
+    Assert.areEqual(String.empty, [started, none, outlived].join(""));
+    Assert.areEqual("https://example.org", OpenWebViewTests.uses(harness));
+  }
+
+  @TestMethod
+  public async tellsNoUseForATapThatEndsWhileRelayedInputIsOnItsWayButForALaterTap(): Promise<void> {
+    const harness = await OpenWebViewTests.showUsedAsync();
+    harness.contents.debugger.replies.set("Input.dispatchKeyEvent", () => {
+      harness.contents.inputInPage("touchEnd");
+      harness.contents.inputInPage("rawKeyDown", "b");
+      return Promise.resolve({});
+    });
+
+    harness.contents.inputInPage("touchStart");
+    await harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "rawKeyDown", key: "b" }, 1000);
+    const during = OpenWebViewTests.uses(harness);
+    harness.contents.inputInPage("touchStart");
+    harness.contents.inputInPage("touchEnd");
+
+    Assert.areEqual(String.empty, during);
+    Assert.areEqual("https://example.com", OpenWebViewTests.uses(harness));
+  }
+
+  @TestMethod
+  public async tellsNoUseInAReplacementGuestForATouchThatStartedInTheGuestBeforeButForATapInIt(): Promise<void> {
+    const harness = await OpenWebViewTests.showUsedAsync();
+    const next = new FakeWebView(8, 3, OpenWebViewHarness.PARTITION);
+    next.contents.url = "https://example.org/shown";
+
+    harness.contents.inputInPage("touchStart");
+    await harness.open.bindAsync(next.contents);
+    next.contents.inputInPage("touchEnd");
+    const stray = OpenWebViewTests.uses(harness);
+    next.contents.inputInPage("touchStart");
+    next.contents.inputInPage("touchEnd");
+
+    Assert.areEqual(String.empty, stray);
+    Assert.areEqual("https://example.org", OpenWebViewTests.uses(harness));
+  }
+
+  @TestMethod
+  public async tellsNoUseForKeysThatDoNothingAHeldKeyRelayedInputOrAModuleThatDoesNotAskForIt(): Promise<void> {
+    const harness = await OpenWebViewTests.showUsedAsync();
+    const other = await OpenWebViewTests.showAsync();
+
+    other.contents.inputInPage("mouseDown");
+    harness.contents.inputInPage("rawKeyDown", "Escape");
+    harness.contents.inputInPage("rawKeyDown", "Shift");
+    harness.contents.inputInPage("mouseUp");
+    harness.contents.inputInPage("mouseMove");
+    harness.contents.inputInPage("mouseWheel");
+    harness.contents.emit("before-input-event", new FakePreventableEvent(), { type: "keyDown", key: "a", code: "KeyA", isAutoRepeat: true, control: false, meta: false, alt: false, shift: false });
+    harness.contents.debugger.replies.set("Input.dispatchKeyEvent", () => {
+      harness.contents.inputInPage("rawKeyDown", "b");
+      return Promise.resolve({});
+    });
+    await harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "rawKeyDown", key: "b" }, 1000);
+
+    Assert.areEqual(String.empty, OpenWebViewTests.uses(harness));
+    Assert.areEqual(String.empty, OpenWebViewTests.uses(other));
+    harness.contents.inputInPage("mouseDown");
+    Assert.areEqual("https://example.com", OpenWebViewTests.uses(harness));
+  }
+
+  @TestMethod
+  public async tellsNoUseOfAPageThatIsNotASitesOrFailedToLoadOrStopped(): Promise<void> {
+    const harness = await OpenWebViewTests.showUsedAsync();
+
+    harness.contents.show("about:blank");
+    harness.contents.inputInPage("mouseDown");
+    harness.contents.show("https://example.com/b");
+    harness.contents.showError("https://example.org/failed");
+    harness.contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", "https://example.org/failed", true);
+    harness.contents.inputInPage("mouseDown");
+    harness.contents.show("https://example.com/c");
+    harness.contents.emit("render-process-gone", {}, { reason: "crashed" });
+    harness.contents.inputInPage("mouseDown");
+
+    Assert.areEqual(String.empty, OpenWebViewTests.uses(harness));
+  }
+
+  @TestMethod
   public async ignoresAnUnmatchedOrExpiredLinkAndAFrameOfAnotherSite(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     const url = "https://example.com/go";
@@ -2943,6 +3344,31 @@ export class OpenWebViewTests {
     harness.contents.emit("did-navigate-in-page", {}, url, false, 1, 2);
     follow();
     Assert.isTrue(harness.describe().endsWith(`LinkPressed {"address":"${url}"}`), harness.describe());
+  }
+
+  @TestMethod
+  public async reportsAPressedLinkOnceInAViewThatKeepsToItsOriginsAndARefusedOneOnlyAsRefused(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const main = new FakeWebViewFrame(1, "https://example.com");
+    const url = "https://example.com/go";
+    const elsewhere = "https://other.example.net/link";
+    const press = (address: string): void => {
+      harness.contents.inputInPage("mouseDown");
+      harness.contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteLink", payload: address });
+    };
+    harness.open.setAllowedOrigins([main.origin]);
+
+    press(url);
+    harness.open.setAllowedOrigins([main.origin, "https://example.org"]);
+    Assert.isFalse(harness.contents.navigateFrame(url, true, main));
+    Assert.isFalse(harness.contents.navigateFrame(url, true, main));
+    Assert.areEqual(`LinkPressed {"address":"${url}"}`, harness.describe());
+    harness.events.length = 0;
+    press(elsewhere);
+    await OpenWebViewTests.isRefusedFromPressAsync(harness, elsewhere);
+
+    Assert.isTrue(harness.describe().startsWith("NavigationRefused "), harness.describe());
+    Assert.isFalse(harness.describe().includes("|") || harness.describe().includes("LinkPressed"), harness.describe());
   }
 
   @TestMethod
@@ -5403,8 +5829,16 @@ export class OpenWebViewTests {
     return `${answer.call} ${JSON.stringify(answer.value)} ${answer.failure?.kind ?? "none"}`;
   }
 
-  private static async showAsync(): Promise<OpenWebViewHarness> {
-    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+  private static uses(harness: OpenWebViewHarness): string {
+    return harness.describe().split("|").filter(t => t.startsWith("PageUsed ")).map(t => JsonReader.parse(t.slice("PageUsed ".length)).readString("origin")).join(",");
+  }
+
+  private static showUsedAsync(): Promise<OpenWebViewHarness> {
+    return OpenWebViewTests.showAsync(OpenWebViewTests.SITE_USE);
+  }
+
+  private static async showAsync(declaration: WebViewDeclaration = OpenWebViewTests.DECLARATION): Promise<OpenWebViewHarness> {
+    const harness = await new OpenWebViewHarness(declaration).startAsync();
     harness.open.setAllowedOrigins(["https://example.com"]);
     harness.session.addresses.set("example.com", ["93.184.216.34"]);
     harness.contents.show("https://example.com/a");

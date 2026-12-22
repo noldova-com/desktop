@@ -370,6 +370,8 @@ export class Resources {
   public static readonly codeField: string = "code";
   public static readonly modifiersField: string = "modifiers";
   public static readonly originField: string = "origin";
+  public static readonly isPopUpField: string = "isPopUp";
+  public static readonly originsField: string = "origins";
   public static readonly dispositionField: string = "disposition";
   public static readonly refusedPageLimit: number = 64;
   public static readonly refusedPageNameLimit: number = 64;
@@ -469,8 +471,19 @@ export class Resources {
   public static readonly secureScheme: string = "https:";
   public static readonly siteDataTypes: readonly ("cookies" | "localStorage" | "indexedDB" | "cache" | "serviceWorkers" | "fileSystems" | "webSQL")[] =
     ["cookies", "localStorage", "indexedDB", "cache", "serviceWorkers", "fileSystems", "webSQL"];
+  public static readonly emptyPage: string = "data:text/html,";
+  public static readonly storageReaderClosedMessage: string = "The storage reader is closed.";
+  public static readonly dottedHostPattern: RegExp = /\.(?::\d+)?\/?$/;
+  public static readonly leadingDotPattern: RegExp = /^\./;
+  public static readonly storedSiteMilliseconds: number = 5_000;
+  public static readonly getUsageMethod: string = "Storage.getUsageAndQuota";
+  public static readonly usageField: string = "usage";
+  public static readonly getStorageItemsMethod: string = "DOMStorage.getDOMStorageItems";
+  public static readonly requestDatabaseNamesMethod: string = "IndexedDB.requestDatabaseNames";
+  public static readonly databaseNamesField: string = "databaseNames";
   public static readonly privacyField: string = "privacy";
   public static readonly webViewPrivacyTimeout: number = 2_000;
+  public static readonly webViewScriptTimeout: number = 500;
   public static readonly webViewPrintTimeout: number = 2_000;
   public static readonly contentPolicyHeader: string = "content-security-policy";
   public static readonly noDialogsPolicy: string = "sandbox allow-downloads allow-forms allow-orientation-lock allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation allow-top-navigation-to-custom-protocols";
@@ -527,6 +540,7 @@ export class Resources {
   public static readonly webViewCommitTimeout: number = 10_000;
   public static readonly statusesWithoutPage: readonly number[] = [204, 205];
   public static readonly abortedRequestError: string = "net::ERR_ABORTED";
+  public static readonly blockedRequestError: string = "net::ERR_BLOCKED_BY_CLIENT";
   public static readonly webViewFilterTimeout: number = 500;
   public static readonly maximumFilterBatch: number = 64;
   public static readonly maximumFilterBatchLength: number = 262_144;
@@ -578,6 +592,9 @@ export class Resources {
   public static readonly newWindowRequest: string = "newWindow";
   public static readonly personInputTypes: readonly string[] = ["rawKeyDown", "keyDown", "mouseDown", "touchStart"];
   public static readonly personPressTypes: readonly string[] = ["mouseDown", "touchStart"];
+  public static readonly touchStartType: string = "touchStart";
+  public static readonly touchEndType: string = "touchEnd";
+  public static readonly tapBreakTypes: readonly string[] = ["touchCancel", "gestureScrollBegin", "gesturePinchBegin"];
   public static readonly everyFrameMouseTypes: readonly string[] = ["mouseDown", "mouseUp"];
   public static readonly everyFrameKeyTypes: readonly string[] = ["rawKeyDown", "keyDown", "keyUp"];
   public static readonly buttonField: string = "button";
@@ -2800,6 +2817,10 @@ export class Resources {
     return `Web view ${view} loads a page without its profile's privacy settings: ${reason}`;
   }
 
+  public static formatWebViewLoadDropped(view: string): string {
+    return `Web view ${view} loads its newest address once more, since the engine dropped that load when an older page showed.`;
+  }
+
   public static formatWebViewSessionRenewed(view: string): string {
     return `Web view ${view} starts its debugger session again, since the engine may still run a script its next page has no use for.`;
   }
@@ -3024,6 +3045,14 @@ export class Resources {
 
   public static formatIpv4(first: number, second: number, third: number, fourth: number): string {
     return `${first}.${second}.${third}.${fourth}`;
+  }
+
+  public static formatSitePage(origin: string): string {
+    return `${origin}/`;
+  }
+
+  public static formatHostPage(host: string): string {
+    return `http://${host}/`;
   }
 
   public static formatSubdomainSuffix(hostname: string): string {

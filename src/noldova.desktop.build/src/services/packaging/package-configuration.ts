@@ -18,6 +18,7 @@ import { BuildException } from "../../exceptions/build.exception.ts";
 import { ProductIdentity } from "../../models/packages/product-identity.ts";
 import { PackageAssets } from "./package-assets.ts";
 import { PackageLayout } from "./package-layout.ts";
+import type { PackageMetadata } from "../../models/packaging/package-metadata.ts";
 import { PackageTarget } from "../../models/packaging/package-target.ts";
 import { FolderCreation } from "../files/folder-creation.ts";
 import { Resources } from "../../resources.ts";
@@ -37,9 +38,10 @@ export class PackageConfiguration {
   private readonly isSigned: boolean;
   private readonly windowsPublisher: string | null;
   private readonly hasWebViews: boolean;
+  private readonly metadata: PackageMetadata;
 
   public constructor(root: string, product: ProductIdentity, version: string, target: PackageTarget, stage: string, output: string, electronDistribution: string, electronVersion: string,
-    isSigned: boolean, windowsPublisher: string | null, hasWebViews: boolean) {
+    isSigned: boolean, windowsPublisher: string | null, hasWebViews: boolean, metadata: PackageMetadata) {
     this.root = root;
     this.assets = new PackageAssets(root);
     this.product = product;
@@ -52,6 +54,7 @@ export class PackageConfiguration {
     this.isSigned = isSigned;
     this.windowsPublisher = windowsPublisher;
     this.hasWebViews = hasWebViews;
+    this.metadata = metadata;
   }
 
   public static isLibrary(file: string): boolean {
@@ -240,7 +243,7 @@ export class PackageConfiguration {
         const entry = { Name: product.name, StartupWMClass: product.applicationId };
         return {
           toolsets: { appimage: Resources.appImageToolset },
-          extraMetadata: { homepage: product.about.website ?? Resources.formatRepositoryPage(product.releaseRepository) },
+          extraMetadata: { homepage: product.about.website ?? Resources.formatRepositoryPage(product.releaseRepository), license: this.metadata.license },
           deb: product.isManyWindows ? { ...debian, desktop: PackageConfiguration.newWindowDesktop(entry, Resources.formatDebianProgram(product.name, product.slug)) } : debian,
           linux: {
             target,
@@ -250,6 +253,8 @@ export class PackageConfiguration {
               { from: this.updateInstaller, to: Resources.debianUpdateInstallerFile }],
             syncDesktopName: true,
             category: product.linuxCategory,
+            synopsis: this.metadata.summary,
+            description: this.metadata.description,
             artifactName,
             ...product.isManyWindows ? {} : { desktop: { entry } }
           },
