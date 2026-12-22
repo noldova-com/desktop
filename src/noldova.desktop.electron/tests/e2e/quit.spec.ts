@@ -181,6 +181,7 @@ test.describe("quitting while a module works", () => {
 });
 
 test.describe("a blocked page at close", () => {
+  const limit = "a timing lower bound: the close waits out the 5 s answer limit of a page that doesn't respond; a busy machine only lengthens it";
   for (const action of ["Close", "Quit"])
     for (const draft of [true, false])
       test(`${action} ${draft ? "asks before losing unsaved text" : "continues after a cleared draft"}`, async ({ mainProcess }) => {
@@ -225,23 +226,24 @@ test.describe("a blocked page at close", () => {
           else
             await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
         };
-        const started = Date.now();
         if (draft) {
+          const asked = Date.now();
           await closeAsync();
           await expect.poll(() => mainProcess.application.evaluate(() => globalThis.desktopAskedBoxes), { timeout: 20_000 })
             .toEqual(["This window hasn’t finished saving. Keep open/Close anyway"]);
-          expect(Date.now() - started).toBeGreaterThanOrEqual(5_000);
+          expect(Date.now() - asked, limit).toBeGreaterThanOrEqual(5_000);
           expect(await mainProcess.isVisibleAsync()).toBe(true);
         }
         const exit = exits ? waitForExitAsync(mainProcess) : null;
         const closed = page.waitForEvent("close", { timeout: 30_000 });
+        const started = Date.now();
         await closeAsync();
         await closed;
         if (!Object.isNull(exit))
           expect(await exit).toBe(0);
         const choices = mainProcess.acceptFailures(/^main: \S+ The person chose (?:Keep open|Close anyway)\.$/);
         expect(choices.map(t => t.replace(/^main: \S+ The person chose /, ""))).toEqual(draft ? ["Keep open.", "Close anyway."] : []);
-        expect(Date.now() - started).toBeGreaterThanOrEqual(5_000);
+        expect(Date.now() - started, limit).toBeGreaterThanOrEqual(5_000);
       });
 });
 
