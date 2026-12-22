@@ -11,7 +11,7 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Event, FailureCode, Response, ShellEvents, TrashCommand } from "@noldova/desktop.protocol";
 import { FolderCreation } from "@noldova/desktop.runtime";
 
@@ -80,6 +80,16 @@ export class TrashAnswererTests {
     ];
 
     Assert.areEqual("Unsafe,Unsafe,Unsafe,Unsafe", failures.join(","));
+    Assert.areEqual(0, started.electron.shell.trashed.length);
+  }
+
+  @TestMethod
+  @TestData("linux", "/no-such-folder-of-the-trash")
+  @TestData("win32", "C:\\no-such-folder-of-the-trash")
+  public async saysThatAnItemIsMissingByEachSystemsOwnPaths(platform: string, folder: string): Promise<void> {
+    const started = await TrashAnswererTests.startAsync(platform);
+
+    Assert.areEqual("Missing", (await this.moveAsync(started, folder, "draft.txt"))["failure"]);
     Assert.areEqual(0, started.electron.shell.trashed.length);
   }
 

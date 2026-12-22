@@ -95,6 +95,19 @@ export class ModuleTrashTests {
   }
 
   @TestMethod
+  public async passesOnAFailureThatSaysNothingIsMissing(): Promise<void> {
+    await using temporary = await TemporaryFolderFixture.createAsync();
+    const { data } = await ModuleTrashTests.createFoldersAsync(temporary.path);
+    const loop = path.join(data, "loop");
+    await symlink(loop, loop, "junction");
+
+    const outcome = await ModuleTrashTests.outcomeAsync(this.createTrash([data]).moveAsync(path.join(loop, "inner"), "draft.txt"));
+
+    Assert.isTrue(outcome.includes("ELOOP"), outcome);
+    Assert.areEqual(0, this.commands.length);
+  }
+
+  @TestMethod
   public async refusesANameThatIsAPathAndOnWindowsOneThatReadsAsAnotherName(): Promise<void> {
     await using temporary = await TemporaryFolderFixture.createAsync();
     const { data } = await ModuleTrashTests.createFoldersAsync(temporary.path);
