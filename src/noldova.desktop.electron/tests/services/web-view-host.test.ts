@@ -3449,6 +3449,27 @@ export class WebViewHostTests {
     Assert.isTrue(popUp.contents.debugger.methods().includes("Network.setCookieControls"));
   }
 
+  @TestMethod
+  public async givesAViewAndItsPopUpTheSameRules(): Promise<void> {
+    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
+    const guest = await harness.openAsync(null);
+    const popUp = new FakePopUpWindow(807);
+    const own = ["did-finish-load", "input-event", "before-mouse-event", "dom-ready", "will-frame-navigate", "did-start-navigation", "blur", "console-message", "page-favicon-updated",
+      "found-in-page", "context-menu", "enter-html-full-screen", "leave-html-full-screen", "zoom-changed", "did-start-loading", "page-title-updated"];
+
+    guest.contents.inputInPage("mouseDown");
+    guest.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);
+    await Condition.waitAsync(() => popUp.contents.debugger.methods().includes("Page.setInterceptFileChooserDialog"));
+    const start = (methods: readonly string[]): string => methods.slice(0, methods.indexOf("Page.setInterceptFileChooserDialog") + 1).join(",");
+
+    Assert.areEqual(String.empty, guest.contents.heard().filter(t => !popUp.contents.heard().includes(t) && !own.includes(t)).join(","));
+    Assert.areEqual(String.empty, popUp.contents.heard().filter(t => !guest.contents.heard().includes(t)).join(","));
+    Assert.areEqual("disable_non_proxied_udp", popUp.contents.rtcPolicy);
+    Assert.areEqual(guest.contents.rtcPolicy, popUp.contents.rtcPolicy);
+    Assert.areEqual(start(guest.contents.debugger.methods()), start(popUp.contents.debugger.methods()));
+    Assert.isTrue(start(popUp.contents.debugger.methods()).length > 0);
+  }
+
   private static createSessions(): WebViewSessionStore {
     return new WebViewSessionStore(() => "profiles", new ProtectedStorage(new FakeSecretStorageHost(), "linux"), () => undefined);
   }

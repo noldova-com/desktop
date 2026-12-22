@@ -15,6 +15,7 @@ import { ListenerRegistry } from "./listener-registry.fixture.js";
 export class FakePopUpWindow implements IPopUpWindow {
   private readonly listeners: ListenerRegistry = new ListenerRegistry();
   public readonly contents: FakeWebViewContents;
+  public openerOrigin: string | null = "https://example.com";
   public shownOrigins: number = 0;
   public closes: number = 0;
   public destroyed: boolean = false;

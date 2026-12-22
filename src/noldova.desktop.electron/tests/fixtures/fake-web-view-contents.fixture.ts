@@ -285,6 +285,10 @@ export class FakeWebViewContents implements IWebViewContents {
     return this;
   }
 
+  public heard(): string[] {
+    return this.listeners.names();
+  }
+
   public emit(event: string, ...values: unknown[]): void {
     this.listeners.emit(event, ...values);
   }

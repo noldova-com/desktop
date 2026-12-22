@@ -494,6 +494,7 @@ export class Resources {
   public static readonly didFrameNavigateEvent: "did-frame-navigate" = "did-frame-navigate";
   public static readonly didNavigateInPageEvent: "did-navigate-in-page" = "did-navigate-in-page";
   public static readonly pageTitleUpdatedEvent: "page-title-updated" = "page-title-updated";
+  public static readonly willPreventUnloadEvent: "will-prevent-unload" = "will-prevent-unload";
   public static readonly didFailLoadEvent: "did-fail-load" = "did-fail-load";
   public static readonly certificateErrorEvent: "certificate-error" = "certificate-error";
   public static readonly selectClientCertificateEvent: "select-client-certificate" = "select-client-certificate";
@@ -1104,6 +1105,13 @@ export class Resources {
     safeDialogs: true,
     experimentalFeatures: false
   };
+  public static readonly popUpAddressLimit: number = 1_000;
+  public static readonly windowOpenEvent: string = "Page.windowOpen";
+  public static readonly reportingDomains: readonly string[] = ["Log.", "Runtime.", "Console.", "Audits."];
+  public static readonly urlField: string = "url";
+  public static readonly initiatorField: string = "initiator";
+  public static readonly addressEndPattern: RegExp = /[\s"'`<>(){}[\]|\\,;:?#&]/u;
+  public static readonly addressDetailPattern: RegExp = /[?#].*$/su;
   public static readonly popUpWidth: number = 500;
   public static readonly popUpHeight: number = 640;
   public static readonly popUpMinimumSize: number = 320;

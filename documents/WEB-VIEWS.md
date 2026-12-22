@@ -342,15 +342,21 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
 - The host opens one only for a `window.open` whose features ask for a popup, `disposition` `new-window`, without `noopener` or `noreferrer`, to an address within [the limit](#limits), on the person's own press in the last 5 seconds with no input the runtime part relayed since.
   The pop-up uses up that press, and a view has at most one pop-up at a time.
 - Every other request takes the path [New windows](#new-windows) describes, and the module gets no `NewWindowRequested` for a request the host opened as a pop-up.
-  A stated limit: a module that lists `Page.windowOpen` still learns the address the page asked for, as the page's own script can.
+  A module that lists `Page.windowOpen` gets only the origin of the address the page asked for, for every window a page asks for in a view that may open pop-ups.
 - Nothing of the pop-up comes through its view: the view's events, state, title, pictures and debugger commands stay about the view's own page.
+  While a view has a pop-up, and until it shows another page without one, an event of the `Log`, `Runtime`, `Console` or `Audits` domain that names an address of the pop-up's pages or frames isn't sent, every other address in such an event loses its query and fragment, and an event's `initiator` is left out when it names one.
+  Once a view's pop-ups have had more than 1,000 addresses, none of these domains' events is sent until then.
+  A stated limit: what the opener's own script learns from its pop-up and then shows or writes itself, such as a code it got by `postMessage`, is the opener's own content, and the view's events and pictures carry it like any other.
   Only the module's filter hears the pop-up's addresses, marked `isPopUp`; a module that gives an agent tools must keep them, and everything else about the pop-up, out of what a tool answers.
 - The pop-up is a small window of its own over the app's window, in its view's profile, and its page keeps `window.opener`, so it can answer the page that opened it.
-- It closes with its view, when its view takes another page's contents, and when its page's process ends; the person can close it at any time.
+  Of what the page asks for, only its width and height count, within limits; the page decides nothing about its frame, its buttons, whether it stays on top or whether the person can use the window behind it.
+- It closes with its view, when its view takes another page's contents, and when its page's process ends; the person can close it at any time, and its page can't refuse that with `beforeunload`.
 - It loads only what its view's allowed sites allow, as they are at each request, and gets its view's profile [privacy](#privacy) and the host's print rule before its first page, which waits until they are in place, as a view's does.
-  The privacy script and the filter's script also run when that page is of its opener's own site and so keeps the empty document's `window`.
+  A pop-up opens with an empty document of its opener's origin, and its first page keeps that document's `window` when it is of the same origin; so the privacy script for that origin and the filter's script of its view's page run there once, before anything of the pop-up loads.
+  A stated limit: such a first page has the filter's script of its view's page, not one of its own, and none when a frame of another site than that page's opened it; the filter's requests and styles, and the privacy script, work there all the same.
 - Its title shows its page's origin, never the page's own title.
 - Its page runs sandboxed and with context isolation, with no Node.js, no preload, no developer tools, no spell checker and no `<webview>`, so nothing of the app reaches it.
+- A view and its pop-ups get the same rules from one place: WebRTC goes only through the proxy, where there is one, and a nested view, a certificate error, a client certificate, a sign-in prompt and a file chooser are refused.
 - It refuses a window of its own, a nested view, a certificate error, a client certificate, a sign-in prompt, every permission, full screen included, a download and a file chooser.
 - The app's shortcuts pressed in it run as in the app's window.
 - The module's [filter](#the-filter) works in it as in its view, and is off for it while it is off for the view: the module is asked under the view's id, with `isPopUp`, about the pop-up's own requests and pages.

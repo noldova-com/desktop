@@ -7,9 +7,10 @@
     { "name": "Runtime.evaluate", "parameters": { "expression": {} } },
     { "name": "Runtime.enable" },
     { "name": "Runtime.disable" },
+    { "name": "Log.enable" },
     { "name": "DOM.focus", "parameters": { "objectId": {} } }
   ],
-  "events": ["Runtime.executionContextCreated", "Runtime.consoleAPICalled"],
+  "events": ["Runtime.executionContextCreated", "Runtime.consoleAPICalled", "Log.entryAdded", "Page.windowOpen"],
   "keys": [
     { "name": "find", "keys": ["F7"] },
     { "name": "findLetter", "keys": ["F8"] },

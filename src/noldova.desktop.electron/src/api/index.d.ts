@@ -3907,6 +3907,11 @@ export interface IPopUpWindow {
   readonly contents: IWebViewContents;
 
   /**
+   * The origin of the empty document the pop-up opened with, which is its opener's, or null when it has none of its own.
+   */
+  readonly openerOrigin: string | null;
+
+  /**
    * Shows the origin of the pop-up's document in its title bar, outside the page's reach.
    */
   showOrigin(): void;

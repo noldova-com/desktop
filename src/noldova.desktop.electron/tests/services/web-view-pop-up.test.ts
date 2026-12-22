@@ -32,10 +32,12 @@ class PopUpHarness {
   public readonly caller: FakeWebViewFilterCaller = new FakeWebViewFilterCaller();
   public readonly logs: string[] = [];
   public readonly presses: string[] = [];
+  public readonly addresses: string[] = [];
   public readonly answers: ((hasRun: boolean) => void)[] = [];
   public readonly shortcuts: string[] = ["F6"];
   public policy: WebViewNavigationPolicy = new WebViewNavigationPolicy(["https://example.com"]);
   public privacy: WebViewPrivacy | null = null;
+  public filterScript: string | null = null;
   public closings: number = 0;
   public popUp: WebViewPopUp | null = null;
 
@@ -58,8 +60,8 @@ class PopUpHarness {
       (t, answer) => {
         this.presses.push(t.key);
         this.answers.push(answer);
-      }, "linux", new WebViewPrivacyGuard("4's pop-up", () => this.privacy, waitAsync, log, false), new WebViewPrintGuard("4's pop-up", "key-4", waitAsync, log),
-      new WebViewPopUpFilter(this.contents, new WebViewFiltering("4", new WebViewFilterDeclaration(true, true, true), this.caller, log, true), () => true, waitAsync, true), () => {
+      }, "linux", new WebViewPrivacyGuard("4's pop-up", () => this.privacy, waitAsync, log), new WebViewPrintGuard("4's pop-up", "key-4", waitAsync, log),
+      new WebViewPopUpFilter(this.contents, new WebViewFiltering("4", new WebViewFilterDeclaration(true, true, true), this.caller, log, true), () => true, waitAsync, true), () => this.filterScript, t => this.addresses.push(t), () => {
         this.closings += 1;
       }, log);
     return this.popUp;
@@ -315,31 +317,45 @@ export class WebViewPopUpTests {
   }
 
   @TestMethod
-  public async runsItsScriptsAtOnceUntilItsFirstPageShowsSoAPageThatKeepsTheEmptyDocumentsWindowGetsThem(): Promise<void> {
+  public runsItsOpenersScriptsOnceInItsEmptyDocumentBeforeAnythingElse(): void {
     const harness = new PopUpHarness();
-    harness.privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Allow, undefined, undefined, true);
-    harness.caller.injection = () => Promise.resolve(new WebViewInjection(null, "globalThis.fixed = 1;"));
+    harness.privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Allow, undefined, undefined, true, [], "globalThis.guarded = 1;");
+    harness.filterScript = "globalThis.fixed = 1;";
+
+    harness.start();
+    const first = harness.contents.debugger.sent.slice(0, 3).map(t => `${t.method} ${JSON.stringify(t.params)}`);
+
+    Assert.isTrue(first.every(t => t.startsWith("Runtime.evaluate ") && t.includes("\"silent\":true")));
+    Assert.isTrue(first[0]?.includes("globalPrivacyControl") === true);
+    Assert.isTrue(first[1]?.includes("globalThis.guarded = 1;") === true);
+    Assert.isTrue(first[2]?.includes("globalThis.fixed = 1;") === true);
+    Assert.areEqual(3, harness.contents.debugger.methods().filter(t => t === "Runtime.evaluate").length);
+  }
+
+  @TestMethod
+  public runsOnlyTheFiltersScriptWhenItsEmptyDocumentHasNoOriginOfItsOwn(): void {
+    const harness = new PopUpHarness();
+    harness.privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Allow, undefined, undefined, true, [], "globalThis.guarded = 1;");
+    harness.filterScript = "globalThis.fixed = 1;";
+    harness.window.openerOrigin = null;
+
+    harness.start();
+
+    Assert.areEqual("globalThis.fixed = 1;", harness.contents.debugger.sent.filter(t => t.method === "Runtime.evaluate")
+      .map(t => ("expression" in t.params ? String(t.params.expression) : String.empty)).join("|"));
+  }
+
+  @TestMethod
+  public async tellsItsViewEveryAddressItsPagesAndFramesTakeButNoOther(): Promise<void> {
+    const harness = new PopUpHarness();
     const popUp = harness.start();
-    const load = async (url: string, id: number): Promise<string> => {
-      const before = harness.contents.debugger.sent.length;
-      await popUp.judgeRequestAsync(PopUpHarness.page(url, id));
-      await popUp.judgeResponseAsync({ ...PopUpHarness.page(url, id), statusCode: 200 });
-      harness.contents.url = url;
-      harness.contents.emit("did-navigate");
-      return harness.contents.debugger.sent.slice(before)
-        .filter(t => t.method === "Page.addScriptToEvaluateOnNewDocument")
-        .map(t => JSON.stringify(t.params))
-        .filter(t => t.includes("globalPrivacyControl") || t.includes("globalThis.fixed"))
-        .map(t => String(t.includes("\"runImmediately\":true")))
-        .join(",");
-    };
 
-    const first = await load("https://example.com/sign-in", 1);
-    harness.policy = new WebViewNavigationPolicy(["https://example.net"]);
-    const next = await load("https://example.net/sign-in", 2);
+    await popUp.judgeRequestAsync(PopUpHarness.page("https://example.com/sign-in?code=1"));
+    await popUp.judgeRequestAsync({ id: 2, url: "https://example.com/frame", webContentsId: 21, resourceType: "subFrame" });
+    await popUp.judgeRequestAsync({ id: 3, url: "https://example.com/image.png", webContentsId: 21, resourceType: "image" });
+    harness.contents.emit("did-navigate-in-page", {}, "https://example.com/sign-in#done");
 
-    Assert.areEqual("true,true", first);
-    Assert.areEqual("false,false", next);
+    Assert.areEqual("https://example.com/sign-in?code=1,https://example.com/frame,https://example.com/sign-in#done", harness.addresses.join(","));
   }
 
   @TestMethod

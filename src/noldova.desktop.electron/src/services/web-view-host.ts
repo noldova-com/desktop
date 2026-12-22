@@ -550,9 +550,9 @@ export class WebViewHost {
     const filtering = new WebViewFiltering(open.info.id, declaration.filter, this.filterCaller, this.log, true);
     this.remember(contents);
     const popUp: WebViewPopUp = new WebViewPopUp(open.info.id, window, session, this.check, () => open.navigationPolicy, t => this.isShortcut(open.windowId, t),
-      (t, answer) => this.forwardShortcut(open, t, answer), this.platform, new WebViewPrivacyGuard(name, () => this.privacies.get(open.partition) ?? null, waitAsync, this.log, false),
+      (t, answer) => this.forwardShortcut(open, t, answer), this.platform, new WebViewPrivacyGuard(name, () => this.privacies.get(open.partition) ?? null, waitAsync, this.log),
       new WebViewPrintGuard(name, randomUUID(), waitAsync, this.log),
-      new WebViewPopUpFilter(contents, filtering, () => open.isFiltered, waitAsync, !Object.isUndefined(session.onRequestEnded)), () => this.popUps.delete(contents.id), this.log);
+      new WebViewPopUpFilter(contents, filtering, () => open.isFiltered, waitAsync, !Object.isUndefined(session.onRequestEnded)), () => open.filterScript, t => open.notePopUpAddress(t), () => this.popUps.delete(contents.id), this.log);
     this.popUps.set(contents.id, popUp);
     this.log(Resources.formatWebViewPopUpOpened(open.info.id));
   }

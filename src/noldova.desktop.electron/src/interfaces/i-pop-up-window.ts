@@ -10,6 +10,7 @@ import type { IWebViewContents } from "./i-web-view-contents.js";
 
 export interface IPopUpWindow {
   readonly contents: IWebViewContents;
+  readonly openerOrigin: string | null;
 
   showOrigin(): void;
   close(): void;

@@ -19,12 +19,14 @@ export class ElectronPopUpWindow implements IPopUpWindow {
   private readonly window: BrowserWindow;
 
   public readonly contents: IWebViewContents;
+  public readonly openerOrigin: string | null;
 
-  public constructor(options: BrowserWindowConstructorOptions, opener: WebContents) {
+  public constructor(options: BrowserWindowConstructorOptions & { readonly webContents?: WebContents }, opener: WebContents) {
     const host = opener.hostWebContents;
     const parent = Object.isNullOrUndefined(host) ? null : BrowserWindow.fromWebContents(host);
+    const engine = { webContents: options.webContents };
     this.window = new BrowserWindow({
-      ...options,
+      ...engine,
       width: ElectronPopUpWindow.fit(options.width, Resources.popUpWidth, Resources.popUpMaximumWidth),
       height: ElectronPopUpWindow.fit(options.height, Resources.popUpHeight, Resources.popUpMaximumHeight),
       ...Object.isNull(parent) ? {} : { parent },
@@ -36,7 +38,10 @@ export class ElectronPopUpWindow implements IPopUpWindow {
     });
     this.window.removeMenu();
     this.window.on(Resources.pageTitleUpdatedEvent, event => event.preventDefault());
+    this.window.webContents.on(Resources.willPreventUnloadEvent, event => event.preventDefault());
     this.contents = new ElectronWebViewContents(this.window.webContents);
+    const origin = this.window.webContents.mainFrame.origin;
+    this.openerOrigin = Object.isNullOrUndefined(origin) || origin === Resources.nullOrigin ? null : origin;
   }
 
   public get page(): WebContents {
@@ -53,7 +58,7 @@ export class ElectronPopUpWindow implements IPopUpWindow {
   }
 
   public close(): void {
-    this.window.close();
+    this.window.destroy();
   }
 
   public isDestroyed(): boolean {

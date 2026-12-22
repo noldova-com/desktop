@@ -40,14 +40,13 @@ export class WebViewPrivacyGuard {
   private stopping: AbortController = new AbortController();
   private running: Promise<void> | null = null;
 
-  public constructor(view: string, readPrivacy: () => WebViewPrivacy | null, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, log: (text: string) => void,
-    hasPage: boolean = true) {
+  public constructor(view: string, readPrivacy: () => WebViewPrivacy | null, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, log: (text: string) => void) {
     this.view = view;
     this.readPrivacy = readPrivacy;
     this.waitAsync = waitAsync;
     this.log = log;
-    this.signal = new WebViewPageScript(view, log, hasPage);
-    this.script = new WebViewPageScript(view, log, hasPage);
+    this.signal = new WebViewPageScript(view, log);
+    this.script = new WebViewPageScript(view, log);
   }
 
   public get isPrepared(): boolean {
@@ -72,6 +71,11 @@ export class WebViewPrivacyGuard {
     await guest.debugger.sendCommand(Resources.setAutoAttachMethod, this.attachment);
   }
 
+  public readPageScripts(origin: string): readonly string[] {
+    const controls = this.readControls(origin);
+    return [controls.signal, controls.script].filter(t => !Object.isNull(t));
+  }
+
   public prepareAsync(guest: IWebViewContents, url: string, isNetworkEnabled: boolean, isRedirect: boolean = false): Promise<void> {
     this.bind(guest);
     this.wantedOrigin = WebViewPrivacyGuard.readOrigin(url);
@@ -90,8 +94,6 @@ export class WebViewPrivacyGuard {
   public noteNavigation(guest: IWebViewContents): void {
     const url = guest.getURL();
     this.bind(guest);
-    this.signal.noteNavigation();
-    this.script.noteNavigation();
     const attachment = JSON.stringify(this.attachment);
     this.shown = this.wantedOrigin === WebViewPrivacyGuard.readOrigin(url) ? this.wanted : this.readControls(url);
     if (JSON.stringify(this.attachment) !== attachment)

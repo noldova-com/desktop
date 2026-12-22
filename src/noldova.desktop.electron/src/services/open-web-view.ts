@@ -55,6 +55,7 @@ import { WebViewSavedSession } from "../models/web-view-saved-session.js";
 import { WindowOpenAnswer } from "../models/window-open-answer.js";
 import { Resources } from "../resources.js";
 import { WebViewCommit } from "./web-view-commit.js";
+import { WebViewContentsRules } from "./web-view-contents-rules.js";
 import { WebViewEventCut } from "./web-view-event-cut.js";
 import { WebViewFavicon } from "./web-view-favicon.js";
 import { WebViewFiltering } from "./web-view-filtering.js";
@@ -64,6 +65,7 @@ import { WebViewGuestWait } from "./web-view-guest-wait.js";
 import { WebViewKeyInput } from "./web-view-key-input.js";
 import { WebViewMenu } from "./web-view-menu.js";
 import type { WebViewOriginCheck } from "./web-view-origin-check.js";
+import { WebViewPopUpAddresses } from "./web-view-pop-up-addresses.js";
 import { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
 import { WebViewSessionKeeper } from "./web-view-session-keeper.js";
@@ -116,6 +118,7 @@ export class OpenWebView {
   private lastInput: number | undefined;
   private lastPress: number | undefined;
   private pressRelays: number = 0;
+  private readonly popUpAddresses: WebViewPopUpAddresses = new WebViewPopUpAddresses();
   private popUp: IPopUpWindow | null = null;
   private lastLinkPress: number | undefined;
   private pressedLink: string | null = null;
@@ -417,6 +420,14 @@ export class OpenWebView {
 
   public get isFiltered(): boolean {
     return this.filtering.isFiltered;
+  }
+
+  public get filterScript(): string | null {
+    return this.filtering.pageScript;
+  }
+
+  public notePopUpAddress(url: string): void {
+    this.popUpAddresses.note(url);
   }
 
   public setFiltered(isFiltered: boolean): boolean {
@@ -989,7 +1000,10 @@ export class OpenWebView {
   }
 
   private listen(guest: IWebViewContents): void {
-    guest.setWebRTCIPHandlingPolicy(Resources.webViewRtcPolicy);
+    WebViewContentsRules.listen(guest, request => {
+      if (this.isBound(guest))
+        this.refuse(request);
+    });
     guest.setWindowOpenHandler(details => {
       if (!this.isBound(guest))
         return WindowOpenAnswer.denied;
@@ -1014,24 +1028,11 @@ export class OpenWebView {
     guest.on(Resources.domReadyEvent, () => this.markDocumentReady(guest));
     guest.on(Resources.willFrameNavigateEvent, navigation => this.judgeFrame(guest, navigation));
     guest.on(Resources.didStartNavigationEvent, navigation => this.noteStart(guest, navigation));
-    guest.on(Resources.willAttachWebviewEvent, event => this.prevent(guest, event, Resources.nestedViewRequest));
     guest.on(Resources.beforeInputEvent, (event, input) => {
       if (this.isBound(guest))
         this.hearKey(guest, event, input);
     });
     guest.on(Resources.blurEvent, () => this.releaseWatchedKeysOf(guest));
-    guest.on(Resources.certificateErrorEvent, (event, _url, _error, _certificate, callback) => {
-      this.prevent(guest, event, Resources.certificateRequest);
-      callback(false);
-    });
-    guest.on(Resources.selectClientCertificateEvent, (event, _url, _list, callback) => {
-      this.prevent(guest, event, Resources.certificateRequest);
-      callback();
-    });
-    guest.on(Resources.loginEvent, (event, _details, _info, callback) => {
-      this.prevent(guest, event, Resources.authenticationRequest);
-      callback();
-    });
     for (const name of [Resources.didStartLoadingEvent, Resources.didStopLoadingEvent, Resources.didNavigateEvent, Resources.didNavigateInPageEvent, Resources.pageTitleUpdatedEvent] as const)
       guest.on(name, () => {
         if (this.isBound(guest))
@@ -1069,6 +1070,8 @@ export class OpenWebView {
       if (!this.isBound(guest))
         return;
       this.pressedLink = null;
+      if (Object.isNull(this.popUp))
+        this.popUpAddresses.clear();
       this.documentCount += 1;
       this.sizeWait.end(guest);
       this.endCommits();
@@ -1286,13 +1289,9 @@ export class OpenWebView {
 
   private async attachAsync(guest: IWebViewContents): Promise<string | null> {
     try {
-      if (!guest.debugger.isAttached())
-        guest.debugger.attach(Resources.webViewProtocolVersion);
+      WebViewContentsRules.attach(guest);
       this.isAttached = true;
-      this.printGuard.start(guest);
-      await guest.debugger.sendCommand(Resources.pageEnableMethod, {});
-      await this.privacyGuard.attachAsync(guest);
-      await guest.debugger.sendCommand(Resources.interceptFileChooserMethod, { [Resources.enabledField]: true });
+      await WebViewContentsRules.startAsync(guest, this.printGuard, this.privacyGuard);
       if (this.platform !== Resources.macPlatform) {
         await guest.debugger.sendCommand(Resources.addScriptMethod,
           { [Resources.sourceField]: Resources.accessKeyScript, [Resources.worldNameField]: Resources.accessKeyWorld, [Resources.runImmediatelyField]: true });
@@ -1743,6 +1742,7 @@ export class OpenWebView {
       || !Object.isNull(this.popUp) || details.url.length > Resources.webViewAddressLimit || !isPressed)
       return false;
     this.lastPress = undefined;
+    this.popUpAddresses.note(details.url);
     return true;
   }
 
@@ -1917,12 +1917,6 @@ export class OpenWebView {
       this.input(Resources.inputPressKind);
   }
 
-  private prevent(guest: IWebViewContents, event: IPreventableEvent, request: string): void {
-    event.preventDefault();
-    if (this.isBound(guest))
-      this.refuse(request);
-  }
-
   private readState(guest: IWebViewContents): JsonObject {
     return {
       [Resources.addressField]: guest.getURL(),
@@ -2007,7 +2001,8 @@ export class OpenWebView {
     if (method === Resources.frameNavigatedEvent)
       this.mainFrameId = OpenWebView.readMainFrameId(fields) ?? this.mainFrameId;
     const isSent = this.declaration.allowsEvent(method) && !this.privacyGuard.hides(method, this.enabledDomains.has(Resources.networkDomain));
-    const event = isSent ? WebViewEventCut.fit(this.info.module, this.info.id, method, fields, Resources.webViewEventLimit) : null;
+    const shown = isSent && this.declaration.popUps ? this.popUpAddresses.leaveOut(method, fields, this.committedUrl ?? guest.getURL()) : fields;
+    const event = isSent && !Object.isNull(shown) ? WebViewEventCut.fit(this.info.module, this.info.id, method, shown, Resources.webViewEventLimit) : null;
     if (!Object.isNull(event))
       this.report(event);
     if (this.startsMainFrame(method, fields)) {

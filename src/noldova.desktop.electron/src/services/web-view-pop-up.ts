@@ -23,6 +23,7 @@ import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import type { WebViewNavigationPolicy } from "../models/web-view-navigation-policy.js";
 import { WindowOpenAnswer } from "../models/window-open-answer.js";
 import { Resources } from "../resources.js";
+import { WebViewContentsRules } from "./web-view-contents-rules.js";
 import { WebViewFrameSessions } from "./web-view-frame-sessions.js";
 import { WebViewKeyInput } from "./web-view-key-input.js";
 import type { WebViewOriginCheck } from "./web-view-origin-check.js";
@@ -42,6 +43,8 @@ export class WebViewPopUp {
   private readonly printGuard: WebViewPrintGuard;
   private readonly filter: WebViewPopUpFilter;
   private readonly frameSessions: WebViewFrameSessions;
+  private readonly readFilterScript: () => string | null;
+  private readonly noteAddress: (url: string) => void;
   private readonly closed: () => void;
   private readonly log: (text: string) => void;
   private readonly name: string;
@@ -62,6 +65,8 @@ export class WebViewPopUp {
     privacyGuard: WebViewPrivacyGuard,
     printGuard: WebViewPrintGuard,
     filter: WebViewPopUpFilter,
+    readFilterScript: () => string | null,
+    noteAddress: (url: string) => void,
     closed: () => void,
     log: (text: string) => void) {
     this.window = window;
@@ -74,6 +79,8 @@ export class WebViewPopUp {
     this.privacyGuard = privacyGuard;
     this.printGuard = printGuard;
     this.filter = filter;
+    this.readFilterScript = readFilterScript;
+    this.noteAddress = noteAddress;
     this.closed = closed;
     this.log = log;
     this.name = Resources.formatPopUpName(opener);
@@ -90,6 +97,8 @@ export class WebViewPopUp {
     const contents = this.window.contents;
     const isPage = request.resourceType === Resources.mainFrameResource;
     const policy = this.readPolicy();
+    if (isPage || request.resourceType === Resources.subFrameResource)
+      this.noteAddress(request.url);
     const allows = await this.attached && !this.isClosed && this.allows(request, policy) && await this.connectsAsync(request.url, policy, isPage);
     const [answer] = allows
       ? await Promise.all([this.filter.judgeAsync(request), isPage ? this.privacyGuard.prepareAsync(contents, request.url, false, this.redirects.has(request.id)) : undefined])
@@ -169,12 +178,8 @@ export class WebViewPopUp {
 
   private async attachAsync(contents: IWebViewContents): Promise<boolean> {
     try {
-      if (!contents.debugger.isAttached())
-        contents.debugger.attach(Resources.webViewProtocolVersion);
-      this.printGuard.start(contents);
-      await contents.debugger.sendCommand(Resources.pageEnableMethod, {});
-      await this.privacyGuard.attachAsync(contents);
-      await contents.debugger.sendCommand(Resources.interceptFileChooserMethod, { [Resources.enabledField]: true });
+      WebViewContentsRules.attach(contents);
+      await Promise.all([...this.runOpenersScripts(contents), WebViewContentsRules.startAsync(contents, this.printGuard, this.privacyGuard)]);
       return true;
     }
     catch (error) {
@@ -184,27 +189,24 @@ export class WebViewPopUp {
     }
   }
 
+  private runOpenersScripts(contents: IWebViewContents): readonly Promise<unknown>[] {
+    const origin = this.window.openerOrigin;
+    return [...Object.isNull(origin) ? [] : this.privacyGuard.readPageScripts(origin), this.readFilterScript()].filter(t => !Object.isNull(t))
+      .map(t => contents.debugger.sendCommand(Resources.evaluateMethod, { [Resources.expressionField]: t, [Resources.silentField]: true }));
+  }
+
   private listen(contents: IWebViewContents): void {
+    WebViewContentsRules.listen(contents, () => undefined);
     contents.setWindowOpenHandler(() => WindowOpenAnswer.denied);
-    contents.on(Resources.willAttachWebviewEvent, event => event.preventDefault());
-    contents.on(Resources.certificateErrorEvent, (event, _url, _error, _certificate, callback) => {
-      event.preventDefault();
-      callback(false);
-    });
-    contents.on(Resources.selectClientCertificateEvent, (event, _url, _list, callback) => {
-      event.preventDefault();
-      callback();
-    });
-    contents.on(Resources.loginEvent, (event, _details, _info, callback) => {
-      event.preventDefault();
-      callback();
-    });
     contents.on(Resources.beforeInputEvent, (event, input) => this.judgeKey(event, input));
     contents.on(Resources.didNavigateEvent, () => {
       this.privacyGuard.noteNavigation(contents);
       this.window.showOrigin();
     });
-    contents.on(Resources.didNavigateInPageEvent, () => this.window.showOrigin());
+    contents.on(Resources.didNavigateInPageEvent, (_event, url) => {
+      this.noteAddress(url);
+      this.window.showOrigin();
+    });
     contents.on(Resources.didStopLoadingEvent, () => void this.privacyGuard.noteStopAsync(contents, false));
     contents.on(Resources.renderProcessGoneEvent, () => this.close());
     contents.on(Resources.destroyedEvent, () => this.end());

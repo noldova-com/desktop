@@ -21,6 +21,10 @@ export class ListenerRegistry {
     return this.listeners.get(name)?.length ?? 0;
   }
 
+  public names(): string[] {
+    return [...this.listeners.keys()];
+  }
+
   public emit(name: string, ...values: unknown[]): unknown[] {
     return (this.listeners.get(name) ?? []).map(t => t(...values));
   }

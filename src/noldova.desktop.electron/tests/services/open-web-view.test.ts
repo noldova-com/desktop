@@ -2512,6 +2512,33 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async keepsItsPopUpsAddressOutOfItsEventsUntilItShowsAnotherPageWithoutOne(): Promise<void> {
+    const harness = await new OpenWebViewHarness(new WebViewDeclaration(OpenWebViewTests.PAGE_CALLS.methods, ["Log.entryAdded"], [], true, [], [], null, null, true)).startAsync();
+    const popUp = new FakePopUpWindow(45);
+    const report = (url: string): number => {
+      const before = harness.events.length;
+      harness.contents.debugger.receive("Log.entryAdded", { entry: { text: `Failed at ${url}` } });
+      return harness.events.length - before;
+    };
+    harness.time += 100;
+    harness.contents.inputInPage("mouseDown");
+
+    const before = report("https://example.com/sign-in?code=1");
+    harness.contents.openWindow("https://example.com/sign-in?code=1", "https://example.com/", "new-window", "popup")?.open?.(popUp);
+    harness.open.notePopUpAddress("https://example.com/back?code=2");
+    const during = [report("https://example.com/sign-in?code=1"), report("https://example.com/back?code=2"), report("https://example.com/other")];
+    harness.contents.show("https://example.com/next");
+    const stillOpen = report("https://example.com/back?code=2");
+    popUp.close();
+    const closed = report("https://example.com/back?code=2");
+    harness.contents.show("https://example.com/last");
+
+    Assert.areEqual(1, before);
+    Assert.areEqual("0,0,1", during.join(","));
+    Assert.areEqual("0,0,1", [stillOpen, closed, report("https://example.com/back?code=2")].join(","));
+  }
+
+  @TestMethod
   public async closesItsPopUpWithItsTabOrItsPageAndAPopUpThatOpensAfterwards(): Promise<void> {
     const closing = await new OpenWebViewHarness(OpenWebViewTests.POP_UPS).startAsync();
     const losing = await new OpenWebViewHarness(OpenWebViewTests.POP_UPS).startAsync();

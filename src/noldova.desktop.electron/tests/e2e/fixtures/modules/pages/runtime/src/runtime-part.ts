@@ -17,6 +17,7 @@ export class RuntimePart implements IRuntimePart {
   private readonly refusals: string[] = [];
   private readonly windows: string[] = [];
   private readonly protocol: string[] = [];
+  private readonly reports: string[] = [];
   private readonly judged: string[] = [];
   private readonly heard: Set<string> = new Set();
   private release: () => void = () => undefined;
@@ -86,6 +87,16 @@ export class RuntimePart implements IRuntimePart {
         return null;
       }
     });
+    context.registerMethod(Resources.watchReportsMethod, {
+      handleAsync: async request => {
+        const view = RuntimePart.find(views, Number(request.payload));
+        views.relay.onProtocolEvent(view, t => this.reports.push(`${t.method} ${JSON.stringify(t.params)}`));
+        for (const method of [Resources.runtimeEnableMethod, Resources.logEnableMethod])
+          await views.relay.sendAsync(view, method, {}, Resources.captureTimeout);
+        return null;
+      }
+    });
+    context.registerMethod(Resources.reportsMethod, { handleAsync: async () => [...this.reports] });
     context.registerMethod(Resources.protocolMethod, { handleAsync: async () => this.protocol.splice(0) });
     context.registerMethod(Resources.refusalsMethod, { handleAsync: async () => [...this.refusals] });
     context.registerMethod(Resources.windowsMethod, { handleAsync: async () => [...this.windows] });

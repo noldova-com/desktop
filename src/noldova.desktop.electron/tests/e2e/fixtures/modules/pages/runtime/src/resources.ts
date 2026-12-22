@@ -35,6 +35,9 @@ export class Resources {
   public static readonly runtimeEnableMethod: string = "Runtime.enable";
   public static readonly runtimeDisableMethod: string = "Runtime.disable";
   public static readonly runtimeMethod: string = "pages.runtime";
+  public static readonly logEnableMethod: string = "Log.enable";
+  public static readonly watchReportsMethod: string = "pages.watchReports";
+  public static readonly reportsMethod: string = "pages.reports";
   public static readonly protocolMethod: string = "pages.protocol";
   public static readonly filterMethod: string = "pages.filter";
   public static readonly filteredMethod: string = "pages.filtered";

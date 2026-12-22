@@ -38,11 +38,15 @@ export class WebViewFiltering {
     this.caller = caller;
     this.log = log;
     this.isPopUp = isPopUp;
-    this.script = new WebViewPageScript(view, log, !isPopUp);
+    this.script = new WebViewPageScript(view, log);
   }
 
   public get isFiltered(): boolean {
     return this.isOn;
+  }
+
+  public get pageScript(): string | null {
+    return this.isOn ? this.script.source : null;
   }
 
   public setFiltered(isFiltered: boolean): void {
@@ -107,7 +111,6 @@ export class WebViewFiltering {
   public noteNavigation(guest: IWebViewContents): void {
     const styles = this.styles;
     this.styles = null;
-    this.script.noteNavigation();
     if (!Object.isNull(styles) && WebViewFiltering.originOf(guest.getURL()) === styles.origin)
       void guest.insertUserStylesAsync(styles.text).catch(() => undefined);
   }
