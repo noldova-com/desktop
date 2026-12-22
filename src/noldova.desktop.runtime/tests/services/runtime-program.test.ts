@@ -128,13 +128,12 @@ export class RuntimeProgramTests {
       "import { setTimeout as delay } from \"node:timers/promises\";",
       "export class RuntimePart {",
       "  async activateAsync(context) { this.folder = context.moduleFolder; this.timer = setInterval(() => undefined, 3_600_000); }",
-      "  async deactivateAsync() { await delay(1_600); clearInterval(this.timer); mkdirSync(this.folder, { recursive: true }); writeFileSync(`${this.folder}/stopped`, \"yes\"); }",
+      "  async deactivateAsync() { await delay(3_500); clearInterval(this.timer); mkdirSync(this.folder, { recursive: true }); writeFileSync(`${this.folder}/stopped`, \"yes\"); }",
       "}"
     ].join("\n"));
-    await using quick = await QuickExitFixture.createAsync(copy.entryPath);
 
     await RuntimeProgramTests.runAsync(async fixture => {
-      const [code, lines] = await RuntimeProgramTests.endAsync([quick.entryPath], fixture);
+      const [code, lines] = await RuntimeProgramTests.endAsync([copy.entryPath], fixture);
 
       Assert.areEqual(JSON.stringify([1, [RuntimeProgramTests.UNREACHED]]), JSON.stringify([code, lines]));
       Assert.areEqual("yes", await readFile(path.join(fixture.dataDirectory.root, "modules", "notes", "stopped"), "utf8"));
