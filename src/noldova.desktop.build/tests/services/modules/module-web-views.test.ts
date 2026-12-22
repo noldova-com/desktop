@@ -168,6 +168,24 @@ export class ModuleWebViewsTests {
   }
 
   @TestMethod
+  public async keepsPopUpsOnlyWhenTheModuleAllowsThem(): Promise<void> {
+    await using allowing = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ popUps: true }) });
+    await using refusing = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ popUps: false }) });
+
+    const read = [await ModuleWebViews.readAsync(allowing.path, ModuleWebViewsTests.FOLDER), await ModuleWebViews.readAsync(refusing.path, ModuleWebViewsTests.FOLDER)];
+
+    Assert.areEqual(JSON.stringify([{ methods: [], events: [], popUps: true }, { methods: [], events: [] }]), JSON.stringify(read));
+  }
+
+  @TestMethod
+  @TestData("\"yes\"")
+  @TestData("1")
+  @TestData("null")
+  public refusesPopUpsThatAreNotTrueOrFalse(value: string): Promise<void> {
+    return ModuleWebViewsTests.assertOutputAsync({ popUps: JSON.parse(value) }, `${ModuleWebViewsTests.FILE}must say popUps as true or false.\n`);
+  }
+
+  @TestMethod
   @TestData({ requests: true })
   @TestData({ requests: false, inject: true })
   @TestData({ pages: true })
@@ -222,7 +240,7 @@ export class ModuleWebViewsTests {
 
   @TestMethod
   public refusesAnUnknownField(): Promise<void> {
-    return ModuleWebViewsTests.assertOutputAsync({ popups: true }, `${ModuleWebViewsTests.FILE}must be an object with optional methods, events, keys, newWindows, loadingKeys, watchedKeys, filter and privacy.\n`);
+    return ModuleWebViewsTests.assertOutputAsync({ popups: true }, `${ModuleWebViewsTests.FILE}must be an object with optional methods, events, keys, newWindows, loadingKeys, watchedKeys, filter, privacy and popUps.\n`);
   }
 
   @TestMethod

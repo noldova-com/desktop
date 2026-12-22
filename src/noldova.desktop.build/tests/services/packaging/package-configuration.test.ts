@@ -20,6 +20,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { ProductIdentity } from "../../../src/models/packages/product-identity.js";
+import { PackageMetadata } from "../../../src/models/packaging/package-metadata.js";
 import { PackageTarget } from "../../../src/models/packaging/package-target.js";
 import { Resources } from "../../../src/resources.js";
 import { PackageConfiguration } from "../../../src/services/packaging/package-configuration.js";
@@ -45,6 +46,7 @@ export class PackageConfigurationTests {
     icons: "assets/icons",
     releaseRepository: "example/sample-app"
   };
+  private static readonly METADATA: PackageMetadata = new PackageMetadata("Keeps samples", "Sample App keeps samples in order.", "MIT");
   private static readonly PRODUCT: ProductIdentity = ProductIdentity.fromManifest(JsonReader.fromValue({ desktop: { product: PackageConfigurationTests.PRODUCT_FIELDS } }));
   private static readonly FOLDERED: ProductIdentity = ProductIdentity.fromManifest(JsonReader.fromValue({
     desktop: { product: { ...PackageConfigurationTests.PRODUCT_FIELDS, installFolder: "Sample Makers" } }
@@ -54,7 +56,7 @@ export class PackageConfigurationTests {
   public unpacksEachAddonAndEachNativeFileItIsGiven(): void {
     const root = path.resolve("sample-app");
     const configuration = new PackageConfiguration(root, PackageConfigurationTests.PRODUCT, "1.2.3", new PackageTarget("linux", "x64"), path.join(root, "stage"), path.join(root, "out"),
-      path.join(root, "electron"), "44.5.1", false, null, false);
+      path.join(root, "electron"), "44.5.1", false, null, false, PackageConfigurationTests.METADATA);
     const helpers = ["node_modules/node-pty/build/Release/conpty/OpenConsole.exe", "node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper"];
 
     const addons = configuration.toJson([])["asarUnpack"];
@@ -104,7 +106,7 @@ export class PackageConfigurationTests {
   public signsEveryProgramLibraryAndAddonOnWindowsWhateverTheCaseOfItsExtension(): void {
     const root = path.resolve("sample-app");
     const configuration = new PackageConfiguration(root, PackageConfigurationTests.PRODUCT, "1.2.3", new PackageTarget("windows", "x64"), path.join(root, "stage"),
-      path.join(root, "out"), path.join(root, "electron"), "44.5.1", true, "CN=Sample, O=Sample", false);
+      path.join(root, "out"), path.join(root, "electron"), "44.5.1", true, "CN=Sample, O=Sample", false, PackageConfigurationTests.METADATA);
     const windows = PackageConfigurationTests.read(configuration).readObject("win");
     const signed = windows.readStringArray("signExts");
     const files = ["helper.exe", "HELPER.EXE", "Helper.Exe", "conpty.dll", "CONPTY.DLL", "conpty.Dll", "pty.node", "PTY.NODE", "pty.NoDe"];
@@ -192,6 +194,8 @@ export class PackageConfigurationTests {
   public describesADebianPackageWhoseScriptsAndProfileComeFromTheFolderedTemplates(): void {
     const json = PackageConfigurationTests.read(PackageConfigurationTests.create(new PackageTarget("linux", "x64", true), false, null, false, PackageConfigurationTests.ROOT,
       PackageConfigurationTests.FOLDERED));
+    Assert.areEqual("Keeps samples|Sample App keeps samples in order.",
+      `${json.readObject("linux").readString("synopsis")}|${json.readObject("linux").readString("description")}`);
     const templates = path.join(PackageConfigurationTests.ROOT, "_build", "package", "debian-templates");
 
     Assert.areEqual(JSON.stringify({ maintainer: "Sample", afterInstall: path.join(templates, "after-install.tpl"), afterRemove: path.join(templates, "after-remove.tpl"),
@@ -315,10 +319,12 @@ export class PackageConfigurationTests {
   }
 
   @TestMethod
-  public describesADebianPackageAlongsideTheAppImageNamingItsMaintainerAndHomepage(): void {
+  public describesADebianPackageAlongsideTheAppImageNamingItsMaintainerHomepageSummaryDescriptionAndLicense(): void {
     const json = PackageConfigurationTests.read(PackageConfigurationTests.create(new PackageTarget("linux", "x64"), false, null, false));
 
     Assert.areEqual(JSON.stringify([{ target: "AppImage", arch: ["x64"] }, { target: "deb", arch: ["x64"] }]), JSON.stringify(json.readObject("linux").readValue("target")));
+    Assert.areEqual("Keeps samples|Sample App keeps samples in order.",
+      `${json.readObject("linux").readString("synopsis")}|${json.readObject("linux").readString("description")}`);
     const templates = path.join(PackageConfigurationTests.ROOT, "_build", "package", "debian-templates");
 
     Assert.areEqual(JSON.stringify({ maintainer: "Sample", afterInstall: path.join(templates, "after-install.tpl"), afterRemove: path.join(templates, "after-remove.tpl"),
@@ -326,7 +332,7 @@ export class PackageConfigurationTests {
     Assert.areEqual(JSON.stringify([{ from: path.join(PackageConfigurationTests.ROOT, "_build", "package", "command", "sample-app"), to: "bin/sample-app" },
       { from: path.join(PackageConfigurationTests.ROOT, "_build", "package", "command", "linux-update-install"), to: "linux-update-install" }]),
       JSON.stringify(json.readObject("linux").readValue("extraResources")));
-    Assert.areEqual(JSON.stringify({ homepage: "https://github.com/example/sample-app" }), JSON.stringify(json.readValue("extraMetadata")));
+    Assert.areEqual(JSON.stringify({ homepage: "https://github.com/example/sample-app", license: "MIT" }), JSON.stringify(json.readValue("extraMetadata")));
   }
 
   @TestMethod
@@ -358,9 +364,9 @@ export class PackageConfigurationTests {
     const manifest = JsonReader.fromValue({ desktop: { product: { ...PackageConfigurationTests.PRODUCT_FIELDS, about: { website: "https://sample.example" } } } });
     const root = PackageConfigurationTests.ROOT;
     const configuration = new PackageConfiguration(root, ProductIdentity.fromManifest(manifest), "1.2.3", new PackageTarget("linux", "arm64"), path.join(root, "stage"), path.join(root, "out"),
-      path.join(root, "electron"), "44.5.1", false, null, false);
+      path.join(root, "electron"), "44.5.1", false, null, false, PackageConfigurationTests.METADATA);
 
-    Assert.areEqual(JSON.stringify({ homepage: "https://sample.example" }), JSON.stringify(PackageConfigurationTests.read(configuration).readValue("extraMetadata")));
+    Assert.areEqual(JSON.stringify({ homepage: "https://sample.example", license: "MIT" }), JSON.stringify(PackageConfigurationTests.read(configuration).readValue("extraMetadata")));
   }
 
   @TestMethod
@@ -633,7 +639,7 @@ export class PackageConfigurationTests {
   private static create(target: PackageTarget, isSigned: boolean, publisher: string | null, hasWebViews: boolean, root: string = PackageConfigurationTests.ROOT,
     product: ProductIdentity = PackageConfigurationTests.PRODUCT): PackageConfiguration {
     return new PackageConfiguration(root, product, "1.2.3", target, path.join(root, "stage"), path.join(root, "out"), path.join(root, "electron"), "44.5.1",
-      isSigned, publisher, hasWebViews);
+      isSigned, publisher, hasWebViews, PackageConfigurationTests.METADATA);
   }
 
   private static read(configuration: PackageConfiguration): JsonReader {

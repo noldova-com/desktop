@@ -41,6 +41,27 @@ export class WebViewPageScriptTests {
   }
 
   @TestMethod
+  public async givesTheSourceOfTheScriptThatIsSetAndNoneBeforeAfterAndOnceItFailed(): Promise<void> {
+    const script = this.create();
+    const guest = WebViewPageScriptTests.createGuest(() => Promise.resolve({ identifier: "first" }));
+    const failing = WebViewPageScriptTests.createGuest(() => Promise.reject(new Error("The page has gone.")));
+    const sources = [script.source];
+
+    script.add(guest, "1;");
+    await yieldTurn();
+    sources.push(script.source);
+    script.drop(guest);
+    sources.push(script.source);
+    script.add(failing, "2;");
+    sources.push(script.source);
+    await yieldTurn();
+    sources.push(script.source);
+
+    Assert.areEqual(JSON.stringify([null, "1;", null, "2;", null]), JSON.stringify(sources));
+    Assert.areEqual(`${WebViewPageScriptTests.NOT_SET}Error: The page has gone.`, this.logs.join("|"));
+  }
+
+  @TestMethod
   public async keepsTheScriptThatIsSetAndPutsAnotherInItsPlace(): Promise<void> {
     const script = this.create();
     const guest = WebViewPageScriptTests.createGuest(() => Promise.resolve({ identifier: "first" }));

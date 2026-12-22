@@ -71,6 +71,11 @@ export class WebViewPrivacyGuard {
     await guest.debugger.sendCommand(Resources.setAutoAttachMethod, this.attachment);
   }
 
+  public readPageScripts(origin: string): readonly string[] {
+    const controls = this.readControls(origin);
+    return [controls.signal, controls.script].filter(t => !Object.isNull(t));
+  }
+
   public prepareAsync(guest: IWebViewContents, url: string, isNetworkEnabled: boolean, isRedirect: boolean = false): Promise<void> {
     this.bind(guest);
     this.wantedOrigin = WebViewPrivacyGuard.readOrigin(url);

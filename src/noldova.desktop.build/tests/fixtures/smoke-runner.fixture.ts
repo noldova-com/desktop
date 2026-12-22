@@ -92,6 +92,10 @@ export class SmokeRunnerFixture extends ProcessRunner {
       return this.answerRegistry(commandArguments);
     if (!Object.isUndefined(environment?.["NOLDOVA_DESKTOP_HELD_PROGRAM"]))
       return SmokeRunnerFixture.succeed(this.heldUninstall);
+    if (name === "dpkg-deb" && commandArguments.at(-1) === "Description")
+      return SmokeRunnerFixture.succeed("Keeps samples\n Keeps samples\n");
+    if (name === "dpkg-deb" && commandArguments.at(-1) === "License")
+      return SmokeRunnerFixture.succeed("MIT\n");
     if (name === "dpkg-deb")
       return SmokeRunnerFixture.succeed(`${SmokeRunnerFixture.SLUG}\n`);
     if (name === "readlink")
