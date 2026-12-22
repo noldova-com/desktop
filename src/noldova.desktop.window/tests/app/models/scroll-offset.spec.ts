@@ -49,13 +49,12 @@ describe("ScrollOffset", () => {
     expect(new ScrollOffset(root, 0, 0).isLost).toBe(false);
   });
 
-  it("is reached once an element stands less than a pixel from it on both axes", () => {
+  it("is current only while its element stands at it on both axes", () => {
     root.scrollTop = 40;
     root.scrollLeft = 30;
 
-    const reached = [new ScrollOffset(root, 40, 30), new ScrollOffset(root, 40.4, 29.6), new ScrollOffset(root, 41, 30), new ScrollOffset(root, 39, 30),
-      new ScrollOffset(root, 40, 31), new ScrollOffset(root, 40, 29)].map(t => t.isReached);
+    const current = [new ScrollOffset(root, 40, 30), new ScrollOffset(root, 41, 30), new ScrollOffset(root, 40, 31)].map(t => t.isCurrent);
 
-    expect(reached).toEqual([true, true, false, false, false, false]);
+    expect(current).toEqual([true, false, false]);
   });
 });

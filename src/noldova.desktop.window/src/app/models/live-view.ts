@@ -19,6 +19,7 @@ export class LiveView {
   private readonly offsets: Map<Element, ScrollOffset> = new Map();
   private readonly scrolled: Set<Element> = new Set();
   private readonly lost: Set<Element> = new Set();
+  private readonly placed: Map<Element, ScrollOffset> = new Map();
   private frame: number | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private focused: HTMLElement | null = null;
@@ -66,12 +67,8 @@ export class LiveView {
   public enter(slot: HTMLElement): void {
     slot.append(this.element);
     this.slotValue = slot;
-    for (const [element, offset] of this.offsets) {
-      if (this.element.contains(element))
-        offset.restore();
-      if (!offset.isReached)
-        this.lost.add(element);
-    }
+    for (const element of this.offsets.keys())
+      this.lost.add(element);
   }
 
   public reveal(): void {
@@ -81,16 +78,25 @@ export class LiveView {
     this.uncover();
   }
 
+  public place(): void {
+    for (const [element, offset] of this.offsets)
+      if (this.lost.has(element) && this.element.contains(element)) {
+        offset.restore();
+        this.placed.set(element, ScrollOffset.of(element));
+      }
+  }
+
   public restore(): void {
     this.isInPlace = true;
     for (const [element, offset] of this.offsets)
       if (!this.element.contains(element))
         this.offsets.delete(element);
-      else if (this.lost.has(element))
+      else if (this.placed.get(element)?.isCurrent === true)
         offset.restore();
       else
         this.scrolled.add(element);
     this.lost.clear();
+    this.placed.clear();
     const focused = this.focused;
     this.focused = null;
     const document = this.element.ownerDocument;
@@ -110,6 +116,7 @@ export class LiveView {
     this.cancelRead();
     this.scrolled.clear();
     this.lost.clear();
+    this.placed.clear();
   }
 
   private uncover(): void {

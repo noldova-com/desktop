@@ -25,8 +25,8 @@ export class ScrollOffset {
     return (this.top !== 0 || this.left !== 0) && this.element.scrollTop === 0 && this.element.scrollLeft === 0;
   }
 
-  public get isReached(): boolean {
-    return Math.abs(this.element.scrollTop - this.top) < 1 && Math.abs(this.element.scrollLeft - this.left) < 1;
+  public get isCurrent(): boolean {
+    return this.element.scrollTop === this.top && this.element.scrollLeft === this.left;
   }
 
   public restore(): void {

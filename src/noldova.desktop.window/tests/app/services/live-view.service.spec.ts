@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ApplicationRef, Component, DestroyRef, type ElementRef, type Signal, type Type, type WritableSignal, afterRenderEffect, inject, signal, viewChild } from "@angular/core";
+import { ApplicationRef, Component, DestroyRef, ElementRef, EnvironmentInjector, type Signal, type Type, type WritableSignal, afterRenderEffect, createComponent, effect, inject, signal,
+  untracked, viewChild } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import type { TabContentComponent } from "../../../src/app/components/tab-content/tab-content.component";
@@ -45,22 +46,66 @@ class TestPageComponent {
 
 @Component({
   selector: "nol-test-list",
-  template: `<div #list class="list" style="height: 100px; overflow-y: auto; overflow-anchor: none">
+  template: `<div #list class="list" style="overflow-y: auto; overflow-anchor: none" [style.height.px]="isFilling() ? null : 100" [style.flex]="isFilling() ? '1' : 'none'">
     <div [style.height.px]="above()"></div><div class="line" style="height: 20px"></div><div style="height: 1000px"></div>
-  </div>`
+  </div>`,
+  host: { style: "display: flex; flex: 1; flex-direction: column; min-height: 0" }
 })
 class TestListComponent {
   public static readonly above: WritableSignal<number> = signal(200);
-  public static readonly top: WritableSignal<number> = signal(200);
+  public static readonly top: WritableSignal<number | null> = signal(200);
+  public static readonly isFilling: WritableSignal<boolean> = signal(false);
   private readonly list: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("list");
+  private drawn: number = 0;
+  private kept: number = 0;
+
   protected readonly above: Signal<number> = TestListComponent.above;
+  protected readonly isFilling: Signal<boolean> = TestListComponent.isFilling;
 
   public constructor() {
     afterRenderEffect(() => {
-      this.list().nativeElement.scrollTop = TestListComponent.top();
+      const list = this.list().nativeElement;
+      const above = TestListComponent.above();
+      const top = TestListComponent.top();
+      if (!Object.isNull(top))
+        list.scrollTop = top;
+      else if (list.scrollTop === this.kept)
+        list.scrollTop += above - this.drawn;
+      this.drawn = above;
+      this.kept = list.scrollTop;
     });
   }
 }
+
+@Component({
+  selector: "nol-test-slot",
+  template: "",
+  host: { style: "display: flex; flex: 1; min-height: 0" }
+})
+class TestSlotComponent {
+  public constructor() {
+    const views = inject(LiveViewService);
+    const element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    effect(() => untracked(() => views.show(LayoutFixture.plan, element, false)));
+  }
+}
+
+@Component({
+  selector: "nol-test-group",
+  template: "<nol-test-slot />",
+  imports: [TestSlotComponent],
+  host: { style: "display: flex; flex-direction: column", "[style.height.px]": "height" }
+})
+class TestGroupComponent {
+  protected readonly height: number = 100;
+}
+
+@Component({
+  selector: "nol-test-workspace",
+  template: "<nol-test-group />",
+  imports: [TestGroupComponent]
+})
+class TestWorkspaceComponent {}
 
 class TestGate {
   private open: ((type: Type<unknown>) => void) | null = null;
@@ -105,6 +150,7 @@ describe("LiveViewService", () => {
     TestPageComponent.text.set("first");
     TestPageComponent.reads = 0;
     TestPageComponent.destroyed = 0;
+    TestListComponent.isFilling.set(false);
   });
 
   afterEach(() => {
@@ -139,11 +185,18 @@ describe("LiveViewService", () => {
     return [content.element.classList.contains("nol-tab-content-painted"), views.shownTabs().has(tab.key)];
   }
 
+  async function showInNewGroupAsync(): Promise<void> {
+    const workspace = createComponent(TestWorkspaceComponent, { environmentInjector: TestBed.inject(EnvironmentInjector) });
+    slot(1).append(workspace.location.nativeElement);
+    application.attachView(workspace.hostView);
+    await application.whenStable();
+  }
+
   function lineOf(list: HTMLElement): number {
     return Math.round(DomFixture.one(list, ".line").getBoundingClientRect().top - list.getBoundingClientRect().top);
   }
 
-  async function showMovedAsync(top: number, index: number): Promise<HTMLElement> {
+  async function showMovedAsync(top: number | null, showAgainAsync: () => Promise<unknown>): Promise<HTMLElement> {
     TestListComponent.above.set(200);
     TestListComponent.top.set(200);
     host.contributions.set(plan.key, new ContributionMatch(() => Promise.resolve(TestListComponent), null, ContentPadding.Default));
@@ -157,7 +210,7 @@ describe("LiveViewService", () => {
     views.hide(todo, slot(0));
     TestListComponent.above.set(600);
     TestListComponent.top.set(top);
-    await showAsync(plan, index);
+    await showAgainAsync();
     return list;
   }
 
@@ -397,27 +450,36 @@ describe("LiveViewService", () => {
   });
 
   it("leaves content whose height changed while it was hidden at the line it keeps, where it moves as it shows again", async () => {
-    const list = await showMovedAsync(600, 0);
+    const list = await showMovedAsync(600, () => showAsync(plan, 0));
 
     expect([list.scrollTop, lineOf(list)]).toEqual([600, 0]);
   });
 
   it("leaves content whose height changed while it was hidden at its start, where it moves as it shows again", async () => {
-    const list = await showMovedAsync(0, 0);
+    const list = await showMovedAsync(0, () => showAsync(plan, 0));
 
     expect([list.scrollTop, lineOf(list)]).toEqual([0, 600]);
   });
 
   it("leaves content whose height changed while it was hidden at the line it keeps, where it moves as it shows in another slot", async () => {
-    const list = await showMovedAsync(600, 1);
+    const list = await showMovedAsync(null, () => showAsync(plan, 1));
 
     expect([list.scrollTop, lineOf(list)]).toEqual([600, 0]);
   });
 
   it("leaves content whose height changed while it was hidden at its start, where it moves as it shows in another slot", async () => {
-    const list = await showMovedAsync(0, 1);
+    const list = await showMovedAsync(0, () => showAsync(plan, 1));
 
     expect([list.scrollTop, lineOf(list)]).toEqual([0, 600]);
+  });
+
+  it("leaves content whose height changed while it was hidden at the line it keeps, where it moves as it shows in a new group that gets its height in the same render", async () => {
+    TestListComponent.isFilling.set(true);
+    slot(0).style.cssText = "display: flex; height: 100px";
+
+    const list = await showMovedAsync(null, showInNewGroupAsync);
+
+    expect([list.clientHeight, list.scrollTop, lineOf(list)]).toEqual([100, 600, 0]);
   });
 
   it("destroys a hidden view once its tab closes, and a shown one once its slot lets it go", async () => {
