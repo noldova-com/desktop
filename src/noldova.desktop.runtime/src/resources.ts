@@ -187,6 +187,16 @@ export class Resources {
   public static readonly writeAheadLogSuffix: string = "-wal";
   public static readonly newDatabaseLimitBytes: number = 65_536;
   public static readonly unreadableFolderInfix: string = "-unreadable-";
+  public static readonly damagedFolderInfix: string = "-damaged-";
+  public static readonly restoreRequestSuffix: string = "-restore";
+  public static readonly restoringSuffix: string = "-restoring";
+  public static readonly restoreRequestPattern: RegExp =
+    /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily)-\d{8}T\d{6}Z\.sqlite)\n(\d{8}T\d{6}Z)\n$/u;
+  public static readonly backupStampPattern: RegExp = /-(\d{8}T\d{6}Z)\.sqlite$/u;
+  public static readonly existingWriteFlag: string = "r+";
+  public static readonly createRestoredStatement: string = "CREATE TABLE IF NOT EXISTS desktop_restored (backup_made_at TEXT NOT NULL) STRICT";
+  public static readonly clearRestoredStatement: string = "DELETE FROM desktop_restored";
+  public static readonly insertRestoredStatement: string = "INSERT INTO desktop_restored (backup_made_at) VALUES (?)";
   public static readonly rollbackJournalStatement: string = "PRAGMA journal_mode = DELETE";
   public static readonly databaseFileSuffixes: readonly string[] = [String.empty, "-wal", "-shm", "-journal"];
   public static readonly recordSuffix: string = "-record";
@@ -2418,6 +2428,30 @@ export class Resources {
 
   public static formatUnreadableFolderName(file: string, timestamp: string): string {
     return `${file}${Resources.unreadableFolderInfix}${timestamp}`;
+  }
+
+  public static formatDamagedFolderName(file: string, timestamp: string): string {
+    return `${file}${Resources.damagedFolderInfix}${timestamp}`;
+  }
+
+  public static formatRestoreRequest(backup: string, timestamp: string): string {
+    return `${backup}\n${timestamp}\n`;
+  }
+
+  public static formatRestoreUnfinished(file: string): string {
+    return `Restoring the backup of ${file} isn't finished. The next start tries again.`;
+  }
+
+  public static formatDatabaseRestored(file: string, backup: string, folder: string): string {
+    return `The runtime restored ${file} from the backup ${backup} and moved the database that was there to ${folder}.\n`;
+  }
+
+  public static formatDatabaseNotRestored(file: string, backup: string, reason: string): string {
+    return `The runtime could not restore ${file} from the backup ${backup}, so the database is as it was: ${reason}\n`;
+  }
+
+  public static formatDatabaseNotPutBack(file: string, folder: string, reason: string): string {
+    return `The runtime could not put ${file} back from ${folder}, so its module stays closed until the restore is finished: ${reason}\n`;
   }
 
   public static formatUnreadableDatabaseMoved(file: string, folder: string): string {
