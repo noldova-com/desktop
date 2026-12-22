@@ -4,6 +4,18 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.63
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.103 with this version: `@noldova/desktop.window` peers on the kit at 0.0.103 or later, below 0.1.0 (#968).
+
+A module needs no change.
+
+**Tabs**
+
+- The dot of a busy tab in the list of all tabs no longer makes the window draw for every frame of the screen while the list is open (#970, #963).
+  It uses the kit's pulse, which moves at most 20 times a second, together with the tabs' own dots.
+
 ## 0.0.62
 
 An app must act on one point:
