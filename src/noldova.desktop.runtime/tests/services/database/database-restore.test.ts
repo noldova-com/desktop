@@ -25,7 +25,7 @@ import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 export class DatabaseRestoreTests {
   private static readonly BACKUP: string = "notes-daily-20261001T080000Z.sqlite";
   private static readonly STAMP: string = "20261002T080000Z";
-  private static readonly MIGRATIONS: readonly Migration[] = [new Migration("0001_items", ["CREATE TABLE items (name TEXT)"])];
+  private static readonly MIGRATIONS: readonly Migration[] = [new Migration("create-items", ["CREATE TABLE items (name TEXT)"])];
   private static readonly RESTORED: string = "notes.sqlite,notes.sqlite-damaged-20261002T080000Z,notes.sqlite-damaged-20261002T080000Z/notes.sqlite,"
     + "notes.sqlite-damaged-20261002T080000Z/notes.sqlite-shm,notes.sqlite-damaged-20261002T080000Z/notes.sqlite-wal";
   private static readonly UNTOUCHED: string = "notes.sqlite,notes.sqlite-shm,notes.sqlite-wal";
@@ -224,7 +224,7 @@ export class DatabaseRestoreTests {
     await writeFile(`${file}-shm`, "index");
     const backup = new DatabaseSync(path.join(directory.backupsFolder, DatabaseRestoreTests.BACKUP));
     backup.exec("CREATE TABLE migration_history (position INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE) STRICT");
-    backup.exec("INSERT INTO migration_history VALUES (1, '0001_items'); CREATE TABLE items (name TEXT); INSERT INTO items VALUES ('kept')");
+    backup.exec("INSERT INTO migration_history VALUES (1, 'create-items'); CREATE TABLE items (name TEXT); INSERT INTO items VALUES ('kept')");
     backup.close();
     return directory;
   }
