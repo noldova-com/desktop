@@ -143,19 +143,17 @@ export class BackgroundSavesTests {
 
     notes.add();
     const first = saves.savedAsync();
-    const isFirstFlushed = await WaitFixture.untilAsync(() => answers.heldCount === 1, BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS);
+    Assert.isTrue(await WaitFixture.untilAsync(() => answers.heldCount === 1, BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS));
     notes.add();
     const second = saves.savedAsync();
     answers.release();
     await first;
-    const isSecondFlushed = await WaitFixture.untilAsync(() => answers.heldCount === 1, BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS);
+    Assert.isTrue(await WaitFixture.untilAsync(() => answers.heldCount === 1, BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS));
     const isSecondPending = await WaitFixture.isPendingAsync(second);
     answers.release();
     await second;
     saves.stop();
 
-    Assert.isTrue(isFirstFlushed);
-    Assert.isTrue(isSecondFlushed);
     Assert.isTrue(isSecondPending);
     Assert.areEqual(2, answers.seen.length);
   }
