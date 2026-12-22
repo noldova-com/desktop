@@ -481,6 +481,7 @@ export class Resources {
   public static readonly databaseNamesField: string = "databaseNames";
   public static readonly privacyField: string = "privacy";
   public static readonly webViewPrivacyTimeout: number = 2_000;
+  public static readonly webViewScriptTimeout: number = 500;
   public static readonly webViewPrintTimeout: number = 2_000;
   public static readonly contentPolicyHeader: string = "content-security-policy";
   public static readonly noDialogsPolicy: string = "sandbox allow-downloads allow-forms allow-orientation-lock allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation allow-top-navigation-to-custom-protocols";
