@@ -84,6 +84,7 @@ test.describe("module trash", () => {
 
     expect(await moveAsync(mainProcess, "scratch", "large.bin")).toBe("Unavailable");
     expect((await lstat(large)).size).toBe(size);
+    await expect.poll(() => mainProcess.acceptFailures(/its drive's Recycle Bin may not keep it, so Windows would delete it$/u).length).toBe(1);
     await mainProcess.checkpointAsync("large-file-kept");
   });
 
@@ -99,6 +100,8 @@ test.describe("module trash", () => {
 
       expect(await moveAsync(mainProcess, "scratch", "draft.txt")).toBe("Unavailable");
       expect(await readFile(path.join(own, "draft.txt"), "utf8")).toBe("a draft");
+      await expect.poll(() => mainProcess.acceptFailures(/Unable to create trash directory/u).length).toBe(1);
+      await expect.poll(() => mainProcess.acceptFailures(/An item was not moved to the trash: the system gave no error code$/u).length).toBe(1);
       await mainProcess.checkpointAsync("item-kept-without-a-trash");
     });
   });
