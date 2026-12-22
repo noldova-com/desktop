@@ -13,6 +13,7 @@ import { DatabaseDamagedException } from "../../exceptions/database-damaged.exce
 import { MigrationException } from "../../exceptions/migration.exception.js";
 import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
+import { DatabaseIo } from "./database-io.js";
 
 export class DatabaseDamage {
   private readonly name: string;
@@ -27,14 +28,21 @@ export class DatabaseDamage {
 
   public describe(error: unknown): unknown {
     const failure = error instanceof MigrationException ? error.cause : error;
-    if (failure instanceof DatabaseDamagedException || !(failure instanceof Error) || !SystemErrorCode.is(failure, Resources.sqliteErrorCode))
+    if (failure instanceof DatabaseDamagedException || !(failure instanceof Error))
       return error;
-    const errcode: unknown = Resources.errorCodeField in failure ? failure[Resources.errorCodeField] : undefined;
-    if (!Object.isNumber(errcode) || !Resources.damagedErrorCodes.includes(errcode % Resources.sqlitePrimaryCodeModulus))
+    const errcode = DatabaseDamage.codeOf(failure);
+    if (Object.isNull(errcode))
       return error;
-    const damage = new DatabaseDamagedException(this.name, this.file, errcode, failure.message, new ExceptionOptions(error));
+    const damage = new DatabaseDamagedException(this.name, this.file, errcode, DatabaseIo.textOf(failure), new ExceptionOptions(error));
     this.report(damage);
     return damage;
+  }
+
+  public static codeOf(error: unknown): number | null {
+    if (!(error instanceof Error) || !SystemErrorCode.is(error, Resources.sqliteErrorCode))
+      return null;
+    const errcode: unknown = Resources.errorCodeField in error ? error[Resources.errorCodeField] : undefined;
+    return Object.isNumber(errcode) && Resources.damagedErrorCodes.includes(errcode % Resources.sqlitePrimaryCodeModulus) ? errcode : null;
   }
 
   public static findIn(error: unknown, file: string): DatabaseDamagedException | null {

@@ -49,6 +49,18 @@ export class DatabaseDamageTests {
   }
 
   @TestMethod
+  @TestData("database disk image is malformed", "database disk image is malformed")
+  @TestData(null, "malformed database schema (items) - invalid rootpage")
+  public keepsSqlitesOwnTextForTheCodeAndItsMessageOnlyWhenItGivesNone(errstr: string | null, expected: string): void {
+    const error = Object.assign(new Error("malformed database schema (items) - invalid rootpage"), { code: "ERR_SQLITE_ERROR", errcode: 11, errstr });
+
+    const described = DatabaseDamageTests.create().describe(error);
+
+    Assert.isInstanceOf(described, DatabaseDamagedException);
+    Assert.areEqual(expected, described.errstr);
+  }
+
+  @TestMethod
   public passesAnyOtherFailureOnUnchangedAndReportsNone(): void {
     const others: readonly unknown[] = [
       SqliteIoFailureFixture.create(5),

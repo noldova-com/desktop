@@ -15,7 +15,8 @@ import { mock } from "node:test";
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  BackupVerificationException, DatabaseBackup, DatabaseDamagedException, DataDirectory, Migration, MigrationException, MigrationSpaceException, ModuleDatabase, StartProgress, UnknownSchemaException, UpdateBackup
+  BackupVerificationException, DatabaseBackup, DatabaseDamagedException, DataDirectory, Migration, MigrationException, MigrationSpaceException, ModuleDatabase,
+  RuntimeException, StartProgress, UnknownSchemaException, UpdateBackup
 } from "@noldova/desktop.runtime";
 
 import { BackupRetention } from "../../../src/services/database/backup-retention.js";
@@ -349,6 +350,23 @@ export class ModuleDatabaseTests {
     Assert.areEqual(`Notes's database is damaged. ${file} ${errcode}`, `${exception.message} ${exception.file} ${exception.errcode}`);
     Assert.areEqual(exception, met[0]);
     Assert.areEqual(1, met.length);
+  }
+
+  @TestMethod
+  public async leavesTheDatabaseOutOfItWhenOnlyTheBackupsGuardFileIsDamagedBeforeAMigration(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
+    const guard = path.join(directory.backupsFolder, ".backup-guard");
+    await mkdir(directory.backupsFolder, { recursive: true });
+    await writeFile(guard, "This is plain text, not a SQLite database, and it is long enough to have a header.");
+    const met: DatabaseDamagedException[] = [];
+
+    const exception = await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], undefined,
+      new TextOutputFixture(), undefined, undefined, "Notes", t => met.push(t)), RuntimeException);
+
+    Assert.areEqual(`The backups' guard file ${guard} is damaged, so no backup can be made.`, exception.message);
+    Assert.areEqual(0, met.length);
   }
 
   @TestMethod

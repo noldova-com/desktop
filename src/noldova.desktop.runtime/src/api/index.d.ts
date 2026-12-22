@@ -1592,7 +1592,8 @@ export declare class BackupGuard implements Disposable {
    * @param waitMilliseconds How long it waits; 1 second by default.
    * @returns The held guard.
    * @throws {Error} The promise rejects when a removal of leftovers holds the
-   * guard for longer, or the folder or the guard file cannot be used.
+   * guard for longer, or the folder or the guard file cannot be used; for a
+   * damaged guard file it's a {@link RuntimeException} that names the file.
    * @example
    * ```ts
    * import { BackupGuard } from "@noldova/desktop.runtime";
@@ -1614,7 +1615,8 @@ export declare class BackupGuard implements Disposable {
    * @param waitMilliseconds How long it waits; 250 milliseconds by default.
    * @returns The held guard, or `null` when a backup still holds it.
    * @throws {Error} The promise rejects when the folder or the guard file
-   * cannot be used.
+   * cannot be used; for a damaged guard file it's a {@link RuntimeException}
+   * that names the file.
    * @example
    * ```ts
    * import { BackupGuard } from "@noldova/desktop.runtime";

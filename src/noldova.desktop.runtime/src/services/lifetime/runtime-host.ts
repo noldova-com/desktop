@@ -20,8 +20,8 @@ import {
 import { DataDirectoryState } from "../../enums/data-directory-state.js";
 import { UpdateBarrierStatus } from "../../enums/update-barrier-status.js";
 import { WindowStateKind } from "../../enums/window-state-kind.js";
-import type { DatabaseDamagedException } from "../../exceptions/database-damaged.exception.js";
 import { DataDirectoryOwnedException } from "../../exceptions/data-directory-owned.exception.js";
+import type { DatabaseDamagedException } from "../../exceptions/database-damaged.exception.js";
 import { MethodFailureException } from "../../exceptions/method-failure.exception.js";
 import { UpdateInProgressException } from "../../exceptions/update-in-progress.exception.js";
 import type { IIdleParticipant } from "../../interfaces/i-idle-participant.js";
@@ -503,23 +503,23 @@ export class RuntimeHost implements IIdleParticipant {
 
   private async reportDamageAsync(owner: string, damage: DatabaseDamagedException): Promise<void> {
     const folder = this.lock.dataDirectory.backupsFolder;
-    let checkedFile: string | null = null;
+    let checked: string | null = null;
     try {
-      checkedFile = await BackupRetention.findNewestAsync(folder, owner);
+      checked = Resources.formatCheckedBackup(await BackupRetention.findNewestAsync(folder, owner));
     }
     catch (error) {
       this.log.diagnostics.write(Resources.formatBackupsNotListed(folder, String(error)));
     }
-    this.log.diagnostics.write(Resources.formatDatabaseDamageMet(damage.file, damage.errstr, damage.errcode, checkedFile));
-    this.postDamage(owner, checkedFile);
+    this.log.diagnostics.write(Resources.formatDatabaseDamageMet(damage.file, damage.errstr, damage.errcode, checked));
+    this.postDamage(owner, checked);
   }
 
-  private postDamage(owner: string, checkedFile: string | null): void {
+  private postDamage(owner: string, checked: string | null): void {
     const name = owner === Resources.reservedModuleId
       ? ProductInfo.current.name
       : this.declarations.find(t => t.id === owner)?.displayName ?? owner;
     this.notifications.post(new NotificationPost(ShellNotifications.databaseDamaged, owner, Resources.formatDatabaseDamagedTitle(name),
-      Resources.formatDatabaseDamagedText(checkedFile), NotificationSeverity.Error, null, [], null));
+      Resources.formatDatabaseDamagedText(checked), NotificationSeverity.Error, null, [], null));
   }
 
   private moveAsideAsync(): Promise<void> {
@@ -553,8 +553,8 @@ export class RuntimeHost implements IIdleParticipant {
     this.preparation = preparation;
     this.methods.register(ShellMethods.update, new UpdateMethod(preparation));
     this.methods.register(ShellMethods.updateSaved, new UpdateSavedMethod(preparation));
-    const checks = new BackupChecks(this.lock.dataDirectory.backupsFolder, processes, diagnostics, t => this.postDamage(t.owner, t.checkedFile), () => this.trimBackupsAsync(database),
-      t => this.modules.runBetweenSwitchesAsync(t));
+    const checks = new BackupChecks(this.lock.dataDirectory.backupsFolder, processes, diagnostics,
+      t => this.postDamage(t.owner, Resources.formatCheckedBackup(t.checkedFile)), () => this.trimBackupsAsync(database), t => this.modules.runBetweenSwitchesAsync(t));
     this.checks = checks;
     this.modules.onSwitched(() => checks.start());
     this.notifications.onSeen(t => {
