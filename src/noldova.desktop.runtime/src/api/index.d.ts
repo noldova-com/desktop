@@ -13914,6 +13914,7 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * default.
    * @param updates Whether an update is being prepared, which its `updates`
    * reads; a state in which none ever is, by default.
+   * @param openDailyBackup Opens the daily backup of a module's database; one that is never made by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -15058,6 +15059,7 @@ export declare class ModuleHost {
    * @param onDatabaseDamaged Called with a module's id and each error that shows its database is damaged; nothing by default.
    * @param updates Whether an update is being prepared, which every module's `updates` reads; a state in which none ever
    * is, by default.
+   * @param openDailyBackup Opens the daily backup of a module's database; one that is never made by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
