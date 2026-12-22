@@ -24,7 +24,7 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
 
   private static readonly MANIFEST: string = "package.json";
   private static readonly SCRIPT: string = [
-    "import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from \"node:fs\";",
+    "import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from \"node:fs\";",
     "import path from \"node:path\";",
     "const folder = import.meta.dirname;",
     "const registry = JSON.parse(readFileSync(path.join(folder, \"registry.json\"), \"utf8\"));",
@@ -34,6 +34,7 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
     "  writeFileSync(path.join(at, \"node_modules\", name, \"package.json\"), JSON.stringify({ name, version }));",
     "};",
     "const read = file => JSON.parse(readFileSync(file, \"utf8\"));",
+    "const has = (name, at = \".\") => existsSync(path.join(at, \"node_modules\", name));",
     "if (command === \"view\") {",
     "  const [spec, field] = rest;",
     "  const value = registry.fields[spec.slice(0, spec.lastIndexOf(\"@\"))]?.[field];",
@@ -43,6 +44,10 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
     "  const at = path.relative(realpathSync(path.dirname(folder)), realpathSync(process.cwd())).split(path.sep).join(\"/\") || \".\";",
     "  appendFileSync(path.join(folder, \"installs.txt\"), JSON.stringify([at, ...rest]) + \"\\n\");",
     "  const named = rest.filter(t => !t.startsWith(\"--\"));",
+    "  if (named.some(t => registry.failing.includes(t.slice(0, t.lastIndexOf(\"@\"))))) {",
+    "    process.stdout.write(\"npm error code ERESOLVE\\n\");",
+    "    process.exit(1);",
+    "  }",
     "  for (const spec of named)",
     "    write(spec.slice(0, spec.lastIndexOf(\"@\")), spec.slice(spec.lastIndexOf(\"@\") + 1));",
     "  for (const [name, version] of Object.entries(registry.newest))",
@@ -50,10 +55,18 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
     "      write(name, version);",
     "  for (const [name, version] of Object.entries(registry.forced))",
     "    write(name, version);",
-    "  for (const workspace of read(\"package.json\").workspaces ?? [])",
-    "    for (const [name, version] of Object.entries(read(path.join(workspace, \"package.json\")).devDependencies ?? {}))",
-    "      if (existsSync(path.join(\"node_modules\", name)) && read(path.join(\"node_modules\", name, \"package.json\")).version !== version)",
+    "  for (const workspace of read(\"package.json\").workspaces ?? []) {",
+    "    const manifest = read(path.join(workspace, \"package.json\"));",
+    "    const pins = { ...manifest.dependencies, ...manifest.devDependencies };",
+    "    for (const [name, version] of Object.entries(registry.newest))",
+    "      if (pins[name] === undefined && has(name, workspace))",
     "        write(name, version, workspace);",
+    "    for (const [name, version] of Object.entries(pins))",
+    "      if (!has(name) || read(path.join(\"node_modules\", name, \"package.json\")).version !== version)",
+    "        write(name, version, workspace);",
+    "      else",
+    "        rmSync(path.join(workspace, \"node_modules\", name), { recursive: true, force: true });",
+    "  }",
     "}"
   ].join("\n");
 
