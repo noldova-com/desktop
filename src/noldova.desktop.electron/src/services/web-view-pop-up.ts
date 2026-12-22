@@ -131,6 +131,7 @@ export class WebViewPopUp {
 
   public noteRedirect(redirect: IWebViewRedirect): void {
     this.redirects.add(redirect.id);
+    this.noteAddress(redirect.redirectURL);
   }
 
   public noteRequestEnd(requestId: number): void {
@@ -199,6 +200,7 @@ export class WebViewPopUp {
     WebViewContentsRules.listen(contents, () => undefined);
     contents.setWindowOpenHandler(() => WindowOpenAnswer.denied);
     contents.on(Resources.beforeInputEvent, (event, input) => this.judgeKey(event, input));
+    contents.on(Resources.didFrameNavigateEvent, (_event, url) => this.noteAddress(url));
     contents.on(Resources.didNavigateEvent, () => {
       this.privacyGuard.noteNavigation(contents);
       this.window.showOrigin();

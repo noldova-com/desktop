@@ -38,20 +38,14 @@ export class WebViewPopUpAddresses {
   public leaveOut(method: string, fields: JsonObject, page: string): JsonObject | null {
     if (method === Resources.windowOpenEvent)
       return { ...fields, [Resources.urlField]: WebViewPopUpAddresses.originOf(fields[Resources.urlField]) };
-    if (!this.hasPopUp)
+    if (!this.hasPopUp || Resources.ownNavigationEvents.includes(method))
       return fields;
-    if (Resources.reportingDomains.some(t => method.startsWith(t)))
-      return this.isFull || this.names(fields, page) ? null : WebViewPopUpAddresses.cut(fields);
-    const initiator = fields[Resources.initiatorField];
-    if (!Object.isPlainObject(initiator))
-      return fields;
-    const { [Resources.initiatorField]: _initiator, ...others } = fields;
-    return this.isFull || this.names(initiator, page) ? others : { ...others, [Resources.initiatorField]: WebViewPopUpAddresses.cut(initiator as JsonObject) };
+    return this.names(fields, page) ? null : WebViewPopUpAddresses.cut(fields, page);
   }
 
   private names(value: JsonValue, page: string): boolean {
     if (Object.isString(value))
-      return [...this.addresses].some(t => t !== page && WebViewPopUpAddresses.holds(value, t));
+      return this.isFull ? value !== page && Resources.addressPathPattern.test(value) : [...this.addresses].some(t => t !== page && WebViewPopUpAddresses.holds(value, t));
     return Object.isObject(value) && Object.values(value).some(t => this.names(t, page));
   }
 
@@ -64,15 +58,16 @@ export class WebViewPopUpAddresses {
     return false;
   }
 
-  private static cut(fields: JsonObject): JsonObject {
-    return Object.fromEntries(Object.entries(fields).map(([name, value]) =>
-      [name, name === Resources.urlField && Object.isString(value) ? value.replace(Resources.addressDetailPattern, String.empty) : WebViewPopUpAddresses.cutValue(value)]));
+  private static cut(fields: JsonObject, page: string): JsonObject {
+    return Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, WebViewPopUpAddresses.cutValue(value, page)]));
   }
 
-  private static cutValue(value: JsonValue): JsonValue {
+  private static cutValue(value: JsonValue, page: string): JsonValue {
+    if (Object.isString(value))
+      return value.replace(Resources.addressDetailPattern, (address: string, start: string) => address === page ? address : start);
     if (Array.isArray(value))
-      return value.map(t => WebViewPopUpAddresses.cutValue(t));
-    return Object.isPlainObject(value) ? WebViewPopUpAddresses.cut(value as JsonObject) : value;
+      return value.map(t => WebViewPopUpAddresses.cutValue(t, page));
+    return Object.isPlainObject(value) ? WebViewPopUpAddresses.cut(value as JsonObject, page) : value;
   }
 
   private static originOf(url: JsonValue | undefined): string {

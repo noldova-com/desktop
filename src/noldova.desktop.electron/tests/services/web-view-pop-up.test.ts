@@ -359,6 +359,18 @@ export class WebViewPopUpTests {
   }
 
   @TestMethod
+  public tellsItsViewTheAddressOfAPageThatCameWithoutARequestAndWhereARedirectLeads(): void {
+    const harness = new PopUpHarness();
+    const popUp = harness.start();
+
+    harness.contents.emit("did-frame-navigate", {}, "https://example.com/from-a-worker?code=1", 200, "OK", true, 7, 1);
+    harness.contents.emit("did-frame-navigate", {}, "https://example.com/frame-from-a-worker", 200, "OK", false, 7, 2);
+    popUp.noteRedirect({ id: 1, url: "https://example.com/", redirectURL: "https://example.com/next?code=2", webContentsId: 21 });
+
+    Assert.areEqual("https://example.com/from-a-worker?code=1,https://example.com/frame-from-a-worker,https://example.com/next?code=2", harness.addresses.join(","));
+  }
+
+  @TestMethod
   public async refusesAnAnswerThatComesWhileItCloses(): Promise<void> {
     const harness = new PopUpHarness();
     const injection = Promise.withResolvers<WebViewInjection | null>();

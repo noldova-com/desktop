@@ -1107,11 +1107,11 @@ export class Resources {
   };
   public static readonly popUpAddressLimit: number = 1_000;
   public static readonly windowOpenEvent: string = "Page.windowOpen";
-  public static readonly reportingDomains: readonly string[] = ["Log.", "Runtime.", "Console.", "Audits."];
+  public static readonly ownNavigationEvents: readonly string[] = [...Resources.navigationStartEvents, Resources.frameNavigatedEvent, "Page.navigatedWithinDocument"];
   public static readonly urlField: string = "url";
-  public static readonly initiatorField: string = "initiator";
   public static readonly addressEndPattern: RegExp = /[\s"'`<>(){}[\]|\\,;:?#&]/u;
-  public static readonly addressDetailPattern: RegExp = /[?#].*$/su;
+  public static readonly addressPathPattern: RegExp = /https?:\/\/[^\s/?#"'`<>\\]+[/?#]/iu;
+  public static readonly addressDetailPattern: RegExp = /(https?:\/\/[^\s?#"'`<>\\]+)[?#][^\s"'`<>\\]*/giu;
   public static readonly popUpWidth: number = 500;
   public static readonly popUpHeight: number = 640;
   public static readonly popUpMinimumSize: number = 320;

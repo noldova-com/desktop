@@ -51,50 +51,67 @@ export class WebViewPopUpAddressesTests {
     ];
 
     Assert.areEqual("null,null,null,null", reports.map(([method, fields]) => WebViewPopUpAddressesTests.show(addresses, method, fields)).join(","));
-    Assert.areEqual(JSON.stringify({ text: "https://example.net/back?code=secretly" }),
+    Assert.areEqual(JSON.stringify({ text: "https://example.net/back" }),
       WebViewPopUpAddressesTests.show(addresses, "Log.entryAdded", { text: "https://example.net/back?code=secretly" }));
   }
 
   @TestMethod
-  public cutsTheDetailsOfEveryOtherAddressInAReportAndKeepsItsText(): void {
+  public dropsAnEventOfAnyDomainThatNamesAPopUpsPageInAnyField(): void {
     const addresses = new WebViewPopUpAddresses();
     addresses.note(WebViewPopUpAddressesTests.POP_UP);
+    const address = "https://example.net/back?code=secret";
+    const events: readonly [string, JsonObject][] = [
+      ["Network.requestWillBeSent", { requestId: "1", request: { url: "https://example.com/api", headers: { Referer: address } } }],
+      ["Network.requestWillBeSent", { requestId: "2", initiator: { type: "script", stack: { callFrames: [{ url: address }] } } }],
+      ["Network.requestWillBeSentExtraInfo", { requestId: "1", headers: { Referer: address } }],
+      ["Page.frameAttached", { frameId: "f", stack: { callFrames: [{ url: address }] } }],
+      ["Debugger.scriptParsed", { scriptId: "9", stackTrace: { callFrames: [{ url: address }] } }],
+      ["Future.happened", { anything: [{ deep: `from ${address}` }] }]
+    ];
 
-    const shown = WebViewPopUpAddressesTests.show(addresses, "Runtime.consoleAPICalled",
-      { args: [{ value: "Hello?" }, 1, null], stackTrace: { callFrames: [{ url: "https://example.net/new?code=other#part", lineNumber: 1 }] }, url: 4 });
-
-    Assert.areEqual(JSON.stringify({ args: [{ value: "Hello?" }, 1, null], stackTrace: { callFrames: [{ url: "https://example.net/new", lineNumber: 1 }] }, url: 4 }), shown);
+    Assert.areEqual("null,null,null,null,null,null", events.map(([method, fields]) => WebViewPopUpAddressesTests.show(addresses, method, fields)).join(","));
   }
 
   @TestMethod
-  public keepsAReportAboutTheViewsOwnPageThoughAPopUpShowsTheSameOne(): void {
+  public cutsTheDetailsOfEveryOtherAddressInAnyEventAndKeepsTheRest(): void {
+    const addresses = new WebViewPopUpAddresses();
+    addresses.note(WebViewPopUpAddressesTests.POP_UP);
+    const fields = { args: [{ value: "Hello? #1" }, 1, null], stack: { callFrames: [{ url: "https://example.net/new?code=other#part", lineNumber: 1 }] }, text: "Went to 'https://example.net/new?code=other', then on" };
+
+    for (const method of ["Runtime.consoleAPICalled", "Network.requestWillBeSent"])
+      Assert.areEqual(JSON.stringify({ args: [{ value: "Hello? #1" }, 1, null], stack: { callFrames: [{ url: "https://example.net/new", lineNumber: 1 }] }, text: "Went to 'https://example.net/new', then on" }),
+        WebViewPopUpAddressesTests.show(addresses, method, fields));
+  }
+
+  @TestMethod
+  public keepsAnEventAboutTheViewsOwnPageThoughAPopUpShowsTheSameOne(): void {
     const addresses = new WebViewPopUpAddresses();
     addresses.note(WebViewPopUpAddressesTests.PAGE);
+    const fields = { text: "Slow", url: WebViewPopUpAddressesTests.PAGE };
 
-    Assert.areEqual(JSON.stringify({ text: "Slow", url: "https://example.com/app" }),
-      WebViewPopUpAddressesTests.show(addresses, "Log.entryAdded", { text: "Slow", url: WebViewPopUpAddressesTests.PAGE }));
+    Assert.areEqual(JSON.stringify(fields), WebViewPopUpAddressesTests.show(addresses, "Log.entryAdded", fields));
   }
 
   @TestMethod
-  public leavesTheInitiatorOutOfAnotherEventWhenItNamesAPopUpsPage(): void {
+  public keepsTheNavigationsOfTheViewsOwnFramesThoughAPopUpHadTheirAddress(): void {
     const addresses = new WebViewPopUpAddresses();
     addresses.note(WebViewPopUpAddressesTests.POP_UP);
-    const send = (fields: JsonObject): string => WebViewPopUpAddressesTests.show(addresses, "Network.requestWillBeSent", fields);
+    const own = { frameId: "main", url: WebViewPopUpAddressesTests.POP_UP };
 
-    Assert.areEqual(JSON.stringify({ requestId: "1" }), send({ requestId: "1", initiator: { type: "script", url: WebViewPopUpAddressesTests.POP_UP } }));
-    Assert.areEqual(JSON.stringify({ requestId: "2", initiator: { type: "script", url: "https://example.com/app.js" } }),
-      send({ requestId: "2", initiator: { type: "script", url: "https://example.com/app.js?v=1" } }));
-    Assert.areEqual(JSON.stringify({ requestId: "3" }), send({ requestId: "3" }));
+    for (const method of ["Page.frameRequestedNavigation", "Page.frameStartedNavigating", "Page.frameNavigated", "Page.navigatedWithinDocument"])
+      Assert.areEqual(JSON.stringify(own), WebViewPopUpAddressesTests.show(addresses, method, own));
   }
 
   @TestMethod
-  public dropsEveryReportOnceItHoldsAsManyAddressesAsItMay(): void {
+  public dropsEveryEventWithAnAddressOnceItHoldsAsManyAsItMay(): void {
     const addresses = new WebViewPopUpAddresses();
     for (let index = 0; index <= 1_000; index += 1)
       addresses.note(`https://example.net/${String(index)}`);
 
-    Assert.areEqual("null", WebViewPopUpAddressesTests.show(addresses, "Log.entryAdded", { text: "Hello" }));
-    Assert.areEqual(JSON.stringify({ requestId: "1" }), WebViewPopUpAddressesTests.show(addresses, "Network.requestWillBeSent", { requestId: "1", initiator: { type: "parser" } }));
+    Assert.areEqual("null", WebViewPopUpAddressesTests.show(addresses, "Log.entryAdded", { text: "at https://example.net/1001" }));
+    Assert.areEqual("null", WebViewPopUpAddressesTests.show(addresses, "Network.requestWillBeSent", { request: { headers: { Referer: "https://example.org/" } } }));
+    for (const fields of [{ text: "Hello" }, { context: { origin: "https://example.com" } }, { url: WebViewPopUpAddressesTests.PAGE }])
+      Assert.areEqual(JSON.stringify(fields), WebViewPopUpAddressesTests.show(addresses, "Runtime.executionContextCreated", fields));
   }
 
   @TestMethod
