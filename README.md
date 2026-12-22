@@ -368,9 +368,9 @@ The time is the higher of the latest Linux and macOS runs, the sum of the file's
 | `tests/services/client/runtime-launcher.test.ts` | 24.2 s | 43 tests, nearly each starting a real runtime process and stopping it, some two of them for a takeover or a handover. |
 | `tests/services/process/posix-process-ender.test.ts` | 23.5 s | 34 tests start and end real programs; one waits out a 1 s grace before the kill. |
 | `tests/services/process/process-supervisor.test.ts` | 20.7 s | 46 tests start and end real programs and real pseudo-terminals. |
-| `tests/services/client/hung-runtime-ender.test.ts` | 20.5 s | Awaiting the maintainers' acceptance. 7 tests start real runtime processes and end them; the longest waits out the launch limit of a runtime that never answers, one the stop timeout, and one a close held by a flush that never ends. |
+| `tests/services/client/hung-runtime-ender.test.ts` | 20.5 s | 7 tests start real runtime processes and end them; the longest waits out the launch limit of a runtime that never answers, one the stop timeout, and one a close held by a flush that never ends; #1004 is to find how much of it is waiting. |
 | `tests/services/process/windows-process-ender.test.ts` | 6.4 s | 19 tests start and end real programs. |
-| `tests/services/database/background-saves.test.ts` | 5.4 s | Awaiting the maintainers' acceptance. 18 tests on a fresh SQLite database each, with real flushes, for which macOS empties the drive's cache; on Linux they take 1.2 s. |
+| `tests/services/database/background-saves.test.ts` | 5.4 s | 18 tests on a fresh SQLite database each, with real flushes, for which macOS empties the drive's cache; on Linux they take 1.2 s. |
 | `tests/services/runtime-entry.test.ts` | 19.3 s | One test waits out the runtime's 5 s takeover time while another holder owns the data directory without publishing discovery; one lets a module take 4 s to stop, longer than the 3 s after which the runtime's process is ended, and two wait out those 3 s. |
 | `tests/services/environment/login-shell-environment.test.ts` | 4.2 s | Real login shells read profiles under a real file-system watch; one waits out a 1.5 s limit for a shell that never answers. |
 | `tests/services/ownership/ownership-lock.test.ts` | 3.6 s | Real processes load, then race together for the data directory's lock, and one owner is killed so the lock passes on. |
