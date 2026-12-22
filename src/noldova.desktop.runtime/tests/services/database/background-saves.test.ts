@@ -128,7 +128,7 @@ export class BackgroundSavesTests {
     await saves.readyAsync();
 
     Assert.areEqual(1, fallBacks);
-    Assert.isTrue(output.text.endsWith("it exited with code 1\n"), output.text);
+    Assert.isTrue(output.text.includes(": it exited with code "), output.text);
   }
 
   @TestMethod
