@@ -796,6 +796,25 @@ export declare class FakeModuleDatabase extends Fake<IModuleDatabase> implements
   public readonly reclaimSpaceAsync: IModuleDatabase["reclaimSpaceAsync"];
 
   /**
+   * Stands in for {@link IModuleDatabase.backgroundSaves}. Reads the value
+   * that {@link Fake.answer} gives.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import type { IBackgroundSaves } from "@noldova/desktop.runtime";
+   * import type { FakeModuleDatabase } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerBackgroundSaves(fake: FakeModuleDatabase, value: IBackgroundSaves): void {
+   *   fake.answer("backgroundSaves", value);
+   * }
+   * ```
+   */
+  public get backgroundSaves(): NonNullable<IModuleDatabase["backgroundSaves"]>;
+
+  /**
    * Stands in for {@link IModuleDatabase.transaction}. Records each call, which
    * {@link Fake.callsOf} reads, and returns what the answer that
    * {@link Fake.answer} gives returns.
@@ -2083,6 +2102,28 @@ export declare class FakeRuntimeWebViews extends Fake<IRuntimeWebViews> implemen
    * ```
    */
   public readonly clearSiteDataAsync: IRuntimeWebViews["clearSiteDataAsync"];
+
+  /**
+   * Stands in for {@link IRuntimeWebViews.findStoredSitesAsync}. Records each
+   * call, which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IRuntimeWebViews } from "@noldova/desktop.runtime";
+   * import type { FakeRuntimeWebViews } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerFindStoredSitesAsync(fake: FakeRuntimeWebViews, value: Awaited<ReturnType<IRuntimeWebViews["findStoredSitesAsync"]>>): void {
+   *   fake.answer("findStoredSitesAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly findStoredSitesAsync: IRuntimeWebViews["findStoredSitesAsync"];
 
   /**
    * Stands in for {@link IRuntimeWebViews.clearProfileAsync}. Records each

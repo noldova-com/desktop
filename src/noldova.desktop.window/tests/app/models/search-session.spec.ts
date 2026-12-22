@@ -107,8 +107,38 @@ describe("SearchSession", () => {
     expect(session.filters().map(t => [t.label, t.count, t.isActive])).toEqual([["All", null, true], ["Chats", null, false], ["Messages", null, false], ["Commands", null, false]]);
   });
 
+  it("keeps spaces around a word for modules and still finds commands and settings by the word", async () => {
+    const settings = new FakeSource("desktop.settings", "Settings", null);
+    session.follow([messages.contribution, commands.contribution, settings.contribution]);
+    session.search("AI");
+    session.search("AI ");
+    session.search(" AI");
+    session.search(" AI ");
+
+    expect(messages.searches.map(t => t.query)).toEqual(["AI", " AI", " AI "]);
+    expect(commands.searches.at(-1)?.query).toBe("AI");
+    expect(settings.searches.at(-1)?.query).toBe("AI");
+    commands.answer(2, ["AI tools"]);
+    settings.answer(2, ["Enable AI"]);
+    await settle();
+
+    expect(titles(session)).toEqual([["Best match", "AI tools"], ["In Settings", "Enable AI"]]);
+  });
+
+  it("keeps a module's results for the spaced query when another source goes away and refreshes with the same spaces", async () => {
+    session.search(" AI ");
+    messages.answer(0, ["Using AI today"]);
+    chats.answer(0, ["An AI chat"]);
+    await settle();
+
+    session.follow([messages.contribution, commands.contribution]);
+    expect(titles(session)).toEqual([["Best match", "Using AI today"]]);
+    session.refresh("chat.messages");
+    expect(messages.searches[1]?.query).toBe(" AI ");
+  });
+
   it("asks every source at once for the trimmed query, shows a Best match first and each source's matches as they come, two under All, with each source's total and whether it is capped", async () => {
-    session.search("  term ");
+    session.search("term  ");
     expect([chats.searches[0]?.query, messages.searches[0]?.query, commands.searches[0]?.query]).toEqual(["term", "term", "term"]);
 
     messages.answer(0, ["…the terminal opens…", "…in a terminal first…", "…a third terminal…"], 1000, true);
@@ -209,7 +239,7 @@ describe("SearchSession", () => {
     session.search("ter");
     const first = commands.searches[0];
     session.search("term");
-    session.search(" term");
+    session.search("term ");
     first?.answer.resolve(new SearchAnswer([result("Terminal")]));
     chats.searches[0]?.answer.reject(new Error("late"));
     await settle();
@@ -218,7 +248,7 @@ describe("SearchSession", () => {
   });
 
   it("names the text as typed that its groups answer once every source it asks has found nothing or failed, keeping the last such text until then", async () => {
-    session.search("  term ");
+    session.search("term  ");
     const asked = session.answeredText();
     messages.answer(0, []);
     commands.answer(0, []);
@@ -231,14 +261,14 @@ describe("SearchSession", () => {
     session.search("term");
     const unchanged = session.answeredText();
     session.search("terminal");
-    session.search(" terminal");
+    session.search("terminal ");
     const waiting = session.answeredText();
     [chats, messages, commands].forEach(t => t.answer(1, []));
     await settle();
     const empty = session.answeredText();
     session.search(String.empty);
 
-    expect([asked, partly, failed, unchanged, waiting, empty, session.answeredText()]).toEqual([String.empty, String.empty, "  term ", "term", "term", " terminal", String.empty]);
+    expect([asked, partly, failed, unchanged, waiting, empty, session.answeredText()]).toEqual([String.empty, String.empty, "term  ", "term", "term", "terminal ", String.empty]);
   });
 
   it("names the text as typed as soon as one source's answer lists a match, while another source never answers", async () => {

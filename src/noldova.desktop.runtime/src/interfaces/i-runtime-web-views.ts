@@ -34,6 +34,8 @@ export interface IRuntimeWebViews {
 
   clearSiteDataAsync(profileKey: string, origin: string): Promise<void>;
 
+  findStoredSitesAsync(profileKey: string, origins: readonly string[]): Promise<readonly string[]>;
+
   clearProfileAsync(profileKey: string): Promise<void>;
 
   onViewEvent(listener: (event: WebViewEvent) => void): () => void;

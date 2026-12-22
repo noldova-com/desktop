@@ -61,7 +61,7 @@ import { WebViewFrameSessions } from "./web-view-frame-sessions.js";
 import { WebViewGuestWait } from "./web-view-guest-wait.js";
 import { WebViewKeyInput } from "./web-view-key-input.js";
 import { WebViewMenu } from "./web-view-menu.js";
-import type { WebViewOriginCheck } from "./web-view-origin-check.js";
+import { WebViewOriginCheck } from "./web-view-origin-check.js";
 import { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
 import { WebViewSessionKeeper } from "./web-view-session-keeper.js";
@@ -140,6 +140,7 @@ export class OpenWebView {
   private loadingPolicy: WebViewNavigationPolicy | null = null;
   private guest: IWebViewContents | null = null;
   private committedUrl: string | undefined;
+  private unusedOrigin: string | null = null;
   private kept: WebViewHistory | null = null;
   private restored: readonly string[] = [];
   private restoring: IWebViewContents | null = null;
@@ -177,6 +178,7 @@ export class OpenWebView {
   private isLeaveDue: boolean = false;
   private readonly fullScreenAskers: Set<string | null> = new Set();
   private isAtTopEdge: boolean = false;
+  private isTapping: boolean = false;
   private state: string = String.empty;
   private zoomFactor: number = 1;
   private search: { readonly text: string; readonly matchCase: boolean } | undefined;
@@ -316,6 +318,8 @@ export class OpenWebView {
       this.releaseCalls();
     }
     this.guest = guest;
+    this.unusedOrigin = OpenWebView.siteOf(guest.getURL());
+    this.isTapping = false;
     const ready = Promise.withResolvers<void>();
     this.pageReady = ready.promise;
     this.isPageReady = false;
@@ -594,7 +598,7 @@ export class OpenWebView {
     }
     const [answer] = await Promise.all([
       isAdmitted ? { cancel: false } : this.filtering.judgeAsync(request, () => this.readPageAsync(guest, request), t => this.frameCommits.isShownAsync(t.frameTreeNodeId, request)),
-      isPage && !Object.isNull(guest) && this.pageLoad?.id === request.id ? this.preparePageAsync(guest, request.url, isRedirect) : undefined
+      isPage && !Object.isNull(guest) && this.pageLoad?.id === request.id ? this.preparePageAsync(guest, request, isRedirect) : undefined
     ]);
     if (!answer.cancel && this.guest === guest && (!isPage || this.permits(request.url, policy)))
       return answer;
@@ -615,7 +619,13 @@ export class OpenWebView {
     return { cancel: false, responseHeaders: WebViewPrintGuard.withoutDialogs(request.responseHeaders ?? {}) };
   }
 
-  private async preparePageAsync(guest: IWebViewContents, url: string, isRedirect: boolean): Promise<void> {
+  private async preparePageAsync(guest: IWebViewContents, request: IWebViewRequest, isRedirect: boolean): Promise<void> {
+    const url = request.url;
+    if (this.privacyGuard.mayRunOldScript(guest, url, isRedirect)) {
+      await this.privacyGuard.waitForScriptsAsync();
+      if (this.guest !== guest || this.pageLoad?.id !== request.id)
+        return;
+    }
     if (this.privacyGuard.mayRunOldScript(guest, url, isRedirect)) {
       this.log(Resources.formatWebViewSessionRenewed(this.info.id));
       guest.debugger.detach();
@@ -1036,8 +1046,10 @@ export class OpenWebView {
       }
       if (this.isBound(guest) && isMainFrame && code !== Resources.webViewAbortedLoadCode && !OpenWebView.isSourceDocument(url)) {
         const committed = guest.getURL() === url;
-        if (committed)
+        if (committed) {
+          this.unusedOrigin = null;
           this.reportState();
+        }
         this.emit(WebViewEventKind.LoadFailed, { [Resources.addressField]: url, [Resources.codeField]: code, [Resources.descriptionField]: description });
         if (committed)
           this.favicon.noteFailedNavigation();
@@ -1047,9 +1059,11 @@ export class OpenWebView {
       if (this.isBound(guest))
         this.crash();
     });
-    guest.on(Resources.didNavigateEvent, () => {
+    guest.on(Resources.didNavigateEvent, (_event, url) => {
       if (!this.isBound(guest))
         return;
+      this.unusedOrigin = OpenWebView.siteOf(url ?? guest.getURL());
+      this.isTapping = false;
       this.pressedLink = null;
       this.documentCount += 1;
       this.sizeWait.end(guest);
@@ -1145,6 +1159,7 @@ export class OpenWebView {
     this.favicon.close();
     this.filtering.endRequests();
     this.guest = null;
+    this.unusedOrigin = null;
     this.endCommits();
     this.refocusGuest = null;
     this.loadStop.end(guest);
@@ -1834,6 +1849,12 @@ export class OpenWebView {
 
   private noteInput(input: IWebViewInputEvent, isHeld: boolean = false): void {
     const type = input.type;
+    if (type === Resources.touchEndType || Resources.tapBreakTypes.includes(type)) {
+      const isTap = this.isTapping && type === Resources.touchEndType && this.relayedInputs === 0;
+      this.isTapping = false;
+      if (isTap)
+        this.noteUse();
+    }
     if (!Resources.pointerMoveTypes.includes(type)) {
       this.inputCount += 1;
       this.noteSessionChange();
@@ -1860,10 +1881,22 @@ export class OpenWebView {
         this.lastPress = now;
         this.pressedLink = null;
         this.lastLinkPress = now;
+        if (type === Resources.touchStartType)
+          this.isTapping = true;
+        else if (!isHeld)
+          this.noteUse();
       }
     }
     if (this.openPageCalls > 0 && isPress && this.uncountedInputs === 0)
       this.input(Resources.inputPressKind);
+  }
+
+  private noteUse(): void {
+    const origin = this.unusedOrigin;
+    if (Object.isNull(origin) || this.declaration.privacy?.siteUse !== true)
+      return;
+    this.unusedOrigin = null;
+    this.emit(WebViewEventKind.PageUsed, { [Resources.originField]: origin });
   }
 
   private prevent(guest: IWebViewContents, event: IPreventableEvent, request: string): void {
@@ -1898,6 +1931,7 @@ export class OpenWebView {
     this.releaseWatchedKeys();
     this.favicon.cancel();
     this.isCrashed = true;
+    this.unusedOrigin = null;
     this.menu.clear();
     this.endCommits();
     this.sizeWait.end(null);
@@ -2283,6 +2317,11 @@ export class OpenWebView {
   private static isSourceDocument(url: string): boolean {
     const parsed = URL.parse(url);
     return parsed?.protocol === Resources.aboutScheme && parsed.pathname === Resources.sourceDocumentPath;
+  }
+
+  private static siteOf(url: string): string | null {
+    const origin = OpenWebView.originOf(url);
+    return WebViewOriginCheck.isSiteOrigin(origin) ? origin : null;
   }
 
   private static originOf(url: string): string {
