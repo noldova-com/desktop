@@ -304,6 +304,57 @@ describe("LiveView", () => {
     expect([element.parentElement, element.scrollTop, document.activeElement]).toEqual([second, 80, field]);
   });
 
+  it("has its place back as soon as it enters its next slot, and leaves the place its content moves to from there", () => {
+    const list = DomFixture.one(element, ".list");
+    view.enter(first);
+    scroll(element, 80);
+    scroll(list, 120);
+    view.conceal();
+
+    view.leave();
+    view.enter(second);
+    const entered = [element.scrollTop, list.scrollTop];
+    list.scrollTop = 240;
+    view.restore();
+
+    expect(entered).toEqual([80, 120]);
+    expect([element.scrollTop, list.scrollTop]).toEqual([80, 240]);
+  });
+
+  it("puts a place back once its content is long enough for it, when it wasn't yet as it entered its next slot", () => {
+    const list = DomFixture.one(element, ".list");
+    const rows = DomFixture.one(list, ".rows");
+    view.enter(first);
+    scroll(element, 80);
+    scroll(list, 120);
+
+    view.leave();
+    rows.style.height = "100px";
+    view.enter(second);
+    const entered = [element.scrollTop, list.scrollTop];
+    rows.style.height = "400px";
+    view.restore();
+
+    expect(entered).toEqual([80, 50]);
+    expect([element.scrollTop, list.scrollTop]).toEqual([80, 120]);
+  });
+
+  it("scrolls no element that has left it for another part of the page when it enters its next slot, and forgets that element's place", () => {
+    const list = DomFixture.one(element, ".list");
+    view.enter(first);
+    scroll(list, 120);
+
+    view.leave();
+    first.append(list);
+    view.enter(second);
+    const elsewhere = list.scrollTop;
+    view.restore();
+    element.append(list);
+    view.restore();
+
+    expect([elsewhere, list.scrollTop]).toEqual([0, 0]);
+  });
+
   it("listens for scrolls passively, on its own element only", () => {
     const root = createElement();
     const listen = vi.spyOn(EventTarget.prototype, "addEventListener");

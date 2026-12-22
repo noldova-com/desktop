@@ -24,7 +24,6 @@ export class LiveView {
   private focused: HTMLElement | null = null;
   private slotValue: HTMLElement | null = null;
   private isInPlace: boolean = true;
-  private hasLeft: boolean = false;
   private isConcealedValue: boolean = false;
 
   public readonly tab: Tab;
@@ -61,13 +60,18 @@ export class LiveView {
       this.keepPlace();
     this.uncover();
     this.element.remove();
-    this.hasLeft = true;
     this.slotValue = null;
   }
 
   public enter(slot: HTMLElement): void {
     slot.append(this.element);
     this.slotValue = slot;
+    for (const [element, offset] of this.offsets) {
+      if (this.element.contains(element))
+        offset.restore();
+      if (!offset.isReached)
+        this.lost.add(element);
+    }
   }
 
   public reveal(): void {
@@ -82,11 +86,10 @@ export class LiveView {
     for (const [element, offset] of this.offsets)
       if (!this.element.contains(element))
         this.offsets.delete(element);
-      else if (this.hasLeft || this.lost.has(element))
+      else if (this.lost.has(element))
         offset.restore();
       else
         this.scrolled.add(element);
-    this.hasLeft = false;
     this.lost.clear();
     const focused = this.focused;
     this.focused = null;

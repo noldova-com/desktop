@@ -143,7 +143,7 @@ describe("LiveViewService", () => {
     return Math.round(DomFixture.one(list, ".line").getBoundingClientRect().top - list.getBoundingClientRect().top);
   }
 
-  async function showMovedAsync(top: number): Promise<HTMLElement> {
+  async function showMovedAsync(top: number, index: number): Promise<HTMLElement> {
     TestListComponent.above.set(200);
     TestListComponent.top.set(200);
     host.contributions.set(plan.key, new ContributionMatch(() => Promise.resolve(TestListComponent), null, ContentPadding.Default));
@@ -157,7 +157,7 @@ describe("LiveViewService", () => {
     views.hide(todo, slot(0));
     TestListComponent.above.set(600);
     TestListComponent.top.set(top);
-    await showAsync(plan, 0);
+    await showAsync(plan, index);
     return list;
   }
 
@@ -397,13 +397,25 @@ describe("LiveViewService", () => {
   });
 
   it("leaves content whose height changed while it was hidden at the line it keeps, where it moves as it shows again", async () => {
-    const list = await showMovedAsync(600);
+    const list = await showMovedAsync(600, 0);
 
     expect([list.scrollTop, lineOf(list)]).toEqual([600, 0]);
   });
 
   it("leaves content whose height changed while it was hidden at its start, where it moves as it shows again", async () => {
-    const list = await showMovedAsync(0);
+    const list = await showMovedAsync(0, 0);
+
+    expect([list.scrollTop, lineOf(list)]).toEqual([0, 600]);
+  });
+
+  it("leaves content whose height changed while it was hidden at the line it keeps, where it moves as it shows in another slot", async () => {
+    const list = await showMovedAsync(600, 1);
+
+    expect([list.scrollTop, lineOf(list)]).toEqual([600, 0]);
+  });
+
+  it("leaves content whose height changed while it was hidden at its start, where it moves as it shows in another slot", async () => {
+    const list = await showMovedAsync(0, 1);
 
     expect([list.scrollTop, lineOf(list)]).toEqual([0, 600]);
   });

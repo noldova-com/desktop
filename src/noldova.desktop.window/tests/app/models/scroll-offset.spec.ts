@@ -48,4 +48,14 @@ describe("ScrollOffset", () => {
     expect([isLostAt(0, 0), isLostAt(10, 0), isLostAt(0, 10)]).toEqual([true, false, false]);
     expect(new ScrollOffset(root, 0, 0).isLost).toBe(false);
   });
+
+  it("is reached once an element stands less than a pixel from it on both axes", () => {
+    root.scrollTop = 40;
+    root.scrollLeft = 30;
+
+    const reached = [new ScrollOffset(root, 40, 30), new ScrollOffset(root, 40.4, 29.6), new ScrollOffset(root, 41, 30), new ScrollOffset(root, 39, 30),
+      new ScrollOffset(root, 40, 31), new ScrollOffset(root, 40, 29)].map(t => t.isReached);
+
+    expect(reached).toEqual([true, true, false, false, false, false]);
+  });
 });
