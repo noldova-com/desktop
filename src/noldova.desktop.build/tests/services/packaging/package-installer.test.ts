@@ -96,6 +96,9 @@ class MovingRunner extends ProcessRunner {
 
   public readonly calls: string[] = [];
   public readonly shortcut: string;
+  public readonly earlier: string;
+  public isEarlierKept: boolean;
+  public hadEarlier: boolean;
   public shortcutVariable: string | undefined;
   public isOldProgramWritten: boolean;
   public isOldKept: boolean;
@@ -114,8 +117,11 @@ class MovingRunner extends ProcessRunner {
     super();
     this.programs = programs;
     this.location = null;
-    this.shortcut = path.join(appData, "Microsoft", "Windows", "Start Menu", "Programs", "Sample Makers", "Sample App.lnk");
+    this.shortcut = path.join(appData, "Microsoft", "Windows", "Start Menu", "Programs", "Sample App.lnk");
+    this.earlier = path.join(path.dirname(this.shortcut), "Sample Makers", "Sample App.lnk");
     this.shortcutVariable = undefined;
+    this.isEarlierKept = false;
+    this.hadEarlier = false;
     this.isOldProgramWritten = true;
     this.isOldKept = false;
     this.isNeighbourRemoved = false;
@@ -162,8 +168,10 @@ class MovingRunner extends ProcessRunner {
       this.shortcutVariable = environment?.["NOLDOVA_DESKTOP_SHORTCUT"];
       return this.shortcutAnswer ?? new ProcessResult(0, `${path.join(this.app, "Sample App.exe").toUpperCase()}\r\n`, String.empty);
     }
-    if (!Object.isUndefined(placed))
+    if (!Object.isUndefined(placed)) {
       await this.installAsync(placed, this.isOldProgramWritten);
+      await this.writeShortcutAsync();
+    }
     else if (Object.isUndefined(uninstalled))
       await this.updateAsync();
     else if (Object.isNull(this.inPlaceAnswer) || path.dirname(command) !== uninstalled)
@@ -187,10 +195,18 @@ class MovingRunner extends ProcessRunner {
     if (this.isNeighbourRemoved)
       await rm(path.join(this.programs, "Sample Makers", "Smoke Neighbour"), { recursive: true });
     await this.installAsync(this.app, true);
-    if (this.isShortcutWritten) {
-      await FolderFixture.ensureAsync(path.dirname(this.shortcut));
-      await writeFile(this.shortcut, "shortcut");
-    }
+    this.hadEarlier ||= existsSync(this.earlier);
+    if (!this.isEarlierKept)
+      await rm(path.dirname(this.earlier), { recursive: true, force: true });
+    if (this.isShortcutWritten)
+      await this.writeShortcutAsync();
+    else
+      await rm(this.shortcut);
+  }
+
+  private async writeShortcutAsync(): Promise<void> {
+    await FolderFixture.ensureAsync(path.dirname(this.shortcut));
+    await writeFile(this.shortcut, "shortcut");
   }
 
   private async uninstallAsync(command: string, folder: string): Promise<void> {
@@ -448,6 +464,7 @@ export class PackageInstallerTests {
       Assert.areEqual(path.join(runner.app, "Sample App.exe"), installed.program);
       Assert.isTrue(isNeighbourThere);
       Assert.areEqual(runner.shortcut, runner.shortcutVariable);
+      Assert.isTrue(runner.hadEarlier);
       Assert.areEqual(JSON.stringify([`Sample App-1.2.3-windows-x64.exe /S /D=${runner.old} (verbatim)`, "Sample App-1.2.3-windows-x64.exe /S", runner.calls[2],
         `Uninstall Sample App.exe /S _?=${runner.app} (verbatim)`, "Sample App-1.2.3-windows-x64.exe /S", runner.calls[5]]),
         JSON.stringify(runner.calls));
@@ -462,6 +479,23 @@ export class PackageInstallerTests {
       Assert.isFalse(existsSync(path.join(folder, "Uninstall Sample App.exe")));
       Assert.isFalse(existsSync(runner.old));
       Assert.isFalse(existsSync(makers));
+    });
+  }
+
+  @TestMethod
+  public async updatesWhileAShortcutIsHeldOpenAndRefusesAnUpdateThatFails(): Promise<void> {
+    await PackageInstallerTests.withMovingAsync(async (folder, runner, installer) => {
+      const product = PackageInstallerTests.foldered("Sample Makers");
+      runner.shortcutAnswer = new ProcessResult(0, String.empty, String.empty);
+
+      await installer.updateWindowsWhileHeldAsync(PackageInstallerTests.WINDOWS, product, "1.2.3", folder, runner.shortcut);
+      runner.shortcutAnswer = new ProcessResult(2, String.empty, "refused");
+      const error = await Assert.throwsAsync(() => installer.updateWindowsWhileHeldAsync(PackageInstallerTests.WINDOWS, product, "1.2.3", folder, runner.shortcut), BuildException);
+
+      const script = Buffer.from((runner.calls[0] ?? String.empty).split(" ").at(-1) ?? String.empty, "base64").toString("utf16le");
+      Assert.isTrue(script.includes("[System.IO.File]::Open($env:NOLDOVA_DESKTOP_SHORTCUT_HELD, 'Open', 'Read', 'Read')"), script);
+      Assert.isTrue(script.includes("Start-Process -FilePath $env:NOLDOVA_DESKTOP_INSTALLER -ArgumentList '/S' -Wait -PassThru"), script);
+      Assert.areEqual(Resources.formatSmokeReinstallRefused(2, "refused"), error.message);
     });
   }
 
@@ -504,7 +538,7 @@ export class PackageInstallerTests {
   }
 
   @TestMethod
-  public async refusesAMoveWithoutAStartMenuShortcutInItsFolder(): Promise<void> {
+  public async refusesAMoveWithoutAStartMenuShortcut(): Promise<void> {
     await PackageInstallerTests.withMovingAsync(async (folder, runner, installer) => {
       runner.isShortcutWritten = false;
 
@@ -512,6 +546,18 @@ export class PackageInstallerTests {
         BuildException);
 
       Assert.areEqual(`The installed package has no ${runner.shortcut}.`, error.message);
+    });
+  }
+
+  @TestMethod
+  public async refusesAnUpdateThatLeavesTheEarlierShortcutInTheInstallFoldersMenuBesideTheNewOne(): Promise<void> {
+    await PackageInstallerTests.withMovingAsync(async (folder, runner, installer) => {
+      runner.isEarlierKept = true;
+
+      const error = await Assert.throwsAsync(() => installer.installAsync(PackageInstallerTests.WINDOWS, PackageInstallerTests.foldered("Sample Makers"), "1.2.3", folder),
+        BuildException);
+
+      Assert.areEqual(`The Start menu still has ${runner.shortcut}, ${runner.earlier} after the install, where the app has one entry.`, error.message);
     });
   }
 
