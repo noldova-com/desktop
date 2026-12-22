@@ -18,6 +18,7 @@ import { Resources } from "../../resources.js";
 export class LiveView {
   private readonly offsets: Map<Element, ScrollOffset> = new Map();
   private readonly scrolled: Set<Element> = new Set();
+  private readonly lost: Set<Element> = new Set();
   private frame: number | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private focused: HTMLElement | null = null;
@@ -58,7 +59,7 @@ export class LiveView {
   public leave(): void {
     if (!this.isConcealedValue)
       this.keepPlace();
-    this.reveal();
+    this.uncover();
     this.element.remove();
     this.hasLeft = true;
     this.slotValue = null;
@@ -70,10 +71,10 @@ export class LiveView {
   }
 
   public reveal(): void {
-    this.element.inert = false;
-    this.element.ariaHidden = null;
-    this.element.classList.remove(Resources.concealedTabContentClass);
-    this.isConcealedValue = false;
+    for (const [element, offset] of this.offsets)
+      if (offset.isLost)
+        this.lost.add(element);
+    this.uncover();
   }
 
   public restore(): void {
@@ -81,11 +82,12 @@ export class LiveView {
     for (const [element, offset] of this.offsets)
       if (!this.element.contains(element))
         this.offsets.delete(element);
-      else if (this.hasLeft || offset.isAtStart)
+      else if (this.hasLeft || this.lost.has(element))
         offset.restore();
       else
         this.scrolled.add(element);
     this.hasLeft = false;
+    this.lost.clear();
     const focused = this.focused;
     this.focused = null;
     const document = this.element.ownerDocument;
@@ -104,6 +106,14 @@ export class LiveView {
   public dispose(): void {
     this.cancelRead();
     this.scrolled.clear();
+    this.lost.clear();
+  }
+
+  private uncover(): void {
+    this.element.inert = false;
+    this.element.ariaHidden = null;
+    this.element.classList.remove(Resources.concealedTabContentClass);
+    this.isConcealedValue = false;
   }
 
   private keepPlace(): void {

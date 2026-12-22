@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ApplicationRef, Component, DestroyRef, type Type, type WritableSignal, inject, signal } from "@angular/core";
+import { ApplicationRef, Component, DestroyRef, type ElementRef, type Signal, type Type, type WritableSignal, afterRenderEffect, inject, signal, viewChild } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import type { TabContentComponent } from "../../../src/app/components/tab-content/tab-content.component";
@@ -40,6 +40,25 @@ class TestPageComponent {
   protected read(): string {
     TestPageComponent.reads++;
     return TestPageComponent.text();
+  }
+}
+
+@Component({
+  selector: "nol-test-list",
+  template: `<div #list class="list" style="height: 100px; overflow-y: auto; overflow-anchor: none">
+    <div [style.height.px]="above()"></div><div class="line" style="height: 20px"></div><div style="height: 1000px"></div>
+  </div>`
+})
+class TestListComponent {
+  public static readonly above: WritableSignal<number> = signal(200);
+  public static readonly top: WritableSignal<number> = signal(200);
+  private readonly list: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("list");
+  protected readonly above: Signal<number> = TestListComponent.above;
+
+  public constructor() {
+    afterRenderEffect(() => {
+      this.list().nativeElement.scrollTop = TestListComponent.top();
+    });
   }
 }
 
@@ -353,6 +372,26 @@ describe("LiveViewService", () => {
     application.tick();
 
     expect([whileHidden, textOf(content)]).toEqual(["first", "second"]);
+  });
+
+  it.each([["at the line it keeps", 600, 0], ["at its start", 0, 600]])("leaves content whose height changed while it was hidden %s, where it moves as it shows again", async (_place, top, line) => {
+    TestListComponent.above.set(200);
+    TestListComponent.top.set(200);
+    host.contributions.set(plan.key, new ContributionMatch(() => Promise.resolve(TestListComponent), null, ContentPadding.Default));
+    const content = await showAsync(plan, 0);
+    const list = DomFixture.one(content.element, ".list");
+    const lineOf = (): number => Math.round(DomFixture.one(list, ".line").getBoundingClientRect().top - list.getBoundingClientRect().top);
+    list.dispatchEvent(new Event("scroll"));
+    const before = [list.scrollTop, lineOf()];
+    views.hide(plan, slot(0));
+    await showAsync(todo, 0);
+
+    views.hide(todo, slot(0));
+    TestListComponent.above.set(600);
+    TestListComponent.top.set(top);
+    await showAsync(plan, 0);
+
+    expect([before, [list.scrollTop, lineOf()]]).toEqual([[200, 0], [top, line]]);
   });
 
   it("destroys a hidden view once its tab closes, and a shown one once its slot lets it go", async () => {

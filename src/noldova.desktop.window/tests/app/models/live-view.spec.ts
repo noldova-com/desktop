@@ -270,6 +270,20 @@ describe("LiveView", () => {
     expect([element.scrollTop, list.scrollTop]).toEqual([80, 240]);
   });
 
+  it("leaves content at its start when it moves there between being in sight again and being restored", () => {
+    const list = DomFixture.one(element, ".list");
+    view.enter(first);
+    scroll(element, 80);
+    scroll(list, 120);
+
+    view.conceal();
+    view.reveal();
+    list.scrollTop = 0;
+    view.restore();
+
+    expect([element.scrollTop, list.scrollTop]).toEqual([80, 0]);
+  });
+
   it("keeps the place it had when it was concealed, not the one it has when it leaves, and comes into its next slot in sight", () => {
     const field = DomFixture.oneOf(element, "textarea", HTMLTextAreaElement);
     view.enter(first);

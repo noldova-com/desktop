@@ -21,8 +21,8 @@ export class ScrollOffset {
     return new ScrollOffset(element, element.scrollTop, element.scrollLeft);
   }
 
-  public get isAtStart(): boolean {
-    return this.element.scrollTop === 0 && this.element.scrollLeft === 0;
+  public get isLost(): boolean {
+    return (this.top !== 0 || this.left !== 0) && this.element.scrollTop === 0 && this.element.scrollLeft === 0;
   }
 
   public restore(): void {
