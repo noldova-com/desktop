@@ -256,8 +256,8 @@ export class RuntimeEntryTests {
     ].join("\n"));
 
     await RuntimeEntryTests.runAsync(async fixture => {
-      const save = new HeldSaveFixture(fixture.root);
-      const [code, lines] = await RuntimeEntryTests.endAsync([...stuck.importArguments, ...save.importArguments, copy.entryPath], fixture);
+      const save = await HeldSaveFixture.createAsync(fixture.root);
+      const [code, lines] = await RuntimeEntryTests.endAsync([...stuck.importArguments, ...save.requireArguments, copy.entryPath], fixture);
 
       RuntimeEntryTests.verifyEnded(code, lines);
       Assert.areEqual(HeldSaveFixture.FLUSHED, await save.readAsync());

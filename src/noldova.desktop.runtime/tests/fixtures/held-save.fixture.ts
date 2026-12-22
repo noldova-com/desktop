@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -17,16 +17,23 @@ export class HeldSaveFixture {
 
   private static readonly HOLD_MILLISECONDS: number = 4_000;
 
-  private readonly file: string;
+  private readonly hold: string;
+  private readonly flushed: string;
 
-  public constructor(folder: string) {
-    this.file = path.join(folder, "held-save");
+  private constructor(folder: string) {
+    this.hold = path.join(folder, "hold-save.cjs");
+    this.flushed = path.join(folder, "held-save");
   }
 
-  public get importArguments(): readonly string[] {
-    const source = [
-      "import fs from \"node:fs\";",
-      "import { BroadcastChannel, isMainThread } from \"node:worker_threads\";",
+  public get requireArguments(): readonly string[] {
+    return ["--require", this.hold];
+  }
+
+  public static async createAsync(folder: string): Promise<HeldSaveFixture> {
+    const save = new HeldSaveFixture(folder);
+    await writeFile(save.hold, [
+      "const fs = require('node:fs');",
+      "const { BroadcastChannel, isMainThread } = require('node:worker_threads');",
       "const flush = fs.fdatasyncSync;",
       "if (!isMainThread)",
       "  fs.fdatasyncSync = file => {",
@@ -35,13 +42,13 @@ export class HeldSaveFixture {
       `    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${HeldSaveFixture.HOLD_MILLISECONDS});`,
       "    channel.close();",
       "    flush(file);",
-      `    fs.writeFileSync(${JSON.stringify(this.file)}, ${JSON.stringify(HeldSaveFixture.FLUSHED)});`,
+      `    fs.writeFileSync(${JSON.stringify(save.flushed)}, ${JSON.stringify(HeldSaveFixture.FLUSHED)});`,
       "  };"
-    ].join("\n");
-    return ["--import", `data:text/javascript,${encodeURIComponent(source)}`];
+    ].join("\n"));
+    return save;
   }
 
   public readAsync(): Promise<string> {
-    return readFile(this.file, "utf8");
+    return readFile(this.flushed, "utf8");
   }
 }
