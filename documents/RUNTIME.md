@@ -359,14 +359,18 @@ SQLite holds every durable record.
   Once a database is open, every commit is flushed before it returns (FULL), unless its module saves in the background.
   The other exception is `runUnflushed`, for a record that only matters within the system's current boot: its commit doesn't wait for the disk (NORMAL), and the write-ahead log keeps it through a crash of the runtime, though not always through a crash or power loss of the system, after which the next start drops such records anyway.
   Each program's record is written that way, so starting and ending a program never waits for the disk.
-  A module whose saves must not hold the runtime while the disk stalls calls `saveInBackground` on its database.
-  A commit then only writes the log (NORMAL), and a thread of the runtime's, with its own connection, flushes it; one flush covers every save made before it, and `savedAsync` resolves once they are on the disk.
+  A module whose saves must not hold the runtime while the disk stalls calls `backgroundSaves.start()` on its database.
+  A commit then only writes the log (NORMAL), and a thread of the runtime's, with its own connection, flushes it; one flush covers every save made before it.
+  `savedAsync` resolves only after a flush that began after the save was written has succeeded; anything else, such as a thread that failed, rejects it.
   A change may be shown as saved, or start something outside the database, only after `savedAsync`; a power loss undoes a save that never waited for it, whole.
-  When the log reaches about 4 MB, that thread flushes it, moves it into the file, flushes the file and empties the log, then writes and flushes the new log's first record itself, since SQLite flushes a new log's header in the connection that writes first.
-  `readyToSaveAsync` holds new saves back while the log starts anew; the runtime keeps running meanwhile.
-  That first record writes the file's `user_version` again with its own value, so it changes nothing.
-  When the thread fails, the runtime logs why, flushes what was saved on its own connection, outside any transaction, and saves as other databases do until the next start; `savedAsync` rejects only when that flush fails too.
-  A close waits up to 5 seconds for the step the thread is at, then flushes the log itself.
+  When the log reaches about 4 MB, that thread flushes it, moves it into the file, flushes the file and empties the log (a `TRUNCATE` checkpoint), then writes and flushes the new log's first record itself, since SQLite flushes a new log's header in the connection that writes first.
+  `readyAsync` holds new saves back from before that copy until the new log has begun; the runtime keeps running meanwhile.
+  That first record writes the file's `user_version` again with its own value, read inside the same write transaction, so a version another connection writes meanwhile is kept.
+  When another connection writes or reads for longer than a second just then, the thread leaves the log as it is and tries again after a later save.
+  Three connections of the runtime's can be open to such a database at once: the module's own, this thread's, and, just after the opening, the one that flushes a new file or a log left behind; a backup or another program can add its own.
+  When the thread fails, the waiting saves reject, the runtime logs why, and each later save waits for the disk itself until the next start; the first `savedAsync` after it empties the log with a `TRUNCATE` checkpoint, and rejects until one has succeeded.
+  A close waits, without a limit, for the step the thread is at, since the thread must not write once the close has returned and another process may own the database, and then flushes the log itself; when that flush fails, the waiting saves reject and the runtime logs it.
+  When a disk holds that step for good, the app ends the runtime's process after its stop limit, which ends the thread and frees the database together.
   On macOS the thread asks the drive to empty its cache, which SQLite doesn't do for a commit, so `savedAsync` takes longer there than a commit does otherwise.
   Every database opens with `secure_delete` on, so SQLite overwrites a deleted row's bytes with zeros, and with incremental `auto_vacuum`, so the pages a delete frees can go back to the file system.
   A file in another `auto_vacuum` mode, such as one an earlier version created, is converted once as it opens, after its migrations, with `VACUUM` outside any transaction, which rewrites the whole file, then a `TRUNCATE` checkpoint, so the log doesn't keep a copy of it; a file already in that mode opens without it.

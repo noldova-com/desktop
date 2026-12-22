@@ -13,6 +13,7 @@ import "@noldova/context.core";
 
 export class LoggedNotesFixture implements Disposable {
   private static readonly VERSION: number = 7;
+  private static readonly LONG_LOG_COMMITS: number = 1_010;
   private static readonly TEXT: string = "saved ".repeat(1_000);
 
   public readonly database: DatabaseSync;
@@ -23,7 +24,7 @@ export class LoggedNotesFixture implements Disposable {
     this.file = file;
     this.database = new DatabaseSync(file);
     this.database.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA wal_autocheckpoint = 0; PRAGMA secure_delete = ON; PRAGMA user_version = ${LoggedNotesFixture.VERSION};`
-      + "CREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT NOT NULL) STRICT");
+      + "CREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT NOT NULL) STRICT; CREATE TABLE lengths (length INTEGER NOT NULL) STRICT; INSERT INTO lengths VALUES (0)");
   }
 
   public get log(): string {
@@ -34,6 +35,16 @@ export class LoggedNotesFixture implements Disposable {
     this.count += 1;
     this.database.prepare("INSERT INTO notes (id, title) VALUES (?, ?)").run(this.count, `${this.count} ${LoggedNotesFixture.TEXT}`);
     this.database.prepare("DELETE FROM notes WHERE id = ?").run(-this.count);
+  }
+
+  public lengthenLog(): void {
+    const lengthen = this.database.prepare("UPDATE lengths SET length = length + 1");
+    for (let i = 0; i < LoggedNotesFixture.LONG_LOG_COMMITS; i++)
+      lengthen.run();
+  }
+
+  public readSettings(): string {
+    return ["synchronous", "wal_autocheckpoint"].map(t => String(this.database.prepare(`PRAGMA ${t}`).get()?.[t])).join(",");
   }
 
   public copyTo(file: string): void {

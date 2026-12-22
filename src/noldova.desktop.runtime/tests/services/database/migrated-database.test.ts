@@ -16,11 +16,12 @@ import { Worker } from "node:worker_threads";
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DatabaseBusyException, DatabaseIoException, DataDirectory, type MigratedDatabase, Migration, MigrationException, ModuleDatabase } from "@noldova/desktop.runtime";
+import { DatabaseBusyException, DatabaseIoException, DataDirectory, type IModuleDatabase, type MigratedDatabase, Migration, MigrationException, ModuleDatabase } from "@noldova/desktop.runtime";
 
 import { CheckpointFixture } from "../../fixtures/checkpoint.fixture.js";
 import { CloseFixture } from "../../fixtures/close.fixture.js";
 import { DatabaseLockFixture } from "../../fixtures/database-lock.fixture.js";
+import { EarlierModuleDatabaseFixture } from "../../fixtures/earlier-module-database.fixture.js";
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
 import { FailedStatFixture } from "../../fixtures/failed-stat.fixture.js";
 import { HeldFlushFixture } from "../../fixtures/held-flush.fixture.js";
@@ -131,20 +132,21 @@ export class MigratedDatabaseTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
     const database = await ModuleDatabase.openAsync(directory, "levels", [MigratedDatabaseTests.LEVELS]);
-    await Promise.all([database.readyToSaveAsync(), database.savedAsync()]);
+    const saves = database.backgroundSaves;
+    await Promise.all([saves.readyAsync(), saves.savedAsync()]);
 
-    database.saveInBackground();
-    database.saveInBackground();
-    await database.readyToSaveAsync();
+    saves.start();
+    saves.start();
+    await saves.readyAsync();
     database.run(MigratedDatabaseTests.READ_LEVEL);
     database.runUnflushed(MigratedDatabaseTests.READ_LEVEL);
     database.transaction(() => database.run(MigratedDatabaseTests.READ_LEVEL).changes);
-    await database.savedAsync();
+    await saves.savedAsync();
     const settings = MigratedDatabaseTests.readSaveSettings(database);
     database.run(MigratedDatabaseTests.READ_LEVEL);
-    const last = database.savedAsync();
+    const last = saves.savedAsync();
     database.close();
-    await last;
+    await Promise.all([last, saves.savedAsync()]);
     using reopened = await ModuleDatabase.openAsync(directory, "levels", [MigratedDatabaseTests.LEVELS]);
 
     Assert.areEqual("1,0", settings);
@@ -153,39 +155,10 @@ export class MigratedDatabaseTests {
   }
 
   @TestMethod
-  public async waitsForTheDiskAtEachSaveAgainOnceTheOpenTransactionEndsWhenItsThreadFails(): Promise<void> {
-    using database = new MemoryDatabaseFixture();
-    const output = new TextOutputFixture();
-    database.run("BEGIN");
-    database.run("CREATE TABLE levels (level INTEGER NOT NULL) STRICT");
-    database.run("COMMIT");
+  public leavesADatabaseWithoutBackgroundSavesUsable(): void {
+    const database: IModuleDatabase = new EarlierModuleDatabaseFixture();
 
-    database.saveInBackground(output);
-    database.run("BEGIN");
-    const save = database.savedAsync();
-    await WaitFixture.untilAsync(() => output.text.length > 0, MigratedDatabaseTests.WAIT_LIMIT_MILLISECONDS);
-    const during = MigratedDatabaseTests.readSaveSettings(database);
-    database.run("COMMIT");
-    await save;
-
-    Assert.areEqual("1,0", during);
-    Assert.areEqual("2,1000", MigratedDatabaseTests.readSaveSettings(database));
-    Assert.isTrue(output.text.includes(":memory:"), output.text);
-  }
-
-  @TestMethod
-  public async closesWhileItWaitsForATransactionAfterItsThreadFailed(): Promise<void> {
-    const database = new MemoryDatabaseFixture();
-    const output = new TextOutputFixture();
-    database.saveInBackground(output);
-    database.run("BEGIN");
-    const save = database.savedAsync().then(() => null, (error: unknown) => error);
-    await WaitFixture.untilAsync(() => output.text.length > 0, MigratedDatabaseTests.WAIT_LIMIT_MILLISECONDS);
-
-    database.close();
-    await save;
-
-    Assert.throws(() => database.read("SELECT 1"), Error);
+    Assert.isUndefined(database.backgroundSaves);
   }
 
   @TestMethod

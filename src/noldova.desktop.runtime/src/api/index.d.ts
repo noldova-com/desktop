@@ -196,6 +196,38 @@ export declare class DatabaseBusyException extends RuntimeException {
 }
 
 /**
+ * The exception a save in the background fails with when it isn't known to be on the disk: the thread that flushes it
+ * ended first, or the transaction it belongs to is still open. The change stays in the database, but a power loss may
+ * undo it.
+ */
+export declare class SaveNotFlushedException extends RuntimeException {
+  /**
+   * The absolute path of the database.
+   */
+  public readonly file: string;
+
+  /**
+   * Why the save isn't known to be on the disk.
+   */
+  public readonly reason: string;
+
+  /**
+   * Creates the exception, with its message from the package's own text.
+   *
+   * @param file The absolute path of the database.
+   * @param reason Why the save isn't known to be on the disk.
+   * @param options The cause, when another error is behind it.
+   * @example
+   * ```ts
+   * import { SaveNotFlushedException } from "@noldova/desktop.runtime";
+   *
+   * export const failure: SaveNotFlushedException = new SaveNotFlushedException("notes.sqlite", "it exited with code 1");
+   * ```
+   */
+  public constructor(file: string, reason: string, options?: ExceptionOptions);
+}
+
+/**
  * The exception thrown when SQLite fails to read or write a database's files,
  * its "disk I/O error", so the failure names the file and SQLite's extended
  * code, such as 266 for a failed read. It keeps the SQLite error as its cause,
@@ -1967,71 +1999,27 @@ export declare class MigratedDatabase implements Disposable {
   public reclaimSpaceAsync(): Promise<void>;
 
   /**
-   * Makes the saves of this database wait for the disk on a thread of the runtime's instead of the calling one, until
-   * it closes. From then on `run` and `transaction` return once SQLite has written the change to its write-ahead log,
-   * which outlives a crash of the process, but not yet a power loss; {@link MigratedDatabase.savedAsync} says when it does.
-   * The same thread moves the log into the file each time it reaches about 4 MB, and new saves should then wait for
-   * {@link MigratedDatabase.readyToSaveAsync}. When the thread fails, the database says so in its diagnostics and saves as
-   * before the call, each save waiting for the disk itself. Calling it again does nothing.
+   * Saves this database's changes without holding the calling thread while the disk stalls, once
+   * {@link IBackgroundSaves.start} is called. Until then every save waits for the disk itself.
    *
-   * @param diagnostics Where it says why the thread ended; the process's standard error when left out.
-   * @throws Error synchronously when the database is closed, or the flush of a file this opening created fails.
    * @example
    * ```ts
    * import type { MigratedDatabase } from "@noldova/desktop.runtime";
    *
    * export function start(database: MigratedDatabase): void {
-   *   database.saveInBackground();
+   *   database.backgroundSaves.start();
    * }
    * ```
    */
-  public saveInBackground(diagnostics?: Writable): void;
-
-  /**
-   * Waits while the thread that {@link MigratedDatabase.saveInBackground} starts begins the write-ahead log anew, so a save
-   * right after it doesn't hold the calling thread. A save that doesn't wait for it is as safe, but may hold the
-   * thread until the log has started. Never wait for it inside a transaction.
-   *
-   * @returns A promise that resolves at once unless the log is starting anew.
-   * @example
-   * ```ts
-   * import type { MigratedDatabase } from "@noldova/desktop.runtime";
-   *
-   * export async function addNoteAsync(database: MigratedDatabase, id: string): Promise<void> {
-   *   await database.readyToSaveAsync();
-   *   database.run("INSERT INTO notes (id) VALUES (?)", id);
-   *   await database.savedAsync();
-   * }
-   * ```
-   */
-  public readyToSaveAsync(): Promise<void>;
-
-  /**
-   * Waits until every change committed before the call is on the disk, so a power loss can't undo it. One flush covers
-   * all the saves that wait for it. Without {@link MigratedDatabase.saveInBackground} it resolves at once, since each commit
-   * has waited for the disk itself. Call it after every save, also one that may be lost, without awaiting it then, since
-   * it is what starts the flush.
-   *
-   * @returns A promise that resolves once the changes are on the disk.
-   * @throws {DatabaseBusyException} As the rejection of the promise, when the thread failed or the database closed, and another connection kept the changes from being flushed then; they are still in the database.
-   * @throws {DatabaseIoException} As the rejection of the promise, when the thread failed and SQLite then failed to flush the changes too; they are still in the database, but a power loss may undo them.
-   * @example
-   * ```ts
-   * import type { MigratedDatabase } from "@noldova/desktop.runtime";
-   *
-   * export async function deleteNoteAsync(database: MigratedDatabase, id: string): Promise<void> {
-   *   database.run("DELETE FROM notes WHERE id = ?", id);
-   *   await database.savedAsync();
-   * }
-   * ```
-   */
-  public savedAsync(): Promise<void>;
+  public get backgroundSaves(): IBackgroundSaves;
 
   /**
    * Closes the database; closing again does nothing. Once this returns, nothing of the runtime's uses the database or
    * makes a file in its folder, so the folder can be moved or removed: the flush that the runtime starts after opening
    * has ended, or never starts. It never waits for another connection, and for a step of that flush that a slow disk
-   * hasn't finished, it waits up to 5 seconds; the flush then ends on its own.
+   * hasn't finished, it waits up to 5 seconds; the flush then ends on its own. When its saves run in the background,
+   * it waits without a limit for the step their thread is at, since that thread must not write once this has returned,
+   * then flushes what was saved itself; when that fails, it says so in the diagnostics and the waiting saves reject.
    *
    * @example
    * ```ts
@@ -8310,6 +8298,72 @@ export interface IRuntimePart {
 }
 
 /**
+ * Saves a database's changes in the background: `run` and `transaction` return once SQLite has written the change to
+ * its write-ahead log, which outlives a crash of the process, and a thread of the runtime's makes it outlive a power
+ * loss. {@link IBackgroundSaves.savedAsync} says when it does; until then a power loss may undo the change, whole.
+ */
+export interface IBackgroundSaves {
+  /**
+   * Starts the thread, until the database closes. When the thread fails, the saves that wait for it reject, the
+   * database says why in its diagnostics, and each later save waits for the disk itself, as before this call. Calling
+   * it again does nothing.
+   *
+   * @throws Error synchronously when the database is closed, the flush of a file this opening created fails, or the thread can't start; saves then keep waiting for the disk themselves.
+   * @example
+   * ```ts
+   * import type { IBackgroundSaves } from "@noldova/desktop.runtime";
+   *
+   * export function start(saves: IBackgroundSaves): void {
+   *   saves.start();
+   * }
+   * ```
+   */
+  start(): void;
+
+  /**
+   * Waits while the thread moves the write-ahead log into the file and begins it anew, which it does each time the log
+   * reaches about 4 MB, so a save right after it doesn't hold the calling thread. A save that doesn't wait for it is as
+   * safe, but may hold the thread until the log has started. Never wait for it inside a transaction.
+   *
+   * @returns A promise that resolves at once unless the log is starting anew.
+   * @example
+   * ```ts
+   * import type { IBackgroundSaves, IModuleDatabase } from "@noldova/desktop.runtime";
+   *
+   * export async function addNoteAsync(database: IModuleDatabase, saves: IBackgroundSaves, id: string): Promise<void> {
+   *   await saves.readyAsync();
+   *   database.run("INSERT INTO notes (id) VALUES (?)", id);
+   *   await saves.savedAsync();
+   * }
+   * ```
+   */
+  readyAsync(): Promise<void>;
+
+  /**
+   * Waits until every change committed before the call is on the disk, so a power loss can't undo it: it resolves only
+   * after a flush that began after the change was written has succeeded. One flush covers all the saves that wait for
+   * it. Before {@link IBackgroundSaves.start} it resolves at once, since each commit has waited for the disk itself.
+   * Call it after every save, also one that may be lost, since it is what starts the flush; a rejection nobody awaits
+   * is only written to the diagnostics.
+   *
+   * @returns A promise that resolves once the changes are on the disk.
+   * @throws {SaveNotFlushedException} As the rejection of the promise, when the thread failed before it had flushed the changes, or a transaction is still open. The changes are still in the database; after a failure, calling it again flushes them.
+   * @throws {DatabaseBusyException} As the rejection of the promise, when the thread failed or the database closed, and another connection kept the changes from being flushed then; calling it again on an open database tries again.
+   * @throws {DatabaseIoException} As the rejection of the promise, when SQLite failed to flush the changes after the thread failed or as the database closed; they are still in the database, but a power loss may undo them.
+   * @example
+   * ```ts
+   * import type { IBackgroundSaves, IModuleDatabase } from "@noldova/desktop.runtime";
+   *
+   * export async function deleteNoteAsync(database: IModuleDatabase, saves: IBackgroundSaves, id: string): Promise<void> {
+   *   database.run("DELETE FROM notes WHERE id = ?", id);
+   *   await saves.savedAsync();
+   * }
+   * ```
+   */
+  savedAsync(): Promise<void>;
+}
+
+/**
  * A module's own database as its runtime part uses it: queries, changes and
  * transactions. The runtime owns its lifetime.
  */
@@ -8420,64 +8474,20 @@ export interface IModuleDatabase {
   reclaimSpaceAsync(): Promise<void>;
 
   /**
-   * Makes the saves of this database wait for the disk on a thread of the runtime's instead of the calling one, until
-   * it closes. From then on `run` and `transaction` return once SQLite has written the change to its write-ahead log,
-   * which outlives a crash of the process, but not yet a power loss; {@link IModuleDatabase.savedAsync} says when it does.
-   * The same thread moves the log into the file each time it reaches about 4 MB, and new saves should then wait for
-   * {@link IModuleDatabase.readyToSaveAsync}. When the thread fails, the database says so in its diagnostics and saves as
-   * before the call, each save waiting for the disk itself. Calling it again does nothing.
+   * Saves this database's changes without holding the calling thread while the disk stalls, once
+   * {@link IBackgroundSaves.start} is called. Every database the runtime opens has it; an implementation of a
+   * module's own may leave it out, and its saves then count as on the disk once they return.
    *
-   * @throws Error synchronously when the database is closed, or the flush of a file this opening created fails.
    * @example
    * ```ts
    * import type { IModuleDatabase } from "@noldova/desktop.runtime";
    *
    * export function start(database: IModuleDatabase): void {
-   *   database.saveInBackground();
+   *   database.backgroundSaves?.start();
    * }
    * ```
    */
-  saveInBackground(): void;
-
-  /**
-   * Waits while the thread that {@link IModuleDatabase.saveInBackground} starts begins the write-ahead log anew, so a save
-   * right after it doesn't hold the calling thread. A save that doesn't wait for it is as safe, but may hold the
-   * thread until the log has started. Never wait for it inside a transaction.
-   *
-   * @returns A promise that resolves at once unless the log is starting anew.
-   * @example
-   * ```ts
-   * import type { IModuleDatabase } from "@noldova/desktop.runtime";
-   *
-   * export async function addNoteAsync(database: IModuleDatabase, id: string): Promise<void> {
-   *   await database.readyToSaveAsync();
-   *   database.run("INSERT INTO notes (id) VALUES (?)", id);
-   *   await database.savedAsync();
-   * }
-   * ```
-   */
-  readyToSaveAsync(): Promise<void>;
-
-  /**
-   * Waits until every change committed before the call is on the disk, so a power loss can't undo it. One flush covers
-   * all the saves that wait for it. Without {@link IModuleDatabase.saveInBackground} it resolves at once, since each commit
-   * has waited for the disk itself. Call it after every save, also one that may be lost, without awaiting it then, since
-   * it is what starts the flush.
-   *
-   * @returns A promise that resolves once the changes are on the disk.
-   * @throws {DatabaseBusyException} As the rejection of the promise, when the thread failed or the database closed, and another connection kept the changes from being flushed then; they are still in the database.
-   * @throws {DatabaseIoException} As the rejection of the promise, when the thread failed and SQLite then failed to flush the changes too; they are still in the database, but a power loss may undo them.
-   * @example
-   * ```ts
-   * import type { IModuleDatabase } from "@noldova/desktop.runtime";
-   *
-   * export async function deleteNoteAsync(database: IModuleDatabase, id: string): Promise<void> {
-   *   database.run("DELETE FROM notes WHERE id = ?", id);
-   *   await database.savedAsync();
-   * }
-   * ```
-   */
-  savedAsync(): Promise<void>;
+  readonly backgroundSaves?: IBackgroundSaves;
 }
 
 /**

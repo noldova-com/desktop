@@ -8,11 +8,14 @@
 
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { DatabaseBusyException, SaveNotFlushedException } from "@noldova/desktop.runtime";
 
 import { BackgroundSaves } from "../../../src/services/database/background-saves.js";
+import { FailingWorkerStartFixture } from "../../fixtures/failing-worker-start.fixture.js";
 import { LoggedNotesFixture } from "../../fixtures/logged-notes.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
@@ -23,123 +26,276 @@ export class BackgroundSavesTests {
   private static readonly NAME: string = "notes #1 50% é.sqlite";
   private static readonly WAIT_LIMIT_MILLISECONDS: number = 30_000;
   private static readonly SHORT_WAIT_MILLISECONDS: number = 100;
-  private static readonly LOG_HEADER_BYTES: number = 32;
-  private static readonly FRAME_BYTES: number = 4_120;
+  private static readonly LOG_LIMIT_BYTES: number = 4_096_000;
   private static readonly PAGE_BYTES: number = 4_096;
-  private static readonly SMALL_LOG_BYTES: number = 60_000;
+  private static readonly VERSION_WRITES: number = 200;
 
   @TestMethod
   public async saysASaveIsOnTheDiskAndLeavesAShortLogAsItIs(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     using notes = new LoggedNotesFixture(path.join(folder.path, BackgroundSavesTests.NAME));
     const output = new TextOutputFixture();
-    const saves = new BackgroundSaves(notes.file, () => Promise.resolve(), output);
+    const saves = BackgroundSavesTests.start(notes, output);
 
     notes.add();
     const size = statSync(notes.log).size;
     await Promise.all([saves.savedAsync(), saves.savedAsync()]);
     await saves.savedAsync();
     const isReady = !await WaitFixture.isPendingAsync(saves.readyAsync());
-    saves.stop(() => undefined);
+    const kept = statSync(notes.log).size;
+    saves.stop();
 
     Assert.isTrue(isReady);
-    Assert.areEqual(size, statSync(notes.log).size);
+    Assert.areEqual(size, kept);
     Assert.areEqual(String.empty, output.text);
   }
 
   @TestMethod
-  public async startsALongLogAnewWhileNewSavesWaitAndKeepsTheVersion(): Promise<void> {
+  public async holdsNewSavesBackFromBeforeTheLogIsCopiedUntilTheNextOneHasBegun(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     using notes = new LoggedNotesFixture(path.join(folder.path, BackgroundSavesTests.NAME));
-    const saves = new BackgroundSaves(notes.file, () => Promise.resolve(), new TextOutputFixture(), 1);
+    const saves = BackgroundSavesTests.start(notes);
     notes.add();
-
-    notes.database.exec("BEGIN IMMEDIATE");
-    const first = saves.savedAsync();
-    const hasClosed = await WaitFixture.untilAsync(() => WaitFixture.isPendingAsync(saves.readyAsync()), BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS, 1);
-    notes.add();
-    notes.database.exec("COMMIT");
+    notes.lengthenLog();
     const size = statSync(notes.log).size;
-    await saves.readyAsync();
-    await Promise.all([first, saves.savedAsync()]);
-    const hasRestarted = await WaitFixture.untilAsync(() => statSync(notes.log).size < size, BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS);
-    saves.stop(() => undefined);
 
-    Assert.isTrue(hasClosed);
-    Assert.isTrue(hasRestarted);
+    await saves.savedAsync();
+    const isHeld = await WaitFixture.isPendingAsync(saves.readyAsync());
+    await saves.readyAsync();
+    const begun = statSync(notes.log).size;
+    notes.add();
+    await saves.savedAsync();
+    saves.stop();
+
+    Assert.isTrue(size >= BackgroundSavesTests.LOG_LIMIT_BYTES, String(size));
+    Assert.isTrue(isHeld);
+    Assert.isTrue(begun > 0 && begun < size, String(begun));
     Assert.areEqual(LoggedNotesFixture.expected(2), LoggedNotesFixture.describe(notes.file));
+  }
+
+  @TestMethod
+  public async keepsAVersionAnotherConnectionWritesWhileTheLogStartsAnew(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using notes = new LoggedNotesFixture(path.join(folder.path, "notes.sqlite"));
+    using other = new DatabaseSync(notes.file, { timeout: BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS });
+    other.exec("PRAGMA synchronous = NORMAL; PRAGMA wal_autocheckpoint = 0");
+    const saves = BackgroundSavesTests.start(notes, new TextOutputFixture(), BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS);
+    let version = 100;
+    let lost = 0;
+    let restarts = 0;
+
+    for (let round = 0; round < 3; round++) {
+      notes.lengthenLog();
+      const size = statSync(notes.log).size;
+      await saves.savedAsync();
+      const deadline = performance.now() + BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS;
+      let hasRestarted = false;
+      for (let left = BackgroundSavesTests.VERSION_WRITES; left > 0 && performance.now() < deadline; left -= hasRestarted ? 1 : 0) {
+        version += 1;
+        other.exec(`PRAGMA user_version = ${version}`);
+        lost += other.prepare("PRAGMA user_version").get()?.["user_version"] === version ? 0 : 1;
+        hasRestarted ||= statSync(notes.log).size < size;
+      }
+      restarts += hasRestarted ? 1 : 0;
+      await saves.readyAsync();
+    }
+    const kept = other.prepare("PRAGMA user_version").get()?.["user_version"];
+    saves.stop();
+
+    Assert.areEqual(3, restarts);
+    Assert.areEqual(0, lost);
+    Assert.areEqual(version, kept);
+  }
+
+  @TestMethod
+  public async savesOnWhenAnotherConnectionWritesFirstInTheNewLog(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using notes = new LoggedNotesFixture(path.join(folder.path, "notes.sqlite"));
+    using other = new DatabaseSync(notes.file, { timeout: 0 });
+    const output = new TextOutputFixture();
+    const saves = BackgroundSavesTests.start(notes, output, BackgroundSavesTests.SHORT_WAIT_MILLISECONDS);
+    const deadline = performance.now() + BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS;
+    let isFirst = false;
+
+    while (!isFirst && performance.now() < deadline) {
+      notes.lengthenLog();
+      await saves.savedAsync();
+      isFirst = BackgroundSavesTests.lockEmptyLog(other, notes.log, deadline);
+      await saves.readyAsync();
+      if (other.isTransaction)
+        other.exec("COMMIT");
+    }
+    notes.add();
+    await saves.savedAsync();
+    saves.stop();
+
+    Assert.isTrue(isFirst);
+    Assert.areEqual(String.empty, output.text);
+    Assert.areEqual(LoggedNotesFixture.expected(1), LoggedNotesFixture.describe(notes.file));
   }
 
   @TestMethod
   public async savesOnWhenAnOpenTransactionKeepsTheLogFromStartingAnew(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     using notes = new LoggedNotesFixture(path.join(folder.path, BackgroundSavesTests.NAME));
-    const saves = new BackgroundSaves(notes.file, () => Promise.resolve(), new TextOutputFixture(), 1, BackgroundSavesTests.SHORT_WAIT_MILLISECONDS);
-    notes.add();
+    using other = new DatabaseSync(notes.file);
+    const output = new TextOutputFixture();
+    const saves = BackgroundSavesTests.start(notes, output, BackgroundSavesTests.SHORT_WAIT_MILLISECONDS);
+    notes.lengthenLog();
     const size = statSync(notes.log).size;
-    notes.database.exec("BEGIN IMMEDIATE");
+    other.exec("BEGIN IMMEDIATE");
 
     await saves.savedAsync();
     const second = saves.savedAsync();
-    await WaitFixture.untilAsync(() => WaitFixture.isPendingAsync(saves.readyAsync()), BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS, 1);
+    const isHeld = await WaitFixture.isPendingAsync(saves.readyAsync());
     const third = saves.savedAsync();
     await Promise.all([second, third, saves.readyAsync()]);
     const kept = statSync(notes.log).size;
-    notes.database.exec("COMMIT");
-    saves.stop(() => undefined);
+    other.exec("COMMIT");
+    saves.stop();
 
+    Assert.isTrue(isHeld);
     Assert.areEqual(size, kept);
+    Assert.areEqual(String.empty, output.text);
   }
 
   @TestMethod
-  public async fallsBackWhenItsThreadFailsAndSaysWhy(): Promise<void> {
+  public async refusesASaveWhoseTransactionIsStillOpen(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
-    const file = path.join(folder.path, "missing.sqlite");
-    const output = new TextOutputFixture();
-    const fallBack = Promise.withResolvers<void>();
-    const saves = new BackgroundSaves(file, () => fallBack.promise, output);
+    using notes = new LoggedNotesFixture(path.join(folder.path, "notes.sqlite"));
+    const saves = new BackgroundSaves(notes.database, notes.file);
+    notes.database.exec("BEGIN");
 
-    const save = saves.savedAsync();
-    const hasClosed = await WaitFixture.untilAsync(() => WaitFixture.isPendingAsync(saves.readyAsync()), BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS);
-    const later = saves.savedAsync();
-    fallBack.resolve();
-    await Promise.all([save, later, saves.readyAsync(), saves.savedAsync()]);
-    saves.stop(() => {
-      throw new Error("never flushed");
-    });
-
-    Assert.isTrue(hasClosed);
-    Assert.isTrue(output.text.startsWith(`The thread that saves the database ${file} in the background ended`), output.text);
-  }
-
-  @TestMethod
-  public async fallsBackWhenItsThreadEndsWithoutAnError(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
-    using notes = new LoggedNotesFixture(path.join(folder.path, BackgroundSavesTests.NAME));
-    const output = new TextOutputFixture();
-    let fallBacks = 0;
-    process.once("worker", worker => void worker.terminate());
-    const saves = new BackgroundSaves(notes.file, () => {
-      fallBacks += 1;
-      return Promise.resolve();
-    }, output);
-
+    const before = await Assert.throwsAsync(() => saves.savedAsync(), SaveNotFlushedException);
+    notes.database.exec("COMMIT");
+    saves.start();
+    notes.database.exec("BEGIN");
+    const after = await Assert.throwsAsync(() => saves.savedAsync(), SaveNotFlushedException);
+    notes.database.exec("COMMIT");
     await saves.savedAsync();
-    await saves.readyAsync();
+    saves.stop();
 
-    Assert.areEqual(1, fallBacks);
-    Assert.isTrue(output.text.includes(": it exited with code "), output.text);
+    Assert.areEqual("its transaction is still open", before.reason);
+    Assert.areEqual(notes.file, after.file);
   }
 
   @TestMethod
-  public async refusesTheWaitingSavesWhenTheFallBackFailsToo(): Promise<void> {
+  public async keepsWaitingForTheDiskAtEachSaveWhenItsThreadCannotStart(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
-    const saves = new BackgroundSaves(path.join(folder.path, "missing.sqlite"), () => Promise.reject(new Error("no disk")), new TextOutputFixture());
+    using notes = new LoggedNotesFixture(path.join(folder.path, "notes.sqlite"));
+    const saves = new BackgroundSaves(notes.database, notes.file);
+    let failure: Error;
+    {
+      using _ = new FailingWorkerStartFixture("no more threads");
+      failure = Assert.throws(() => saves.start(), Error);
+    }
 
-    const failure = await Assert.throwsAsync(() => saves.savedAsync(), Error);
-    await Promise.all([saves.readyAsync(), saves.savedAsync()]);
+    const settings = notes.readSettings();
+    await saves.savedAsync();
+    saves.start();
+    const started = notes.readSettings();
+    await saves.savedAsync();
+    saves.stop();
 
-    Assert.areEqual("no disk", failure.message);
+    Assert.areEqual("no more threads", failure.message);
+    Assert.areEqual("2,1000", settings);
+    Assert.areEqual("1,0", started);
+  }
+
+  @TestMethod
+  public async refusesEveryWaitingSaveWhenItsThreadFailsAndThenWaitsForTheDiskItself(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using notes = new LoggedNotesFixture(path.join(folder.path, "notes.sqlite"));
+    const output = new TextOutputFixture();
+    const missing = path.join(folder.path, "missing.sqlite");
+    const saves = new BackgroundSaves(notes.database, missing, () => undefined, output);
+    saves.start();
+    notes.add();
+
+    const failures = await Promise.all([saves.savedAsync(), saves.savedAsync()].map(t => t.then(() => null, (error: unknown) => error)));
+    await saves.readyAsync();
+    const settings = notes.readSettings();
+    await saves.savedAsync();
+    const size = statSync(notes.log).size;
+    saves.stop();
+
+    Assert.isTrue(failures.every(t => t instanceof SaveNotFlushedException), failures.join());
+    Assert.areEqual("2,1000", settings);
+    Assert.areEqual(0, size);
+    Assert.isTrue(output.text.startsWith(`The thread that saves the database ${missing} in the background ended`), output.text);
+  }
+
+  @TestMethod
+  public async saysNoToEachSaveUntilAFlushWorksAgainOnceItsThreadHasEnded(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using notes = new LoggedNotesFixture(path.join(folder.path, "notes.sqlite"));
+    notes.add();
+    using reader = new DatabaseSync(notes.file, { readOnly: true });
+    reader.exec("BEGIN");
+    reader.prepare("SELECT count(*) FROM notes").get();
+    const output = new TextOutputFixture();
+    process.once("worker", worker => void worker.terminate());
+    const saves = BackgroundSavesTests.start(notes, output);
+    notes.add();
+
+    const first = await Assert.throwsAsync(() => saves.savedAsync(), SaveNotFlushedException);
+    const second = await Assert.throwsAsync(() => saves.savedAsync(), DatabaseBusyException);
+    const third = await Assert.throwsAsync(() => saves.savedAsync(), DatabaseBusyException);
+    reader.exec("COMMIT");
+    await saves.savedAsync();
+    const size = statSync(notes.log).size;
+    await saves.savedAsync();
+    saves.stop();
+
+    Assert.isTrue(first.reason.startsWith("it exited with code "), first.reason);
+    Assert.areEqual(notes.file, second.file);
+    Assert.areEqual(notes.file, third.file);
+    Assert.areEqual(0, size);
+  }
+
+  @TestMethod
+  public async waitsForTheDiskAgainOnlyOnceTheTransactionOpenAtItsThreadsEndIsOver(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using notes = new LoggedNotesFixture(path.join(folder.path, "notes.sqlite"));
+    const output = new TextOutputFixture();
+    process.once("worker", worker => void worker.terminate());
+    const saves = BackgroundSavesTests.start(notes, output);
+    notes.database.exec("BEGIN");
+    notes.add();
+
+    await WaitFixture.untilAsync(() => output.text.length > 0, BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS);
+    const during = notes.readSettings();
+    notes.database.exec("COMMIT");
+    await saves.savedAsync();
+    const after = notes.readSettings();
+    saves.stop();
+
+    Assert.areEqual("1,0", during);
+    Assert.areEqual("2,1000", after);
+  }
+
+  @TestMethod
+  public async leavesNoUnhandledRejectionWhenNobodyAwaitsARefusedSave(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using notes = new LoggedNotesFixture(path.join(folder.path, "notes.sqlite"));
+    const output = new TextOutputFixture();
+    const unhandled: unknown[] = [];
+    const note = (error: unknown): void => void unhandled.push(error);
+    process.on("unhandledRejection", note);
+    process.once("worker", worker => void worker.terminate());
+    const saves = BackgroundSavesTests.start(notes, output);
+
+    void saves.savedAsync();
+    const hasFailed = await WaitFixture.untilAsync(() => output.text.length > 0, BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS);
+    await WaitFixture.untilAsync(() => !notes.database.isTransaction, BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS);
+    await new Promise<void>(resolve => {
+      setImmediate(resolve);
+    });
+    process.off("unhandledRejection", note);
+    saves.stop();
+
+    Assert.isTrue(hasFailed);
+    Assert.areEqual(0, unhandled.length);
   }
 
   @TestMethod
@@ -147,55 +303,98 @@ export class BackgroundSavesTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     using notes = new LoggedNotesFixture(path.join(folder.path, BackgroundSavesTests.NAME));
     const output = new TextOutputFixture();
-    const ended = Promise.withResolvers<void>();
-    process.once("worker", worker => worker.once("exit", () => ended.resolve()));
-    const flushed = new BackgroundSaves(notes.file, () => Promise.resolve(), output);
-    const refused = new BackgroundSaves(notes.file, () => Promise.resolve(), output);
-    const save = flushed.savedAsync();
-    const other = refused.savedAsync().then(() => null, (error: unknown) => error);
-    let flushes = 0;
+    const saves = BackgroundSavesTests.start(notes, output);
+    notes.add();
+    const save = saves.savedAsync();
 
-    flushed.stop(() => {
-      flushes += 1;
-    });
-    flushed.stop(() => {
-      flushes += 1;
-    });
-    refused.stop(() => {
-      throw new Error("no disk");
-    }, 0);
+    saves.stop();
     await save;
-    await ended.promise;
+    saves.stop();
+    await saves.savedAsync();
 
-    Assert.areEqual("Error: no disk", String(await other));
-    Assert.areEqual(1, flushes);
+    Assert.areEqual(0, statSync(notes.log).size);
     Assert.areEqual(String.empty, output.text);
   }
 
   @TestMethod
-  public async keepsEveryReportedSaveWhereverAPowerLossCutsTheLog(): Promise<void> {
+  public async refusesTheWaitingAndLaterSavesWhenTheFlushOfItsStopFails(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     using notes = new LoggedNotesFixture(path.join(folder.path, "notes.sqlite"));
-    const created = statSync(notes.log).size;
-    const sizes: number[] = [];
-    for (let i = 0; i < 6; i++) {
-      notes.add();
-      sizes.push(statSync(notes.log).size);
-    }
-    const content = readFileSync(notes.file);
-    const log = LoggedNotesFixture.readLog(notes.file);
+    notes.add();
+    using reader = new DatabaseSync(notes.file, { readOnly: true });
+    reader.exec("BEGIN");
+    reader.prepare("SELECT count(*) FROM notes").get();
+    const output = new TextOutputFixture();
+    const saves = BackgroundSavesTests.start(notes, output);
+    notes.add();
+    const save = saves.savedAsync().then(() => null, (error: unknown) => error);
+
+    saves.stop();
+    const refused = await save;
+    const later = await Assert.throwsAsync(() => saves.savedAsync(), DatabaseBusyException);
+    reader.exec("COMMIT");
+
+    Assert.isTrue(refused instanceof DatabaseBusyException, String(refused));
+    Assert.areEqual(notes.file, later.file);
+    Assert.isTrue(output.text.startsWith(`The runtime could not flush the last saves of the database ${notes.file} as it closed: `), output.text);
+  }
+
+  @TestMethod
+  public async hasClosedItsThreadsConnectionWhenItsStopReturns(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const unstarted = new LoggedNotesFixture(path.join(folder.path, "unstarted.sqlite"));
+    const ended = Promise.withResolvers<void>();
+    process.once("worker", worker => worker.once("exit", () => ended.resolve()));
+    BackgroundSavesTests.start(unstarted).stop();
+    const first = BackgroundSavesTests.leaveLog(unstarted);
+    await ended.promise;
+    const later = BackgroundSavesTests.leaveLog(unstarted);
+    unstarted.database.close();
+
+    using held = new LoggedNotesFixture(path.join(folder.path, "held.sqlite"));
+    using reader = new DatabaseSync(held.file, { readOnly: true });
+    const saves = BackgroundSavesTests.start(held, new TextOutputFixture());
+    held.add();
+    reader.exec("BEGIN");
+    reader.prepare("SELECT count(*) FROM notes").get();
+    held.lengthenLog();
+    await saves.savedAsync();
+    const isRestarting = await WaitFixture.isPendingAsync(saves.readyAsync());
+    saves.stop();
+    reader.close();
+    const last = BackgroundSavesTests.leaveLog(held);
+
+    Assert.areEqual("delete,delete", [first, later].join());
+    Assert.isTrue(isRestarting);
+    Assert.areEqual("delete", last);
+  }
+
+  @TestMethod
+  public async keepsEveryReportedSaveWhereverAPowerLossCutsWhatItHadNotFlushed(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using notes = new LoggedNotesFixture(path.join(folder.path, "notes.sqlite"));
+    const saves = BackgroundSavesTests.start(notes);
     const copy = path.join(folder.path, "cut.sqlite");
     const seen: string[] = [];
     const expected: string[] = [];
 
-    for (let frame = created; frame <= log.length; frame += BackgroundSavesTests.FRAME_BYTES)
-      for (const cut of [frame, frame + 12, frame + 2_000].filter(t => t <= log.length)) {
+    for (let i = 0; i < 4; i++) {
+      notes.add();
+      await saves.savedAsync();
+      const reported = notes.count;
+      const flushed = statSync(notes.log).size;
+      notes.add();
+      const content = readFileSync(notes.file);
+      const log = LoggedNotesFixture.readLog(notes.file);
+      for (let cut = flushed; cut < log.length; cut += BackgroundSavesTests.PAGE_BYTES / 2) {
         LoggedNotesFixture.write(copy, content, log.subarray(0, cut));
-        seen.push(`${cut}: ${LoggedNotesFixture.describe(copy)}`);
-        expected.push(`${cut}: ${LoggedNotesFixture.expected(sizes.filter(t => t <= cut).length)}`);
+        seen.push(LoggedNotesFixture.describe(copy));
+        expected.push(LoggedNotesFixture.expected(reported));
       }
+    }
+    saves.stop();
 
-    Assert.areEqual(0, (log.length - BackgroundSavesTests.LOG_HEADER_BYTES) % BackgroundSavesTests.FRAME_BYTES);
+    Assert.isTrue(seen.length > 4, String(seen.length));
     Assert.areEqual(expected.join("\n"), seen.join("\n"));
   }
 
@@ -207,15 +406,15 @@ export class BackgroundSavesTests {
     notes.database.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get();
     for (let i = 0; i < 5; i++)
       notes.add();
+    notes.lengthenLog();
     const before = readFileSync(notes.file);
     const log = LoggedNotesFixture.readLog(notes.file);
-    const saves = new BackgroundSaves(notes.file, () => Promise.resolve(), new TextOutputFixture(), 1);
+    const saves = BackgroundSavesTests.start(notes);
     await saves.savedAsync();
-    await WaitFixture.untilAsync(() => statSync(notes.log).size < log.length && statSync(notes.log).size > 0, BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS, 1);
-    await saves.savedAsync();
-    saves.stop(() => undefined);
+    await saves.readyAsync();
     const after = readFileSync(notes.file);
     const restarted = LoggedNotesFixture.readLog(notes.file);
+    saves.stop();
     const copy = path.join(folder.path, "copied.sqlite");
     const seen: string[] = [];
 
@@ -229,6 +428,7 @@ export class BackgroundSavesTests {
     }
 
     Assert.isTrue(after.length > before.length);
+    Assert.isTrue(restarted.length > 0 && restarted.length < log.length);
     Assert.areEqual(LoggedNotesFixture.expected(6), [...new Set(seen)].join("\n"));
   }
 
@@ -236,16 +436,18 @@ export class BackgroundSavesTests {
   public async keepsEveryReportedSaveInCopiesTakenWhileItsThreadWorks(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     using notes = new LoggedNotesFixture(path.join(folder.path, "notes.sqlite"));
-    const saves = new BackgroundSaves(notes.file, () => Promise.resolve(), new TextOutputFixture(), BackgroundSavesTests.SMALL_LOG_BYTES);
+    const saves = BackgroundSavesTests.start(notes);
     const copy = path.join(folder.path, "taken.sqlite");
     const seen: string[] = [];
     const expected: string[] = [];
     let restarts = 0;
     let size = 0;
 
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 12; i++) {
       await saves.readyAsync();
       notes.add();
+      if (i % 4 === 0)
+        notes.lengthenLog();
       await saves.savedAsync();
       notes.copyTo(copy);
       const taken = LoggedNotesFixture.readLog(copy).length;
@@ -254,9 +456,39 @@ export class BackgroundSavesTests {
       seen.push(LoggedNotesFixture.describe(copy));
       expected.push(LoggedNotesFixture.expected(notes.count));
     }
-    saves.stop(() => undefined);
+    saves.stop();
 
     Assert.areEqual(expected.join("\n"), seen.join("\n"));
     Assert.isTrue(restarts > 1, String(restarts));
+  }
+
+  private static start(notes: LoggedNotesFixture, output: TextOutputFixture = new TextOutputFixture(), busyTimeout?: number): BackgroundSaves {
+    const saves = new BackgroundSaves(notes.database, notes.file, () => undefined, output, busyTimeout);
+    saves.start();
+    return saves;
+  }
+
+  private static leaveLog(notes: LoggedNotesFixture): string {
+    const mode = String(notes.database.prepare("PRAGMA journal_mode = DELETE").get()?.["journal_mode"]);
+    notes.database.exec("PRAGMA journal_mode = WAL");
+    return mode;
+  }
+
+  private static lockEmptyLog(other: DatabaseSync, log: string, deadline: number): boolean {
+    while (performance.now() < deadline) {
+      try {
+        other.exec("BEGIN IMMEDIATE");
+      }
+      catch {
+        continue;
+      }
+      const size = statSync(log).size;
+      if (size === 0)
+        return true;
+      other.exec("COMMIT");
+      if (size < BackgroundSavesTests.LOG_LIMIT_BYTES)
+        return false;
+    }
+    return false;
   }
 }

@@ -175,6 +175,7 @@ export class Resources {
   public static readonly emptyLogAtTimesStatement: string = "PRAGMA wal_autocheckpoint = 1000";
   public static readonly fullLogFlushStatement: string = "PRAGMA fullfsync = ON";
   public static readonly readUserVersionStatement: string = "PRAGMA user_version";
+  public static readonly saveNotCommitted: string = "its transaction is still open";
   public static readonly backgroundLogLimitBytes: number = 4_096_000;
   public static readonly backgroundSaveBusyTimeout: number = 1_000;
   public static readonly readBusyTimeoutStatement: string = "PRAGMA busy_timeout";
@@ -339,38 +340,51 @@ export class Resources {
     "const { closeSync, fdatasyncSync, fstatSync, openSync } = require('node:fs');",
     "const { DatabaseSync } = require('node:sqlite');",
     "const { parentPort, workerData } = require('node:worker_threads');",
-    "const { steps } = workerData;",
-    "const database = new DatabaseSync(new URL(workerData.location), { timeout: workerData.timeout });",
-    "for (const setting of workerData.settings)",
-    "  database.exec(setting);",
-    "const readVersion = () => database.prepare(workerData.readVersion).get().user_version;",
-    "readVersion();",
-    "const log = openSync(workerData.log, 'r+');",
-    "const take = step => {",
-    "  if (step === steps.save) {",
+    "const { state } = workerData;",
+    "if (Atomics.compareExchange(state, workerData.stateIndex, workerData.waiting, workerData.running) === workerData.waiting) {",
+    "  let database = null;",
+    "  let log = null;",
+    "  process.on('exit', () => {",
+    "    try {",
+    "      if (log !== null)",
+    "        closeSync(log);",
+    "      database?.close();",
+    "    } finally {",
+    "      Atomics.store(state, workerData.stateIndex, workerData.ended);",
+    "      Atomics.notify(state, workerData.stateIndex);",
+    "    }",
+    "  });",
+    "  database = new DatabaseSync(new URL(workerData.location), { timeout: workerData.timeout });",
+    "  for (const setting of workerData.settings)",
+    "    database.exec(setting);",
+    "  const readVersion = () => database.prepare(workerData.version).get().user_version;",
+    "  readVersion();",
+    "  log = openSync(workerData.log, 'r+');",
+    "  const save = () => {",
     "    fdatasyncSync(log);",
     "    return fstatSync(log).size >= workerData.logLimit;",
-    "  }",
-    "  if (step === steps.copy) {",
-    "    const copied = database.prepare(workerData.copy).get();",
-    "    return copied.busy !== workerData.busy && copied.log === copied.checkpointed;",
-    "  }",
-    "  if (database.prepare(workerData.restart).get().busy === workerData.busy)",
-    "    return false;",
-    "  database.exec(`${workerData.readVersion} = ${readVersion()}`);",
-    "  return true;",
-    "};",
-    "parentPort.on('message', step => {",
-    "  if (step !== null) {",
-    "    parentPort.postMessage(take(step));",
-    "    return;",
-    "  }",
-    "  closeSync(log);",
-    "  database.close();",
-    "  parentPort.close();",
-    "  Atomics.store(workerData.ended, 0, 1);",
-    "  Atomics.notify(workerData.ended, 0);",
-    "});"
+    "  };",
+    "  const restart = () => {",
+    "    if (database.prepare(workerData.restart).get().busy === workerData.busy)",
+    "      return false;",
+    "    try {",
+    "      database.exec(workerData.begin);",
+    "    } catch (error) {",
+    "      if (error.errcode % workerData.codeModulus !== workerData.busyCode)",
+    "        throw error;",
+    "      return false;",
+    "    }",
+    "    database.exec(`${workerData.version} = ${readVersion()}`);",
+    "    database.exec(workerData.commit);",
+    "    return true;",
+    "  };",
+    "  parentPort.on('message', step => {",
+    "    if (step === null || Atomics.load(state, workerData.stopIndex) === 1)",
+    "      parentPort.close();",
+    "    else",
+    "      parentPort.postMessage(step === workerData.restartStep ? restart() : save());",
+    "  });",
+    "}"
   ].join("\n");
   public static readonly windowStateWriterScript: string = [
     "const { DatabaseSync } = require('node:sqlite');",
@@ -2376,7 +2390,15 @@ export class Resources {
   }
 
   public static formatBackgroundSavesEnded(file: string, reason: string): string {
-    return `The thread that saves the database ${file} in the background ended, so until the next start each save waits for the disk itself: ${reason}\n`;
+    return `The thread that saves the database ${file} in the background ended, so the saves that waited for it failed, and until the next start each save waits for the disk itself: ${reason}\n`;
+  }
+
+  public static formatSaveNotFlushed(file: string, reason: string): string {
+    return `A save in the database ${file} isn't known to be on the disk: ${reason}`;
+  }
+
+  public static formatSavesNotFlushedAtClose(file: string, reason: string): string {
+    return `The runtime could not flush the last saves of the database ${file} as it closed: ${reason}\n`;
   }
 
   public static formatNewDatabaseNotFlushed(file: string, reason: string): string {

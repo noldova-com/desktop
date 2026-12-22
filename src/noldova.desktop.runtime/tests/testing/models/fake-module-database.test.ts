@@ -20,9 +20,7 @@ export class FakeModuleDatabaseTests {
     run: ["answered", t => t.run("DELETE FROM notes WHERE id = ?", 1)],
     transaction: ["answered", t => t.transaction<number>(() => 3)],
     reclaimSpaceAsync: ["answered", t => t.reclaimSpaceAsync()],
-    saveInBackground: ["answered", t => t.saveInBackground()],
-    readyToSaveAsync: ["answered", t => t.readyToSaveAsync()],
-    savedAsync: ["answered", t => t.savedAsync()]
+    backgroundSaves: ["property", t => t.backgroundSaves]
   };
 
   @TestMethod

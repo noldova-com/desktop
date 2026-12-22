@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { DatabaseSync } from "node:sqlite";
 import type { Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
@@ -13,26 +14,56 @@ import { Worker } from "node:worker_threads";
 import "@noldova/context.core";
 
 import { BackgroundSaveStep } from "../../enums/background-save-step.js";
+import { SaveNotFlushedException } from "../../exceptions/save-not-flushed.exception.js";
+import type { IBackgroundSaves } from "../../interfaces/i-background-saves.js";
 import { Resources } from "../../resources.js";
+import { DatabaseFlush } from "./database-flush.js";
+import { DatabaseIo } from "./database-io.js";
 
-export class BackgroundSaves {
+export class BackgroundSaves implements IBackgroundSaves {
+  private readonly connection: DatabaseSync;
   private readonly file: string;
-  private readonly fallBackAsync: () => Promise<void>;
+  private readonly prepare: () => void;
   private readonly diagnostics: Writable;
-  private readonly ended: Int32Array = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
+  private readonly busyTimeout: number;
+  private readonly state: Int32Array = new Int32Array(new SharedArrayBuffer(2 * Int32Array.BYTES_PER_ELEMENT));
   private readonly waiting: PromiseWithResolvers<void>[] = [];
   private readonly covered: PromiseWithResolvers<void>[] = [];
-  private worker: Worker | null;
+  private worker: Worker | null = null;
   private step: BackgroundSaveStep | null = null;
   private gate: PromiseWithResolvers<void> | null = null;
-  private isOver: boolean = false;
+  private synchronous: string = Resources.openSynchronousStatement;
+  private isStarted: boolean = false;
+  private isFlushOwed: boolean = false;
 
-  public constructor(file: string, fallBackAsync: () => Promise<void>, diagnostics: Writable, logLimit: number = Resources.backgroundLogLimitBytes,
+  public constructor(connection: DatabaseSync, file: string, prepare: () => void = () => undefined, diagnostics: Writable = process.stderr,
     busyTimeout: number = Resources.backgroundSaveBusyTimeout) {
+    this.connection = connection;
     this.file = file;
-    this.fallBackAsync = fallBackAsync;
+    this.prepare = prepare;
     this.diagnostics = diagnostics;
-    this.worker = this.open(logLimit, busyTimeout);
+    this.busyTimeout = busyTimeout;
+  }
+
+  public get synchronousStatement(): string {
+    return this.synchronous;
+  }
+
+  public start(): void {
+    if (this.isStarted)
+      return;
+    DatabaseIo.run(this.file, () => {
+      this.prepare();
+      try {
+        this.apply(Resources.unflushedSynchronousStatement, Resources.keepLogStatement);
+        this.worker = this.open();
+      }
+      catch (error) {
+        this.apply(Resources.openSynchronousStatement, Resources.emptyLogAtTimesStatement);
+        throw error;
+      }
+    });
+    this.isStarted = true;
   }
 
   public async readyAsync(): Promise<void> {
@@ -40,34 +71,49 @@ export class BackgroundSaves {
       await this.gate.promise;
   }
 
-  public async savedAsync(): Promise<void> {
-    if (this.isOver)
-      return;
-    const save = Promise.withResolvers<void>();
-    this.waiting.push(save);
-    if (Object.isNull(this.step) && !Object.isNull(this.worker))
-      this.take(this.worker, BackgroundSaveStep.Save);
-    await save.promise;
+  public savedAsync(): Promise<void> {
+    const saved = this.waitAsync();
+    saved.catch(() => undefined);
+    return saved;
   }
 
-  public stop(flush: () => void, limit: number = Resources.flushStopLimit): void {
-    if (!Object.isNull(this.worker)) {
-      this.worker.postMessage(null);
+  public stop(): void {
+    const worker = this.worker;
+    if (!Object.isNull(worker)) {
       this.worker = null;
-      Atomics.wait(this.ended, 0, 0, limit);
+      this.isFlushOwed = true;
+      Atomics.store(this.state, Resources.flushStopIndex, 1);
+      worker.postMessage(null);
+      Atomics.compareExchange(this.state, Resources.flushStateIndex, Resources.flushWaiting, Resources.flushStopped);
+      Atomics.wait(this.state, Resources.flushStateIndex, Resources.flushRunning);
     }
-    if (this.isOver)
-      return;
+    this.openGate();
     try {
-      flush();
-      this.settle();
+      this.flushOwed();
+      for (const save of this.takeAll())
+        save.resolve();
     }
     catch (error) {
+      this.diagnostics.write(Resources.formatSavesNotFlushedAtClose(this.file, String(error)));
       this.refuse(error);
     }
   }
 
-  private open(logLimit: number, busyTimeout: number): Worker {
+  private async waitAsync(): Promise<void> {
+    if (this.connection.isOpen && this.connection.isTransaction)
+      throw new SaveNotFlushedException(this.file, Resources.saveNotCommitted);
+    if (Object.isNull(this.worker)) {
+      this.flushOwed();
+      return;
+    }
+    const save = Promise.withResolvers<void>();
+    this.waiting.push(save);
+    if (Object.isNull(this.step))
+      this.take(this.worker, BackgroundSaveStep.Save);
+    await save.promise;
+  }
+
+  private open(): Worker {
     const location = pathToFileURL(this.file);
     location.searchParams.set(Resources.openModeParameter, Resources.existingFileMode);
     const worker = new Worker(Resources.backgroundSavesScript, {
@@ -75,28 +121,35 @@ export class BackgroundSaves {
       workerData: {
         location: location.href,
         log: `${this.file}${Resources.writeAheadLogSuffix}`,
-        logLimit,
-        timeout: busyTimeout,
+        logLimit: Resources.backgroundLogLimitBytes,
+        timeout: this.busyTimeout,
         settings: [Resources.openSynchronousStatement, Resources.fullLogFlushStatement, Resources.fullFlushStatement, Resources.keepLogStatement],
-        readVersion: Resources.readUserVersionStatement,
-        copy: Resources.flushWithoutWaitingStatement,
+        begin: Resources.beginMigrationStatement,
+        commit: Resources.commitStatement,
+        version: Resources.readUserVersionStatement,
         restart: Resources.truncateLogStatement,
         busy: Resources.checkpointBusy,
-        steps: { save: BackgroundSaveStep.Save, copy: BackgroundSaveStep.Copy, restart: BackgroundSaveStep.Restart },
-        ended: this.ended
+        busyCode: Resources.busyErrorCode,
+        codeModulus: Resources.sqlitePrimaryCodeModulus,
+        restartStep: BackgroundSaveStep.Restart,
+        state: this.state,
+        stateIndex: Resources.flushStateIndex,
+        stopIndex: Resources.flushStopIndex,
+        waiting: Resources.flushWaiting,
+        running: Resources.flushRunning,
+        ended: Resources.flushEnded
       }
     });
     worker.on(Resources.messageEvent, (answer: unknown) => this.finish(worker, answer === true));
-    worker.on(Resources.errorEvent, (error: unknown) => void this.failAsync(worker, error));
-    worker.on(Resources.exitEvent, (code: number) => void this.failAsync(worker, Resources.formatThreadExit(code)));
+    worker.on(Resources.errorEvent, (error: unknown) => this.fail(worker, String(error)));
+    worker.on(Resources.exitEvent, (code: number) => this.fail(worker, Resources.formatThreadExit(code)));
     worker.unref();
     return worker;
   }
 
   private take(worker: Worker, step: BackgroundSaveStep): void {
     this.step = step;
-    if (step !== BackgroundSaveStep.Copy)
-      this.covered.push(...this.waiting.splice(0));
+    this.covered.push(...this.waiting.splice(0));
     if (step === BackgroundSaveStep.Restart)
       this.gate = Promise.withResolvers<void>();
     worker.ref();
@@ -113,8 +166,6 @@ export class BackgroundSaves {
       save.resolve();
     this.openGate();
     if (step === BackgroundSaveStep.Save && answer)
-      this.take(worker, BackgroundSaveStep.Copy);
-    else if (step === BackgroundSaveStep.Copy && answer)
       this.take(worker, BackgroundSaveStep.Restart);
     else if (this.waiting.length > 0)
       this.take(worker, BackgroundSaveStep.Save);
@@ -124,34 +175,40 @@ export class BackgroundSaves {
     }
   }
 
-  private async failAsync(worker: Worker, error: unknown): Promise<void> {
+  private fail(worker: Worker, reason: string): void {
     if (worker !== this.worker)
       return;
     this.worker = null;
-    this.gate ??= Promise.withResolvers<void>();
-    this.diagnostics.write(Resources.formatBackgroundSavesEnded(this.file, String(error)));
-    try {
-      await this.fallBackAsync();
-      this.settle();
-    }
-    catch (failure) {
-      this.refuse(failure);
-    }
+    this.isFlushOwed = true;
+    this.diagnostics.write(Resources.formatBackgroundSavesEnded(this.file, reason));
+    this.openGate();
+    this.refuse(new SaveNotFlushedException(this.file, reason));
+    if (!this.connection.isTransaction)
+      this.apply(Resources.openSynchronousStatement, Resources.emptyLogAtTimesStatement);
   }
 
-  private settle(): void {
-    for (const save of this.end())
-      save.resolve();
+  private flushOwed(): void {
+    if (!this.isFlushOwed)
+      return;
+    DatabaseIo.run(this.file, () => {
+      this.apply(Resources.openSynchronousStatement, Resources.emptyLogAtTimesStatement);
+      new DatabaseFlush(0).run(this.connection, this.file, Resources.truncateLogStatement);
+    });
+    this.isFlushOwed = false;
+  }
+
+  private apply(synchronous: string, checkpoints: string): void {
+    this.connection.exec(synchronous);
+    this.connection.exec(checkpoints);
+    this.synchronous = synchronous;
   }
 
   private refuse(error: unknown): void {
-    for (const save of this.end())
+    for (const save of this.takeAll())
       save.reject(error);
   }
 
-  private end(): readonly PromiseWithResolvers<void>[] {
-    this.isOver = true;
-    this.openGate();
+  private takeAll(): readonly PromiseWithResolvers<void>[] {
     return [...this.covered.splice(0), ...this.waiting.splice(0)];
   }
 

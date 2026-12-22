@@ -9,6 +9,8 @@
 
 import type { SQLInputValue, SQLOutputValue, StatementResultingChanges } from "node:sqlite";
 
+import type { IBackgroundSaves } from "./i-background-saves.js";
+
 export interface IModuleDatabase {
   read(statement: string, ...values: SQLInputValue[]): Record<string, SQLOutputValue> | undefined;
 
@@ -20,9 +22,5 @@ export interface IModuleDatabase {
 
   reclaimSpaceAsync(): Promise<void>;
 
-  saveInBackground(): void;
-
-  readyToSaveAsync(): Promise<void>;
-
-  savedAsync(): Promise<void>;
+  readonly backgroundSaves?: IBackgroundSaves;
 }

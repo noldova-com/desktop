@@ -18,6 +18,7 @@ import { UnknownSchemaFailure } from "../../enums/unknown-schema-failure.js";
 import { DatabaseBusyException } from "../../exceptions/database-busy.exception.js";
 import { MigrationException } from "../../exceptions/migration.exception.js";
 import { UnknownSchemaException } from "../../exceptions/unknown-schema.exception.js";
+import type { IBackgroundSaves } from "../../interfaces/i-background-saves.js";
 import type { Migration } from "../../models/migration.js";
 import { NewFileFlush } from "../../models/new-file-flush.js";
 import { SystemErrorCode } from "../../models/system-error-code.js";
@@ -37,8 +38,7 @@ export class MigratedDatabase implements Disposable {
   private readonly connection: DatabaseSync;
   private readonly flush: NewFileFlush | null;
   private readonly file: string;
-  private saves: BackgroundSaves | null = null;
-  private synchronousStatement: string = Resources.openSynchronousStatement;
+  private readonly saves: BackgroundSaves;
 
   public readonly appliedMigrations: readonly string[];
   public readonly backup: string | null;
@@ -50,6 +50,11 @@ export class MigratedDatabase implements Disposable {
     this.backup = Object.isUndefined(backup) ? null : backup;
     this.flush = MigratedDatabase.flushes.get(connection) ?? null;
     this.file = connection.location() ?? Resources.memoryDatabaseLocation;
+    this.saves = new BackgroundSaves(connection, this.file, () => this.flushNewFile());
+  }
+
+  public get backgroundSaves(): IBackgroundSaves {
+    return this.saves;
   }
 
   public read(statement: string, ...values: SQLInputValue[]): Record<string, SQLOutputValue> | undefined {
@@ -87,7 +92,7 @@ export class MigratedDatabase implements Disposable {
         return prepared.run(...values);
       }
       finally {
-        this.connection.exec(this.synchronousStatement);
+        this.connection.exec(this.saves.synchronousStatement);
       }
     });
   }
@@ -131,31 +136,11 @@ export class MigratedDatabase implements Disposable {
       throw new DatabaseBusyException(this.file);
   }
 
-  public saveInBackground(diagnostics: Writable = process.stderr): void {
-    if (!Object.isNull(this.saves))
-      return;
-    DatabaseIo.run(this.file, () => {
-      this.flushNewFile();
-      this.connection.exec(Resources.unflushedSynchronousStatement);
-      this.connection.exec(Resources.keepLogStatement);
-    });
-    this.synchronousStatement = Resources.unflushedSynchronousStatement;
-    this.saves = new BackgroundSaves(this.file, () => this.saveDirectlyAsync(), diagnostics);
-  }
-
-  public async readyToSaveAsync(): Promise<void> {
-    await this.saves?.readyAsync();
-  }
-
-  public async savedAsync(): Promise<void> {
-    await this.saves?.savedAsync();
-  }
-
   public close(): void {
     if (!this.connection.isOpen)
       return;
     this.flush?.background.stop();
-    this.saves?.stop(() => this.flushSaves());
+    this.saves.stop();
     MigratedDatabase.closeConnection(this.connection, !Object.isNull(this.flush) && !this.flush.isFileFlushed);
   }
 
@@ -389,23 +374,6 @@ export class MigratedDatabase implements Disposable {
         connection.exec(Resources.rollbackStatement);
       throw new MigrationException(name, migration.id, new ExceptionOptions(error));
     }
-  }
-
-  private async saveDirectlyAsync(): Promise<void> {
-    while (this.connection.isOpen && this.connection.isTransaction)
-      await new Promise<void>(resolve => {
-        setImmediate(resolve);
-      });
-    if (!this.connection.isOpen)
-      return;
-    this.synchronousStatement = Resources.openSynchronousStatement;
-    this.connection.exec(Resources.openSynchronousStatement);
-    this.connection.exec(Resources.emptyLogAtTimesStatement);
-    this.flushSaves();
-  }
-
-  private flushSaves(): void {
-    DatabaseIo.run(this.file, () => new DatabaseFlush(0).run(this.connection, this.file));
   }
 
   private countFreePages(): number {

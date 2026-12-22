@@ -8,6 +8,5 @@
 
 export enum BackgroundSaveStep {
   Save = "Save",
-  Copy = "Copy",
   Restart = "Restart"
 }
