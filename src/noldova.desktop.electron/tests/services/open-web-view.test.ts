@@ -1812,13 +1812,13 @@ export class OpenWebViewTests {
         break;
       case "dropped after its own redirect":
         await open.judgeResponseAsync({ ...load(2, "b"), statusCode: 302 });
-        open.noteRedirect(load(2, "b"));
+        open.noteRedirect({ id: 2, url: "https://example.com/b", redirectURL: "https://example.com/c" });
         await open.judgeRequestAsync(load(2, "c"));
         pass();
         drop();
         break;
       case "dropped after the older page's redirect":
-        open.noteRedirect(load(1, "a"));
+        open.noteRedirect({ id: 1, url: "https://example.com/a", redirectURL: "https://example.com/d" });
         await open.judgeRequestAsync(load(1, "d"));
         contents.show("https://example.com/d");
         drop();
