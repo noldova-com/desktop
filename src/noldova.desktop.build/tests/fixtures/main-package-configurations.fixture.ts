@@ -468,7 +468,8 @@ export class MainPackageConfigurationsFixture {
         "appimage": "1.0.3"
       },
       "extraMetadata": {
-        "homepage": "https://github.com/example/sample-app"
+        "homepage": "https://github.com/example/sample-app",
+        "license": "MIT"
       },
       "deb": {
         "maintainer": "Sample",
@@ -505,6 +506,8 @@ export class MainPackageConfigurationsFixture {
         ],
         "syncDesktopName": true,
         "category": "Development",
+        "synopsis": "Keeps samples",
+        "description": "Sample App keeps samples in order.",
         "artifactName": "Sample App-1.2.3-linux-x64.${ext}",
         "desktop": {
           "entry": {
@@ -577,7 +580,8 @@ export class MainPackageConfigurationsFixture {
         "appimage": "1.0.3"
       },
       "extraMetadata": {
-        "homepage": "https://github.com/example/sample-app"
+        "homepage": "https://github.com/example/sample-app",
+        "license": "MIT"
       },
       "deb": {
         "maintainer": "Sample",
@@ -614,6 +618,8 @@ export class MainPackageConfigurationsFixture {
         ],
         "syncDesktopName": true,
         "category": "Development",
+        "synopsis": "Keeps samples",
+        "description": "Sample App keeps samples in order.",
         "artifactName": "Sample App-1.2.3-linux-arm64.${ext}",
         "desktop": {
           "entry": {
