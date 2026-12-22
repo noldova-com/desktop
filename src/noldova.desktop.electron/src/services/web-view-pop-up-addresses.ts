@@ -64,9 +64,11 @@ export class WebViewPopUpAddresses {
 
   private isNamedIn(text: string, page: string): boolean {
     for (const { index } of text.matchAll(Resources.addressStartPattern))
-      for (const address of this.addresses)
-        if (address !== page && text.startsWith(address, index) && WebViewPopUpAddresses.endsAt(text, index + address.length))
+      for (const address of this.addresses) {
+        const end = index + address.length;
+        if (address !== page && WebViewPopUpAddresses.endsAt(text, end) && text.slice(index, end) === address)
           return true;
+      }
     return false;
   }
 

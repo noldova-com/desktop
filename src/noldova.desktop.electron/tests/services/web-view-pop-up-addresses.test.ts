@@ -133,6 +133,18 @@ export class WebViewPopUpAddressesTests {
   }
 
   @TestMethod
+  public findsItsAddressesInATextThatRepeatsTheirOrigin(): void {
+    const addresses = new WebViewPopUpAddresses();
+    const origin = "https://example.com/";
+    for (let index = 0; index < 1_000; index += 1)
+      addresses.note(`${origin.repeat(12)}${String(index)}`);
+    const text = origin.repeat(3_200);
+
+    Assert.areEqual(JSON.stringify({ text }), WebViewPopUpAddressesTests.show(addresses, "Runtime.consoleAPICalled", { text }));
+    Assert.areEqual("null", WebViewPopUpAddressesTests.show(addresses, "Runtime.consoleAPICalled", { text: `${text}999` }));
+  }
+
+  @TestMethod
   public dropsEveryEventWithAnAddressOnceItsAddressesAreAsLongAsTheyMayBeTogether(): void {
     const addresses = new WebViewPopUpAddresses();
     for (let index = 0; index < 9; index += 1)
