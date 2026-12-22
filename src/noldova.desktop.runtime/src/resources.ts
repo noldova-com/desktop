@@ -364,9 +364,8 @@ export class Resources {
     "    fdatasyncSync(log);",
     "    return fstatSync(log).size >= workerData.logLimit;",
     "  };",
-    "  const restart = () => {",
-    "    if (database.prepare(workerData.restart).get().busy === workerData.busy)",
-    "      return false;",
+    "  const restart = () => database.prepare(workerData.restart).get().busy !== workerData.busy;",
+    "  const begin = () => {",
     "    try {",
     "      database.exec(workerData.begin);",
     "    } catch (error) {",
@@ -382,7 +381,7 @@ export class Resources {
     "    if (step === null || Atomics.load(state, workerData.stopIndex) === 1)",
     "      parentPort.close();",
     "    else",
-    "      parentPort.postMessage(step === workerData.restartStep ? restart() : save());",
+    "      parentPort.postMessage(step === workerData.restartStep ? restart() : step === workerData.beginStep ? begin() : save());",
     "  });",
     "}"
   ].join("\n");

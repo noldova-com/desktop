@@ -1921,7 +1921,8 @@ export declare class MigratedDatabase implements Disposable {
    * wait for the disk. The change outlives a crash of the process, since the write-ahead log keeps it, but not
    * necessarily a crash or power loss of the system, so use it only for a record that matters within the system's
    * current boot, such as one naming a running process. Every commit after it flushes again. Inside a transaction,
-   * the transaction's commit flushes as usual.
+   * the transaction's commit flushes as usual. `IBackgroundSaves.savedAsync` covers it only while a thread saves in
+   * the background.
    * @param statement The SQL statement, with `?` placeholders.
    * @param values The placeholders' values, in order.
    * @returns How many rows changed and the last inserted row id.
@@ -8323,7 +8324,8 @@ export interface IBackgroundSaves {
   /**
    * Waits while the thread moves the write-ahead log into the file and begins it anew, which it does each time the log
    * reaches about 4 MB, so a save right after it doesn't hold the calling thread. A save that doesn't wait for it is as
-   * safe, but may hold the thread until the log has started. Never wait for it inside a transaction.
+   * safe, but may hold the thread until the log has started. When another connection locks the emptied log first, it
+   * waits until that one lets go, as the save itself would. Never wait for it inside a transaction.
    *
    * @returns A promise that resolves at once unless the log is starting anew.
    * @example
@@ -8342,7 +8344,9 @@ export interface IBackgroundSaves {
   /**
    * Waits until every change committed before the call is on the disk, so a power loss can't undo it: it resolves only
    * after a flush that began after the change was written has succeeded. One flush covers all the saves that wait for
-   * it. Before {@link IBackgroundSaves.start} it resolves at once, since each commit has waited for the disk itself.
+   * it. Before {@link IBackgroundSaves.start} it resolves at once, since each commit has waited for the disk itself;
+   * so it doesn't cover a `ModuleDatabase.runUnflushed` made while no thread saves in the background, which waits for
+   * no flush on purpose.
    * Call it after every save, also one that may be lost, since it is what starts the flush. A rejection nobody awaits
    * doesn't end the runtime; the diagnostics say when the thread or the flush at the close failed, not each rejection.
    *
