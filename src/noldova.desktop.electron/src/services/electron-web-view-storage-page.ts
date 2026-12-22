@@ -7,32 +7,32 @@
  */
 
 import "@noldova/context.core";
-import { type Session, type WebContents, WebContentsView } from "electron";
+import { type Session, WebContentsView } from "electron";
 
 import type { IWebViewStoragePage } from "../interfaces/i-web-view-storage-page.js";
 import { Resources } from "../resources.js";
 
 export class ElectronWebViewStoragePage implements IWebViewStoragePage {
-  private readonly page: WebContents;
+  private readonly view: WebContentsView;
 
   public constructor(profile: Session) {
-    this.page = new WebContentsView({ webPreferences: { session: profile, sandbox: true, javascript: false } }).webContents;
-    this.page.debugger.attach(Resources.webViewProtocolVersion);
+    this.view = new WebContentsView({ webPreferences: { session: profile, sandbox: true, javascript: false } });
+    this.view.webContents.debugger.attach(Resources.webViewProtocolVersion);
   }
 
   public get id(): number {
-    return this.page.id;
+    return this.view.webContents.id;
   }
 
   public loadURL(url: string, baseURL: string): Promise<void> {
-    return this.page.loadURL(url, { baseURLForDataURL: baseURL });
+    return this.view.webContents.loadURL(url, { baseURLForDataURL: baseURL });
   }
 
   public sendCommand(method: string, params: object): Promise<unknown> {
-    return this.page.debugger.sendCommand(method, params);
+    return this.view.webContents.debugger.sendCommand(method, params);
   }
 
   public close(): void {
-    this.page.close();
+    this.view.webContents.close();
   }
 }

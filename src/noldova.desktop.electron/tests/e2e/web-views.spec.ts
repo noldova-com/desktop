@@ -3588,6 +3588,35 @@ test.describe("web views", () => {
     }
   });
 
+  test("the page that reads what sites store lives until the question is answered, however often the main process collects its garbage", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const origins = Array.from({ length: 40 }, (_, index) => `http://site${index}.localhost`);
+    await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+    await CommandSearchFixture.searchAsync(window, "Open the page");
+    await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+    await window.keyboard.press("Enter");
+    await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+
+    await mainProcess.application.evaluate(() => {
+      process.getBuiltinModule("node:v8").setFlagsFromString("--expose-gc");
+      const collect: unknown = process.getBuiltinModule("node:vm").runInNewContext("gc");
+      if (typeof collect !== "function")
+        throw new Error("The main process can't collect its garbage on demand.");
+      Reflect.set(globalThis, "isCollecting", true);
+      const turn = (): void => {
+        collect();
+        if (Reflect.get(globalThis, "isCollecting") === true)
+          setImmediate(turn);
+      };
+      turn();
+    });
+    const answer = await requestAsync(window, "pages.storing", origins);
+    await mainProcess.application.evaluate(() => Reflect.set(globalThis, "isCollecting", false));
+
+    expect(answer).toEqual([]);
+    expect(mainProcess.diagnostics).toEqual([]);
+  });
+
   test("a partitioned cookie a site set inside another site's page counts as stored for that site, and clearing the site's data removes it", async ({ mainProcess }) => {
     const server = await startServerAsync();
     const [top, framed] = ["top", "framed"].map(t => `http://${t}.localhost:${portOf(server)}`);
