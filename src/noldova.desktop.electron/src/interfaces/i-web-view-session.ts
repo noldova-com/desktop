@@ -15,6 +15,7 @@ import type { IWebViewRedirect } from "./i-web-view-redirect.js";
 import type { IWebViewRequest } from "./i-web-view-request.js";
 import type { IWebViewRequestAnswer } from "./i-web-view-request-answer.js";
 import type { IWebViewResponseAnswer } from "./i-web-view-response-answer.js";
+import type { IWebViewStorageReader } from "./i-web-view-storage.reader.js";
 
 export interface IWebViewSession extends ISpellCheckHost {
   setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void,
@@ -34,5 +35,6 @@ export interface IWebViewSession extends ISpellCheckHost {
   readIconAsync(url: string, byteLimit: number, signal: AbortSignal): Promise<Uint8Array | null>;
   clearStorageDataAsync(): Promise<void>;
   clearSiteDataAsync(origin: string): Promise<void>;
+  openStorageReader?(): IWebViewStorageReader;
   locateFolder(): string | null;
 }

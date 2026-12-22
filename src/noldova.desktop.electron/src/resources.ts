@@ -369,6 +369,7 @@ export class Resources {
   public static readonly codeField: string = "code";
   public static readonly modifiersField: string = "modifiers";
   public static readonly originField: string = "origin";
+  public static readonly originsField: string = "origins";
   public static readonly dispositionField: string = "disposition";
   public static readonly refusedPageLimit: number = 64;
   public static readonly refusedPageNameLimit: number = 64;
@@ -468,6 +469,16 @@ export class Resources {
   public static readonly secureScheme: string = "https:";
   public static readonly siteDataTypes: readonly ("cookies" | "localStorage" | "indexedDB" | "cache" | "serviceWorkers" | "fileSystems" | "webSQL")[] =
     ["cookies", "localStorage", "indexedDB", "cache", "serviceWorkers", "fileSystems", "webSQL"];
+  public static readonly emptyPage: string = "data:text/html,";
+  public static readonly storageReaderClosedMessage: string = "The storage reader is closed.";
+  public static readonly dottedHostPattern: RegExp = /\.(?::\d+)?\/?$/;
+  public static readonly leadingDotPattern: RegExp = /^\./;
+  public static readonly storedSiteMilliseconds: number = 5_000;
+  public static readonly getUsageMethod: string = "Storage.getUsageAndQuota";
+  public static readonly usageField: string = "usage";
+  public static readonly getStorageItemsMethod: string = "DOMStorage.getDOMStorageItems";
+  public static readonly requestDatabaseNamesMethod: string = "IndexedDB.requestDatabaseNames";
+  public static readonly databaseNamesField: string = "databaseNames";
   public static readonly privacyField: string = "privacy";
   public static readonly webViewPrivacyTimeout: number = 2_000;
   public static readonly webViewPrintTimeout: number = 2_000;
@@ -576,6 +587,9 @@ export class Resources {
   public static readonly newWindowRequest: string = "newWindow";
   public static readonly personInputTypes: readonly string[] = ["rawKeyDown", "keyDown", "mouseDown", "touchStart"];
   public static readonly personPressTypes: readonly string[] = ["mouseDown", "touchStart"];
+  public static readonly touchStartType: string = "touchStart";
+  public static readonly touchEndType: string = "touchEnd";
+  public static readonly tapBreakTypes: readonly string[] = ["touchCancel", "gestureScrollBegin", "gesturePinchBegin"];
   public static readonly everyFrameMouseTypes: readonly string[] = ["mouseDown", "mouseUp"];
   public static readonly everyFrameKeyTypes: readonly string[] = ["rawKeyDown", "keyDown", "keyUp"];
   public static readonly buttonField: string = "button";
@@ -2969,6 +2983,14 @@ export class Resources {
 
   public static formatIpv4(first: number, second: number, third: number, fourth: number): string {
     return `${first}.${second}.${third}.${fourth}`;
+  }
+
+  public static formatSitePage(origin: string): string {
+    return `${origin}/`;
+  }
+
+  public static formatHostPage(host: string): string {
+    return `http://${host}/`;
   }
 
   public static formatSubdomainSuffix(hostname: string): string {

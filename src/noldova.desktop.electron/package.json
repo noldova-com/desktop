@@ -73,6 +73,10 @@
         "reason": "Adapts an Electron session, which loads only inside Electron; the desktop UI workflows run it."
       },
       {
+        "file": "services/electron-web-view-storage-page.ts",
+        "reason": "Adapts a page without a window and its debugger, which load only inside Electron; the desktop UI workflows run it."
+      },
+      {
         "file": "services/product-app-adapter.ts",
         "reason": "Wraps electron-updater's cache folder, network session and Electron request executor, which load only inside Electron; the desktop UI workflows run it."
       },

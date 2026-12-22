@@ -8812,7 +8812,7 @@ export interface IModuleLog {
  * `tools.openSession`, `startProcessAsync`, `startPseudoTerminalAsync`, the web
  * views' `navigateAsync`, `actAsync`, `setAllowedOriginsAsync`,
  * `setControlledAsync`, `leaveFullScreenAsync`, `setFilteredAsync`,
- * `setPrivacyAsync`, `clearSiteDataAsync` and `clearProfileAsync`, and their relay's `sendAsync`
+ * `setPrivacyAsync`, `clearSiteDataAsync`, `findStoredSitesAsync` and `clearProfileAsync`, and their relay's `sendAsync`
  * throw {@link ModuleDeactivatedException} and send nothing. So the part's next
  * activation registers the same names again.
  */
@@ -18437,6 +18437,32 @@ export interface IRuntimeWebViews {
    * deactivated, and nothing is sent.
    */
   clearSiteDataAsync(profileKey: string, origin: string): Promise<void>;
+
+  /**
+   * Asks which of some sites still store something in one of the module's profiles: a cookie of the origin's whole site, or
+   * local storage, a database, a cache, a file or a service worker of the origin itself. What a site keeps only for the open
+   * page, its session storage, doesn't count, nor does the storage other than cookies it keeps inside other sites' pages.
+   *
+   * @param profileKey The profile's key.
+   * @param origins The sites' origins, 1 to 100, each such as `https://example.com`.
+   * @returns Those of the origins that store something, in the order given. It holds no cookie's name or value.
+   * @throws {WebViewFailureException} The promise rejects as `NotAllowed` when the module's `webViews.json` declares no
+   * `privacy.siteUse`, as `Unavailable` when the engine doesn't answer for one of the sites, and when the main process fails
+   * the call or can't be reached.
+   * @throws {ArgumentException} The promise rejects when the profile's key or an origin isn't valid, or there are none or more than 100.
+   * @throws {ModuleDeactivatedException} The promise rejects once the part has
+   * deactivated, and nothing is sent.
+   *
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export async function isStoringAsync(context: IRuntimePartContext, origin: string): Promise<boolean> {
+   *   return (await context.webViews.findStoredSitesAsync("default", [origin])).length > 0;
+   * }
+   * ```
+   */
+  findStoredSitesAsync(profileKey: string, origins: readonly string[]): Promise<readonly string[]>;
 
   /**
    * Clears a profile's cookies, storage and cache, and ends the pending calls

@@ -81,6 +81,7 @@ export class Resources {
   public static readonly webViewProfileKeyField: string = "profileKey";
   public static readonly webViewPrivacyField: string = "privacy";
   public static readonly webViewOriginField: string = "origin";
+  public static readonly webViewOriginsField: string = "origins";
   public static readonly webViewMethodField: string = "method";
   public static readonly webViewParamsField: string = "params";
   public static readonly webViewTimeoutField: string = "timeoutMilliseconds";
