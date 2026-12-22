@@ -10,9 +10,12 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import "@noldova/context.core";
+import { ExceptionOptions } from "@noldova/context.exceptions";
 
+import { RuntimeException } from "../../exceptions/runtime.exception.js";
 import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
+import { DatabaseDamage } from "./database-damage.js";
 import { DatabaseIo } from "./database-io.js";
 
 export class BackupGuard implements Disposable {
@@ -30,7 +33,7 @@ export class BackupGuard implements Disposable {
     }
     catch (error) {
       connection.close();
-      throw DatabaseIo.describe(error, BackupGuard.locate(folder));
+      throw BackupGuard.describe(error, BackupGuard.locate(folder));
     }
     return new BackupGuard(connection);
   }
@@ -44,7 +47,7 @@ export class BackupGuard implements Disposable {
       connection.close();
       if (BackupGuard.isBusy(error))
         return null;
-      throw DatabaseIo.describe(error, BackupGuard.locate(folder));
+      throw BackupGuard.describe(error, BackupGuard.locate(folder));
     }
     return new BackupGuard(connection);
   }
@@ -74,6 +77,11 @@ export class BackupGuard implements Disposable {
 
   private static locate(folder: string): string {
     return path.join(folder, Resources.backupGuardFileName);
+  }
+
+  private static describe(error: unknown, file: string): unknown {
+    return Object.isNull(DatabaseDamage.codeOf(error)) ? DatabaseIo.describe(error, file)
+      : new RuntimeException(Resources.formatBackupGuardDamaged(file), new ExceptionOptions(error));
   }
 
   private static isBusy(error: unknown): boolean {

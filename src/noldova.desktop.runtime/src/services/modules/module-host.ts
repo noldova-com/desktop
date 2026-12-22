@@ -18,6 +18,7 @@ import type { IRuntimePartLoader } from "../../interfaces/i-runtime-part-loader.
 import type { ISecretBackend } from "../../interfaces/i-secret-backend.js";
 import { StartupCancelledException } from "../../exceptions/startup-cancelled.exception.js";
 import { BackupSpaceException } from "../../exceptions/backup-space.exception.js";
+import { DatabaseDamagedException } from "../../exceptions/database-damaged.exception.js";
 import { MigrationSpaceException } from "../../exceptions/migration-space.exception.js";
 import { ModuleActivationException } from "../../exceptions/module-activation.exception.js";
 import { UnknownSchemaException } from "../../exceptions/unknown-schema.exception.js";
@@ -38,6 +39,7 @@ import { NotificationPolicy } from "../notifications/notification-policy.js";
 import { PermissionCenter } from "../permissions/permission-center.js";
 import type { ProcessSupervisor } from "../process/process-supervisor.js";
 import type { CommandRegistry } from "../registry/command-registry.js";
+import { DatabaseDamage } from "../database/database-damage.js";
 import { ModuleDatabase } from "../database/module-database.js";
 import type { EventRegistry } from "../registry/event-registry.js";
 import type { MethodRegistry } from "../registry/method-registry.js";
@@ -72,6 +74,7 @@ export class ModuleHost {
   private readonly grants: FileGrantTable;
   private readonly secrets: ISecretBackend;
   private readonly trash: IModuleTrash;
+  private readonly onDatabaseDamaged: (moduleId: string, damage: DatabaseDamagedException) => void;
   private readonly appSurface: AppSurface;
   private readonly unavailable: ReadonlySet<string>;
   private readonly platformName: string;
@@ -112,7 +115,8 @@ export class ModuleHost {
     windowKeys: WindowKeys = new WindowKeys(closures, diagnostics),
     awake: WorkTracker = new WorkTracker(() => undefined),
     progress: StartProgress = StartProgress.none,
-    trash: IModuleTrash = new TrashCenter()) {
+    trash: IModuleTrash = new TrashCenter(),
+    onDatabaseDamaged: (moduleId: string, damage: DatabaseDamagedException) => void = () => undefined) {
     this.declarations = declarations;
     this.noldovaDesktop = noldovaDesktop;
     this.progress = progress;
@@ -133,6 +137,7 @@ export class ModuleHost {
     this.grants = grants;
     this.secrets = secrets;
     this.trash = trash;
+    this.onDatabaseDamaged = onDatabaseDamaged;
     this.appSurface = appSurface;
     this.unavailable = new Set(declarations.filter(t => !t.runsOn(platform)).map(t => t.id));
     this.platformName = Resources.platformDisplayNames.get(Resources.modulePlatforms.get(platform) ?? platform) ?? Resources.otherPlatformName;
@@ -353,7 +358,8 @@ export class ModuleHost {
     let database: ModuleDatabase | undefined;
     if (!Object.isUndefined(part.migrations))
       try {
-        database = await ModuleDatabase.openAsync(this.dataDirectory, declaration.id, part.migrations, new Date(), this.diagnostics, this.madeBackups, this.progress);
+        database = await ModuleDatabase.openAsync(this.dataDirectory, declaration.id, part.migrations, new Date(), this.diagnostics, this.madeBackups, this.progress,
+          declaration.displayName, t => this.onDatabaseDamaged(declaration.id, t));
       }
       catch (error) {
         if (error instanceof StartupCancelledException)
@@ -374,8 +380,7 @@ export class ModuleHost {
       await processes.stopOwnedByAsync(declaration.id);
       context[Symbol.dispose]();
       database?.close();
-      const message: unknown = error instanceof ModuleActivationException ? error.message : null;
-      const cause = Object.isString(message) && !String.isNullOrWhitespace(message) ? message : Resources.moduleActivationFailed;
+      const cause = this.causeOfActivation(declaration, error);
       this.writeDiagnostic(declaration, cause, error);
       return ModuleHost.describe(declaration, ModuleState.Failed, cause);
     }
@@ -398,8 +403,16 @@ export class ModuleHost {
     return !Object.isNull(declaration.switchSetting) && settings.read(new SettingKey(QualifiedName.parse(declaration.switchSetting))) === false;
   }
 
+  private causeOfActivation(declaration: ModuleDeclaration, error: unknown): string {
+    const damage = DatabaseDamage.findIn(error, this.dataDirectory.locateModuleDatabase(declaration.id));
+    if (!Object.isNull(damage))
+      return damage.message;
+    const message: unknown = error instanceof ModuleActivationException ? error.message : null;
+    return Object.isString(message) && !String.isNullOrWhitespace(message) ? message : Resources.moduleActivationFailed;
+  }
+
   private static causeOfDatabase(error: unknown): string {
-    if (error instanceof BackupSpaceException || error instanceof MigrationSpaceException)
+    if (error instanceof DatabaseDamagedException || error instanceof BackupSpaceException || error instanceof MigrationSpaceException)
       return error.message;
     return error instanceof UnknownSchemaException ? Resources.moduleDatabaseUnknown : Resources.moduleDatabaseFailed;
   }

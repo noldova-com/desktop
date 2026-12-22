@@ -412,6 +412,7 @@ export class Resources {
   public static readonly memoryDatabaseLocation: string = ":memory:";
   public static readonly sqlitePrimaryCodeModulus: number = 256;
   public static readonly ioErrorCode: number = 10;
+  public static readonly damagedErrorCodes: readonly number[] = [11, 26];
   public static readonly fullErrorCode: number = 13;
   public static readonly ioErrorNames: readonly string[] = [
     "SQLITE_IOERR",
@@ -608,6 +609,7 @@ export class Resources {
   public static readonly systemRootMissing: string = "SystemRoot is not set, so the Windows system tools cannot be found.";
   public static readonly loggedProblemLines: number = 3;
   public static readonly problemSeparator: string = "; ";
+  public static readonly damagedDatabaseText: string = "Some of its data may be missing or wrong.";
   public static readonly noCheckedBackup: string = "There is no older backup that passed its check.";
   public static readonly backupUnverified: string = "The database backup did not pass its integrity check.";
   public static readonly shellDatabaseName: string = "shell database";
@@ -2506,8 +2508,24 @@ export class Resources {
     return `${name}'s database is damaged`;
   }
 
-  public static formatDatabaseDamagedText(checkedFile: string | null): string {
-    return `Some of its data may be missing or wrong. ${Resources.formatCheckedBackup(checkedFile)}`;
+  public static formatDatabaseDamaged(name: string): string {
+    return `${Resources.formatDatabaseDamagedTitle(name)}.`;
+  }
+
+  public static formatDatabaseDamageMet(file: string, text: string, code: number, checked: string | null): string {
+    return `The database ${file} is damaged: ${text} (SQLite code ${code}).${Object.isNull(checked) ? String.empty : ` ${checked}`}\n`;
+  }
+
+  public static formatBackupGuardDamaged(file: string): string {
+    return `The backups' guard file ${file} is damaged, so no backup can be made.`;
+  }
+
+  public static formatBackupsNotListed(folder: string, reason: string): string {
+    return `The runtime could not look for a checked backup in ${folder}: ${reason}\n`;
+  }
+
+  public static formatDatabaseDamagedText(checked: string | null): string {
+    return Object.isNull(checked) ? Resources.damagedDatabaseText : `${Resources.damagedDatabaseText} ${checked}`;
   }
 
   public static formatSettingsSourceMissing(folder: string): string {
