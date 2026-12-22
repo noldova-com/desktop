@@ -1597,10 +1597,18 @@ export class Resources {
   public static readonly sudoNonInteractiveOption: string = "--non-interactive";
   public static readonly aptGetCommand: string = "apt-get";
   public static readonly aptGetLockWaitSeconds: number = 60;
-  public static readonly aptGetInstallArguments: readonly string[] = ["-o", `DPkg::Lock::Timeout=${Resources.aptGetLockWaitSeconds}`, "install", "--yes"];
+  public static readonly aptGetInstallOptions: readonly string[] = ["-o", `DPkg::Lock::Timeout=${Resources.aptGetLockWaitSeconds}`, "install", "--yes"];
+  public static readonly aptGetInstallArguments: readonly string[] = [...Resources.aptGetInstallOptions, "--no-download"];
+  public static readonly aptGetDownloadArguments: readonly string[] = [...Resources.aptGetInstallOptions, "--download-only"];
+  public static readonly aptGetInnerTimeout: number = 110_000;
+  public static readonly aptGetBounded: readonly string[] = [Resources.sudoNonInteractiveOption, "timeout", "--foreground", "--kill-after=5s",
+    `${Resources.aptGetInnerTimeout / Resources.millisecondsPerSecond}s`, Resources.aptGetCommand];
+  public static readonly aptGetTimeoutCodes: readonly number[] = [124, 137];
+  public static readonly debianDependenciesInstalled: string = "Debian smoke used the current indexes. All dependencies were already installed.";
+  public static readonly debianUnresolved: string = "the install simulation could not resolve the dependencies";
   public static readonly aptGetRemoveArguments: readonly string[] = ["-o", `DPkg::Lock::Timeout=${Resources.aptGetLockWaitSeconds}`, "remove", "--yes"];
   public static readonly aptGetSimulateArguments: readonly string[] = ["--simulate", "install", "--yes"];
-  public static readonly aptGetUpdateArguments: readonly string[] = ["update"];
+  public static readonly aptGetUpdateCommand: string = "update";
   public static readonly aptGetAttempts: number = 3;
   public static readonly aptGetRetryPause: number = 15_000;
   public static readonly aptGetRetryLimit: number = 360_000;
@@ -5002,6 +5010,18 @@ export class Resources {
 
   public static formatDebianPackageUnnamed(file: string, exitCode: number | null, text: string): string {
     return `dpkg-deb found no package name in ${file}, ${Resources.formatExitCodeProblem(exitCode, text)}`;
+  }
+
+  public static formatDebianDownloaded(missing: readonly string[]): string {
+    return `Debian smoke downloaded dependencies using the current indexes: ${missing.join(Resources.listSeparator)}.`;
+  }
+
+  public static formatDebianRefreshing(reason: string): string {
+    return `Debian smoke is refreshing the indexes because ${reason}.`;
+  }
+
+  public static formatDebianDownloadFailed(result: string): string {
+    return `the download with the current indexes failed (${result})`;
   }
 
   public static formatDebianDependenciesMissing(file: string, missing: readonly string[], simulation: string, exitCode: number | null, text: string): string {
