@@ -24,6 +24,7 @@ import { MarkedServerFixture } from "./fixtures/marked-server.fixture.ts";
 import { MediaFixture } from "./fixtures/media.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import { TabDragFixture } from "./fixtures/tab-drag.fixture.ts";
+import { WebViewLookFixture } from "./fixtures/web-view-look.fixture.ts";
 import { WindowModeFixture } from "./fixtures/window-mode.fixture.ts";
 
 interface IScreenPlace {
@@ -604,6 +605,15 @@ async function startServerAsync(hasDefaultIcon: boolean = false): Promise<Server
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(fullScreenPage);
       return;
     }
+    if (request.url === "/plain" || request.url === "/dark-scheme") {
+      const style = request.url === "/plain" ? String.empty : "<style>:root { color-scheme: dark; }</style>";
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>${request.url.slice(1)}</title>${style}<p>Text</p>`);
+      return;
+    }
+    if (request.url === "/dropped") {
+      request.socket.destroy();
+      return;
+    }
     if (request.url === "/held") {
       heldResponses.push(response);
       return;
@@ -879,12 +889,13 @@ test.describe("web views", () => {
         return { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) };
       });
       expect(content.width * content.height).toBeGreaterThan(0);
-      await expect.poll(() => readPlacesAsync(window)).toEqual([[true, content], [false, expect.anything()]]);
+      await expect.poll(() => readPlacesAsync(window), { message: "no view shows before its first page" }).toEqual([[false, content], [false, expect.anything()]]);
       await expect.poll(() => requestAsync(window, "pages.list", null)).toEqual(ids.map(id => ({ id, pane: "pages.page", instance: "1", profileKey: "main" })));
 
       await requestAsync(window, "pages.allow", [origin]);
       expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/first` })).toEqual({ kind: "Started", origin: null });
       await expect(view(window, 0)).toHaveText("First page");
+      await expect.poll(() => readPlacesAsync(window)).toEqual([[true, content], [false, expect.anything()]]);
       expect(await requestAsync(window, "pages.navigate", { view: 1, url: `${origin}/second` })).toEqual({ kind: "Started", origin: null });
       await expect(view(window, 1)).toHaveText("Second page");
       expect(await requestAsync(window, "pages.navigate", { view: 0, url: `http://localhost:${port}/first` })).toEqual({ kind: "Refused", origin: `http://localhost:${port}` });
@@ -1462,13 +1473,14 @@ test.describe("web views", () => {
       await expect.poll(() => runInViewAtAsync(mainProcess, url, formScript)).toEqual([text, 1200, true]);
       await expect.poll(() => holdsPageStateAsync(mainProcess, url, text)).toBe(true);
     };
-    const restoredAsync = async (url: string, text: string): Promise<void> => {
+    const restoredAsync = async (id: string | null, url: string, text: string): Promise<void> => {
       try {
         await expect.poll(() => runInViewAtAsync(mainProcess, url, formScript)).toEqual([text, 1200, false]);
       }
       catch (error) {
         throw new Error(`${String(error)}\nThe main process said of web views' scroll:\n${mainProcess.diagnostics.join("\n")}`, { cause: error });
       }
+      await expect.poll(() => WebViewLookFixture.isSeenAsync(window, id), { message: `the view is seen again with "${text}"` }).toBe(true);
     };
     const runAsync = async (title: string): Promise<void> => {
       await CommandSearchFixture.searchAsync(window, title);
@@ -1484,21 +1496,22 @@ test.describe("web views", () => {
       await requestAsync(window, "pages.allow", [origin]);
       expect(await requestAsync(window, "pages.navigate", { view: 0, url: pageUrl })).toEqual({ kind: "Started", origin: null });
       await expect(view(window, 0)).toHaveText("Form");
+      const pageId = await view(window, 0).getAttribute("data-view");
       await typeAsync(0, pageUrl, "before");
 
       await TabDragFixture.dragOntoPlateAsync(window, pageKey, noteKey, "Right");
       await window.mouse.up();
       await expect.poll(() => TabDragFixture.tabKeysOf(TabDragFixture.groupOf(window, pageKey))).toEqual([pageKey]);
-      await restoredAsync(pageUrl, "before");
+      await restoredAsync(pageId, pageUrl, "before");
       await typeAsync(0, pageUrl, "group");
 
       await runAsync("Show the page in a dialog");
       await expect(shown.locator("[data-fixture-content=pages-view-0]")).toHaveText("Form");
-      await restoredAsync(pageUrl, "group");
+      await restoredAsync(pageId, pageUrl, "group");
       await typeAsync(0, pageUrl, "dialog");
       await shown.getByRole("button", { name: "Close" }).click();
       await expect(shown).toHaveCount(0);
-      await restoredAsync(pageUrl, "dialog");
+      await restoredAsync(pageId, pageUrl, "dialog");
       await typeAsync(0, pageUrl, "back");
 
       await runAsync("Open the side page");
@@ -1507,13 +1520,14 @@ test.describe("web views", () => {
       await requestAsync(window, "pages.allow", [origin]);
       expect(await requestAsync(window, "pages.navigate", { view: 2, url: sideUrl })).toEqual({ kind: "Started", origin: null });
       await expect(side).toHaveText("Form");
+      const sideId = await side.getAttribute("data-view");
       await typeAsync(2, sideUrl, "docked");
       await TabDragFixture.tab(window, sideKey).focus();
       await window.keyboard.press("Shift+F10");
       await window.getByRole("menuitem", { name: "Dock", exact: true }).click();
       await window.getByRole("menuitem", { name: "Dock at the bottom" }).click();
       await expect(window.locator(`nol-tab-group[data-side=Bottom] nol-tab[data-tab-key="${sideKey}"]`)).toHaveCount(1);
-      await restoredAsync(sideUrl, "docked");
+      await restoredAsync(sideId, sideUrl, "docked");
       await typeAsync(2, sideUrl, "bottom");
 
       expect(await requestAsync(window, "pages.capture", 2)).toBeGreaterThan(0);
@@ -2664,6 +2678,44 @@ test.describe("web views", () => {
 
       expect(await view(window, 0).getAttribute("data-event")).toBe("Crashed");
       await expect(window.locator("[data-fixture-content=pages-failure]")).toHaveText(String.empty);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a module's web view shows the window's own color until its first page is there, then paints white behind a page that sets no background and the engine's dark color behind a page of the dark scheme", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    heldResponses.length = 0;
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await window.locator("[data-fixture-content=pages-content]").evaluate(t => t.style.backgroundColor = "rgb(200, 0, 0)");
+      await requestAsync(window, "pages.allow", [origin]);
+
+      const id = await view(window, 0).getAttribute("data-view");
+      await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/dropped` });
+      await expect.poll(() => eventsAsync(window)).toContain(`${id} LoadFailed`);
+      expect(await WebViewLookFixture.colorAsync(mainProcess), "the color after a first page that failed to load").toEqual([200, 0, 0]);
+
+      await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/held` });
+      await expect.poll(() => heldResponses.length).toBe(1);
+      expect(await WebViewLookFixture.colorAsync(mainProcess), "the color before the first page's answer").toEqual([200, 0, 0]);
+
+      await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/plain` });
+      await expect(view(window, 0)).toHaveText("plain");
+      await expect.poll(() => WebViewLookFixture.colorAsync(mainProcess), { message: "the color behind a page that sets none" }).toEqual([255, 255, 255]);
+
+      await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/dark-scheme` });
+      await expect(view(window, 0)).toHaveText("dark-scheme");
+      await expect.poll(() => WebViewLookFixture.colorAsync(mainProcess), { message: "the color behind a page of the dark scheme" }).toEqual([18, 18, 18]);
+      await expect.poll(() => mainProcess.failures.filter(t => t.includes(`Failed to load URL: ${origin}/dropped`)).length).toBeGreaterThan(0);
+      mainProcess.acceptFailures(/Failed to load URL: \S+\/dropped |--trace-warnings/);
     }
     finally {
       await stopServerAsync(server);

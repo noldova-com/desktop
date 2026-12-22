@@ -4,6 +4,175 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.66
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.104 with this version: `@noldova/desktop.window` peers on the kit at 0.0.104 or later, below 0.1.0 (#989).
+
+A module needs no change.
+
+**Web views**
+
+- In dark mode, a page that sets no background now stands on white, as in Chrome, and no longer shows black text on the app's dark color (#992, #986).
+  A page that asks for the dark color scheme gets the engine's dark color.
+- A web view stays unseen until its first page is there, so the area keeps the module's own color and never flashes white.
+  F6 passes over a view that has no page yet.
+- A module's own page that is made for dark mode sets a background or `color-scheme`; without either, its light text stands on white.
+
+**Agent tools**
+
+- A module can withdraw one permission request that still waits, without ending the call: `call.requestPermissionAsync(request, signal)` takes a signal for that request (#990, #674).
+  Its card goes away, the decision is `Withdrawn`, and nothing is kept, also when an answer comes later.
+  When the call has already returned, the next call on the same resource runs at once.
+
+**Saved variables on Windows**
+
+- A saved variable can no longer be missing from a program's environment because another program deleted one during the read (#993, #985).
+  Desktop reads the registry key until two reads in a row give the same variables, at most ten times.
+- When the key keeps changing, programs start with the app's own variables, and the diagnostics say why.
+
+## 0.0.65
+
+An app needs no change.
+
+A module needs no change.
+
+**A faster first start on Windows**
+
+- Desktop reads the person's saved environment variables straight from the Windows registry, in a few milliseconds, and no longer through Windows PowerShell (#983, #982).
+  On a new Windows arm64 machine PowerShell answered the first read only after about 30 seconds, and on x64 after 3 to 4, and every program a module starts with the person's environment waited for it.
+- The variables a program gets stay the same: the person's variables lie over the machine's, variables inside values are expanded, and `Path` is joined from both.
+  They are still read again each time, so a program started after a change gets the new values.
+- When the registry can't be read, programs start with the app's own variables, and the diagnostics say why.
+
+## 0.0.64
+
+An app needs no change.
+
+A module must act on one point:
+- A module whose tests implement the whole `IRuntimePartContext` themselves adds `trash` to that double.
+  `FakeRuntimePartContext` has it already (#969).
+
+**The system's trash**
+
+- A module can move its own files to the system's trash, where the person can take them back (#969).
+  A runtime part's context has `trash.moveAsync(folder, name)`, for one file, folder or link in the module's data folder or work folder.
+- Nothing is deleted for good instead: when the system doesn't take an item, the item stays and the call fails with the reason.
+  On Windows, an item moves only when the drive's Recycle Bin will keep it, since Windows would otherwise delete it for good without an error.
+  Windows can't check and move in one step, so a module moves only what nothing writes to any more; [RUNTIME.md](documents/RUNTIME.md#the-systems-trash) says what stays of that risk.
+
+**Packaging and CI**
+
+- `@noldova/desktop.build`'s Debian package smoke uses the package indexes the machine already has, and refreshes them only when they don't resolve the install or a download fails (#971).
+  A refresh that runs out of time is now really ended, so it no longer holds the lock against the next attempt.
+- The module range job builds and tests with one copy of each Noldova Desktop package (#977, #974).
+  An npm workspace that pins an older version used to keep a copy of its own, so the job could pass without testing the newest version, or fail for the two copies' types.
+  A module gets this by moving its `uses:` of `module-range.yml` to this version.
+
+## 0.0.63
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.103 with this version: `@noldova/desktop.window` peers on the kit at 0.0.103 or later, below 0.1.0 (#968).
+
+A module needs no change.
+
+**Tabs**
+
+- The dot of a busy tab in the list of all tabs no longer makes the window draw for every frame of the screen while the list is open (#970, #963).
+  It uses the kit's pulse, which moves at most 20 times a second, together with the tabs' own dots.
+
+## 0.0.62
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.101 with this version: `@noldova/desktop.window` peers on the kit at 0.0.101 or later, below 0.1.0 (#950).
+
+A module needs no change.
+
+**Web views**
+
+- An agent can take a web view again while its page waits for its next page's answer, as up to 0.0.59 (#957, #956).
+  Since 0.0.60 the take failed there as `Unavailable` after 2 seconds, and the next page came 2 seconds late with no `alert()` or `confirm()`.
+  The agent still can't print there: its input calls are refused as `Unavailable` until the engine confirms the page's print rule.
+- An agent that lets go of such a page no longer costs the person's next page its dialogs (#957, #956).
+
+## 0.0.61
+
+An app and a module need no change.
+
+**Agent tools**
+
+- The stop key is now Ctrl+Shift+Period on every system, ⌃⇧. on macOS (#952, #951).
+  It was Mod+Shift+Period, which on macOS is the key that shows hidden files, so pressing it in Finder stopped every agent instead.
+  A person's own key for "Stop agents" stays as it is.
+- When the key stops agents while the app isn't in front, a notification says so and how to resume (#952, #951).
+  A press while agents are already stopped shows it again.
+- The log has a line for each stop, with where it came from: the stop key, the tray or a command in the app (#952, #951).
+
+## 0.0.60
+
+An app must act on one point:
+- An app moves Angular to 22.3.4 and `@noldova/ui.components.angular` to 0.0.95 with this version: `@noldova/desktop.window` peers on Angular 22.3.4 and the kit at 0.0.95 or later, below 0.1.0 (#946).
+
+A module needs no change.
+
+**Web views**
+
+- The host decides which page of a web view may open the print dialog (#912).
+  In a person's tab, the page and frames of its own site open it as in a browser, and a frame of another site only after a press in that frame.
+  In a tab an agent controls, every print is refused.
+  A refused print returns at once, and the window part and the runtime part get `RequestRefused` with `print` and the frame's origin, so a module can tell its agent.
+
+**Modules**
+
+- A module that stops, such as when its switch turns it off, leaves no request open (#940, #877).
+  A method call or command run whose handler ignores its signal is answered at once as `Unavailable`, not at its deadline, and a command run now also sees its signal abort when its module stops.
+  `MethodRegistry` and `CommandRegistry` have `onWithdrawn(name, listener)`, called once when that method or command is removed.
+
+**Runtime**
+
+- A runtime launch that lost the race to another client no longer takes over the data folder after Quit, which could make Quit take about 20 seconds longer (#923).
+
+**Documents**
+
+- On macOS, a document opens from a drive that stores no permissions, such as exFAT or FAT32 (#939, #840).
+  There every file looks executable, so on such a drive the file's first bytes decide instead: scripts and Windows, ELF and Mach-O programs are still refused.
+
+## 0.0.59
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.94 or later, below 0.1.0, with this version: `@noldova/desktop.window` peers on the kit at `>=0.0.94 <0.1.0` (#931, #935).
+
+A module needs no change.
+A test double that implements `IWindowPartContext` of `@noldova/desktop.window` itself now needs `markNote`, or it no longer compiles (#850).
+`FakeWindowPartContext` of `@noldova/desktop.window/testing` already has it.
+
+**Tabs**
+
+- A module can show a blue dot on one of its own tabs for something that can wait for the person, with `markNote` of its window part's context (#850).
+  It gives the text that says why, such as "for you, no rush", which the tab's accessible name ends with, and gets back a function that takes the note away.
+  The dot is still, or pulses while the tab is also marked working; the waiting look comes before it.
+  Desktop keeps no note across a restart, so the part sets it again when it activates.
+- The list of all tabs shows each tab's green, yellow or blue dot and says its state (#850).
+
+**Web views**
+
+- A view that is asked for two addresses shortly after each other ends on the one it was asked for last (#909).
+  The earlier one then loads nothing and answers `Started`.
+- On a slow computer, a module's filter is told the right page for a new page's first requests (#892).
+  They wait until the engine reports the page, no longer for 250 ms at most.
+  [WEB-VIEWS.md](documents/WEB-VIEWS.md) describes the two limits that stay, after which the filter is told no page.
+- When a load ends as a download or without a new page, the page that stays gets its own privacy settings back at once (#892).
+- A web view session of an app's own can tell the listener of `onRequestEnded` whether the request was given up, with an optional third argument; one that leaves it out works as before (#892).
+
+**Runtime**
+
+- When the runtime ends before a slow start is over, the launcher gives the real reason, such as an update in progress, instead of saying that the runtime did not start in time (#549).
+
+**Packaging**
+
+- This repository ships and packages with the fixed version of semver (#925).
+  It is an override under `electron-updater` and `app-builder-lib` in its own `package.json`, so an app that uses `@noldova/desktop.electron` or packages with `@noldova/desktop.build` needs the same in its own.
+
 ## 0.0.58
 
 An app or module needs no change.

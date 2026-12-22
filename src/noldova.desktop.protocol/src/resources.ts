@@ -276,7 +276,7 @@ export class Resources {
   public static readonly pageFirstShellKeys: readonly (readonly [string, readonly string[], readonly string[]])[] = [
     ["desktop.showShortcuts", ["Mod+Slash"], ["Mod+Slash"]]
   ];
-  public static readonly stopAgentControlKey: string = "Mod+Shift+Period";
+  public static readonly stopAgentControlKey: string = "Ctrl+Shift+Period";
   public static readonly stopMember: string = "stop";
   public static readonly moveAsideMember: string = "moveAside";
   public static readonly modulesMember: string = "modules";
@@ -453,6 +453,13 @@ export class Resources {
   public static readonly secretStatusMember: string = "secretStatus";
   public static readonly secretCommandMember: string = "secretCommand";
   public static readonly secretAnsweredMember: string = "secretAnswered";
+  public static readonly trashCommandMember: string = "trashCommand";
+  public static readonly trashAnsweredMember: string = "trashAnswered";
+  public static readonly folderField: string = "folder";
+  public static readonly nullCharacter: string = "\u0000";
+  public static readonly folderReferences: readonly string[] = [".", ".."];
+  public static readonly pathInNamePattern: RegExp = /[/\0]/;
+  public static readonly windowsPathInNamePattern: RegExp = /[\\:]|[. ]$/;
   public static readonly secretValueLimit: number = 16384;
   public static readonly secretCipherLimit: number = 131072;
   public static readonly appWindowsChangedMember: string = "appWindowsChanged";
@@ -471,7 +478,7 @@ export class Resources {
   public static readonly webViewTimeoutLimit: number = 10000;
   public static readonly notificationActionLimit: number = 2;
   public static readonly indeterminateProgress: "indeterminate" = "indeterminate";
-  public static readonly webViewRefusedRequests: readonly string[] = ["download", "newWindow", "permission", "fileChooser", "authentication", "certificate", "nestedView"];
+  public static readonly webViewRefusedRequests: readonly string[] = ["download", "newWindow", "permission", "fileChooser", "authentication", "certificate", "nestedView", "print"];
   public static readonly webViewMethodPattern: RegExp = /^[A-Z][A-Za-z]*\.[a-z][A-Za-z]*$/;
   public static readonly webViewRefusedMethods: readonly string[] = [
     "Page.navigate", "Page.navigateToHistoryEntry", "Page.reload", "Page.setDocumentContent", "Page.resetNavigationHistory",
@@ -571,6 +578,9 @@ export class Resources {
   public static readonly secretValueInvalid: string = "A secret's value must not be empty, is at most 16,384 characters and has no lone surrogate.";
   public static readonly secretCommandValueInvalid: string = "A secret command carries no value to name the device, a value of at most 16,384 characters to encrypt, and a ciphertext of at most 131,072 characters to decrypt.";
   public static readonly secretCallInvalid: string = "A secret command's call number must be a positive integer.";
+  public static readonly trashCallInvalid: string = "A trash command's call number must be a positive integer.";
+  public static readonly trashFolderInvalid: string = "A trash command's folder must not be empty or hold a null character.";
+  public static readonly trashNameInvalid: string = "A trash command names one item of its folder, never a path.";
 
   public static formatNotificationActionsTooMany(maximum: number): string {
     return `A notification has at most ${maximum} actions.`;

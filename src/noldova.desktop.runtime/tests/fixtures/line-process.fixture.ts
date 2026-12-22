@@ -11,8 +11,6 @@ import "@noldova/context.core";
 import type { ILineProcess } from "../../src/interfaces/i-line-process.js";
 import type { ILineProcessListener } from "../../src/interfaces/i-line-process-listener.js";
 
-export type ScopeFixture = Readonly<Record<string, readonly [string, boolean]>>;
-
 export class LineProcessFixture implements ILineProcess {
   public readonly file: string;
   public readonly launchArguments: readonly string[];
@@ -29,14 +27,6 @@ export class LineProcessFixture implements ILineProcess {
     this.environment = environment;
     this.listener = listener;
     this.isGroup = isGroup;
-  }
-
-  public static plain(variables: Readonly<Record<string, string>>): ScopeFixture {
-    return Object.fromEntries(Object.entries(variables).map(([name, value]) => [name, [value, false] as const]));
-  }
-
-  public static encode(answer: unknown): string {
-    return Buffer.from(JSON.stringify(answer), "utf8").toString("base64");
   }
 
   public get mark(): string {
@@ -57,10 +47,6 @@ export class LineProcessFixture implements ILineProcess {
 
   public exit(reason: string): void {
     this.listener.onExit(reason);
-  }
-
-  public reply(machine: ScopeFixture, user: ScopeFixture): void {
-    this.line(LineProcessFixture.encode({ id: this.written.at(-1), machine, user }));
   }
 
   public answer(variables: unknown): void {

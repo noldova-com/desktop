@@ -120,6 +120,7 @@ export class Resources {
   public static readonly clearSelection: "clearSelection" = "clearSelection";
   public static readonly foundInPageEvent: "found-in-page" = "found-in-page";
   public static readonly zoomChangedEvent: "zoom-changed" = "zoom-changed";
+  public static readonly consoleMessageEvent: "console-message" = "console-message";
   public static readonly pageFaviconUpdatedEvent: "page-favicon-updated" = "page-favicon-updated";
   public static readonly imageField: string = "image";
   public static readonly factorField: string = "factor";
@@ -281,6 +282,7 @@ export class Resources {
   public static readonly webViewTrailingDotPattern: RegExp = /\.$/u;
   public static readonly webViewZoneSeparator: string = "%";
   public static readonly blankPage: string = "about:blank";
+  public static readonly processStartPage: string = "http://start.invalid/";
   public static readonly webViewMarker: string = "noldovaView=view:";
   public static readonly sourceDocument: string = "about:srcdoc";
   public static readonly sourceDocumentPath: string = "srcdoc";
@@ -479,7 +481,10 @@ export class Resources {
   public static readonly databaseNamesField: string = "databaseNames";
   public static readonly privacyField: string = "privacy";
   public static readonly webViewPrivacyTimeout: number = 2_000;
-  public static readonly webViewPrivacyLate: string = "the engine did not answer in time";
+  public static readonly webViewPrintTimeout: number = 2_000;
+  public static readonly contentPolicyHeader: string = "content-security-policy";
+  public static readonly noDialogsPolicy: string = "sandbox allow-downloads allow-forms allow-orientation-lock allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation allow-top-navigation-to-custom-protocols";
+  public static readonly webViewEngineLate: string = "the engine did not answer in time";
   public static readonly networkDomain: string = "Network";
   public static readonly networkDomainPrefix: string = "Network.";
   public static readonly networkEnableMethod: string = "Network.enable";
@@ -488,8 +493,10 @@ export class Resources {
   public static readonly setCookieControlsMethod: string = "Network.setCookieControls";
   public static readonly setAutoAttachMethod: string = "Target.setAutoAttach";
   public static readonly attachedToTargetEvent: string = "Target.attachedToTarget";
+  public static readonly detachedFromTargetEvent: string = "Target.detachedFromTarget";
   public static readonly sessionIdField: string = "sessionId";
   public static readonly runIfWaitingMethod: string = "Runtime.runIfWaitingForDebugger";
+  public static readonly disableScriptsMethod: string = "Emulation.setScriptExecutionDisabled";
   public static readonly goneFrameErrors: readonly string[] = ["Session with given id not found", "target closed", "No target available", "Inspected target navigated or closed"];
   public static readonly willFrameNavigateEvent: "will-frame-navigate" = "will-frame-navigate";
   public static readonly didStopLoadingEvent: "did-stop-loading" = "did-stop-loading";
@@ -627,6 +634,9 @@ export class Resources {
   public static readonly authenticationRequest: string = "authentication";
   public static readonly certificateRequest: string = "certificate";
   public static readonly nestedViewRequest: string = "nestedView";
+  public static readonly printRequest: string = "print";
+  public static readonly printWorld: string = "noldova.prints";
+  public static readonly printRefusedText: string = "The print dialog stays closed: an agent controls this page, or this frame is from another site and nobody has pressed anything in it.";
   public static readonly addressParameter: string = "address";
   public static readonly linkRefused: string = "A link was not opened: only well-formed http, https and mailto links without credentials open.";
   public static readonly nullCharacter: string = "\u0000";
@@ -642,6 +652,12 @@ export class Resources {
   public static readonly openedFileLinkElsewhere: string = "a link in the path leads to a network or device path, which is never opened.";
   public static readonly openedFileKindRefused: string = "only documents and text files open, such as .pdf, .docx, .txt or .md; any other file, a program or a script included, never opens.";
   public static readonly openedFileExecutable: string = "the file is marked executable, so it never opens.";
+  public static readonly openedFileProgram: string = "the file holds a program or a script, so it never opens.";
+  public static readonly openedFileChanged: string = "the file changed while it was checked, so it doesn't open; ask again once it is saved.";
+  public static readonly posixAddonFile: string = "posix-process.node";
+  public static readonly storesNoPermissionsFunction: "storesNoPermissions" = "storesNoPermissions";
+  public static readonly programMarks: readonly string[] = ["2321", "4d5a", "7f454c46", "feedface", "cefaedfe", "feedfacf", "cffaedfe", "cafebabe", "bebafeca", "cafebabf", "bfbafeca"];
+  public static readonly programMarkLength: number = 4;
   public static readonly openedFileFailed: string = "the system couldn't open the file.";
   public static readonly openedFileExtensions: ReadonlySet<string> = new Set([
     ".pdf", ".docx", ".xlsx", ".pptx", ".rtf", ".odt", ".ods", ".odp",
@@ -972,6 +988,10 @@ export class Resources {
   public static readonly turnOffDoNotDisturbLabel: string = "Turn off Do not disturb";
   public static readonly stopAgentsLabel: string = "Stop agents";
   public static readonly resumeAgentsLabel: string = "Resume agents";
+  public static readonly agentsStoppedTitle: string = "Agents are stopped";
+  public static readonly stopSourceTray: string = "Stop agents in the tray";
+  public static readonly stopSourceCommand: string = "a command in the app";
+  public static readonly heldKeyMilliseconds: number = 1_200;
   public static readonly stopKeyRefusedTitle: string = "The stop key works only in the app";
   public static readonly preloadFileName: string = "preload.cjs";
   public static readonly preloadArgument: string = "--desktop-preload=";
@@ -1154,6 +1174,31 @@ export class Resources {
   public static readonly errorCodeField: "code" = "code";
   public static readonly busyFileErrorCodes: readonly string[] = ["EPERM", "EACCES", "EBUSY"];
   public static readonly deniedErrorCodes: readonly string[] = ["EACCES", "EPERM"];
+  public static readonly trashNotKept: string = "its drive's Recycle Bin may not keep it, so Windows would delete it";
+  public static readonly systemRootVariable: string = "SystemRoot";
+  public static readonly defaultSystemRoot: string = "C:\\Windows";
+  public static readonly systemProgramsFolder: string = "System32";
+  public static readonly volumeProgram: string = "mountvol.exe";
+  public static readonly volumeNameOption: string = "/L";
+  public static readonly volumeIdPattern: RegExp = /\{[0-9a-f-]+\}/iu;
+  public static readonly registryProgram: string = "reg.exe";
+  public static readonly registryQuery: string = "query";
+  public static readonly registrySubkeysOption: string = "/s";
+  public static readonly registryKeyMissingExitCode: number = 1;
+  public static readonly registryKeyStartPattern: RegExp = /(?=^HKEY_)/mu;
+  public static readonly lineEndPattern: RegExp = /\r?\n/u;
+  public static readonly recycleBinKey: string = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket";
+  public static readonly recycleBinPolicyKeys: readonly string[] = ["HKCU", "HKLM"].map(t => `${t}\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer`);
+  public static readonly recycleBinPolicyPattern: RegExp = /\b(?:RecycleBinSize|NoRecycleFiles)\b/iu;
+  public static readonly powerShellProgram: string = "WindowsPowerShell\\v1.0\\powershell.exe";
+  public static readonly powerShellOptions: readonly string[] = ["-NoProfile", "-NonInteractive", "-Command"];
+  public static readonly fixedDriveKind: string = "Fixed";
+  public static readonly recycleBinSizePattern: RegExp = /MaxCapacity\s+REG_DWORD\s+(0x[0-9a-f]+)/iu;
+  public static readonly recycleBinKeepsPattern: RegExp = /NukeOnDelete\s+REG_DWORD\s+0x0\b/iu;
+  public static readonly recycleBinSpareDivisor: number = 10;
+  public static readonly recycleBinSmallestShare: number = 0.05;
+  public static readonly bytesPerMebibyte: number = 1_048_576;
+  public static readonly trashFailureWithoutCode: string = "the system gave no error code";
   public static readonly missingFolderCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
   public static readonly unreadablePathCodes: readonly string[] = ["ENOENT", "ENOTDIR", "ELOOP", "EINVAL", "EACCES", "EPERM"];
   public static readonly windowStoppedDetail: string = "Reload it to continue. Your layout comes back from the last save.";
@@ -1778,6 +1823,18 @@ export class Resources {
     return `The runtime sent a web view command that is not valid, so it was not answered: ${reason}`;
   }
 
+  public static formatTrashCommandInvalid(reason: string): string {
+    return `The runtime sent a trash command that is not valid, so it was not answered: ${reason}`;
+  }
+
+  public static formatDriveKindCommand(drive: string): string {
+    return `[IO.DriveInfo]::new('${drive}').DriveType`;
+  }
+
+  public static formatTrashRefused(reason: string): string {
+    return `An item was not moved to the trash: ${reason}`;
+  }
+
   public static formatSecretCommandInvalid(reason: string): string {
     return `The runtime sent a secret command that is not valid, so it was not answered: ${reason}`;
   }
@@ -2220,6 +2277,22 @@ export class Resources {
     return `The operating system did not show the notice that the stop key works only in the app: ${reason}`;
   }
 
+  public static formatAgentsStopped(source: string): string {
+    return `Agents were stopped by ${source}.`;
+  }
+
+  public static formatStopSourceKey(key: string): string {
+    return `the stop key ${key}`;
+  }
+
+  public static formatAgentsStoppedBody(key: string): string {
+    return `${key} stops every agent. To let them go on, choose Resume in ${Resources.applicationName}.`;
+  }
+
+  public static formatAgentsStoppedNoticeFailed(reason: string): string {
+    return `The operating system did not show the notice that agents are stopped: ${reason}`;
+  }
+
   public static formatAgentCommandFailed(command: string, reason: string): string {
     return `The command ${command} could not run from the stop key or the tray: ${reason}`;
   }
@@ -2566,8 +2639,100 @@ export class Resources {
     return { enableThirdPartyCookieRestriction: isBlocking, disableThirdPartyCookieMetadata: isBlocking, disableThirdPartyCookieHeuristics: isBlocking };
   }
 
-  public static createAttachment(isOn: boolean, reachesWorkers: boolean): JsonObject {
-    return { autoAttach: isOn, waitForDebuggerOnStart: isOn, flatten: true, ...isOn ? { filter: [Resources.frameTarget, ...reachesWorkers ? [Resources.workerTarget] : []].map(type => ({ type })) } : {} };
+  public static formatPrintWrapScript(key: string): string {
+    return `(() => {
+  if ("noldovaPrints" in globalThis)
+    return;
+  const key = ${JSON.stringify(key)};
+  const { Event, MouseEvent, String } = globalThis;
+  const { apply, defineProperty } = Reflect;
+  const { addEventListener, dispatchEvent, removeEventListener } = EventTarget.prototype;
+  const { toLowerCase } = String.prototype;
+  const { get: readState } = Reflect.getOwnPropertyDescriptor(Document.prototype, "readyState");
+  const { execCommand: run } = Document.prototype;
+  const show = globalThis.print;
+  const port = document.createElement("i");
+  const offer = () => {
+    if (!apply(dispatchEvent, document, [new MouseEvent(key, { relatedTarget: port, cancelable: true })]))
+      apply(removeEventListener, document, [key + ".ask", offer]);
+  };
+  const isAllowed = () => !apply(dispatchEvent, port, [new Event(key, { cancelable: true })]);
+  const ask = () => {
+    if (isAllowed())
+      apply(show, globalThis, []);
+  };
+  let isWaiting = false;
+  defineProperty(globalThis, "noldovaPrints", { value: true });
+  apply(addEventListener, document, [key + ".ask", offer]);
+  offer();
+  const { print, execCommand } = {
+    print() {
+      if (apply(readState, document, []) === "complete")
+        ask();
+      else if (!isWaiting) {
+        isWaiting = true;
+        apply(addEventListener, globalThis, ["load", ask, { once: true }]);
+      }
+    },
+    execCommand(command, ...rest) {
+      const name = String(command);
+      return apply(toLowerCase, name, []) === "print" && !isAllowed() ? false : apply(run, this, [name, ...rest]);
+    }
+  };
+  defineProperty(globalThis, "print", { value: print, writable: true, enumerable: true, configurable: true });
+  defineProperty(Document.prototype, "execCommand", { value: execCommand, writable: true, enumerable: true, configurable: true });
+})()`;
+  }
+
+  public static formatPrintJudgeScript(key: string, isControlled: boolean, host: string | null, suffix: string | null): string {
+    return `(() => {
+  const isKnown = Object.hasOwn(globalThis, "noldovaPrintRule");
+  globalThis.noldovaPrintRule = ${JSON.stringify({ isControlled, host, suffix })};
+  if (isKnown)
+    return;
+  const key = ${JSON.stringify(key)};
+  const needsPress = ({ host, suffix }) => {
+    const own = URL.parse(origin)?.hostname ?? "";
+    return host !== null && own !== host && (suffix === null || !("." + own).endsWith(suffix));
+  };
+  const judge = event => {
+    const rule = globalThis.noldovaPrintRule;
+    if (!rule.isControlled && (!needsPress(rule) || navigator.userActivation.hasBeenActive))
+      event.preventDefault();
+    else
+      console.warn(${JSON.stringify(Resources.printRefusedText)});
+  };
+  const { addEventListener, dispatchEvent } = EventTarget.prototype;
+  addEventListener.call(document, key, event => {
+    event.preventDefault();
+    event.relatedTarget.addEventListener(key, judge);
+  }, { once: true });
+  dispatchEvent.call(document, new Event(key + ".ask"));
+})()`;
+  }
+
+  public static formatWebViewPrintsNotHeld(view: string, reason: string): string {
+    return `Web view ${view} has a page without its print rule: ${reason}`;
+  }
+
+  public static formatWebViewPageWithoutDialogs(view: string): string {
+    return `Web view ${view} loads a page that opens no dialogs until it is loaded again: the engine has not confirmed the print rule`;
+  }
+
+  public static formatWebViewFrameWithoutScripts(view: string): string {
+    return `Web view ${view} loads a frame without its scripts: the engine has not confirmed the print rule`;
+  }
+
+  public static formatWebViewFrameWithoutRule(view: string): string {
+    return `Web view ${view} loads a frame with its scripts but without its print rule: the engine has not confirmed it`;
+  }
+
+  public static formatWebViewFrameNotStarted(view: string, reason: string): string {
+    return `Web view ${view} loads a frame without its settings: ${reason}`;
+  }
+
+  public static createAttachment(reachesWorkers: boolean): JsonObject {
+    return { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [Resources.frameTarget, ...reachesWorkers ? [Resources.workerTarget] : []].map(type => ({ type })) };
   }
 
   public static formatPrivacyScript(script: string, page: string): string {

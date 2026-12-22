@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -188,6 +189,37 @@ export class RuntimeLogTests {
       const thrown = await Assert.throwsAsync(() => log.closeAsync(), Error);
 
       Assert.areEqual("The stream broke.", thrown.message);
+    });
+  }
+
+  @TestMethod
+  public removesOnlyTheExitedLaunchersRecordWhenStartLogsAreMissing(): Promise<void> {
+    return RuntimeLogTests.runAsync(async lock => {
+      const folder = lock.dataDirectory.logsFolder;
+      const exited = spawnSync(process.execPath, ["-e", String.empty]).pid;
+      const writing = "start-cccccccc-dddd-4eee-8fff-000000000000.log.waiting";
+      await writeFile(path.join(folder, RuntimeLogTests.STALE + ".waiting"), String(exited));
+      await writeFile(path.join(folder, RuntimeLogTests.OWN + ".waiting"), String(process.pid));
+      await writeFile(path.join(folder, writing), String.empty);
+
+      const log = await RuntimeLogTests.openAsync(lock, null);
+      await log.closeAsync();
+
+      Assert.areEqual(["runtime.log", RuntimeLogTests.OWN + ".waiting", writing].sort().join(","), (await readdir(folder)).sort().join(","));
+    });
+  }
+
+  @TestMethod
+  public removesAStartLogWithAnInvalidLauncherRecord(): Promise<void> {
+    return RuntimeLogTests.runAsync(async lock => {
+      const file = path.join(lock.dataDirectory.logsFolder, RuntimeLogTests.STALE);
+      await writeFile(file, String.empty);
+      await writeFile(file + ".waiting", "0");
+
+      const log = await RuntimeLogTests.openAsync(lock, null);
+      await log.closeAsync();
+
+      Assert.areEqual("runtime.log", (await readdir(lock.dataDirectory.logsFolder)).join(","));
     });
   }
 

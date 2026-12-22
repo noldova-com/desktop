@@ -158,7 +158,7 @@ export class WebViewHostTests {
     Assert.areEqual(JSON.stringify({ isAttached: true }), JSON.stringify(answer));
     Assert.areEqual("1.3", view.contents.debugger.versions.join(","));
     Assert.areEqual(JSON.stringify([{ method: "Page.enable", params: {} }, { method: "Page.setInterceptFileChooserDialog", params: { enabled: true } }]),
-      JSON.stringify(view.contents.debugger.sent.slice(0, 2)));
+      JSON.stringify(view.contents.debugger.sent.filter(t => t.method === "Page.enable" || t.method === "Page.setInterceptFileChooserDialog")));
     Assert.areEqual("disable_non_proxied_udp", view.contents.rtcPolicy);
     Assert.areEqual(String.empty, view.contents.calls.join(","));
     Assert.areEqual("false,true", [permission, displayMedia].join(","));
@@ -829,6 +829,27 @@ export class WebViewHostTests {
     Assert.areEqual("0 |1 setFullScreen false|1 setFullScreen true|2 setFullScreen false|3 setFullScreen false|4 setFullScreen false|4 setFullScreen false", states.join("|"));
     Assert.isTrue(isEscapeTaken);
     Assert.areEqual(1, WebViewHostTests.shortcuts(window).length);
+  }
+
+  @TestMethod
+  public async refusesAnAgentAViewWhosePageDoesntTakeThePrintRuleAndNeverMarksIt(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const launcher = new FakeRuntimeLauncher(connection);
+    const [electron] = await WebViewHostTests.startWithAsync(launcher);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await WebViewHostTests.openAsync(electron);
+    WebViewHostTests.expect(electron, "1");
+    const guest = electron.webViews.createGuest(window.webContents.id, WebViewHostTests.PARTITION);
+    await WebViewHostTests.attachAsync(electron, "1", guest.contents.id);
+    guest.contents.debugger.replies.set("Page.addScriptToEvaluateOnNewDocument", () => Promise.reject(new Error("refused")));
+
+    const refused = await this.commandAsync(launcher, connection, WebViewAction.SetControlled, "1", true);
+    const marks = WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Controlled").length;
+    guest.contents.debugger.replies.delete("Page.addScriptToEvaluateOnNewDocument");
+    const given = await this.commandAsync(launcher, connection, WebViewAction.SetControlled, "1", true);
+
+    Assert.areEqual(JSON.stringify([{ kind: "Unavailable" }, 0, null]), JSON.stringify([refused["failure"], marks, given["value"]]));
+    Assert.areEqual(1, WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Controlled").length);
   }
 
   @TestMethod
@@ -2158,7 +2179,7 @@ export class WebViewHostTests {
 
     Assert.areEqual(JSON.stringify([{ data: "AAAA" }, { kind: "NotAllowed" }, { kind: "NotAllowed" }, { kind: "ShortcutRefused" }, {}, { kind: "ShortcutRefused" }, {}, { kind: "NotOwned" },
       { kind: "ViewClosed" }]), JSON.stringify(answers));
-    Assert.areEqual("Page.enable,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Emulation.setFocusEmulationEnabled,Page.captureScreenshot", debuggee.methods().join(","));
+    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Emulation.setFocusEmulationEnabled,Page.captureScreenshot", debuggee.methods().join(","));
     Assert.areEqual("keyDown k,keyDown k", WebViewHostTests.view(electron, 0).contents.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
   }
 
@@ -2840,7 +2861,7 @@ export class WebViewHostTests {
     await WebViewHostTests.openUnattachedAsync(electron);
     const view = electron.webViews.createGuest(window.webContents.id, WebViewHostTests.PARTITION);
     const attaching = WebViewHostTests.attachAsync(electron, "1", view.contents.id);
-    await Condition.waitAsync(() => view.contents.debugger.methods().length === 1);
+    await Condition.waitAsync(() => view.contents.debugger.methods().includes("Page.enable"));
     window.webContents.startLoading();
     release({});
     const answer = await attaching;

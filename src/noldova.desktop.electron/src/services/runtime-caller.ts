@@ -21,6 +21,11 @@ export class RuntimeCaller {
     this.readConnection = readConnection;
   }
 
+  public pinned(): RuntimeCaller {
+    const connection = this.readConnection();
+    return new RuntimeCaller(() => connection);
+  }
+
   public async callAsync(method: QualifiedName, payload: JsonValue, window?: number, signal?: AbortSignal, page?: number, timeout?: number,
     windowKey?: string): Promise<Response> {
     const connection = this.readConnection();

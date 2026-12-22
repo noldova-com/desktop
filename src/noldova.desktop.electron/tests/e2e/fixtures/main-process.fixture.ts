@@ -51,6 +51,7 @@ import { ProcessStartTimes } from "./process-start-times.ts";
 import { ProcessTree } from "./process-tree.ts";
 import { ProcessorLoadFixture } from "./processor-load.fixture.ts";
 import { RunRecords } from "./run-records.ts";
+import { RuntimeOwnerFixture } from "./runtime-owner.fixture.ts";
 import { type ISignalExit, SignalExitReport } from "./signal-exit-report.ts";
 import type { StoredItem } from "./stored-item.ts";
 import { TestRoots } from "./test-roots.ts";
@@ -195,7 +196,7 @@ export class MainProcessFixture {
     const isReleased = (): boolean => !MainProcessFixture.isOwned(directory);
     if (Object.isNull(asked)) {
       if (!await WaitFixture.holdsWithinAsync(isReleased, MainProcessFixture.RUNTIME_STOP_TIMEOUT, MainProcessFixture.OWNERSHIP_INTERVAL))
-        throw new RuntimeOwnerUnknownException(dataDirectory, seconds);
+        throw new RuntimeOwnerUnknownException(dataDirectory, seconds, await RuntimeOwnerFixture.describeAsync(directory));
       return;
     }
     const hasEnded = await WaitFixture.holdsWithinAsync(

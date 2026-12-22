@@ -38,6 +38,7 @@
 #include <libproc.h>
 #include <mach/message.h>
 #include <spawn.h>
+#include <sys/attr.h>
 #include <sys/clonefile.h>
 #include <sys/mount.h>
 #include <sys/param.h>
@@ -794,6 +795,23 @@ static napi_value read_volume(napi_env env, napi_callback_info info) {
   return result;
 }
 
+static napi_value stores_no_permissions(napi_env env, napi_callback_info info) {
+  struct attrlist attributes = { .bitmapcount = ATTR_BIT_MAP_COUNT, .volattr = ATTR_VOL_INFO | ATTR_VOL_CAPABILITIES };
+  struct {
+    uint32_t length;
+    vol_capabilities_attr_t capabilities;
+  } __attribute__((aligned(4), packed)) volume;
+  napi_value result;
+  uint32_t known;
+  int32_t descriptor;
+  if (!read_integer(env, info, &descriptor))
+    return NULL;
+  if (fgetattrlist(descriptor, &attributes, &volume, sizeof(volume), 0) != 0)
+    return fail_system(env, "fgetattrlist", errno);
+  known = volume.capabilities.valid[VOL_CAPABILITIES_FORMAT] & volume.capabilities.capabilities[VOL_CAPABILITIES_FORMAT];
+  return napi_get_boolean(env, volume.length == sizeof(volume) && (known & VOL_CAP_FMT_NO_PERMISSIONS) != 0, &result) == napi_ok ? result : fail(env);
+}
+
 static napi_value clone_file(napi_env env, napi_callback_info info) {
   napi_value values[2];
   size_t given = 2;
@@ -869,6 +887,7 @@ NAPI_MODULE_INIT() {
       || !export_function(env, exports, "readResponsibleProcessId", read_responsible_process_id)
       || !export_function(env, exports, "readEnvironment", read_environment)
       || !export_function(env, exports, "readVolume", read_volume)
+      || !export_function(env, exports, "storesNoPermissions", stores_no_permissions)
       || !export_function(env, exports, "cloneFile", clone_file))
     return fail(env);
 #endif

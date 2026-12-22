@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { IWebViewDownloadItem, IWebViewHeadersAnswer, IWebViewPermissionRequest, IWebViewRedirect, IWebViewRequest, IWebViewSession } from "@noldova/desktop.electron";
+import type { IWebViewDownloadItem, IWebViewHeadersAnswer, IWebViewPermissionRequest, IWebViewRedirect, IWebViewRequest, IWebViewResponseAnswer, IWebViewSession } from "@noldova/desktop.electron";
 import type { IWebViewRequestAnswer } from "../../src/interfaces/i-web-view-request-answer.js";
 
 import { Resources } from "../../src/resources.js";
@@ -21,7 +21,7 @@ export class FakeWebViewSession implements IWebViewSession {
   private displayHandler: ((webContentsId: number | null, refuse: () => void) => void) | null = null;
   private requestListener: ((request: IWebViewRequest, callback: (response: IWebViewRequestAnswer) => void) => void) | null = null;
   private headersListener: ((request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void) | null = null;
-  private responseListener: ((request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void) | null = null;
+  private responseListener: ((request: IWebViewRequest, callback: (response: IWebViewResponseAnswer) => void) => void) | null = null;
   private redirectListener: ((redirect: IWebViewRedirect) => void) | null = null;
   private endedListener: ((webContentsId: number | undefined, requestId: number, isAborted?: boolean) => void) | null = null;
   public checkHandler: (() => boolean) | null = null;
@@ -88,7 +88,7 @@ export class FakeWebViewSession implements IWebViewSession {
     this.headersListener = listener;
   }
 
-  public onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void {
+  public onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: IWebViewResponseAnswer) => void) => void): void {
     this.responseListener = listener;
   }
 

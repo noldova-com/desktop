@@ -184,6 +184,8 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
 
   setTabWaiting(tabKey: string, isWaiting: boolean): void;
 
+  setTabNote(tabKey: string, note: string | null): void;
+
   registerSelectionSource(element: HTMLElement, source: ISelectionSource): () => void;
 
   provideUndo(provider: IUndoProvider): () => void;

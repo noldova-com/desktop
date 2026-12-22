@@ -107,6 +107,7 @@ export class WindowPartContext implements IWindowPartContext {
   private readonly badgedViews: Set<string> = new Set();
   private readonly workingTabs: Map<string, Set<object>> = new Map();
   private readonly waitingTabs: Map<string, Set<object>> = new Map();
+  private readonly notedTabs: Map<string, Map<object, string>> = new Map();
   private readonly palettes: Set<IWindowPalette<unknown>> = new Set();
   private isWithdrawn: boolean = false;
 
@@ -443,6 +444,10 @@ export class WindowPartContext implements IWindowPartContext {
 
   public markWaiting(name: string, instance?: string): () => void {
     return WindowPartContext.untrack(untracked(() => this.markTab(name, instance, this.waitingTabs, (t, u) => this.host.setTabWaiting(t, u))));
+  }
+
+  public markNote(name: string, note: string, instance?: string): () => void {
+    return WindowPartContext.untrack(untracked(() => this.noteTab(name, note, instance)));
   }
 
   public runCommandAsync(name: string, commandArguments: JsonValue = null): Promise<JsonValue> {
@@ -1004,6 +1009,11 @@ export class WindowPartContext implements IWindowPartContext {
         this.host.setTabWaiting(key, false);
       }
       this.waitingTabs.clear();
+      for (const [key, notes] of this.notedTabs) {
+        notes.clear();
+        this.host.setTabNote(key, null);
+      }
+      this.notedTabs.clear();
       this.statusBarItemList.length = 0;
       this.topBarActionList.length = 0;
       this.host.refresh();
@@ -1106,6 +1116,26 @@ export class WindowPartContext implements IWindowPartContext {
         return;
       tabs.delete(key);
       show(key, false);
+    };
+  }
+
+  private noteTab(name: string, note: string, instance: string | undefined): () => void {
+    const key = this.findOwnTab(name, instance).key;
+    ArgumentException.throwIfNullOrWhitespace(note, Resources.noteParameter);
+    if (this.isWithdrawn)
+      return WindowPartContext.ignore;
+    const mark = {};
+    const notes = this.notedTabs.get(key) ?? new Map<object, string>();
+    notes.set(mark, note);
+    this.notedTabs.set(key, notes);
+    this.host.setTabNote(key, note);
+    return () => {
+      if (!notes.delete(mark))
+        return;
+      if (notes.size === 0)
+        this.notedTabs.delete(key);
+      const [latest = null] = [...notes.values()].reverse();
+      this.host.setTabNote(key, latest);
     };
   }
 

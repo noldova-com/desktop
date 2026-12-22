@@ -73,6 +73,11 @@ export class ShellEventsTests {
   }
 
   @TestMethod
+  public namesTheTrashCommandEvent(): void {
+    Assert.areEqual("desktop.trashCommand", ShellEvents.trashCommand.text);
+  }
+
+  @TestMethod
   public namesTheAgentControlEvent(): void {
     Assert.areEqual("desktop.agentControlChanged", ShellEvents.agentControlChanged.text);
   }

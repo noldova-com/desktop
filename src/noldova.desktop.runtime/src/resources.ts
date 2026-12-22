@@ -114,6 +114,7 @@ export class Resources {
   public static readonly previousMainProcessLogFileName: string = "main.previous.log";
   public static readonly startLogPrefix: string = "start-";
   public static readonly startLogExtension: string = ".log";
+  public static readonly waitingSuffix: string = ".waiting";
   public static readonly copyRecordPrefix: string = "copy-";
   public static readonly discoveryFileName: string = "runtime.json";
   public static readonly backupsFolderName: string = "backups";
@@ -983,6 +984,13 @@ export class Resources {
   public static readonly fileShareUnknown: string = "The shared file is unknown or has ended.";
   public static readonly sharedFileOutside: string = "The file to share is outside the module's own data and work folders, so it is not shared.";
   public static readonly sharedFileNotRegular: string = "The file to share is not a regular file, so it is not shared.";
+  public static readonly nullCharacter: string = "\u0000";
+  public static readonly trashNameRefused: string = "An item to move to the trash is named by its name in its folder, never by a path, so nothing was moved.";
+  public static readonly trashFolderOutside: string = "The folder is outside the module's own data and work folders, so nothing was moved to the trash.";
+  public static readonly trashFolderNotFolder: string = "The folder is a link or not a folder, so nothing was moved to the trash.";
+  public static readonly trashItemMissing: string = "The item is no longer there, so nothing was moved to the trash.";
+  public static readonly trashItemUnsafe: string = "The item's folder changed or can't be used, so nothing was moved to the trash.";
+  public static readonly trashItemRefused: string = "The system did not move the item to its trash, and nothing was deleted instead.";
   public static readonly sharedMediaType: string = "application/octet-stream";
   public static readonly mainProcessRefusedAgain: string = "The runtime refused this app's main process, also after the app restarted it from its own program.";
   public static readonly handshakeUnanswered: string = "The handshake has not been answered yet.";
@@ -1183,49 +1191,16 @@ export class Resources {
     [".zshenv", ".zprofile", ".zshrc", ".zlogin", ".bash_profile", ".bash_login", ".bashrc", ".profile"];
   public static readonly profilesUnwatched: string =
     "The shell's profile files are not watched, so a change to them reaches the programs modules start only after the app restarts.\n";
-  public static readonly windowsPowerShellPath: readonly string[] = ["System32", "WindowsPowerShell", "v1.0", "powershell.exe"];
-  public static readonly windowsEnvironmentArguments: readonly string[] = ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand"];
-  public static readonly windowsEnvironmentScript: string = [
-    "$ErrorActionPreference = 'Stop'",
-    "function Read-Scope($key) {",
-    "  $variables = @{}",
-    "  if ($null -ne $key) {",
-    "    foreach ($name in $key.GetValueNames()) {",
-    "      $kind = $key.GetValueKind($name)",
-    "      if ($name -ne '' -and ($kind -eq 'String' -or $kind -eq 'ExpandString')) {",
-    "        $variables[$name] = @([string]$key.GetValue($name, '', 'DoNotExpandEnvironmentNames'), ($kind -eq 'ExpandString'))",
-    "      }",
-    "    }",
-    "    $key.Dispose()",
-    "  }",
-    "  return $variables",
-    "}",
-    "while ($null -ne ($id = [Console]::In.ReadLine())) {",
-    "  $machine = Read-Scope ([Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment'))",
-    "  $user = Read-Scope ([Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment'))",
-    "  $json = ConvertTo-Json -Compress -Depth 4 -InputObject @{ id = $id; machine = $machine; user = $user }",
-    "  [Console]::Out.WriteLine([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json)))",
-    "  [Console]::Out.Flush()",
-    "}"
-  ].join("\n");
-  public static readonly windowsEnvironmentReadMilliseconds: number = 60_000;
-  public static readonly requestIdKey: string = "id";
-  public static readonly machineVariablesKey: string = "machine";
-  public static readonly userVariablesKey: string = "user";
   public static readonly windowsVariableMark: string = "%";
-  public static readonly utf16Encoding: BufferEncoding = "utf16le";
   public static readonly carriageReturnPattern: RegExp = /\r$/u;
   public static readonly maximumLineLength: number = 4_194_304;
-  public static readonly windowsEnvironmentLineDropped: string = "Windows PowerShell wrote a line that answers no read of the environment under way, so it was dropped.\n";
-  public static readonly windowsEnvironmentSystemRootMissing: string = "SystemRoot is not set, so Windows PowerShell can't be found.";
-  public static readonly windowsEnvironmentOutputInvalid: string = "Windows PowerShell did not write the machine's and the person's variables as text.";
+
+  public static formatEnvironmentUnsettled(reads: number): string {
+    return `The person's saved variables changed in each of ${reads} reads.`;
+  }
 
   public static formatEnvironmentUnread(reason: string): string {
     return `Programs start with the last environment read, or the app's own, since the person's current environment could not be read: ${reason}\n`;
-  }
-
-  public static formatWindowsEnvironmentTimedOut(milliseconds: number): string {
-    return `Windows PowerShell did not answer within ${milliseconds / 1000} seconds.`;
   }
 
   public static formatLoginShellTimedOut(shell: string, milliseconds: number): string {
@@ -1354,6 +1329,9 @@ export class Resources {
   public static readonly unknownUserId: number = -1;
   public static readonly isSameUserFunction: "isSameUser" = "isSameUser";
   public static readonly isElevatedFunction: "isElevated" = "isElevated";
+  public static readonly readEnvironmentKeyFunction: "readEnvironmentKey" = "readEnvironmentKey";
+  public static readonly registryVariableLength: number = 3;
+  public static readonly environmentKeyReads: number = 10;
   public static readonly readProcessPathFunction: "readProcessPath" = "readProcessPath";
   public static readonly readEnvironmentFunction: "readEnvironment" = "readEnvironment";
   public static readonly readVolumeFunction: "readVolume" = "readVolume";
@@ -2084,6 +2062,14 @@ export class Resources {
     return `${moduleId}: ${line}\n`;
   }
 
+  public static formatRegistrationNotReleased(error: string): string {
+    return `Removing one of the module's registrations as it stopped failed; the others were removed: ${error}`;
+  }
+
+  public static formatModuleStopped(moduleId: string): string {
+    return `The module ${moduleId} stopped before it answered this request.`;
+  }
+
   public static formatModuleBlocked(dependency: string): string {
     return `It depends on ${dependency}, which is not active.`;
   }
@@ -2134,6 +2120,14 @@ export class Resources {
 
   public static formatWebViewsNotListed(moduleId: string, reason: string): string {
     return `The runtime could not list the web views of the module ${moduleId}: ${reason}\n`;
+  }
+
+  public static formatTrashNeedsApp(productName: string): string {
+    return `Open ${productName} to move files to the trash: only its main process reaches the system's trash.`;
+  }
+
+  public static formatTrashNotAnswered(productName: string): string {
+    return `${productName} closed before it said whether the item was moved to the trash.`;
   }
 
   public static formatSecretsNotAnswered(productName: string): string {

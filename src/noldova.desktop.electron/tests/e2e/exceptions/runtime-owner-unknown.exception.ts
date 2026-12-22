@@ -12,8 +12,8 @@ export class RuntimeOwnerUnknownException extends installedElectron.ElectronExce
   public readonly dataDirectory: string;
   public readonly seconds: number;
 
-  public constructor(dataDirectory: string, seconds: number) {
-    super(`A runtime still owned ${dataDirectory} ${seconds} s after the test found it stopping, and no discovery file named a running process.`);
+  public constructor(dataDirectory: string, seconds: number, owner: string) {
+    super(`A runtime still owned ${dataDirectory} ${seconds} s after the test found it stopping, and no live runtime was named at the start of the wait. ${owner}`);
 
     this.dataDirectory = dataDirectory;
     this.seconds = seconds;

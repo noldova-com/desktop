@@ -33,6 +33,9 @@ export type { IThemeHost } from "../interfaces/i-theme-host.js";
 export type { ITray } from "../interfaces/i-tray.js";
 export type { ITrayHost } from "../interfaces/i-tray-host.js";
 export type { IShortcutHost } from "../interfaces/i-shortcut-host.js";
+export type { IDiskFileStatus } from "../interfaces/i-disk-file-status.js";
+export type { IDiskFiles } from "../interfaces/i-disk-files.js";
+export type { IDiskSpace } from "../interfaces/i-disk-space.js";
 export type { IMainProcessFiles } from "../interfaces/i-main-process-files.js";
 export type { IShownPathFiles } from "../interfaces/i-shown-path-files.js";
 export type { IShownPathStatus } from "../interfaces/i-shown-path-status.js";
@@ -65,6 +68,8 @@ export type { ISystemNotification } from "../interfaces/i-system-notification.js
 export type { IUtilityProcessHost } from "../interfaces/i-utility-process-host.js";
 export type { IUtilityProcess } from "../interfaces/i-utility-process.js";
 export type { IContextMenuParams } from "../interfaces/i-context-menu-params.js";
+export type { IWebViewConsoleFrame } from "../interfaces/i-web-view-console-frame.js";
+export type { IWebViewConsoleMessage } from "../interfaces/i-web-view-console-message.js";
 export type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 export type { IWebViewDebugger } from "../interfaces/i-web-view-debugger.js";
 export type { IWebViewDownloadItem } from "../interfaces/i-web-view-download-item.js";
@@ -85,6 +90,7 @@ export type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-even
 export type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
 export type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 export type { IWebViewRequestAnswer } from "../interfaces/i-web-view-request-answer.js";
+export type { IWebViewResponseAnswer } from "../interfaces/i-web-view-response-answer.js";
 export type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 export type { IWebViewStorageReader } from "../interfaces/i-web-view-storage.reader.js";
 export type { IWindowContents } from "../interfaces/i-window-contents.js";

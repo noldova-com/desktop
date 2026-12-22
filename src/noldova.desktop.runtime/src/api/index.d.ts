@@ -5749,7 +5749,7 @@ export declare class AppSurface {
    * import type { AppSurface } from "@noldova/desktop.runtime";
    *
    * export function isStopKey(surface: AppSurface): boolean {
-   *   return surface.hasShortcut(KeyChord.parse("Mod+Shift+Period"));
+   *   return surface.hasShortcut(KeyChord.parse("Ctrl+Shift+Period"));
    * }
    * ```
    */
@@ -6844,6 +6844,25 @@ export interface IPosixProcessAddon {
    * ```
    */
   readVolume?(folder: string): unknown;
+
+  /**
+   * Reads with `fgetattrlist` whether the volume that holds an open file
+   * stores no permissions, as macOS says of an exFAT or FAT32 drive, where
+   * every file looks executable; macOS builds only.
+   *
+   * @param descriptor The open file.
+   * @returns `true` when macOS says the volume stores none.
+   * @throws {Error} When `fgetattrlist` fails, with its `errno` and `syscall`.
+   * @example
+   * ```ts
+   * import type { IPosixProcessAddon } from "@noldova/desktop.runtime";
+   *
+   * export function storesNoPermissions(addon: IPosixProcessAddon, descriptor: number): unknown {
+   *   return addon.storesNoPermissions?.(descriptor);
+   * }
+   * ```
+   */
+  storesNoPermissions?(descriptor: number): unknown;
 
   /**
    * Clones a file with `clonefile`, since Node.js can't clone on macOS; macOS
@@ -8650,6 +8669,40 @@ export interface IModuleSecrets {
 }
 
 /**
+ * A runtime part's way to the system's trash: the Trash on macOS, the Recycle
+ * Bin on Windows and the desktop's trash on Linux, as `documents/MODULES.md`
+ * says. The person can take an item back from there, and nothing is ever
+ * deleted for good instead.
+ */
+export interface IModuleTrash {
+  /**
+   * Moves one file, folder or link of the module's own folder or work folder,
+   * or of a folder in them, to the system's trash. A link moves as a link, and
+   * what it points to stays untouched, a Windows junction's target too. Check
+   * first that nothing uses the item: the call doesn't.
+   *
+   * @param folder The absolute path of the item's folder, which must not itself
+   * be a link.
+   * @param name The item's name in that folder, never a path.
+   * @throws {MethodFailureException} asynchronously, as `InvalidParams` when the
+   * folder is outside the module's folders, is a link or isn't a folder, or the
+   * name isn't a single name; as `NotFound` when the item isn't there; and as
+   * `Unavailable` when the system doesn't take the item or the app's main
+   * process isn't connected. When the main process goes while it moves the
+   * item, the call fails as `Unavailable` too, and the item may have moved.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export async function discardAsync(context: IRuntimePartContext): Promise<void> {
+   *   await context.trash.moveAsync(context.moduleFolder, "draft.txt");
+   * }
+   * ```
+   */
+  moveAsync(folder: string, name: string): Promise<void>;
+}
+
+/**
  * Where secrets are kept: this machine's store is the only one, and a test
  * passes its own to a `ModuleContext` or `ModuleHost`. Names are checked
  * before they reach it.
@@ -8834,6 +8887,12 @@ export interface IRuntimePartContext {
    * this part alone, in its own process.
    */
   readonly secrets: IModuleSecrets;
+
+  /**
+   * Moves the module's own files to the system's trash, as
+   * `documents/MODULES.md` says.
+   */
+  readonly trash: IModuleTrash;
 
   /**
    * The app's own windows, with their platform identity and process id, so a module that acts on the screen can
@@ -9126,7 +9185,9 @@ export interface IRuntimePartContext {
   /**
    * Registers a handler for one of the methods the module's declaration
    * contributes. The signal a call gets also aborts when the module
-   * deactivates, such as when its switch setting turns it off.
+   * deactivates, such as when its switch setting turns it off. The runtime
+   * then answers a call the handler leaves open itself, as `Unavailable`; an
+   * answer the handler gives as the signal aborts still counts.
    *
    * @param name The method's name, `<id>.<name>`.
    * @param handler Its handler.
@@ -9164,7 +9225,8 @@ export interface IRuntimePartContext {
   /**
    * Registers one of the commands the module's declaration contributes. A
    * window runs it through `desktop.runCommand`; it is withdrawn when the
-   * module deactivates.
+   * module deactivates, and a run still open then sees its signal abort and is
+   * answered as a method's call is.
    *
    * @param command The command, its title, icon, default key and handler.
    * @throws {RegistrationException} When the declaration does not contribute
@@ -10768,7 +10830,7 @@ export declare class RuntimeOptions {
    * @param idleGraceMilliseconds The idle grace in milliseconds. Defaults to 30 seconds.
    * @param serverSettings The server's limits. Defaults to {@link ServerSettings}' defaults.
    * @param declarationsFile The build's module declarations. Defaults to the build's file beside the installed runtime.
-   * @param startLogName The start log's file name, `start-<UUID>.log`, or `null`. Defaults to `null`.
+   * @param startLogName The launcher's existing start log, `start-<UUID>.log`, or `null`. Defaults to `null`.
    * @param takeoverMilliseconds How long to keep trying to take over from an owner without a discovery file, in milliseconds. Defaults to 5 seconds.
    * @param installationFolder The folder of the installation the runtime belongs to, whose record it joins and whose launch barrier it checks once it owns the data directory, or `null`. Defaults to `null`.
    * @param launchTimeoutMilliseconds How long to wait for the first client after publishing discovery, in milliseconds. Defaults to 20 seconds.
@@ -12661,7 +12723,7 @@ export declare class RuntimeLog {
   private constructor();
 
   /**
-   * Opens a new log. The current log becomes the previous one, replacing it; when that fails the open is rejected and the current log keeps what it holds. Start logs other than the runtime's own are removed, and those that cannot be removed are left.
+   * Opens a new log. The current log becomes the previous one, replacing it; when that fails the open is rejected and the current log keeps what it holds. The runtime keeps its own start log and those of other launchers still waiting. It removes abandoned start logs where possible.
    *
    * @param lock The held ownership of the data directory.
    * @param ownStartLogName The start log of the launcher that started this runtime, which is kept, or `null`.
@@ -13363,7 +13425,8 @@ export declare class RuntimeHost implements IIdleParticipant {
    * @param timeline Writes, at debug level, when startup reaches each of its steps to the runtime's log; {@link StartupTimeline.off} when omitted.
    * @returns A promise of the running host.
    * @throws {DeclarationsFormatException} Rejected, before taking ownership, when the build's module declarations cannot be read.
-   * @throws {DataDirectoryOwnedException} Rejected when another runtime owns the directory and has published its discovery file, or still owns it once the options' takeover time has passed.
+   * @throws {DataDirectoryOwnedException} Rejected when another runtime owns the directory and has published its discovery file, still owns it once the options' takeover time has passed,
+   * or the named start log has disappeared by the time this runtime takes ownership.
    * @example
    * ```ts
    * import { ProcessPresence, RuntimeHost, RuntimeOptions } from "@noldova/desktop.runtime";
@@ -13469,6 +13532,9 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * main process sends to, so the listener is never called, by default.
    * @param awake The runtime's open asks to keep the computer awake, which the
    * module's `keepAwake` asks join; a tracker no one hears by default.
+   * @param trash The way to the system's trash its `trash` reaches; a center
+   * no main process reaches, so that every call fails as `Unavailable`, by
+   * default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -13511,7 +13577,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
     secrets?: ISecretBackend,
     appSurface?: AppSurface,
     windowKeys?: WindowKeys,
-    awake?: WorkTracker);
+    awake?: WorkTracker,
+    trash?: IModuleTrash);
 
   /**
    * The module's id.
@@ -13559,6 +13626,11 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * See {@link IRuntimePartContext.secrets}.
    */
   public readonly secrets: IModuleSecrets;
+
+  /**
+   * See {@link IRuntimePartContext.trash}.
+   */
+  public readonly trash: IModuleTrash;
 
   /**
    * See {@link IRuntimePartContext.appWindows}.
@@ -14026,7 +14098,7 @@ export declare class ShellCommands {
   public static readonly resumeAgentControl: QualifiedName;
 
   /**
-   * The stop command's default key, `Mod+Shift+Period`, which the person's `desktop.keyBindings` can change or remove.
+   * The stop command's default key, `Ctrl+Shift+Period`, which the person's `desktop.keyBindings` can change or remove.
    */
   public static readonly stopAgentControlKey: string;
 }
@@ -14588,6 +14660,8 @@ export declare class ModuleHost {
    * one hears by default.
    * @param progress What each module's database reports to while it backs up and migrates, so a launcher keeps waiting
    * for the start while that moves; {@link StartProgress.none} by default.
+   * @param trash The way to the system's trash every module's `trash` reaches, which the runtime connects to its main
+   * process; a center no main process reaches, so that every call fails as `Unavailable`, by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -14626,7 +14700,8 @@ export declare class ModuleHost {
     noldovaDesktop?: string | null,
     windowKeys?: WindowKeys,
     awake?: WorkTracker,
-    progress?: StartProgress);
+    progress?: StartProgress,
+    trash?: IModuleTrash);
 
   /**
    * Where every module stands, in activation order, as `desktop.modules`
@@ -14880,6 +14955,30 @@ export declare class MethodRegistry {
    * ```
    */
   public find(name: QualifiedName): IMethodHandler | undefined;
+
+  /**
+   * Hears the next removal of a method, such as when its module deactivates.
+   * The runtime uses it to answer the requests still open then.
+   *
+   * @param name The method's name.
+   * @param listener Called once, as the registration of the method with this
+   * name is disposed; disposing an earlier registration again calls nothing.
+   * If a listener throws, the others are still called, and the removal then
+   * throws the first error.
+   * As a module stops, its context writes such an error to the module's log
+   * and goes on removing its other registrations.
+   * @returns The registration; disposing it stops hearing.
+   * @example
+   * ```ts
+   * import { QualifiedName } from "@noldova/desktop.protocol";
+   * import type { MethodRegistry, Registration } from "@noldova/desktop.runtime";
+   *
+   * export function watch(methods: MethodRegistry, gone: () => void): Registration {
+   *   return methods.onWithdrawn(QualifiedName.parse("notes.open"), gone);
+   * }
+   * ```
+   */
+  public onWithdrawn(name: QualifiedName, listener: () => void): Registration;
 }
 
 /**
@@ -15402,6 +15501,30 @@ export declare class CommandRegistry {
    * ```
    */
   public find(name: QualifiedName): RuntimeCommand | undefined;
+
+  /**
+   * Hears the next removal of a command, such as when its module deactivates.
+   * The runtime uses it to answer the runs still open then.
+   *
+   * @param name The command's name.
+   * @param listener Called once, as the registration of the command with this
+   * name is disposed; disposing an earlier registration again calls nothing.
+   * If a listener throws, the others are still called, and the removal then
+   * throws the first error.
+   * As a module stops, its context writes such an error to the module's log
+   * and goes on removing its other registrations.
+   * @returns The registration; disposing it stops hearing.
+   * @example
+   * ```ts
+   * import { QualifiedName } from "@noldova/desktop.protocol";
+   * import type { CommandRegistry, Registration } from "@noldova/desktop.runtime";
+   *
+   * export function watch(commands: CommandRegistry, gone: () => void): Registration {
+   *   return commands.onWithdrawn(QualifiedName.parse("clock.tick"), gone);
+   * }
+   * ```
+   */
+  public onWithdrawn(name: QualifiedName, listener: () => void): Registration;
 }
 
 /**
@@ -18211,6 +18334,12 @@ export interface IRuntimeWebViews {
    * ends it. The runtime part marks the whole span, from the agent's first call or its opening the view until it closes the
    * view, the person takes over or stops it, or the session ends.
    *
+   * An agent gets the view only once its open page and frames refuse the print dialog. When the engine refuses that rule, or
+   * doesn't confirm it within 2 seconds, such as for a page that is busy, the view stays the person's and the call fails as
+   * `Unavailable`; no agent may act in the view until a later call succeeds.
+   * For a page that waits for its next page's answer, the call succeeds at once and the rule follows: until it is in, an
+   * `Input` call fails as `Unavailable`, and the next page opens no dialogs until it is loaded again.
+   *
    * @param id The view's id.
    * @param isControlled Whether an agent controls the view.
    * @returns A promise that settles once the main process applied it.
@@ -18892,9 +19021,12 @@ export declare class ToolCall {
    * `Expired` or `Withdrawn` otherwise, and fails it as `Stale` when what the person allowed changed before it acts.
    *
    * @param request The action, subject, title, details, risk and options.
+   * @param signal Withdraws this one request when it aborts, such as when what the request is about is gone: its card
+   * goes away, the decision is `Withdrawn`, and nothing is kept. The call goes on, and one that already returned gives
+   * up its resource's turn. When absent, only the call's own signal withdraws the request.
    * @returns A promise of the decision; it never rejects. A request that is invalid or over a limit, a second one
    * while one waits, one raised after the call ended, and every request while the app has no answerer are
-   * `Denied`, and the module's log says why; a request raised after the call was aborted is `Withdrawn`.
+   * `Denied`, and the module's log says why; a request raised after the call or `signal` was aborted is `Withdrawn`.
    * @example
    * ```ts
    * import {
@@ -18917,7 +19049,7 @@ export declare class ToolCall {
    * }
    * ```
    */
-  public requestPermissionAsync(request: IPermissionRequest): Promise<PermissionOutcome>;
+  public requestPermissionAsync(request: IPermissionRequest, signal?: AbortSignal): Promise<PermissionOutcome>;
 }
 
 /**

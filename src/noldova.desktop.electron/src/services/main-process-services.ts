@@ -20,9 +20,11 @@ import { FileDialogs } from "./file-dialogs.js";
 import { FileGrantIssuer } from "./file-grant-issuer.js";
 import type { RuntimeCaller } from "./runtime-caller.js";
 import { ProtectedStorage } from "./protected-storage.js";
+import { RecycleBin } from "./recycle-bin.js";
 import { SecretAnswerer } from "./secret-answerer.js";
 import { SharedFileServer } from "./shared-file-server.js";
 import { ShellOpener } from "./shell-opener.js";
+import { TrashAnswerer } from "./trash-answerer.js";
 
 export class MainProcessServices {
   public readonly sharedFiles: SharedFileServer;
@@ -32,6 +34,7 @@ export class MainProcessServices {
   public readonly commandInstaller: CommandInstaller;
   public readonly protectedStorage: ProtectedStorage;
   public readonly secrets: SecretAnswerer;
+  public readonly trash: TrashAnswerer;
 
   public constructor(options: IMainProcessOptions, windows: WindowRegistry, runtime: RuntimeCaller, device: KnownDevice) {
     const { electron, process, dataDirectory, log } = options;
@@ -46,5 +49,7 @@ export class MainProcessServices {
     this.commandInstaller = new CommandInstaller(electron.dialog, process.platform, process.execPath, t => options.createPathCommand(t), t => log.write(t));
     this.protectedStorage = new ProtectedStorage(electron.safeStorage, process.platform);
     this.secrets = new SecretAnswerer(this.protectedStorage, () => device.readAsync(), runtime, t => log.write(t));
+    this.trash = new TrashAnswerer(electron.shell, process.platform, process.diskFiles, new RecycleBin(process.programs, process.env, process.diskFiles), runtime,
+      t => log.write(t));
   }
 }

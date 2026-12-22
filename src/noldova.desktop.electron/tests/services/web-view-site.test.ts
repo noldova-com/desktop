@@ -42,4 +42,14 @@ export class WebViewSiteTests {
   public exemptsAListedSiteAndTheHostsUnderIt(url: string, isExempt: boolean): void {
     Assert.areEqual(isExempt, WebViewSite.isExempt(url, ["other.org", "example.com"]));
   }
+
+  @TestMethod
+  @TestData("https://www.one.co.uk/a", ".one.co.uk")
+  @TestData("https://alice.github.io/", ".alice.github.io")
+  @TestData("https://github.io/", null)
+  @TestData("http://10.0.0.1/", null)
+  @TestData("not an address", null)
+  public namesTheEndingOfASitesHostsOnlyForARegistrableDomain(url: string, suffix: string | null): void {
+    Assert.areEqual(suffix, WebViewSite.suffixOf(url));
+  }
 }

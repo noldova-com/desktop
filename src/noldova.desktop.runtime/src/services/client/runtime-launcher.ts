@@ -8,7 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 import { existsSync, renameSync } from "node:fs";
-import { open, readFile, rename, rm } from "node:fs/promises";
+import { open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 
@@ -126,6 +126,7 @@ export class RuntimeLauncher {
   }
 
   private async connectAsync(clientName: string, listener: IRuntimeClientListener, policy: StopPolicy, options: AttachOptions): Promise<RuntimeClient> {
+    const waiting: string[] = [];
     const watch = FolderWatch.open(this.settings.dataDirectory.discoveryFolder, this.log, Resources.launchCheckInterval, this.settings.platform);
     try {
       const begin = Date.now();
@@ -186,7 +187,7 @@ export class RuntimeLauncher {
             throw new NoRuntimeException(this.settings.dataDirectory.root);
           if (!joining) {
             await this.requireNoUpdateAsync();
-            started = await this.startAsync();
+            started = await this.startAsync(waiting);
             continue;
           }
         }
@@ -232,6 +233,7 @@ export class RuntimeLauncher {
     }
     finally {
       watch[Symbol.dispose]();
+      await Promise.allSettled(waiting.map(t => rm(t, { force: true })));
     }
   }
 
@@ -399,7 +401,7 @@ export class RuntimeLauncher {
       throw new UpdateInProgressException(status);
   }
 
-  private async startAsync(): Promise<StartedRuntime> {
+  private async startAsync(waiting: string[]): Promise<StartedRuntime> {
     const directory = this.settings.dataDirectory;
     const unique = randomUUID();
     const startLogName = Resources.formatStartLogName(unique);
@@ -420,6 +422,9 @@ export class RuntimeLauncher {
     const source = this.settings.platform === Resources.linuxPlatform ? AppImageSource.find(this.settings.environment, this.settings.executablePath) : null;
     await FolderCreation.createAsync(directory.logsFolder);
     const startLog = path.join(directory.logsFolder, startLogName);
+    const marker = startLog + Resources.waitingSuffix;
+    waiting.push(marker);
+    await writeFile(marker, String(process.pid), { mode: Resources.privateFileMode });
     const processId = await (Object.isNull(source)
       ? this.starter.startAsync(this.settings.executablePath, launchArguments, this.settings.environment, startLog)
       : new AppImageCopyLaunch(this.starter, PosixProcessApi.create(), this.presence, AppImageKeepalive.open, AppImageExtraction.extractAsync, this.log)

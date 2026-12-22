@@ -27,6 +27,7 @@ import { ProcessRecord } from "./fixtures/process-record.ts";
 import { ProcessStartTimes } from "./fixtures/process-start-times.ts";
 import { ProcessTree } from "./fixtures/process-tree.ts";
 import { RunRecords } from "./fixtures/run-records.ts";
+import { RuntimeOwnerFixture } from "./fixtures/runtime-owner.fixture.ts";
 import { TestRoots } from "./fixtures/test-roots.ts";
 import { UiRun } from "./fixtures/ui-run.ts";
 import { WaitFixture } from "./fixtures/wait.fixture.ts";
@@ -69,6 +70,24 @@ test.describe("the harness's teardown", () => {
         process.env[name] = saved;
     }
   };
+
+  test("identifies the process holding the ownership lock without discovery on Linux", async () => {
+    test.skip(process.platform !== "linux", "Linux exposes the owner through /proc/locks.");
+    const folder = await FolderCreation.createTemporaryAsync("desktop-teardown-");
+    try {
+      const directory = new DataDirectory(folder);
+      using lock = OwnershipLock.acquire(directory);
+      const name = ProcessListFixture.readNames([process.pid]).get(process.pid);
+
+      expect(name).toBeTruthy();
+      expect(await RuntimeOwnerFixture.describeAsync(directory)).toContain(`PID ${process.pid} (${name})`);
+      lock.release();
+      expect(await RuntimeOwnerFixture.describeAsync(directory)).toBe("The holder could not be identified.");
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
 
   test("finds no runtime to stop in a directory whose ownership file is not a database, and fails on any other error reading it", async () => {
     const folder = await FolderCreation.createTemporaryAsync("desktop-teardown-");
@@ -177,6 +196,7 @@ test.describe("the harness's teardown", () => {
   test("records every process Noldova Desktop Sample runs, its Electron processes and its runtime, and removes its folder once they have all ended", async ({ mainProcess }) => {
     const electron = await mainProcess.application.evaluate(({ app }) => app.getAppMetrics().map(t => t.pid));
     const runtime = await mainProcess.readRuntimeProcessIdAsync();
+    expect(await RuntimeOwnerFixture.describeAsync(new DataDirectory(mainProcess.dataDirectory))).toContain(`PID ${runtime} (`);
     await mainProcess.checkpointAsync("teardown-running");
 
     await mainProcess.disposeAsync(false);

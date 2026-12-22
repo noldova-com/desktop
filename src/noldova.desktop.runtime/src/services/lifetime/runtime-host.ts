@@ -102,6 +102,8 @@ import { SaveSecretMethod } from "../secrets/save-secret-method.js";
 import { SecretAnsweredMethod } from "../secrets/secret-answered-method.js";
 import { SecretStatusMethod } from "../secrets/secret-status-method.js";
 import { SecretTable } from "../secrets/secret-table.js";
+import { TrashAnsweredMethod } from "../trash/trash-answered-method.js";
+import { TrashCenter } from "../trash/trash-center.js";
 import { KeyBindingMoves } from "../settings/key-binding-moves.js";
 import { SettingReadMethod } from "../settings/setting-read-method.js";
 import { SettingResetMethod } from "../settings/setting-reset-method.js";
@@ -181,6 +183,7 @@ export class RuntimeHost implements IIdleParticipant {
   private readonly webViews: WebViewCenter;
   private readonly grants: FileGrantTable;
   private readonly secrets: MachineSecretBackend;
+  private readonly trash: TrashCenter;
   private isAskingDevice: boolean = false;
 
   public readonly identity: BuildIdentity;
@@ -238,6 +241,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.webViews = new WebViewCenter(log.diagnostics, this.events.declare(ShellEvents.webViewCommand), this.events.declare(ShellEvents.webViewBlockedPorts));
     this.grants = new FileGrantTable(lock.dataDirectory.stagedFolder, this.server.closures);
     this.secrets = new MachineSecretBackend(this.events.declare(ShellEvents.secretCommand));
+    this.trash = new TrashCenter(this.events.declare(ShellEvents.trashCommand));
     const appSurface = new AppSurface(this.server.closures, process.platform, log.diagnostics);
     const notificationsChanged = this.events.declare(ShellEvents.notifications);
     this.notifications = new NotificationCenter(
@@ -245,7 +249,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.modules = new ModuleHost(
       declarations, lock.dataDirectory, this.methods, this.events, this.commands, this.notifications, new PackageRuntimePartLoader(), log.diagnostics,
       this.work, new DiagnosticRedactor(homedir(), [ProductInfo.current.name]), this.server.closures, this.webViews, new PermissionCenter(ProductInfo.current.permissionsModule),
-      this.grants, this.secrets, appSurface, platform, noldovaDesktop, this.server.windowKeys, this.awake, progress);
+      this.grants, this.secrets, appSurface, platform, noldovaDesktop, this.server.windowKeys, this.awake, progress, this.trash);
     this.quit = new QuitRelay(this.server, this.events.declare(ShellEvents.quitting));
     this.methods.register(ShellMethods.stop, new StopMethod(this.work, t => this.server.countOtherClients(t) - this.quit.countWaiting(t), (t, u) => this.quit.recordStop(t.connection, u.quitsAll), t => this.requestStop(t)));
     this.methods.register(ShellMethods.quit, new QuitMethod(this.quit));
@@ -272,6 +276,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.endFileGrants, new EndFileGrantsMethod(this.grants));
     this.methods.register(ShellMethods.resolveFileShare, new ResolveFileShareMethod(this.grants));
     this.methods.register(ShellMethods.secretAnswered, new SecretAnsweredMethod(this.secrets));
+    this.methods.register(ShellMethods.trashAnswered, new TrashAnsweredMethod(this.trash));
     this.serverSettings = options.serverSettings;
     this.installationFolder = options.installationFolder;
     this.copyRecord = RuntimeHost.locateCopyRecord(options, lock);
@@ -317,6 +322,8 @@ export class RuntimeHost implements IIdleParticipant {
     let database: ShellDatabase | null = null;
     let progress = StartProgress.none;
     try {
+      if (!Object.isNull(options.startLogName) && !await FilePresence.existsAsync(path.join(lock.dataDirectory.logsFolder, options.startLogName)))
+        throw new DataDirectoryOwnedException(lock.dataDirectory.root);
       const opened = await RuntimeLog.openAsync(lock, options.startLogName);
       log = opened;
       progress = new StartProgress(lock.dataDirectory.startProgressFile, opened.diagnostics);
@@ -379,6 +386,7 @@ export class RuntimeHost implements IIdleParticipant {
     const mainProcess = this.server.clients.find(t => t.client === ShellClients.mainProcess)?.connection ?? null;
     this.webViews.check(mainProcess);
     this.secrets.check(mainProcess);
+    this.trash.check(mainProcess);
     this.learnDevice();
   }
 

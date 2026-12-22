@@ -10,174 +10,65 @@ import path from "node:path";
 import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
-import { JsonException, JsonReader } from "@noldova/context.json";
 import { StringBuilder } from "@noldova/context.text";
 
-import { EnvironmentUnreadableException } from "../../exceptions/environment-unreadable.exception.js";
+import type { IEnvironmentKeys } from "../../interfaces/i-environment-keys.js";
 import type { IEnvironmentSource } from "../../interfaces/i-environment-source.js";
-import type { ILineProcess } from "../../interfaces/i-line-process.js";
-import type { ILineProcessStarter } from "../../interfaces/i-line-process-starter.js";
 import { CaughtFailure } from "../../models/caught-failure.js";
+import { EnvironmentVariable } from "../../models/environment-variable.js";
+import type { RegistryVariable } from "../../models/registry-variable.js";
 import { Resources } from "../../resources.js";
-import { WindowsVariable } from "./windows-variable.js";
 
 export class WindowsEnvironment implements IEnvironmentSource {
   private readonly environment: Readonly<Record<string, string>>;
-  private readonly starter: ILineProcessStarter;
+  private readonly keys: IEnvironmentKeys;
   private readonly diagnostics: Writable;
-  private readonly limitMilliseconds: number;
-  private readonly powerShell: string | null;
-  private process: ILineProcess | null = null;
-  private reading: Promise<Readonly<Record<string, string>>> | null = null;
-  private answer: ((environment: Readonly<Record<string, string>>) => void) | null = null;
-  private timer: NodeJS.Timeout | undefined;
-  private requestId: number = 0;
   private isEnded: boolean = false;
 
-  public constructor(environment: Readonly<Record<string, string>>, starter: ILineProcessStarter, diagnostics: Writable,
-    limitMilliseconds: number = Resources.windowsEnvironmentReadMilliseconds) {
-    const systemRoot = WindowsVariable.read(environment, Resources.systemRootVariable);
+  public constructor(environment: Readonly<Record<string, string>>, keys: IEnvironmentKeys, diagnostics: Writable) {
     this.environment = environment;
-    this.starter = starter;
+    this.keys = keys;
     this.diagnostics = diagnostics;
-    this.limitMilliseconds = limitMilliseconds;
-    this.powerShell = Object.isUndefined(systemRoot) ? null : path.win32.join(systemRoot, ...Resources.windowsPowerShellPath);
   }
 
   public readAsync(): Promise<Readonly<Record<string, string>>> {
-    if (this.isEnded)
-      return Promise.resolve(this.environment);
-    if (!Object.isNull(this.reading))
-      return this.reading;
-    const reading = new Promise<Readonly<Record<string, string>>>(resolve => {
-      this.answer = resolve;
-    });
-    this.reading = reading;
-    this.ask();
-    return reading;
+    return Promise.resolve(this.isEnded ? this.environment : this.read());
   }
 
   public end(): void {
     this.isEnded = true;
-    this.process?.kill();
-    this.process = null;
-    this.finish(this.environment);
   }
 
-  private ask(): void {
-    const powerShell = this.powerShell;
-    if (Object.isNull(powerShell)) {
-      this.fail(Resources.windowsEnvironmentSystemRootMissing);
-      return;
-    }
-    this.process ??= this.startProcess(powerShell);
-    this.timer = setTimeout(() => this.restart(powerShell, Resources.formatWindowsEnvironmentTimedOut(this.limitMilliseconds)), this.limitMilliseconds);
-    this.requestId++;
-    this.process.write(String(this.requestId));
-  }
-
-  private startProcess(powerShell: string): ILineProcess {
-    const child = this.starter.start(powerShell, [...Resources.windowsEnvironmentArguments, WindowsEnvironment.encode(Resources.windowsEnvironmentScript)], this.environment, {
-      onLine: line => {
-        if (this.process === child)
-          this.receive(line);
-      },
-      onExit: reason => {
-        if (this.process === child)
-          this.lose(powerShell, reason);
-      }
-    });
-    return child;
-  }
-
-  private receive(line: string): void {
-    const answer = WindowsEnvironment.findAnswer(line, String(this.requestId));
-    if (Object.isNull(answer)) {
-      this.diagnostics.write(Resources.windowsEnvironmentLineDropped);
-      return;
-    }
+  private read(): Readonly<Record<string, string>> {
     try {
-      const machine = WindowsEnvironment.toScope(answer.readObject(Resources.machineVariablesKey));
-      const user = WindowsEnvironment.toScope(answer.readObject(Resources.userVariablesKey));
-      this.finish(WindowsEnvironment.build(this.environment, machine, user));
+      return WindowsEnvironment.build(this.environment, this.keys.readMachine(), this.keys.readPerson());
     }
     catch (error) {
-      if (!(error instanceof EnvironmentUnreadableException))
-        CaughtFailure.expect(error, JsonException);
-      this.fail(Resources.windowsEnvironmentOutputInvalid);
+      const failure = CaughtFailure.expect(error, Error);
+      this.diagnostics.write(Resources.formatEnvironmentUnread(failure.cause instanceof Error ? `${failure.message} ${failure.cause.message}` : failure.message));
+      return this.environment;
     }
   }
 
-  private lose(powerShell: string, reason: string): void {
-    this.process = null;
-    if (!Object.isNull(this.reading))
-      this.restart(powerShell, reason);
-  }
-
-  private restart(powerShell: string, reason: string): void {
-    this.process?.kill();
-    this.process = null;
-    this.fail(reason);
-    this.process = this.startProcess(powerShell);
-  }
-
-  private fail(reason: string): void {
-    this.diagnostics.write(Resources.formatEnvironmentUnread(reason));
-    this.finish(this.environment);
-  }
-
-  private finish(environment: Readonly<Record<string, string>>): void {
-    const answer = this.answer;
-    clearTimeout(this.timer);
-    this.reading = null;
-    this.answer = null;
-    answer?.(environment);
-  }
-
-  private static encode(script: string): string {
-    return Buffer.from(script, Resources.utf16Encoding).toString(Resources.base64Encoding);
-  }
-
-  private static findAnswer(line: string, requestId: string): JsonReader | null {
-    try {
-      const answer = JsonReader.parse(Buffer.from(line.trim(), Resources.base64Encoding).toString(Resources.utf8Encoding));
-      return answer.readValue(Resources.requestIdKey) === requestId ? answer : null;
-    }
-    catch (error) {
-      CaughtFailure.expect(error, JsonException);
-      return null;
-    }
-  }
-
-  private static toScope(scope: JsonReader): Readonly<Record<string, readonly [string, boolean]>> {
-    const variables: Record<string, readonly [string, boolean]> = {};
-    for (const [name, variable] of Object.entries(scope.toJson())) {
-      if (!Array.isArray(variable) || variable.length !== 2 || !Object.isString(variable[0]) || !Object.isBoolean(variable[1]))
-        throw new EnvironmentUnreadableException();
-      variables[name] = [variable[0], variable[1]];
-    }
-    return variables;
-  }
-
-  private static build(environment: Readonly<Record<string, string>>, machine: Readonly<Record<string, readonly [string, boolean]>>,
-    user: Readonly<Record<string, readonly [string, boolean]>>): Readonly<Record<string, string>> {
-    const variables = new Map<string, readonly [string, string]>();
+  private static build(environment: Readonly<Record<string, string>>, machine: readonly RegistryVariable[],
+    person: readonly RegistryVariable[]): Readonly<Record<string, string>> {
+    const variables = new Map<string, EnvironmentVariable>();
     for (const [name, value] of Object.entries(environment))
-      variables.set(name.toUpperCase(), [name, value]);
+      variables.set(name.toUpperCase(), new EnvironmentVariable(name, value));
     const machinePath = WindowsEnvironment.apply(variables, machine);
-    const userPath = WindowsEnvironment.apply(variables, user);
-    if (!Object.isUndefined(machinePath) && !Object.isUndefined(userPath))
-      variables.set(Resources.pathVariable, [machinePath[0], `${machinePath[1]}${path.win32.delimiter}${userPath[1]}`]);
-    return Object.fromEntries(variables.values());
+    const personPath = WindowsEnvironment.apply(variables, person);
+    if (!Object.isUndefined(machinePath) && !Object.isUndefined(personPath))
+      variables.set(Resources.pathVariable, new EnvironmentVariable(machinePath.name, `${machinePath.value}${path.win32.delimiter}${personPath.value}`));
+    return Object.fromEntries([...variables.values()].map(t => [t.name, t.value]));
   }
 
-  private static apply(variables: Map<string, readonly [string, string]>, scope: Readonly<Record<string, readonly [string, boolean]>>): readonly [string, string] | undefined {
-    let scopePath: readonly [string, string] | undefined;
+  private static apply(variables: Map<string, EnvironmentVariable>, scope: readonly RegistryVariable[]): EnvironmentVariable | undefined {
+    let scopePath: EnvironmentVariable | undefined;
     for (const isExpandedPass of [false, true])
-      for (const [name, [value, isExpandable]] of Object.entries(scope)) {
+      for (const { name, value, isExpandable } of scope) {
         if (isExpandable !== isExpandedPass)
           continue;
-        const variable: readonly [string, string] = [name, isExpandable ? WindowsEnvironment.expand(value, variables) : value];
+        const variable = new EnvironmentVariable(name, isExpandable ? WindowsEnvironment.expand(value, variables) : value);
         variables.set(name.toUpperCase(), variable);
         if (name.toUpperCase() === Resources.pathVariable)
           scopePath = variable;
@@ -185,7 +76,7 @@ export class WindowsEnvironment implements IEnvironmentSource {
     return scopePath;
   }
 
-  private static expand(value: string, variables: ReadonlyMap<string, readonly [string, string]>): string {
+  private static expand(value: string, variables: ReadonlyMap<string, EnvironmentVariable>): string {
     const text = new StringBuilder();
     let index = 0;
     for (;;) {
@@ -199,7 +90,7 @@ export class WindowsEnvironment implements IEnvironmentSource {
         index = end;
       }
       else {
-        text.append(value.slice(index, start)).append(variable[1]);
+        text.append(value.slice(index, start)).append(variable.value);
         index = end + 1;
       }
     }

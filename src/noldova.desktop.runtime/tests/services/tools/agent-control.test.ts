@@ -15,7 +15,7 @@ import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
 
 @TestClass
 export class AgentControlTests {
-  private static readonly STOP: string = "{\"name\":\"desktop.stopAgentControl\",\"title\":\"Stop agents\",\"icon\":\"stop_circle\",\"defaultKey\":\"Mod+Shift+Period\"";
+  private static readonly STOP: string = "{\"name\":\"desktop.stopAgentControl\",\"title\":\"Stop agents\",\"icon\":\"stop_circle\",\"defaultKey\":\"Ctrl+Shift+Period\"";
   private static readonly RESUME: string = "{\"name\":\"desktop.resumeAgentControl\",\"title\":\"Resume agents\",\"icon\":\"play_circle\"";
 
   @TestMethod

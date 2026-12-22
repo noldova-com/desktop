@@ -18,6 +18,7 @@ import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permiss
 import type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewRequestAnswer } from "../interfaces/i-web-view-request-answer.js";
+import type { IWebViewResponseAnswer } from "../interfaces/i-web-view-response-answer.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import type { IWebViewStorageReader } from "../interfaces/i-web-view-storage.reader.js";
 import { ResponseBody } from "../models/response-body.js";
@@ -60,7 +61,7 @@ export class ElectronWebViewSession implements IWebViewSession {
     this.profile.webRequest.onBeforeSendHeaders((details, callback) => listener(details, callback));
   }
 
-  public onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void {
+  public onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: IWebViewResponseAnswer) => void) => void): void {
     this.profile.webRequest.onHeadersReceived((details, callback) => listener(details, callback));
   }
 

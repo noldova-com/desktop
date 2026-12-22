@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { randomUUID } from "node:crypto";
+
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, JsonReader } from "@noldova/context.json";
@@ -49,6 +51,7 @@ import type { WebViewDownloadRegistry } from "./web-view-download-registry.js";
 import { WebViewEventBacklog } from "./web-view-event-backlog.js";
 import { WebViewFiltering } from "./web-view-filtering.js";
 import { WebViewOriginCheck } from "./web-view-origin-check.js";
+import { WebViewPrintGuard } from "./web-view-print-guard.js";
 import { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
 import { WebViewPrivacyHeaders } from "./web-view-privacy-headers.js";
 import { WebViewSessionKeeper } from "./web-view-session-keeper.js";
@@ -168,7 +171,8 @@ export class WebViewHost {
       t => this.sendInput(windowId, { [Resources.moduleField]: info.module, [Resources.viewField]: info.id, [Resources.kindField]: t }),
       new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, () => this.readWindowTop(windowId),
       new WebViewFiltering(info.id, declaration.filter, this.filterCaller, this.log), allowsInspect, keeper,
-      new WebViewPrivacyGuard(info.id, () => this.privacies.get(partition) ?? null, waitAsync, this.log));
+      new WebViewPrivacyGuard(info.id, () => this.privacies.get(partition) ?? null, waitAsync, this.log),
+      new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log));
     if (this.clearsOf(partition) !== clears)
       open.clearProfile();
     this.views.set(info.id, open);
@@ -369,8 +373,8 @@ export class WebViewHost {
         return new WebViewAnswered(command.call);
       }
       case WebViewAction.SetControlled:
-        open.setControlled(command.value === true);
-        return new WebViewAnswered(command.call);
+        return await open.setControlledAsync(command.value === true) ? new WebViewAnswered(command.call)
+          : WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
       case WebViewAction.LeaveFullScreen:
         open.leaveFullScreen();
         return new WebViewAnswered(command.call);
@@ -507,7 +511,7 @@ export class WebViewHost {
       if (Object.isNull(open))
         callback({ cancel: !this.allowsIconRequest(partition, request) && !this.isStoragePage(request) });
       else
-        void open.allowsResponseAsync(request).then(allows => callback({ cancel: !allows }));
+        void open.judgeResponseAsync(request).then(callback);
     });
     session.onBeforeRedirect(redirect => this.findByContents(redirect.webContentsId)?.noteRedirect(redirect));
     session.onRequestEnded?.((contentsId, requestId, isAborted = false) => {

@@ -117,6 +117,7 @@ export class WebViewService {
     const handle = new WebViewHandle(opened.view, tab, injector, this, this.createFrame(), this.createGuest(opened.partition, opened.view.id));
     handle.frame.append(handle.guest);
     handle.guest.addEventListener(Resources.webViewAttachEvent, () => this.attach(handle));
+    WebViewService.showFromFirstPage(handle.guest);
     handle.guest.addEventListener(Resources.focusInEvent, () => this.noteFocus(handle));
     handle.guest.addEventListener(Resources.mouseDownEvent, event => this.press(handle, event));
     this.handles.set(handle.id, handle);
@@ -226,6 +227,14 @@ export class WebViewService {
     guest.setAttribute(Resources.webViewPopupsAttribute, String.empty);
     guest.setAttribute(Resources.webViewPreferencesAttribute, `${Resources.webViewMarker}${view}`);
     return guest;
+  }
+
+  private static showFromFirstPage(guest: IWebViewGuest): void {
+    guest.addEventListener(Resources.webViewGuestAttachedEvent, () => guest.style.setProperty(Resources.opacityStyle, Resources.unseenOpacity));
+    guest.addEventListener(Resources.webViewLoadCommitEvent, event => {
+      if ("isMainFrame" in event && event.isMainFrame === true && "url" in event && event.url !== Resources.webViewStartAddress && event.url !== String.empty)
+        guest.style.removeProperty(Resources.opacityStyle);
+    });
   }
 
   private keep(test: (handle: WebViewHandle) => boolean): void {

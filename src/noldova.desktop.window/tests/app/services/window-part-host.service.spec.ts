@@ -182,6 +182,7 @@ class EffectCase {
       EffectCase.of("onPlaceShown", t => t.onPlaceShown("notes.list", () => undefined)),
       EffectCase.swapping("markWorking and its disposer", t => t.markWorking("notes.note", "1")),
       EffectCase.swapping("markWaiting and its disposer", t => t.markWaiting("notes.note", "1")),
+      EffectCase.swapping("markNote and its disposer", t => t.markNote("notes.note", "for you, no rush", "1")),
       EffectCase.swapping("growViewDock and its release", t => t.growViewDock("notes.list", 20)),
       EffectCase.swapping("showViewAccentEdge and its end", t => t.showViewAccentEdge("notes.list", [AccentEdgeSide.Top])),
       EffectCase.swapping("requestTranslucentWindow and its release", t => t.requestTranslucentWindow()),
@@ -3057,6 +3058,24 @@ describe("WindowPartHostService", () => {
     await vi.waitFor(() => expect(host.generation()).toBe(2));
 
     expect([shown, labels.isWaiting(new ViewTab("notes.list"))]).toEqual([[true, false], false]);
+  });
+
+  it("shows the note a window part sets on a tab until the part is withdrawn", async () => {
+    let notes = 0;
+    const part = new WindowPartFixture("notes", log, t => {
+      if (notes++ === 0)
+        t.markNote("notes.list", "for you, no rush");
+    });
+    const { host } = start([source("notes", part, [], ["notes.list"])], [status("notes")]);
+    const labels = TestBed.inject(TabLabelService);
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+    const shown = labels.noteOf(new ViewTab("notes.list"));
+
+    bridge.publishStartup({ kind: "Connecting", details: [] });
+    bridge.publishStartup({ kind: "Ready", details: [] });
+    await vi.waitFor(() => expect(host.generation()).toBe(2));
+
+    expect([shown, labels.noteOf(new ViewTab("notes.list"))]).toEqual(["for you, no rush", null]);
   });
 
   it("shows the badge a window part sets on its view, set again when the part reactivates", async () => {

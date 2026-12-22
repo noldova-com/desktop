@@ -146,6 +146,8 @@ export class NotesWindowPart implements IWindowPart {
           counter.update(new StatusBarItemState(`Undone ${NotesState.undone()}`));
         }
       });
+    if (options.readBoolean("hasQuestion"))
+      context.markNote("notes.note", "for you, no rush", "1");
     if (options.readBoolean("hasCancel"))
       counter.update(new StatusBarItemState(`Stopped: ${await NotesWindowPart.cancelRequestAsync(context)}`));
     this.continueAsync = async () => {

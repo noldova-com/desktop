@@ -114,6 +114,11 @@ export class ShellMethodsTests {
   }
 
   @TestMethod
+  public namesTheTrashMethod(): void {
+    Assert.areEqual("desktop.trashAnswered", ShellMethods.trashAnswered.text);
+  }
+
+  @TestMethod
   public namesTheAgentControlMethod(): void {
     Assert.areEqual("desktop.agentControl", ShellMethods.agentControl.text);
   }

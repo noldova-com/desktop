@@ -76,6 +76,31 @@ export class ModuleContextTests {
     "notes", "0.0.1", "Notes", "Keeps notes.", new Map([["tasks", "0.0.1"]]), null, new Map(), [], null, [], null, false, new Map([["clock", "0.0.1"], ["theme", "0.0.1"]]));
 
   @TestMethod
+  public async removesEveryMethodAsItStopsThoughAListenerOfOneThrowsAndLogsTheError(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const methods = new MethodRegistry();
+    const diagnostics = new TextOutputFixture();
+    const open = QualifiedName.parse("notes.open");
+    const names = [QualifiedName.parse("notes.list"), open];
+    const declaration = new ModuleDeclaration("notes", "0.0.1", "Notes", "Keeps notes.", new Map(), null, new Map([["methods", names.map(t => t.text)]]));
+    const context = ModuleContextFixture.create(settings, methods, new EventRegistry(new EventSinkFixture()), new ServiceRegistry(), undefined, undefined, undefined, diagnostics,
+      undefined, undefined, undefined, undefined, declaration);
+    for (const name of names)
+      context.registerMethod(name.text, { handleAsync: async () => null });
+    methods.onWithdrawn(open, () => {
+      throw new Error("The listener broke.");
+    });
+
+    context[Symbol.dispose]();
+    const left = names.filter(t => !Object.isUndefined(methods.find(t))).length;
+    for (const name of names)
+      methods.register(name, { handleAsync: async () => null });
+
+    Assert.areEqual(0, left);
+    Assert.isTrue(diagnostics.text.includes("notes: Removing one of the module's registrations as it stopped failed; the others were removed: Error: The listener broke."), diagnostics.text);
+  }
+
+  @TestMethod
   public async namesTheModuleAndItsFolder(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     const context = ModuleContextFixture.create(settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry());

@@ -14,6 +14,8 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { WebViewPrivacy, WebViewThirdPartyCookies } from "@noldova/desktop.protocol";
 
 import { Resources } from "../../src/resources.js";
+import { WebViewFrameSessions } from "../../src/services/web-view-frame-sessions.js";
+import { WebViewPrintGuard } from "../../src/services/web-view-print-guard.js";
 import { WebViewPrivacyGuard } from "../../src/services/web-view-privacy-guard.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeClock } from "../fixtures/fake-clock.fixture.js";
@@ -59,14 +61,14 @@ export class WebViewPrivacyGuardTests {
     const add = WebViewPrivacyGuardTests.ADD;
     const remove = "Page.removeScriptToEvaluateOnNewDocument";
     Assert.areEqual(String.empty, without);
-    Assert.areEqual(`Network.enable,Target.setAutoAttach,Network.setCookieControls true,${add}`, first);
+    Assert.areEqual(`Network.enable,Network.setCookieControls true,${add}`, first);
     Assert.areEqual(String.empty, again);
     Assert.areEqual(`${remove},${add}`, other);
     Assert.areEqual("true,false,false,true,false", holds.join(","));
-    Assert.areEqual(`Target.setAutoAttach,Network.setCookieControls false,${remove},Network.disable`, exempt);
+    Assert.areEqual(`Network.setCookieControls false,${remove},Network.disable`, exempt);
     Assert.areEqual("false,false", released.join(","));
-    Assert.areEqual(`Target.setAutoAttach,Network.setCookieControls true,${add}|Target.setAutoAttach,Network.setCookieControls false,${remove}`, shared.join("|"));
-    Assert.areEqual(`Network.enable,Target.setAutoAttach,${add}`, signal);
+    Assert.areEqual(`Network.setCookieControls true,${add}|Network.setCookieControls false,${remove}`, shared.join("|"));
+    Assert.areEqual(`Network.enable,${add}`, signal);
     Assert.areEqual(`Network.setCookieControls true,${remove}`, cookies);
     Assert.areEqual(String.empty, this.logs.join(","));
     Assert.areEqual(0, this.clock.pending);
@@ -124,6 +126,7 @@ export class WebViewPrivacyGuardTests {
     const guest = this.createGuest();
     const controls = (): string => guest.debugger.sent.filter(t => t.method === "Network.setCookieControls")
       .map(t => String(Reflect.get(t.params, "enableThirdPartyCookieRestriction"))).join(",");
+    this.privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block, undefined, undefined, true, ["exempt.org"], "void 0;");
     guest.debugger.replies.set("Target.setAutoAttach", () => Promise.reject(new Error("refused")));
 
     await guard.prepareAsync(guest, WebViewPrivacyGuardTests.PAGE, false);
@@ -132,7 +135,7 @@ export class WebViewPrivacyGuardTests {
     await yieldTurn();
 
     Assert.areEqual("true,false", controls());
-    Assert.areEqual(JSON.stringify({ autoAttach: false, waitForDebuggerOnStart: false, flatten: true }),
+    Assert.areEqual(JSON.stringify(Resources.createAttachment(false)),
       JSON.stringify(guest.debugger.sent.filter(t => t.method === "Target.setAutoAttach").at(-1)?.params));
     Assert.isFalse(guard.absorbs("Network.disable"));
     Assert.areEqual("Web view 1 loads a page without its profile's privacy settings: Error: refused", this.logs.join("|"));
@@ -327,7 +330,7 @@ export class WebViewPrivacyGuardTests {
     const sent = guest.debugger.sent.length;
     await guard.prepareAsync(guest, WebViewPrivacyGuardTests.PAGE, false);
 
-    Assert.areEqual(`Network.enable,Target.setAutoAttach,Network.setCookieControls,${WebViewPrivacyGuardTests.ADD}`, guest.debugger.methods().join(","));
+    Assert.areEqual(`Network.enable,Network.setCookieControls,${WebViewPrivacyGuardTests.ADD}`, guest.debugger.methods().join(","));
     Assert.areEqual(sent, guest.debugger.sent.length);
     Assert.areEqual("Web view 1 loads a page without its profile's privacy settings: Error: the engine did not answer in time", this.logs.join("|"));
   }
@@ -357,29 +360,49 @@ export class WebViewPrivacyGuardTests {
   }
 
   @TestMethod
-  public async setsUpEachFrameOfItsOwnProcessBeforeItRunsAndLogsOneItCantUnlessItHasGone(): Promise<void> {
+  public async sendsAFrameOnlyTheSettingsThatAreOn(): Promise<void> {
     const guard = this.create();
     const guest = this.createGuest();
-    const attachAsync = async (session: string): Promise<string> => {
-      guard.receive(guest, "Target.attachedToTarget", { sessionId: session });
-      const before = guest.debugger.framed.length;
-      await Condition.waitAsync(() => guest.debugger.framed.includes(`${session} Runtime.runIfWaitingForDebugger`));
-      Assert.areEqual(0, before);
-      return guest.debugger.framed.splice(0).map(t => t.slice(session.length + 1)).join(",");
+    const startAsync = async (session: string): Promise<string> => {
+      await Promise.all(guard.startFrame(guest, guard.pageControls, session));
+      return guest.debugger.framed.splice(0).join(",");
     };
 
-    guard.receive(guest, "Page.loadEventFired", {});
-    const inactive = await attachAsync("a");
+    const inactive = await startAsync("a");
     await WebViewPrivacyGuardTests.showAsync(guard, guest, WebViewPrivacyGuardTests.PAGE);
-    const both = await attachAsync("b");
+    const both = await startAsync("b");
+
+    Assert.areEqual("a Target.setAutoAttach", inactive);
+    Assert.areEqual(`b Target.setAutoAttach,b Network.enable,b Network.setCookieControls,b ${WebViewPrivacyGuardTests.ADD}`, both);
+  }
+
+  @TestMethod
+  public async attachesAPageToWhatItsSettingsReachAlsoWhenTheyComeFirst(): Promise<void> {
+    const attachments = (guest: FakeWebViewContents): string => JSON.stringify(guest.debugger.sent.filter(t => t.method === "Target.setAutoAttach").map(t => t.params));
+    const plain = this.createGuest();
+    await this.create().attachAsync(plain);
+    this.privacy = new WebViewPrivacy(undefined, undefined, undefined, undefined, [], "void 0;");
+    const scripted = this.createGuest();
+    const guard = this.create();
+
+    const prepared = guard.prepareAsync(scripted, WebViewPrivacyGuardTests.PAGE, false);
+    await guard.attachAsync(scripted);
+    await prepared;
+
+    Assert.areEqual(JSON.stringify([Resources.createAttachment(false)]), attachments(plain));
+    Assert.areEqual(JSON.stringify([Resources.createAttachment(true), Resources.createAttachment(true)]), attachments(scripted));
+  }
+
+  @TestMethod
+  public async logsAWorkerItCantStartUnlessItHasGone(): Promise<void> {
+    const guard = this.create();
+    const guest = this.createGuest();
+
     for (const failure of ["Session with given id not found.", "refused"]) {
       guest.debugger.replies.set("Runtime.runIfWaitingForDebugger", () => Promise.reject(new Error(failure)));
-      await attachAsync("c");
-      await yieldTurn();
+      await guard.startWorkerAsync(guest, guard.pageControls, "w", true);
     }
 
-    Assert.areEqual("Runtime.runIfWaitingForDebugger", inactive);
-    Assert.areEqual(`Target.setAutoAttach,Network.enable,Network.setCookieControls,Page.enable,${WebViewPrivacyGuardTests.ADD},Runtime.runIfWaitingForDebugger`, both);
     Assert.areEqual("Web view 1 loads a page without its profile's privacy settings: Error: refused", this.logs.join("|"));
   }
 
@@ -395,7 +418,7 @@ export class WebViewPrivacyGuardTests {
       return JSON.stringify(guest.debugger.sent.slice(sent).map(t => Object.values(t.params).filter(u => !Object.isBoolean(u))));
     };
     const attachAsync = async (type: string, waitingForDebugger: boolean): Promise<string> => {
-      guard.receive(guest, "Target.attachedToTarget", { sessionId: "s", targetInfo: { type }, waitingForDebugger });
+      this.receive(guard, guest, "Target.attachedToTarget", { sessionId: "s", targetInfo: { type }, waitingForDebugger }, true);
       await Condition.waitAsync(() => guest.debugger.framed.includes("s Runtime.runIfWaitingForDebugger"));
       return guest.debugger.framed.splice(0).map(t => t.slice(2)).join(",");
     };
@@ -411,10 +434,10 @@ export class WebViewPrivacyGuardTests {
 
     Assert.areEqual(JSON.stringify([[targets], [source("https://example.com")]]), first);
     Assert.areEqual("[]", same);
-    Assert.areEqual(["Target.setAutoAttach,Page.enable,Page.addScriptToEvaluateOnNewDocument,Runtime.runIfWaitingForDebugger",
+    Assert.areEqual(["Page.enable,Target.setAutoAttach,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Runtime.runIfWaitingForDebugger",
       "Target.setAutoAttach,Runtime.evaluate,Runtime.runIfWaitingForDebugger", "Target.setAutoAttach,Runtime.runIfWaitingForDebugger"].join("|"), attached.join("|"));
     Assert.areEqual(JSON.stringify([["script-1"], [source("https://example.net")]]), other);
-    Assert.areEqual(JSON.stringify([["script-1"], []]), exempt);
+    Assert.areEqual(JSON.stringify([["script-1"], [[{ type: "iframe" }]]]), exempt);
     Assert.areEqual("Runtime.runIfWaitingForDebugger", after);
     Assert.areEqual(String.empty, this.logs.join("|"));
   }
@@ -429,7 +452,7 @@ export class WebViewPrivacyGuardTests {
     this.privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block, undefined, undefined, true, [], "void 0;");
     await guard.prepareAsync(guest, WebViewPrivacyGuardTests.PAGE, false);
 
-    Assert.areEqual(JSON.stringify([[{ type: "iframe" }], [{ type: "iframe" }, { type: "worker" }]]), filters());
+    Assert.areEqual(JSON.stringify([[{ type: "iframe" }, { type: "worker" }]]), filters());
   }
 
   @TestMethod
@@ -546,8 +569,9 @@ export class WebViewPrivacyGuardTests {
   public async takesAnAttachmentAsSetOnlyFromTheLatestCommandAlsoWhenItsAnswerIsLate(isLate: boolean): Promise<void> {
     const guard = this.create();
     const guest = this.createGuest();
+    this.privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block, undefined, undefined, true, ["exempt.org"], "void 0;");
     const replies: PromiseWithResolvers<unknown>[] = [];
-    const attachments = (): string => guest.debugger.sent.filter(t => t.method === "Target.setAutoAttach").map(t => String(Reflect.get(t.params, "autoAttach"))).join(",");
+    const attachments = (): string => guest.debugger.sent.filter(t => t.method === "Target.setAutoAttach").map(t => String(JSON.stringify(t.params) === JSON.stringify(Resources.createAttachment(true)))).join(",");
     guest.debugger.replies.set("Target.setAutoAttach", () => {
       const reply = Promise.withResolvers<unknown>();
       replies.push(reply);
@@ -595,7 +619,7 @@ export class WebViewPrivacyGuardTests {
     const guest = this.createGuest();
     this.privacy = new WebViewPrivacy(undefined, undefined, undefined, undefined, ["exempt.org"], "void 0;");
     const attachAsync = async (type: string, next: string | null): Promise<string> => {
-      guard.receive(guest, "Target.attachedToTarget", { sessionId: "s", targetInfo: { type }, waitingForDebugger: true });
+      this.receive(guard, guest, "Target.attachedToTarget", { sessionId: "s", targetInfo: { type }, waitingForDebugger: true });
       const prepared = Object.isNull(next) ? null : guard.prepareAsync(guest, next, false);
       await Condition.waitAsync(() => guest.debugger.framed.includes("s Runtime.runIfWaitingForDebugger"));
       await prepared;
@@ -609,7 +633,7 @@ export class WebViewPrivacyGuardTests {
 
     await WebViewPrivacyGuardTests.showAsync(guard, guest, WebViewPrivacyGuardTests.PAGE);
     const own = await readAsync("https://exempt.org/");
-    const isAttached = guest.debugger.sent.filter(t => t.method === "Target.setAutoAttach").every(t => Reflect.get(t.params, "autoAttach") === true);
+    const isAttached = guest.debugger.sent.filter(t => t.method === "Target.setAutoAttach").every(t => JSON.stringify(t.params) === JSON.stringify(Resources.createAttachment(true)));
     await WebViewPrivacyGuardTests.showAsync(guard, guest, "https://exempt.org/");
     const exempt = await readAsync(WebViewPrivacyGuardTests.PAGE);
 
@@ -639,7 +663,7 @@ export class WebViewPrivacyGuardTests {
     await WebViewPrivacyGuardTests.showAsync(guard, guest, WebViewPrivacyGuardTests.PAGE);
     const own = await stayAsync("https://exempt.org/");
     const ownIsActive = guard.absorbs("Network.disable");
-    const ownAttachments = guest.debugger.sent.filter(t => t.method === "Target.setAutoAttach").map(t => String(Reflect.get(t.params, "autoAttach"))).join(",");
+    const ownAttachments = guest.debugger.sent.filter(t => t.method === "Target.setAutoAttach").map(t => String(JSON.stringify(t.params) === JSON.stringify(Resources.createAttachment(true)))).join(",");
     await WebViewPrivacyGuardTests.showAsync(guard, guest, "https://exempt.org/");
     const exempt = await stayAsync(WebViewPrivacyGuardTests.PAGE);
     const sent = guest.debugger.sent.length;
@@ -690,7 +714,7 @@ export class WebViewPrivacyGuardTests {
     guest.debugger.replies.set("Runtime.evaluate", () => Promise.resolve({ result: {}, exceptionDetails: { text: "Uncaught", exception: { description: "Error: secret" } } }));
 
     await WebViewPrivacyGuardTests.showAsync(guard, guest, WebViewPrivacyGuardTests.PAGE);
-    guard.receive(guest, "Target.attachedToTarget", { sessionId: "s", targetInfo: { type: "worker" }, waitingForDebugger: true });
+    this.receive(guard, guest, "Target.attachedToTarget", { sessionId: "s", targetInfo: { type: "worker" }, waitingForDebugger: true });
     await Condition.waitAsync(() => this.logs.length > 0);
 
     Assert.isTrue(guest.debugger.framed.includes("s Runtime.runIfWaitingForDebugger"));
@@ -701,6 +725,13 @@ export class WebViewPrivacyGuardTests {
     await guard.prepareAsync(guest, url, isNetworkEnabled);
     guest.show(url);
     guard.noteNavigation(guest);
+  }
+
+  private receive(guard: WebViewPrivacyGuard, guest: FakeWebViewContents, method: string, params: object, isPrintHeld: boolean = false): void {
+    const printGuard = new WebViewPrintGuard("1", "key-1", (t, signal) => this.clock.waitAsync(t, signal), t => this.logs.push(t));
+    if (isPrintHeld)
+      printGuard.start(guest);
+    new WebViewFrameSessions("1", guard, printGuard, t => this.logs.push(t)).receive(guest, method, params, WebViewPrivacyGuardTests.PAGE);
   }
 
   private create(): WebViewPrivacyGuard {

@@ -562,6 +562,22 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public readonly markWaiting: IWindowPartContext["markWaiting"];
 
   /**
+   * Stands in for {@link IWindowPartContext.markNote}. Records each
+   * registration, which {@link Fake.activeCallsOf} lists until the disposer it
+   * returns runs; it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function activeMarkNote(fake: FakeWindowPartContext): number {
+   *   return fake.activeCallsOf("markNote").length;
+   * }
+   * ```
+   */
+  public readonly markNote: IWindowPartContext["markNote"];
+
+  /**
    * Stands in for {@link IWindowPartContext.isAllowed}. Records each call,
    * which {@link Fake.callsOf} reads, and returns what the answer that
    * {@link Fake.answer} gives returns.

@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -438,6 +439,78 @@ export class RuntimeServerTests {
       connection.sendMessages(new Request("tester:4", RuntimeServerFixture.ECHO, null));
       RuntimeServerFixture.assertFailure(await connection.readResponseAsync(), FailureCode.UnknownMethod, "The method notes.echo is not registered.", "tester:4");
       Assert.isFalse(connection.isClosed);
+    });
+  }
+
+  @TestMethod
+  public answersTheOpenRequestsOfAWithdrawnMethodAtOnce(): Promise<void> {
+    return RuntimeServerFixture.runAsync(new ServerSettings(64 * 1024, 1_000, 60_000, 60_000), async fixture => {
+      const stopping = new AbortController();
+      const started = Promise.withResolvers<void>();
+      const ignoring = fixture.methods.register(RuntimeServerFixture.WAIT, {
+        handleAsync: () => {
+          started.resolve();
+          return new Promise(() => undefined);
+        }
+      });
+      const answering = fixture.methods.register(RuntimeServerTests.MOVE, {
+        handleAsync: async () => {
+          await once(stopping.signal, "abort");
+          return "last";
+        }
+      });
+      fixture.methods.register(RuntimeServerFixture.ECHO, RuntimeServerFixture.ECHO_HANDLER);
+      const connection = await fixture.authenticateAsync();
+      connection.sendMessages(new Request("tester:1", RuntimeServerTests.MOVE, null), new Request("tester:2", RuntimeServerFixture.WAIT, null));
+      await started.promise;
+
+      stopping.abort();
+      answering[Symbol.dispose]();
+      ignoring[Symbol.dispose]();
+      const answered = await connection.readAnswerAsync("tester:1");
+      const ended = await connection.readAnswerAsync("tester:2");
+      connection.sendMessages(new Request("tester:2", RuntimeServerFixture.ECHO, 5));
+      const reused = await connection.readAnswerAsync("tester:2");
+
+      Assert.areEqual("last", answered.payload);
+      RuntimeServerFixture.assertFailure(ended, FailureCode.Unavailable, "The module notes stopped before it answered this request.", "tester:2");
+      Assert.areEqual("{\"client\":\"tester\",\"payload\":5}", JSON.stringify(reused.payload));
+    });
+  }
+
+  @TestMethod
+  public answersAReusedIdOnlyWithTheNewCallWhenAWithdrawnHandlerEndsLate(): Promise<void> {
+    return RuntimeServerFixture.runAsync(new ServerSettings(64 * 1024, 1_000, 60_000, 60_000), async fixture => {
+      const late = Promise.withResolvers<JsonValue>();
+      const current = Promise.withResolvers<JsonValue>();
+      const lateStarted = Promise.withResolvers<void>();
+      const currentStarted = Promise.withResolvers<void>();
+      const first = fixture.methods.register(RuntimeServerFixture.WAIT, {
+        handleAsync: () => {
+          lateStarted.resolve();
+          return late.promise;
+        }
+      });
+      const connection = await fixture.authenticateAsync();
+      connection.sendMessages(new Request("tester:1", RuntimeServerFixture.WAIT, null));
+      await lateStarted.promise;
+
+      first[Symbol.dispose]();
+      const ended = await connection.readAnswerAsync("tester:1");
+      fixture.methods.register(RuntimeServerFixture.WAIT, {
+        handleAsync: () => {
+          currentStarted.resolve();
+          return current.promise;
+        }
+      });
+      connection.sendMessages(new Request("tester:1", RuntimeServerFixture.WAIT, null));
+      await currentStarted.promise;
+      late.resolve("late");
+      current.resolve("current");
+      const answer = await connection.readAnswerAsync("tester:1");
+
+      RuntimeServerFixture.assertFailure(ended, FailureCode.Unavailable, "The module notes stopped before it answered this request.", "tester:1");
+      Assert.areEqual("current", answer.payload);
     });
   }
 

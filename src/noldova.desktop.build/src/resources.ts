@@ -1156,7 +1156,7 @@ export class Resources {
     ["desktop.focusNextRegion", ["Mod+F6"], ["Mod+F6"]],
     ["desktop.focusPreviousRegion", ["Mod+Shift+F6"], ["Mod+Shift+F6"]]
   ];
-  public static readonly webViewStopAgentControlKey: string = "Mod+Shift+Period";
+  public static readonly webViewStopAgentControlKey: string = "Ctrl+Shift+Period";
   public static readonly webViewKeysLimit: number = 32;
   public static readonly webViewChordsLimit: number = 4;
   public static readonly webViewWatchedKeysLimit: number = 4;
@@ -1599,9 +1599,17 @@ export class Resources {
   public static readonly aptGetCommand: string = "apt-get";
   public static readonly aptGetLockWaitSeconds: number = 60;
   public static readonly aptGetInstallArguments: readonly string[] = ["-o", `DPkg::Lock::Timeout=${Resources.aptGetLockWaitSeconds}`, "install", "--yes"];
+  public static readonly aptGetDownloadArguments: readonly string[] = [...Resources.aptGetInstallArguments, "--download-only"];
+  public static readonly aptGetInnerTimeout: number = 110_000;
+  public static readonly aptGetSupervisor: string = "timeout";
+  public static readonly aptGetBounded: readonly string[] = [Resources.sudoNonInteractiveOption, Resources.aptGetSupervisor, "--foreground", "--kill-after=5s",
+    `${Resources.aptGetInnerTimeout / Resources.millisecondsPerSecond}s`, Resources.aptGetCommand];
+  public static readonly aptGetTimeoutCodes: readonly number[] = [124, 137];
+  public static readonly debianDependenciesInstalled: string = "Debian smoke used the current indexes. All dependencies were already installed.";
+  public static readonly debianUnresolved: string = "the install simulation could not resolve the dependencies";
   public static readonly aptGetRemoveArguments: readonly string[] = ["-o", `DPkg::Lock::Timeout=${Resources.aptGetLockWaitSeconds}`, "remove", "--yes"];
   public static readonly aptGetSimulateArguments: readonly string[] = ["--simulate", "install", "--yes"];
-  public static readonly aptGetUpdateArguments: readonly string[] = ["update"];
+  public static readonly aptGetUpdateCommand: string = "update";
   public static readonly aptGetAttempts: number = 3;
   public static readonly aptGetRetryPause: number = 15_000;
   public static readonly aptGetRetryLimit: number = 360_000;
@@ -5005,6 +5013,18 @@ export class Resources {
     return `dpkg-deb found no package name in ${file}, ${Resources.formatExitCodeProblem(exitCode, text)}`;
   }
 
+  public static formatDebianDownloaded(missing: readonly string[]): string {
+    return `Debian smoke downloaded dependencies using the current indexes: ${missing.join(Resources.listSeparator)}.`;
+  }
+
+  public static formatDebianRefreshing(reason: string): string {
+    return `Debian smoke is refreshing the indexes because ${reason}.`;
+  }
+
+  public static formatDebianDownloadFailed(result: string): string {
+    return `the download with the current indexes failed (${result})`;
+  }
+
   public static formatDebianDependenciesMissing(file: string, missing: readonly string[], simulation: string, exitCode: number | null, text: string): string {
     return `${Resources.formatDebianDependenciesLacking(file, missing, simulation)}, and sudo --non-interactive apt-get update could not run to find them, `
       + `${Resources.formatExitCodeProblem(exitCode, text)}. ${Resources.debianSmokeNeedsRoot}`;
@@ -5026,7 +5046,7 @@ export class Resources {
 
   public static formatAptGetOutOfTime(commandArguments: readonly string[], failures: readonly string[]): string {
     return `${Resources.sudoCommand} ${commandArguments.join(" ")} timed out or could not fetch from the package archive in ${failures.length} of ${Resources.aptGetAttempts} attempts, `
-      + `and the ${Resources.aptGetRetryLimit / Resources.millisecondsPerMinute} minutes its update and install share hold no room for another:${Resources.formatAptGetAttempts(failures)}`;
+      + `and the ${Resources.aptGetRetryLimit / Resources.millisecondsPerMinute} minutes its update, download and install share hold no room for another:${Resources.formatAptGetAttempts(failures)}`;
   }
 
   public static formatAptGetFailedAfterRetries(commandArguments: readonly string[], failures: readonly string[], last: string): string {

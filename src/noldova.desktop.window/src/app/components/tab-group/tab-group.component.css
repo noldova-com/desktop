@@ -228,6 +228,42 @@
   max-height: min(60vh, calc(20 * (var(--nol-menu-item-height) + var(--nol-row-gap)) + 2 * (var(--nol-menu-padding) + var(--nol-border-width))));
 }
 
+.nol-tab-group-overflow-dot {
+  display: inline-grid;
+  place-items: center;
+  width: var(--nol-icon);
+  height: var(--nol-icon);
+  color: var(--nol-status-ok);
+}
+
+.nol-tab-group-overflow-dot-waiting {
+  color: var(--nol-warning);
+}
+
+.nol-tab-group-overflow-dot-noted {
+  color: var(--nol-accent);
+}
+
+.nol-tab-group-overflow-dot::before {
+  box-sizing: border-box;
+  width: var(--nol-tab-dot);
+  height: var(--nol-tab-dot);
+  border: calc(var(--nol-tab-dot) / 2) solid currentColor;
+  border-radius: 50%;
+  content: "";
+  animation: var(--nol-motion-pulse);
+}
+
+.nol-tab-group-overflow-dot-still::before {
+  animation: none;
+}
+
+@media (forced-colors: active) {
+  .nol-tab-group-overflow-dot {
+    color: inherit;
+  }
+}
+
 .nol-tab-group-in-window-row {
   flex: 1;
   align-self: stretch;

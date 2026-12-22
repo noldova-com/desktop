@@ -82,6 +82,7 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
 - The main process also gives each page a serial of its own and sends it with the page's requests as `page`, which a part's handler reads beside the window; the runtime ends a page's file grants by it, as [File grants](#file-grants) says.
 - A module's web view calls go to the main process as `desktop.webViewCommand`, sent only on its connection; the main process answers each with `desktop.webViewAnswered`, sends its views' events with `desktop.webViewEvents`, and the runtime takes both only from that connection, as [WEB-VIEWS.md](WEB-VIEWS.md#the-runtimes-controls) says.
 - A module's secret calls go to the main process as `desktop.secretCommand`, sent only on its connection, and the main process answers each with `desktop.secretAnswered`, which the runtime takes only from that connection, as [Secrets](#secrets) says.
+- A module's trash calls go to the main process as `desktop.trashCommand`, sent only on its connection, and the main process answers each with `desktop.trashAnswered`, which the runtime takes only from that connection, as [The system's trash](#the-systems-trash) says.
 - The main process sends the whole list of the app's windows with `desktop.appWindowsChanged`, and of its shortcuts with `desktop.appShortcutsChanged`, as it connects and whenever one changes; the runtime takes both only from the main process, gives them to each runtime part's `appWindows` and `shortcuts`, and empties them when that connection closes, as [MODULES.md](MODULES.md#the-apps-own-windows-and-keys) says.
 - The main process reports its main window, the first of its windows still open, with `desktop.mainWindowChanged`, a `MainWindow` of its `title`, whether it `isVisible` and whether its page `isPainted`, as it connects and whenever any of them changes, a page that paints after its window was shown unpainted included, and an empty title that isn't visible once no window is open; the runtime takes it only from the main process, forgets it when that connection closes, and answers it to any client with `desktop.mainWindow`, or null before one is reported.
 - `desktop.agentControl` answers an `AgentControlState`, whether agent control is stopped and whether any agent session is open, and `desktop.agentControlChanged` carries it on each change, as [TOOLS.md](TOOLS.md#events) says.
@@ -191,6 +192,12 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   A launcher that reaches the runtime it started, by its process id, renames that start log to `logs/runtime.errors.log`, after the earlier one's last 1 MiB is written, redacted, to `logs/runtime.previous.errors.log`, so what the runtime writes there later, such as the failure it ends with, is still there after it ends; the runtime keeps writing to the renamed file.
   When the earlier one can't move aside, the start log stays under its own name, and the next runtime's start removes it.
   A launcher that reaches another runtime, or none, removes its start log, as it does after it reports why the runtime exited.
+  Before starting a process, the launcher writes its process id to `logs/start-<id>.log.waiting` and removes that record when it finishes connecting or gives up.
+  When another runtime opens its log, it leaves a start log alone while the recorded launcher is running, so a waiting launch can take over if the first runtime exits before publishing discovery.
+  It removes a record left by an exited launcher even if the start log is gone, but leaves an empty record without a log alone because the launcher may still be writing its process id.
+  A runtime started with a named log checks that the file still exists as soon as it takes ownership, before opening the database or publishing discovery.
+  If the log is gone, it releases ownership and exits with the same code as a runtime that lost the race for the directory.
+  This keeps a competing launch from starting after the runtime both clients joined has quit.
 - A launcher taking over waits for the older runtime to stop for as long as that stop may take: 18 seconds for its programs, which end together, when the grace and each wait take as long as they may, plus 10 for the rest of its stop; then it waits its 20 seconds again for the runtime it starts.
 
 ## Programs modules start
@@ -495,6 +502,35 @@ A module keeps its tokens, keys and passwords in this machine's secret store, as
   - when the keyring can't decrypt a value, a read (`Undecryptable`).
 - A command the main process can't read is logged without its value and left unanswered.
   A value never appears in the log, a failure's message, a notification or settings, and a model that refuses a value leaves it out of its message.
+
+## The system's trash
+
+A runtime part moves its module's own files to the system's trash through its context's `trash`, as [MODULES.md](MODULES.md#the-systems-trash) says.
+
+- The runtime takes a folder and a name, and refuses with `InvalidParams` a name that isn't a single name, a folder that is itself a link or no folder, and one whose real path is outside the module's own data folder and work folder; a folder that isn't there is `NotFound`.
+  A single name isn't empty, `.` or `..` and holds no slash or null character, and on Windows no backslash or colon and no dot or space at its end.
+- It asks the main process through `desktop.trashCommand`, a `TrashCommand` with a call number, the folder's real path and the name, since only the main process reaches the system's trash.
+- The main process checks both again just before it moves anything: the name as above, and that the folder is an absolute path, on Windows on a drive, whose real path is still the same and which is still a folder, so a folder swapped for a link since the runtime's check is refused.
+  It reads the item without following a link, an `.asar` archive as the file it is, and gives its path to Electron's `shell.trashItem`.
+- On Windows it first checks that the drive's Recycle Bin keeps the item, since Windows deletes a file for good, without an error, when the bin doesn't take it.
+  The item is refused when:
+  - it is a file that wouldn't leave a tenth of the bin free, whose size is the one in the person's settings, or 5% of the drive while the bin has no setting yet;
+  - the bin is set to delete files at once, or a policy sets its size or turns it off;
+  - it lies on a volume mounted in a folder, or on a drive that isn't fixed and has no bin setting;
+  - one of these can't be read.
+
+  Windows itself refuses a folder larger than the bin.
+  The bin's settings are read first, and the folder and the item last, right before the move.
+  What stays is that moment: a file that grows past the free tenth in it, or a bin the person makes smaller or turns off after its settings were read, isn't noticed, and Windows may then delete the item for good.
+  So a module moves only what nothing writes to any more.
+- It answers with a `TrashAnswered` of the same call, holding no failure when the item moved, or:
+  - `Missing`, when the item or its folder isn't there, which the part gets as `NotFound`;
+  - `Unsafe`, when a check fails, which the part gets as `InvalidParams`;
+  - `Refused`, when the item can't be read or the system doesn't take it, which the part gets as `Unavailable`; the main process logs the reason or the system's error code, never the item's path, and deletes nothing instead.
+- While no main process is connected, a call fails as `Unavailable`, saying to open the app.
+  When the main process goes while a call waits, the call fails as `Unavailable` too, and the item may have moved, so a part looks at the folder again.
+- Only the runtime that asked gets the answer: when another has started since, the answer isn't sent to it.
+- A command the main process can't read is logged and left unanswered.
 
 ## Work and quitting
 

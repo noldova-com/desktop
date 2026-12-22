@@ -31,6 +31,7 @@ export class WebViewSessionsFixture {
   private static readonly FIRST_PAGE: string = "<!doctype html><title>First</title><p>First</p>";
   private static readonly PAGES: ReadonlyMap<string, string> = new Map([
     ["/second", "<!doctype html><title>Second</title><form><input id=\"note\" name=\"note\"></form><div style=\"height: 4000px\"></div>"],
+    ["/early", "<!doctype html><title>Early</title><script>document.execCommand(\"print\");</script>"],
     ["/third", "<!doctype html><title>Third</title><p>Third</p>"]
   ]);
 
@@ -44,7 +45,7 @@ export class WebViewSessionsFixture {
       if (address === WebViewSessionsFixture.BROKEN_PATH)
         request.socket.destroy();
       else
-        response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(WebViewSessionsFixture.PAGES.get(address) ?? WebViewSessionsFixture.FIRST_PAGE);
+        response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": "sandbox allow-scripts allow-same-origin allow-forms" }).end(WebViewSessionsFixture.PAGES.get(address) ?? WebViewSessionsFixture.FIRST_PAGE);
     });
   }
 
