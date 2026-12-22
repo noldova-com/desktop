@@ -36,7 +36,9 @@ export class RestoreDatabaseRequest {
     const reader = JsonReader.fromValue(value, path);
     WireContract.requireKnownFields(reader, RestoreDatabaseRequest.FIELDS);
     return WireContract.create(reader, () => new RestoreDatabaseRequest(
-      reader.readString(Resources.moduleField), reader.readString(Resources.backupMadeAtField), reader.readOneOf(Resources.policyField, RestoreDatabaseRequest.POLICIES)));
+      reader.readString(Resources.moduleField),
+      reader.readString(Resources.backupMadeAtField),
+      reader.readOneOf(Resources.policyField, RestoreDatabaseRequest.POLICIES)));
   }
 
   public toJson(): JsonObject {

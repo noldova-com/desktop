@@ -27,8 +27,11 @@ export class RestoreDatabaseRequestTests {
 
   @TestMethod
   public refusesABlankModuleAndATimeThatIsNone(): void {
-    Assert.areEqual("module", Assert.throws(() => new RestoreDatabaseRequest(" ", RestoreDatabaseRequestTests.MADE_AT, StopPolicy.IfIdle), ArgumentException).parameterName);
-    Assert.areEqual("backupMadeAt", Assert.throws(() => new RestoreDatabaseRequest("notes", "yesterday", StopPolicy.IfIdle), ArgumentException).parameterName);
+    const blank = Assert.throws(() => new RestoreDatabaseRequest(" ", RestoreDatabaseRequestTests.MADE_AT, StopPolicy.IfIdle), ArgumentException);
+    const undated = Assert.throws(() => new RestoreDatabaseRequest("notes", "yesterday", StopPolicy.IfIdle), ArgumentException);
+
+    Assert.areEqual("module", blank.parameterName);
+    Assert.areEqual("backupMadeAt", undated.parameterName);
   }
 
   @TestMethod

@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ModuleState, ModuleStatus } from "@noldova/desktop.protocol";
 
 @TestClass
@@ -82,18 +82,22 @@ export class ModuleStatusTests {
   }
 
   @TestMethod
-  public saysFromWhenAFailedModulesDatabaseCanBeRestoredAndRefusesItInAnotherState(): void {
+  public saysFromWhenAFailedModulesDatabaseCanBeRestoredUntilItsStateChanges(): void {
     const failed = `{${ModuleStatusTests.DECLARED},"state":"Failed","cause":"Its database is damaged.","restorableFrom":"2026-10-01T08:00:00.000Z"}`;
     const status = ModuleStatus.fromJson(JsonReader.parse(failed).toJson());
 
     Assert.areEqual("2026-10-01T08:00:00.000Z", String(status.restorableFrom));
     Assert.areEqual(failed, JSON.stringify(status.toJson()));
     Assert.isNull(status.withState(ModuleState.Active, null).restorableFrom);
-    for (const [state, restorableFrom] of [["Active", "2026-10-01T08:00:00.000Z"], ["Failed", "yesterday"]]) {
-      const cause = state === "Failed" ? { cause: "Its database is damaged." } : {};
-      Assert.areEqual("$.restorableFrom",
-        Assert.throws(() => ModuleStatus.fromJson({ ...JsonReader.parse(`{${ModuleStatusTests.DECLARED}}`).toJson(), ...cause, state, restorableFrom }), JsonException).path);
-    }
+  }
+
+  @TestMethod
+  @TestData("\"state\":\"Active\",\"restorableFrom\":\"2026-10-01T08:00:00.000Z\"")
+  @TestData("\"state\":\"Failed\",\"cause\":\"Its database is damaged.\",\"restorableFrom\":\"yesterday\"")
+  public refusesARestorableDateInAnotherStateOrOneThatIsNoDate(fields: string): void {
+    const payload = JsonReader.parse(`{${ModuleStatusTests.DECLARED},${fields}}`).toJson();
+
+    Assert.areEqual("$.restorableFrom", Assert.throws(() => ModuleStatus.fromJson(payload), JsonException).path);
   }
 
   @TestMethod
