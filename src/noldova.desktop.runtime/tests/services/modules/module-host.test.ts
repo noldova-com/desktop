@@ -573,9 +573,13 @@ export class ModuleHostTests {
     await host.activateAsync(settings.service, settings.processes);
     const backups = host.backups;
     const active = [...host.activeModuleIds].sort().join(",");
+    const opened = [...host.openedDatabaseIds].sort().join(",");
+    const failed = [...host.failedModuleIds].sort().join(",");
     await host.deactivateAsync();
 
     Assert.areEqual("fresh,older,plain", active);
+    Assert.areEqual("fresh,older", opened);
+    Assert.areEqual("broken,refused", failed);
     Assert.areEqual("broken,older,refused", backups.map(t => path.basename(t).split("-before-migration-2-")[0]).sort().join(","));
     Assert.isTrue(backups.every(t => path.dirname(t) === directory.backupsFolder && existsSync(t)), backups.join(","));
   }
