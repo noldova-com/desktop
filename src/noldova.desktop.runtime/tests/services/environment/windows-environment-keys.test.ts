@@ -19,6 +19,7 @@ import type { RegistryVariable } from "../../../src/models/registry-variable.js"
 import { WindowsEnvironmentKeys } from "../../../src/services/environment/windows-environment-keys.js";
 import { AddonModuleFixture } from "../../fixtures/addon-module.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
+import { RegistryValueFixture } from "../../fixtures/registry-value.fixture.js";
 
 @TestClass
 export class WindowsEnvironmentKeysTests {
@@ -40,6 +41,11 @@ export class WindowsEnvironmentKeysTests {
 
   private static async runAsync(program: string, ...launchArguments: string[]): Promise<string> {
     return (await promisify(execFile)(path.win32.join(WindowsEnvironmentKeysTests.SYSTEM_FOLDER, program), launchArguments, { windowsHide: true })).stdout;
+  }
+
+  private static runPowerShellAsync(script: string): Promise<string> {
+    return WindowsEnvironmentKeysTests.runAsync("WindowsPowerShell\\v1.0\\powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand",
+      Buffer.from(script, "utf16le").toString("base64"));
   }
 
   private static describe(scope: string, variables: readonly RegistryVariable[]): readonly string[] {
@@ -80,19 +86,19 @@ export class WindowsEnvironmentKeysTests {
   public async readsTheSameNamesTextsAndKindsAsWindowsPowerShellDoes(): Promise<void> {
     const mark = `NOLDOVA_TEST_${randomUUID()}`;
     const long = "x".repeat(6_000);
-    const added: readonly (readonly [string, string, string])[] = [
-      [`${mark}_TEXT`, "REG_SZ", "100% caf\u00e9 \u4e16"], [`${mark}_EXPAND`, "REG_EXPAND_SZ", "%SystemRoot%\\x;%NOT_SET%"], [`${mark}_EMPTY`, "REG_SZ", String.empty],
-      [`${mark}_LINES`, "REG_SZ", "first\r\nsecond\n"], [`${mark}_\u0416\u4e16`, "REG_SZ", "\u0416\u05d0\u{1f600}"],
-      [`${mark}_LONG`, "REG_SZ", long], [`${mark}_NUMBER`, "REG_DWORD", "7"]
+    const added = [
+      new RegistryValueFixture(`${mark}_TEXT`, "REG_SZ", "100% caf\u00e9 \u4e16"),
+      new RegistryValueFixture(`${mark}_EXPAND`, "REG_EXPAND_SZ", "%SystemRoot%\\x;%NOT_SET%"), new RegistryValueFixture(`${mark}_EMPTY`, "REG_SZ", String.empty),
+      new RegistryValueFixture(`${mark}_LINES`, "REG_SZ", "first\r\nsecond\n"), new RegistryValueFixture(`${mark}_\u0416\u4e16`, "REG_SZ", "\u0416\u05d0\u{1f600}"),
+      new RegistryValueFixture(`${mark}_LONG`, "REG_SZ", long), new RegistryValueFixture(`${mark}_NUMBER`, "REG_DWORD", "7")
     ];
     try {
-      for (const [name, kind, value] of added)
-        await WindowsEnvironmentKeysTests.runAsync("reg.exe", "add", WindowsEnvironmentKeysTests.PERSON_KEY, "/v", name, "/t", kind, "/d", value, "/f");
+      for (const { name, kind, text } of added)
+        await WindowsEnvironmentKeysTests.runAsync("reg.exe", "add", WindowsEnvironmentKeysTests.PERSON_KEY, "/v", name, "/t", kind, "/d", text, "/f");
       const keys = WindowsEnvironmentKeys.create();
 
       const read = [...WindowsEnvironmentKeysTests.describe("L", keys.readMachine()), ...WindowsEnvironmentKeysTests.describe("C", keys.readPerson())];
-      const output = await WindowsEnvironmentKeysTests.runAsync("WindowsPowerShell\\v1.0\\powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand",
-        Buffer.from(WindowsEnvironmentKeysTests.SCRIPT, "utf16le").toString("base64"));
+      const output = await WindowsEnvironmentKeysTests.runPowerShellAsync(WindowsEnvironmentKeysTests.SCRIPT);
       const expected = output.split(/\r?\n/u).filter(t => t.length > 0).map(t => Buffer.from(t, "base64").toString("utf8"));
 
       Assert.areEqual(JSON.stringify(expected), JSON.stringify(read));
@@ -105,8 +111,27 @@ export class WindowsEnvironmentKeysTests {
       Assert.isFalse(read.some(t => t.includes(`${mark}_NUMBER`)));
     }
     finally {
-      for (const [name] of added)
+      for (const { name } of added)
         await WindowsEnvironmentKeysTests.runAsync("reg.exe", "delete", WindowsEnvironmentKeysTests.PERSON_KEY, "/v", name, "/f").catch(() => null);
+    }
+  }
+
+  @TestMethod
+  @PlatformFixture.windowsOnly()
+  public async endsATextAtItsFirstEndMarkSoAProgramCanStartWithIt(): Promise<void> {
+    const name = `NOLDOVA_TEST_${randomUUID()}`;
+    try {
+      await WindowsEnvironmentKeysTests.runPowerShellAsync(["$key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)",
+        `$key.SetValue('${name}_TWO', "first$([char]0)")`, `$key.SetValue('${name}_AFTER', "first$([char]0)second")`].join("\n"));
+
+      const read = WindowsEnvironmentKeysTests.describe("C", WindowsEnvironmentKeys.create().readPerson());
+
+      Assert.isTrue(read.includes(`C|${name}_TWO|False|first`));
+      Assert.isTrue(read.includes(`C|${name}_AFTER|False|first`));
+    }
+    finally {
+      for (const end of ["TWO", "AFTER"])
+        await WindowsEnvironmentKeysTests.runAsync("reg.exe", "delete", WindowsEnvironmentKeysTests.PERSON_KEY, "/v", `${name}_${end}`, "/f").catch(() => null);
     }
   }
 }

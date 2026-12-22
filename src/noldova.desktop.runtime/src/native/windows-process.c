@@ -35,6 +35,7 @@
 #define PERSON_ENVIRONMENT_KEY L"Environment"
 #define REGISTRY_NAME_LENGTH 16384
 #define REGISTRY_VALUE_SIZE 4096
+#define REGISTRY_READ_ATTEMPTS 5
 #define PARAMETERS_ENVIRONMENT_OFFSET 0x80
 #define PARAMETERS_ENVIRONMENT_SIZE_OFFSET 0x3F0
 #define ENVIRONMENT_LIMIT (16 * 1024 * 1024)
@@ -60,6 +61,11 @@ typedef struct {
   BYTE *value;
   DWORD capacity;
 } registry_reading;
+
+typedef struct {
+  DWORD count;
+  FILETIME changed;
+} registry_state;
 
 static napi_value fail(napi_env env) {
   bool is_pending = false;
@@ -266,11 +272,9 @@ static napi_value read_image_path(napi_env env, napi_callback_info info) {
 
 static bool append_variable(napi_env env, napi_value list, uint32_t index, const registry_reading *reading, DWORD name_length, DWORD size, bool is_expandable) {
   const WCHAR *text = (const WCHAR *)reading->value;
-  size_t length = size / sizeof(WCHAR);
+  size_t length = wcsnlen(text, size / sizeof(WCHAR));
   napi_value row;
   napi_value item;
-  if (length > 0 && text[length - 1] == L'\0')
-    length--;
   return napi_create_array_with_length(env, 3, &row) == napi_ok
     && napi_create_string_utf16(env, (const char16_t *)reading->name, name_length, &item) == napi_ok && napi_set_element(env, row, 0, item) == napi_ok
     && napi_create_string_utf16(env, (const char16_t *)text, length, &item) == napi_ok && napi_set_element(env, row, 1, item) == napi_ok
@@ -314,6 +318,33 @@ static napi_value to_variables(napi_env env, registry_reading *reading) {
   }
 }
 
+static LSTATUS read_registry_state(HKEY key, registry_state *state) {
+  return RegQueryInfoKeyW(key, NULL, NULL, NULL, NULL, NULL, NULL, &state->count, NULL, NULL, NULL, &state->changed);
+}
+
+static napi_value to_settled_variables(napi_env env, registry_reading *reading) {
+  registry_state before;
+  registry_state after;
+  napi_value list;
+  LSTATUS status;
+  int attempt;
+  for (attempt = 0; attempt < REGISTRY_READ_ATTEMPTS; attempt++) {
+    status = read_registry_state(reading->key, &before);
+    if (status != ERROR_SUCCESS)
+      return fail_windows(env, "RegQueryInfoKeyW", (DWORD)status);
+    list = to_variables(env, reading);
+    if (list == NULL)
+      return NULL;
+    status = read_registry_state(reading->key, &after);
+    if (status != ERROR_SUCCESS)
+      return fail_windows(env, "RegQueryInfoKeyW", (DWORD)status);
+    if (before.count == after.count && CompareFileTime(&before.changed, &after.changed) == 0)
+      return list;
+  }
+  napi_throw_error(env, NULL, "The saved variables kept changing while the Windows process addon read them.");
+  return NULL;
+}
+
 static napi_value read_environment_key(napi_env env, napi_callback_info info) {
   registry_reading reading = { NULL, NULL, NULL, REGISTRY_VALUE_SIZE };
   napi_value argument;
@@ -336,7 +367,7 @@ static napi_value read_environment_key(napi_env env, napi_callback_info info) {
   if (reading.name == NULL || reading.value == NULL)
     napi_throw_error(env, NULL, "The Windows process addon could not allocate memory for the saved variables.");
   else
-    result = to_variables(env, &reading);
+    result = to_settled_variables(env, &reading);
   free(reading.name);
   free(reading.value);
   RegCloseKey(reading.key);

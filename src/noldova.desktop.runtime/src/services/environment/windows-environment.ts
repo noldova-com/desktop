@@ -15,6 +15,7 @@ import { StringBuilder } from "@noldova/context.text";
 import type { IEnvironmentKeys } from "../../interfaces/i-environment-keys.js";
 import type { IEnvironmentSource } from "../../interfaces/i-environment-source.js";
 import { CaughtFailure } from "../../models/caught-failure.js";
+import { EnvironmentVariable } from "../../models/environment-variable.js";
 import type { RegistryVariable } from "../../models/registry-variable.js";
 import { Resources } from "../../resources.js";
 
@@ -43,30 +44,31 @@ export class WindowsEnvironment implements IEnvironmentSource {
       return WindowsEnvironment.build(this.environment, this.keys.readMachine(), this.keys.readPerson());
     }
     catch (error) {
-      this.diagnostics.write(Resources.formatEnvironmentUnread(CaughtFailure.expect(error, Error).message));
+      const failure = CaughtFailure.expect(error, Error);
+      this.diagnostics.write(Resources.formatEnvironmentUnread(failure.cause instanceof Error ? `${failure.message} ${failure.cause.message}` : failure.message));
       return this.environment;
     }
   }
 
   private static build(environment: Readonly<Record<string, string>>, machine: readonly RegistryVariable[],
     person: readonly RegistryVariable[]): Readonly<Record<string, string>> {
-    const variables = new Map<string, readonly [string, string]>();
+    const variables = new Map<string, EnvironmentVariable>();
     for (const [name, value] of Object.entries(environment))
-      variables.set(name.toUpperCase(), [name, value]);
+      variables.set(name.toUpperCase(), new EnvironmentVariable(name, value));
     const machinePath = WindowsEnvironment.apply(variables, machine);
     const personPath = WindowsEnvironment.apply(variables, person);
     if (!Object.isUndefined(machinePath) && !Object.isUndefined(personPath))
-      variables.set(Resources.pathVariable, [machinePath[0], `${machinePath[1]}${path.win32.delimiter}${personPath[1]}`]);
-    return Object.fromEntries(variables.values());
+      variables.set(Resources.pathVariable, new EnvironmentVariable(machinePath.name, `${machinePath.value}${path.win32.delimiter}${personPath.value}`));
+    return Object.fromEntries([...variables.values()].map(t => [t.name, t.value]));
   }
 
-  private static apply(variables: Map<string, readonly [string, string]>, scope: readonly RegistryVariable[]): readonly [string, string] | undefined {
-    let scopePath: readonly [string, string] | undefined;
+  private static apply(variables: Map<string, EnvironmentVariable>, scope: readonly RegistryVariable[]): EnvironmentVariable | undefined {
+    let scopePath: EnvironmentVariable | undefined;
     for (const isExpandedPass of [false, true])
       for (const { name, value, isExpandable } of scope) {
         if (isExpandable !== isExpandedPass)
           continue;
-        const variable: readonly [string, string] = [name, isExpandable ? WindowsEnvironment.expand(value, variables) : value];
+        const variable = new EnvironmentVariable(name, isExpandable ? WindowsEnvironment.expand(value, variables) : value);
         variables.set(name.toUpperCase(), variable);
         if (name.toUpperCase() === Resources.pathVariable)
           scopePath = variable;
@@ -74,7 +76,7 @@ export class WindowsEnvironment implements IEnvironmentSource {
     return scopePath;
   }
 
-  private static expand(value: string, variables: ReadonlyMap<string, readonly [string, string]>): string {
+  private static expand(value: string, variables: ReadonlyMap<string, EnvironmentVariable>): string {
     const text = new StringBuilder();
     let index = 0;
     for (;;) {
@@ -88,7 +90,7 @@ export class WindowsEnvironment implements IEnvironmentSource {
         index = end;
       }
       else {
-        text.append(value.slice(index, start)).append(variable[1]);
+        text.append(value.slice(index, start)).append(variable.value);
         index = end + 1;
       }
     }

@@ -97,6 +97,18 @@ export class WindowsEnvironmentTests {
   }
 
   @TestMethod
+  public async addsWhatTheFailureCameFromToTheReason(): Promise<void> {
+    const keys = new EnvironmentKeysFixture();
+    const diagnostics = new TextOutputFixture();
+    keys.failure = new Error("The addon could not load.", { cause: new Error("Access is denied.") });
+
+    const environment = await new WindowsEnvironment(WindowsEnvironmentTests.INHERITED, keys, diagnostics).readAsync();
+
+    Assert.areEqual(WindowsEnvironmentTests.INHERITED, environment);
+    Assert.areEqual(`${WindowsEnvironmentTests.UNREAD}The addon could not load. Access is denied.\n`, diagnostics.text);
+  }
+
+  @TestMethod
   public async givesTheInheritedEnvironmentWithoutAReadOnceEnded(): Promise<void> {
     const keys = new EnvironmentKeysFixture();
     const diagnostics = new TextOutputFixture();
