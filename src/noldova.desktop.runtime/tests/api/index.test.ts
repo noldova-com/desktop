@@ -274,6 +274,7 @@ export class RuntimeApiTests {
       "WebViewProtocolEvent",
       "ClientClosure",
       "AppSurface",
+      "AppUpdates",
       "ClientClosures",
       "WindowKeys",
       "ConnectedClient",
