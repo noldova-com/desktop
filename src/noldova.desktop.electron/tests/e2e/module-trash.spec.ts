@@ -86,4 +86,20 @@ test.describe("module trash", () => {
     expect((await lstat(large)).size).toBe(size);
     await mainProcess.checkpointAsync("large-file-kept");
   });
+
+  test.describe("without a trash folder", () => {
+    test.use({ mainProcessEnvironment: process.platform === "linux" ? { HOME: os.tmpdir(), XDG_DATA_HOME: path.join(os.devNull, "none") } : {} });
+
+    test("an item stays where it is when Linux can't make its trash folder", async ({ mainProcess }) => {
+      test.skip(process.platform !== "linux", "Only Linux keeps its trash in a folder the environment names.");
+      await expect(mainProcess.window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      const own = path.join(mainProcess.dataDirectory, "modules", "notes", "scratch");
+      await mkdir(own, { recursive: true });
+      await writeFile(path.join(own, "draft.txt"), "a draft");
+
+      expect(await moveAsync(mainProcess, "scratch", "draft.txt")).toBe("Unavailable");
+      expect(await readFile(path.join(own, "draft.txt"), "utf8")).toBe("a draft");
+      await mainProcess.checkpointAsync("item-kept-without-a-trash");
+    });
+  });
 });
