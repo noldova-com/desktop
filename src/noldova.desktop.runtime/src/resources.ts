@@ -638,6 +638,7 @@ export class Resources {
   public static readonly problemSeparator: string = "; ";
   public static readonly damagedDatabaseText: string = "Some of its data may be missing or wrong.";
   public static readonly noCheckedBackup: string = "There is no older backup that passed its check.";
+  public static readonly restoreUnfinished: string = "Restoring its backup didn't finish.";
   public static readonly backupUnverified: string = "The database backup did not pass its integrity check.";
   public static readonly shellDatabaseName: string = "shell database";
   public static readonly moduleDatabaseExtension: string = ".sqlite";
@@ -2440,10 +2441,6 @@ export class Resources {
 
   public static formatRestoreRequest(backup: string, timestamp: string): string {
     return `${backup}\n${timestamp}\n`;
-  }
-
-  public static formatRestoreUnfinished(file: string): string {
-    return `Restoring the backup of ${file} isn't finished. The next start tries again.`;
   }
 
   public static formatDatabaseRestored(file: string, backup: string, folder: string): string {

@@ -15,7 +15,7 @@ export class RestoreUnfinishedException extends RuntimeException {
   public readonly file: string;
 
   public constructor(file: string, options?: ExceptionOptions) {
-    super(Resources.formatRestoreUnfinished(file), options);
+    super(Resources.restoreUnfinished, options);
 
     this.file = file;
   }

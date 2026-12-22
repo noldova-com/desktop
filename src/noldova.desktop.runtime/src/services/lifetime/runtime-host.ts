@@ -31,6 +31,7 @@ import { CaughtFailure } from "../../models/caught-failure.js";
 import { ClientSettings } from "../../models/client-settings.js";
 import type { Endpoint } from "../../models/endpoint.js";
 import type { EventChannel } from "../../models/event-channel.js";
+import type { Migration } from "../../models/migration.js";
 import type { ModuleDeclaration } from "../../models/module-declaration.js";
 import { ProcessSettings } from "../../models/process-settings.js";
 import { ProductInfo } from "../../models/product-info.js";
@@ -56,6 +57,7 @@ import { BackupChecks } from "../database/backup-checks.js";
 import { BackupDays } from "../database/backup-days.js";
 import { BackupRetention } from "../database/backup-retention.js";
 import { DailyBackups } from "../database/daily-backups.js";
+import { DatabaseRestore } from "../database/database-restore.js";
 import { ShellDatabase } from "../database/shell-database.js";
 import { ShellMigrations } from "../database/shell-migrations.js";
 import type { UncheckedBackup } from "../database/unchecked-backup.js";
@@ -65,6 +67,7 @@ import { DiscardFileGrantsMethod } from "../files/discard-file-grants-method.js"
 import { EndFileGrantsMethod } from "../files/end-file-grants-method.js";
 import { FileGrantTable } from "../files/file-grant-table.js";
 import { FilePresence } from "../files/file-presence.js";
+import { FileRenamer } from "../files/file-renamer.js";
 import { GrantFileMethod } from "../files/grant-file-method.js";
 import { ResolveFileShareMethod } from "../files/resolve-file-share-method.js";
 import { Installation } from "../installation/installation.js";
@@ -611,10 +614,17 @@ export class RuntimeHost implements IIdleParticipant {
       if (t.post.kind.text === ShellNotifications.databaseDamaged.text)
         checks.settle(t.post.key);
     });
+    this.modules.restoreDatabasesWith((t, u) => this.restoreDatabaseAsync(t, u, checks));
     await processes.cleanUpAsync();
     await this.modules.activateAsync(settings, processes, this.timeline);
     await processes.endLastingExceptAsync(this.modules.activeModuleIds);
     return checks;
+  }
+
+  private async restoreDatabaseAsync(moduleId: string, migrations: readonly Migration[], checks: BackupChecks): Promise<void> {
+    const directory = this.lock.dataDirectory;
+    await new DatabaseRestore(directory.locateModuleDatabase(moduleId), moduleId, directory.backupsFolder, new FileRenamer(),
+      t => checks.checkCopyAsync(t, checks.signal), checks.signal, this.log.diagnostics).runAsync(migrations);
   }
 
   private registerShellFacilities(database: ShellDatabase): SettingsService {

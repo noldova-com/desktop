@@ -17,6 +17,7 @@ import type { IModuleTrash } from "../../interfaces/i-module-trash.js";
 import type { IRuntimePart } from "../../interfaces/i-runtime-part.js";
 import type { IRuntimePartLoader } from "../../interfaces/i-runtime-part-loader.js";
 import type { ISecretBackend } from "../../interfaces/i-secret-backend.js";
+import { RestoreUnfinishedException } from "../../exceptions/restore-unfinished.exception.js";
 import { StartupCancelledException } from "../../exceptions/startup-cancelled.exception.js";
 import { BackupSpaceException } from "../../exceptions/backup-space.exception.js";
 import { DatabaseDamagedException } from "../../exceptions/database-damaged.exception.js";
@@ -24,6 +25,7 @@ import { MigrationSpaceException } from "../../exceptions/migration-space.except
 import { ModuleActivationException } from "../../exceptions/module-activation.exception.js";
 import { UnknownSchemaException } from "../../exceptions/unknown-schema.exception.js";
 import type { EventChannel } from "../../models/event-channel.js";
+import type { Migration } from "../../models/migration.js";
 import { ModuleActivation } from "../../models/module-activation.js";
 import type { ModuleDeclaration } from "../../models/module-declaration.js";
 import { Registration } from "../../models/registration.js";
@@ -90,6 +92,7 @@ export class ModuleHost {
   private readonly dependencyStates: DependencyStates = new DependencyStates(t => this.statuses.get(t));
   private readonly modulesChanged: EventChannel;
   private readonly switchedListeners: Set<() => void> = new Set();
+  private restoreDatabaseAsync: (moduleId: string, migrations: readonly Migration[]) => Promise<void> = () => Promise.resolve();
   private switchListener: Disposable | null = null;
   private switchingValue: Promise<void> = Promise.resolve();
 
@@ -179,6 +182,10 @@ export class ModuleHost {
 
   public get switching(): Promise<void> {
     return this.switchingValue;
+  }
+
+  public restoreDatabasesWith(restoreDatabaseAsync: (moduleId: string, migrations: readonly Migration[]) => Promise<void>): void {
+    this.restoreDatabaseAsync = restoreDatabaseAsync;
   }
 
   public onSwitched(listener: () => void): Registration {
@@ -374,6 +381,7 @@ export class ModuleHost {
     let database: ModuleDatabase | undefined;
     if (!Object.isUndefined(part.migrations))
       try {
+        await this.restoreDatabaseAsync(declaration.id, part.migrations);
         database = await ModuleDatabase.openAsync(this.dataDirectory, declaration.id, part.migrations, new Date(), this.diagnostics, this.madeBackups, this.progress,
           declaration.displayName, t => this.onDatabaseDamaged(declaration.id, t));
       }
@@ -428,7 +436,8 @@ export class ModuleHost {
   }
 
   private static causeOfDatabase(error: unknown): string {
-    if (error instanceof DatabaseDamagedException || error instanceof BackupSpaceException || error instanceof MigrationSpaceException)
+    if (error instanceof DatabaseDamagedException || error instanceof BackupSpaceException || error instanceof MigrationSpaceException
+      || error instanceof RestoreUnfinishedException)
       return error.message;
     return error instanceof UnknownSchemaException ? Resources.moduleDatabaseUnknown : Resources.moduleDatabaseFailed;
   }

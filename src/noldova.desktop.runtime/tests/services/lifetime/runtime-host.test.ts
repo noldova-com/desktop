@@ -8,7 +8,7 @@
 
 import { type EventEmitter, once } from "node:events";
 import { existsSync, writeFileSync } from "node:fs";
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { mock } from "node:test";
@@ -17,7 +17,7 @@ import { pathToFileURL } from "node:url";
 import "@noldova/context.core";
 import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  BuildIdentity, Event, FailureCode, NotificationBroadcast, NotificationState, NotificationsQuery, QualifiedName, Request, Response, SettingKey, SettingValue, ShellMethods, StopPolicy, StopRequest,
+  BuildIdentity, Event, FailureCode, ModuleState, NotificationBroadcast, NotificationState, NotificationsQuery, QualifiedName, Request, Response, SettingKey, SettingValue, ShellMethods, StopPolicy, StopRequest,
   UpdateProcess, WebViewBlockedPorts
 } from "@noldova/desktop.protocol";
 import {
@@ -27,6 +27,7 @@ import {
 
 import { ProductInfo } from "../../../src/models/product-info.js";
 import { BackupRecord } from "../../../src/services/database/backup-record.js";
+import { RestoreRequest } from "../../../src/services/database/restore-request.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { EventAndResponseFixture } from "../../fixtures/event-and-response.fixture.js";
 import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
@@ -355,6 +356,49 @@ export class RuntimeHostTests {
       }
 
       Assert.areEqual("true .sqlite,.sqlite-record|false .sqlite,.sqlite-record", found.join("|"));
+    });
+  }
+
+  @TestMethod
+  public restoresTheBackupAPersonAskedForBeforeTheModuleOpensItsDatabase(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      const database = directory.locateModuleDatabase("notes");
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDailyPart())]);
+      (await ModuleDatabase.openAsync(directory, "notes", [new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"])])).close();
+      await mkdir(directory.backupsFolder, { recursive: true });
+      const backup = "notes-daily-20261001T080000Z.sqlite";
+      await copyFile(database, path.join(directory.backupsFolder, backup));
+      await CorruptDatabaseFixture.breakHeaderAsync(database);
+      await new RestoreRequest(backup, "20261002T080000Z").writeAsync(database);
+
+      const host = await fixture.startAsync(30_000, declarations);
+      const state = host.modules.report.modules.map(t => `${t.id} ${t.state}`).join();
+      host.requestStop("test");
+      await host.waitForStopAsync();
+
+      Assert.areEqual(`notes ${ModuleState.Active}`, state);
+      Assert.isTrue(existsSync(path.join(`${database}-damaged-20261002T080000Z`, "notes.sqlite")));
+      Assert.isFalse(existsSync(`${database}-restore`));
+      Assert.areEqual(String.empty, host.notifications.list.notifications.map(t => t.post.title).join());
+    });
+  }
+
+  @TestMethod
+  public keepsAModuleClosedWhileItsRestoreIsNotFinished(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const database = fixture.dataDirectory.locateModuleDatabase("notes");
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDailyPart())]);
+      await mkdir(path.dirname(database), { recursive: true });
+      await writeFile(`${database}-restore`, "unreadable");
+
+      const host = await fixture.startAsync(30_000, declarations);
+      const state = host.modules.report.modules.map(t => `${t.state} ${String(t.cause)}`).join();
+      host.requestStop("test");
+      await host.waitForStopAsync();
+
+      Assert.areEqual(`${ModuleState.Failed} Restoring its backup didn't finish.`, state);
+      Assert.isFalse(existsSync(database));
     });
   }
 
