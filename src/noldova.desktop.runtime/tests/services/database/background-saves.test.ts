@@ -78,6 +78,37 @@ export class BackgroundSavesTests {
   }
 
   @TestMethod
+  public async leavesTheLogAsItIsWithoutWaitingWhileAnotherConnectionReadsWhatWasThereBefore(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using notes = new LoggedNotesFixture(path.join(folder.path, "notes.sqlite"));
+    using reader = new DatabaseSync(notes.file, { readOnly: true });
+    const output = new TextOutputFixture();
+    using saves = BackgroundSavesTests.start(notes, output, 2 * BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS);
+    notes.add();
+    reader.exec("BEGIN");
+    reader.prepare("SELECT count(*) FROM notes").get();
+    notes.lengthenLog();
+
+    await saves.savedAsync();
+    await saves.readyAsync();
+    notes.add();
+    await saves.savedAsync();
+    await saves.readyAsync();
+    const kept = statSync(notes.log).size;
+    reader.exec("COMMIT");
+    notes.add();
+    await saves.savedAsync();
+    await saves.readyAsync();
+    const begun = statSync(notes.log).size;
+    saves.stop();
+
+    Assert.isTrue(kept >= BackgroundSavesTests.LOG_LIMIT_BYTES, String(kept));
+    Assert.isTrue(begun > 0 && begun < kept, String(begun));
+    Assert.areEqual(LoggedNotesFixture.expected(3), LoggedNotesFixture.describe(notes.file));
+    Assert.areEqual(String.empty, output.text);
+  }
+
+  @TestMethod
   public async keepsAVersionAnotherConnectionWritesWhileTheLogStartsAnew(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     using notes = new LoggedNotesFixture(path.join(folder.path, "notes.sqlite"));
@@ -376,9 +407,9 @@ export class BackgroundSavesTests {
     using reader = new DatabaseSync(held.file, { readOnly: true });
     using saves = BackgroundSavesTests.start(held, new TextOutputFixture(), BackgroundSavesTests.SHORT_WAIT_MILLISECONDS);
     held.add();
+    held.lengthenLog();
     reader.exec("BEGIN");
     reader.prepare("SELECT count(*) FROM notes").get();
-    held.lengthenLog();
     await saves.savedAsync();
     const isRestarting = await WaitFixture.isPendingAsync(saves.readyAsync());
     saves.stop();
