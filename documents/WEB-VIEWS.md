@@ -252,7 +252,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `FullScreen` | `isFullScreen` and the page's `origin`, null for a page without one, as the view's page enters or leaves [full screen](#full-screen). |
 | `LoadFailed` | The address, the engine's code and its description. |
 | `LinkPressed` | The clicked `address` of a same-tab link in public mode, as [A link the person pressed](#a-link-the-person-pressed) describes. |
-| `PageUsed` | The page's `origin`, at the person's first click, tap or key press in it, as [Sites the person uses](#sites-the-person-uses) describes; only the runtime part of a module that declares it gets it. |
+| `PageUsed` | The page's `origin`, and `isPopUp` for a page in the view's [pop-up](#pop-ups), at the person's first click, tap or key press in it, as [Sites the person uses](#sites-the-person-uses) describes; only the runtime part of a module that declares it gets it. |
 | `NavigationRefused` | The address, its origin, whether a redirect led there, and `fromPress`, as [A refused page navigation](#a-refused-page-navigation) says; the main frame's only, and the page stays where it was. |
 | `FrameNavigationRefused` | The same for one of the page's frames, with its `frameId`, as [A frame's refused navigation](#a-frames-refused-navigation) says. |
 | `Download` | A [download](#downloads) the view's page started, as it starts, moves on, pauses, resumes and ends; only the window part gets it. |
@@ -353,7 +353,7 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
   Once a view's pop-ups have had more than 1,000 addresses, or addresses of more than 262,144 characters together, no other event that names an address with a path, except the view's own page's, is sent until then.
   A stated limit: what the opener's own script learns from its pop-up and then shows or writes itself, such as a code it got by `postMessage`, is the opener's own content, and the view's events and pictures carry it like any other.
   A pop-up of the opener's own site can also write into the opener's page and console itself, as any page can with a window of its own site; what it writes there, its own text included, is the opener's content too, and reaches a tool like the page's own.
-  Only the module's filter hears the pop-up's addresses, marked `isPopUp`; a module that gives an agent tools must keep them, and everything else about the pop-up, out of what a tool answers.
+  Only the module's filter hears the pop-up's addresses, and [`PageUsed`](#sites-the-person-uses) its page's origin, both marked `isPopUp`; a module that gives an agent tools must keep them, and everything else about the pop-up, out of what a tool answers.
 - The pop-up is a small window of its own over the app's window, in its view's profile, and its page keeps `window.opener`, so it can answer the page that opened it.
   Of what the page asks for, only its width and height count, within limits; the page decides nothing about its frame, its buttons, whether it stays on top or whether the person can use the window behind it.
 - It closes with its view, when its view takes another page's contents, and when its page's process ends; the person can close it at any time, and its page can't refuse that with `beforeunload`.
@@ -568,7 +568,8 @@ A module whose `webViews.json` says `"privacy": { "siteUse": true }` can tell a 
 Without it the module is told nothing and the question is refused.
 
 - `PageUsed` tells the module's runtime part that the person clicked, tapped or pressed a key in a page.
-  It comes at most once for each document the view loads, and its only detail is the page's `origin`: no key, no position and no full address.
+  It comes at most once for each document the view loads, and it holds only the page's `origin`: no key, no position and no full address.
+  A page in the view's [pop-up](#pop-ups) counts in the same way on its own, and its event adds `isPopUp`; so a sign-in page the person types into there counts as a site they used.
   A click in a frame counts for the page the frame is in, whatever the frame's site.
 - Only the person's own input counts.
   Input the runtime part sends, events a page's script makes, a key the module or the app takes, a key held down, Escape and a modifier key alone don't, nor does moving the pointer or scrolling.

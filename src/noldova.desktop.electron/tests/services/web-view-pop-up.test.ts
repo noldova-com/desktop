@@ -9,7 +9,7 @@
 import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { WebViewFilterDeclaration, WebViewInjection, WebViewPrivacy, WebViewThirdPartyCookies } from "@noldova/desktop.protocol";
 
 import type { IWebViewRequest } from "../../src/interfaces/i-web-view-request.js";
@@ -21,6 +21,7 @@ import { WebViewPopUp } from "../../src/services/web-view-pop-up.js";
 import { WebViewPopUpFilter } from "../../src/services/web-view-pop-up-filter.js";
 import { WebViewPrintGuard } from "../../src/services/web-view-print-guard.js";
 import { WebViewPrivacyGuard } from "../../src/services/web-view-privacy-guard.js";
+import { WebViewSiteUse } from "../../src/services/web-view-site-use.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakePopUpWindow } from "../fixtures/fake-pop-up-window.fixture.js";
 import { FakeWebViewFilterCaller } from "../fixtures/fake-web-view-filter-caller.fixture.js";
@@ -33,6 +34,7 @@ class PopUpHarness {
   public readonly logs: string[] = [];
   public readonly presses: string[] = [];
   public readonly addresses: string[] = [];
+  public readonly uses: string[] = [];
   public readonly answers: ((hasRun: boolean) => void)[] = [];
   public readonly shortcuts: string[] = ["F6"];
   public policy: WebViewNavigationPolicy = new WebViewNavigationPolicy(["https://example.com"]);
@@ -61,7 +63,8 @@ class PopUpHarness {
         this.presses.push(t.key);
         this.answers.push(answer);
       }, "linux", new WebViewPrivacyGuard("4's pop-up", () => this.privacy, waitAsync, log), new WebViewPrintGuard("4's pop-up", "key-4", waitAsync, log),
-      new WebViewPopUpFilter(this.contents, new WebViewFiltering("4", new WebViewFilterDeclaration(true, true, true), this.caller, log, true), () => true, waitAsync, true), () => this.filterScript, t => this.addresses.push(t), () => {
+      new WebViewPopUpFilter(this.contents, new WebViewFiltering("4", new WebViewFilterDeclaration(true, true, true), this.caller, log, true), () => true, waitAsync, true),
+      new WebViewSiteUse(true, t => this.uses.push(t)), () => this.filterScript, t => this.addresses.push(t), () => {
         this.closings += 1;
       }, log);
     return this.popUp;
@@ -234,6 +237,72 @@ export class WebViewPopUpTests {
     Assert.areEqual("F6,F6,F6", harness.presses.join(","));
     Assert.areEqual("keyDown F6", replayed);
     Assert.areEqual(1, harness.contents.inputs.length);
+  }
+
+  @TestMethod
+  @TestData("mouseDown", "", "")
+  @TestData("touchStart", "", "touchEnd")
+  @TestData("rawKeyDown", "a", "")
+  public tellsThePersonsFirstInputInEachOfItsPagesOnce(type: string, key: string, end: string): void {
+    const harness = new PopUpHarness();
+    harness.start();
+    const press = (): void => {
+      harness.contents.inputInPage(type, key);
+      if (end.length > 0)
+        harness.contents.inputInPage(end);
+    };
+
+    press();
+    const empty = harness.uses.join(",");
+    harness.contents.show("https://example.com/sign-in?secret=1");
+    const loaded = harness.uses.join(",");
+    press();
+    press();
+    harness.contents.url = "https://example.net/";
+    harness.contents.emit("did-navigate");
+    press();
+
+    Assert.areEqual(String.empty, `${empty}${loaded}`);
+    Assert.areEqual("https://example.com,https://example.net", harness.uses.join(","));
+  }
+
+  @TestMethod
+  public tellsNoUseForAKeyTheAppTakesAHeldKeyAKeyThatDoesNothingAScrollOrAPageThatFailedOrIsGone(): void {
+    const harness = new PopUpHarness();
+    harness.start();
+    const key = (key: string, isAutoRepeat: boolean = false): boolean =>
+      harness.contents.prevent("before-input-event", { type: "keyDown", key, code: String.empty, isAutoRepeat, control: false, alt: false, shift: false, meta: false });
+    harness.contents.show("https://example.com/sign-in");
+
+    key("F6");
+    key("a", true);
+    key("Escape");
+    harness.contents.inputInPage("mouseMove");
+    harness.contents.inputInPage("mouseUp");
+    harness.contents.inputInPage("touchStart");
+    harness.contents.inputInPage("gestureScrollBegin");
+    harness.contents.inputInPage("touchEnd");
+    const none = harness.uses.join(",");
+    harness.answers[0]?.(false);
+    key("F6");
+    const declined = harness.uses.join(",");
+    harness.contents.show("https://example.net/a");
+    harness.contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", "https://example.net/a", false);
+    harness.contents.emit("did-fail-load", {}, -3, "ERR_ABORTED", "https://example.net/other", true);
+    harness.contents.inputInPage("mouseDown");
+    const kept = harness.uses.join(",");
+    harness.contents.show("https://example.org/a");
+    harness.contents.showError("https://example.org/failed");
+    harness.contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", "https://example.org/failed", true);
+    harness.contents.inputInPage("mouseDown");
+    harness.contents.show("https://example.org/b");
+    harness.popUp?.close();
+    harness.contents.inputInPage("mouseDown");
+
+    Assert.areEqual(String.empty, none);
+    Assert.areEqual("https://example.com", declined);
+    Assert.areEqual("https://example.com,https://example.net", kept);
+    Assert.areEqual(kept, harness.uses.join(","));
   }
 
   @TestMethod

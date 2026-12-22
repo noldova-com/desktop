@@ -3464,6 +3464,42 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async tellsThePersonsUseOfAPopUpsPageMarkedAsThePopUpsToTheRuntimeAloneAndOnlyForAModuleThatDeclaresIt(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync({
+      browser: WebViewDeclaration.fromJson({ popUps: true, privacy: { siteUse: true } }), notes: WebViewDeclaration.fromJson({ popUps: true, privacy: { settings: true } })
+    });
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const opened: boolean[] = [];
+    for (const module of ["notes", "browser"]) {
+      const info = await WebViewHostTests.openAsync(electron, { name: `${module}.pane` }, "workspace-1", module);
+      await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, String(info?.["id"]), ["https://example.com"], module);
+    }
+    const uses = (): readonly JsonObject[] => WebViewHostTests.runtimeEvents(connection).filter(t => t["kind"] === "PageUsed");
+    const pressIn = (contents: FakeWebView["contents"], id: number): void => {
+      const popUp = new FakePopUpWindow(id);
+      contents.inputInPage("mouseDown");
+      const open = contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open;
+      open?.(popUp);
+      opened.push(Object.isFunction(open));
+      popUp.contents.show("https://example.com/sign-in?secret=1");
+      popUp.contents.inputInPage("rawKeyDown", "a");
+      popUp.contents.inputInPage("rawKeyDown", "b");
+    };
+
+    for (const [index, id] of [808, 809].entries()) {
+      const contents = WebViewHostTests.view(electron, index).contents;
+      contents.show("https://example.com/");
+      pressIn(contents, id);
+    }
+    await Condition.waitAsync(() => uses().length === 2);
+
+    Assert.areEqual("true,true", opened.join(","));
+    Assert.areEqual(JSON.stringify([{ origin: "https://example.com" }, { origin: "https://example.com", isPopUp: true }]), JSON.stringify(uses().map(t => t["details"])));
+    Assert.areEqual("browser", [...new Set(uses().map(t => String(t["module"])))].join(","));
+    Assert.isFalse(WebViewHostTests.windowEvents(window).some(t => t["kind"] === "PageUsed"));
+  }
+
+  @TestMethod
   public async givesAPopUpsKeysToItsWindowsShortcutsAndBackToItsPageWhenTheAppDoesNotRunThem(): Promise<void> {
     const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
     const guest = await harness.openAsync(null);

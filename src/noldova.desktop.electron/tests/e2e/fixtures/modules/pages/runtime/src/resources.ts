@@ -47,6 +47,7 @@ export class Resources {
   public static readonly usesMethod: string = "pages.uses";
   public static readonly pageUsedKind: string = "PageUsed";
   public static readonly originField: string = "origin";
+  public static readonly isPopUpField: string = "isPopUp";
   public static readonly blockedField: string = "blocked";
   public static readonly cutField: string = "cut";
   public static readonly stylesField: string = "styles";

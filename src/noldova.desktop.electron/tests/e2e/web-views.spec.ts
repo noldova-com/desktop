@@ -3047,7 +3047,7 @@ test.describe("web views", () => {
     }
   });
 
-  test("a page decides neither its pop-up's frame nor whether the person can leave it, and a pop-up can't refuse to close for the person or with its view", async ({ mainProcess }) => {
+  test("a page decides neither its pop-up's frame nor whether the person can leave it, a pop-up can't refuse to close for the person or with its view, and the module is told each pop-up's page the person used once, as the pop-up's", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();
     try {
@@ -3072,7 +3072,10 @@ test.describe("web views", () => {
           isFocusable: found.isFocusable(), isMovable: found.isMovable(), opacity: found.getOpacity(), isParentEnabled: found.getParentWindow()?.isEnabled(),
           hasFrame: process.platform === "linux" || found.getBounds().height > found.getContentBounds().height };
       });
+      expect(await requestAsync(window, "pages.uses", null)).toEqual([origin]);
       await pressInHoldingPopUpAsync(mainProcess);
+      await pressInHoldingPopUpAsync(mainProcess);
+      await expect.poll(() => requestAsync(window, "pages.uses", null)).toEqual([origin, `${origin} pop-up`]);
       await closePopUpsAsync(mainProcess);
 
       await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.popUp.closed")).toBe(true);
@@ -3081,6 +3084,7 @@ test.describe("web views", () => {
       expect(await clickInFirstViewAsync(mainProcess, 50, 20)).toBe(true);
       await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.answer ?? null")).toBe("shown");
       await pressInHoldingPopUpAsync(mainProcess);
+      await expect.poll(() => requestAsync(window, "pages.uses", null)).toEqual([origin, `${origin} pop-up`, `${origin} pop-up`]);
       const tab = window.locator("nol-tab[data-tab-key=\"document/pages.page/1\"]");
       await tab.focus();
       await window.keyboard.press("ControlOrMeta+KeyW");

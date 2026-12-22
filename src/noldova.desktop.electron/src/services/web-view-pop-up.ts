@@ -15,6 +15,7 @@ import type { IPopUpWindow } from "../interfaces/i-pop-up-window.js";
 import type { IPreventableEvent } from "../interfaces/i-preventable-event.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
+import type { IWebViewInputEvent } from "../interfaces/i-web-view-input-event.js";
 import type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewRequestAnswer } from "../interfaces/i-web-view-request-answer.js";
@@ -30,6 +31,7 @@ import type { WebViewOriginCheck } from "./web-view-origin-check.js";
 import type { WebViewPopUpFilter } from "./web-view-pop-up-filter.js";
 import { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
+import type { WebViewSiteUse } from "./web-view-site-use.js";
 
 export class WebViewPopUp {
   private readonly window: IPopUpWindow;
@@ -42,6 +44,7 @@ export class WebViewPopUp {
   private readonly privacyGuard: WebViewPrivacyGuard;
   private readonly printGuard: WebViewPrintGuard;
   private readonly filter: WebViewPopUpFilter;
+  private readonly siteUse: WebViewSiteUse;
   private readonly frameSessions: WebViewFrameSessions;
   private readonly readFilterScript: () => string | null;
   private readonly noteAddress: (url: string) => void;
@@ -65,6 +68,7 @@ export class WebViewPopUp {
     privacyGuard: WebViewPrivacyGuard,
     printGuard: WebViewPrintGuard,
     filter: WebViewPopUpFilter,
+    siteUse: WebViewSiteUse,
     readFilterScript: () => string | null,
     noteAddress: (url: string) => void,
     closed: () => void,
@@ -79,6 +83,7 @@ export class WebViewPopUp {
     this.privacyGuard = privacyGuard;
     this.printGuard = printGuard;
     this.filter = filter;
+    this.siteUse = siteUse;
     this.readFilterScript = readFilterScript;
     this.noteAddress = noteAddress;
     this.closed = closed;
@@ -199,9 +204,22 @@ export class WebViewPopUp {
   private listen(contents: IWebViewContents): void {
     WebViewContentsRules.listen(contents, () => undefined);
     contents.setWindowOpenHandler(() => WindowOpenAnswer.denied);
-    contents.on(Resources.beforeInputEvent, (event, input) => this.judgeKey(event, input));
+    contents.on(Resources.beforeInputEvent, (event, input) => {
+      if (!this.takesKey(event, input))
+        this.noteInput(input, input.isAutoRepeat);
+    });
+    contents.on(Resources.beforeMouseEvent, (_event, input) => this.noteInput(input));
+    contents.on(Resources.inputEvent, (_event, input) => {
+      if (!Resources.everyFrameMouseTypes.includes(input.type) && !Resources.everyFrameKeyTypes.includes(input.type))
+        this.noteInput(input);
+    });
     contents.on(Resources.didFrameNavigateEvent, (_event, url) => this.noteAddress(url));
-    contents.on(Resources.didNavigateEvent, () => {
+    contents.on(Resources.didFailLoadEvent, (_event, _code, _description, url, isMainFrame) => {
+      if (isMainFrame && contents.getURL() === url)
+        this.siteUse.forgetDocument();
+    });
+    contents.on(Resources.didNavigateEvent, (_event, url) => {
+      this.siteUse.noteDocument(url ?? contents.getURL());
       this.privacyGuard.noteNavigation(contents);
       this.window.showOrigin();
     });
@@ -221,20 +239,27 @@ export class WebViewPopUp {
     this.window.showOrigin();
   }
 
-  private judgeKey(event: IPreventableEvent, input: IWebViewInput): void {
+  private noteInput(input: IWebViewInputEvent, isHeld: boolean = false): void {
+    this.siteUse.noteTouch(input.type, true);
+    if (Resources.personInputTypes.includes(input.type) && (Object.isUndefined(input.key) || !Resources.nonActivatingKeys.includes(input.key)))
+      this.siteUse.notePress(input.type, isHeld);
+  }
+
+  private takesKey(event: IPreventableEvent, input: IWebViewInput): boolean {
     if (!Resources.keyDownInputs.includes(input.type))
-      return;
+      return false;
     const stroke: IKeyStroke = { key: input.key, code: input.code, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta };
     const replay = this.replays.findIndex(t => WebViewPopUp.isSameStroke(t, stroke));
     if (replay >= 0) {
       this.replays.splice(replay, 1);
-      return;
+      return false;
     }
     if (!this.isShortcut(stroke))
-      return;
+      return false;
     event.preventDefault();
     if (!input.isAutoRepeat)
       this.pressShortcut(stroke, hasRun => this.replayUnlessRun(input, hasRun));
+    return true;
   }
 
   private replayUnlessRun(input: IWebViewInput, hasRun: boolean): void {
@@ -253,6 +278,7 @@ export class WebViewPopUp {
     this.redirects.clear();
     this.privacyGuard.reset();
     this.printGuard.reset();
+    this.siteUse.forgetDocument();
     this.filter.end();
     this.closed();
   }

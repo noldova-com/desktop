@@ -27,7 +27,7 @@ export class RuntimePart implements IRuntimePart {
     const views = context.webViews;
     this.release = views.onViewEvent(t => {
       if (t.kind === Resources.pageUsedKind) {
-        this.uses.push(String(t.details[Resources.originField]));
+        this.uses.push(`${String(t.details[Resources.originField])}${t.details[Resources.isPopUpField] === true ? " pop-up" : String.empty}`);
         return;
       }
       const link = t.kind === Resources.linkPressedKind ? ` ${String(t.details[Resources.addressField])}` : String.empty;

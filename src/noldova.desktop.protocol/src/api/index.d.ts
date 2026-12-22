@@ -715,7 +715,7 @@ export declare enum WebViewEventKind {
   LinkPressed = "LinkPressed",
 
   /**
-   * The person clicked, tapped or pressed a key in the page, or in one of its frames, for the first time since the page loaded; its only detail is the `origin` of the page itself.
+   * The person clicked, tapped or pressed a key in the page, or in one of its frames, for the first time since the page loaded; its details are the `origin` of the page itself and, only for a page in the view's pop-up, `isPopUp`, `true`.
    * Only a module whose `webViews.json` declares `privacy.siteUse` gets it, and only its runtime part.
    * Input the runtime part sends and events a page's script makes never raise it.
    */
