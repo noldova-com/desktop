@@ -35,6 +35,8 @@ The organization's security standard, `https://github.com/noldova-com/.github/bl
 
 ## An app's inputs
 
+- An app's root `package.json` has a `description`, one line of at most 80 characters that says what the app is, and a `license`, such as `MIT`; packaging refuses an app without either.
+  The Debian package shows them as its summary and its license, and `desktop.packaging.description`, one longer line, as its description, which is the summary again when the app has none; the app's entry in the Linux menus has that description as its comment.
 - An app's root `package.json` declares, under `desktop`:
   - `product`, the app's identity: its name, publisher, slug, application and development application ids, data folder, device folders, data directory variable, icons folder and release repository; never the Windows publisher, which a signed build takes from the release's secrets, and a `package.json` that names `windowsPublisher` is refused;
     optionally `categories`, its macOS app category and Linux main category (`macos` and `linux`, by default `public.app-category.developer-tools` and `Development`);
@@ -302,6 +304,7 @@ Each target is packaged through electron-builder for its platform and processor,
   Where the probe succeeds, the main process must run without `--no-sandbox` and every renderer under a seccomp filter, mode 2, within 20 reads of the processes 250 ms apart, about 5 seconds, since a renderer still starting may not have set its filter yet; where it fails, the main process must run with `--no-sandbox`.
   Either way it prints each child process's type and seccomp mode; a seccomp filter alone doesn't show the sandbox is on, since a renderer can have one under `--no-sandbox` too.
 - `package:smoke --deb` installs the Debian package with `sudo --non-interactive apt-get install`, finds its program through `/usr/bin/<slug>`, which must lead to the command in `resources/bin`, and checks that `chrome-sandbox` and the AppArmor profile are what the after-install script leaves on that host: the helper's owner and mode against whether root creates a user namespace, as the script's own test does, and the profile copied and loaded where `apparmor_parser` takes it, or absent where AppArmor is off or refuses it; it also checks that the update installer, `resources/linux-update-install`, is owned by root with mode 755, since the app runs no other, that its polkit action names it as the program wherever `/usr/share/polkit-1/actions` exists, that the installed `resources/package-type` holds `deb`, and that `/usr/share/applications/<applicationId>.desktop` lists the `new-window` action and runs the installed program with `--new-window` for an app whose `manyWindows` is `true`, and has neither line for one that keeps one window.
+  First it reads the package's `Description` and `License` with `dpkg-deb --field`, and fails when the summary or the description is empty or the license isn't the root `package.json`'s.
   Before that, it simulates the install with `apt-get --simulate install` as the runner's user.
   If dependencies need installing, it downloads them with `apt-get install --download-only` using the current indexes.
   Only an unresolved simulation or a failed download calls for `apt-get update`, followed by a download using the refreshed indexes.

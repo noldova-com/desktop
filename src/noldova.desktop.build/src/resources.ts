@@ -1629,6 +1629,9 @@ export class Resources {
   public static readonly pkgutilPackagesOption: string = "--pkgs";
   public static readonly dpkgDebFieldOption: string = "--field";
   public static readonly debianPackageField: string = "Package";
+  public static readonly debianDescriptionField: string = "Description";
+  public static readonly debianBlankLine: string = ".";
+  public static readonly debianLicenseField: string = "License";
   public static readonly readlinkCommand: string = "readlink";
   public static readonly readlinkCanonicalOption: string = "--canonicalize-existing";
   public static readonly linuxCommandFolder: string = "/usr/bin";
@@ -2116,6 +2119,12 @@ export class Resources {
   public static readonly rootManifestUnreadable: string = `The root ${Resources.packageManifestFileName} could not be read as JSON.`;
   public static readonly acceptedLicensesField: string = "acceptedLicenses";
   public static readonly licenseField: string = "license";
+  public static readonly packageSummaryLimit: number = 80;
+  public static readonly packageSummaryInvalid: string =
+    `The root ${Resources.packageManifestFileName}'s ${Resources.descriptionField} must say in one line of at most ${Resources.packageSummaryLimit} characters what the app is; the Debian package shows it.`;
+  public static readonly packageDescriptionInvalid: string = `The root ${Resources.packageManifestFileName}'s desktop.packaging.${Resources.descriptionField} must be one line of text.`;
+  public static readonly packageLicenseInvalid: string =
+    `The root ${Resources.packageManifestFileName}'s ${Resources.licenseField} must name the app's license, such as MIT; the Debian package shows it.`;
   public static readonly packagingReasonField: string = "reason";
   public static readonly acceptedLicensesShape: string =
     `The root package.json's ${Resources.acceptedLicensesSection} must map each package, as <name>@<version>, to { "license": "<the exact license in its package.json>", "reason": "<why the app may ship it>" }.`;
@@ -5115,6 +5124,22 @@ export class Resources {
 
   public static formatDebianProfileInstalled(profile: string): string {
     return `${profile} is the package's AppArmor profile, which allows the program user namespaces, and it is loaded.`;
+  }
+
+  public static formatDebianFieldUnread(file: string, field: string, exitCode: number | null, output: string): string {
+    return `${file}'s ${field} could not be read: ${Resources.dpkgDebCommand} exited with ${exitCode}: ${output}`;
+  }
+
+  public static formatDebianDescriptionMissing(file: string, description: string): string {
+    return `${file} must have a summary and a description, but its ${Resources.debianDescriptionField} is ${JSON.stringify(description)}.`;
+  }
+
+  public static formatDebianLicenseWrong(file: string, shown: string, license: string): string {
+    return `${file} shows its license as "${shown}", not ${license}.`;
+  }
+
+  public static formatDebianFieldsChecked(summary: string, license: string): string {
+    return `The Debian package has a summary, "${summary}", a description and its license, ${license}.`;
   }
 
   public static formatDebianPackageTypeChecked(file: string): string {
