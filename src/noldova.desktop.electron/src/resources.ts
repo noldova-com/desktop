@@ -1908,8 +1908,8 @@ export class Resources {
     return `The modules' web view declarations could not be read, so no web view opens: ${reason}`;
   }
 
-  public static formatWebViewPageWithoutView(contentsId: number, address: string): string {
-    return `A page load was refused because its web contents ${contentsId} belong to no web view Noldova Desktop opened: ${address}`;
+  public static formatWebViewPageWithoutView(contentsId: number, origin: string): string {
+    return `A page load was refused because its web contents ${contentsId} belong to no web view Noldova Desktop opened: ${origin}`;
   }
 
   public static formatWebViewNotKept(module: string, view: string, message: string): string {

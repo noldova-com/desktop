@@ -1868,7 +1868,7 @@ export class WebViewHostTests {
 
     Assert.areEqual("stop|", [WebViewHostTests.view(electron, 0).contents.calls.join(","), WebViewHostTests.view(electron, 1).contents.calls.join(",")].join("|"));
     Assert.areEqual("false,false,false,false,false", passes.join(","));
-    Assert.areEqual("A page load was refused because its web contents 999 belong to no web view Noldova Desktop opened: https://example.com/next",
+    Assert.areEqual("A page load was refused because its web contents 999 belong to no web view Noldova Desktop opened: https://example.com",
       MainProcessStartFixture.readErrors(process, "A page load was refused").join("|"));
   }
 
@@ -1882,9 +1882,11 @@ export class WebViewHostTests {
     electron.ipcMain.send("desktop:webViewClose", MainProcessStartFixture.trustedEvent("linux"), "browser", "1");
 
     const passes = await session.requestAsync({ id: 1, url: "https://example.com/late", webContentsId: contents.id, resourceType: "mainFrame" });
+    const unread = await session.requestAsync({ id: 2, url: "nowhere", webContentsId: contents.id, resourceType: "mainFrame" });
 
     Assert.isFalse(passes);
-    Assert.areEqual(`A page load was refused because its web contents ${contents.id} belong to no web view Noldova Desktop opened: https://example.com/late`,
+    Assert.isFalse(unread);
+    Assert.areEqual(["https://example.com", "null"].map(t => `A page load was refused because its web contents ${contents.id} belong to no web view Noldova Desktop opened: ${t}`).join("|"),
       MainProcessStartFixture.readErrors(process, "A page load was refused").join("|"));
   }
 
@@ -1902,7 +1904,7 @@ export class WebViewHostTests {
     const after = await session.requestAsync({ id: 2, url: "https://example.com/after", webContentsId: contents.id, resourceType: "mainFrame" });
 
     Assert.isFalse(after);
-    Assert.areEqual(`A page load was refused because its web contents ${contents.id} belong to no web view Noldova Desktop opened: https://example.com/after`,
+    Assert.areEqual(`A page load was refused because its web contents ${contents.id} belong to no web view Noldova Desktop opened: https://example.com`,
       MainProcessStartFixture.readErrors(process, "A page load was refused").join("|"));
   }
 
