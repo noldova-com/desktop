@@ -13,14 +13,14 @@ import { QuitOutcome } from "../enums/quit-outcome.js";
 import type { ICloseGuard } from "../interfaces/i-close-guard.js";
 import type { IQuitHost } from "../interfaces/i-quit-host.js";
 import type { IQuitPrompt } from "../interfaces/i-quit-prompt.js";
-import type { IQuitRefusal } from "../interfaces/i-quit-refusal.js";
+import type { QuitRefusal } from "../models/quit-refusal.js";
 import type { QuitCoordinator } from "./quit-coordinator.js";
 
 export class QuitFlow implements ICloseGuard {
   private readonly host: IQuitHost;
   private readonly asker: QuitCoordinator;
   private quitting: Promise<QuitAnswer | null> | undefined;
-  private refusal: IQuitRefusal | null = null;
+  private refusal: QuitRefusal | null = null;
 
   public constructor(host: IQuitHost, asker: QuitCoordinator) {
     this.host = host;

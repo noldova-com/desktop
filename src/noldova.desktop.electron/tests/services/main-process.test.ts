@@ -320,6 +320,32 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  public async quitsWhenThePageSavesItsTextWhileTheQuestionIsOpen(): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(new FakeRuntimeConnection()));
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    MainProcessTests.paint(electron, "linux", window);
+    electron.ipcMain.invoke("desktop:setUnsavedText", event, true);
+    electron.answersCloseAsks = false;
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      electron.app.quit();
+      await Condition.waitAsync(() => window.webContents.sent.some(t => t[0] === "desktop:closeRequest"));
+      mock.timers.tick(5_000);
+      await Condition.waitAsync(() => electron.dialog.boxes.length === 1);
+      electron.ipcMain.invoke("desktop:setUnsavedText", event, false);
+      await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 1);
+      await Condition.waitAsync(() => electron.app.calls.includes("quit"));
+    }
+    finally {
+      mock.timers.reset();
+    }
+
+    Assert.areEqual(1, electron.dialog.boxes.length);
+    Assert.isTrue(electron.dialog.boxes[0]?.options.signal?.aborted === true);
+  }
+
+  @TestMethod
   public async tellsTheRuntimeOnceItStayedWhenAWindowCannotSaveOrThePersonKeepsIt(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     connection.answers.set("desktop.work", Response.success("r", { descriptions: ["Indexing the project"], sequence: 1 }));

@@ -76,6 +76,28 @@ export class CloseCoordinatorTests {
   }
 
   @TestMethod
+  public async goesOnWithTheCloseWhenThePageClearsItsTextWhileTheQuestionIsOpenButNotForANewDraft(): Promise<void> {
+    const answers: boolean[] = [];
+    for (const reports of [[false], [true], [false, true]]) {
+      const coordinator = new CloseCoordinator(() => true, 1);
+      const asked = Promise.withResolvers<void>();
+      coordinator.onUnsavedTextTimeout(signal => new Promise((resolve, reject) => {
+        signal.addEventListener("abort", () => reports.length === 1 ? resolve(false) : reject(new Error("The question was taken away.")));
+        asked.resolve();
+      }));
+      coordinator.setUnsavedText(true);
+
+      const closing = coordinator.requestAsync();
+      await asked.promise;
+      for (const report of reports)
+        coordinator.setUnsavedText(report);
+      answers.push(await closing, coordinator.isKeptByTimeout);
+    }
+
+    Assert.areEqual("true,false,false,true,false,true", answers.join(","));
+  }
+
+  @TestMethod
   public async keepsTextWhenTheQuestionIsMissingFailsOrBelongsToAReplacedPage(): Promise<void> {
     const coordinator = new CloseCoordinator(() => true, 1);
     coordinator.setUnsavedText(true);

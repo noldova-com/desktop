@@ -86,7 +86,7 @@ export class WindowRecoveryTests {
   @TestMethod
   public async offersReloadAgainAfterKeepOpenOnlyWhileTheOpenWindowStillDoesNotRespond(): Promise<void> {
     const boxes: number[] = [];
-    for (const change of ["none", "responsive", "destroyed"]) {
+    for (const change of ["none", "responsive", "destroyed", "new draft"]) {
       const recovered = new Recovered([]);
       recovered.open.coordinator.setUnsavedText(true);
       recovered.window.change("unresponsive");
@@ -98,6 +98,8 @@ export class WindowRecoveryTests {
           recovered.window.change("responsive");
         if (change === "destroyed")
           recovered.window.isGone = true;
+        if (change === "new draft")
+          recovered.open.coordinator.setUnsavedText(true);
         recovered.dialog.pendingBoxes[1]?.({ response: 0, checkboxChecked: false });
         Assert.isFalse(await close);
         boxes.push(recovered.boxes.length);
@@ -107,7 +109,7 @@ export class WindowRecoveryTests {
       }
     }
 
-    Assert.areEqual("3,2,2", boxes.join(","));
+    Assert.areEqual("3,2,2,2", boxes.join(","));
   }
 
   @TestMethod

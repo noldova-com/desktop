@@ -8,7 +8,7 @@
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { QuitAnswer, WorkReport } from "@noldova/desktop.protocol";
-import { QuitChoice, QuitCoordinator, QuitFlow } from "@noldova/desktop.electron";
+import { QuitChoice, QuitCoordinator, QuitFlow, QuitRefusal } from "@noldova/desktop.electron";
 
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeQuitHost } from "../fixtures/fake-quit-host.fixture.js";
@@ -24,8 +24,8 @@ export class QuitFlowTests {
         const other = new FakeQuitPrompt();
         const host = new FakeQuitHost();
         host.isLastWindow = false;
-        host.asks.push(phase === "ask" ? { answer, windows: [kept] } : null);
-        host.saves.push({ answer, windows: [kept] });
+        host.asks.push(phase === "ask" ? new QuitRefusal(answer, [kept]) : null);
+        host.saves.push(new QuitRefusal(answer, [kept]));
         const flow = QuitFlowTests.create(host, null);
 
         const quit = flow.quitAsync();
@@ -69,10 +69,10 @@ export class QuitFlowTests {
   @TestMethod
   public async staysWithoutStoppingWhenAWindowCannotSave(): Promise<void> {
     const first = new FakeQuitHost();
-    first.saves.push({ answer: QuitAnswer.SaveFailed, windows: [] });
+    first.saves.push(new QuitRefusal(QuitAnswer.SaveFailed, []));
     const second = new FakeQuitHost();
     second.busy.push(true);
-    second.saves.push(null, { answer: QuitAnswer.SaveFailed, windows: [] });
+    second.saves.push(null, new QuitRefusal(QuitAnswer.SaveFailed, []));
 
     const causes = [await QuitFlowTests.create(first, null).quitAsync(), await QuitFlowTests.create(second, null).quitAsync()];
 
@@ -84,7 +84,7 @@ export class QuitFlowTests {
   @TestMethod
   public async staysWithoutSavingOrStoppingWhenADocumentIsKeptOpen(): Promise<void> {
     const host = new FakeQuitHost();
-    host.asks.push({ answer: QuitAnswer.KeptOpen, windows: [] });
+    host.asks.push(new QuitRefusal(QuitAnswer.KeptOpen, []));
 
     const cause = await QuitFlowTests.create(host, null).quitAsync();
 

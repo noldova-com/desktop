@@ -630,6 +630,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Keep open is the default, and Escape or a failed dialog keeps the window open too.
   Only Close anyway permits closing on that timeout.
   Overlapping requests and the save phases of one quit share the choice until the page registers another draft, clears its report or goes away; a draft registered after Close anyway is asked about again.
+  A page that recovers and clears its last registration while the question is open takes the question away, and the close or quit goes on.
   After Keep open, a page that still doesn't respond brings the Wait and Reload question back.
   Keep open during a quit answers the command line `Cancelled`, saying a window that hadn't finished saving was kept open.
   A close of another window made while the quit was asking goes on once the quit has stopped; only a window whose own answer stopped the quit stays open.

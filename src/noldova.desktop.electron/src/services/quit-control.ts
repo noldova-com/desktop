@@ -11,7 +11,7 @@ import { FailureCode, QuitAnswer, QuitAnswered, ShellMethods, StopPolicy, StopRe
 
 import { CloseRequestKind } from "../enums/close-request-kind.js";
 import type { IQuitControlParts } from "../interfaces/i-quit-control-parts.js";
-import type { IQuitRefusal } from "../interfaces/i-quit-refusal.js";
+import { QuitRefusal } from "../models/quit-refusal.js";
 import { Resources } from "../resources.js";
 import { QuitCoordinator } from "./quit-coordinator.js";
 import { QuitFlow } from "./quit-flow.js";
@@ -74,21 +74,21 @@ export class QuitControl {
     }
   }
 
-  private async askAllAsync(): Promise<IQuitRefusal | null> {
+  private async askAllAsync(): Promise<QuitRefusal | null> {
     for (const window of this.parts.windows.all) {
       if (!await window.askAsync())
-        return { answer: window.coordinator.isKeptByTimeout ? QuitAnswer.KeptUnsavedText : QuitAnswer.KeptOpen, windows: [window] };
+        return new QuitRefusal(window.coordinator.isKeptByTimeout ? QuitAnswer.KeptUnsavedText : QuitAnswer.KeptOpen, [window]);
     }
     return null;
   }
 
-  private async saveAllAsync(): Promise<IQuitRefusal | null> {
+  private async saveAllAsync(): Promise<QuitRefusal | null> {
     const windows = [...this.parts.windows.all];
     const saved = await Promise.all(windows.map(t => t.saveAsync(CloseRequestKind.Save)));
     const refusing = windows.filter((_t, u) => saved[u] === false);
     if (refusing.length === 0)
       return null;
-    return { answer: refusing.every(t => t.coordinator.isKeptByTimeout) ? QuitAnswer.KeptUnsavedText : QuitAnswer.SaveFailed, windows: refusing };
+    return new QuitRefusal(refusing.every(t => t.coordinator.isKeptByTimeout) ? QuitAnswer.KeptUnsavedText : QuitAnswer.SaveFailed, refusing);
   }
 
   private async stopAsync(policy: StopPolicy): Promise<boolean> {

@@ -102,7 +102,7 @@ export class WindowRecovery {
     }
     if (choice === Resources.closeAnywayButton)
       return true;
-    if (this.isUnresponsive && !this.open.window.isDestroyed())
+    if (this.isUnresponsive && !signal.aborted && !this.open.window.isDestroyed())
       void this.offerReloadAsync();
     return false;
   }

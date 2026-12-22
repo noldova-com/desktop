@@ -8,15 +8,15 @@
 
 import type { StopPolicy } from "@noldova/desktop.protocol";
 
+import type { QuitRefusal } from "../models/quit-refusal.js";
 import type { IQuitPrompt } from "./i-quit-prompt.js";
-import type { IQuitRefusal } from "./i-quit-refusal.js";
 
 export interface IQuitHost {
   isExiting(): boolean;
   keepsRunningWithoutWindows(): boolean;
   isLast(prompt: IQuitPrompt): boolean;
-  askAllAsync(): Promise<IQuitRefusal | null>;
-  saveAllAsync(): Promise<IQuitRefusal | null>;
+  askAllAsync(): Promise<QuitRefusal | null>;
+  saveAllAsync(): Promise<QuitRefusal | null>;
   stopAsync(policy: StopPolicy): Promise<boolean>;
   findPromptAsync(): Promise<IQuitPrompt | null>;
   quit(): void;

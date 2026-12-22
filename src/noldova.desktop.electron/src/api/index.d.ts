@@ -293,21 +293,6 @@ export interface ICloseGuard {
 }
 
 /**
- * Why a quit stopped, and the windows whose own answers stopped it.
- */
-export interface IQuitRefusal {
-  /**
-   * What the main process answers the runtime.
-   */
-  readonly answer: QuitAnswer;
-
-  /**
-   * The windows that stay open. {@link QuitFlow.canCloseAsync} refuses only their closes made while the quit was asking.
-   */
-  readonly windows: readonly IQuitPrompt[];
-}
-
-/**
  * What {@link QuitFlow} asks of the main process as Noldova Desktop Sample closes windows and quits.
  */
 export interface IQuitHost {
@@ -364,14 +349,14 @@ export interface IQuitHost {
    * @returns A promise of `null` when every window's documents may close, or of the window that stays open and why.
    * @example
    * ```ts
-   * import type { IQuitHost, IQuitRefusal } from "@noldova/desktop.electron";
+   * import type { IQuitHost, QuitRefusal } from "@noldova/desktop.electron";
    *
-   * export function askAsync(host: IQuitHost): Promise<IQuitRefusal | null> {
+   * export function askAsync(host: IQuitHost): Promise<QuitRefusal | null> {
    *   return host.askAllAsync();
    * }
    * ```
    */
-  askAllAsync(): Promise<IQuitRefusal | null>;
+  askAllAsync(): Promise<QuitRefusal | null>;
 
   /**
    * Asks every open window to save, without asking its documents again.
@@ -379,14 +364,14 @@ export interface IQuitHost {
    * @returns A promise of `null` when every window saved, or of the windows that keep Noldova Desktop Sample open and why.
    * @example
    * ```ts
-   * import type { IQuitHost, IQuitRefusal } from "@noldova/desktop.electron";
+   * import type { IQuitHost, QuitRefusal } from "@noldova/desktop.electron";
    *
-   * export function saveAsync(host: IQuitHost): Promise<IQuitRefusal | null> {
+   * export function saveAsync(host: IQuitHost): Promise<QuitRefusal | null> {
    *   return host.saveAllAsync();
    * }
    * ```
    */
-  saveAllAsync(): Promise<IQuitRefusal | null>;
+  saveAllAsync(): Promise<QuitRefusal | null>;
 
   /**
    * Asks the runtime to stop unless another client uses it, which keeps it running with its work.
@@ -445,6 +430,38 @@ export interface IQuitHost {
    * ```
    */
   exit(): void;
+}
+
+/**
+ * Why a quit stopped, and the windows whose own answers stopped it.
+ */
+export declare class QuitRefusal {
+  /**
+   * What the main process answers the runtime.
+   */
+  public readonly answer: QuitAnswer;
+
+  /**
+   * The windows that stay open. {@link QuitFlow.canCloseAsync} refuses only their closes made while the quit was asking.
+   */
+  public readonly windows: readonly IQuitPrompt[];
+
+  /**
+   * Creates the refusal.
+   *
+   * @param answer What the main process answers the runtime.
+   * @param windows The windows that stay open.
+   * @example
+   * ```ts
+   * import { type IQuitPrompt, QuitRefusal } from "@noldova/desktop.electron";
+   * import { QuitAnswer } from "@noldova/desktop.protocol";
+   *
+   * export function refuse(prompt: IQuitPrompt): QuitRefusal {
+   *   return new QuitRefusal(QuitAnswer.SaveFailed, [prompt]);
+   * }
+   * ```
+   */
+  public constructor(answer: QuitAnswer, windows: readonly IQuitPrompt[]);
 }
 
 /**
@@ -1846,7 +1863,8 @@ export declare class QuitFlow implements ICloseGuard {
    * Quits Noldova Desktop Sample, or joins the quit already running.
    *
    * @returns A promise of `null` once Noldova Desktop Sample exits, or of why it stayed open: `Stayed` when the person kept it open,
-   * `KeptOpen` when the person kept open a document that asked whether it may close, `SaveFailed` when a window could not save.
+   * `KeptOpen` when the person kept open a document that asked whether it may close, `KeptUnsavedText` when a window with unsaved text
+   * didn't answer in time and the person kept it open, `SaveFailed` when a window could not save.
    * @example
    * ```ts
    * import type { QuitAnswer } from "@noldova/desktop.protocol";
@@ -8161,6 +8179,7 @@ export declare class CloseCoordinator {
 
   /**
    * Records whether this page has unsaved text. Releasing the page clears the report.
+   * `false` while the native question is open takes the question away and lets the waiting close go on.
    *
    * @param value The flag from the trusted page.
    * @returns Whether the flag was a boolean.
