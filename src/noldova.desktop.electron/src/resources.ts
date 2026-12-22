@@ -1181,6 +1181,7 @@ export class Resources {
   public static readonly fixedDriveKind: string = "Fixed";
   public static readonly recycleBinSizePattern: RegExp = /MaxCapacity\s+REG_DWORD\s+(0x[0-9a-f]+)/iu;
   public static readonly recycleBinKeepsPattern: RegExp = /NukeOnDelete\s+REG_DWORD\s+0x0\b/iu;
+  public static readonly recycleBinSpareDivisor: number = 10;
   public static readonly recycleBinSmallestShare: number = 0.05;
   public static readonly bytesPerMebibyte: number = 1_048_576;
   public static readonly trashFailureWithoutCode: string = "the system gave no error code";

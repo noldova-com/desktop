@@ -12,8 +12,8 @@ import "@noldova/context.core";
 
 import { ProgramException } from "../exceptions/program.exception.js";
 import type { IDiskFiles } from "../interfaces/i-disk-files.js";
-import type { IDiskFileStatus } from "../interfaces/i-disk-file-status.js";
 import type { IProgramHost } from "../interfaces/i-program-host.js";
+import { RecycleBinRoom } from "../models/recycle-bin-room.js";
 import { Resources } from "../resources.js";
 
 export class RecycleBin {
@@ -27,12 +27,11 @@ export class RecycleBin {
     this.files = files;
   }
 
-  public async takesAsync(item: string, status: IDiskFileStatus): Promise<boolean> {
+  public async readRoomAsync(item: string): Promise<RecycleBinRoom | null> {
     const drive = win32.parse(item).root;
-    if ((await this.files.lstat(drive)).dev !== status.dev)
-      return false;
-    const [limit, policies] = await Promise.all([this.readLimitAsync(drive), Promise.all(Resources.recycleBinPolicyKeys.map(t => this.queryAsync(t)))]);
-    return !Object.isNull(limit) && !policies.some(t => Resources.recycleBinPolicyPattern.test(t)) && (!status.isFile() || status.size <= limit);
+    const [status, limit, policies] = await Promise.all([this.files.lstat(drive), this.readLimitAsync(drive),
+      Promise.all(Resources.recycleBinPolicyKeys.map(t => this.queryAsync(t)))]);
+    return Object.isNull(limit) || policies.some(t => Resources.recycleBinPolicyPattern.test(t)) ? null : new RecycleBinRoom(status.dev, limit);
   }
 
   private async readLimitAsync(drive: string): Promise<number | null> {

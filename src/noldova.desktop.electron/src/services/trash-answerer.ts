@@ -60,10 +60,11 @@ export class TrashAnswerer {
     const isWindows = this.platform === Resources.windowsPlatform;
     const item = (isWindows ? win32 : posix).join(folder, name);
     try {
+      const room = isWindows ? await this.bin.readRoomAsync(item) : null;
       if (await this.files.realpath(folder) !== folder || !(await this.files.lstat(folder)).isDirectory())
         return TrashFailureKind.Unsafe;
       const status = await this.files.lstat(item);
-      if (isWindows && !await this.bin.takesAsync(item, status))
+      if (isWindows && room?.takes(status) !== true)
         return this.refuse(Resources.trashNotKept);
     }
     catch (error) {

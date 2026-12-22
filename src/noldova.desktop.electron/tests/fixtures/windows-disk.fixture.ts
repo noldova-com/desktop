@@ -21,6 +21,7 @@ export class WindowsDiskFixture implements IDiskFiles {
 
   public readonly programs: string[] = [];
   public size: number = 1;
+  public sizeOnceRead: number | null = null;
   public isFile: boolean = true;
   public itemVolume: number = 1;
   public volumeAnswer: string = `    \\\\?\\Volume${WindowsDiskFixture.VOLUME}\\\r\n`;
@@ -58,6 +59,7 @@ export class WindowsDiskFixture implements IDiskFiles {
     if (!["mountvol.exe", "reg.exe", "powershell.exe"].includes(program))
       return null;
     this.programs.push([file, ...programArguments].join(" "));
+    this.size = this.sizeOnceRead ?? this.size;
     if (program === this.failingProgram)
       return Promise.reject(new ProgramException(file, Object.assign(new Error("The program ran too long."), { code: null })));
     if (program === "mountvol.exe")

@@ -514,13 +514,15 @@ A runtime part moves its module's own files to the system's trash through its co
   It reads the item without following a link, an `.asar` archive as the file it is, and gives its path to Electron's `shell.trashItem`.
 - On Windows it first checks that the drive's Recycle Bin keeps the item, since Windows deletes a file for good, without an error, when the bin doesn't take it.
   The item is refused when:
-  - it is a file larger than the bin's size in the person's settings, or than 5% of the drive while the bin has no setting yet;
+  - it is a file that wouldn't leave a tenth of the bin free, whose size is the one in the person's settings, or 5% of the drive while the bin has no setting yet;
   - the bin is set to delete files at once, or a policy sets its size or turns it off;
   - it lies on a volume mounted in a folder, or on a drive that isn't fixed and has no bin setting;
   - one of these can't be read.
 
   Windows itself refuses a folder larger than the bin.
-  A file that grows between this check and the move isn't noticed.
+  The bin's settings are read first, and the folder and the item last, right before the move.
+  What stays is that moment: a file that grows past the free tenth in it, or a bin the person makes smaller or turns off after its settings were read, isn't noticed, and Windows may then delete the item for good.
+  So a module moves only what nothing writes to any more.
 - It answers with a `TrashAnswered` of the same call, holding no failure when the item moved, or:
   - `Missing`, when the item or its folder isn't there, which the part gets as `NotFound`;
   - `Unsafe`, when a check fails, which the part gets as `InvalidParams`;

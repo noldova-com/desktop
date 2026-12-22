@@ -26,10 +26,10 @@ export class RecycleBinTests {
   private static readonly NOT_KEPT: string = "An item was not moved to the trash: its drive's Recycle Bin may not keep it, so Windows would delete it";
 
   @TestMethod
-  @TestData(100 * WindowsDiskFixture.MEBIBYTE, true, true)
-  @TestData(100 * WindowsDiskFixture.MEBIBYTE + 1, true, false)
+  @TestData(90 * WindowsDiskFixture.MEBIBYTE, true, true)
+  @TestData(90 * WindowsDiskFixture.MEBIBYTE + 1, true, false)
   @TestData(100 * WindowsDiskFixture.MEBIBYTE + 1, false, true)
-  public async movesAFileOnlyWhenItFitsTheBinAndLeavesAFoldersSizeToTheSystem(size: number, isFile: boolean, isMoved: boolean): Promise<void> {
+  public async movesAFileOnlyWhenItLeavesATenthOfTheBinFreeAndLeavesAFoldersSizeToTheSystem(size: number, isFile: boolean, isMoved: boolean): Promise<void> {
     const disk = new WindowsDiskFixture();
     disk.size = size;
     disk.isFile = isFile;
@@ -39,8 +39,8 @@ export class RecycleBinTests {
   }
 
   @TestMethod
-  @TestData(52_428_800, "Fixed", true)
-  @TestData(52_428_801, "Fixed", false)
+  @TestData(47_185_920, "Fixed", true)
+  @TestData(47_185_921, "Fixed", false)
   @TestData(1, "Removable", false)
   public async takesFivePercentOfAFixedDriveWhoseBinHasNoSettingYet(size: number, driveKind: string, isMoved: boolean): Promise<void> {
     const volumes = WindowsDiskFixture.settingsOfVolume("{22222222-0000-0000-0000-100000000000}", ["MaxCapacity    REG_DWORD    0xffff", "NukeOnDelete    REG_DWORD    0x0"]);
@@ -91,7 +91,14 @@ export class RecycleBinTests {
 
     await RecycleBinTests.assertAsync(mounted, false);
     await RecycleBinTests.assertAsync(nameless, false);
-    Assert.areEqual(0, mounted.programs.length);
+  }
+
+  @TestMethod
+  public async refusesAFileThatGrowsWhileTheBinsSettingIsRead(): Promise<void> {
+    const disk = new WindowsDiskFixture();
+    disk.sizeOnceRead = 200 * WindowsDiskFixture.MEBIBYTE;
+
+    await RecycleBinTests.assertAsync(disk, false);
   }
 
   @TestMethod
