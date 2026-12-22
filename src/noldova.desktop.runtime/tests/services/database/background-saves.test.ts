@@ -81,24 +81,18 @@ export class BackgroundSavesTests {
   public async keepsAVersionAnotherConnectionWritesWhileTheLogStartsAnew(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     using notes = new LoggedNotesFixture(path.join(folder.path, "notes.sqlite"));
-    using other = new DatabaseSync(notes.file, { timeout: 0 });
+    using other = new DatabaseSync(notes.file, { timeout: BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS });
     other.exec("PRAGMA synchronous = NORMAL; PRAGMA wal_autocheckpoint = 0");
     const output = new TextOutputFixture();
     using saves = BackgroundSavesTests.start(notes, output, BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS);
-    const deadline = performance.now() + BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS;
-    let isFirst = false;
+    notes.lengthenLog();
 
-    while (!isFirst && performance.now() < deadline) {
-      notes.lengthenLog();
-      await saves.savedAsync();
-      isFirst = BackgroundSavesTests.lockEmptyLog(other, notes.log, deadline);
-      if (isFirst) {
-        other.exec(`PRAGMA user_version = ${BackgroundSavesTests.OTHER_VERSION}`);
-        await delay(BackgroundSavesTests.SHORT_WAIT_MILLISECONDS);
-        other.exec("COMMIT");
-      }
-      await saves.readyAsync();
-    }
+    await saves.savedAsync();
+    const isFirst = BackgroundSavesTests.lockEmptyLog(other, notes.log);
+    other.exec(`PRAGMA user_version = ${BackgroundSavesTests.OTHER_VERSION}`);
+    await delay(BackgroundSavesTests.SHORT_WAIT_MILLISECONDS);
+    other.exec("COMMIT");
+    await saves.readyAsync();
     const kept = other.prepare("PRAGMA user_version").get()?.["user_version"];
     saves.stop();
 
@@ -111,19 +105,14 @@ export class BackgroundSavesTests {
   public async holdsNewSavesBackUntilTheLogHasBegunThoughAnotherConnectionLocksItAndWritesNothing(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     using notes = new LoggedNotesFixture(path.join(folder.path, "notes.sqlite"));
-    using other = new DatabaseSync(notes.file, { timeout: 0 });
+    using other = new DatabaseSync(notes.file, { timeout: BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS });
     const output = new TextOutputFixture();
     using answers = new WorkerAnswersFixture();
     using saves = BackgroundSavesTests.start(notes, output, BackgroundSavesTests.SHORT_WAIT_MILLISECONDS);
-    const deadline = performance.now() + BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS;
-    let isFirst = false;
+    notes.lengthenLog();
 
-    while (!isFirst && performance.now() < deadline) {
-      await saves.readyAsync();
-      notes.lengthenLog();
-      await saves.savedAsync();
-      isFirst = BackgroundSavesTests.lockEmptyLog(other, notes.log, deadline);
-    }
+    await saves.savedAsync();
+    const isFirst = BackgroundSavesTests.lockEmptyLog(other, notes.log);
     const before = answers.seen.length;
     const isRefused = await WaitFixture.untilAsync(() => answers.seen.slice(before).filter(t => t === false).length > 1, BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS);
     const isHeld = await WaitFixture.isPendingAsync(saves.readyAsync());
@@ -508,21 +497,12 @@ export class BackgroundSavesTests {
     return mode;
   }
 
-  private static lockEmptyLog(other: DatabaseSync, log: string, deadline: number): boolean {
-    while (performance.now() < deadline) {
-      try {
-        other.exec("BEGIN IMMEDIATE");
-      }
-      catch {
-        continue;
-      }
-      const size = statSync(log).size;
-      if (size === 0)
-        return true;
-      other.exec("COMMIT");
-      if (size < BackgroundSavesTests.LOG_LIMIT_BYTES)
+  private static lockEmptyLog(other: DatabaseSync, log: string): boolean {
+    const deadline = performance.now() + BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS;
+    while (statSync(log).size > 0)
+      if (performance.now() >= deadline)
         return false;
-    }
-    return false;
+    other.exec("BEGIN IMMEDIATE");
+    return statSync(log).size === 0;
   }
 }
