@@ -49,7 +49,8 @@ export class BackupDaysTests {
     Assert.isTrue(isKept);
     Assert.areEqual(String.empty, early);
     Assert.areEqual([".backup-guard", ...others].sort().join(","), (await readdir(folder.path)).sort().join(","));
-    Assert.areEqual(`The runtime removed the backup ${copy} (1 MB), since the app started well with the changed database on 7 days after it was made.\n`, output.text);
+    Assert.areEqual(`The runtime removed the backup ${copy} (1 MB), since the app started well with the changed database on 7 days after it was made and the database passed a full check.\n`,
+      output.text);
   }
 
   @TestMethod
@@ -244,6 +245,26 @@ export class BackupDaysTests {
   }
 
   @TestMethod
+  public async leavesTheCopyToTheCallerAndKeepsItWhenItsDaysWereForgottenMeanwhile(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const copy = path.join(folder.path, BackupDaysTests.COPY);
+    await BackupDaysTests.writeCopyAsync(copy, BackupDaysTests.SIX);
+    const output = new TextOutputFixture();
+    const days = await BackupDays.takeAsync(folder.path, output);
+
+    const complete = await days.countAsync(BackupDaysTests.NOTES, BackupDaysTests.NONE, new Date("2026-10-08T12:00:00Z"));
+    const listed = await readFile(`${copy}-days`, "utf8");
+    await days.forgetAsync(BackupDaysTests.NOTES);
+    for (const backup of complete)
+      await days.removeAsync(backup);
+
+    Assert.areEqual(BackupDaysTests.COPY, complete.map(t => t.name).join());
+    Assert.areEqual(`${BackupDaysTests.SIX}20261008\n`, listed);
+    Assert.isTrue(existsSync(copy));
+    Assert.areEqual(String.empty, output.text);
+  }
+
+  @TestMethod
   public async doesNothingWithoutABackupsFolder(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const missing = path.join(folder.path, "backups");
@@ -276,7 +297,8 @@ export class BackupDaysTests {
 
   private static async startAsync(folder: string, day: string, output: TextOutputFixture, started: ReadonlySet<string> = BackupDaysTests.NOTES): Promise<void> {
     const days = await BackupDays.takeAsync(folder, output);
-    await days.countAsync(started, BackupDaysTests.NONE, new Date(`${day}T12:00:00Z`));
+    for (const backup of await days.countAsync(started, BackupDaysTests.NONE, new Date(`${day}T12:00:00Z`)))
+      await days.removeAsync(backup);
   }
 
   private static async writeCopyAsync(file: string, days: string | null = null): Promise<void> {

@@ -361,6 +361,7 @@ export class Resources {
   public static readonly memoryDatabaseLocation: string = ":memory:";
   public static readonly sqlitePrimaryCodeModulus: number = 256;
   public static readonly ioErrorCode: number = 10;
+  public static readonly sqliteCorruptCode: number = 11;
   public static readonly damagedErrorCodes: readonly number[] = [11, 26];
   public static readonly fullErrorCode: number = 13;
   public static readonly ioErrorNames: readonly string[] = [
@@ -2358,7 +2359,7 @@ export class Resources {
 
   public static formatUnneededBackupRemoved(file: string, bytes: number, days: number): string {
     const size = Resources.formatMegabytes(Math.ceil(bytes / Resources.bytesPerMegabyte));
-    return `The runtime removed the backup ${file} (${size}), since the app started well with the changed database on ${days} days after it was made.\n`;
+    return `The runtime removed the backup ${file} (${size}), since the app started well with the changed database on ${days} days after it was made and the database passed a full check.\n`;
   }
 
   public static formatBackupDaysNotCounted(file: string, reason: string): string {
@@ -2428,6 +2429,10 @@ export class Resources {
 
   public static formatBackupCheckUnfinished(file: string, reason: string): string {
     return `The check of the backup ${file} ended without a result, so the next start checks it again: ${reason}\n`;
+  }
+
+  public static formatDatabaseCheckUnfinished(file: string, reason: string): string {
+    return `The check of the database ${file} ended without a result, so the copy made before its last change stays and the next start tries again: ${reason}\n`;
   }
 
   public static formatBackupChangedDuringCheck(file: string): string {

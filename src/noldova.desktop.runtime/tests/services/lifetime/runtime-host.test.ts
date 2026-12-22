@@ -332,7 +332,34 @@ export class RuntimeHostTests {
       Assert.areEqual(".backup-guard", (await readdir(directory.backupsFolder)).join(","));
       RuntimeHostTests.checkItems(directory.locateModuleDatabase("notes"), 3, "added");
       const log = await readFile(directory.runtimeLog, "utf8");
-      Assert.isTrue(log.includes(`${path.basename(copy)} (1 MB), since the app started well with the changed database on 7 days after it was made.`), log);
+      Assert.isTrue(log.includes(`${path.basename(copy)} (1 MB), since the app started well with the changed database on 7 days after it was made and the database passed a full check.`), log);
+    });
+  }
+
+  @TestMethod
+  @TestData("notes", "notes")
+  @TestData("desktop", ProductInfo.current.name)
+  public keepsTheCopyAfterSevenGoodDaysWhileTheDatabaseIsDamagedThoughNobodyMeetsIt(owner: string, name: string): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDamageReadingPart(directory.backupsFolder, "checked"))]);
+      const first = await fixture.startAsync(30_000, declarations);
+      first.requestStop("test");
+      await first.waitForStopAsync();
+      await CorruptDatabaseFixture.damageAsync(owner === "notes" ? directory.locateModuleDatabase(owner) : directory.shellDatabase);
+      await mkdir(directory.backupsFolder, { recursive: true });
+      const found: string[] = [];
+
+      for (let round = 0; round < 2; round++) {
+        const copy = await RuntimeHostTests.writeCountedCopyAsync(directory, owner);
+        const host = await fixture.startAsync(30_000, declarations);
+        await host.backupChecks;
+        found.push(`${String(existsSync(copy))} ${String(existsSync(`${copy}-days`))} ${host.notifications.list.notifications.map(t => t.post.title).join()}`);
+        host.requestStop("test");
+        await host.waitForStopAsync();
+      }
+
+      Assert.areEqual(2, found.filter(t => t === `true false ${name}'s database is damaged`).length, found.join("\n"));
     });
   }
 

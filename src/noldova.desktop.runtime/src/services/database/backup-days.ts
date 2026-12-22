@@ -35,13 +35,13 @@ export class BackupDays {
       await days.tryAsync(backup, async file => {
         const text = await readFile(file, Resources.utf8Encoding);
         await rm(file, { force: true });
-        if (Resources.backupDaysPattern.test(text))
-          lists.set(backup.name, [...new Set(text.trimEnd().split(Resources.lineSeparator))]);
+        lists.set(backup.name, BackupDays.parse(text));
       });
     return days;
   }
 
-  public async countAsync(started: ReadonlySet<string>, failed: ReadonlySet<string>, moment: Date): Promise<void> {
+  public async countAsync(started: ReadonlySet<string>, failed: ReadonlySet<string>, moment: Date): Promise<readonly UncheckedBackup[]> {
+    const complete: UncheckedBackup[] = [];
     const names = await this.readNamesAsync();
     const today = BackupDays.dayOf(Resources.formatTimestamp(moment));
     const unchecked = BackupDays.listOwners(names, [Resources.uncheckedSuffix]);
@@ -49,8 +49,21 @@ export class BackupDays {
     for (const name of names) {
       const backup = UncheckedBackup.parse(name);
       if (!Object.isNull(backup) && !failed.has(backup.owner) && !damaged.has(backup.owner))
-        await this.tryAsync(backup, t => this.keepAsync(backup, t, started.has(backup.owner) && !unchecked.has(backup.owner) ? today : null));
+        await this.tryAsync(backup, async file => {
+          const isCounted = started.has(backup.owner) && !unchecked.has(backup.owner);
+          if (await this.keepAsync(backup, file, isCounted ? today : null) >= Resources.backupGoodDays && isCounted)
+            complete.push(backup);
+        });
     }
+    return complete;
+  }
+
+  public async removeAsync(backup: UncheckedBackup): Promise<void> {
+    await this.tryAsync(backup, async file => {
+      const days = BackupDays.parse(await FilePresence.unlessMissingAsync(readFile(file, Resources.utf8Encoding)) ?? String.empty);
+      if (days.length >= Resources.backupGoodDays)
+        await BackupRetention.removeUnneededAsync(path.join(this.folder, backup.name), days.length, this.diagnostics);
+    });
   }
 
   public async forgetAsync(owners: ReadonlySet<string>): Promise<void> {
@@ -59,16 +72,14 @@ export class BackupDays {
         await this.tryAsync(backup, t => rm(t, { force: true }));
   }
 
-  private async keepAsync(backup: UncheckedBackup, file: string, today: string | null): Promise<void> {
+  private async keepAsync(backup: UncheckedBackup, file: string, today: string | null): Promise<number> {
     const listed = this.lists.get(backup.name) ?? [];
     const days = Object.isNull(today) || today === BackupDays.dayOf(backup.stamp) || listed.includes(today) ? listed : [...listed, today];
     if (days.length === 0)
-      return;
-    const copy = path.join(this.folder, backup.name);
-    if (!Object.isNull(today) && days.length >= Resources.backupGoodDays && await BackupRetention.removeUnneededAsync(copy, days.length, this.diagnostics))
-      return;
+      return 0;
     await rm(file, { force: true });
     await writeFile(file, days.map(t => `${t}${Resources.lineSeparator}`).join(String.empty), { flag: Resources.exclusiveWriteFlag, mode: Resources.privateFileMode });
+    return days.length;
   }
 
   private async readNamesAsync(): Promise<readonly string[]> {
@@ -93,6 +104,10 @@ export class BackupDays {
 
   private static listOwners(names: readonly string[], suffixes: readonly string[]): ReadonlySet<string> {
     return new Set(suffixes.flatMap(t => UncheckedBackup.list(names, t)).map(t => t.owner));
+  }
+
+  private static parse(text: string): readonly string[] {
+    return Resources.backupDaysPattern.test(text) ? [...new Set(text.trimEnd().split(Resources.lineSeparator))] : [];
   }
 
   private static dayOf(stamp: string): string {

@@ -370,7 +370,7 @@ The time is the higher of the latest Linux and macOS runs, the sum of the file's
 | `tests/services/process/process-supervisor.test.ts` | 20.7 s | 46 tests start and end real programs and real pseudo-terminals. |
 | `tests/services/process/windows-process-ender.test.ts` | 6.4 s | 19 tests start and end real programs. |
 | `tests/services/runtime-entry.test.ts` | 19.3 s | One test waits out the runtime's 5 s takeover time while another holder owns the data directory without publishing discovery; one lets a module take 4 s to stop, longer than the 3 s after which the runtime's process is ended, and two wait out those 3 s. |
-| `tests/services/lifetime/runtime-host.test.ts` | 7.0 s | 48 tests start a real runtime host with its database, lock and local socket, and wait for another holder to let go of the data directory. |
+| `tests/services/lifetime/runtime-host.test.ts` | 7.7 s | 49 tests start a real runtime host with its database, lock and local socket, and wait for another holder to let go of the data directory. |
 | `tests/services/environment/login-shell-environment.test.ts` | 4.2 s | Real login shells read profiles under a real file-system watch; one waits out a 1.5 s limit for a shell that never answers. |
 | `tests/services/ownership/ownership-lock.test.ts` | 3.6 s | Real processes load, then race together for the data directory's lock, and one owner is killed so the lock passes on. |
 | `tests/services/modules/module-host.test.ts` | 3.2 s | 35 tests activate modules, most on a fresh SQLite database; one ends real programs that ignore the first signal, after the grace. |

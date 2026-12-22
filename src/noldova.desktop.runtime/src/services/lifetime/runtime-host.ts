@@ -21,7 +21,7 @@ import { DataDirectoryState } from "../../enums/data-directory-state.js";
 import { UpdateBarrierStatus } from "../../enums/update-barrier-status.js";
 import { WindowStateKind } from "../../enums/window-state-kind.js";
 import { DataDirectoryOwnedException } from "../../exceptions/data-directory-owned.exception.js";
-import type { DatabaseDamagedException } from "../../exceptions/database-damaged.exception.js";
+import { DatabaseDamagedException } from "../../exceptions/database-damaged.exception.js";
 import { MethodFailureException } from "../../exceptions/method-failure.exception.js";
 import { UpdateInProgressException } from "../../exceptions/update-in-progress.exception.js";
 import type { IIdleParticipant } from "../../interfaces/i-idle-participant.js";
@@ -57,6 +57,7 @@ import { BackupDays } from "../database/backup-days.js";
 import { BackupRetention } from "../database/backup-retention.js";
 import { ShellDatabase } from "../database/shell-database.js";
 import { ShellMigrations } from "../database/shell-migrations.js";
+import type { UncheckedBackup } from "../database/unchecked-backup.js";
 import { DiscoveryPublisher } from "../discovery/discovery-publisher.js";
 import { FolderProtectorFactory } from "../discovery/folder-protector-factory.js";
 import { DiscardFileGrantsMethod } from "../files/discard-file-grants-method.js";
@@ -489,11 +490,11 @@ export class RuntimeHost implements IIdleParticipant {
     this.timeline.mark(Resources.startupDiscoveryPublished);
     await this.progress.endAsync();
     this.discovery = discovery;
-    if (!Object.isNull(this.database)) {
+    if (!Object.isNull(this.database) && !Object.isNull(this.checks)) {
       await this.trimBackupsAsync(this.database);
-      await this.countDayAsync();
+      await this.countDayAsync(this.checks);
+      this.checks.start();
     }
-    this.checks?.start();
     this.checkIdle();
   }
 
@@ -502,9 +503,24 @@ export class RuntimeHost implements IIdleParticipant {
     return BackupRetention.trimAsync(this.lock.dataDirectory.backupsFolder, kept, new Date(), this.log.diagnostics, this.modules.activeModuleIds);
   }
 
-  private countDayAsync(): Promise<void> {
-    this.backupWork = this.backupWork.then(() => this.days.countAsync(
-      new Set([Resources.reservedModuleId, ...this.modules.openedDatabaseIds]), new Set([...this.damagedOwners, ...this.modules.failedModuleIds]), new Date()));
+  private countDayAsync(checks: BackupChecks): Promise<void> {
+    this.backupWork = this.backupWork.then(async () => {
+      const complete = await this.days.countAsync(
+        new Set([Resources.reservedModuleId, ...this.modules.openedDatabaseIds]), new Set([...this.damagedOwners, ...this.modules.failedModuleIds]), new Date());
+      for (const backup of complete) {
+        const directory = this.lock.dataDirectory;
+        const file = backup.owner === Resources.reservedModuleId ? directory.shellDatabase : directory.locateModuleDatabase(backup.owner);
+        checks.checkDatabase(file, t => this.finishDaysAsync(backup, file, t));
+      }
+    });
+    return this.backupWork;
+  }
+
+  private finishDaysAsync(backup: UncheckedBackup, file: string, problem: string | null): Promise<void> {
+    if (Object.isNull(problem))
+      this.backupWork = this.backupWork.then(() => this.days.removeAsync(backup));
+    else
+      this.meetDamage(backup.owner, new DatabaseDamagedException(this.nameOf(backup.owner), file, Resources.sqliteCorruptCode, problem));
     return this.backupWork;
   }
 
@@ -534,11 +550,12 @@ export class RuntimeHost implements IIdleParticipant {
   }
 
   private postDamage(owner: string, checked: string | null): void {
-    const name = owner === Resources.reservedModuleId
-      ? ProductInfo.current.name
-      : this.declarations.find(t => t.id === owner)?.displayName ?? owner;
-    this.notifications.post(new NotificationPost(ShellNotifications.databaseDamaged, owner, Resources.formatDatabaseDamagedTitle(name),
+    this.notifications.post(new NotificationPost(ShellNotifications.databaseDamaged, owner, Resources.formatDatabaseDamagedTitle(this.nameOf(owner)),
       Resources.formatDatabaseDamagedText(checked), NotificationSeverity.Error, null, [], null));
+  }
+
+  private nameOf(owner: string): string {
+    return owner === Resources.reservedModuleId ? ProductInfo.current.name : this.declarations.find(t => t.id === owner)?.displayName ?? owner;
   }
 
   private moveAsideAsync(): Promise<void> {
