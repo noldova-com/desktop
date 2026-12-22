@@ -2232,6 +2232,10 @@ export class Resources {
     return `A part failed to hear that the app's ${list} changed: ${reason}\n`;
   }
 
+  public static formatAppUpdateNotHeard(reason: string): string {
+    return `A part failed to hear that an update's preparation started or was given up: ${reason}\n`;
+  }
+
   public static formatWindowKeysNotHeard(reason: string): string {
     return `A part failed to hear the live window keys: ${reason}\n`;
   }

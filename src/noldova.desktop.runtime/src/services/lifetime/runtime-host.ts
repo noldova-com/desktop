@@ -131,6 +131,7 @@ import { WindowStateWriter } from "../window-state/window-state-writer.js";
 import { WorkMethod } from "../work/work-method.js";
 import { WorkTracker } from "../work/work-tracker.js";
 import { AppImageCopyCleanup } from "./app-image-copy-cleanup.js";
+import { AppUpdates } from "./app-updates.js";
 import { CleanupSteps } from "./cleanup-steps.js";
 import { IdleMonitor } from "./idle-monitor.js";
 import { MoveAsideMethod } from "./move-aside-method.js";
@@ -178,6 +179,7 @@ export class RuntimeHost implements IIdleParticipant {
   private readonly errorsCap: StandardErrorCap | null;
   private readonly updating: EventChannel;
   private readonly updateEnded: EventChannel;
+  private readonly updates: AppUpdates;
   private preparation: UpdatePreparation | null = null;
   private readonly quit: QuitRelay;
   private readonly webViews: WebViewCenter;
@@ -242,6 +244,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.grants = new FileGrantTable(lock.dataDirectory.stagedFolder, this.server.closures);
     this.secrets = new MachineSecretBackend(this.events.declare(ShellEvents.secretCommand));
     this.trash = new TrashCenter(this.events.declare(ShellEvents.trashCommand));
+    this.updates = new AppUpdates(log.diagnostics);
     const appSurface = new AppSurface(this.server.closures, process.platform, log.diagnostics);
     const notificationsChanged = this.events.declare(ShellEvents.notifications);
     this.notifications = new NotificationCenter(
@@ -249,7 +252,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.modules = new ModuleHost(
       declarations, lock.dataDirectory, this.methods, this.events, this.commands, this.notifications, new PackageRuntimePartLoader(), log.diagnostics,
       this.work, new DiagnosticRedactor(homedir(), [ProductInfo.current.name]), this.server.closures, this.webViews, new PermissionCenter(ProductInfo.current.permissionsModule),
-      this.grants, this.secrets, appSurface, platform, noldovaDesktop, this.server.windowKeys, this.awake, progress, this.trash);
+      this.grants, this.secrets, appSurface, platform, noldovaDesktop, this.server.windowKeys, this.awake, progress, this.trash, this.updates);
     this.quit = new QuitRelay(this.server, this.events.declare(ShellEvents.quitting));
     this.methods.register(ShellMethods.stop, new StopMethod(this.work, t => this.server.countOtherClients(t) - this.quit.countWaiting(t), (t, u) => this.quit.recordStop(t.connection, u.quitsAll), t => this.requestStop(t)));
     this.methods.register(ShellMethods.quit, new QuitMethod(this.quit));
@@ -525,7 +528,7 @@ export class RuntimeHost implements IIdleParticipant {
     processes.onChanged(() => this.programsEvent.publish(processes.status.toJson()));
     this.methods.register(ShellMethods.programs, new ProgramsMethod(() => processes.status));
     const preparation = new UpdatePreparation(
-      this.server, this.presence, processes, this.updating, this.updateEnded,
+      this.server, this.presence, processes, this.updating, this.updateEnded, this.updates,
       this.serverSettings.updateSaveWait, this.serverSettings.updateBarrierHolderCheckInterval, this.installationFolder);
     this.preparation = preparation;
     this.methods.register(ShellMethods.update, new UpdateMethod(preparation));
