@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, truncate, writeFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 
 export class CorruptDatabaseFixture {
@@ -21,6 +21,34 @@ export class CorruptDatabaseFixture {
       database.close();
     }
     await CorruptDatabaseFixture.damageAsync(file);
+  }
+
+  public static async breakTableAsync(file: string, table: string): Promise<void> {
+    const database = new DatabaseSync(file);
+    let root: number;
+    let size: number;
+    try {
+      root = Number(database.prepare("SELECT rootpage FROM sqlite_schema WHERE name = ?").get(table)?.["rootpage"]);
+      size = Number(database.prepare("PRAGMA page_size").get()?.["page_size"]);
+    }
+    finally {
+      database.close();
+    }
+
+    const bytes = await readFile(file);
+    bytes.fill(0xff, (root - 1) * size, root * size);
+    await writeFile(file, bytes);
+  }
+
+  public static async breakHeaderAsync(file: string): Promise<void> {
+    const bytes = await readFile(file);
+    bytes.fill(0xff, 0, 16);
+    await writeFile(file, bytes);
+  }
+
+  public static async cutToFirstPageAsync(file: string): Promise<void> {
+    const bytes = await readFile(file);
+    await truncate(file, bytes.readUInt16BE(16));
   }
 
   public static async damageAsync(file: string): Promise<void> {

@@ -6734,6 +6734,8 @@ export declare class ShellNotifications {
    * database damaged, keyed by the database's owner; an error that names the
    * last backup that passed its check. Each start posts it again until the
    * person has read, dismissed or cleared it.
+   * It is also posted the first time a module's database shows damage while
+   * the runtime runs, once until the runtime starts again.
    */
   public static readonly databaseDamaged: QualifiedName;
 

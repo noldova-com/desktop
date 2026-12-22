@@ -11,7 +11,7 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { BackupGuard, DatabaseIoException } from "@noldova/desktop.runtime";
+import { BackupGuard, DatabaseIoException, RuntimeException } from "@noldova/desktop.runtime";
 
 import { SqliteIoFailureFixture } from "../../fixtures/sqlite-io-failure.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
@@ -70,12 +70,18 @@ export class BackupGuardTests {
   }
 
   @TestMethod
-  public async passesOnAFailureThatIsNotABusyFolder(): Promise<void> {
+  public async namesItsGuardFileWhenItIsDamagedAndKeepsSqlitesErrorAsTheCause(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
-    await writeFile(path.join(folder.path, ".backup-guard"), "This is plain text, not a SQLite database, and it is long enough to have a header.");
+    const guard = path.join(folder.path, ".backup-guard");
+    await writeFile(guard, "This is plain text, not a SQLite database, and it is long enough to have a header.");
 
-    await Assert.throwsAsync(() => BackupGuard.holdAloneAsync(folder.path, BackupGuardTests.REFUSAL_WAIT), Error);
-    await Assert.throwsAsync(() => BackupGuard.holdAsync(folder.path, BackupGuardTests.REFUSAL_WAIT), Error);
+    const alone = await Assert.throwsAsync(() => BackupGuard.holdAloneAsync(folder.path, BackupGuardTests.REFUSAL_WAIT), RuntimeException);
+    const held = await Assert.throwsAsync(() => BackupGuard.holdAsync(folder.path, BackupGuardTests.REFUSAL_WAIT), RuntimeException);
+
+    for (const failure of [alone, held]) {
+      Assert.areEqual(`The backups' guard file ${guard} is damaged, so no backup can be made.`, failure.message);
+      Assert.areEqual("Error: file is not a database", String(failure.cause));
+    }
   }
 
   @TestMethod
