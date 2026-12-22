@@ -373,10 +373,10 @@ The time is the higher of the latest Linux and macOS runs, the sum of the file's
 | `tests/services/client/hung-runtime-ender.test.ts` | 20.5 s | 7 tests start real runtime processes and end them; the longest waits out the launch limit of a runtime that never answers, one the stop timeout, and one a close held by a flush that never ends; #1004 is to find how much of it is waiting. |
 | `tests/services/process/windows-process-ender.test.ts` | 6.4 s | 19 tests start and end real programs. |
 | `tests/services/database/background-saves.test.ts` | 5.4 s | 21 tests on a fresh SQLite database each, with real flushes, for which macOS empties the drive's cache; on Linux they take 1.2 s. |
+| `tests/services/lifetime/runtime-host.test.ts` | 7.7 s | 49 tests start a real runtime host with its database, lock and local socket, and wait for another holder to let go of the data directory. |
 | `tests/services/environment/login-shell-environment.test.ts` | 4.2 s | Real login shells read profiles under a real file-system watch; one waits out a 1.5 s limit for a shell that never answers. |
 | `tests/services/ownership/ownership-lock.test.ts` | 3.6 s | Real processes load, then race together for the data directory's lock, and one owner is killed so the lock passes on. |
 | `tests/services/modules/module-host.test.ts` | 3.2 s | 35 tests activate modules, most on a fresh SQLite database; one ends real programs that ignore the first signal, after the grace. |
-| `tests/services/lifetime/runtime-host.test.ts` | 3.1 s | 25 tests start a real runtime host with its database, lock and local socket, and wait for another holder to let go of the data directory. |
 | `tests/services/environment/line-process.test.ts` | 2.7 s | Real programs in their own process groups, started and ended. |
 | `tests/services/endpoint/runtime-server.test.ts` | 2.6 s | 34 tests over real local sockets; one waits out the server's real 2 s close grace for a connection that does not end. |
 | `tests/fixtures/rename-retry.fixture.test.ts` | 2.3 s | One test retries a held rename 40 times, 50 ms apart, as the runtime does. |

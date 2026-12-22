@@ -97,6 +97,19 @@ export class WebViewFilteringTests {
   }
 
   @TestMethod
+  public async givesThePagesScriptOnlyWhileTheViewIsFiltered(): Promise<void> {
+    const filtering = this.create(new WebViewFilterDeclaration(false, true));
+    this.caller.injection = () => Promise.resolve(new WebViewInjection(null, "void 0;"));
+
+    await WebViewFilteringTests.loadAsync(filtering, this.createGuest(), 1, WebViewFilteringTests.PAGE);
+    const on = filtering.pageScript;
+    filtering.setFiltered(false);
+
+    Assert.isTrue(on?.includes("void 0;") === true);
+    Assert.isNull(filtering.pageScript);
+  }
+
+  @TestMethod
   public async asksAboutThePagesOwnAddressOnlyWhenDeclaredAndForAGetRequestAndNeverBlocksIt(): Promise<void> {
     const pages = this.create(new WebViewFilterDeclaration(false, false, true));
     const requestsOnly = this.create(new WebViewFilterDeclaration(true));

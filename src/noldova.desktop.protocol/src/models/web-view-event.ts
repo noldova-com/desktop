@@ -40,7 +40,7 @@ export class WebViewEvent {
     ]),
     [WebViewEventKind.LoadFailed]: new Map([[Resources.addressField, WebViewEvent.TEXT], [Resources.codeField, WebViewEvent.WHOLE], [Resources.descriptionField, WebViewEvent.TEXT]]),
     [WebViewEventKind.LinkPressed]: new Map([[Resources.addressField, WebViewEvent.TEXT]]),
-    [WebViewEventKind.PageUsed]: new Map([[Resources.originField, WebViewEvent.TEXT]]),
+    [WebViewEventKind.PageUsed]: new Map([[Resources.originField, WebViewEvent.TEXT], [Resources.isPopUpField, WebViewEvent.FLAG_OR_ABSENT]]),
     [WebViewEventKind.NavigationRefused]: new Map([
       [Resources.addressField, WebViewEvent.TEXT], [Resources.originField, WebViewEvent.TEXT], [Resources.isRedirectField, WebViewEvent.FLAG], [Resources.fromPressField, WebViewEvent.FLAG_OR_ABSENT]
     ]),

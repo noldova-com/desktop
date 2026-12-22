@@ -25,6 +25,10 @@ export class WebViewPageScript {
     this.log = log;
   }
 
+  public get source(): string | null {
+    return this.isFailed ? null : this.script?.source ?? null;
+  }
+
   public get isRefused(): boolean {
     return this.isFailed;
   }
