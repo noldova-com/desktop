@@ -13,9 +13,9 @@ import { pathToFileURL } from "node:url";
 import { TemporaryFolderFixture } from "../../src/testing/models/temporary-folder-fixture.js";
 
 export class QuickExitFixture implements AsyncDisposable {
-  private readonly folder: TemporaryFolderFixture;
-
   public static readonly limit: number = 1_000;
+
+  private readonly folder: TemporaryFolderFixture;
 
   public readonly entryPath: string;
 
