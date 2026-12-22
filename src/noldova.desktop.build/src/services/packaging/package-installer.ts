@@ -25,6 +25,7 @@ import { InstalledPackage } from "../../models/packaging/installed-package.ts";
 import { LeftEntries } from "../../models/packaging/left-entries.ts";
 import { PackageLayout } from "./package-layout.ts";
 import { PackageTarget } from "../../models/packaging/package-target.ts";
+import { StartMenuEntry } from "./start-menu-entry.ts";
 import { StoppedInstaller } from "./stopped-installer.ts";
 import { BuildException } from "../../exceptions/build.exception.ts";
 import type { UserPath } from "./user-path.ts";
@@ -98,9 +99,10 @@ export class PackageInstaller {
     return elapsed;
   }
 
-  public async uninstallWindowsAsync(target: PackageTarget, product: ProductIdentity, version: string, folder: string): Promise<void> {
+  public async uninstallWindowsAsync(target: PackageTarget, product: ProductIdentity, version: string, folder: string, entry: StartMenuEntry | null = null): Promise<void> {
     const installFolder = this.locateWindowsFolder(product);
     await this.uninstallInPlaceAsync(installFolder, product, folder);
+    await entry?.requireOtherKeptAsync();
     const neighbour = this.locateWindowsNeighbour(product);
     if (Object.isNull(neighbour))
       return;
@@ -158,6 +160,13 @@ export class PackageInstaller {
       if (await userPath.removeAsync(entry))
         removed.push(Resources.formatUserPathEntry(entry));
     return removed.length === 0 ? null : Resources.formatLeftoverRemoved(removed);
+  }
+
+  public createStartMenuEntry(product: ProductIdentity, menuFolder: string | null, folder: string): StartMenuEntry {
+    const appData = this.environment[Resources.appDataVariable] ?? String.empty;
+    if (appData.length === 0)
+      throw new BuildException(Resources.appDataMissing);
+    return new StartMenuEntry(this.runner, this.createInstallerEnvironment(), appData, product.name, menuFolder, folder);
   }
 
   private static requireFiles(files: readonly string[]): void {
@@ -275,6 +284,7 @@ export class PackageInstaller {
       await writeFile(neighbour, String.empty);
       await this.runInstallerAsync(installer, [...Resources.silentInstallArguments, `${Resources.installFolderOption}${moved}`], moved, folder, environment, true);
       PackageInstaller.requireFiles([path.join(moved, `${product.name}${Resources.windowsProgramExtension}`)]);
+      await this.createStartMenuEntry(product, menuFolder, folder).placeEarlierAsync();
     }
     await this.runInstallerAsync(installer, Resources.silentInstallArguments, installFolder, folder, environment);
     const program = path.join(installFolder, `${product.name}${Resources.windowsProgramExtension}`);
@@ -284,7 +294,7 @@ export class PackageInstaller {
     const command = path.join(installFolder, Resources.commandFolder, `${product.slug}${Resources.windowsCommandExtension}`);
     PackageInstaller.requireFiles([program, command, ...libraries]);
     if (!Object.isNull(menuFolder))
-      await this.requireMovedAsync(menuFolder, product, program, folder, environment);
+      await this.requireMovedAsync(menuFolder, product, program, folder);
     return new InstalledPackage(program, program, path.join(path.dirname(program), Resources.packagedResourcesFolder), command);
   }
 
@@ -303,26 +313,14 @@ export class PackageInstaller {
     }
   }
 
-  private async requireMovedAsync(menuFolder: string, product: ProductIdentity, program: string, folder: string, environment: NodeJS.ProcessEnv): Promise<void> {
+  private async requireMovedAsync(menuFolder: string, product: ProductIdentity, program: string, folder: string): Promise<void> {
     const moved = this.locateWindowsDefaultFolder(product);
     const neighbour = this.locateNeighbourIn(menuFolder);
     if (existsSync(moved))
       throw new BuildException(Resources.formatWindowsOldInstallKept(moved));
     if (!existsSync(neighbour))
       throw new BuildException(Resources.formatWindowsNeighbourMoved(neighbour));
-    const appData = this.environment[Resources.appDataVariable] ?? String.empty;
-    if (appData.length === 0)
-      throw new BuildException(Resources.appDataMissing);
-    const shortcut = path.join(appData, ...Resources.startMenuProgramsSegments, menuFolder, `${product.name}${Resources.shortcutExtension}`);
-    PackageInstaller.requireFiles([shortcut]);
-    const command = Buffer.from(Resources.shortcutScript, Resources.powershellScriptEncoding).toString(Resources.powershellCommandEncoding);
-    const result = await this.runner.captureAsync(Resources.windowsPowershellCommand, [...Resources.powershellOptions, command], folder, Resources.shortcutTimeout,
-      { ...environment, [Resources.shortcutVariable]: shortcut });
-    if (!result.isSuccessful)
-      throw new BuildException(Resources.formatShortcutReadFailed(shortcut, result.exitCode, result.text));
-    const target = result.output.trim();
-    if (!PackageInstaller.isNamed(target, program))
-      throw new BuildException(Resources.formatShortcutElsewhere(shortcut, target, program));
+    await this.createStartMenuEntry(product, menuFolder, folder).requireAsync(program);
   }
 
   private async copyFromDiskImageAsync(image: string, product: ProductIdentity, folder: string): Promise<InstalledPackage> {

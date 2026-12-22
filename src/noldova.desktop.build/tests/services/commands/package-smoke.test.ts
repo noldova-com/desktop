@@ -7,7 +7,7 @@
  */
 
 import { existsSync, rmSync, writeFileSync } from "node:fs";
-import { mkdir, readFile, readlink, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, readlink, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -254,6 +254,7 @@ export class PackageSmokeTests {
       Resources.formatOutputLine(Resources.packagedModulesNone),
       Resources.formatOutputLine(Resources.formatWindowShown(SmokeRunnerFixture.PRODUCT_NAME)),
       Resources.formatSmokeStatusReported(SmokeRunnerFixture.SLUG, Resources.smokeMomentPowerShell, "1.2.3", result.data),
+      Resources.formatOutputLine(Resources.formatShortcutRestored(PackageSmokeTests.shortcutIn(parent.path))),
       Resources.smokeMainQuit,
       Resources.smokeRuntimeStopped,
       Resources.formatSmokePathHolds(Resources.smokePathHoldsAgainIntro, bin),
@@ -286,6 +287,63 @@ export class PackageSmokeTests {
     Assert.areEqual(1, changed.exitCode);
     Assert.isTrue(changed.output.endsWith(Resources.formatOutputLine(Resources.formatSmokePathChanged(`${SmokeRunnerFixture.PATH};${bin}`, SmokeRunnerFixture.PATH))),
       changed.output);
+  }
+
+  @TestMethod
+  public async refusesAWindowsAppWhoseFirstNotificationBringsNoShortcutBackAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createAppAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const silent = new SmokeRunnerFixture();
+    silent.restoresShortcut = false;
+    const open = new SmokeRunnerFixture();
+    open.closeAnswer = "False";
+    const ended = new SmokeRunnerFixture();
+    ended.endsWithWindow = true;
+    const smokeAsync = (runner: SmokeRunnerFixture): Promise<{ readonly exitCode: number; readonly output: string }> => PausedClockFixture.withoutPausesAsync(
+      () => PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner, [], PackageSmokeTests.windowsEnvironment(parent.path)), Resources.smokePollInterval);
+
+    const late = await smokeAsync(silent);
+    const refused = await smokeAsync(open);
+    const gone = await smokeAsync(ended);
+
+    const intro = `The app didn't put ${PackageSmokeTests.shortcutIn(parent.path)} back with its first notification, after its window closed: `;
+    Assert.areEqual(1, late.exitCode);
+    Assert.isTrue(late.output.includes(`${intro}none came within 60 seconds\n`), late.output);
+    Assert.areEqual(1, refused.exitCode);
+    Assert.isTrue(refused.output.includes(`${intro}its window wasn't closed, as powershell.exe exited with 0: False`), refused.output);
+    Assert.areEqual(1, gone.exitCode);
+    Assert.isTrue(gone.output.includes(`${intro}the main process ended with the window: ${Resources.formatProcessExited(0)}\n`), gone.output);
+  }
+
+  @TestMethod
+  public async updatesAWindowsAppThatNamesAFolderInPlaceAndLeavesAShortcutOfItsNameToAnotherProgramAsync(): Promise<void> {
+    await using app = await InstalledAppFixture.createAsync({ installFolder: "Sample Makers" });
+    await app.writeAppFileAsync("_build/package/electron-builder.json", JSON.stringify({ asarUnpack: [] }));
+    await app.writeAppFileAsync("_build/package/electron/ffmpeg.dll", "library");
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const runner = new SmokeRunnerFixture();
+    runner.installFolder = "Sample Makers";
+
+    const result = await PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner, [], PackageSmokeTests.windowsEnvironment(parent.path));
+
+    Assert.areEqual(0, result.exitCode, result.output);
+    Assert.isTrue(result.output.includes(Resources.formatOutputLine(Resources.formatShortcutUpdated(PackageSmokeTests.shortcutIn(parent.path)))), result.output);
+    Assert.isTrue(runner.environments.some(t => t["NOLDOVA_DESKTOP_SHORTCUT_CREATED"] === PackageSmokeTests.shortcutIn(parent.path)
+      && t["NOLDOVA_DESKTOP_SHORTCUT_TARGET"] === process.execPath));
+    Assert.areEqual(String.empty, (await readdir(path.dirname(PackageSmokeTests.shortcutIn(parent.path)))).join());
+  }
+
+  @TestMethod
+  public async refusesAnUninstallThatLeavesTheStartMenuShortcutAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createAppAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const runner = new SmokeRunnerFixture();
+    runner.uninstallKeepsShortcut = true;
+
+    const result = await PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner, [], PackageSmokeTests.windowsEnvironment(parent.path));
+
+    Assert.areEqual(1, result.exitCode);
+    Assert.isTrue(result.output.endsWith(Resources.formatOutputLine(`The Start menu still has ${PackageSmokeTests.shortcutIn(parent.path)} after the uninstall.`)), result.output);
   }
 
   @TestMethod
@@ -1737,7 +1795,11 @@ export class PackageSmokeTests {
   }
 
   private static windowsEnvironment(parent: string): NodeJS.ProcessEnv {
-    return { LOCALAPPDATA: path.join(parent, "local"), SystemRoot: "C:\\Windows", PATH: "/usr/bin" };
+    return { LOCALAPPDATA: path.join(parent, "local"), APPDATA: path.join(parent, "roaming"), SystemRoot: "C:\\Windows", PATH: "/usr/bin" };
+  }
+
+  private static shortcutIn(parent: string): string {
+    return path.join(parent, "roaming", "Microsoft", "Windows", "Start Menu", "Programs", `${SmokeRunnerFixture.PRODUCT_NAME}.lnk`);
   }
 
   private static withoutTimes(output: string): string {

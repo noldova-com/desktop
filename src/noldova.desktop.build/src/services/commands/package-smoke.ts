@@ -242,6 +242,10 @@ export class PackageSmoke {
         await this.captureScreenAsync(target, folder);
       }
 
+      if (!Object.isNull(installed.command))
+        this.output.write(Resources.formatOutputLine(await installer.createStartMenuEntry(product, product.installFolder, folder)
+          .requireRestoredAsync(installed.program, mainProcess, timers.setTimeout, () => PackageSmoke.readTailAsync(logs))));
+
       await this.quitAsync(installed, data, folder);
       if (!await mainProcess.waitAsync(Resources.smokeQuitLimit))
         throw new BuildException(Resources.formatSmokeMainDidNotExit(this.slug, await PackageSmoke.readTailAsync(logs)));
@@ -286,7 +290,14 @@ export class PackageSmoke {
       return;
     await installer.installAsync(target, product, manifest.productVersion, folder);
     await this.requireOnPathAsync(userPath, installed.command, Resources.smokePathHoldsAgainIntro);
-    await installer.uninstallWindowsAsync(target, product, manifest.productVersion, folder);
+    const entry = installer.createStartMenuEntry(product, product.installFolder, folder);
+    if (!Object.isNull(product.installFolder)) {
+      this.output.write(Resources.formatOutputLine(await entry.requireUpdateAsync(installed.program,
+        () => installer.reinstallWindowsAsync(target, product, manifest.productVersion, folder))));
+      await entry.placeOtherAsync(process.execPath);
+    }
+    await installer.uninstallWindowsAsync(target, product, manifest.productVersion, folder, entry);
+    entry.requireGone();
     const pathAfter = await userPath.readAsync();
     if (pathAfter !== pathBefore)
       throw new BuildException(Resources.formatSmokePathChanged(pathAfter, pathBefore));

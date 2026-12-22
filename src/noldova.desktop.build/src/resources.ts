@@ -596,6 +596,23 @@ export class Resources {
     Resources.powershellStopLine,
     `(Microsoft.PowerShell.Utility\\New-Object -ComObject WScript.Shell).CreateShortcut($env:${Resources.shortcutVariable}).TargetPath`
   ].join(Resources.lineSeparator);
+  public static readonly shortcutCreatedVariable: string = "NOLDOVA_DESKTOP_SHORTCUT_CREATED";
+  public static readonly shortcutTargetVariable: string = "NOLDOVA_DESKTOP_SHORTCUT_TARGET";
+  public static readonly shortcutCreateScript: string = [
+    Resources.powershellStopLine,
+    `$shortcut = (Microsoft.PowerShell.Utility\\New-Object -ComObject WScript.Shell).CreateShortcut($env:${Resources.shortcutCreatedVariable})`,
+    `$shortcut.TargetPath = $env:${Resources.shortcutTargetVariable}`,
+    "$shortcut.Save()"
+  ].join(Resources.lineSeparator);
+  public static readonly taskbarPinsSegments: readonly string[] = ["Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar"];
+  public static readonly mainProcessVariable: string = "NOLDOVA_DESKTOP_MAIN_PROCESS";
+  public static readonly closeWindowScript: string = [
+    Resources.powershellStopLine,
+    `(Microsoft.PowerShell.Management\\Get-Process -Id $env:${Resources.mainProcessVariable}).CloseMainWindow()`
+  ].join(Resources.lineSeparator);
+  public static readonly windowClosedAnswer: string = "True";
+  public static readonly shortcutMomentInstalled: string = "after the install, where the app has one entry";
+  public static readonly shortcutMomentUninstalled: string = "after the uninstall";
   public static readonly packageLayoutFolderSegments: readonly string[] = [Resources.buildFolder, "package"];
   public static readonly packageStageFolder: string = "app";
   public static readonly packageStagedProductSegments: readonly string[] = [Resources.buildFolder, "product.json"];
@@ -1674,6 +1691,8 @@ export class Resources {
   public static readonly smokeKillLimit: number = 10_000;
   public static readonly namespaceProbeLimit: number = 10_000;
   public static readonly smokePollInterval: number = 500;
+  public static readonly shortcutWait: number = 60_000;
+  public static readonly shortcutPolls: number = Resources.shortcutWait / Resources.smokePollInterval;
   public static readonly smokeLastingPolls: number = Resources.smokeLastingLimit / Resources.smokePollInterval;
   public static readonly smokeStartPolls: number = Resources.smokeStartLimit / Resources.smokePollInterval;
   public static readonly smokeStopPolls: number = Resources.smokeStopLimit / Resources.smokePollInterval;
@@ -2983,6 +3002,50 @@ export class Resources {
 
   public static formatShortcutElsewhere(shortcut: string, target: string, program: string): string {
     return `${shortcut} starts "${target}", not ${program}.`;
+  }
+
+  public static formatShortcutKept(shortcuts: readonly string[], moment: string): string {
+    return `The Start menu still has ${shortcuts.join(Resources.listSeparator)} ${moment}.`;
+  }
+
+  public static formatMenuFolderKept(folder: string): string {
+    return `The install left ${folder} in the Start menu, with nothing in it.`;
+  }
+
+  public static formatShortcutsTaken(shortcuts: readonly string[]): string {
+    return `The update removed ${shortcuts.join(Resources.listSeparator)}, which isn't the app's Start menu entry.`;
+  }
+
+  public static formatShortcutUpdated(shortcut: string): string {
+    return `An update in place moved the earlier version's Start menu entry to ${shortcut}, left another app's entry in the old one's folder, and a taskbar pin still starts the app.`;
+  }
+
+  public static formatShortcutNotCreated(shortcut: string, exitCode: number | null, output: string): string {
+    return `${shortcut} could not be created: ${Resources.windowsPowershellCommand} exited with ${exitCode}:${Resources.lineSeparator}${output}`;
+  }
+
+  public static formatOtherShortcutTaken(shortcut: string): string {
+    return `The uninstall removed or changed ${shortcut}, though it started another program.`;
+  }
+
+  public static formatShortcutNotRestored(shortcut: string, reason: string, log: string): string {
+    return `The app didn't put ${shortcut} back with its first notification, after its window closed: ${reason}${Resources.lineSeparator}${log}`;
+  }
+
+  public static formatShortcutRestored(shortcut: string): string {
+    return `The app's first notification, after its window closed, kept its one Start menu entry, ${shortcut}.`;
+  }
+
+  public static formatWindowNotClosed(exitCode: number | null, output: string): string {
+    return `its window wasn't closed, as ${Resources.windowsPowershellCommand} exited with ${exitCode}: ${output}`;
+  }
+
+  public static formatShortcutWaitOver(seconds: number): string {
+    return `none came within ${seconds} seconds`;
+  }
+
+  public static formatMainEndedWithWindow(ending: string): string {
+    return `the main process ended with the window: ${ending}`;
   }
 
   public static formatShortcutReadFailed(shortcut: string, exitCode: number | null, output: string): string {
