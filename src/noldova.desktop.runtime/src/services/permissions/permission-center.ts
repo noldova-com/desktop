@@ -168,7 +168,7 @@ export class PermissionCenter {
           return;
         clearTimeout(timer);
         signal.removeEventListener(Resources.abortEvent, withdraw);
-        controller.abort();
+        controller.abort(decision);
         resolve(decision);
       };
       const withdraw = (): void => finish(PermissionDecision.Withdrawn);

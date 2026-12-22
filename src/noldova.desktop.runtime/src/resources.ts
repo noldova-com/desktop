@@ -174,6 +174,11 @@ export class Resources {
   public static readonly plainFlushStatement: string = "PRAGMA checkpoint_fullfsync = OFF";
   public static readonly keepLogStatement: string = "PRAGMA wal_autocheckpoint = 0";
   public static readonly emptyLogAtTimesStatement: string = "PRAGMA wal_autocheckpoint = 1000";
+  public static readonly fullLogFlushStatement: string = "PRAGMA fullfsync = ON";
+  public static readonly readUserVersionStatement: string = "PRAGMA user_version";
+  public static readonly saveNotCommitted: string = "its transaction is still open";
+  public static readonly backgroundLogLimitBytes: number = 4_096_000;
+  public static readonly backgroundSaveBusyTimeout: number = 1_000;
   public static readonly readBusyTimeoutStatement: string = "PRAGMA busy_timeout";
   public static readonly busyTimeoutColumn: string = "timeout";
   public static readonly truncateLogStatement: string = "PRAGMA wal_checkpoint(TRUNCATE)";
@@ -331,6 +336,55 @@ export class Resources {
     "  }",
     "} else",
     "  parentPort.postMessage(workerData.busy);"
+  ].join("\n");
+  public static readonly backgroundSavesScript: string = [
+    "const { closeSync, fdatasyncSync, fstatSync, openSync } = require('node:fs');",
+    "const { DatabaseSync } = require('node:sqlite');",
+    "const { parentPort, workerData } = require('node:worker_threads');",
+    "const { state } = workerData;",
+    "if (Atomics.compareExchange(state, workerData.stateIndex, workerData.waiting, workerData.running) === workerData.waiting) {",
+    "  let database = null;",
+    "  let log = null;",
+    "  process.on('exit', () => {",
+    "    try {",
+    "      if (log !== null)",
+    "        closeSync(log);",
+    "      database?.close();",
+    "    } finally {",
+    "      Atomics.store(state, workerData.stateIndex, workerData.ended);",
+    "      Atomics.notify(state, workerData.stateIndex);",
+    "    }",
+    "  });",
+    "  database = new DatabaseSync(new URL(workerData.location), { timeout: workerData.timeout });",
+    "  for (const setting of workerData.settings)",
+    "    database.exec(setting);",
+    "  const readVersion = () => database.prepare(workerData.version).get().user_version;",
+    "  readVersion();",
+    "  log = openSync(workerData.log, 'r+');",
+    "  const save = () => {",
+    "    fdatasyncSync(log);",
+    "    return fstatSync(log).size >= workerData.logLimit;",
+    "  };",
+    "  const restart = () => database.prepare(workerData.restart).get().busy !== workerData.busy;",
+    "  const begin = () => {",
+    "    try {",
+    "      database.exec(workerData.begin);",
+    "    } catch (error) {",
+    "      if (error.errcode % workerData.codeModulus !== workerData.busyCode)",
+    "        throw error;",
+    "      return false;",
+    "    }",
+    "    database.exec(`${workerData.version} = ${readVersion()}`);",
+    "    database.exec(workerData.commit);",
+    "    return true;",
+    "  };",
+    "  parentPort.on('message', step => {",
+    "    if (step === null || Atomics.load(state, workerData.stopIndex) === 1)",
+    "      parentPort.close();",
+    "    else",
+    "      parentPort.postMessage(step === workerData.restartStep ? restart() : step === workerData.beginStep ? begin() : save());",
+    "  });",
+    "}"
   ].join("\n");
   public static readonly windowStateWriterScript: string = [
     "const { DatabaseSync } = require('node:sqlite');",
@@ -1034,11 +1088,11 @@ export class Resources {
   public static readonly identifierPattern: RegExp = /^[A-Z][a-z]{2,}(?:[A-Z][a-z]{2,})+$/;
   public static readonly backupValuePattern: RegExp = /^[a-z][a-z0-9-]{0,30}-before-(?:migration-\d{1,6}|update)-\d{8}T\d{6}Z$/;
   public static readonly tokenPartAverageLength: number = 12;
-  public static readonly urlCredentialsPattern: RegExp = /([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\s/?#]+@/g;
+  public static readonly urlCredentialsPattern: RegExp = /(?<=[A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\s/?#]+@/g;
   public static get urlCredentialsReplacement(): string {
-    return `$1${Resources.redactedValue}@`;
+    return `${Resources.redactedValue}@`;
   }
-  public static readonly emailPattern: RegExp = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
+  public static readonly wordOrEmailPattern: RegExp = /[\p{L}\p{N}._%+-]+(@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,})?/gu;
   public static readonly pathSeparatorPattern: RegExp = /[\\/]/;
   public static readonly pathSeparatorSource: string = "(?:\\\\{1,2}|/)";
   public static readonly nameEndSource: string = "(?=[.,;:!?)\\]}]*(?:$|[\\\\/\"'`<>|]|\\s(?![^\\s\\\\/\"'`<>|]+[\\\\/])))";
@@ -2329,6 +2383,22 @@ export class Resources {
 
   public static formatAutoVacuumNotConverted(file: string, reason: string): string {
     return `The runtime could not convert the database ${file} to incremental auto_vacuum, so it opened in its old mode, where freed space stays in the file, and the next open tries again: ${reason}\n`;
+  }
+
+  public static formatThreadExit(code: number): string {
+    return `it exited with code ${code}`;
+  }
+
+  public static formatBackgroundSavesEnded(file: string, reason: string): string {
+    return `The thread that saves the database ${file} in the background ended, so the saves that waited for it failed, and until the next start each save waits for the disk itself: ${reason}\n`;
+  }
+
+  public static formatSaveNotFlushed(file: string, reason: string): string {
+    return `A save in the database ${file} isn't known to be on the disk: ${reason}`;
+  }
+
+  public static formatSavesNotFlushedAtClose(file: string, reason: string): string {
+    return `The runtime could not flush the last saves of the database ${file} as it closed: ${reason}\n`;
   }
 
   public static formatNewDatabaseNotFlushed(file: string, reason: string): string {

@@ -796,6 +796,25 @@ export declare class FakeModuleDatabase extends Fake<IModuleDatabase> implements
   public readonly reclaimSpaceAsync: IModuleDatabase["reclaimSpaceAsync"];
 
   /**
+   * Stands in for {@link IModuleDatabase.backgroundSaves}. Reads the value
+   * that {@link Fake.answer} gives.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import type { IBackgroundSaves } from "@noldova/desktop.runtime";
+   * import type { FakeModuleDatabase } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerBackgroundSaves(fake: FakeModuleDatabase, value: IBackgroundSaves): void {
+   *   fake.answer("backgroundSaves", value);
+   * }
+   * ```
+   */
+  public get backgroundSaves(): NonNullable<IModuleDatabase["backgroundSaves"]>;
+
+  /**
    * Stands in for {@link IModuleDatabase.transaction}. Records each call, which
    * {@link Fake.callsOf} reads, and returns what the answer that
    * {@link Fake.answer} gives returns.

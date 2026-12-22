@@ -16,11 +16,12 @@ import { Worker } from "node:worker_threads";
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DatabaseBusyException, DatabaseIoException, DataDirectory, Migration, MigrationException, ModuleDatabase } from "@noldova/desktop.runtime";
+import { DatabaseBusyException, DatabaseIoException, DataDirectory, type IModuleDatabase, type MigratedDatabase, Migration, MigrationException, ModuleDatabase } from "@noldova/desktop.runtime";
 
 import { CheckpointFixture } from "../../fixtures/checkpoint.fixture.js";
 import { CloseFixture } from "../../fixtures/close.fixture.js";
 import { DatabaseLockFixture } from "../../fixtures/database-lock.fixture.js";
+import { EarlierModuleDatabaseFixture } from "../../fixtures/earlier-module-database.fixture.js";
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
 import { FailedStatFixture } from "../../fixtures/failed-stat.fixture.js";
 import { HeldFlushFixture } from "../../fixtures/held-flush.fixture.js";
@@ -124,6 +125,40 @@ export class MigratedDatabaseTests {
     Assert.areEqual(1, changes);
     Assert.areEqual("0,2", database.readAll("SELECT level FROM levels").map(t => String(t["level"])).join(","));
     Assert.areEqual("2", String(database.read("PRAGMA synchronous")?.["synchronous"]));
+  }
+
+  @TestMethod
+  public async savesInTheBackgroundUntilItClosesAndKeepsWhatItSaved(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const database = await ModuleDatabase.openAsync(directory, "levels", [MigratedDatabaseTests.LEVELS]);
+    const saves = database.backgroundSaves;
+    await Promise.all([saves.readyAsync(), saves.savedAsync()]);
+
+    saves.start();
+    saves.start();
+    await saves.readyAsync();
+    database.run(MigratedDatabaseTests.READ_LEVEL);
+    database.runUnflushed(MigratedDatabaseTests.READ_LEVEL);
+    database.transaction(() => database.run(MigratedDatabaseTests.READ_LEVEL).changes);
+    await saves.savedAsync();
+    const settings = MigratedDatabaseTests.readSaveSettings(database);
+    database.run(MigratedDatabaseTests.READ_LEVEL);
+    const last = saves.savedAsync();
+    database.close();
+    await Promise.all([last, saves.savedAsync()]);
+    using reopened = await ModuleDatabase.openAsync(directory, "levels", [MigratedDatabaseTests.LEVELS]);
+
+    Assert.areEqual("1,0", settings);
+    Assert.areEqual("0,1,1,1,1", reopened.readAll("SELECT level FROM levels").map(t => String(t["level"])).join(","));
+    Assert.areEqual("2,1000", MigratedDatabaseTests.readSaveSettings(reopened));
+  }
+
+  @TestMethod
+  public leavesADatabaseWithoutBackgroundSavesUsable(): void {
+    const database: IModuleDatabase = new EarlierModuleDatabaseFixture();
+
+    Assert.isUndefined(database.backgroundSaves);
   }
 
   @TestMethod
@@ -896,6 +931,10 @@ export class MigratedDatabaseTests {
     Assert.areEqual(`The runtime could not convert the database ${file} to incremental auto_vacuum, so it opened in its old mode, where freed space stays in the file, and the next open tries again: Error: database or disk is full\n`, diagnostics.text);
     Assert.areEqual("2", String(converted.read("PRAGMA auto_vacuum")?.["auto_vacuum"]));
     Assert.areEqual("Older row", converted.readAll("SELECT title FROM notes").map(t => t["title"]).join(","));
+  }
+
+  private static readSaveSettings(database: MigratedDatabase): string {
+    return [database.read("PRAGMA synchronous")?.["synchronous"], database.read("PRAGMA wal_autocheckpoint")?.["wal_autocheckpoint"]].map(t => String(t)).join(",");
   }
 
   private static async openWithFailingVacuumAsync(directory: DataDirectory, diagnostics: TextOutputFixture): Promise<ModuleDatabase> {

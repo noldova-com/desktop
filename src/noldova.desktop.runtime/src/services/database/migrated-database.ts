@@ -18,10 +18,12 @@ import { UnknownSchemaFailure } from "../../enums/unknown-schema-failure.js";
 import { DatabaseBusyException } from "../../exceptions/database-busy.exception.js";
 import { MigrationException } from "../../exceptions/migration.exception.js";
 import { UnknownSchemaException } from "../../exceptions/unknown-schema.exception.js";
+import type { IBackgroundSaves } from "../../interfaces/i-background-saves.js";
 import type { Migration } from "../../models/migration.js";
 import { NewFileFlush } from "../../models/new-file-flush.js";
 import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
+import { BackgroundSaves } from "./background-saves.js";
 import { BackupSpace } from "./backup-space.js";
 import { DatabaseBackup } from "./database-backup.js";
 import { DatabaseFlush } from "./database-flush.js";
@@ -36,6 +38,7 @@ export class MigratedDatabase implements Disposable {
   private readonly connection: DatabaseSync;
   private readonly flush: NewFileFlush | null;
   private readonly file: string;
+  private readonly saves: BackgroundSaves;
 
   public readonly appliedMigrations: readonly string[];
   public readonly backup: string | null;
@@ -47,6 +50,11 @@ export class MigratedDatabase implements Disposable {
     this.backup = Object.isUndefined(backup) ? null : backup;
     this.flush = MigratedDatabase.flushes.get(connection) ?? null;
     this.file = connection.location() ?? Resources.memoryDatabaseLocation;
+    this.saves = new BackgroundSaves(connection, this.file, () => this.flushNewFile());
+  }
+
+  public get backgroundSaves(): IBackgroundSaves {
+    return this.saves;
   }
 
   public read(statement: string, ...values: SQLInputValue[]): Record<string, SQLOutputValue> | undefined {
@@ -84,7 +92,7 @@ export class MigratedDatabase implements Disposable {
         return prepared.run(...values);
       }
       finally {
-        this.connection.exec(Resources.openSynchronousStatement);
+        this.connection.exec(this.saves.synchronousStatement);
       }
     });
   }
@@ -132,6 +140,7 @@ export class MigratedDatabase implements Disposable {
     if (!this.connection.isOpen)
       return;
     this.flush?.background.stop();
+    this.saves.stop();
     MigratedDatabase.closeConnection(this.connection, !Object.isNull(this.flush) && !this.flush.isFileFlushed);
   }
 

@@ -527,10 +527,10 @@ export class WebViewHost {
         void open.judgeResponseAsync(request).then(callback);
     });
     session.onBeforeRedirect(redirect => (this.findPopUp(redirect.webContentsId) ?? this.findByContents(redirect.webContentsId))?.noteRedirect(redirect));
-    session.onRequestEnded?.((contentsId, requestId, isAborted = false) => {
+    session.onRequestEnded?.((contentsId, requestId, isAborted = false, isBlocked = false) => {
       const views = [...this.views.values()];
       for (const open of views.filter(t => Object.isUndefined(contentsId) ? t.partition === partition : t.contents?.id === contentsId))
-        open.noteRequestEnd(requestId, isAborted);
+        open.noteRequestEnd(requestId, isAborted, isBlocked);
       for (const popUp of [...this.popUps.values()].filter(t => Object.isUndefined(contentsId) ? t.isIn(session) : t.contents.id === contentsId))
         popUp.noteRequestEnd(requestId);
     });

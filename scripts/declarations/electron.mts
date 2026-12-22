@@ -14,5 +14,6 @@ export const requests: Pick<entry.IWebViewSession, "onRequestEnded"> = {
   onRequestEnded(listener) {
     listener(1, 2);
     listener(1, 2, true);
+    listener(1, 2, false, true);
   }
 };
