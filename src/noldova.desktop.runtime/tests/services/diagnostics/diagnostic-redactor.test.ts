@@ -6,12 +6,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { runInNewContext } from "node:vm";
+
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DiagnosticRedactor } from "@noldova/desktop.runtime";
 
 @TestClass
 export class DiagnosticRedactorTests {
+  private static readonly longLength: number = 500_000;
+  private static readonly hangLimit: number = 10_000;
+
   @TestMethod
   public showsTheHomeFolderAsATildeWithEitherSeparatorAndInAnyCase(): void {
     const redactor = new DiagnosticRedactor("C:\\Users\\Person (1)");
@@ -65,6 +70,17 @@ export class DiagnosticRedactorTests {
       "mail [redacted] or [redacted]; fetch https://[redacted]@host.example/x and git+https://[redacted]@host.example/y",
       redactor.redact("mail someone@example.com or a.b+c@mail.example.org; fetch https://user:secret@host.example/x and git+https://token@host.example/y"));
     Assert.areEqual("open https://[redacted]@intranet/x", redactor.redact("open https://user:p@ss@intranet/x"));
+  }
+
+  @TestMethod
+  public replacesEveryEmailAddressAndAccountOfSeveralWrittenTogether(): void {
+    const redactor = new DiagnosticRedactor("/home/person");
+
+    Assert.areEqual("[redacted][redacted]", redactor.redact("first@example.com_second@example.org"));
+    Assert.areEqual("[redacted]@[redacted]", redactor.redact("first@example.com@second@example.org"));
+    Assert.areEqual("none@here [redacted]", redactor.redact("none@here first@example.com"));
+    Assert.areEqual("1http://[redacted]@a/ftp://[redacted]@b", redactor.redact("1http://user:secret@a/ftp://token@b"));
+    Assert.areEqual("1://user@a", redactor.redact("1://user@a"));
   }
 
   @TestMethod
@@ -167,11 +183,72 @@ export class DiagnosticRedactorTests {
   }
 
   @TestMethod
+  public replacesATokenOfShortPartsOnlyFromItsFirstMixedPart(): void {
+    const redactor = new DiagnosticRedactor("/home/person");
+    const token = ["aB3dE5fG7hI9", "jK1lM2nO3pQ4", "rS5tU6vW7xY8"].join("/");
+
+    Assert.areEqual("/usr/lib/[redacted]", redactor.redact(`/usr/lib/${token}`));
+    Assert.areEqual(`/usr/lib/${token}/a_b`, redactor.redact(`/usr/lib/${token}/a_b`));
+  }
+
+  @TestMethod
+  public cleansTheAccountsOfAVeryLongTextInOneRead(): void {
+    const scheme = DiagnosticRedactorTests.long("a.");
+    const digits = DiagnosticRedactorTests.long("1.");
+
+    DiagnosticRedactorTests.assertLong(scheme);
+    DiagnosticRedactorTests.assertLong(DiagnosticRedactorTests.long("a://"));
+    DiagnosticRedactorTests.assertLong(`${scheme}://${digits}`);
+    DiagnosticRedactorTests.assertLong(`${digits}://user@host`);
+    DiagnosticRedactorTests.assertLong(`${scheme}://user@host`, `${scheme}://[redacted]@host`);
+  }
+
+  @TestMethod
+  public cleansTheEmailAddressesOfAVeryLongTextInOneRead(): void {
+    for (const unit of ["%", "\u00e9", "a@", "a@b."])
+      DiagnosticRedactorTests.assertLong(DiagnosticRedactorTests.long(unit));
+    DiagnosticRedactorTests.assertLong(`a@${DiagnosticRedactorTests.long("b.")}`);
+    DiagnosticRedactorTests.assertLong(`${DiagnosticRedactorTests.long("%")}@example.com`, "[redacted]");
+  }
+
+  @TestMethod
+  public cleansTheHomeFolderAndUserNameOfAVeryLongTextInOneRead(): void {
+    const dots = DiagnosticRedactorTests.long(".");
+    const word = DiagnosticRedactorTests.long("x.");
+    for (const unit of ["/", "/home/", "/home/personal", "personal ", "@noldova1 "])
+      DiagnosticRedactorTests.assertLong(DiagnosticRedactorTests.long(unit));
+
+    DiagnosticRedactorTests.assertLong(`/home/person${dots}x`, `/home/[redacted]${dots}x`);
+    DiagnosticRedactorTests.assertLong(`/home/person ${word}/`, `/home/[redacted] ${word}/`);
+    DiagnosticRedactorTests.assertLong(DiagnosticRedactorTests.long("@noldova person "), DiagnosticRedactorTests.long("@noldova person ").replaceAll("person", "[redacted]"));
+  }
+
+  @TestMethod
+  public cleansTheOpaqueValuesOfAVeryLongTextInOneRead(): void {
+    const words = DiagnosticRedactorTests.long("Abc");
+    for (const unit of ["aB1/", "aB1_/", "aB3dE5fG7hI9_/", "0123456789abcdef "])
+      DiagnosticRedactorTests.assertLong(DiagnosticRedactorTests.long(unit));
+
+    DiagnosticRedactorTests.assertLong(words);
+    DiagnosticRedactorTests.assertLong(`${words}X`, "[redacted]");
+  }
+
+  @TestMethod
   public replacesOpaqueValuesAndKeepsShorterWords(): void {
     const redactor = new DiagnosticRedactor("/home/person");
 
     Assert.areEqual(
       "token [redacted] for /home/other, id abc-123",
       redactor.redact(`token ${"a1B2_c3D4-".repeat(4)} for /home/other, id abc-123`));
+  }
+
+  private static long(unit: string): string {
+    return unit.repeat(Math.ceil(DiagnosticRedactorTests.longLength / unit.length));
+  }
+
+  private static assertLong(text: string, expected: string = text): void {
+    const redactor = new DiagnosticRedactor("/home/person");
+    const redacted: unknown = runInNewContext("redact()", { redact: () => redactor.redact(text) }, { timeout: DiagnosticRedactorTests.hangLimit });
+    Assert.isTrue(redacted === expected, `A long text that starts with ${text.slice(0, 20)} came out wrong.`);
   }
 }

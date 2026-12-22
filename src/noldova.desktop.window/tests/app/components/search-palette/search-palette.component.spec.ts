@@ -263,6 +263,59 @@ describe("SearchPaletteComponent", () => {
     expect(closes).toBe(1);
   });
 
+  for (const mode of [ThemeMode.Light, ThemeMode.Dark]) {
+    it(`keeps a long paste editable, stops the old search and resumes at 256 characters in ${mode}`, async () => {
+      const queries: string[] = [];
+      let answer: (value: SearchAnswer) => void = () => undefined;
+      const pending = new Promise<SearchAnswer>(resolve => {
+        answer = resolve;
+      });
+      const signals: AbortSignal[] = [];
+      const source = new SearchSourceContribution("chat.notes", "Notes", "notes", "In Notes", null, "chat",
+        () => Promise.resolve([]), (query, signal) => {
+          queries.push(query);
+          signals.push(signal);
+          return queries.length === 1 ? pending : Promise.resolve(new SearchAnswer([result("note.found", "Found")]));
+        });
+      TestBed.overrideProvider(SearchService, { useValue: { placeholder: signal("Search chats and notes"), createSession: () => new SearchSession([chats, source], "desktop.commands", () => undefined) } });
+      apply(DefaultTheme.theme, mode);
+      const fixture = await renderAsync();
+      const host = DomFixture.host(fixture);
+      const field = DomFixture.oneOf(host, ".nol-quick-input-field", HTMLInputElement);
+      const limit = "Search notes from the release meeting about the changes to the application window. ".repeat(4).slice(0, 255) + "😀";
+      const paste = limit + "b";
+      await typeAsync(fixture, "term", () => queries.length > 0);
+      await typeAsync(fixture, paste, () => true);
+      answer(new SearchAnswer([result("note.late", "Late")]));
+      await settle(fixture);
+
+      expect(queries).toEqual(["term"]);
+      expect(signals[0]?.aborted).toBe(true);
+      expect(field.value).toBe(paste);
+      expect(host.querySelector("[role=option]")).toBeNull();
+      const warning = DomFixture.one(host, ".nol-quick-input-empty");
+      expect(String(warning.textContent).trim()).toBe("Search takes up to 256 characters.");
+      expect(DomFixture.one(host, "[role=alert]").textContent).toBe(warning.textContent);
+      const textStart = (element: HTMLElement): number => {
+        const style = getComputedStyle(element);
+        return element.getBoundingClientRect().left + Number.parseFloat(style.borderLeftWidth) + Number.parseFloat(style.paddingLeft);
+      };
+      expect(textStart(warning)).toBeCloseTo(textStart(field), 1);
+      expect(warning.clientWidth).toBeGreaterThan(0);
+      expect(warning.scrollWidth).toBeLessThanOrEqual(warning.clientWidth);
+      expect(warning.getBoundingClientRect().top).toBeGreaterThanOrEqual(field.getBoundingClientRect().bottom);
+
+      await typeAsync(fixture, " ".repeat(513), () => true);
+      expect(queries).toEqual(["term"]);
+      expect(String(DomFixture.one(host, ".nol-quick-input-empty").textContent).trim()).toBe("Search takes up to 256 characters.");
+
+      await typeAsync(fixture, limit, t => !Object.isNull(t.querySelector("[data-item='chat.notes/note.found']")));
+      expect(host.querySelector(".nol-quick-input-empty")).toBeNull();
+      await typeAsync(fixture, "terminal", t => !Object.isNull(t.querySelector("[data-item='chat.chats/chat.0']")));
+      expect(queries).toEqual(["term", limit, "terminal"]);
+    });
+  }
+
   it("says Nothing found for a query with no results, and starts with the query and filter it was opened with", async () => {
     const fixture = await renderAsync();
     await typeAsync(fixture, "zzz", host => !Object.isNull(host.querySelector(".nol-quick-input-empty")));
