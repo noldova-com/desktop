@@ -339,9 +339,9 @@ A link with `target="_blank"`, a form or a script's `window.open` in a view asks
 
 A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, such as a provider's sign-in page that answers its opener with `postMessage`.
 
-- The host opens one only for a `window.open` whose features ask for a popup, `disposition` `new-window`, without `noopener` or `noreferrer`, to an address within [the limit](#limits), on the person's own press in the last 5 seconds with no input the runtime part relayed since.
+- The host opens one only for a `window.open` whose features ask for a popup, `disposition` `new-window`, without `noopener` or `noreferrer`, to an address within [the limit](#limits) that the view may load itself, on the person's own press in the last 5 seconds with no input the runtime part relayed since.
   The pop-up uses up that press, and a view has at most one pop-up at a time.
-- Every other request takes the path [New windows](#new-windows) describes, and the module gets no `NewWindowRequested` for a request the host opened as a pop-up.
+- Every other request, one for a site the view doesn't allow included, takes the path [New windows](#new-windows) describes, so the module can tell the person, and the module gets no `NewWindowRequested` for a request the host opened as a pop-up.
   A module that lists `Page.windowOpen` gets only the origin of the address the page asked for, for every window a page asks for in a view that may open pop-ups.
 - Nothing of the pop-up comes through its view: the view's events, state, title, pictures and debugger commands stay about the view's own page.
   While a view has a pop-up, and until it shows another page without one, an event of the `Log`, `Runtime`, `Console` or `Audits` domain that names an address of the pop-up's pages or frames isn't sent, every other address in such an event loses its query and fragment, and an event's `initiator` is left out when it names one.

@@ -2456,6 +2456,22 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async asksTheModuleForAWindowInsteadOfAPopUpToASiteTheViewDoesNotAllowAndOpensAnEmptyOne(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.POP_UPS).startAsync();
+    const results: string[] = [];
+
+    for (const url of ["https://elsewhere.example/sign-in", String.empty, "about:blank"]) {
+      harness.contents.inputInPage("mouseDown");
+      results.push(String(harness.contents.openWindow(url, "https://example.com/", "new-window", "popup")?.isAllowed));
+    }
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("false,true,true", results.join(","));
+    Assert.areEqual("NewWindowRequested {\"address\":\"https://elsewhere.example/sign-in\",\"hadRecentInput\":true,\"origin\":\"https://example.com\",\"disposition\":\"new-window\",\"fromPress\":true,\"fromLink\":false}",
+      harness.describe().split("|").filter(t => t.startsWith("NewWindowRequested")).join("|"));
+  }
+
+  @TestMethod
   public async usesUpThePressForAPopUpThatClosedOrNeverOpened(): Promise<void> {
     const results: string[] = [];
     for (const opens of [true, false]) {

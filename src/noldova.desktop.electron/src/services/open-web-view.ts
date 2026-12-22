@@ -1739,7 +1739,7 @@ export class OpenWebView {
     const isPressed = !Object.isUndefined(this.lastPress) && now - this.lastPress <= Resources.recentInputMilliseconds && this.pressRelays === this.relays
       && this.relayedInputs === 0;
     if (!this.declaration.popUps || details.disposition !== Resources.newWindowDisposition || asked.length === 0 || features.some(t => Resources.noOpenerFeatures.includes(t))
-      || !Object.isNull(this.popUp) || details.url.length > Resources.webViewAddressLimit || !isPressed)
+      || !Object.isNull(this.popUp) || details.url.length > Resources.webViewAddressLimit || !isPressed || !(details.url.length === 0 || this.permits(details.url, this.policy)))
       return false;
     this.lastPress = undefined;
     this.popUpAddresses.note(details.url);
