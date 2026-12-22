@@ -210,6 +210,7 @@ export class LockedInstallCheckTests {
   @TestData("a helper only a left-out package needs", true)
   @TestData("a chain of two helpers", true)
   @TestData("a helper of its own copy", true)
+  @TestData("a package the app itself needs", false)
   @TestData("a package an installed one needs", false)
   @TestData("a package an installed one needs as a peer", false)
   @TestData("a helper of a package that should be installed", false)
@@ -226,6 +227,7 @@ export class LockedInstallCheckTests {
         "node_modules/second": helper
       },
       "a helper of its own copy": { "node_modules/native": { ...other, dependencies: { b: "1.0.0" } }, "node_modules/native/node_modules/b": helper },
+      "a package the app itself needs": { "": { name: "app", version: "1.0.0", optionalDependencies: { direct: "1.0.0" } }, "node_modules/direct": helper },
       "a package an installed one needs": { "node_modules/native": helper },
       "a package an installed one needs as a peer": { "node_modules/native": other, "node_modules/peer": helper },
       "a helper of a package that should be installed": { "node_modules/native": { ...helper, dependencies: { helper: "1.0.0" } }, "node_modules/helper": helper },
