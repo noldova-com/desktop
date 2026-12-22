@@ -52,6 +52,7 @@ import { WebViewEventBacklog } from "./web-view-event-backlog.js";
 import { WebViewFiltering } from "./web-view-filtering.js";
 import { WebViewOriginCheck } from "./web-view-origin-check.js";
 import { WebViewPopUp } from "./web-view-pop-up.js";
+import { WebViewPopUpFilter } from "./web-view-pop-up-filter.js";
 import { WebViewPrintGuard } from "./web-view-print-guard.js";
 import { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
 import { WebViewPrivacyHeaders } from "./web-view-privacy-headers.js";
@@ -171,7 +172,7 @@ export class WebViewHost {
       new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, () => this.readWindowTop(windowId),
       new WebViewFiltering(info.id, declaration.filter, this.filterCaller, this.log), allowsInspect, keeper,
       new WebViewPrivacyGuard(info.id, () => this.privacies.get(partition) ?? null, waitAsync, this.log),
-      new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log), t => this.startPopUp(open, session, t));
+      new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log), t => this.startPopUp(open, session, declaration, t));
     if (this.clearsOf(partition) !== clears)
       open.clearProfile();
     this.views.set(info.id, open);
@@ -495,10 +496,12 @@ export class WebViewHost {
       const views = [...this.views.values()];
       for (const open of views.filter(t => Object.isUndefined(contentsId) ? t.partition === partition : t.contents?.id === contentsId))
         open.noteRequestEnd(requestId, isAborted);
+      for (const popUp of [...this.popUps.values()].filter(t => Object.isUndefined(contentsId) ? t.isIn(session) : t.contents.id === contentsId))
+        popUp.noteRequestEnd(requestId);
     });
     session.on(Resources.willDownloadEvent, (event, item, contentsId) => {
       const open = this.findByContents(contentsId);
-      open?.noteDownload(item.getURL());
+      (open ?? this.findPopUp(contentsId))?.noteDownload(item.getURL());
       const choice = Object.isNull(open) ? undefined : this.downloadChoices.get(open);
       if (!Object.isNull(open) && !Object.isUndefined(choice) && open.takeDownload()
         && this.downloads.start(open.windowId, open.info.module, open.info.id, item, choice))
@@ -540,14 +543,16 @@ export class WebViewHost {
     return Object.isNullOrUndefined(contentsId) ? null : this.popUps.get(contentsId) ?? null;
   }
 
-  private startPopUp(open: OpenWebView, session: IWebViewSession, window: IPopUpWindow): void {
+  private startPopUp(open: OpenWebView, session: IWebViewSession, declaration: WebViewDeclaration, window: IPopUpWindow): void {
     const contents = window.contents;
     const name = Resources.formatPopUpName(open.info.id);
     const waitAsync = (milliseconds: number, signal: AbortSignal): Promise<void> => this.engine.waitAsync(milliseconds, signal);
+    const filtering = new WebViewFiltering(open.info.id, declaration.filter, this.filterCaller, this.log, true);
     this.remember(contents);
     const popUp: WebViewPopUp = new WebViewPopUp(open.info.id, window, session, this.check, () => open.navigationPolicy, t => this.isShortcut(open.windowId, t),
       (t, answer) => this.forwardShortcut(open, t, answer), this.platform, new WebViewPrivacyGuard(name, () => this.privacies.get(open.partition) ?? null, waitAsync, this.log),
-      new WebViewPrintGuard(name, randomUUID(), waitAsync, this.log), () => this.popUps.delete(contents.id), this.log);
+      new WebViewPrintGuard(name, randomUUID(), waitAsync, this.log),
+      new WebViewPopUpFilter(contents, filtering, () => open.isFiltered, waitAsync, !Object.isUndefined(session.onRequestEnded)), () => this.popUps.delete(contents.id), this.log);
     this.popUps.set(contents.id, popUp);
     this.log(Resources.formatWebViewPopUpOpened(open.info.id));
   }

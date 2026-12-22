@@ -23,35 +23,41 @@ export class WebViewFiltering {
   private readonly view: string;
   private readonly caller: IWebViewFilterCaller;
   private readonly log: (text: string) => void;
+  private readonly isPopUp: boolean;
   private readonly script: WebViewPageScript;
   private readonly cuts: Map<number, Set<string>> = new Map();
-  private isFiltered: boolean = true;
+  private isOn: boolean = true;
   private load: WebViewLoad | null = null;
   private styles: WebViewStyles | null = null;
 
   public readonly declaration: WebViewFilterDeclaration | null;
 
-  public constructor(view: string, declaration: WebViewFilterDeclaration | null, caller: IWebViewFilterCaller, log: (text: string) => void) {
+  public constructor(view: string, declaration: WebViewFilterDeclaration | null, caller: IWebViewFilterCaller, log: (text: string) => void, isPopUp: boolean = false) {
     this.view = view;
     this.declaration = declaration;
     this.caller = caller;
     this.log = log;
+    this.isPopUp = isPopUp;
     this.script = new WebViewPageScript(view, log);
   }
 
+  public get isFiltered(): boolean {
+    return this.isOn;
+  }
+
   public setFiltered(isFiltered: boolean): void {
-    this.isFiltered = isFiltered;
+    this.isOn = isFiltered;
   }
 
   public async judgeAsync(request: IWebViewRequest, readPageAsync: () => Promise<string | null>,
     isFrameShownAsync: (frame: IWebViewFrame) => Promise<boolean>): Promise<IWebViewRequestAnswer> {
     const isPage = request.resourceType === Resources.mainFrameResource;
     const isAsked = isPage ? this.declaration?.pages === true && request.method === Resources.getMethod : this.declaration?.requests === true;
-    if (!this.isFiltered || !isAsked)
+    if (!this.isOn || !isAsked)
       return { cancel: false };
     const cuts = this.trackCuts(request);
     const verdict = await this.caller.judgeAsync(isPage
-      ? new WebViewRequest(this.view, request.url, WebViewResourceType.Page, WebViewFiltering.originOf(request.url))
+      ? new WebViewRequest(this.view, request.url, WebViewResourceType.Page, WebViewFiltering.originOf(request.url), null, this.isPopUp)
       : await this.describeAsync(request, readPageAsync, isFrameShownAsync));
     if (verdict instanceof WebViewCutAddress)
       return this.takesCut(request, verdict, cuts) ? { cancel: false, redirectURL: verdict.url } : { cancel: false };
@@ -71,7 +77,7 @@ export class WebViewFiltering {
   public startLoad(request: IWebViewRequest): void {
     if (this.declaration?.inject !== true)
       return;
-    const injection = this.isFiltered ? this.caller.readInjectionAsync(new WebViewDocument(this.view, request.url)) : Promise.resolve(null);
+    const injection = this.isOn ? this.caller.readInjectionAsync(new WebViewDocument(this.view, request.url, this.isPopUp)) : Promise.resolve(null);
     this.load = new WebViewLoad(request.id, WebViewFiltering.originOf(request.url), injection.catch((error: unknown) => {
       this.log(Resources.formatWebViewInjectionNotRead(this.view, String(error)));
       return null;
@@ -111,7 +117,7 @@ export class WebViewFiltering {
     const source = request.resourceType === Resources.subFrameResource ? frame?.parent ?? null : frame;
     const [page, isShown] = await Promise.all([readPageAsync(), Object.isNull(source) ? false : isFrameShownAsync(source)]);
     return new WebViewRequest(this.view, request.url, Resources.webViewResourceTypes.get(request.resourceType) ?? WebViewResourceType.Other,
-      WebViewFiltering.originOf(page ?? String.empty), Object.isNull(page) || !isShown ? null : WebViewFiltering.readOrigin(source));
+      WebViewFiltering.originOf(page ?? String.empty), Object.isNull(page) || !isShown ? null : WebViewFiltering.readOrigin(source), this.isPopUp);
   }
 
   private trackCuts(request: IWebViewRequest): Set<string> | null {

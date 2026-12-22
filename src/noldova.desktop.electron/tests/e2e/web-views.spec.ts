@@ -70,6 +70,8 @@ const linkFramePage = "<!doctype html><title>Out</title><body style=\"margin:0\"
 const pressFramePage = "<!doctype html><title>Pressed</title><body style=\"margin:0\"><div id=\"d\" style=\"width:300px;height:150px\">D</div><script>addEventListener(\"pointermove\", () => { globalThis.isPointed = true; }); document.getElementById(\"d\").addEventListener(\"pointerdown\", e => { if (e.button === 1) { e.preventDefault(); window.open(\"/a\"); window.open(\"/b\"); } });</script></body>";
 const keyFramePage = "<!doctype html><title>Keyed</title><body style=\"margin:0\"><input id=\"f\" style=\"width:300px;height:150px\"><script>addEventListener(\"pointermove\", () => { globalThis.isPointed = true; }); addEventListener(\"keydown\", () => window.open(\"/k\"));</script></body>";
 const signInOpenerPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"><div id=\"d\" style=\"width:200px;height:100px\">D</div><script>addEventListener(\"message\", event => { if (event.source === globalThis.popUp) globalThis.answer = event.data; }); document.getElementById(\"d\").addEventListener(\"click\", () => { globalThis.popUp = window.open(\"/sign-in\", \"sign-in\", \"popup,width=480,height=600\"); }); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Sign-in opener\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
+const filteredSignInOpenerPage = signInOpenerPage.replace("/sign-in", "/filtered-sign-in?id=1&fbclid=1");
+const filteredSignInPage = `${filteredPage}<script>addEventListener("message", event => { if (event.source === window.opener && event.data === "done") window.close(); }); const tell = () => { const shown = ${filteredScript}; window.opener.postMessage(shown, "*"); if (shown[3] !== "none") requestAnimationFrame(tell); }; addEventListener("load", tell);</script>`;
 const signInPage = "<!doctype html><title>Provider sign-in</title><p>Sign in</p><script>addEventListener(\"message\", event => { if (event.source === window.opener && event.data === \"done\") window.close(); }); window.opener.postMessage({ require: typeof require, process: typeof process, bridge: typeof desktop, names: Object.getOwnPropertyNames(window) }, \"*\");</script>";
 const openerPage = "<!doctype html><title>Loading</title><a href=\"/first\" target=\"_blank\" style=\"display:block;font-size:40px\">First</a><script>new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Opener\"; } }).observe({ type: \"paint\", buffered: true });</script>";
 const paintedScript = "new Promise(resolve => new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); resolve(); } }).observe({ type: \"paint\", buffered: true }))";
@@ -692,6 +694,14 @@ async function startServerAsync(hasDefaultIcon: boolean = false): Promise<Server
     }
     if (request.url === "/sign-in-opener") {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(signInOpenerPage);
+      return;
+    }
+    if (request.url === "/filtered-sign-in-opener") {
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(filteredSignInOpenerPage);
+      return;
+    }
+    if (request.url === "/filtered-sign-in?id=1") {
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(filteredSignInPage);
       return;
     }
     if (request.url === "/sign-in") {
@@ -2836,6 +2846,42 @@ test.describe("web views", () => {
       expect(opened).toBe(windows + 1);
       expect(await view(window, 0).getAttribute("data-requests") ?? String.empty).not.toContain("sign-in");
       expect((await eventsAsync(window)).filter(t => t.endsWith("NewWindowRequested") || t.endsWith("RequestRefused"))).toEqual([]);
+      expect(mainProcess.acceptFailures(/^main: \S+ Web view \d+ opened a pop-up for a page's popup request on the person's press$/)).toHaveLength(1);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("the module's filter works in a pop-up as in its view, and the pop-up still answers its opener, while the module's view shows nothing of it", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      await requestAsync(window, "pages.filter", { blocked: ["/ads/"], cut: ["fbclid"], styles: "#ad { display: none !important; }", script: "globalThis.fixed = 1;", isFiltered: true });
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/filtered-sign-in-opener` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Sign-in opener");
+      filterRequests.length = 0;
+
+      expect(await clickInFirstViewAsync(mainProcess, 50, 20)).toBe(true);
+      await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.answer === undefined ? null : globalThis.answer")).toEqual(["1", "true", "/wanted.js", "none", "block", "1"]);
+      const judged = await requestAsync(window, "pages.filtered", null);
+      const shown = [await view(window, 0).getAttribute("data-address"), await view(window, 0).textContent()];
+      const events = await eventsAsync(window);
+      expect(await runInFirstViewAsync(mainProcess, "globalThis.popUp.postMessage(\"done\", \"*\")")).toBe(true);
+      await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.popUp.closed")).toBe(true);
+
+      expect(filterRequests).toEqual(["/wanted.js"]);
+      expect(judged).toEqual(expect.arrayContaining([`Script ${origin}/ads/unwanted.js ${origin} ${origin} pop-up`, `Script ${origin}/wanted.js ${origin} ${origin} pop-up`, `SubFrame ${origin}/filtered-frame ${origin} ${origin} pop-up`]));
+      expect(judged).toHaveLength(3);
+      expect(shown).toEqual([`${origin}/filtered-sign-in-opener`, "Sign-in opener"]);
+      expect(events.filter(t => t.endsWith("NewWindowRequested") || t.endsWith("RequestRefused"))).toEqual([]);
       expect(mainProcess.acceptFailures(/^main: \S+ Web view \d+ opened a pop-up for a page's popup request on the person's press$/)).toHaveLength(1);
     }
     finally {

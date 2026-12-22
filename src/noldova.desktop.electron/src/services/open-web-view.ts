@@ -415,6 +415,10 @@ export class OpenWebView {
       this.setAllowedOrigins(this.policy.origins);
   }
 
+  public get isFiltered(): boolean {
+    return this.filtering.isFiltered;
+  }
+
   public setFiltered(isFiltered: boolean): boolean {
     if (Object.isNull(this.filtering.declaration))
       return false;

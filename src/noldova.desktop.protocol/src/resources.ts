@@ -383,6 +383,7 @@ export class Resources {
   public static readonly scriptField: string = "script";
   public static readonly webViewInjectionLimit: number = 1024 * 1024;
   public static readonly frameOriginField: string = "frameOrigin";
+  public static readonly isPopUpField: string = "isPopUp";
   public static readonly parametersField: string = "parameters";
   public static readonly requiredField: string = "required";
   public static readonly valuesField: string = "values";

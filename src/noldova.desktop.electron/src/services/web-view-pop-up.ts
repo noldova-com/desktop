@@ -26,6 +26,7 @@ import { Resources } from "../resources.js";
 import { WebViewFrameSessions } from "./web-view-frame-sessions.js";
 import { WebViewKeyInput } from "./web-view-key-input.js";
 import type { WebViewOriginCheck } from "./web-view-origin-check.js";
+import type { WebViewPopUpFilter } from "./web-view-pop-up-filter.js";
 import { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
 
@@ -39,6 +40,7 @@ export class WebViewPopUp {
   private readonly platform: string;
   private readonly privacyGuard: WebViewPrivacyGuard;
   private readonly printGuard: WebViewPrintGuard;
+  private readonly filter: WebViewPopUpFilter;
   private readonly frameSessions: WebViewFrameSessions;
   private readonly closed: () => void;
   private readonly log: (text: string) => void;
@@ -59,6 +61,7 @@ export class WebViewPopUp {
     platform: string,
     privacyGuard: WebViewPrivacyGuard,
     printGuard: WebViewPrintGuard,
+    filter: WebViewPopUpFilter,
     closed: () => void,
     log: (text: string) => void) {
     this.window = window;
@@ -70,6 +73,7 @@ export class WebViewPopUp {
     this.platform = platform;
     this.privacyGuard = privacyGuard;
     this.printGuard = printGuard;
+    this.filter = filter;
     this.closed = closed;
     this.log = log;
     this.name = Resources.formatPopUpName(opener);
@@ -87,11 +91,13 @@ export class WebViewPopUp {
     const isPage = request.resourceType === Resources.mainFrameResource;
     const policy = this.readPolicy();
     const allows = await this.attached && !this.isClosed && this.allows(request, policy) && await this.connectsAsync(request.url, policy, isPage);
-    if (allows && isPage)
-      await this.privacyGuard.prepareAsync(contents, request.url, false, this.redirects.has(request.id));
-    if (allows && !this.isClosed)
-      return { cancel: false };
+    const [answer] = allows
+      ? await Promise.all([this.filter.judgeAsync(request), isPage ? this.privacyGuard.prepareAsync(contents, request.url, false, this.redirects.has(request.id)) : undefined])
+      : [{ cancel: true }];
+    if (!answer.cancel && !this.isClosed && this.allows(request, this.readPolicy()))
+      return answer;
     this.redirects.delete(request.id);
+    this.filter.noteRequestEnd(request.id);
     if (isPage && !this.isClosed)
       this.log(Resources.formatWebViewPopUpPageRefused(this.name));
     return { cancel: true };
@@ -104,6 +110,10 @@ export class WebViewPopUp {
     const isRuled = isPage ? await this.printGuard.isInPlaceAsync(contents) : true;
     if (this.isClosed || !await this.reachesAsync(request))
       return { cancel: true };
+    await this.filter.injectAsync(request);
+    if (this.isClosed)
+      return { cancel: true };
+    this.filter.startCommit(request);
     if (isRuled)
       return { cancel: false };
     this.log(Resources.formatWebViewPageWithoutDialogs(this.name));
@@ -112,6 +122,18 @@ export class WebViewPopUp {
 
   public noteRedirect(redirect: IWebViewRedirect): void {
     this.redirects.add(redirect.id);
+  }
+
+  public noteRequestEnd(requestId: number): void {
+    this.filter.noteRequestEnd(requestId);
+  }
+
+  public noteDownload(url: string): void {
+    this.filter.noteDownload(url);
+  }
+
+  public isIn(session: IWebViewSession): boolean {
+    return this.session === session;
   }
 
   public close(): void {
@@ -227,6 +249,7 @@ export class WebViewPopUp {
     this.redirects.clear();
     this.privacyGuard.reset();
     this.printGuard.reset();
+    this.filter.end();
     this.closed();
   }
 

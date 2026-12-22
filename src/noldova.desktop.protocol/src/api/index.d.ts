@@ -3933,6 +3933,11 @@ export declare class WebViewRequest {
   public readonly frameOrigin: string | null;
 
   /**
+   * Whether the view's pop-up asks, whose page the page's origin then is, rather than the view's own page.
+   */
+  public readonly isPopUp: boolean;
+
+  /**
    * Creates the request.
    *
    * @param viewId The view's id.
@@ -3940,6 +3945,7 @@ export declare class WebViewRequest {
    * @param resourceType What the page asks it for.
    * @param pageOrigin The origin of the view's page.
    * @param frameOrigin The origin of the document that asks; `null` by default.
+   * @param isPopUp Whether the view's pop-up asks; `false` by default.
    * @throws ArgumentException synchronously when a text is blank.
    *
    * @example
@@ -3949,7 +3955,7 @@ export declare class WebViewRequest {
    * export const request: WebViewRequest = new WebViewRequest("1", "https://ads.example/ad.js", WebViewResourceType.Script, "https://example.com", "https://example.com");
    * ```
    */
-  public constructor(viewId: string, url: string, resourceType: WebViewResourceType, pageOrigin: string, frameOrigin?: string | null);
+  public constructor(viewId: string, url: string, resourceType: WebViewResourceType, pageOrigin: string, frameOrigin?: string | null, isPopUp?: boolean);
 
   /**
    * Reads a request from its wire form.
@@ -4071,10 +4077,16 @@ export declare class WebViewDocument {
   public readonly url: string;
 
   /**
+   * Whether the view's pop-up loads the page, rather than the view itself.
+   */
+  public readonly isPopUp: boolean;
+
+  /**
    * Creates the document.
    *
    * @param viewId The view's id.
    * @param url The page's address.
+   * @param isPopUp Whether the view's pop-up loads the page; `false` by default.
    * @throws ArgumentException synchronously when a text is blank.
    *
    * @example
@@ -4084,7 +4096,7 @@ export declare class WebViewDocument {
    * export const page: WebViewDocument = new WebViewDocument("1", "https://example.com/");
    * ```
    */
-  public constructor(viewId: string, url: string);
+  public constructor(viewId: string, url: string, isPopUp?: boolean);
 
   /**
    * Reads a document from its wire form.

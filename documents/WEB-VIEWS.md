@@ -342,7 +342,9 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
 - The host opens one only for a `window.open` whose features ask for a popup, `disposition` `new-window`, without `noopener` or `noreferrer`, to an address within [the limit](#limits), on the person's own press in the last 5 seconds with no input the runtime part relayed since.
   The pop-up uses up that press, and a view has at most one pop-up at a time.
 - Every other request takes the path [New windows](#new-windows) describes, and the module gets no `NewWindowRequested` for a request the host opened as a pop-up.
-  A stated limit: a module that lists `Page.windowOpen` still learns the address the page asked for, as the page's own script can, but none of the pop-up's later addresses.
+  A stated limit: a module that lists `Page.windowOpen` still learns the address the page asked for, as the page's own script can.
+- Nothing of the pop-up comes through its view: the view's events, state, title, pictures and debugger commands stay about the view's own page.
+  Only the module's filter hears the pop-up's addresses, marked `isPopUp`; a module that gives an agent tools must keep them, and everything else about the pop-up, out of what a tool answers.
 - The pop-up is a small window of its own over the app's window, in its view's profile, and its page keeps `window.opener`, so it can answer the page that opened it.
 - It closes with its view, when its view takes another page's contents, and when its page's process ends; the person can close it at any time.
 - It loads only what its view's allowed sites allow, as they are at each request, and gets its view's profile [privacy](#privacy) and the host's print rule before its first page, which waits until they are in place, as a view's does.
@@ -350,7 +352,7 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
 - Its page runs sandboxed and with context isolation, with no Node.js, no preload, no developer tools, no spell checker and no `<webview>`, so nothing of the app reaches it.
 - It refuses a window of its own, a nested view, a certificate error, a client certificate, a sign-in prompt, every permission, full screen included, a download and a file chooser.
 - The app's shortcuts pressed in it run as in the app's window.
-- A stated limit: the module's [filter](#the-filter) sees none of its requests and injects nothing in it.
+- The module's [filter](#the-filter) works in it as in its view, and is off for it while it is off for the view: the module is asked under the view's id, with `isPopUp`, about the pop-up's own requests and pages.
 - The main process logs that a view opened a pop-up, and never its address.
 
 ## Downloads
@@ -454,6 +456,7 @@ The filter runs in the module's runtime part, so it works on while the window pa
 - The host asks only after its own origin and address checks let the request through, so a filter blocks or cuts more and never allows more.
 - The question holds the view's id, the address, the kind of resource, the origin of the view's page and the origin of the document that asks, the page's or a frame's; a frame's own document is asked about with the origin of the document that holds the frame.
   It holds no headers, cookies, body or network address, and goes only to the module that owns the view.
+- For a view's [pop-up](#pop-ups), the question and the one for [its injection](#injection) hold the view's id and `isPopUp`, and the page is the pop-up's own, so a module that keeps what a view shows keeps the two apart.
 - A new page's first requests can reach the main process before the engine reports the page, so from the page's answer until then they wait, however long the engine takes, and the filter is told their own page's origin.
   A load that shows no page, such as a link to a file that downloads or an answer with no content, ends the wait too, and so does the engine's report that the load failed or that the view stopped loading: the page on screen stays, and the filter is told its origin.
   So does the end of the view, of its page's process or of its module.
