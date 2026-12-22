@@ -14,6 +14,7 @@ import type { IRuntimePartContext } from "../../interfaces/i-runtime-part-contex
 import type { ClientClosure } from "../../models/client-closure.js";
 import { Resources } from "../../resources.js";
 import { FakeAppShortcuts } from "./fake-app-shortcuts.js";
+import { FakeAppUpdates } from "./fake-app-updates.js";
 import { FakeAppWindows } from "./fake-app-windows.js";
 import { FakeModuleDailyBackup } from "./fake-module-daily-backup.js";
 import { FakeModuleDatabase } from "./fake-module-database.js";
@@ -44,6 +45,7 @@ export class FakeRuntimePartContext extends Fake<IRuntimePartContext> implements
   public readonly trash: FakeModuleTrash = new FakeModuleTrash();
   public readonly appWindows: FakeAppWindows = new FakeAppWindows();
   public readonly shortcuts: FakeAppShortcuts = new FakeAppShortcuts();
+  public readonly updates: FakeAppUpdates = new FakeAppUpdates();
   public readonly getWorkFolderAsync: IRuntimePartContext["getWorkFolderAsync"] = (...args) => this.respondAsync("getWorkFolderAsync", args, this.answers.getWorkFolderAsync);
   public readonly beginWork: IRuntimePartContext["beginWork"] = (...args) => this.ask("beginWork", args, this.answers.beginWork);
   public readonly reportWaiting: IRuntimePartContext["reportWaiting"] = (...args) => this.ask("reportWaiting", args, this.answers.reportWaiting);
@@ -101,6 +103,7 @@ export class FakeRuntimePartContext extends Fake<IRuntimePartContext> implements
   }
 
   protected override parts(): readonly Pick<Fake<object>, "beStrict">[] {
-    return [this.database, this.dailyBackup, this.settings, this.log, this.tools, this.permissions, this.webViews, this.files, this.secrets, this.trash, this.appWindows, this.shortcuts];
+    return [this.database, this.dailyBackup, this.settings, this.log, this.tools, this.permissions, this.webViews, this.files, this.secrets, this.trash,
+      this.appWindows, this.shortcuts, this.updates];
   }
 }

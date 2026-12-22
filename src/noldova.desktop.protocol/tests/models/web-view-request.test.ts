@@ -25,6 +25,18 @@ export class WebViewRequestTests {
   }
 
   @TestMethod
+  public pinsItsWireFormForAPopUpAndSaysNothingOfOneOtherwise(): void {
+    const view = { viewId: "1", url: "https://ads.example/ad.js", resourceType: "Script", pageOrigin: "https://example.com" };
+    const popUp = { ...view, isPopUp: true };
+
+    Assert.areEqual(JSON.stringify(popUp), JSON.stringify(WebViewRequest.fromJson(popUp).toJson()));
+    Assert.isTrue(WebViewRequest.fromJson(popUp).isPopUp);
+    Assert.areEqual(JSON.stringify(view), JSON.stringify(WebViewRequest.fromJson({ ...view, isPopUp: false }).toJson()));
+    Assert.isFalse(WebViewRequest.fromJson(view).isPopUp);
+    Assert.areEqual("$.isPopUp", Assert.throws(() => WebViewRequest.fromJson({ ...view, isPopUp: "true" }), JsonException).path);
+  }
+
+  @TestMethod
   public refusesABlankTextAndAnUnknownResourceType(): void {
     const create = (viewId: string, url: string, page: string, frame: string | null): string | undefined =>
       Assert.throws(() => new WebViewRequest(viewId, url, WebViewResourceType.Image, page, frame), ArgumentException).parameterName;

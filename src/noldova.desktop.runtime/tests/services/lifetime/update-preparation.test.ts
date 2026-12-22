@@ -12,11 +12,12 @@ import { rm, writeFile } from "node:fs/promises";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { FailureCode, Request, ShellEvents, ShellMethods, UpdateReady, UpdateRequest, UpdateSaved } from "@noldova/desktop.protocol";
+import { FailureCode, QualifiedName, Request, ShellEvents, ShellMethods, UpdateReady, UpdateRequest, UpdateSaved } from "@noldova/desktop.protocol";
 import { ProcessPresence, RuntimeBuild, ServerSettings, UpdateBarrierState } from "@noldova/desktop.runtime";
 
 import { FileReadsFixture } from "../../fixtures/file-reads.fixture.js";
 import { FolderWatchFixture } from "../../fixtures/folder-watch.fixture.js";
+import { ModuleSourceFixture } from "../../fixtures/module-source.fixture.js";
 import { PausedReadFixture } from "../../fixtures/paused-read.fixture.js";
 import { ProcessTableFixture } from "../../fixtures/process-table.fixture.js";
 import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
@@ -29,6 +30,58 @@ import { WindowsProcessApiFixture } from "../../fixtures/windows-process-api.fix
 
 @TestClass
 export class UpdatePreparationTests {
+  private static readonly READ: QualifiedName = new QualifiedName("watch", "echo");
+  private static readonly PART: string = [
+    "import path from \"node:path\";",
+    String.empty,
+    "export class RuntimePart {",
+    "  async activateAsync(context) {",
+    "    const heard = [];",
+    "    context.updates.onChanged(async () => {",
+    "      const isPreparing = context.updates.isPreparing;",
+    "      const request = { program: process.execPath, arguments: [\"-e\", \"\"], workingFolder: path.resolve(\".\"), environment: {}, inherit: [],",
+    "        isVerbatim: false, secretInput: null, expectedFolder: null };",
+    "      const outcome = await context.startProcessAsync(request).then(() => \"started\", error => error.constructor.name);",
+    "      heard.push(`${isPreparing} ${outcome}`);",
+    "    });",
+    "    context.registerMethod(`${context.moduleId}.echo`, { handleAsync: async () => ({ isPreparing: context.updates.isPreparing, heard }) });",
+    "  }",
+    String.empty,
+    "  async deactivateAsync() {",
+    "  }",
+    "}",
+    String.empty
+  ].join("\n");
+
+  @TestMethod
+  public tellsAModuleThatThePreparationStartedAndOnceItsUpdaterHasGoneThatProgramsStartAgain(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      await using folder = await TemporaryFolderFixture.createAsync();
+      const installation = UpdateBarrierFixture.open(folder.path);
+      await fixture.startAsync(30_000, await fixture.writeModulesAsync([new ModuleSourceFixture("watch", UpdatePreparationTests.PART)]), undefined, process.env,
+        new ServerSettings(undefined, undefined, undefined, undefined, 5_000, 20), installation.folder);
+      const { connection: mainProcess } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      const before = await RuntimeHostFixture.callAsync(mainProcess, "main:1", UpdatePreparationTests.READ, null);
+      const holder = spawn(process.execPath, ["-e", "setInterval(() => undefined, 1000);"], { stdio: "ignore" });
+      await once(holder, "spawn");
+      await UpdateBarrierFixture.holdAsync(installation, Number(holder.pid));
+
+      mainProcess.sendMessages(new Request("main:2", ShellMethods.update, new UpdateRequest(installation.folder).toJson()));
+      await RuntimeHostFixture.readMessagesAsync(mainProcess, 2);
+      holder.kill();
+      await UpdateBarrierFixture.readEventAsync(mainProcess, ShellEvents.updateEnded);
+      const { connection: late } = await fixture.handshakeAsync("late", RuntimeBuild.identity);
+      let after = before;
+      await WaitFixture.untilAsync(async () => {
+        after = await RuntimeHostFixture.callAsync(late, "late:1", UpdatePreparationTests.READ, null);
+        return JSON.stringify(after.payload).includes("false ");
+      }, 30_000);
+
+      Assert.areEqual(JSON.stringify({ isPreparing: false, heard: [] }), JSON.stringify(before.payload));
+      Assert.areEqual(JSON.stringify({ isPreparing: false, heard: ["true UpdatePreparingException", "false started"] }), JSON.stringify(after.payload));
+    });
+  }
+
   @TestMethod
   public reportsAClientThatDoesNotAnswerInTime(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {

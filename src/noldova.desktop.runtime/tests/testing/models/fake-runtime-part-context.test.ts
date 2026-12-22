@@ -37,6 +37,7 @@ export class FakeRuntimePartContextTests {
     trash: ["fake", t => t.trash],
     appWindows: ["fake", t => t.appWindows],
     shortcuts: ["fake", t => t.shortcuts],
+    updates: ["fake", t => t.updates],
     getWorkFolderAsync: ["answered", t => t.getWorkFolderAsync()],
     beginWork: ["answered", t => t.beginWork("Saving the notes")],
     reportWaiting: ["answered", t => t.reportWaiting(new WaitingItem("A note needs a name", new CommandRun(QualifiedName.parse("clock.tick"), null)))],
@@ -182,9 +183,10 @@ export class FakeRuntimePartContextTests {
       Assert.throws(() => context.tools.stopAll("closing"), UnansweredCallException).member,
       Assert.throws(() => context.permissions.onRevoked(() => undefined), UnansweredCallException).member,
       Assert.throws(() => context.appWindows.onChanged(() => undefined), UnansweredCallException).member,
-      Assert.throws(() => context.shortcuts.onChanged(() => undefined), UnansweredCallException).member
+      Assert.throws(() => context.shortcuts.onChanged(() => undefined), UnansweredCallException).member,
+      Assert.throws(() => context.updates.onChanged(() => undefined), UnansweredCallException).member
     ];
 
-    Assert.areEqual("onDependencyChanged|reset|write|onProtocolEvent|stopAll|onRevoked|onChanged|onChanged", refused.join("|"));
+    Assert.areEqual("onDependencyChanged|reset|write|onProtocolEvent|stopAll|onRevoked|onChanged|onChanged|onChanged", refused.join("|"));
   }
 }

@@ -10,6 +10,7 @@ import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
+import type { Worker } from "node:worker_threads";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -278,6 +279,83 @@ export class BackgroundSavesTests {
     Assert.areEqual("2,1000", settings);
     Assert.areEqual(0, size);
     Assert.isTrue(output.text.startsWith(`The thread that saves the database ${missing} in the background ended`), output.text);
+  }
+
+  @TestMethod
+  public async ignoresWhatItsThreadStillSaysAfterItsStop(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using notes = new LoggedNotesFixture(path.join(folder.path, "notes.sqlite"));
+    const output = new TextOutputFixture();
+    const ended = Promise.withResolvers<void>();
+    using answers = new WorkerAnswersFixture();
+    using _ = new WorkerWatchFixture(t => void t.once("exit", () => ended.resolve()));
+    using saves = BackgroundSavesTests.start(notes, output);
+    answers.isHolding = true;
+    notes.lengthenLog();
+    const save = saves.savedAsync();
+    const isHeld = await WaitFixture.untilAsync(() => answers.heldCount === 1, BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS);
+
+    saves.stop();
+    answers.release();
+    const isReady = !await WaitFixture.isPendingAsync(saves.readyAsync());
+    await save;
+    await ended.promise;
+    notes.add();
+    await saves.savedAsync();
+
+    Assert.isTrue(isHeld);
+    Assert.areEqual(true, answers.seen.at(0));
+    Assert.isTrue(isReady);
+    Assert.areEqual("2,1000", notes.readSettings());
+    Assert.areEqual(String.empty, output.text);
+  }
+
+  @TestMethod
+  public async ignoresAnAnswerThatComesBetweenItsThreadsErrorAndExitAndSavesOnWithoutIt(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using notes = new LoggedNotesFixture(path.join(folder.path, "notes.sqlite"));
+    const output = new TextOutputFixture();
+    const started = Promise.withResolvers<Worker>();
+    using answers = new WorkerAnswersFixture();
+    using _ = new WorkerWatchFixture(t => started.resolve(t));
+    using saves = BackgroundSavesTests.start(notes, output);
+    answers.isHolding = true;
+    notes.lengthenLog();
+    const refused = saves.savedAsync().then(() => null, (error: unknown) => error);
+    const isHeld = await WaitFixture.untilAsync(() => answers.heldCount === 1, BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS);
+
+    const worker = await started.promise;
+    worker.emit("error", new RangeError("The thread broke."));
+    answers.release();
+    const isReady = !await WaitFixture.isPendingAsync(saves.readyAsync());
+    const failure = await refused;
+    await worker.terminate();
+    notes.add();
+    await saves.savedAsync();
+    const size = statSync(notes.log).size;
+    saves.stop();
+
+    Assert.isTrue(isHeld);
+    Assert.areEqual(true, answers.seen.at(0));
+    Assert.isTrue(failure instanceof SaveNotFlushedException, String(failure));
+    Assert.isTrue(isReady);
+    Assert.areEqual(0, size);
+  }
+
+  @TestMethod
+  public async saysOnlyOnceThatItsThreadEndedWhenItFailsAndThenExits(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using notes = new LoggedNotesFixture(path.join(folder.path, "notes.sqlite"));
+    const output = new TextOutputFixture();
+    const ended = Promise.withResolvers<void>();
+    using _ = new WorkerWatchFixture(t => void t.once("exit", () => ended.resolve()));
+    using saves = new DisposableSavesFixture(notes, output, undefined, path.join(folder.path, "missing.sqlite"));
+
+    saves.start();
+    await ended.promise;
+    saves.stop();
+
+    Assert.areEqual(2, output.text.split("The thread that saves the database ").length);
   }
 
   @TestMethod

@@ -34,6 +34,7 @@ import type { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
 import { ClientClosures } from "../endpoint/client-closures.js";
 import { WindowKeys } from "../endpoint/window-keys.js";
 import { FileGrantTable } from "../files/file-grant-table.js";
+import { AppUpdates } from "../lifetime/app-updates.js";
 import { StartProgress } from "../lifetime/start-progress.js";
 import type { NotificationCenter } from "../notifications/notification-center.js";
 import { NotificationPolicy } from "../notifications/notification-policy.js";
@@ -78,6 +79,7 @@ export class ModuleHost {
   private readonly onDatabaseDamaged: (moduleId: string, damage: DatabaseDamagedException) => void;
   private readonly openDailyBackup: ((moduleId: string) => IModuleDailyBackup & Disposable) | undefined;
   private readonly appSurface: AppSurface;
+  private readonly updates: AppUpdates;
   private readonly unavailable: ReadonlySet<string>;
   private readonly platformName: string;
   private readonly noldovaDesktop: string | null;
@@ -119,6 +121,7 @@ export class ModuleHost {
     progress: StartProgress = StartProgress.none,
     trash: IModuleTrash = new TrashCenter(),
     onDatabaseDamaged: (moduleId: string, damage: DatabaseDamagedException) => void = () => undefined,
+    updates: AppUpdates = new AppUpdates(diagnostics),
     openDailyBackup?: (moduleId: string) => IModuleDailyBackup & Disposable) {
     this.declarations = declarations;
     this.noldovaDesktop = noldovaDesktop;
@@ -143,6 +146,7 @@ export class ModuleHost {
     this.onDatabaseDamaged = onDatabaseDamaged;
     this.openDailyBackup = openDailyBackup;
     this.appSurface = appSurface;
+    this.updates = updates;
     this.unavailable = new Set(declarations.filter(t => !t.runsOn(platform)).map(t => t.id));
     this.platformName = Resources.platformDisplayNames.get(Resources.modulePlatforms.get(platform) ?? platform) ?? Resources.otherPlatformName;
     this.tools = new ToolRegistry(randomUUID, new ToolSchemaValidator(), permissions);
@@ -384,7 +388,7 @@ export class ModuleHost {
     const context = new ModuleContext(
       declaration, this.dataDirectory, this.methods, this.events, this.commands, this.notifications, this.notificationPolicy, this.services, this.tools,
       settings, this.work, processes, this.diagnostics, this.redactor, database, this.closures, this.webViews, this.grants, this.dependencyStates, this.secrets,
-      this.appSurface, this.windowKeys, this.awake, this.trash, this.openDailyBackup);
+      this.appSurface, this.windowKeys, this.awake, this.trash, this.updates, this.openDailyBackup);
     try {
       await part.activateAsync(context);
     }

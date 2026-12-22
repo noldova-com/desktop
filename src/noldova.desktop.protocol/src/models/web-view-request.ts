@@ -16,7 +16,8 @@ import { WireContract } from "../services/wire-contract.js";
 
 export class WebViewRequest {
   private static readonly FIELDS: readonly string[] = [
-    Resources.viewIdField, Resources.urlField, Resources.resourceTypeField, Resources.pageOriginField, Resources.frameOriginField
+    Resources.viewIdField, Resources.urlField, Resources.resourceTypeField, Resources.pageOriginField, Resources.frameOriginField,
+    Resources.isPopUpField
   ];
   private static readonly TYPES: readonly WebViewResourceType[] = Object.values(WebViewResourceType);
 
@@ -25,8 +26,9 @@ export class WebViewRequest {
   public readonly resourceType: WebViewResourceType;
   public readonly pageOrigin: string;
   public readonly frameOrigin: string | null;
+  public readonly isPopUp: boolean;
 
-  public constructor(viewId: string, url: string, resourceType: WebViewResourceType, pageOrigin: string, frameOrigin: string | null = null) {
+  public constructor(viewId: string, url: string, resourceType: WebViewResourceType, pageOrigin: string, frameOrigin: string | null = null, isPopUp: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(viewId, Resources.viewIdField);
     ArgumentException.throwIfNullOrWhitespace(url, Resources.urlField);
     ArgumentException.throwIfNullOrWhitespace(pageOrigin, Resources.pageOriginField);
@@ -38,6 +40,7 @@ export class WebViewRequest {
     this.resourceType = resourceType;
     this.pageOrigin = pageOrigin;
     this.frameOrigin = frameOrigin;
+    this.isPopUp = isPopUp;
   }
 
   public static fromJson(value: unknown, path?: string): WebViewRequest {
@@ -48,7 +51,8 @@ export class WebViewRequest {
       reader.readString(Resources.urlField),
       reader.readOneOf(Resources.resourceTypeField, WebViewRequest.TYPES),
       reader.readString(Resources.pageOriginField),
-      reader.hasField(Resources.frameOriginField) ? reader.readString(Resources.frameOriginField) : null));
+      reader.hasField(Resources.frameOriginField) ? reader.readString(Resources.frameOriginField) : null,
+      reader.hasField(Resources.isPopUpField) && reader.readBoolean(Resources.isPopUpField)));
   }
 
   public toJson(): JsonObject {
@@ -57,7 +61,8 @@ export class WebViewRequest {
       [Resources.urlField]: this.url,
       [Resources.resourceTypeField]: this.resourceType,
       [Resources.pageOriginField]: this.pageOrigin,
-      ...Object.isNull(this.frameOrigin) ? {} : { [Resources.frameOriginField]: this.frameOrigin }
+      ...Object.isNull(this.frameOrigin) ? {} : { [Resources.frameOriginField]: this.frameOrigin },
+      ...this.isPopUp ? { [Resources.isPopUpField]: true } : {}
     };
   }
 }

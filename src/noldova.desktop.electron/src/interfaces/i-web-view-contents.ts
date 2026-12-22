@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { RenderProcessGoneDetails, WindowOpenHandlerResponse } from "electron";
+import type { RenderProcessGoneDetails } from "electron";
 
 import type { IFindInPageOptions } from "./i-find-in-page-options.js";
 import type { IFoundInPageResult } from "./i-found-in-page-result.js";
@@ -26,6 +26,7 @@ import type { IWebViewPointerEvent } from "./i-web-view-pointer-event.js";
 import type { IWindowNavigation } from "./i-window-navigation.js";
 import type { IWindowOpenDetails } from "./i-window-open-details.js";
 import type { WebViewHistory } from "../models/web-view-history.js";
+import type { WindowOpenAnswer } from "../models/window-open-answer.js";
 
 export interface IWebViewContents {
   readonly id: number;
@@ -48,7 +49,7 @@ export interface IWebViewContents {
   goForward(): void;
   reload(): void;
   stop(): void;
-  setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenHandlerResponse): void;
+  setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenAnswer): void;
   setWebRTCIPHandlingPolicy(policy: "disable_non_proxied_udp"): void;
   getZoomFactor(): number;
   setZoomFactor(factor: number): void;
