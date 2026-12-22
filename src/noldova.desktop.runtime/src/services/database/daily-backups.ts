@@ -32,7 +32,7 @@ export class DailyBackups {
   public constructor(
     directory: DataDirectory,
     diagnostics: Writable,
-    meetDamage: (owner: string, file: string, problem: string) => void = () => undefined,
+    meetDamage: (owner: string, file: string, problem: string) => void,
     now: () => Date = () => new Date()) {
     this.directory = directory;
     this.diagnostics = diagnostics;

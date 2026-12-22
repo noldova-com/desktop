@@ -41,7 +41,6 @@ import { PermissionCenter } from "../permissions/permission-center.js";
 import type { ProcessSupervisor } from "../process/process-supervisor.js";
 import type { CommandRegistry } from "../registry/command-registry.js";
 import { DatabaseDamage } from "../database/database-damage.js";
-import { ModuleDailyBackup } from "../database/module-daily-backup.js";
 import { ModuleDatabase } from "../database/module-database.js";
 import type { EventRegistry } from "../registry/event-registry.js";
 import type { MethodRegistry } from "../registry/method-registry.js";
@@ -77,7 +76,7 @@ export class ModuleHost {
   private readonly secrets: ISecretBackend;
   private readonly trash: IModuleTrash;
   private readonly onDatabaseDamaged: (moduleId: string, damage: DatabaseDamagedException) => void;
-  private readonly openDailyBackup: (moduleId: string) => IModuleDailyBackup & Disposable;
+  private readonly openDailyBackup: ((moduleId: string) => IModuleDailyBackup & Disposable) | undefined;
   private readonly appSurface: AppSurface;
   private readonly unavailable: ReadonlySet<string>;
   private readonly platformName: string;
@@ -120,8 +119,7 @@ export class ModuleHost {
     progress: StartProgress = StartProgress.none,
     trash: IModuleTrash = new TrashCenter(),
     onDatabaseDamaged: (moduleId: string, damage: DatabaseDamagedException) => void = () => undefined,
-    openDailyBackup: (moduleId: string) => IModuleDailyBackup & Disposable =
-    t => new ModuleDailyBackup(t, dataDirectory.backupsFolder, diagnostics, () => undefined)) {
+    openDailyBackup?: (moduleId: string) => IModuleDailyBackup & Disposable) {
     this.declarations = declarations;
     this.noldovaDesktop = noldovaDesktop;
     this.progress = progress;

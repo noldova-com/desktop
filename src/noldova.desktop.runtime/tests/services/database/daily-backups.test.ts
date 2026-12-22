@@ -47,7 +47,7 @@ export class DailyBackupsTests {
       app.exec("INSERT INTO items VALUES ('during', NULL)");
       return DailyBackupsTests.MANY;
     });
-    const daily = new DailyBackups(directory, settings.diagnostics, undefined, () => new Date(DailyBackupsTests.NOW));
+    const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW));
     const checks = DailyBackupsTests.createChecks(directory, settings);
     const entry = daily.open("notes");
     let changes = 0;
@@ -81,7 +81,7 @@ export class DailyBackupsTests {
     let isFull = true;
     using _space = new FolderSpaceFixture(() => isFull && steps++ >= freeSteps ? 1 : DailyBackupsTests.MANY);
     let now = new Date(DailyBackupsTests.NOW);
-    const daily = new DailyBackups(directory, settings.diagnostics, undefined, () => now);
+    const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => now);
     const checks = DailyBackupsTests.createChecks(directory, settings);
     const entry = daily.open("notes");
     entry.turn(true);
@@ -119,7 +119,7 @@ export class DailyBackupsTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
-    const daily = new DailyBackups(directory, settings.diagnostics, undefined, () => new Date(DailyBackupsTests.NOW));
+    const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW));
     const checks = DailyBackupsTests.createChecks(directory, settings);
     const entry = daily.open("notes");
     let steps = 0;
@@ -147,7 +147,7 @@ export class DailyBackupsTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
     const now = (): Date => new Date(DailyBackupsTests.NOW);
-    const daily = new DailyBackups(directory, settings.diagnostics, undefined, now);
+    const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, now);
     const checks = DailyBackupsTests.createChecks(directory, settings);
     const entry = daily.open("notes");
     entry.turn(true);
@@ -161,7 +161,7 @@ export class DailyBackupsTests {
       left = (await readdir(directory.backupsFolder)).sort().join();
     }
     daily.end();
-    const next = new DailyBackups(directory, settings.diagnostics, undefined, now);
+    const next = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, now);
     const nextChecks = DailyBackupsTests.createChecks(directory, settings);
     next.start(nextChecks);
     next.open("notes").turn(true);
@@ -171,6 +171,37 @@ export class DailyBackupsTests {
     Assert.areEqual(`.backup-guard,${DailyBackupsTests.OLDER},${DailyBackupsTests.OLDER}-record`, left);
     Assert.isFalse(settings.diagnostics.text.includes("backup"), settings.diagnostics.text);
     Assert.areEqual(DailyBackupsTests.NEWER, await DailyBackupsTests.listAsync(directory));
+  }
+
+  @TestMethod
+  public async stopsWaitingForALockedDatabaseOnceItIsTurnedOffAndCopiesItWhenItIsOnAgain(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
+    using app = new DatabaseSync(directory.locateModuleDatabase("notes"));
+    app.exec("BEGIN EXCLUSIVE");
+    const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW));
+    const checks = DailyBackupsTests.createChecks(directory, settings);
+    const entry = daily.open("notes");
+    entry.turn(true);
+    let left: string;
+    {
+      using _space = new FolderSpaceFixture(() => {
+        entry.turn(false);
+        return DailyBackupsTests.MANY;
+      });
+      daily.start(checks);
+      await checks.running;
+      left = await DailyBackupsTests.listAsync(directory);
+    }
+    app.exec("COMMIT");
+    entry.turn(true);
+    await checks.running;
+    daily.end();
+
+    Assert.areEqual(DailyBackupsTests.OLDER, left);
+    Assert.areEqual(DailyBackupsTests.NEWER, await DailyBackupsTests.listAsync(directory));
+    Assert.areEqual(String.empty, settings.diagnostics.text);
   }
 
   @TestMethod
@@ -211,7 +242,7 @@ export class DailyBackupsTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
-    const daily = new DailyBackups(directory, settings.diagnostics, undefined, () => new Date(moment));
+    const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(moment));
     const checks = DailyBackupsTests.createChecks(directory, settings);
     daily.open("notes").turn(true);
 
@@ -233,7 +264,7 @@ export class DailyBackupsTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
     let now = new Date("2026-10-02T07:50:00Z");
-    const daily = new DailyBackups(directory, settings.diagnostics, undefined, () => now);
+    const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => now);
     const checks = DailyBackupsTests.createChecks(directory, settings);
     daily.open("notes").turn(true);
     daily.open("tasks");
@@ -263,7 +294,7 @@ export class DailyBackupsTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
-    const daily = new DailyBackups(directory, settings.diagnostics, undefined, () => new Date(DailyBackupsTests.NOW));
+    const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW));
     const isChecked = why === "its record can't be written";
     const checks = new BackupChecks(directory.backupsFolder, new BackupCheckStarterFixture((moduleId, request) =>
       isChecked ? settings.processes.startAsync(moduleId, request) : Promise.reject(new TypeError("Fixture did not start"))), settings.diagnostics,
@@ -290,7 +321,7 @@ export class DailyBackupsTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
-    const entry = new DailyBackups(directory, settings.diagnostics).open("notes");
+    const entry = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage).open("notes");
     const heard: string[] = [];
     entry.onChanged(() => {
       throw new TypeError("Fixture failed");
@@ -312,7 +343,7 @@ export class DailyBackupsTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
-    const daily = new DailyBackups(directory, settings.diagnostics);
+    const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage);
     const entry = daily.open("notes");
     const isAwaited = [await daily.isAwaitedAsync("notes", "20261002T080000Z"), await daily.isAwaitedAsync("tasks", "20261002T080000Z")];
 
@@ -331,6 +362,10 @@ export class DailyBackupsTests {
       daily.end();
       void checks.endAsync();
     }
+  }
+
+  private static failOnDamage(this: void, owner: string, file: string, problem: string): void {
+    Assert.fail(`${owner} ${file}: ${problem}`);
   }
 
   private static createChecks(directory: DataDirectory, settings: SettingsFixture): BackupChecks {
