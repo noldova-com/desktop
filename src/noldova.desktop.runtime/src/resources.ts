@@ -494,11 +494,20 @@ export class Resources {
   public static readonly removalAttempts: number = 20;
   public static readonly backupInfix: string = "-before-migration-";
   public static readonly updateBackupInfix: string = "-before-update-";
+  public static readonly dailyBackupInfix: string = "-daily-";
+  public static readonly dailyBackupPeriod: number = 86_400_000;
+  public static readonly dailyBackupRetryPause: number = 3_600_000;
+  public static readonly dailyBackupCheckInterval: number = 900_000;
+  public static readonly dailyBackupSpaceReserve: number = 104_857_600;
+  public static readonly dailyBackupFailed: string = "The backup couldn't be made.";
+  public static readonly dailyBackupDatabaseDamaged: string = "The database is damaged.";
+  public static readonly pageSizeStatement: string = "PRAGMA page_size";
+  public static readonly pageSizeColumn: string = "page_size";
   public static readonly backupExtension: string = ".sqlite";
   public static readonly backupGuardFileName: string = ".backup-guard";
-  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-unchecked|-unreported|-damaged|-days|-clone)?$/u;
-  public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-before-(?:migration|update)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
-  public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-(?:[2-9]|[1-9]\d+)|update)-(\d{8}T\d{6}Z)\.sqlite\.tmp(?:-journal|-wal|-shm|-clone)?$/u;
+  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-unchecked|-unreported|-damaged|-days|-clone)?$/u;
+  public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-(?:before-(?:migration|update)|daily)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
+  public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-(?:[2-9]|[1-9]\d+)|update)|daily)-(\d{8}T\d{6}Z)\.sqlite\.tmp(?:-journal|-wal|-shm|-clone)?$/u;
   public static readonly timestampPattern: RegExp = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/u;
   public static readonly timestampReplacement: string = "$1-$2-$3T$4:$5:$6Z";
   public static readonly uncheckedBackupPattern: RegExp = /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-before-migration-\d+-\d{8}T\d{6}Z\.sqlite$/u;
@@ -1093,7 +1102,7 @@ export class Resources {
   public static readonly mixedPartPattern: RegExp = /^(?=.*[0-9])(?=.*[a-z])(?=.*[A-Z])/;
   public static readonly tokenTextPattern: RegExp = /^[A-Za-z0-9+=]+$/;
   public static readonly identifierPattern: RegExp = /^[A-Z][a-z]{2,}(?:[A-Z][a-z]{2,})+$/;
-  public static readonly backupValuePattern: RegExp = /^[a-z][a-z0-9-]{0,30}-before-(?:migration-\d{1,6}|update)-\d{8}T\d{6}Z$/;
+  public static readonly backupValuePattern: RegExp = /^[a-z][a-z0-9-]{0,30}-(?:before-(?:migration-\d{1,6}|update)|daily)-\d{8}T\d{6}Z$/;
   public static readonly tokenPartAverageLength: number = 12;
   public static readonly urlCredentialsPattern: RegExp = /(?<=[A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\s/?#]+@/g;
   public static get urlCredentialsReplacement(): string {
@@ -1929,6 +1938,30 @@ export class Resources {
 
   public static formatUpdateBackupSeries(owner: string): string {
     return `${owner}${Resources.updateBackupInfix}`;
+  }
+
+  public static formatDailyBackupName(owner: string, timestamp: string): string {
+    return `${Resources.formatDailyBackupSeries(owner)}${timestamp}${Resources.backupExtension}`;
+  }
+
+  public static formatDailyBackupSeries(owner: string): string {
+    return `${owner}${Resources.dailyBackupInfix}`;
+  }
+
+  public static formatDailyBackupNotMade(file: string, reason: string): string {
+    return `The runtime made no daily backup of ${file}, so the older one stays: ${reason}\n`;
+  }
+
+  public static formatDailyBackupListenerFailed(owner: string, reason: string): string {
+    return `The module ${owner} failed to hear of its daily backup: ${reason}\n`;
+  }
+
+  public static formatDailyBackupUnrecorded(file: string): string {
+    return `The daily backup ${file} could not be recorded.`;
+  }
+
+  public static formatDailyBackupCheckUnfinished(file: string, reason: string): string {
+    return `The check of the daily backup ${file} ended without a result: ${reason}\n`;
   }
 
   public static formatMovedFolderName(root: string, timestamp: string): string {

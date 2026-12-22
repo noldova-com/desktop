@@ -48,6 +48,7 @@ export class RuntimeApiTests {
       "HandshakeIdentityMismatchException",
       "HandshakeTimedOutException",
       "RuntimeUnreachableException",
+      "DailyBackupStatus",
       "DataDirectory",
       "DataDirectoryInspection",
       "DataDirectoryInspector",

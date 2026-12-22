@@ -34,14 +34,18 @@ export class BackupRetention {
   }
 
   public static async findNewestAsync(folder: string, owner: string): Promise<string | null> {
-    const found: BackupFileName[] = [];
-    for (const name of await FilePresence.unlessMissingAsync(readdir(folder)) ?? []) {
-      const parsed = BackupFileName.parse(name, `${owner}${Resources.backupInfix}`) ?? BackupFileName.parse(name, Resources.formatUpdateBackupSeries(owner));
-      if (!Object.isNull(parsed) && await BackupRetention.isVerifiedAsync(path.join(folder, name)))
-        found.push(parsed);
-    }
-    const newest = found.sort((a, b) => b.compare(a)).at(0);
+    const series = [`${owner}${Resources.backupInfix}`, Resources.formatUpdateBackupSeries(owner), Resources.formatDailyBackupSeries(owner)];
+    const newest = (await BackupRetention.listCheckedAsync(folder, series)).at(0);
     return Object.isUndefined(newest) ? null : path.join(folder, newest.name);
+  }
+
+  public static async listCheckedAsync(folder: string, series: readonly string[]): Promise<readonly BackupFileName[]> {
+    const found: BackupFileName[] = [];
+    for (const name of await FilePresence.unlessMissingAsync(readdir(folder)) ?? [])
+      for (const parsed of series.map(t => BackupFileName.parse(name, t)))
+        if (!Object.isNull(parsed) && await BackupRetention.isVerifiedAsync(path.join(folder, name)))
+          found.push(parsed);
+    return found.sort((a, b) => b.compare(a));
   }
 
   public static async findOwnAsync(file: string): Promise<BigIntStats | null> {
@@ -105,7 +109,8 @@ export class BackupRetention {
       if (Object.isNull(match))
         continue;
       const start = String(match[1]);
-      if (start.endsWith(Resources.updateBackupInfix) || owners.has(start.slice(0, -Resources.backupInfix.length)))
+      const infix = start.endsWith(Resources.dailyBackupInfix) ? Resources.dailyBackupInfix : Resources.backupInfix;
+      if (start.endsWith(Resources.updateBackupInfix) || owners.has(start.slice(0, -infix.length)))
         series.add(start);
     }
     return [...series];

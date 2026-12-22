@@ -16,6 +16,7 @@ export class RuntimeTestingApiTests {
     const exportNames = [
       "FakeAppShortcuts",
       "FakeAppWindows",
+      "FakeModuleDailyBackup",
       "FakeModuleDatabase",
       "FakeModuleLog",
       "FakeModuleSecrets",

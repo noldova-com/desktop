@@ -36,6 +36,7 @@ export class ModuleActivationTests {
     await host.activateAsync(settings.service, settings.processes);
     const database = notes.context?.database;
     const missing = Assert.throws(() => tasks.context?.database, ModuleDatabaseException);
+    Assert.throws(() => tasks.context?.dailyBackup, ModuleDatabaseException);
     await host.deactivateAsync();
 
     Assert.isTrue(database instanceof ModuleDatabase);

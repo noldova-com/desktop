@@ -23,6 +23,7 @@ import { ServiceNotOwnedException } from "../../exceptions/service-not-owned.exc
 import { ServiceTypeMismatchException } from "../../exceptions/service-type-mismatch.exception.js";
 import { WaitingCommandNotAllowedException } from "../../exceptions/waiting-command-not-allowed.exception.js";
 import type { IMethodHandler } from "../../interfaces/i-method-handler.js";
+import type { IModuleDailyBackup } from "../../interfaces/i-module-daily-backup.js";
 import type { IModuleDatabase } from "../../interfaces/i-module-database.js";
 import type { IModuleLog } from "../../interfaces/i-module-log.js";
 import type { IModuleSecrets } from "../../interfaces/i-module-secrets.js";
@@ -57,6 +58,7 @@ import { AppSurface } from "../app-surface/app-surface.js";
 import { ModuleAppShortcuts } from "../app-surface/module-app-shortcuts.js";
 import { ModuleAppWindows } from "../app-surface/module-app-windows.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
+import { ModuleDailyBackup } from "../database/module-daily-backup.js";
 import type { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
 import { ClientClosures } from "../endpoint/client-closures.js";
 import { WindowKeys } from "../endpoint/window-keys.js";
@@ -99,6 +101,7 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
   private readonly registrations: Disposable[] = [];
   private readonly stopping: AbortController = new AbortController();
   private readonly moduleDatabase: IModuleDatabase | undefined;
+  private readonly moduleDailyBackup: IModuleDailyBackup;
   private readonly closures: ClientClosures;
   private readonly windowKeys: WindowKeys;
   private readonly dependencyStates: DependencyStates;
@@ -140,7 +143,9 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     appSurface: AppSurface = new AppSurface(closures, process.platform, diagnostics),
     windowKeys: WindowKeys = new WindowKeys(closures, diagnostics),
     awake: WorkTracker = new WorkTracker(() => undefined),
-    trash: IModuleTrash = new TrashCenter()) {
+    trash: IModuleTrash = new TrashCenter(),
+    openDailyBackup: (moduleId: string) => IModuleDailyBackup & Disposable =
+    t => new ModuleDailyBackup(t, dataDirectory.backupsFolder, diagnostics, () => undefined)) {
     this.declaration = declaration;
     this.dependencyStates = dependencyStates;
     this.moduleDatabase = database;
@@ -155,6 +160,9 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     this.processes = processes;
     this.closures = closures;
     this.windowKeys = windowKeys;
+    const dailyBackup = openDailyBackup(declaration.id);
+    this.moduleDailyBackup = dailyBackup;
+    this.registrations.push(dailyBackup);
     this.moduleFolder = dataDirectory.locateModuleFolder(declaration.id);
     this.workFolder = dataDirectory.locateWorkFolder(declaration.id);
     this.settings = new ModuleSettings(declaration, settings, this.registrations, this.stopping.signal);
@@ -179,6 +187,12 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     if (Object.isUndefined(this.moduleDatabase))
       throw new ModuleDatabaseException(this.declaration.id);
     return this.moduleDatabase;
+  }
+
+  public get dailyBackup(): IModuleDailyBackup {
+    if (Object.isUndefined(this.moduleDatabase))
+      throw new ModuleDatabaseException(this.declaration.id);
+    return this.moduleDailyBackup;
   }
 
   public async getWorkFolderAsync(): Promise<string> {

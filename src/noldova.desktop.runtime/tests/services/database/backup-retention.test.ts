@@ -35,10 +35,11 @@ export class BackupRetentionTests {
     const removed = ["desktop-before-update-20261001T080910Z.sqlite", "desktop-before-update-20261002T080910Z.sqlite",
       "desktop-before-migration-9-20261011T080910Z.sqlite", "desktop-before-migration-10-20261010T080910Z.sqlite",
       "notes-before-update-20261001T080910Z.sqlite", "notes-before-update-20261002T080910Z.sqlite",
-      "team-notes-before-migration-1-20261001T080910Z.sqlite", "team-notes-before-update-20261001T080910Z.sqlite"];
+      "team-notes-before-migration-1-20261001T080910Z.sqlite", "team-notes-before-update-20261001T080910Z.sqlite", "team-notes-daily-20261001T080910Z.sqlite"];
     const kept = ["desktop-before-update-20261019T120000Z.sqlite", "desktop-before-update-20271101T080910Z.sqlite",
       "desktop-before-migration-10-20261011T080910Z.sqlite", "notes-before-update-20261003T080910Z.sqlite",
-      "team-notes-before-migration-1-20261002T080910Z.sqlite", "team-notes-before-update-20261002T080910Z.sqlite"];
+      "team-notes-before-migration-1-20261002T080910Z.sqlite", "team-notes-before-update-20261002T080910Z.sqlite", "team-notes-daily-20261002T080910Z.sqlite",
+      "tasks-daily-20261001T080910Z.sqlite", "tasks-daily-20261002T080910Z.sqlite"];
     for (const name of [...removed, ...kept])
       await BackupRetentionTests.writeBackupAsync(folder.path, name);
     const others = ["desktop-before-update-20261001T080910Z.sqlite.tmp", "desktop-before-update-20261019T120000Z.sqlite-wal", "notes.sqlite",
@@ -51,6 +52,17 @@ export class BackupRetentionTests {
 
     Assert.areEqual(BackupRetentionTests.list([".backup-guard", ...others], kept), (await readdir(folder.path)).sort().join(","));
     Assert.areEqual(String.empty, output.text);
+  }
+
+  @TestMethod
+  public async findsTheNewestCheckedBackupOfAnyKind(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const daily = "notes-daily-20261003T080910Z.sqlite";
+    for (const name of ["notes-before-migration-1-20261002T080910Z.sqlite", "notes-before-update-20261001T080910Z.sqlite", daily])
+      await BackupRetentionTests.writeBackupAsync(folder.path, name);
+    await writeFile(path.join(folder.path, "notes-daily-20261004T080910Z.sqlite"), "unchecked");
+
+    Assert.areEqual(path.join(folder.path, daily), await BackupRetention.findNewestAsync(folder.path, "notes"));
   }
 
   @TestMethod

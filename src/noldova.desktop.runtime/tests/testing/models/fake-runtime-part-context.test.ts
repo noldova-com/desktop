@@ -26,6 +26,7 @@ export class FakeRuntimePartContextTests {
   private static readonly HANDLER: IMethodHandler = { handleAsync: () => Promise.resolve(null) };
   private static readonly MEMBERS: Readonly<Record<keyof IRuntimePartContext, FakeMember<IRuntimePartContext>>> = {
     database: ["fake", t => t.database],
+    dailyBackup: ["fake", t => t.dailyBackup],
     settings: ["fake", t => t.settings],
     log: ["fake", t => t.log],
     tools: ["fake", t => t.tools],

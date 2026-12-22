@@ -337,6 +337,46 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
+  public makesADailyBackupForAModuleThatAsksAndOnlyThenRemovesTheCopyMadeBeforeAMigration(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDailyPart())]);
+      await mkdir(directory.backupsFolder, { recursive: true });
+      const copy = await RuntimeHostTests.writeCountedCopyAsync(directory, "notes");
+      const found: string[] = [];
+
+      for (let round = 0; round < 2; round++) {
+        const host = await fixture.startAsync(30_000, declarations);
+        await host.backupChecks;
+        host.requestStop("test");
+        await host.waitForStopAsync();
+        const daily = (await readdir(directory.backupsFolder)).filter(t => t.startsWith("notes-daily-"));
+        found.push(`${String(existsSync(copy))} ${daily.map(t => t.slice(t.indexOf(".sqlite"))).join()}`);
+      }
+
+      Assert.areEqual("true .sqlite,.sqlite-record|false .sqlite,.sqlite-record", found.join("|"));
+    });
+  }
+
+  @TestMethod
+  public tellsOfDamageThatADailyBackupFinds(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDailyPart())]);
+      (await ModuleDatabase.openAsync(directory, "notes", [new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"])])).close();
+      await CorruptDatabaseFixture.damageAsync(directory.locateModuleDatabase("notes"));
+
+      const host = await fixture.startAsync(30_000, declarations);
+      await host.backupChecks;
+      host.requestStop("test");
+      await host.waitForStopAsync();
+
+      Assert.areEqual("notes's database is damaged", host.notifications.list.notifications.map(t => t.post.title).join());
+      Assert.isFalse((await readdir(directory.backupsFolder)).some(t => t.startsWith("notes-daily-")));
+    });
+  }
+
+  @TestMethod
   @TestData("notes", "notes")
   @TestData("desktop", ProductInfo.current.name)
   public keepsTheCopyAfterSevenGoodDaysWhileTheDatabaseIsDamagedThoughNobodyMeetsIt(owner: string, name: string): Promise<void> {
@@ -1165,6 +1205,21 @@ export class RuntimeHostTests {
     await BackupRecord.writeAsync(copy, new TextOutputFixture());
     await writeFile(`${copy}-days`, RuntimeHostTests.SIX_DAYS);
     return copy;
+  }
+
+  private static createDailyPart(): string {
+    const api = pathToFileURL(path.join(path.dirname(RuntimeEntry.entryPath), "..", "api", "index.js")).href;
+    return [
+      `import { Migration } from ${JSON.stringify(api)};`,
+      "export class RuntimePart {",
+      "  migrations = [new Migration(\"create-items\", [\"CREATE TABLE items (name TEXT) STRICT\"])];",
+      "  async activateAsync(context) {",
+      "    context.dailyBackup.turn(true);",
+      "  }",
+      "  async deactivateAsync() {}",
+      "}",
+      String.empty
+    ].join("\n");
   }
 
   private static createRetryingMigrationPart(): string {

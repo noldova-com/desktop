@@ -338,7 +338,7 @@ SQLite holds every durable record.
   The end of a check, with its record and the removal of older backups, takes turns with switching modules on and off, since a migration needs the same guard of the `backups` folder.
   Only a clone with the name of a migration's backup waits for that check; `DatabaseBackup.createAsync` checks a clone with any other name before it publishes it.
   When the check finds damage, the database itself was damaged before the migration: the clone stays with a `<name>-unreported` file in place of `-unchecked`, the older backups stay too, the module keeps running, and nothing is restored by itself.
-  The runtime then posts `desktop.databaseDamaged`, an error that says which database is damaged and where its last checked backup is, of a migration or an update, and writes the same with SQLite's first findings to its log.
+  The runtime then posts `desktop.databaseDamaged`, an error that says which database is damaged and where its last checked backup is, of a migration, an update or a day, and writes the same with SQLite's first findings to its log.
   Each start posts it again, without a new check, until the person has read, dismissed or cleared it in a window, since a runtime that only the command line uses stops with nobody having seen it; then `<name>-unreported` becomes `<name>-damaged`, and it isn't posted again.
   Until then no removal of older backups touches the clone or its `<name>-unreported` file, however many later backups passed their check, so the person always hears of it.
   Once it is `<name>-damaged`, a later backup that passes its check replaces it like any older backup.
@@ -453,6 +453,17 @@ SQLite holds every durable record.
   The runtime looks at that before the full check too, so a copy that couldn't go, such as one whose data directory was moved to another computer, starts no check.
   The runtime's log then names the copy, its size and the number of days; when the copy can't be removed, the next good start tries again.
   A failure, even in releasing the guard, is written to the log and never fails the start.
+- A module can ask for a daily backup of its database, which the runtime makes while the module leaves it on, as `<owner>-daily-<timestamp>.sqlite` in the `backups` folder.
+  It is made soon after a start, or while the app runs, once no daily backup that passed its check is less than 24 hours from now by the computer's clock, so a clock set back or ahead makes at most one too many; the runtime looks every 15 minutes.
+  It is always SQLite's online copy, never a clone, since a copy that shares its blocks with the database is lost with them.
+  The copy reads in one transaction, so it holds the database as it was when the copy began while the app goes on writing, and the write-ahead log grows meanwhile.
+  Then the full integrity check runs on the copy, in a process of its own and one at a time with the other checks, and only a copy that passes gets its name and its record, and lets the older daily backup go.
+  A daily backup never pushes out a migration's or an update's copy, nor they a daily one, and the seven days above never remove it.
+  Before the copy, the drive needs room for the database and its log plus a tenth and 100 MB, on every system; between its steps, for what is left to copy plus 100 MB.
+  When there is less, the copy stops, the older backup stays, the module can read why, and the next try comes an hour later, as after any other failure.
+  A quit, or turning it off, stops the copy or its check at once and leaves nothing behind.
+  A copy that fails its check is removed, the older one stays, `desktop.databaseDamaged` is posted, and there is no other try until the next start.
+  While a module's daily backup is on, the copy made before a migration goes only once a daily backup made after it has passed its check; while it is off, the seven days alone decide.
 - Related writes and their change records commit together in one database.
 
 | State | Owner |

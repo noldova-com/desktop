@@ -34,6 +34,8 @@ export class DataDirectoryInspectorTests {
     "desktop-before-update-20261001T120000Z.sqlite-source",
     "desktop-before-migration-3-20261001T120000Z.sqlite-shm",
     "notes-app-before-migration-1-20261001T120000Z.sqlite",
+    "notes-app-daily-20261001T120000Z.sqlite",
+    "notes-app-daily-20261001T120000Z.sqlite-record",
     "notes-app-before-update-20261002T120000Z.sqlite.tmp-journal"
   ];
 
