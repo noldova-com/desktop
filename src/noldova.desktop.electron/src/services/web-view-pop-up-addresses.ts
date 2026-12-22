@@ -14,48 +14,70 @@ export class WebViewPopUpAddresses {
   private readonly addresses: Set<string> = new Set();
   private hasPopUp: boolean = false;
   private isFull: boolean = false;
+  private length: number = 0;
 
   public note(url: string): void {
     this.hasPopUp = true;
     const address = URL.parse(url);
     if (Object.isNull(address) || !Resources.webViewSchemes.includes(address.protocol))
       return;
-    if (this.addresses.size >= Resources.popUpAddressLimit) {
-      this.isFull = true;
-      return;
-    }
-    this.addresses.add(address.href);
+    this.add(address.href);
     address.hash = String.empty;
-    this.addresses.add(address.href);
+    this.add(address.href);
   }
 
   public clear(): void {
     this.addresses.clear();
     this.hasPopUp = false;
     this.isFull = false;
+    this.length = 0;
   }
 
-  public leaveOut(method: string, fields: JsonObject, page: string): JsonObject | null {
+  public leaveOut(method: string, fields: JsonObject, page: string, mainFrame: string | null): JsonObject | null {
     if (method === Resources.windowOpenEvent)
       return { ...fields, [Resources.urlField]: WebViewPopUpAddresses.originOf(fields[Resources.urlField]) };
-    if (!this.hasPopUp || Resources.ownNavigationEvents.includes(method))
+    if (!this.hasPopUp)
       return fields;
-    return this.names(fields, page) ? null : WebViewPopUpAddresses.cut(fields, page);
+    if (method === Resources.navigationRequestEvent)
+      return !Object.isNull(mainFrame) && fields[Resources.frameIdField] === mainFrame ? fields : null;
+    if (Resources.ownNavigationEvents.includes(method))
+      return fields;
+    return WebViewPopUpAddresses.measure(fields) > Resources.popUpEventTextLimit || this.names(fields, page) ? null : WebViewPopUpAddresses.cut(fields, page);
+  }
+
+  private add(address: string): void {
+    if (this.addresses.has(address))
+      return;
+    if (this.addresses.size >= Resources.popUpAddressLimit || this.length + address.length > Resources.popUpAddressTextLimit) {
+      this.isFull = true;
+      return;
+    }
+    this.addresses.add(address);
+    this.length += address.length;
   }
 
   private names(value: JsonValue, page: string): boolean {
     if (Object.isString(value))
-      return this.isFull ? value !== page && Resources.addressPathPattern.test(value) : [...this.addresses].some(t => t !== page && WebViewPopUpAddresses.holds(value, t));
+      return this.isFull ? value !== page && Resources.addressPathPattern.test(value) : this.isNamedIn(value, page);
     return Object.isObject(value) && Object.values(value).some(t => this.names(t, page));
   }
 
-  private static holds(text: string, address: string): boolean {
-    for (let at = text.indexOf(address); at >= 0; at = text.indexOf(address, at + 1)) {
-      const next = text.charAt(at + address.length);
-      if (next.length === 0 || Resources.addressEndPattern.test(next))
-        return true;
-    }
+  private isNamedIn(text: string, page: string): boolean {
+    for (const { index } of text.matchAll(Resources.addressStartPattern))
+      for (const address of this.addresses)
+        if (address !== page && text.startsWith(address, index) && WebViewPopUpAddresses.endsAt(text, index + address.length))
+          return true;
     return false;
+  }
+
+  private static endsAt(text: string, at: number): boolean {
+    return at === text.length || Resources.addressEndPattern.test(text.charAt(at));
+  }
+
+  private static measure(value: JsonValue): number {
+    if (Object.isString(value))
+      return value.length;
+    return Object.isObject(value) ? Object.values(value).reduce<number>((total, t) => total + WebViewPopUpAddresses.measure(t), 0) : 0;
   }
 
   private static cut(fields: JsonObject, page: string): JsonObject {
@@ -64,7 +86,7 @@ export class WebViewPopUpAddresses {
 
   private static cutValue(value: JsonValue, page: string): JsonValue {
     if (Object.isString(value))
-      return value.replace(Resources.addressDetailPattern, (address: string, start: string) => address === page ? address : start);
+      return value.replace(Resources.addressPattern, (address: string) => address === page ? address : address.split(Resources.addressDetailPattern, 1).join(String.empty));
     if (Array.isArray(value))
       return value.map(t => WebViewPopUpAddresses.cutValue(t, page));
     return Object.isPlainObject(value) ? WebViewPopUpAddresses.cut(value as JsonObject, page) : value;

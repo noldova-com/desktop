@@ -345,8 +345,10 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
   A module that lists `Page.windowOpen` gets only the origin of the address the page asked for, for every window a page asks for in a view that may open pop-ups.
 - Nothing of the pop-up comes through its view: the view's events, state, title, pictures and debugger commands stay about the view's own page.
   While a view has a pop-up, and until it shows another page without one, an event of any domain that names an address of the pop-up's pages or frames in any field isn't sent, and every other address in an event loses its query and fragment, except the view's own page's.
-  Only the navigations of the view's own frames, `Page.frameRequestedNavigation`, `Page.frameStartedNavigating`, `Page.frameNavigated` and `Page.navigatedWithinDocument`, keep the address they are about, which is the view's own.
-  Once a view's pop-ups have had more than 1,000 addresses, no other event that names an address with a path, except the view's own page's, is sent until then.
+  Only the navigations of the view's own frames, `Page.frameStartedNavigating`, `Page.frameNavigated` and `Page.navigatedWithinDocument`, and `Page.frameRequestedNavigation` for the view's main frame, keep the address they are about, which is the view's own.
+  `Page.frameRequestedNavigation` for any other frame isn't sent in that time, since the page can send its pop-up on.
+  Neither is any other event with more than 65,536 characters of text.
+  Once a view's pop-ups have had more than 1,000 addresses, or addresses of more than 262,144 characters together, no other event that names an address with a path, except the view's own page's, is sent until then.
   A stated limit: what the opener's own script learns from its pop-up and then shows or writes itself, such as a code it got by `postMessage`, is the opener's own content, and the view's events and pictures carry it like any other.
   A pop-up of the opener's own site can also write into the opener's page and console itself, as any page can with a window of its own site; what it writes there, its own text included, is the opener's content too, and reaches a tool like the page's own.
   Only the module's filter hears the pop-up's addresses, marked `isPopUp`; a module that gives an agent tools must keep them, and everything else about the pop-up, out of what a tool answers.

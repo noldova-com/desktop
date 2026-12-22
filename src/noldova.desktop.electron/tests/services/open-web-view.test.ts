@@ -2529,7 +2529,7 @@ export class OpenWebViewTests {
 
   @TestMethod
   public async keepsItsPopUpsAddressOutOfItsEventsUntilItShowsAnotherPageWithoutOne(): Promise<void> {
-    const harness = await OpenWebViewTests.openWithPopUpsAsync(new WebViewDeclaration(OpenWebViewTests.PAGE_CALLS.methods, ["Log.entryAdded"], [], true, [], [], null, null, true));
+    const harness = await OpenWebViewTests.openWithPopUpsAsync(new WebViewDeclaration(OpenWebViewTests.PAGE_CALLS.methods, ["Log.entryAdded", OpenWebViewTests.REQUESTED], [], true, [], [], null, null, true));
     const popUp = new FakePopUpWindow(45);
     const report = (url: string): number => {
       const before = harness.events.length;
@@ -2543,6 +2543,12 @@ export class OpenWebViewTests {
     harness.contents.openWindow("https://example.com/sign-in?code=1", "https://example.com/", "new-window", "popup")?.open?.(popUp);
     harness.open.notePopUpAddress("https://example.com/back?code=2");
     const during = [report("https://example.com/sign-in?code=1"), report("https://example.com/back?code=2"), report("https://example.com/other")];
+    harness.contents.debugger.receive("Page.frameNavigated", { frame: { id: "main" } });
+    const requested = ["pop-up", "main"].map(frameId => {
+      const count = harness.events.length;
+      harness.contents.debugger.receive(OpenWebViewTests.REQUESTED, { frameId, url: "https://example.org/next?code=3" });
+      return harness.events.length - count;
+    });
     harness.contents.show("https://example.com/next");
     const stillOpen = report("https://example.com/back?code=2");
     popUp.close();
@@ -2551,6 +2557,7 @@ export class OpenWebViewTests {
 
     Assert.areEqual(1, before);
     Assert.areEqual("0,0,1", during.join(","));
+    Assert.areEqual("0,1", requested.join(","));
     Assert.areEqual("0,0,1", [stillOpen, closed, report("https://example.com/back?code=2")].join(","));
   }
 

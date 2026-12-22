@@ -14,6 +14,7 @@ import { WebViewPopUpAddresses } from "../../src/services/web-view-pop-up-addres
 
 @TestClass
 export class WebViewPopUpAddressesTests {
+  private static readonly MAIN_FRAME: string = "main";
   private static readonly PAGE: string = "https://example.com/app?tab=2";
   private static readonly POP_UP: string = "https://example.net/back?code=secret#part";
 
@@ -96,10 +97,51 @@ export class WebViewPopUpAddressesTests {
   public keepsTheNavigationsOfTheViewsOwnFramesThoughAPopUpHadTheirAddress(): void {
     const addresses = new WebViewPopUpAddresses();
     addresses.note(WebViewPopUpAddressesTests.POP_UP);
-    const own = { frameId: "main", url: WebViewPopUpAddressesTests.POP_UP };
+    const own = { frameId: WebViewPopUpAddressesTests.MAIN_FRAME, url: WebViewPopUpAddressesTests.POP_UP };
 
     for (const method of ["Page.frameRequestedNavigation", "Page.frameStartedNavigating", "Page.frameNavigated", "Page.navigatedWithinDocument"])
       Assert.areEqual(JSON.stringify(own), WebViewPopUpAddressesTests.show(addresses, method, own));
+  }
+
+  @TestMethod
+  public dropsTheRequestedNavigationOfAnyFrameButTheViewsMainOneOnlyWithAPopUp(): void {
+    const addresses = new WebViewPopUpAddresses();
+    const next = { frameId: "pop-up", url: "https://example.org/next?code=new" };
+    const own = { ...next, frameId: WebViewPopUpAddressesTests.MAIN_FRAME };
+    const method = "Page.frameRequestedNavigation";
+
+    Assert.areEqual(JSON.stringify(next), WebViewPopUpAddressesTests.show(addresses, method, next));
+    addresses.note(WebViewPopUpAddressesTests.POP_UP);
+    Assert.areEqual("null", WebViewPopUpAddressesTests.show(addresses, method, next));
+    Assert.areEqual(JSON.stringify(own), WebViewPopUpAddressesTests.show(addresses, method, own));
+    Assert.isNull(addresses.leaveOut(method, own, WebViewPopUpAddressesTests.PAGE, null));
+  }
+
+  @TestMethod
+  public cutsEachAddressOfALongTextAndDropsAnEventWithALongerOne(): void {
+    const addresses = new WebViewPopUpAddresses();
+    addresses.note(WebViewPopUpAddressesTests.POP_UP);
+    const listed = Array.from({ length: 2_000 }, (_, index) => `http://example.org/${String(index)}`).join(",");
+    const starts = "http://".repeat(300_000);
+
+    Assert.areEqual(JSON.stringify({ text: `${listed} http://example.org/a` }), WebViewPopUpAddressesTests.show(addresses, "Runtime.consoleAPICalled", { text: `${listed} http://example.org/a?b#c` }));
+    Assert.areEqual("null", WebViewPopUpAddressesTests.show(addresses, "Runtime.consoleAPICalled", { text: `${listed},https://example.net/back?code=secret` }));
+    Assert.areEqual("null", WebViewPopUpAddressesTests.show(addresses, "Runtime.consoleAPICalled", { args: [{ value: starts }] }));
+    Assert.areEqual("null", WebViewPopUpAddressesTests.show(addresses, "Runtime.consoleAPICalled", { args: ["a".repeat(40_000), "b".repeat(40_000), 1] }));
+    addresses.clear();
+    Assert.areEqual(JSON.stringify({ text: starts }), WebViewPopUpAddressesTests.show(addresses, "Runtime.consoleAPICalled", { text: starts }));
+  }
+
+  @TestMethod
+  public dropsEveryEventWithAnAddressOnceItsAddressesAreAsLongAsTheyMayBeTogether(): void {
+    const addresses = new WebViewPopUpAddresses();
+    for (let index = 0; index < 9; index += 1)
+      addresses.note(`https://example.net/${String(index)}/${"a".repeat(30_000)}`);
+
+    Assert.areEqual("null", WebViewPopUpAddressesTests.show(addresses, "Log.entryAdded", { text: "at https://example.org/other" }));
+    addresses.clear();
+    addresses.note(WebViewPopUpAddressesTests.POP_UP);
+    Assert.areEqual(JSON.stringify({ text: "at https://example.org/other" }), WebViewPopUpAddressesTests.show(addresses, "Log.entryAdded", { text: "at https://example.org/other" }));
   }
 
   @TestMethod
@@ -125,6 +167,6 @@ export class WebViewPopUpAddressesTests {
   }
 
   private static show(addresses: WebViewPopUpAddresses, method: string, fields: JsonObject): string {
-    return JSON.stringify(addresses.leaveOut(method, fields, WebViewPopUpAddressesTests.PAGE));
+    return JSON.stringify(addresses.leaveOut(method, fields, WebViewPopUpAddressesTests.PAGE, WebViewPopUpAddressesTests.MAIN_FRAME));
   }
 }

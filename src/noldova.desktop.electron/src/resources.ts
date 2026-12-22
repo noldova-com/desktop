@@ -316,7 +316,8 @@ export class Resources {
   public static readonly valueField: string = "value";
   public static readonly takeAccessKeyExpression: string = "globalThis.noldovaTakeAccessKey?.() ?? null";
   public static readonly frameNavigatedEvent: string = "Page.frameNavigated";
-  public static readonly navigationStartEvents: readonly string[] = ["Page.frameRequestedNavigation", "Page.frameStartedNavigating"];
+  public static readonly navigationRequestEvent: string = "Page.frameRequestedNavigation";
+  public static readonly navigationStartEvents: readonly string[] = [Resources.navigationRequestEvent, "Page.frameStartedNavigating"];
   public static readonly interceptFileChooserMethod: string = "Page.setInterceptFileChooserDialog";
   public static readonly addScriptMethod: string = "Page.addScriptToEvaluateOnNewDocument";
   public static readonly sourceField: string = "source";
@@ -1106,12 +1107,16 @@ export class Resources {
     experimentalFeatures: false
   };
   public static readonly popUpAddressLimit: number = 1_000;
+  public static readonly popUpAddressTextLimit: number = 256 * 1024;
+  public static readonly popUpEventTextLimit: number = 64 * 1024;
   public static readonly windowOpenEvent: string = "Page.windowOpen";
   public static readonly ownNavigationEvents: readonly string[] = [...Resources.navigationStartEvents, Resources.frameNavigatedEvent, "Page.navigatedWithinDocument"];
   public static readonly urlField: string = "url";
   public static readonly addressEndPattern: RegExp = /[\s"'`<>(){}[\]|\\,;:?#&]/u;
   public static readonly addressPathPattern: RegExp = /https?:\/\/[^\s/?#"'`<>\\]+[/?#]/iu;
-  public static readonly addressDetailPattern: RegExp = /(https?:\/\/[^\s?#"'`<>\\]+)[?#][^\s"'`<>\\]*/giu;
+  public static readonly addressStartPattern: RegExp = /https?:\/\//gu;
+  public static readonly addressPattern: RegExp = /https?:\/\/[^\s"'`<>\\]+/giu;
+  public static readonly addressDetailPattern: RegExp = /[?#]/u;
   public static readonly popUpWidth: number = 500;
   public static readonly popUpHeight: number = 640;
   public static readonly popUpMinimumSize: number = 320;
