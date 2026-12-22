@@ -19,12 +19,17 @@ export class RuntimePart implements IRuntimePart {
   private readonly protocol: string[] = [];
   private readonly reports: string[] = [];
   private readonly judged: string[] = [];
+  private readonly uses: string[] = [];
   private readonly heard: Set<string> = new Set();
   private release: () => void = () => undefined;
 
   public async activateAsync(context: IRuntimePartContext): Promise<void> {
     const views = context.webViews;
     this.release = views.onViewEvent(t => {
+      if (t.kind === Resources.pageUsedKind) {
+        this.uses.push(String(t.details[Resources.originField]));
+        return;
+      }
       const link = t.kind === Resources.linkPressedKind ? ` ${String(t.details[Resources.addressField])}` : String.empty;
       this.events.push(`${t.view} ${t.kind}${link}`);
       if (t.kind === Resources.navigationRefusedKind)
@@ -136,6 +141,13 @@ export class RuntimePart implements IRuntimePart {
         const privacy = WebViewPrivacy.fromJson(request.payload);
         await Promise.all(keys().map(t => views.setPrivacyAsync(t, privacy)));
         return null;
+      }
+    });
+    context.registerMethod(Resources.usesMethod, { handleAsync: () => Promise.resolve([...this.uses]) });
+    context.registerMethod(Resources.storingMethod, {
+      handleAsync: async request => {
+        const origins = Array.isArray(request.payload) ? request.payload.filter(Object.isString) : [];
+        return [...await views.findStoredSitesAsync(String(keys()[0]), origins)];
       }
     });
     context.registerMethod(Resources.clearSiteMethod, {

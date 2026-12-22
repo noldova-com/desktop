@@ -43,6 +43,10 @@ export class Resources {
   public static readonly filteredMethod: string = "pages.filtered";
   public static readonly privacyMethod: string = "pages.privacy";
   public static readonly clearSiteMethod: string = "pages.clearSite";
+  public static readonly storingMethod: string = "pages.storing";
+  public static readonly usesMethod: string = "pages.uses";
+  public static readonly pageUsedKind: string = "PageUsed";
+  public static readonly originField: string = "origin";
   public static readonly blockedField: string = "blocked";
   public static readonly cutField: string = "cut";
   public static readonly stylesField: string = "styles";

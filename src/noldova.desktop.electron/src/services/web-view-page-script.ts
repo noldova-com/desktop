@@ -37,12 +37,21 @@ export class WebViewPageScript {
     return this.leftovers.size > 0;
   }
 
+  public get answers(): readonly Promise<void>[] {
+    return this.unanswered.map(t => t.answered);
+  }
+
+  private get unanswered(): readonly WebViewScript[] {
+    const script = this.script;
+    return Object.isNull(script) || !Object.isNull(script.id) || this.isFailed ? [...this.dropped] : [...this.dropped, script];
+  }
+
   public add(guest: IWebViewContents, source: string): void {
     const script = new WebViewScript(source);
     const dropped = this.dropped;
     this.script = script;
     this.isFailed = false;
-    void guest.debugger.sendCommand(Resources.addScriptMethod, { [Resources.sourceField]: source }).then(reply => {
+    script.answered = guest.debugger.sendCommand(Resources.addScriptMethod, { [Resources.sourceField]: source }).then(reply => {
       const id: unknown = Object.isPlainObject(reply) ? Reflect.get(reply, Resources.identifierField) : null;
       if (!Object.isString(id)) {
         this.fail(script, Resources.scriptUnidentified);
@@ -67,10 +76,7 @@ export class WebViewPageScript {
   }
 
   public mayKeepAnother(source: string | null, isInPage: (source: string) => boolean): boolean {
-    const unanswered = [...this.dropped];
-    if (!Object.isNull(this.script) && Object.isNull(this.script.id) && !this.isFailed)
-      unanswered.push(this.script);
-    return [...this.leftovers.values(), ...unanswered.filter(t => t.source !== source)].some(t => isInPage(t.source));
+    return [...this.leftovers.values(), ...this.unanswered.filter(t => t.source !== source)].some(t => isInPage(t.source));
   }
 
   public removeLeftovers(guest: IWebViewContents): void {
