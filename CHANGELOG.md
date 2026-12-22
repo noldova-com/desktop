@@ -4,6 +4,20 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.65
+
+An app needs no change.
+
+A module needs no change.
+
+**A faster first start on Windows**
+
+- Desktop reads the person's saved environment variables straight from the Windows registry, in a few milliseconds, and no longer through Windows PowerShell (#983, #982).
+  On a new Windows arm64 machine PowerShell answered the first read only after about 30 seconds, and on x64 after 3 to 4, and every program a module starts with the person's environment waited for it.
+- The variables a program gets stay the same: the person's variables lie over the machine's, variables inside values are expanded, and `Path` is joined from both.
+  They are still read again each time, so a program started after a change gets the new values.
+- When the registry can't be read, programs start with the app's own variables, and the diagnostics say why.
+
 ## 0.0.64
 
 An app needs no change.
