@@ -139,6 +139,28 @@ describe("LiveViewService", () => {
     return [content.element.classList.contains("nol-tab-content-painted"), views.shownTabs().has(tab.key)];
   }
 
+  function lineOf(list: HTMLElement): number {
+    return Math.round(DomFixture.one(list, ".line").getBoundingClientRect().top - list.getBoundingClientRect().top);
+  }
+
+  async function showMovedAsync(top: number): Promise<HTMLElement> {
+    TestListComponent.above.set(200);
+    TestListComponent.top.set(200);
+    host.contributions.set(plan.key, new ContributionMatch(() => Promise.resolve(TestListComponent), null, ContentPadding.Default));
+    const content = await showAsync(plan, 0);
+    const list = DomFixture.one(content.element, ".list");
+    list.dispatchEvent(new Event("scroll"));
+    expect([list.scrollTop, lineOf(list)]).toEqual([200, 0]);
+    views.hide(plan, slot(0));
+    await showAsync(todo, 0);
+
+    views.hide(todo, slot(0));
+    TestListComponent.above.set(600);
+    TestListComponent.top.set(top);
+    await showAsync(plan, 0);
+    return list;
+  }
+
   it("creates one view for a tab and moves it between slots, keeping what was typed", async () => {
     const first = await showAsync(plan, 0);
     const field = DomFixture.oneOf(first.element, "textarea", HTMLTextAreaElement);
@@ -374,24 +396,16 @@ describe("LiveViewService", () => {
     expect([whileHidden, textOf(content)]).toEqual(["first", "second"]);
   });
 
-  it.each([["at the line it keeps", 600, 0], ["at its start", 0, 600]])("leaves content whose height changed while it was hidden %s, where it moves as it shows again", async (_place, top, line) => {
-    TestListComponent.above.set(200);
-    TestListComponent.top.set(200);
-    host.contributions.set(plan.key, new ContributionMatch(() => Promise.resolve(TestListComponent), null, ContentPadding.Default));
-    const content = await showAsync(plan, 0);
-    const list = DomFixture.one(content.element, ".list");
-    const lineOf = (): number => Math.round(DomFixture.one(list, ".line").getBoundingClientRect().top - list.getBoundingClientRect().top);
-    list.dispatchEvent(new Event("scroll"));
-    const before = [list.scrollTop, lineOf()];
-    views.hide(plan, slot(0));
-    await showAsync(todo, 0);
+  it("leaves content whose height changed while it was hidden at the line it keeps, where it moves as it shows again", async () => {
+    const list = await showMovedAsync(600);
 
-    views.hide(todo, slot(0));
-    TestListComponent.above.set(600);
-    TestListComponent.top.set(top);
-    await showAsync(plan, 0);
+    expect([list.scrollTop, lineOf(list)]).toEqual([600, 0]);
+  });
 
-    expect([before, [list.scrollTop, lineOf()]]).toEqual([[200, 0], [top, line]]);
+  it("leaves content whose height changed while it was hidden at its start, where it moves as it shows again", async () => {
+    const list = await showMovedAsync(0);
+
+    expect([list.scrollTop, lineOf(list)]).toEqual([0, 600]);
   });
 
   it("destroys a hidden view once its tab closes, and a shown one once its slot lets it go", async () => {
