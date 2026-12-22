@@ -8,7 +8,9 @@
 
 import { type ChildProcessByStdio, spawn } from "node:child_process";
 import { once } from "node:events";
+import { writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
+import path from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
@@ -22,8 +24,8 @@ export class HungRuntimeFixture implements AsyncDisposable {
   private static readonly LOADED: string = "loaded";
   private static readonly HOLDING: string = "holding";
   private static readonly HOLD_FLUSHES: string = [
-    "import fs from 'node:fs';",
-    "import { isMainThread } from 'node:worker_threads';",
+    "const fs = require('node:fs');",
+    "const { isMainThread } = require('node:worker_threads');",
     "if (!isMainThread)",
     "  fs.fdatasyncSync = () => {",
     `    fs.writeSync(1, '${HungRuntimeFixture.HOLDING}\\n');`,
@@ -66,7 +68,9 @@ export class HungRuntimeFixture implements AsyncDisposable {
   }
 
   public static async loadAsync(root: string): Promise<HungRuntimeFixture> {
-    const child = spawn(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(HungRuntimeFixture.HOLD_FLUSHES)}`, fileURLToPath(import.meta.url), root], { stdio: ["pipe", "pipe", "inherit"], windowsHide: true });
+    const hold = path.join(path.dirname(root), "hold-flushes.cjs");
+    await writeFile(hold, HungRuntimeFixture.HOLD_FLUSHES);
+    const child = spawn(process.execPath, ["--require", hold, fileURLToPath(import.meta.url), root], { stdio: ["pipe", "pipe", "inherit"], windowsHide: true });
     child.stdout.setEncoding("utf8");
     const report = await HungRuntimeFixture.readAsync(child);
     if (report !== HungRuntimeFixture.LOADED)

@@ -28,7 +28,7 @@ export class BackgroundSavesTests {
   private static readonly SHORT_WAIT_MILLISECONDS: number = 100;
   private static readonly LOG_LIMIT_BYTES: number = 4_096_000;
   private static readonly PAGE_BYTES: number = 4_096;
-  private static readonly VERSION_WRITES: number = 200;
+  private static readonly OTHER_VERSION: number = 101;
 
   @TestMethod
   public async saysASaveIsOnTheDiskAndLeavesAShortLogAsItIs(): Promise<void> {
@@ -77,34 +77,30 @@ export class BackgroundSavesTests {
   public async keepsAVersionAnotherConnectionWritesWhileTheLogStartsAnew(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     using notes = new LoggedNotesFixture(path.join(folder.path, "notes.sqlite"));
-    using other = new DatabaseSync(notes.file, { timeout: BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS });
+    using other = new DatabaseSync(notes.file, { timeout: 0 });
     other.exec("PRAGMA synchronous = NORMAL; PRAGMA wal_autocheckpoint = 0");
-    const saves = BackgroundSavesTests.start(notes, new TextOutputFixture(), BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS);
-    let version = 100;
-    let lost = 0;
-    let restarts = 0;
+    const output = new TextOutputFixture();
+    const saves = BackgroundSavesTests.start(notes, output, BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS);
+    const deadline = performance.now() + BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS;
+    let isFirst = false;
 
-    for (let round = 0; round < 3; round++) {
+    while (!isFirst && performance.now() < deadline) {
       notes.lengthenLog();
-      const size = statSync(notes.log).size;
       await saves.savedAsync();
-      const deadline = performance.now() + BackgroundSavesTests.WAIT_LIMIT_MILLISECONDS;
-      let hasRestarted = false;
-      for (let left = BackgroundSavesTests.VERSION_WRITES; left > 0 && performance.now() < deadline; left -= hasRestarted ? 1 : 0) {
-        version += 1;
-        other.exec(`PRAGMA user_version = ${version}`);
-        lost += other.prepare("PRAGMA user_version").get()?.["user_version"] === version ? 0 : 1;
-        hasRestarted ||= statSync(notes.log).size < size;
+      isFirst = BackgroundSavesTests.lockEmptyLog(other, notes.log, deadline);
+      if (isFirst) {
+        other.exec(`PRAGMA user_version = ${BackgroundSavesTests.OTHER_VERSION}`);
+        await WaitFixture.untilAsync(() => false, BackgroundSavesTests.SHORT_WAIT_MILLISECONDS);
+        other.exec("COMMIT");
       }
-      restarts += hasRestarted ? 1 : 0;
       await saves.readyAsync();
     }
     const kept = other.prepare("PRAGMA user_version").get()?.["user_version"];
     saves.stop();
 
-    Assert.areEqual(3, restarts);
-    Assert.areEqual(0, lost);
-    Assert.areEqual(version, kept);
+    Assert.isTrue(isFirst);
+    Assert.areEqual(BackgroundSavesTests.OTHER_VERSION, kept);
+    Assert.areEqual(String.empty, output.text);
   }
 
   @TestMethod
