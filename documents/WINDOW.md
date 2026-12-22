@@ -148,6 +148,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A settings page, the placeholder of an empty document group and a palette are never the active document, and a layer over a web view is while its view's tab is.
   A module's settings page is shown while the Settings document is, so it reads false with the Settings tab behind another document.
   A hidden view tells its part it is hidden; when it shows again, it renders what changed and its focus and scroll positions come back.
+  A view hidden in its place keeps the position its content has by then, such as one it moved to because its lines wrap differently; the positions noted before are written back only into a view that left the page, or where the browser had lost them before the view rendered again.
 - Choosing a document's or a view's tab with the pointer moves the focus into its content, to the element it last held there, else its first focusable element; until the content shows one, such as while its part activates, the focus stays on the tab and moves in once it does, for up to 10 seconds, unless first the focus moves elsewhere, the person clicks or presses a key outside the tab and its content, or another tab of that group is chosen.
   A module's web view is a page of its own, whose focus and presses the window doesn't see, so they don't end the wait.
   Choosing a tab with the keyboard in its tab row keeps the focus on the tab.
@@ -323,6 +324,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - Clicking the field or pressing its key opens the search palette in the field's place, 40rem wide, its top at the field's top, with its field focused; the key of `desktop.showCommands`, Ctrl+Shift+P by default, opens it with `>` typed.
   The field keeps its place, hidden, while the palette covers it.
   `desktop.search` with `{ "source": name }`, the name of a source, opens the palette under that source's filter; it, `desktop.openSettings` and `desktop.maximizeDock` are the three Noldova Desktop commands a window part may run with its context's `runCommandAsync`; the View menu runs `desktop.search` and `desktop.showCommands` as Search and Show all commands.
+- The search palette accepts up to 256 characters, counting Unicode code points including spaces and the commands prefix.
+  A longer query stays editable and shows “Search takes up to 256 characters.” The palette cancels the previous search and sends no query to sources until the text fits again.
 - Escape, a pointer outside the palette and opening a result close it, and focus goes back where it was when that is still there.
 - Under the field, a filter for All and one for each source, each source's with its match count while there is a query, with a `+` right after a count the source capped; Tab moves to the next filter, Shift+Tab to the one before, and a filter shows only its source.
 - Before the person types, the palette shows each source's recent items in a group of its own under the source's recent heading, such as Recent chats and Recent commands, with the first row selected.

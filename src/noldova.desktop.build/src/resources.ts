@@ -759,6 +759,9 @@ export class Resources {
   public static readonly lockfileLinuxPlatform: string = "linux";
   public static readonly lockfilePlatforms: ReadonlyMap<string, string> = new Map([[Resources.windowsTarget, "win32"], [Resources.macosTarget, "darwin"], [Resources.linuxTarget, Resources.lockfileLinuxPlatform]]);
   public static readonly lockfileLinuxLibrary: string = "glibc";
+  public static readonly lockfileMuslLibrary: string = "musl";
+  public static readonly lockfileAny: string = "any";
+  public static readonly linuxLoaderScript: string = "/usr/bin/ldd";
   public static readonly lockfileVersionField: string = "lockfileVersion";
   public static readonly lockfilePackagesField: string = "packages";
   public static readonly lockfileDependenciesField: string = "dependencies";
@@ -921,6 +924,7 @@ export class Resources {
   public static readonly escapeKey: string = "Escape";
   public static readonly spaceKey: string = "Space";
   public static readonly newWindowsField: string = "newWindows";
+  public static readonly popUpsField: string = "popUps";
   public static readonly filterField: string = "filter";
   public static readonly webViewSettingsField: string = "settings";
   public static readonly requestsField: string = "requests";
@@ -1168,7 +1172,7 @@ export class Resources {
     "Input.setInterceptDrags", "DOM.getFileInfo", "Input.setIgnoreInputEvents"
   ];
   public static readonly webViewRefusedDomains: readonly string[] = ["Target", "Browser", "Fetch", "Security"];
-  public static readonly webViewFields: readonly string[] = [Resources.methodsKind, Resources.eventsKind, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField, Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField];
+  public static readonly webViewFields: readonly string[] = [Resources.methodsKind, Resources.eventsKind, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField, Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField, Resources.popUpsField];
   public static readonly webViewFilterFields: readonly string[] = [Resources.requestsField, Resources.injectField, Resources.pagesField];
   public static readonly webViewPrivacyFields: readonly string[] = [Resources.webViewSettingsField, Resources.partitionConnectionsField, Resources.scriptField, Resources.siteUseField];
   public static readonly webViewMethodFields: readonly string[] = [Resources.nameField, Resources.parametersField];
@@ -1180,11 +1184,12 @@ export class Resources {
   public static readonly webViewStandardPlatforms: string = "Windows and Linux";
   public static readonly webViewMacPlatform: string = "macOS";
   public static readonly webViewFileInvalid: string =
-    `must be an object with optional ${Resources.methodsKind}, ${Resources.eventsKind}, ${Resources.keysField}, ${Resources.newWindowsField}, ${Resources.loadingKeysField}, ${Resources.watchedKeysField}, ${Resources.filterField} and ${Resources.webViewPrivacyField}`;
+    `must be an object with optional ${Resources.methodsKind}, ${Resources.eventsKind}, ${Resources.keysField}, ${Resources.newWindowsField}, ${Resources.loadingKeysField}, ${Resources.watchedKeysField}, ${Resources.filterField}, ${Resources.webViewPrivacyField} and ${Resources.popUpsField}`;
   public static readonly webViewMethodRepeated: string = "names a method more than once";
   public static readonly webViewEventsInvalid: string =
     "must list its events once each as a debugging protocol domain, a dot and a name, such as Page.loadEventFired";
   public static readonly webViewNewWindowsNotBoolean: string = `must say ${Resources.newWindowsField} as true or false`;
+  public static readonly webViewPopUpsNotBoolean: string = `must say ${Resources.popUpsField} as true or false`;
   public static readonly webViewFilterInvalid: string = `must give ${Resources.filterField} ${Resources.requestsField}, ${Resources.injectField} or ${Resources.pagesField}, each as true or false, at least one of them true`;
   public static readonly webViewPrivacyInvalid: string = `must give ${Resources.webViewPrivacyField} ${Resources.webViewSettingsField}, ${Resources.partitionConnectionsField}, ${Resources.siteUseField} or ${Resources.scriptField}, each as true or false, at least one of them true, and ${Resources.scriptField} only with ${Resources.webViewSettingsField}`;
   public static readonly webViewKeysInvalid: string = `must name each of its keys and loading keys once, with at most ${Resources.webViewKeysLimit} names in all`;
@@ -2143,6 +2148,8 @@ export class Resources {
   public static readonly lockInBundleField: string = "inBundle";
   public static readonly lockLinkField: string = "link";
   public static readonly lockDevOptionalField: string = "devOptional";
+  public static readonly lockNeedFields: readonly string[] = [Resources.lockfileDependenciesField, Resources.manifestDevDependenciesField,
+    Resources.lockfileOptionalDependenciesField, Resources.lockfilePeerDependenciesField];
   public static readonly installedEntryFields: readonly string[] = [Resources.manifestVersionField, Resources.lockResolvedField, Resources.lockIntegrityField, Resources.lockLinkField];
   public static readonly ownArchiveFolder: RegExp = /^(?:\.\.\/)*_packages$/u;
   public static readonly omittedOptionalsField: string = "omittedOptionals";

@@ -21,4 +21,15 @@ export class WebViewDocumentTests {
     Assert.areEqual("viewId", Assert.throws(() => new WebViewDocument(" ", "https://example.com/"), ArgumentException).parameterName);
     Assert.areEqual("$.url", Assert.throws(() => WebViewDocument.fromJson({ ...json, url: " " }), JsonException).path);
   }
+
+  @TestMethod
+  public pinsItsWireFormForAPopUpAndSaysNothingOfOneOtherwise(): void {
+    const view = { viewId: "1", url: "https://example.com/" };
+    const popUp = { ...view, isPopUp: true };
+
+    Assert.areEqual(JSON.stringify(popUp), JSON.stringify(WebViewDocument.fromJson(popUp).toJson()));
+    Assert.isTrue(WebViewDocument.fromJson(popUp).isPopUp);
+    Assert.areEqual(JSON.stringify(view), JSON.stringify(WebViewDocument.fromJson({ ...view, isPopUp: false }).toJson()));
+    Assert.isFalse(WebViewDocument.fromJson(view).isPopUp);
+  }
 }
