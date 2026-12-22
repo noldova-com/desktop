@@ -53,7 +53,8 @@ export class WebViewAttachGuardTests {
       webviewTag: true,
       navigateOnDragDrop: true,
       safeDialogs: false,
-      zoomMode: "default"
+      zoomMode: "default",
+      transparent: true
     };
 
     guard.judge(WebViewAttachGuardTests.WINDOW, false, event, preferences, { src: "about:blank", partition: WebViewAttachGuardTests.PARTITION });
@@ -71,6 +72,7 @@ export class WebViewAttachGuardTests {
       navigateOnDragDrop: false,
       safeDialogs: true,
       zoomMode: "isolated",
+      transparent: false,
       disableHtmlFullscreenWindowResize: true
     }), JSON.stringify(preferences));
     Assert.areEqual(`3 ${WebViewAttachGuardTests.PARTITION}`, asked.join(","));

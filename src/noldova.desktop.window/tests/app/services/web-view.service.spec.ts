@@ -159,6 +159,23 @@ describe("WebViewService", () => {
     expect(bridge.webViewCalls).toEqual(["open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1", "open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1"]);
   });
 
+  it("keeps a view's element unseen until its first page commits, and again after the element attaches anew, so its empty start never shows", async () => {
+    const { guest } = await openAsync();
+    const seen = (): boolean => guest.style.opacity !== "0";
+    const commit = (url: string, isMainFrame: boolean = true): boolean => {
+      guest.dispatchEvent(Object.assign(new Event("load-commit"), { url, isMainFrame }));
+      return seen();
+    };
+    const attachAnew = (): boolean => {
+      guest.dispatchEvent(new Event("did-attach"));
+      return seen();
+    };
+
+    expect([seen(), attachAnew(), commit(""), commit("about:blank"), commit("https://ada.example/frame", false), commit("https://ada.example/")])
+      .toEqual([false, false, false, false, false, true]);
+    expect([commit("about:blank"), attachAnew(), commit("https://ada.example/")]).toEqual([true, false, true]);
+  });
+
   it("tells which keys each open view's pane declares, until the view closes", async () => {
     bridge.openedViewKeys = ["Mod+L", "F6"];
     const handle = await openAsync();

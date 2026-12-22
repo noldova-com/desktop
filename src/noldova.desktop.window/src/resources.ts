@@ -1215,6 +1215,8 @@ export class Resources {
   public static readonly webViewMarker: string = "noldovaView=view:";
   public static readonly webViewStartAddress: string = "about:blank";
   public static readonly webViewAttachEvent: string = "dom-ready";
+  public static readonly webViewGuestAttachedEvent: string = "did-attach";
+  public static readonly webViewLoadCommitEvent: string = "load-commit";
   public static readonly webViewFrameClass: string = "nol-web-view";
   public static readonly webViewGuestClass: string = "nol-web-view-guest";
   public static readonly mouseDownEvent: "mousedown" = "mousedown";
@@ -1230,7 +1232,9 @@ export class Resources {
   public static readonly fullScreenChangeEvent: string = "fullscreenchange";
   public static readonly webViewCoverStyle: Readonly<Record<string, string>> = { position: "fixed", width: "100%", height: "100%", margin: "0", padding: "0", border: "0" };
   public static readonly webViewFrameStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "block", overflow: "hidden" };
-  public static readonly webViewGuestStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "flex" };
+  public static readonly webViewGuestStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "flex", opacity: "0" };
+  public static readonly opacityStyle: string = "opacity";
+  public static readonly unseenOpacity: string = "0";
   public static readonly webViewLayerStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", overflow: "hidden", "pointer-events": "none" };
   public static readonly visibilityProperty: string = "visibility";
   public static readonly hiddenVisibility: string = "hidden";

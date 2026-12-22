@@ -52,6 +52,8 @@ export class WebViewAttachGuard {
     preferences.safeDialogs = true;
     preferences.disableHtmlFullscreenWindowResize = true;
     preferences.zoomMode = Resources.webViewZoomMode;
+    // Electron leaves a guest see-through by default, so the window's own color would stand behind a page that sets none (#986).
+    preferences.transparent = false;
   }
 
   private static viewOf(webPreferences: string | undefined): string | null {
