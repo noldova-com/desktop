@@ -479,6 +479,7 @@ export class Resources {
   public static readonly toggleViewGlyph: IconName = "view_sidebar";
   public static readonly viewArgument: string = "view";
   public static readonly commandsOnlyPrefix: string = ">";
+  public static readonly preserveSpacesPrefix: string = " ";
   public static readonly wordCharacterPattern: RegExp = /[\p{L}\p{N}]/u;
   public static readonly allFilterLabel: string = "All";
   public static readonly searchGroupRows: number = 2;

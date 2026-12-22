@@ -348,7 +348,11 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   - `recentAsync(signal)`, which resolves to its recent items, the most recent first;
   - `searchAsync(query, signal)`, which resolves to a `SearchAnswer`: its matches, the best first, `total`, how many it found, which may be more than it lists, and `isCapped`, whether it stopped counting at that total, false unless it says so.
 - A `SearchResult` has an `id` unique within its source, a `title`, a `titleMatch`, the matched range of the title as a `TextRange` of `start` and `length` or null, a `detail` and its `detailMatch`, a `keyLabel` or null, and `openAsync()`, which the palette calls after it closes.
-- The query a source gets is trimmed, never starts with `>`, and is never empty; only Noldova Desktop's Commands gets an empty one, for `>` alone.
+- Start a query with a space to send modules the text exactly as typed, including any trailing spaces.
+  Otherwise the window trims the query.
+  A blank query shows recent items.
+  A leading `>` after trimming searches only Commands, which gets an empty query for `>` alone.
+  Commands, Settings and the Best match ranking always use the trimmed text.
 - Sources come in the order of their modules in the module list, a module's own in the order it registered them, then Noldova Desktop's.
 - The Best match is the result whose title the window's matcher ranks best in the first answer that has one: the query at the title's start first, then at the start of a word, then anywhere, a tie going to the earlier result; a result whose title doesn't hold the query is never the Best match.
   It stays until the query changes, so the row Enter opens never changes under the person: a later answer's better result shows in its own source's group.
