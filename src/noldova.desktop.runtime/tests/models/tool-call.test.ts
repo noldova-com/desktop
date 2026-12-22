@@ -60,6 +60,30 @@ export class ToolCallTests {
   }
 
   @TestMethod
+  public async withdrawsARequestAtTheAbortOfTheCallsSignalOrOfTheRequestsOwn(): Promise<void> {
+    const results: string[] = [];
+    for (const isOwn of [true, false]) {
+      const caller = new AbortController();
+      const own = new AbortController();
+      const signals: AbortSignal[] = [];
+      const call = new ToolCall("session-1", "conversation-1", {}, {}, 1_000, caller.signal, {
+        requestAsync: (_request, signal) => {
+          signals.push(signal);
+          return Promise.resolve(new PermissionOutcome(PermissionDecision.Denied));
+        }
+      });
+      await call.requestPermissionAsync(ToolCallTests.REQUEST, own.signal);
+      const before = signals[0]?.aborted;
+
+      (isOwn ? own : caller).abort();
+
+      results.push(`${before} ${signals[0]?.aborted} ${call.signal.aborted}`);
+    }
+
+    Assert.areEqual("false true false|false true true", results.join("|"));
+  }
+
+  @TestMethod
   public recordsItsPointOfNoReturn(): void {
     const call = new ToolCall("session-1", "conversation-1", { folder: "/notes" }, { text: "plans" }, 1_000, new AbortController().signal);
     Assert.isFalse(call.hasMarkedSending);
