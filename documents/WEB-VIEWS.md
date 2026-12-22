@@ -274,7 +274,8 @@ The host matches the address against the next main-frame navigation and checks t
 Navigation proceeds without waiting for this event.
 Starting or ending public mode discards a pending match.
 A load by itself, a script, a redirect, a link in a child frame and input sent by the runtime part never supply this signal.
-A link to an address the view doesn't permit raises only `NavigationRefused`, whose `fromPress` tells the press.
+A link to an address the view refuses before it looks up the name raises only `NavigationRefused`, whose `fromPress` tells the press.
+A press this event reports can still be refused later, by the addresses its name leads to or by a redirect; `NavigationRefused` then follows with `fromPress` false.
 
 The module decides what the press grants.
 It must never read the event as proof that the site was visited.
