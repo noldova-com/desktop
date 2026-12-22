@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 
+import { EnvironmentUnsettledException } from "../../exceptions/environment-unsettled.exception.js";
 import type { IEnvironmentKeys } from "../../interfaces/i-environment-keys.js";
 import type { IWindowsEnvironmentAddon } from "../../interfaces/i-windows-environment-addon.js";
 import { RegistryVariable } from "../../models/registry-variable.js";
@@ -39,7 +40,15 @@ export class WindowsEnvironmentKeys implements IEnvironmentKeys {
   }
 
   private read(isMachine: boolean): readonly RegistryVariable[] {
-    return this.addon.expect(this.addon.load().readEnvironmentKey(isMachine), WindowsEnvironmentKeys.isRows).map(([name, value, isExpandable]) =>
-      new RegistryVariable(name, value, isExpandable));
+    const addon = this.addon.load();
+    let last: string | null = null;
+    for (let read = 0; read < Resources.environmentKeyReads; read++) {
+      const rows = this.addon.expect(addon.readEnvironmentKey(isMachine), WindowsEnvironmentKeys.isRows);
+      const text = JSON.stringify(rows);
+      if (text === last)
+        return rows.map(([name, value, isExpandable]) => new RegistryVariable(name, value, isExpandable));
+      last = text;
+    }
+    throw new EnvironmentUnsettledException(Resources.environmentKeyReads);
   }
 }

@@ -1194,6 +1194,10 @@ export class Resources {
   public static readonly carriageReturnPattern: RegExp = /\r$/u;
   public static readonly maximumLineLength: number = 4_194_304;
 
+  public static formatEnvironmentUnsettled(reads: number): string {
+    return `The person's saved variables changed in each of ${reads} reads.`;
+  }
+
   public static formatEnvironmentUnread(reason: string): string {
     return `Programs start with the last environment read, or the app's own, since the person's current environment could not be read: ${reason}\n`;
   }
@@ -1326,6 +1330,7 @@ export class Resources {
   public static readonly isElevatedFunction: "isElevated" = "isElevated";
   public static readonly readEnvironmentKeyFunction: "readEnvironmentKey" = "readEnvironmentKey";
   public static readonly registryVariableLength: number = 3;
+  public static readonly environmentKeyReads: number = 10;
   public static readonly readProcessPathFunction: "readProcessPath" = "readProcessPath";
   public static readonly readEnvironmentFunction: "readEnvironment" = "readEnvironment";
   public static readonly readVolumeFunction: "readVolume" = "readVolume";
