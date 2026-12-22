@@ -8343,8 +8343,8 @@ export interface IBackgroundSaves {
    * Waits until every change committed before the call is on the disk, so a power loss can't undo it: it resolves only
    * after a flush that began after the change was written has succeeded. One flush covers all the saves that wait for
    * it. Before {@link IBackgroundSaves.start} it resolves at once, since each commit has waited for the disk itself.
-   * Call it after every save, also one that may be lost, since it is what starts the flush; a rejection nobody awaits
-   * is only written to the diagnostics.
+   * Call it after every save, also one that may be lost, since it is what starts the flush. A rejection nobody awaits
+   * doesn't end the runtime; the diagnostics say when the thread or the flush at the close failed, not each rejection.
    *
    * @returns A promise that resolves once the changes are on the disk.
    * @throws {SaveNotFlushedException} As the rejection of the promise, when the thread failed before it had flushed the changes, or a transaction is still open. The changes are still in the database; after a failure, calling it again flushes them.
