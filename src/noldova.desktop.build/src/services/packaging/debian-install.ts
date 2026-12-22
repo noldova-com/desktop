@@ -140,22 +140,24 @@ export class DebianInstall implements ISystemInstall {
       deadline, t => Resources.formatDebianDependenciesNotUpdated(file, missing, simulation.text, t));
     if (!update.isSuccessful)
       throw new BuildException(Resources.formatDebianDependenciesMissing(file, missing, simulation.text, update.exitCode, update.text));
-    await runner.requireAsync(Resources.sudoCommand, download, folder, Resources.installerTimeout);
+    const refreshed = await DebianInstall.runAptGetAsync(runner, download, folder, clock, deadline);
+    if (!refreshed.isSuccessful)
+      throw new BuildException(Resources.formatProcessFailed(Resources.sudoCommand, download, refreshed.exitCode, refreshed.text));
   }
 
   private static async runAptGetAsync(runner: ProcessRunner, commandArguments: readonly string[], folder: string, clock: IRetryClock, deadline: number,
     describe: (attempts: string) => string = t => t): Promise<ProcessResult> {
-    const isRefresh = commandArguments.includes(Resources.aptGetUpdateCommand);
+    const isSupervised = commandArguments.includes(Resources.aptGetSupervisor);
     const failures: string[] = [];
     for (;;) {
       let result: ProcessResult | ProcessTimeoutException;
       try {
         result = await runner.captureAsync(Resources.sudoCommand, commandArguments, folder, Resources.installerTimeout);
-        if (isRefresh && !Object.isNull(result.exitCode) && Resources.aptGetTimeoutCodes.includes(result.exitCode))
+        if (isSupervised && !Object.isNull(result.exitCode) && Resources.aptGetTimeoutCodes.includes(result.exitCode))
           result = new ProcessTimeoutException(Resources.aptGetCommand, Resources.aptGetInnerTimeout, result.text);
       }
       catch (error) {
-        if (!isRefresh && error instanceof ProcessTimeoutException)
+        if (!isSupervised && error instanceof ProcessTimeoutException)
           result = error;
         else if (failures.length === 0)
           throw error;

@@ -949,7 +949,7 @@ export class PackageSmokeTests {
     ].join(String.empty), PackageSmokeTests.withoutTimes(result.output));
     Assert.isTrue(result.output.includes(` s: ${program}\n`), result.output);
     Assert.areEqual(`${SmokeRunnerFixture.SLUG} --device-dir=${path.join(result.folder, "device")} --data-dir=${result.data} --no-sandbox`, runner.started.join("|"));
-    Assert.isTrue(runner.captured.includes(`sudo --non-interactive apt-get -o DPkg::Lock::Timeout=60 install --yes --no-download ${file}`), runner.captured.join("\n"));
+    Assert.isTrue(runner.captured.includes(`sudo --non-interactive apt-get -o DPkg::Lock::Timeout=60 install --yes ${file}`), runner.captured.join("\n"));
     Assert.areEqual(1, runner.captured.filter(t => t === "sudo --non-interactive apt-get -o DPkg::Lock::Timeout=60 remove --yes sample-app").length);
     Assert.isFalse(runner.captured.some(t => t.startsWith("unshare") || t.startsWith(`${SmokeRunnerFixture.PRODUCT_NAME}-1.2.3-linux-x64.AppImage`)), runner.captured.join("\n"));
     Assert.isFalse(existsSync(runner.debianFolder));

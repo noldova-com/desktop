@@ -38,7 +38,7 @@ export class DebianInstallTests {
   private static readonly BOUNDED: string = "sudo --non-interactive timeout --foreground --kill-after=5s 110s apt-get";
   private static readonly UPDATE: string = `${DebianInstallTests.BOUNDED} update`;
   private static readonly DOWNLOAD: string = `${DebianInstallTests.BOUNDED} -o DPkg::Lock::Timeout=60 install --yes --download-only ${DebianInstallTests.FILE}`;
-  private static readonly INSTALL: string = `sudo --non-interactive apt-get -o DPkg::Lock::Timeout=60 install --yes --no-download ${DebianInstallTests.FILE}`;
+  private static readonly INSTALL: string = `sudo --non-interactive apt-get -o DPkg::Lock::Timeout=60 install --yes ${DebianInstallTests.FILE}`;
   private static readonly LINK: string = "readlink --canonicalize-existing /usr/bin/sample-app";
   private static readonly PROBE: string = `sudo --non-interactive bash -c ${Resources.debianNamespaceProbe}`;
   private static readonly STAT: string = `stat --format=%u:%a ${DebianInstallTests.HELPER}`;
@@ -232,7 +232,7 @@ export class DebianInstallTests {
   }
 
   @TestMethod
-  public async refreshesAfterAStaleDownloadBeforeInstallingOfflineAsync(): Promise<void> {
+  public async refreshesAfterAStaleDownloadBeforeInstallingTheLocalPackageAsync(): Promise<void> {
     const output = new PassThrough();
     const runner = DebianInstallTests.createRunner(new Map([[DebianInstallTests.SIMULATE, new ProcessResult(0, DebianInstallTests.SIMULATED, String.empty)]]),
       new Map([[DebianInstallTests.DOWNLOAD, [DebianInstallTests.UNFETCHED, ScriptedRunnerFixture.SUCCESS]]]));
@@ -242,6 +242,47 @@ export class DebianInstallTests {
     Assert.areEqual([DebianInstallTests.DOWNLOAD, DebianInstallTests.UPDATE, DebianInstallTests.DOWNLOAD, DebianInstallTests.INSTALL, DebianInstallTests.LINK].join("\n"),
       runner.captured.slice(3).join("\n"));
     Assert.isTrue(String(output.read()).includes("refreshing the indexes because the download with the current indexes failed"));
+  }
+
+  @TestMethod
+  @TestData(100)
+  @TestData(124)
+  @TestData(137)
+  public async downloadsAgainAfterARefreshWhenTheMirrorFailsOrTheSupervisorStopsAptAsync(exitCode: number): Promise<void> {
+    const clock = new RetryClockFixture();
+    const failure = exitCode === 100 ? DebianInstallTests.UNFETCHED : new ProcessResult(exitCode, DebianInstallTests.STALLED, String.empty);
+    const runner = DebianInstallTests.createRunner(new Map([[DebianInstallTests.SIMULATE, DebianInstallTests.FAILURE]]),
+      new Map([[DebianInstallTests.DOWNLOAD, [failure, ScriptedRunnerFixture.SUCCESS]]]), clock);
+
+    await DebianInstallTests.installAsync(runner, true, clock);
+
+    Assert.areEqual([DebianInstallTests.UPDATE, DebianInstallTests.DOWNLOAD, DebianInstallTests.DOWNLOAD, DebianInstallTests.INSTALL, DebianInstallTests.LINK].join("\n"),
+      runner.captured.slice(3).join("\n"));
+    Assert.areEqual("15000", clock.pauses.join(" "));
+  }
+
+  @TestMethod
+  public async stopsAfterThreeFailedDownloadsWithRefreshedIndexesAsync(): Promise<void> {
+    const clock = new RetryClockFixture();
+    const runner = DebianInstallTests.createRunner(new Map([[DebianInstallTests.SIMULATE, DebianInstallTests.FAILURE],
+      [DebianInstallTests.DOWNLOAD, DebianInstallTests.UNFETCHED]]));
+
+    const error = await Assert.throwsAsync(() => DebianInstallTests.installAsync(runner, true, clock), BuildException);
+
+    Assert.isTrue(error.message.includes("in all 3 attempts"), error.message);
+    Assert.areEqual([DebianInstallTests.UPDATE, DebianInstallTests.DOWNLOAD, DebianInstallTests.DOWNLOAD, DebianInstallTests.DOWNLOAD].join("\n"),
+      runner.captured.slice(3).join("\n"));
+    Assert.areEqual("15000 15000", clock.pauses.join(" "));
+  }
+
+  @TestMethod
+  public async startsNoSecondDownloadIfTheOuterTimeoutCannotConfirmExitAsync(): Promise<void> {
+    const runner = DebianInstallTests.createRunner(new Map([[DebianInstallTests.SIMULATE, DebianInstallTests.FAILURE]]),
+      new Map([[DebianInstallTests.DOWNLOAD, [DebianInstallTests.createTimeout()]]]));
+
+    await Assert.throwsAsync(() => DebianInstallTests.installAsync(runner), ProcessTimeoutException);
+
+    Assert.areEqual([DebianInstallTests.UPDATE, DebianInstallTests.DOWNLOAD].join("\n"), runner.captured.slice(3).join("\n"));
   }
 
   @TestMethod
@@ -359,7 +400,7 @@ export class DebianInstallTests {
       + "The Debian package's smoke needs the runner's user to run apt-get as root without a password, as it installs and removes the package with sudo.\n"
       + `${DebianInstallTests.UPDATE} timed out or could not fetch from the package archive, then failed otherwise:\nAttempt 1: ${timedOut}\n`
       + "Attempt 2: exit code 1: refused", updateError.message);
-    Assert.areEqual(`sudo --non-interactive apt-get -o DPkg::Lock::Timeout=60 install --yes --no-download ${DebianInstallTests.FILE} timed out or could not fetch from the package archive, `
+    Assert.areEqual(`sudo --non-interactive apt-get -o DPkg::Lock::Timeout=60 install --yes ${DebianInstallTests.FILE} timed out or could not fetch from the package archive, `
       + `then failed otherwise:\nAttempt 1: ${DebianInstallTests.createTimeout().message}\nAttempt 2: exit code 100: E: dpkg was interrupted, you must manually run 'sudo dpkg --configure -a' to correct the problem.`,
       installError.message);
     Assert.areEqual(DebianInstallTests.REMOVE, install.captured.at(-1));
@@ -402,7 +443,7 @@ export class DebianInstallTests {
 
     const timedOut = DebianInstallTests.EXPIRED_MESSAGE;
     Assert.areEqual(Resources.formatDebianDependenciesNotUpdated(DebianInstallTests.FILE, [], "refused", `${DebianInstallTests.UPDATE} timed out or could not fetch from the package archive in 2 of 3 attempts, `
-      + `and the 6 minutes its update and install share hold no room for another:\nAttempt 1: ${timedOut}\nAttempt 2: ${timedOut}`), updateError.message);
+      + `and the 6 minutes its update, download and install share hold no room for another:\nAttempt 1: ${timedOut}\nAttempt 2: ${timedOut}`), updateError.message);
     Assert.areEqual("15000", updateClock.pauses.join(" "));
     Assert.areEqual(Resources.formatAptGetOutOfTime([Resources.sudoNonInteractiveOption, Resources.aptGetCommand, ...Resources.aptGetInstallArguments, DebianInstallTests.FILE],
       [DebianInstallTests.createTimeout().message]), installError.message);

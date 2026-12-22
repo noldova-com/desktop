@@ -306,11 +306,11 @@ Each target is packaged through electron-builder for its platform and processor,
   Only an unresolved simulation or a failed download calls for `apt-get update`, followed by a download using the refreshed indexes.
   The log says which path it took and why.
   A dependency still unavailable after the refresh fails the smoke before installation.
-  The actual install uses `--no-download` and checks the local package with its dependencies in place or cached.
+  The install passes the absolute path of the local package to `apt-get install` with its dependencies in place or cached.
   Its `apt-get install` and `apt-get remove` wait up to 60 s for the package lock, `-o DPkg::Lock::Timeout=60`, so the runner's own package updates delay them rather than fail them, and apt-get names the process that holds the lock while it waits; `apt-get update` takes no such wait, since apt locks its lists without one, and fails at once naming the process that holds them.
   For downloads and index refreshes, `sudo` runs GNU `timeout --foreground --kill-after=5s 110s` so the privileged supervisor signals `apt-get` after 110 seconds, kills it after another 5 seconds if necessary and waits for it to exit.
-  If the outer two-minute limit expires during refresh, the smoke fails without starting another refresh because it cannot confirm that the lock holder exited.
-  The refresh and install each allow up to 3 attempts, 15 seconds apart, for a timeout inside the refresh supervisor, an install timeout or an archive fetch error.
+  If the outer two-minute limit expires during a refresh or download, the smoke fails without starting another attempt because it cannot confirm that the lock holder exited.
+  The refresh, the download after refresh and the install each allow up to 3 attempts, 15 seconds apart, for a timeout inside the supervisor, an install timeout or an archive fetch error.
   An additional attempt starts only if the pause and a full attempt including 5 seconds for cleanup fit within 6 minutes from the start of the dependency check.
   The first attempt of each operation still runs, including the download after refresh, the install and any removal after failure.
   Either way the smoke needs the runner's user to run `apt-get` and its probes as root without a password, since it installs and removes the package with `sudo`, which is why `package-app.yml` runs it only on a GitHub-hosted runner.

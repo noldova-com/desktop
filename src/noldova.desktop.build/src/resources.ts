@@ -1597,11 +1597,11 @@ export class Resources {
   public static readonly sudoNonInteractiveOption: string = "--non-interactive";
   public static readonly aptGetCommand: string = "apt-get";
   public static readonly aptGetLockWaitSeconds: number = 60;
-  public static readonly aptGetInstallOptions: readonly string[] = ["-o", `DPkg::Lock::Timeout=${Resources.aptGetLockWaitSeconds}`, "install", "--yes"];
-  public static readonly aptGetInstallArguments: readonly string[] = [...Resources.aptGetInstallOptions, "--no-download"];
-  public static readonly aptGetDownloadArguments: readonly string[] = [...Resources.aptGetInstallOptions, "--download-only"];
+  public static readonly aptGetInstallArguments: readonly string[] = ["-o", `DPkg::Lock::Timeout=${Resources.aptGetLockWaitSeconds}`, "install", "--yes"];
+  public static readonly aptGetDownloadArguments: readonly string[] = [...Resources.aptGetInstallArguments, "--download-only"];
   public static readonly aptGetInnerTimeout: number = 110_000;
-  public static readonly aptGetBounded: readonly string[] = [Resources.sudoNonInteractiveOption, "timeout", "--foreground", "--kill-after=5s",
+  public static readonly aptGetSupervisor: string = "timeout";
+  public static readonly aptGetBounded: readonly string[] = [Resources.sudoNonInteractiveOption, Resources.aptGetSupervisor, "--foreground", "--kill-after=5s",
     `${Resources.aptGetInnerTimeout / Resources.millisecondsPerSecond}s`, Resources.aptGetCommand];
   public static readonly aptGetTimeoutCodes: readonly number[] = [124, 137];
   public static readonly debianDependenciesInstalled: string = "Debian smoke used the current indexes. All dependencies were already installed.";
@@ -5045,7 +5045,7 @@ export class Resources {
 
   public static formatAptGetOutOfTime(commandArguments: readonly string[], failures: readonly string[]): string {
     return `${Resources.sudoCommand} ${commandArguments.join(" ")} timed out or could not fetch from the package archive in ${failures.length} of ${Resources.aptGetAttempts} attempts, `
-      + `and the ${Resources.aptGetRetryLimit / Resources.millisecondsPerMinute} minutes its update and install share hold no room for another:${Resources.formatAptGetAttempts(failures)}`;
+      + `and the ${Resources.aptGetRetryLimit / Resources.millisecondsPerMinute} minutes its update, download and install share hold no room for another:${Resources.formatAptGetAttempts(failures)}`;
   }
 
   public static formatAptGetFailedAfterRetries(commandArguments: readonly string[], failures: readonly string[], last: string): string {
