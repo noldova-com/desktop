@@ -2371,6 +2371,10 @@ export class Resources {
     return `The runtime could not convert the database ${file} to incremental auto_vacuum, so it opened in its old mode, where freed space stays in the file, and the next open tries again: ${reason}\n`;
   }
 
+  public static formatThreadExit(code: number): string {
+    return `it exited with code ${code}`;
+  }
+
   public static formatBackgroundSavesEnded(file: string, reason: string): string {
     return `The thread that saves the database ${file} in the background ended, so until the next start each save waits for the disk itself: ${reason}\n`;
   }

@@ -88,6 +88,7 @@ export class BackgroundSaves {
     });
     worker.on(Resources.messageEvent, (answer: unknown) => this.finish(worker, answer === true));
     worker.on(Resources.errorEvent, (error: unknown) => void this.failAsync(worker, error));
+    worker.on(Resources.exitEvent, (code: number) => void this.failAsync(worker, Resources.formatThreadExit(code)));
     worker.unref();
     return worker;
   }

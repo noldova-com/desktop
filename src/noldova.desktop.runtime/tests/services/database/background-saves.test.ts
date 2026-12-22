@@ -113,6 +113,25 @@ export class BackgroundSavesTests {
   }
 
   @TestMethod
+  public async fallsBackWhenItsThreadEndsWithoutAnError(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using notes = new LoggedNotesFixture(path.join(folder.path, BackgroundSavesTests.NAME));
+    const output = new TextOutputFixture();
+    let fallBacks = 0;
+    process.once("worker", worker => void worker.terminate());
+    const saves = new BackgroundSaves(notes.file, () => {
+      fallBacks += 1;
+      return Promise.resolve();
+    }, output);
+
+    await saves.savedAsync();
+    await saves.readyAsync();
+
+    Assert.areEqual(1, fallBacks);
+    Assert.isTrue(output.text.endsWith("it exited with code 1\n"), output.text);
+  }
+
+  @TestMethod
   public async refusesTheWaitingSavesWhenTheFallBackFailsToo(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const saves = new BackgroundSaves(path.join(folder.path, "missing.sqlite"), () => Promise.reject(new Error("no disk")), new TextOutputFixture());
