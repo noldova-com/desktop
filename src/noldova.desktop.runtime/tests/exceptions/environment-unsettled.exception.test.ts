@@ -18,7 +18,7 @@ export class EnvironmentUnsettledExceptionTests {
   public saysThatTheVariablesChangedInEachRead(): void {
     const exception = new EnvironmentUnsettledException(10);
 
-    Assert.areEqual("The person's saved variables changed in each of 10 reads.", exception.message);
+    Assert.areEqual("The saved variables changed in each of 10 reads.", exception.message);
     Assert.areEqual(10, exception.reads);
     Assert.isUndefined(exception.cause);
     Assert.isTrue(exception instanceof RuntimeException);
