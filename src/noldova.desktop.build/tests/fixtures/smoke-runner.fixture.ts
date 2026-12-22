@@ -120,6 +120,10 @@ export class SmokeRunnerFixture extends ProcessRunner {
       await rmdir(path.dirname(environment["NOLDOVA_DESKTOP_UNINSTALL_FOLDER"]));
       return SmokeRunnerFixture.succeed(String.empty);
     }
+    if (name === "dpkg-deb" && commandArguments.at(-1) === "Description")
+      return SmokeRunnerFixture.succeed("Keeps samples\n Keeps samples\n");
+    if (name === "dpkg-deb" && commandArguments.at(-1) === "License")
+      return SmokeRunnerFixture.succeed("MIT\n");
     if (name === "dpkg-deb")
       return SmokeRunnerFixture.succeed(`${SmokeRunnerFixture.SLUG}\n`);
     if (name === "readlink")

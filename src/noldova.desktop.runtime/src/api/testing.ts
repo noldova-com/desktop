@@ -7,6 +7,7 @@
  */
 
 export { FakeAppShortcuts } from "../testing/models/fake-app-shortcuts.js";
+export { FakeAppUpdates } from "../testing/models/fake-app-updates.js";
 export { FakeAppWindows } from "../testing/models/fake-app-windows.js";
 export { FakeModuleDatabase } from "../testing/models/fake-module-database.js";
 export { FakeModuleLog } from "../testing/models/fake-module-log.js";

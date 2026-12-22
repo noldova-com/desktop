@@ -254,8 +254,8 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `State` | The address, the title, whether it is loading, and `canGoBack` and `canGoForward`; sent when the view binds a page already at an address and whenever any of them changes. |
 | `FullScreen` | `isFullScreen` and the page's `origin`, null for a page without one, as the view's page enters or leaves [full screen](#full-screen). |
 | `LoadFailed` | The address, the engine's code and its description. |
-| `LinkPressed` | The clicked `address` of a same-tab link in public mode, as [A link the person pressed](#a-link-the-person-pressed) describes. |
-| `PageUsed` | The page's `origin`, at the person's first click, tap or key press in it, as [Sites the person uses](#sites-the-person-uses) describes; only the runtime part of a module that declares it gets it. |
+| `LinkPressed` | The clicked `address` of a permitted same-tab link, as [A link the person pressed](#a-link-the-person-pressed) describes. |
+| `PageUsed` | The page's `origin`, and `isPopUp` for a page in the view's [pop-up](#pop-ups), at the person's first click, tap or key press in it, as [Sites the person uses](#sites-the-person-uses) describes; only the runtime part of a module that declares it gets it. |
 | `NavigationRefused` | The address, its origin, whether a redirect led there, and `fromPress`, as [A refused page navigation](#a-refused-page-navigation) says; the main frame's only, and the page stays where it was. |
 | `FrameNavigationRefused` | The same for one of the page's frames, with its `frameId`, as [A frame's refused navigation](#a-frames-refused-navigation) says. |
 | `Download` | A [download](#downloads) the view's page started, as it starts, moves on, pauses, resumes and ends; only the window part gets it. |
@@ -268,7 +268,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 
 ### A link the person pressed
 
-In public mode a permitted same-tab link in the main frame can raise `LinkPressed` when it starts a document navigation.
+A permitted same-tab link in the main frame can raise `LinkPressed` when it starts a document navigation, in public mode and in a view that keeps to its allowed origins.
 Its only detail is the clicked `address`, even if the link forwards elsewhere.
 Links that stay in the current document, including fragment jumps and links the page handles with the Navigation API’s `intercept()`, raise no event.
 An in-page navigation clears the pending match only when the main frame reaches the pressed address.
@@ -277,9 +277,10 @@ The isolated world checks the same trusted link record as `NavigationRefused.fro
 It reports the address only for a user-initiated navigation from that link, before a redirect can replace the document.
 The host matches the address against the next main-frame navigation and checks that the main frame initiated it.
 Navigation proceeds without waiting for this event.
-Ending public mode discards a pending match.
+Starting or ending public mode discards a pending match.
 A load by itself, a script, a redirect, a link in a child frame and input sent by the runtime part never supply this signal.
-Restricted views keep the existing refusal events.
+A link to an address the view refuses before it looks up the name raises only `NavigationRefused`, whose `fromPress` tells the press.
+A press this event reports can still be refused later, by the addresses its name leads to or by a redirect; `NavigationRefused` then follows with `fromPress` false.
 
 The module decides what the press grants.
 It must never read the event as proof that the site was visited.
@@ -337,8 +338,41 @@ A link with `target="_blank"`, a form or a script's `window.open` in a view asks
   The host hears a touch only through `input-event`, which the engine raises only for the page's own frame, and Electron offers no event for a touch in another frame, so a touch in a frame of another site doesn't count, a stated limit.
   While an `Input.*` call the runtime part relayed is unanswered, the person's input to that view doesn't count either, so a call the engine never answers, even once the relay has timed it out, keeps `hadRecentInput` false for that view.
 - The module answers by opening the address in a view of its own, such as a new view in the same pane, with `openAsync` and `navigateAsync`, where the origin check runs as on every navigation.
-- The new page never gets the opener's `window.opener` or any reference back to it, since the host opens no window for it.
+- The new page never gets the opener's `window.opener` or any reference back to it, since the host opens no window for it; only a [pop-up](#pop-ups) keeps one.
 - Each view takes up to 5 requests a second; the host refuses the rest with `RequestRefused`, and so it does an address longer than [the limit](#limits).
+
+### Pop-ups
+
+A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, such as a provider's sign-in page that answers its opener with `postMessage`.
+
+- The host opens one only for a `window.open` whose features ask for a popup, `disposition` `new-window`, without `noopener` or `noreferrer`, to an address within [the limit](#limits) that the view may load itself, on the person's own press in the last 5 seconds with no input the runtime part relayed since.
+  The pop-up uses up that press, and a view has at most one pop-up at a time.
+- Every other request, one for a site the view doesn't allow included, takes the path [New windows](#new-windows) describes, so the module can tell the person, and the module gets no `NewWindowRequested` for a request the host opened as a pop-up.
+  A module that lists `Page.windowOpen` gets only the origin of the address the page asked for, for every window a page asks for in a view that may open pop-ups.
+- Nothing of the pop-up comes through its view: the view's events, state, title, pictures and debugger commands stay about the view's own page.
+  While a view has a pop-up, and until it shows another page without one, an event of any domain that names an address of the pop-up's pages or frames in any field isn't sent, and every other address in an event loses its query and fragment, except the view's own page's.
+  Only the navigations of the view's own frames, `Page.frameStartedNavigating`, `Page.frameNavigated` and `Page.navigatedWithinDocument`, and `Page.frameRequestedNavigation` for the view's main frame, keep the address they are about, which is the view's own.
+  `Page.frameRequestedNavigation` for any other frame isn't sent in that time, since the page can send its pop-up on.
+  Neither is any other event with more than 65,536 characters of text.
+  Once a view's pop-ups have had more than 1,000 addresses, or addresses of more than 262,144 characters together, no other event that names an address with a path, except the view's own page's, is sent until then.
+  A stated limit: what the opener's own script learns from its pop-up and then shows or writes itself, such as a code it got by `postMessage`, is the opener's own content, and the view's events and pictures carry it like any other.
+  A pop-up of the opener's own site can also write into the opener's page and console itself, as any page can with a window of its own site; what it writes there, its own text included, is the opener's content too, and reaches a tool like the page's own.
+  Only the module's filter hears the pop-up's addresses, and [`PageUsed`](#sites-the-person-uses) its page's origin, both marked `isPopUp`; a module that gives an agent tools must keep them, and everything else about the pop-up, out of what a tool answers.
+- The pop-up is a small window of its own over the app's window, in its view's profile, and its page keeps `window.opener`, so it can answer the page that opened it.
+  Of what the page asks for, only its width and height count, within limits; the page decides nothing about its frame, its buttons, whether it stays on top or whether the person can use the window behind it.
+- It closes with its view, when its view takes another page's contents, and when its page's process ends; the person can close it at any time, and its page can't refuse that with `beforeunload`.
+- It loads only what its view's allowed sites allow, as they are at each request.
+  A stated limit: when its page moves on to a site they don't allow, that page is refused, and the pop-up stays open, empty or on the page before, with no word to the person or the module.
+- It gets its view's profile [privacy](#privacy) and the host's print rule before its first page, which waits until they are in place, as a view's does.
+  A pop-up opens with an empty document of its opener's origin, and its first page keeps that document's `window` when it is of the same origin; so the privacy script for that origin and the filter's script of its view's page run there once, before anything of the pop-up loads.
+  A stated limit: such a first page has the filter's script of its view's page, not one of its own, and none when a frame of another site than that page's opened it; the filter's requests and styles, and the privacy script, work there all the same.
+- Its title shows its page's origin, never the page's own title.
+- Its page runs sandboxed and with context isolation, with no Node.js, no preload, no developer tools, no spell checker and no `<webview>`, so nothing of the app reaches it.
+- A view and its pop-ups get the same rules from one place: WebRTC goes only through the proxy, where there is one, and a nested view, a certificate error, a client certificate, a sign-in prompt and a file chooser are refused.
+- It refuses a window of its own, a nested view, a certificate error, a client certificate, a sign-in prompt, every permission, full screen included, a download and a file chooser.
+- The app's shortcuts pressed in it run as in the app's window.
+- The module's [filter](#the-filter) works in it as in its view, and is off for it while it is off for the view: the module is asked under the view's id, with `isPopUp`, about the pop-up's own requests and pages.
+- The main process logs that a view opened a pop-up, and never its address.
 
 ## Downloads
 
@@ -441,6 +475,7 @@ The filter runs in the module's runtime part, so it works on while the window pa
 - The host asks only after its own origin and address checks let the request through, so a filter blocks or cuts more and never allows more.
 - The question holds the view's id, the address, the kind of resource, the origin of the view's page and the origin of the document that asks, the page's or a frame's; a frame's own document is asked about with the origin of the document that holds the frame.
   It holds no headers, cookies, body or network address, and goes only to the module that owns the view.
+- For a view's [pop-up](#pop-ups), the question and the one for [its injection](#injection) hold the view's id and `isPopUp`, and the page is the pop-up's own, so a module that keeps what a view shows keeps the two apart.
 - A new page's first requests can reach the main process before the engine reports the page, so from the page's answer until then they wait, however long the engine takes, and the filter is told their own page's origin.
   A load that shows no page, such as a link to a file that downloads or an answer with no content, ends the wait too, and so does the engine's report that the load failed or that the view stopped loading: the page on screen stays, and the filter is told its origin.
   So does the end of the view, of its page's process or of its module.
@@ -537,7 +572,8 @@ A module whose `webViews.json` says `"privacy": { "siteUse": true }` can tell a 
 Without it the module is told nothing and the question is refused.
 
 - `PageUsed` tells the module's runtime part that the person clicked, tapped or pressed a key in a page.
-  It comes at most once for each document the view loads, and its only detail is the page's `origin`: no key, no position and no full address.
+  It comes at most once for each document the view loads, and it holds only the page's `origin`: no key, no position and no full address.
+  A page in the view's [pop-up](#pop-ups) counts in the same way on its own, and its event adds `isPopUp`; so a sign-in page the person types into there counts as a site they used.
   A click in a frame counts for the page the frame is in, whatever the frame's site.
 - Only the person's own input counts.
   Input the runtime part sends, events a page's script makes, a key the module or the app takes, a key held down, Escape and a modifier key alone don't, nor does moving the pointer or scrolling.
@@ -631,7 +667,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 
 ### webViews.json
 
-The file is an object with eight optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; and `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default.
+The file is an object with nine optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; and `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default.
 
 ```json
 {

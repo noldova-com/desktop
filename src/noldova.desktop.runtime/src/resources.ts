@@ -193,8 +193,12 @@ export class Resources {
   public static readonly uncheckedSuffix: string = "-unchecked";
   public static readonly unreportedSuffix: string = "-unreported";
   public static readonly damagedSuffix: string = "-damaged";
+  public static readonly daysSuffix: string = "-days";
+  public static readonly backupDaysPattern: RegExp = /^(?:\d{8}\n)+$/u;
+  public static readonly backupDayLength: number = 8;
+  public static readonly backupGoodDays: number = 7;
   public static readonly recordSeparator: string = " ";
-  public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record", "-source", "-unchecked", "-unreported", "-damaged"];
+  public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record", "-source", "-unchecked", "-unreported", "-damaged", "-days"];
   public static readonly backupSpaceMargin: number = 1.1;
   public static readonly minimumMigrationSpaceBytes: number = 100_000_000;
   public static readonly windowsTemporaryVariables: readonly string[] = ["TMP", "TEMP", "USERPROFILE"];
@@ -412,6 +416,8 @@ export class Resources {
   public static readonly memoryDatabaseLocation: string = ":memory:";
   public static readonly sqlitePrimaryCodeModulus: number = 256;
   public static readonly ioErrorCode: number = 10;
+  public static readonly sqliteCorruptCode: number = 11;
+  public static readonly damagedErrorCodes: readonly number[] = [11, 26];
   public static readonly fullErrorCode: number = 13;
   public static readonly ioErrorNames: readonly string[] = [
     "SQLITE_IOERR",
@@ -490,7 +496,7 @@ export class Resources {
   public static readonly updateBackupInfix: string = "-before-update-";
   public static readonly backupExtension: string = ".sqlite";
   public static readonly backupGuardFileName: string = ".backup-guard";
-  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-unchecked|-unreported|-damaged|-clone)?$/u;
+  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-unchecked|-unreported|-damaged|-days|-clone)?$/u;
   public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-before-(?:migration|update)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
   public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-(?:[2-9]|[1-9]\d+)|update)-(\d{8}T\d{6}Z)\.sqlite\.tmp(?:-journal|-wal|-shm|-clone)?$/u;
   public static readonly timestampPattern: RegExp = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/u;
@@ -608,6 +614,7 @@ export class Resources {
   public static readonly systemRootMissing: string = "SystemRoot is not set, so the Windows system tools cannot be found.";
   public static readonly loggedProblemLines: number = 3;
   public static readonly problemSeparator: string = "; ";
+  public static readonly damagedDatabaseText: string = "Some of its data may be missing or wrong.";
   public static readonly noCheckedBackup: string = "There is no older backup that passed its check.";
   public static readonly backupUnverified: string = "The database backup did not pass its integrity check.";
   public static readonly shellDatabaseName: string = "shell database";
@@ -1715,8 +1722,9 @@ export class Resources {
     return `No client reached the runtime within its launch timeout of ${launchTimeout} ms, so it stopped.${Resources.lineEnd}`;
   }
 
-  public static formatExitForced(limit: number, resources: readonly string[]): string {
-    return `The runtime stopped, but its process still ran ${limit} ms later, so it was ended. Still open: ${resources.join(", ")}.${Resources.lineEnd}`;
+  public static formatExitForced(limit: number, exitCode: string, resources: readonly string[]): string {
+    const open = resources.length > 0 ? resources.join(", ") : "nothing that Node.js lists";
+    return `The runtime stopped, but its process still ran ${limit} ms later, so it was ended. Its exit code would have been ${exitCode}. Still open: ${open}.${Resources.lineEnd}`;
   }
 
   public static formatStopStepsFailed(count: number): string {
@@ -2232,6 +2240,10 @@ export class Resources {
     return `A part failed to hear that the app's ${list} changed: ${reason}\n`;
   }
 
+  public static formatAppUpdateNotHeard(reason: string): string {
+    return `A part failed to hear that an update's preparation started or was given up: ${reason}\n`;
+  }
+
   public static formatWindowKeysNotHeard(reason: string): string {
     return `A part failed to hear the live window keys: ${reason}\n`;
   }
@@ -2421,6 +2433,15 @@ export class Resources {
     return `The runtime kept the older backups in ${folder}, since a backup there was still running.\n`;
   }
 
+  public static formatUnneededBackupRemoved(file: string, bytes: number, days: number): string {
+    const size = Resources.formatMegabytes(Math.ceil(bytes / Resources.bytesPerMegabyte));
+    return `The runtime removed the backup ${file} (${size}), since the app started well with the changed database on ${days} days after it was made and the database passed a full check.\n`;
+  }
+
+  public static formatBackupDaysNotCounted(file: string, reason: string): string {
+    return `The runtime could not keep count in ${file} of the days the app started well, so a backup may stay longer: ${reason}\n`;
+  }
+
   public static formatBackupSpaceShort(folder: string, needed: number, free: number): string {
     return `There wasn't enough disk space to back up the database, so nothing was changed. ${Resources.formatSpaceToFree(folder, needed, free)}`;
   }
@@ -2486,6 +2507,10 @@ export class Resources {
     return `The check of the backup ${file} ended without a result, so the next start checks it again: ${reason}\n`;
   }
 
+  public static formatDatabaseCheckUnfinished(file: string, reason: string): string {
+    return `The check of the database ${file} ended without a result, so the copy made before its last change stays and the next start tries again: ${reason}\n`;
+  }
+
   public static formatBackupChangedDuringCheck(file: string): string {
     return `The backup ${file} changed during its check, so the next start checks it again.\n`;
   }
@@ -2506,8 +2531,24 @@ export class Resources {
     return `${name}'s database is damaged`;
   }
 
-  public static formatDatabaseDamagedText(checkedFile: string | null): string {
-    return `Some of its data may be missing or wrong. ${Resources.formatCheckedBackup(checkedFile)}`;
+  public static formatDatabaseDamaged(name: string): string {
+    return `${Resources.formatDatabaseDamagedTitle(name)}.`;
+  }
+
+  public static formatDatabaseDamageMet(file: string, text: string, code: number, checked: string | null): string {
+    return `The database ${file} is damaged: ${text} (SQLite code ${code}).${Object.isNull(checked) ? String.empty : ` ${checked}`}\n`;
+  }
+
+  public static formatBackupGuardDamaged(file: string): string {
+    return `The backups' guard file ${file} is damaged, so no backup can be made.`;
+  }
+
+  public static formatBackupsNotListed(folder: string, reason: string): string {
+    return `The runtime could not look for a checked backup in ${folder}: ${reason}\n`;
+  }
+
+  public static formatDatabaseDamagedText(checked: string | null): string {
+    return Object.isNull(checked) ? Resources.damagedDatabaseText : `${Resources.damagedDatabaseText} ${checked}`;
   }
 
   public static formatSettingsSourceMissing(folder: string): string {

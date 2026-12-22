@@ -96,6 +96,8 @@ export class ModuleAppFixture implements AsyncDisposable {
       name: "app",
       version: ModuleAppFixture.NEEDED,
       private: true,
+      description: "Keeps samples",
+      license: "MIT",
       desktop: { modules: [{ id: "sample", package: ModuleAppFixture.MODULE_PACKAGE }] },
       dependencies: { [ModuleAppFixture.MODULE_PACKAGE]: ModuleAppFixture.MODULE_VERSION, [ModuleAppFixture.RUNTIME]: runtimeVersion }
     });
