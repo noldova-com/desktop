@@ -17,6 +17,7 @@ import { LineProcessStarter } from "./line-process-starter.js";
 import { LoginShellEnvironment } from "./login-shell-environment.js";
 import { ProfileWatch } from "./profile-watch.js";
 import { WindowsEnvironment } from "./windows-environment.js";
+import { WindowsEnvironmentKeys } from "./windows-environment-keys.js";
 
 export class CurrentEnvironment implements IEnvironmentSource {
   private readonly source: IEnvironmentSource;
@@ -30,7 +31,7 @@ export class CurrentEnvironment implements IEnvironmentSource {
   public static create(platform: string, environment: NodeJS.ProcessEnv, diagnostics: Writable): CurrentEnvironment {
     const inherited = Object.fromEntries(Object.entries(environment).filter((t): t is [string, string] => !Object.isUndefined(t[1])));
     if (platform === Resources.windowsPlatform)
-      return new CurrentEnvironment(platform, new WindowsEnvironment(inherited, new LineProcessStarter(diagnostics), diagnostics));
+      return new CurrentEnvironment(platform, new WindowsEnvironment(inherited, WindowsEnvironmentKeys.create(), diagnostics));
     const home = inherited[Resources.homeVariable] ?? homedir();
     const shell = LoginShellEnvironment.findShell(() => userInfo().shell, inherited);
     return new CurrentEnvironment(platform, new LoginShellEnvironment(inherited, new LineProcessStarter(diagnostics), diagnostics, shell, process.execPath,
