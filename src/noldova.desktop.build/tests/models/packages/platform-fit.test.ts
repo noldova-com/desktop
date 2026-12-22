@@ -31,9 +31,27 @@ export class PlatformFitTests {
   @TestData("{\"libc\":[\"glibc\"]}", "linux", true)
   @TestData("{\"libc\":[\"musl\"]}", "linux", false)
   @TestData("{\"libc\":[\"!glibc\"]}", "linux", false)
-  @TestData("{\"libc\":[\"musl\"]}", "win32", true)
+  @TestData("{\"libc\":[\"musl\"]}", "win32", false)
+  @TestData("{\"libc\":[\"!musl\"]}", "darwin", false)
+  @TestData("{\"libc\":[\"any\"]}", "darwin", true)
   public async takesTheGlibcLibraryOnLinuxAndNoLibraryElsewhere(entry: string, platform: string, expected: boolean): Promise<void> {
     Assert.areEqual(expected, PlatformFit.fits(JsonReader.parse(entry).toJson(), platform, "x64"));
+  }
+
+  @TestMethod
+  @TestData("{\"libc\":[\"musl\"]}", "musl", true)
+  @TestData("{\"libc\":[\"glibc\"]}", "musl", false)
+  public async takesTheLibraryGiven(entry: string, library: string, expected: boolean): Promise<void> {
+    Assert.areEqual(expected, PlatformFit.fits(JsonReader.parse(entry).toJson(), "linux", "x64", library));
+  }
+
+  @TestMethod
+  @TestData("{\"os\":[\"any\"]}", true)
+  @TestData("{\"os\":\"any\",\"cpu\":[\"any\"]}", true)
+  @TestData("{\"os\":[\"any\",\"win32\"]}", false)
+  @TestData("{\"os\":[]}", true)
+  public async takesAnyAloneAndAnEmptyListAsEveryPlatform(entry: string, expected: boolean): Promise<void> {
+    Assert.areEqual(expected, PlatformFit.fits(JsonReader.parse(entry).toJson(), "linux", "x64"));
   }
 
   @TestMethod
