@@ -351,7 +351,9 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
 - The pop-up is a small window of its own over the app's window, in its view's profile, and its page keeps `window.opener`, so it can answer the page that opened it.
   Of what the page asks for, only its width and height count, within limits; the page decides nothing about its frame, its buttons, whether it stays on top or whether the person can use the window behind it.
 - It closes with its view, when its view takes another page's contents, and when its page's process ends; the person can close it at any time, and its page can't refuse that with `beforeunload`.
-- It loads only what its view's allowed sites allow, as they are at each request, and gets its view's profile [privacy](#privacy) and the host's print rule before its first page, which waits until they are in place, as a view's does.
+- It loads only what its view's allowed sites allow, as they are at each request.
+  A stated limit: when its page moves on to a site they don't allow, that page is refused, and the pop-up stays open, empty or on the page before, with no word to the person or the module.
+- It gets its view's profile [privacy](#privacy) and the host's print rule before its first page, which waits until they are in place, as a view's does.
   A pop-up opens with an empty document of its opener's origin, and its first page keeps that document's `window` when it is of the same origin; so the privacy script for that origin and the filter's script of its view's page run there once, before anything of the pop-up loads.
   A stated limit: such a first page has the filter's script of its view's page, not one of its own, and none when a frame of another site than that page's opened it; the filter's requests and styles, and the privacy script, work there all the same.
 - Its title shows its page's origin, never the page's own title.
