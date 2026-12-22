@@ -86,6 +86,15 @@ export class WebViewPrivacyGuard {
     return this.signal.mayKeepAnother(controls.signal, isInPage) || this.script.mayKeepAnother(controls.script, isInPage);
   }
 
+  public async waitForScriptsAsync(): Promise<void> {
+    const answers = [...this.signal.answers, ...this.script.answers];
+    if (answers.length === 0)
+      return;
+    const abort = new AbortController();
+    await Promise.race([Promise.all(answers), this.waitAsync(Resources.webViewScriptTimeout, abort.signal).catch(() => undefined)]);
+    abort.abort();
+  }
+
   public noteNavigation(guest: IWebViewContents): void {
     const url = guest.getURL();
     this.bind(guest);

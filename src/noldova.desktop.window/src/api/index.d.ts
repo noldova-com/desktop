@@ -4908,8 +4908,9 @@ export declare class SearchSourceContribution {
   public readonly recentAsync: (signal: AbortSignal) => Promise<readonly SearchResult[]>;
 
   /**
-   * Resolves to the source's matches for a trimmed query that never starts
-   * with `>`.
+   * Resolves to the source's matches. A leading space preserves the query
+   * as typed, including trailing spaces. Otherwise the query is trimmed.
+   * Modules receive neither blank queries nor commands-only searches.
    */
   public readonly searchAsync: (query: string, signal: AbortSignal) => Promise<SearchAnswer>;
 
