@@ -1250,13 +1250,63 @@ export class OpenWebViewTests {
     harness.open.noteRedirect({ id: 1, url, redirectURL });
     Assert.isFalse(await OpenWebViewTests.allowsAsync(harness.open, { ...page, url: redirectURL }));
     Assert.isFalse(await OpenWebViewTests.allowsAsync(harness.open, { ...page, id: 2, url: "https://missing.example/" }));
-    Assert.isFalse(await OpenWebViewTests.allowsAsync(harness.open, { ...page, id: 3, resourceType: "subFrame" }));
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(harness.open, { ...page, id: 3, resourceType: "subFrame" }));
     Assert.isFalse(await harness.open.allowsResponseAsync({ ...page, ip: "10.0.0.2" }));
     harness.contents.loading = true;
     harness.open.setAllowedOrigins([]);
 
     Assert.areEqual("stop", harness.contents.calls.join(","));
     Assert.isFalse(await OpenWebViewTests.allowsAsync(harness.open, { ...page, id: 4 }));
+  }
+
+  @TestMethod
+  @TestData("subFrame", "https")
+  @TestData("webSocket", "wss")
+  public async opensPublicFramesAndSocketsOnlyWhileTheViewIsOpenToPublicPages(resourceType: string, scheme: string): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    harness.session.addresses.set("pay.example.com", ["93.184.216.34"]);
+    harness.session.addresses.set("intranet.example.com", ["93.184.216.34", "10.0.0.2"]);
+    const ask = (id: number, host: string): Promise<boolean> => OpenWebViewTests.allowsAsync(harness.open, { id, url: `${scheme}://${host}/`, resourceType });
+
+    harness.open.setAllowedOrigins(["https://example.com"]);
+    const listed = [await ask(1, "pay.example.com"), await ask(2, "example.com")];
+    harness.open.setAllowedOrigins(["https://example.com"], true);
+    const opened = [await ask(3, "pay.example.com"), await ask(4, "example.com"), await ask(5, "intranet.example.com"), await ask(6, "missing.example.com"), await ask(7, "192.168.1.2")];
+    harness.open.setAllowedOrigins(["https://example.com"]);
+
+    Assert.areEqual("false,true", listed.join(","));
+    Assert.areEqual("true,true,false,false,false", opened.join(","));
+    Assert.isFalse(await ask(8, "pay.example.com"));
+  }
+
+  @TestMethod
+  @TestData("subFrame", "https")
+  @TestData("webSocket", "wss")
+  public async refusesAPublicFrameOrSocketWhenTheViewReturnsToItsListDuringLookup(resourceType: string, scheme: string): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const lookup = Promise.withResolvers<readonly string[]>();
+    harness.session.lookups.set("pay.example.com", lookup.promise);
+    harness.open.setAllowedOrigins([], true);
+
+    const asking = OpenWebViewTests.allowsAsync(harness.open, { id: 1, url: `${scheme}://pay.example.com/`, resourceType });
+    harness.open.setAllowedOrigins([]);
+    lookup.resolve(["93.184.216.34"]);
+
+    Assert.isFalse(await asking);
+  }
+
+  @TestMethod
+  public async letsAFrameNavigateToAPublicPageOnlyWhileTheViewIsOpenToPublicPages(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+
+    harness.open.setAllowedOrigins([], true);
+    const isPreventedOpen = harness.contents.navigateFrame("https://pay.example.com/", false);
+    const isPreventedLocal = harness.contents.navigateFrame("http://192.168.1.2/", false);
+    harness.open.setAllowedOrigins([]);
+
+    Assert.isFalse(isPreventedOpen);
+    Assert.isTrue(isPreventedLocal);
+    Assert.isTrue(harness.contents.navigateFrame("https://pay.example.com/", false));
   }
 
   @TestMethod

@@ -716,11 +716,14 @@ The file is an object with nine optional fields: `methods`, each `{ "name": "<Do
   So a page in a view can't download a file unless the view takes downloads, upload one, use the camera, microphone, location or notifications, or sign in through a browser prompt: each such request raises `RequestRefused`, and the module tells the person and offers to open the page in their own browser.
 - The origin check runs on every navigation, whoever starts it, history and redirects included, and on every request of the profile, of every kind.
   By default a page or frame may navigate only to one of the view's allowed origins.
-  Passing `true` as the third argument to `setAllowedOriginsAsync` also permits public HTTP and HTTPS pages in that view alone.
+  Passing `true` as the third argument to `setAllowedOriginsAsync` also permits public HTTP and HTTPS pages in that view alone, the frames in its pages and their WebSockets to public sites included, since a page such as a shop's takes its payment or sign-in frame from another site.
   An unlisted destination must resolve to public addresses.
   The list and mode change together.
   This adds no origin to the list and changes no other view, even one sharing the profile.
-  Frames, pop-ups, permissions and downloads keep their own checks.
+  A sign-in pop-up follows its view's list and mode, as each stands when the pop-up asks.
+  Permissions and downloads keep their own checks.
+  A frame or a WebSocket still waiting for its lookup or its filter when the view returns to the list is refused unless the list allows it.
+  One whose request was already sent goes on, as does the page that holds it, until its next navigation.
   A restricted navigation keeps its restrictions through pending lookups, deferred steps and redirects when the view switches to public navigation.
   Omitting the argument or passing `false` returns to the list, revokes pending public navigation and stops a public load.
   For every module, including one that never allows public navigation, a malformed origin list clears the view's previous list and turns off public navigation.

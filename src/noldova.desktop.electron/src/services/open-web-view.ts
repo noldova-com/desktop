@@ -604,9 +604,7 @@ export class OpenWebView {
       : isPage ? this.loadingPolicy ?? this.policy : this.policy;
     const isAdmitted = isFrame && !isRedirect && this.takesAdmittedPage(request);
     const allows = isAdmitted
-      || (isPage ? this.permits(request.url, policy)
-        : isFrame ? this.check.allowsNavigation(request.url, policy.origins, true) : this.check.allowsRequest(request.url, policy.origins))
-      && await this.connectsAsync(request.url, policy, isPage) && (!isPage || this.permits(request.url, policy));
+      || this.admits(request, policy) && await this.connectsAsync(request.url, policy, isPage || isFrame) && this.admits(request, isPage ? policy : this.policy);
     if (this.guest !== guest || !allows) {
       this.endRequest(request.id);
       if (this.guest === guest)
@@ -621,7 +619,7 @@ export class OpenWebView {
       isAdmitted ? { cancel: false } : this.filtering.judgeAsync(request, () => this.readPageAsync(guest, request), t => this.frameCommits.isShownAsync(t.frameTreeNodeId, request)),
       isPage && !Object.isNull(guest) && this.pageLoad?.id === request.id ? this.preparePageAsync(guest, request.url, isRedirect) : undefined
     ]);
-    if (!answer.cancel && this.guest === guest && (!isPage || this.permits(request.url, policy)))
+    if (!answer.cancel && this.guest === guest && (isAdmitted || this.admits(request, isPage ? policy : this.policy)))
       return answer;
     this.endRequest(request.id);
     return { cancel: true };
@@ -1612,6 +1610,17 @@ export class OpenWebView {
     return OpenWebView.started();
   }
 
+  private admits(request: IWebViewRequest, policy: WebViewNavigationPolicy): boolean {
+    if (request.resourceType === Resources.mainFrameResource)
+      return this.permits(request.url, policy);
+    return request.resourceType === Resources.subFrameResource ? this.permitsFrame(request.url, policy)
+      : this.check.allowsRequest(request.url, policy.origins, !Object.isNull(policy.permission));
+  }
+
+  private permitsFrame(url: string, policy: WebViewNavigationPolicy): boolean {
+    return this.check.allowsNavigation(url, policy.origins, true, !Object.isNull(policy.permission));
+  }
+
   private permits(url: string, policy: WebViewNavigationPolicy): boolean {
     const isPublic = !Object.isNull(policy.permission);
     return (!isPublic || policy.permission === this.policy.permission)
@@ -1623,13 +1632,14 @@ export class OpenWebView {
     return this.permits(url, policy) && await this.connectsAsync(url, policy, true);
   }
 
-  private async connectsAsync(url: string, policy: WebViewNavigationPolicy, isPage: boolean): Promise<boolean> {
+  private async connectsAsync(url: string, policy: WebViewNavigationPolicy, isDocument: boolean): Promise<boolean> {
     const parsed = new URL(url);
     if (!Resources.webViewSchemes.includes(parsed.protocol) && !Resources.webViewSocketSchemes.has(parsed.protocol))
       return true;
     const host = parsed.hostname.replace(Resources.webViewBracketsPattern, String.empty);
     const addresses = isIP(host) !== 0 ? [host] : await this.session.resolveHostAsync(host).catch(() => []);
-    if (isPage && addresses.length === 0 && !Object.isNull(policy.permission) && !this.check.allowsNavigation(url, policy.origins, false))
+    if (addresses.length === 0 && !Object.isNull(policy.permission)
+      && !(isDocument ? this.check.allowsNavigation(url, policy.origins, false) : this.check.allowsRequest(url, policy.origins)))
       return false;
     return addresses.every(t => this.check.allowsConnection(url, policy.origins, t)
       && (policy === this.policy || this.check.allowsConnection(url, this.policy.origins, t)));
@@ -1652,7 +1662,7 @@ export class OpenWebView {
       this.lastPress = undefined;
       this.pressedLink = null;
     }
-    if (navigation.isMainFrame ? this.permits(navigation.url, this.policy) : this.check.allowsNavigation(navigation.url, this.policy.origins, true)) {
+    if (navigation.isMainFrame ? this.permits(navigation.url, this.policy) : this.permitsFrame(navigation.url, this.policy)) {
       if (navigation.isMainFrame) {
         this.loadingPolicy = this.policy;
         if (pressed === navigation.url && this.hasLinkPress() && !Object.isNull(navigation.frame) && navigation.initiator?.frameTreeNodeId === navigation.frame.frameTreeNodeId)
