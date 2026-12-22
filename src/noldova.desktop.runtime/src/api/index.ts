@@ -185,6 +185,7 @@ export type { IRuntimePartContext } from "../interfaces/i-runtime-part-context.j
 export type { IRuntimePartLoader } from "../interfaces/i-runtime-part-loader.js";
 export type { IFileShareOptions } from "../interfaces/i-file-share-options.js";
 export type { IAppShortcuts } from "../interfaces/i-app-shortcuts.js";
+export type { IAppUpdates } from "../interfaces/i-app-updates.js";
 export type { IAppWindows } from "../interfaces/i-app-windows.js";
 export type { IRuntimeFiles } from "../interfaces/i-runtime-files.js";
 export type { IRuntimeWebViews } from "../interfaces/i-runtime-web-views.js";
@@ -300,6 +301,7 @@ export { PosixProcessApi } from "../services/process/posix-process-api.js";
 export { PosixResponsibilityApi } from "../services/process/posix-responsibility-api.js";
 export { WindowsElevation } from "../services/process/windows-elevation.js";
 export { WindowsProcessApi } from "../services/process/windows-process-api.js";
+export { AppUpdates } from "../services/lifetime/app-updates.js";
 export { AppSurface } from "../services/app-surface/app-surface.js";
 export { ClientClosures } from "../services/endpoint/client-closures.js";
 export { WindowKeys } from "../services/endpoint/window-keys.js";
