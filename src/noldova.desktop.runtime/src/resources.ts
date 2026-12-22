@@ -1195,7 +1195,7 @@ export class Resources {
   public static readonly maximumLineLength: number = 4_194_304;
 
   public static formatEnvironmentUnsettled(reads: number): string {
-    return `The person's saved variables changed in each of ${reads} reads.`;
+    return `The saved variables changed in each of ${reads} reads.`;
   }
 
   public static formatEnvironmentUnread(reason: string): string {
