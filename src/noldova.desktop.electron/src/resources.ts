@@ -537,6 +537,7 @@ export class Resources {
   public static readonly webViewCommitTimeout: number = 10_000;
   public static readonly statusesWithoutPage: readonly number[] = [204, 205];
   public static readonly abortedRequestError: string = "net::ERR_ABORTED";
+  public static readonly blockedRequestError: string = "net::ERR_BLOCKED_BY_CLIENT";
   public static readonly webViewFilterTimeout: number = 500;
   public static readonly maximumFilterBatch: number = 64;
   public static readonly maximumFilterBatchLength: number = 262_144;
@@ -2758,6 +2759,10 @@ export class Resources {
 
   public static formatWebViewPrivacyNotApplied(view: string, reason: string): string {
     return `Web view ${view} loads a page without its profile's privacy settings: ${reason}`;
+  }
+
+  public static formatWebViewLoadDropped(view: string): string {
+    return `Web view ${view} loads its newest address once more, since the engine dropped that load when an older page showed.`;
   }
 
   public static formatWebViewSessionRenewed(view: string): string {
