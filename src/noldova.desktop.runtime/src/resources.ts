@@ -357,6 +357,7 @@ export class Resources {
   public static readonly memoryDatabaseLocation: string = ":memory:";
   public static readonly sqlitePrimaryCodeModulus: number = 256;
   public static readonly ioErrorCode: number = 10;
+  public static readonly damagedErrorCodes: readonly number[] = [11, 26];
   public static readonly fullErrorCode: number = 13;
   public static readonly ioErrorNames: readonly string[] = [
     "SQLITE_IOERR",
@@ -2433,6 +2434,18 @@ export class Resources {
 
   public static formatDatabaseDamagedTitle(name: string): string {
     return `${name}'s database is damaged`;
+  }
+
+  public static formatDatabaseDamaged(name: string): string {
+    return `${Resources.formatDatabaseDamagedTitle(name)}.`;
+  }
+
+  public static formatDatabaseDamageMet(file: string, text: string, code: number, checkedFile: string | null): string {
+    return `The database ${file} is damaged: ${text} (SQLite code ${code}). ${Resources.formatCheckedBackup(checkedFile)}\n`;
+  }
+
+  public static formatBackupsNotListed(folder: string, reason: string): string {
+    return `The runtime could not look for a checked backup in ${folder}: ${reason}\n`;
   }
 
   public static formatDatabaseDamagedText(checkedFile: string | null): string {

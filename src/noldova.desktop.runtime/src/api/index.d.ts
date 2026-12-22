@@ -196,11 +196,60 @@ export declare class DatabaseBusyException extends RuntimeException {
 }
 
 /**
+ * The exception thrown when SQLite finds a module's database damaged while it opens, reads or writes it: SQLite's codes
+ * 11 (`SQLITE_CORRUPT`) and 26 (`SQLITE_NOTADB`), their extended codes included. Its message is one sentence for the
+ * person that names the module, such as "Notes's database is damaged.", so a module can show it as it is. It keeps
+ * SQLite's error, or the {@link MigrationException} that met the damage, as its cause, and that error's `code`, `errcode`
+ * and `errstr`, so code that reads them reads the same values.
+ */
+export declare class DatabaseDamagedException extends RuntimeException {
+  /**
+   * The absolute path of the damaged database.
+   */
+  public readonly file: string;
+
+  /**
+   * `ERR_SQLITE_ERROR`, the code of the SQLite error it stands for.
+   */
+  public readonly code: string;
+
+  /**
+   * SQLite's extended result code, such as 11 (`SQLITE_CORRUPT`).
+   */
+  public readonly errcode: number;
+
+  /**
+   * SQLite's text for the damage, such as `database disk image is malformed`.
+   */
+  public readonly errstr: string;
+
+  /**
+   * Creates the exception.
+   *
+   * @param name The module's display name, which the message begins with.
+   * @param file The absolute path of the database.
+   * @param errcode SQLite's extended result code.
+   * @param errstr SQLite's text for the damage.
+   * @param options The error that met the damage, if any.
+   * @example
+   * ```ts
+   * import { DatabaseDamagedException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new DatabaseDamagedException("Notes", "/home/person/.noldova/desktop/modules/notes/notes.sqlite", 11, "database disk image is malformed");
+   * }
+   * ```
+   */
+  public constructor(name: string, file: string, errcode: number, errstr: string, options?: ExceptionOptions);
+}
+
+/**
  * The exception thrown when SQLite fails to read or write a database's files,
  * its "disk I/O error", so the failure names the file and SQLite's extended
  * code, such as 266 for a failed read. It keeps the SQLite error as its cause,
  * and that error's `code`, `errcode` and `errstr`, so code that reads them
- * reads the same values. Other SQLite failures are thrown as SQLite threw them.
+ * reads the same values. Other SQLite failures are thrown as SQLite threw them, except a damaged database of a module,
+ * which is a {@link DatabaseDamagedException}.
  */
 export declare class DatabaseIoException extends RuntimeException {
   /**
@@ -1805,6 +1854,7 @@ export declare class MigratedDatabase implements Disposable {
    *
    * @param connection The open connection.
    * @param appliedMigrations The ids of the applied migrations, in order.
+   * @param describe Gives the error to throw for one that a statement or a transaction failed with; the same error by default.
    * @example
    * ```ts
    * import { MigratedDatabase, Migration } from "@noldova/desktop.runtime";
@@ -1819,7 +1869,7 @@ export declare class MigratedDatabase implements Disposable {
    * }
    * ```
    */
-  protected constructor(connection: DatabaseSync, appliedMigrations: readonly string[]);
+  protected constructor(connection: DatabaseSync, appliedMigrations: readonly string[], describe?: (error: unknown) => unknown);
 
   /**
    * Runs a query and returns its first row. The first statement on a database this opening created waits for the
@@ -2134,6 +2184,9 @@ export declare class ModuleDatabase extends MigratedDatabase implements IModuleD
    * @param made The list it adds the backup it publishes or keeps to, also when a migration then fails; a new list by
    * default.
    * @param progress What it reports to while it backs up and migrates; {@link StartProgress.none} by default.
+   * @param displayName The module's name in a {@link DatabaseDamagedException}'s message; its id by default.
+   * @param onDamaged Called with each error that shows the database is damaged, while it opens and on every later read,
+   * write and transaction; nothing by default.
    * @returns A promise of the open database.
    * @throws {ArgumentException} When the id is not a module id.
    * @throws {UnknownSchemaException} The promise rejects when the schema is not one the migrations recognize.
@@ -2142,6 +2195,7 @@ export declare class ModuleDatabase extends MigratedDatabase implements IModuleD
    * @throws {BackupVerificationException} The promise rejects when an online backup fails verification; no migration has run.
    * @throws {MigrationException} The promise rejects when a migration fails; earlier migrations stay applied.
    * @throws {MigrationSpaceException} The promise rejects when a migration runs out of disk space; earlier migrations stay applied.
+   * @throws {DatabaseDamagedException} The promise rejects when the database is damaged.
    * @throws {DatabaseIoException} The promise rejects when SQLite fails to read or write the database's files or its backup's copy outside a migration.
    * @example
    * ```ts
@@ -2153,7 +2207,7 @@ export declare class ModuleDatabase extends MigratedDatabase implements IModuleD
    * ```
    */
   public static openAsync(directory: DataDirectory, moduleId: string, migrations: readonly Migration[], moment?: Date, diagnostics?: Writable,
-    made?: string[], progress?: StartProgress): Promise<ModuleDatabase>;
+    made?: string[], progress?: StartProgress, displayName?: string, onDamaged?: (damage: DatabaseDamagedException) => void): Promise<ModuleDatabase>;
 }
 
 /**
@@ -8214,7 +8268,9 @@ export interface IRuntimePart {
    * marks the module failed and withdraws what it registered. The module's
    * status shows a {@link ModuleActivationException}'s message as its cause,
    * and "Its runtime part failed to activate." for any other rejection, or
-   * when that message is no longer text that isn't blank once thrown.
+   * when that message is no longer text that isn't blank once thrown. When the
+   * rejection is a {@link DatabaseDamagedException} of the module's own
+   * database, or has one among its causes, the status shows that one's message.
    * @example
    * ```ts
    * import type { IRuntimePart, IRuntimePartContext } from "@noldova/desktop.runtime";
@@ -8260,6 +8316,7 @@ export interface IModuleDatabase {
    * @param values The placeholders' values, in order.
    * @returns The first row, or `undefined` when there is none.
    * @throws Error synchronously when the statement fails.
+   * @throws {DatabaseDamagedException} Synchronously when the database is damaged.
    * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
@@ -8279,6 +8336,7 @@ export interface IModuleDatabase {
    * @param values The placeholders' values, in order.
    * @returns The rows, in the query's order.
    * @throws Error synchronously when the statement fails.
+   * @throws {DatabaseDamagedException} Synchronously when the database is damaged.
    * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
@@ -8298,6 +8356,7 @@ export interface IModuleDatabase {
    * @param values The placeholders' values, in order.
    * @returns How many rows changed and the last inserted row id.
    * @throws Error synchronously when the statement fails.
+   * @throws {DatabaseDamagedException} Synchronously when the database is damaged.
    * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
@@ -8319,6 +8378,7 @@ export interface IModuleDatabase {
    * @returns What the action returned.
    * @throws {ArgumentException} When the action returned a thenable; nothing was committed.
    * @throws Error synchronously as the action threw it, after rolling back.
+   * @throws {DatabaseDamagedException} Synchronously when the database is damaged.
    * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
@@ -8345,6 +8405,7 @@ export interface IModuleDatabase {
    * @returns A promise that resolves once no page is free and the log is
    * written back into the file.
    * @throws {DatabaseBusyException} As the rejection of the promise, when another connection kept writing the database until the wait ran out, so a step couldn't run, or kept reading or writing it, so the log stays unwritten; a later call gives the rest back.
+   * @throws {DatabaseDamagedException} As the rejection of the promise, when the database is damaged.
    * @throws {DatabaseIoException} As the rejection of the promise, when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
@@ -14662,6 +14723,7 @@ export declare class ModuleHost {
    * for the start while that moves; {@link StartProgress.none} by default.
    * @param trash The way to the system's trash every module's `trash` reaches, which the runtime connects to its main
    * process; a center no main process reaches, so that every call fails as `Unavailable`, by default.
+   * @param onDatabaseDamaged Called with a module's id and each error that shows its database is damaged; nothing by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -14701,7 +14763,8 @@ export declare class ModuleHost {
     windowKeys?: WindowKeys,
     awake?: WorkTracker,
     progress?: StartProgress,
-    trash?: IModuleTrash);
+    trash?: IModuleTrash,
+    onDatabaseDamaged?: (moduleId: string, damage: DatabaseDamagedException) => void);
 
   /**
    * Where every module stands, in activation order, as `desktop.modules`

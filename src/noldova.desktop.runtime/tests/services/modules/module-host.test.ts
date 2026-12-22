@@ -13,15 +13,16 @@ import path from "node:path";
 import { mock } from "node:test";
 
 import "@noldova/context.core";
-import { ArgumentException } from "@noldova/context.exceptions";
+import { ArgumentException, ExceptionOptions } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ModuleStatusList, QualifiedName, SettingDefinition, SettingKey, SettingLocality, SettingType, SettingValue } from "@noldova/desktop.protocol";
 import {
-  BackupGuard, DataDirectory, type IRuntimePart, type IRuntimePartContext, MethodRegistry, Migration, ModuleActivationException, ModuleDatabase, ModuleDeclaration,
+  BackupGuard, DatabaseDamagedException, DataDirectory, type IRuntimePart, type IRuntimePartContext, MethodRegistry, Migration, ModuleActivationException, ModuleDatabase, ModuleDeclaration,
   ModuleHost, ModuleStoppingException, type OwnedProcess, ProcessSettings, RequestContext, SettingsService, StartProgress, StartupTimeline, type ToolFailure,
   type ToolResult, ToolRisk, WorkTracker
 } from "@noldova/desktop.runtime";
 
+import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { EventSinkFixture } from "../../fixtures/event-sink.fixture.js";
 import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
 import { ModuleHostFixture } from "../../fixtures/module-host.fixture.js";
@@ -425,6 +426,48 @@ export class ModuleHostTests {
       new Migration("create-tags", ["CREATE TABLE tags (name TEXT) STRICT"])
     ]);
     Assert.areEqual("create-items,create-tags", kept.appliedMigrations.join(","));
+  }
+
+  @TestMethod
+  public async saysThatADatabaseIsDamagedWhenAModuleCannotStartForIt(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const items = new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"]);
+    for (const id of ["cut", "page", "told", "other"])
+      (await ModuleDatabase.openAsync(directory, id, [items])).close();
+    await CorruptDatabaseFixture.cutToFirstPageAsync(directory.locateModuleDatabase("cut"));
+    await CorruptDatabaseFixture.breakTableAsync(directory.locateModuleDatabase("page"), "items");
+    await CorruptDatabaseFixture.breakTableAsync(directory.locateModuleDatabase("told"), "items");
+    const read = (context: IRuntimePartContext): void => void context.database.readAll("SELECT name FROM items");
+    const tell = (context: IRuntimePartContext): void => {
+      try {
+        read(context);
+      }
+      catch (error) {
+        throw new ModuleActivationException("The items could not be read.", new ExceptionOptions(error));
+      }
+    };
+    const fail = (): void => {
+      throw new DatabaseDamagedException("Mail", path.join(folder.path, "mail.sqlite"), 11, "database disk image is malformed");
+    };
+    const parts = new Map<string, IRuntimePart>([
+      ["cut-runtime", new RuntimePartFixture("cut", [], () => undefined, null, [items])],
+      ["page-runtime", new RuntimePartFixture("page", [], read, null, [items])],
+      ["told-runtime", new RuntimePartFixture("told", [], tell, null, [items])],
+      ["other-runtime", new RuntimePartFixture("other", [], fail, null, [items])]
+    ]);
+    const diagnostics = new TextOutputFixture();
+    const met: string[] = [];
+    const host = ModuleHostFixture.create(["cut", "page", "told", "other"].map(t => ModuleHostFixture.declare(t, [], `${t}-runtime`)), parts, new MethodRegistry(),
+      diagnostics, folder.path, undefined, undefined, undefined, undefined, undefined, (id, damage) => met.push(`${id} ${damage.errcode}`));
+
+    await host.activateAsync(settings.service, settings.processes);
+
+    Assert.areEqual("cut Failed cut's database is damaged.,page Failed page's database is damaged.,told Failed told's database is damaged.,"
+      + "other Failed Its runtime part failed to activate.", ModuleHostTests.describe(host));
+    Assert.areEqual("cut 11,page 11,told 11", met.join());
+    Assert.isTrue(diagnostics.text.includes("database disk image is malformed"), diagnostics.text);
   }
 
   @TestMethod

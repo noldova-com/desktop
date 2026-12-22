@@ -11,12 +11,14 @@ import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
 
+import type { DatabaseDamagedException } from "../../exceptions/database-damaged.exception.js";
 import type { IModuleDatabase } from "../../interfaces/i-module-database.js";
 import type { Migration } from "../../models/migration.js";
 import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
 import { StartProgress } from "../lifetime/start-progress.js";
+import { DatabaseDamage } from "./database-damage.js";
 import { MigratedDatabase } from "./migrated-database.js";
 
 export class ModuleDatabase extends MigratedDatabase implements IModuleDatabase {
@@ -27,19 +29,27 @@ export class ModuleDatabase extends MigratedDatabase implements IModuleDatabase 
     moment: Date = new Date(),
     diagnostics: Writable = process.stderr,
     made: string[] = [],
-    progress: StartProgress = StartProgress.none): Promise<ModuleDatabase> {
+    progress: StartProgress = StartProgress.none,
+    displayName: string = moduleId,
+    onDamaged: (damage: DatabaseDamagedException) => void = () => undefined): Promise<ModuleDatabase> {
     const file = directory.locateModuleDatabase(moduleId);
     await FolderCreation.createAsync(path.dirname(file));
-    const [connection, applied] = await MigratedDatabase.migrateAsync(
-      file,
-      Resources.formatModuleDatabaseName(moduleId),
-      migrations,
-      directory.backupsFolder,
-      moduleId,
-      moment,
-      diagnostics,
-      made,
-      progress);
-    return new ModuleDatabase(connection, applied);
+    const damage = new DatabaseDamage(displayName, file, onDamaged);
+    try {
+      const [connection, applied] = await MigratedDatabase.migrateAsync(
+        file,
+        Resources.formatModuleDatabaseName(moduleId),
+        migrations,
+        directory.backupsFolder,
+        moduleId,
+        moment,
+        diagnostics,
+        made,
+        progress);
+      return new ModuleDatabase(connection, applied, t => damage.describe(t));
+    }
+    catch (error) {
+      throw damage.describe(error);
+    }
   }
 }

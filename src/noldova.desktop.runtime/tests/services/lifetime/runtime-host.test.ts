@@ -15,7 +15,7 @@ import { mock } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
-import { Assert, Category, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   BuildIdentity, Event, FailureCode, NotificationBroadcast, NotificationState, NotificationsQuery, QualifiedName, Request, Response, SettingKey, SettingValue, ShellMethods, StopPolicy, StopRequest,
   UpdateProcess, WebViewBlockedPorts
@@ -264,6 +264,37 @@ export class RuntimeHostTests {
       await last.backupChecks;
       Assert.areEqual(0, last.notifications.list.notifications.length);
       Assert.areEqual("older,clone,damaged", await RuntimeHostTests.describeBackupsAsync(folder, older));
+    });
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public postsOneNoticeAndOneLogLineWhenARunningModuleMeetsDamageInItsDatabase(hasBackup: boolean): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      const folder = directory.backupsFolder;
+      const file = directory.locateModuleDatabase("notes");
+      (await ModuleDatabase.openAsync(directory, "notes", [new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"])])).close();
+      await CorruptDatabaseFixture.breakTableAsync(file, "items");
+      const backup = path.join(folder, "notes-before-migration-1-20260901T080910Z.sqlite");
+      await mkdir(folder, { recursive: true });
+      await writeFile(backup, "checked");
+      await BackupRecord.writeAsync(backup, new TextOutputFixture());
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDamageReadingPart(hasBackup ? null : folder))]);
+
+      const host = await fixture.startAsync(30_000, declarations);
+      host.requestStop("test");
+      await host.waitForStopAsync();
+
+      const checked = hasBackup ? `The last backup that passed its check is ${backup}.` : "There is no older backup that passed its check.";
+      Assert.areEqual(`desktop.databaseDamaged|notes|notes's database is damaged|Some of its data may be missing or wrong. ${checked}`,
+        host.notifications.list.notifications.map(t => [t.post.kind.text, t.post.key, t.post.title, t.post.text].join("|")).join("\n"));
+      const lines = (await readFile(directory.runtimeLog, "utf8")).split("\n");
+      const damaged = lines.filter(t => t.includes(`${path.join("modules", "notes", "notes.sqlite")} is damaged: database disk image is malformed (SQLite code 11). `));
+      Assert.areEqual(1, damaged.length, lines.join("\n"));
+      Assert.isTrue(damaged[0]?.endsWith(hasBackup ? `${path.basename(backup)}.` : checked) ?? false, damaged[0]);
+      Assert.areEqual(hasBackup ? 0 : 1, lines.filter(t => t.includes("The runtime could not look for a checked backup in ")).length);
     });
   }
 
@@ -1019,6 +1050,24 @@ export class RuntimeHostTests {
       "    new Migration(\"add-item\", [\"INSERT INTO items VALUES ('added')\", \"CREATE TABLE blocked (id INTEGER) STRICT\"])",
       "  ];",
       "  async activateAsync() {}",
+      "  async deactivateAsync() {}",
+      "}",
+      String.empty
+    ].join("\n");
+  }
+
+  private static createDamageReadingPart(removed: string | null): string {
+    const api = pathToFileURL(path.join(path.dirname(RuntimeEntry.entryPath), "..", "api", "index.js")).href;
+    return [
+      `import { Migration } from ${JSON.stringify(api)};`,
+      "import { rmSync } from \"node:fs\";",
+      "export class RuntimePart {",
+      "  migrations = [new Migration(\"create-items\", [\"CREATE TABLE items (name TEXT) STRICT\"])];",
+      "  async activateAsync(context) {",
+      Object.isNull(removed) ? String.empty : `    rmSync(${JSON.stringify(removed)}, { recursive: true });`,
+      "    for (let index = 0; index < 2; index++)",
+      "      try { context.database.readAll(\"SELECT name FROM items\"); } catch {}",
+      "  }",
       "  async deactivateAsync() {}",
       "}",
       String.empty

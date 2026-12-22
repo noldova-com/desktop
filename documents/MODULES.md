@@ -221,6 +221,7 @@ The runtime decides which modules are active, and the window and the command lin
 3. A module is active when its runtime part, if it has one, and all its dependencies have activated.
    Otherwise the runtime records why it failed, or which dependency blocks it, absent, inactive or at a version it doesn't accept, and Noldova Desktop and the other modules carry on.
    A runtime part that can tell the person why it can't run, such as a missing system feature, throws a `ModuleActivationException` from its activation with one sentence for the person, which the module's status then shows as its cause; it names no path, secret or error text, and the error behind it goes in the exception's `cause`, which only the log shows.
+   A `DatabaseDamagedException` of the module's own database, on its own or among the error's causes, shows its message, such as "Notes's database is damaged.".
    Any other error shows "Its runtime part failed to activate." and reaches only the log, as does an exception of the same name from another copy of `@noldova/desktop.runtime`.
    An optional dependency never blocks it: one the app doesn't include, that isn't active or that is at a version it doesn't accept leaves the module to run without it, and the runtime's log says which and why.
 4. The window and the command line ask the runtime which modules are active, and activate only those modules' parts, in dependency order.
