@@ -29,7 +29,7 @@ export class SearchQuery {
     const trimmed = typed.trim();
     if (trimmed.startsWith(Resources.commandsOnlyPrefix))
       return new SearchQuery(trimmed.slice(Resources.commandsOnlyPrefix.length).trim(), true);
-    return new SearchQuery(trimmed.length > 0 && typed.startsWith(" ") ? typed : trimmed, false);
+    return new SearchQuery(trimmed.length > 0 && typed.startsWith(Resources.preserveSpacesPrefix) ? typed : trimmed, false);
   }
 
   public equals(other: SearchQuery): boolean {
