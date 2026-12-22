@@ -111,10 +111,11 @@ test.describe("reconnecting", () => {
   test("the workspace stays under the startup card while the runtime starts again and keeps a document's focus, scroll position and typed text", async ({ mainProcess }) => {
     const window = mainProcess.window;
     await expect(window.locator("[data-fixture-content=clock-face]")).toBeVisible();
-    await SettingsFixture.openGalleryAsync(window);
+    await SettingsFixture.openAsync(window);
     const content = window.locator(".nol-settings-content");
-    const field = content.locator("input[nol-text-field][type=text]").first();
-    await field.fill("A draft not saved yet");
+    const field = window.locator(".nol-settings-search-field");
+    await field.fill("desktop");
+    await expect(content.locator(".nol-settings-result").first()).toBeVisible();
     const top = await scrollAsync(content);
     expect(top).toBeGreaterThan(0);
     await expect(field).toBeFocused();
@@ -125,7 +126,7 @@ test.describe("reconnecting", () => {
 
     expect(record).toEqual({ isSameWorkspace: true, card: expect.stringMatching(/^Starting .+…$/) });
     await expect(field).toBeFocused();
-    await expect(field).toHaveValue("A draft not saved yet");
+    await expect(field).toHaveValue("desktop");
     expect(await content.evaluate(t => t.scrollTop)).toBe(top);
     await mainProcess.checkpointAsync("reconnecting-kept");
   });
