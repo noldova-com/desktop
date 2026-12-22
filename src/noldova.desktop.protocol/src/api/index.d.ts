@@ -702,7 +702,7 @@ export declare enum WebViewEventKind {
   NavigationRefused = "NavigationRefused",
 
   /**
-   * The person activated a same-tab link that starts a main-frame document navigation in public mode.
+   * The person activated a same-tab link that starts a permitted main-frame document navigation, in public mode and in a view that keeps to its allowed origins.
    * In-page navigation, including fragment jumps and links handled with `intercept()`, raises no event.
    * The sole detail is the clicked `address`. A module decides what this grants.
    * Never treat the event as proof that the site was visited or apply it to a forwarding destination.

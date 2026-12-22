@@ -2677,6 +2677,31 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async reportsAPressedLinkOnceInAViewThatKeepsToItsOriginsAndARefusedOneOnlyAsRefused(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const main = new FakeWebViewFrame(1, "https://example.com");
+    const url = "https://example.com/go";
+    const elsewhere = "https://other.example.net/link";
+    const press = (address: string): void => {
+      harness.contents.inputInPage("mouseDown");
+      harness.contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteLink", payload: address });
+    };
+    harness.open.setAllowedOrigins([main.origin]);
+
+    press(url);
+    harness.open.setAllowedOrigins([main.origin, "https://example.org"]);
+    Assert.isFalse(harness.contents.navigateFrame(url, true, main));
+    Assert.isFalse(harness.contents.navigateFrame(url, true, main));
+    Assert.areEqual(`LinkPressed {"address":"${url}"}`, harness.describe());
+    harness.events.length = 0;
+    press(elsewhere);
+    await OpenWebViewTests.isRefusedFromPressAsync(harness, elsewhere);
+
+    Assert.isTrue(harness.describe().startsWith("NavigationRefused "), harness.describe());
+    Assert.isFalse(harness.describe().includes("|") || harness.describe().includes("LinkPressed"), harness.describe());
+  }
+
+  @TestMethod
   public async dropsThePressedLinkWhenControlChangesEvenIfTheViewIsPublicAgain(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     const main = new FakeWebViewFrame(1, "https://example.com");

@@ -2083,7 +2083,7 @@ test.describe("web views", () => {
     }
   });
 
-  test("LinkPressed reports the link before a redirect, never a scripted click or a restricted press", async ({ mainProcess }) => {
+  test("LinkPressed reports the link before a redirect in both modes, never a scripted or relayed click or a refused link", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();
     try {
@@ -2116,9 +2116,20 @@ test.describe("web views", () => {
 
       await requestAsync(window, "pages.allow", origins);
       await openLinksAsync();
-      expect(await clickInFirstViewAsync(mainProcess, 20, 25)).toBe(true);
+      await requestAsync(window, "pages.click", { view: 0, x: 20, y: 25 });
       await expect(view(window, 0)).toHaveText("Second page");
       expect(await pressed()).toEqual([`${id} LinkPressed ${origin}/forward`]);
+
+      await openLinksAsync();
+      expect(await clickInFirstViewAsync(mainProcess, 20, 25)).toBe(true);
+      await expect(view(window, 0)).toHaveText("Second page");
+      await expect.poll(pressed).toEqual([`${id} LinkPressed ${origin}/forward`, `${id} LinkPressed ${origin}/forward`]);
+
+      await openLinksAsync();
+      expect(await runInFirstViewAsync(mainProcess, 'void (document.getElementById("l").href = "http://elsewhere.test/")')).toBe(true);
+      expect(await clickInFirstViewAsync(mainProcess, 20, 25)).toBe(true);
+      await expect.poll(async () => (await eventsAsync(window)).filter(t => t.startsWith(`${id} NavigationRefused`)).length).toBe(1);
+      expect(await pressed()).toHaveLength(2);
     }
     finally {
       await stopServerAsync(server);

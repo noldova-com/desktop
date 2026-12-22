@@ -388,8 +388,9 @@ export class OpenWebView {
     const previous = this.policy;
     this.policy = new WebViewNavigationPolicy(origins, allowPublicNavigation ? previous.permission ?? Symbol() : null);
     const guest = this.guest;
-    if (!allowPublicNavigation && !Object.isNull(previous.permission)) {
+    if (allowPublicNavigation === Object.isNull(previous.permission))
       this.pressedLink = null;
+    if (!allowPublicNavigation && !Object.isNull(previous.permission)) {
       this.pagePolicies.clear();
       this.loadingPolicy = null;
       if (!Object.isNull(guest) && !guest.isDestroyed() && (guest.isLoading() || this.isNavigating))
@@ -1949,7 +1950,7 @@ export class OpenWebView {
       return;
     if (method === Resources.bindingCalledEvent && fields[Resources.nameField] === Resources.linkBinding) {
       const address = fields[Resources.payloadField];
-      this.pressedLink = !Object.isNull(this.policy.permission) && this.hasLinkPress() && Object.isString(address) ? address : null;
+      this.pressedLink = this.hasLinkPress() && Object.isString(address) ? address : null;
       return;
     }
     if (method === Resources.frameNavigatedEvent)

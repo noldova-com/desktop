@@ -250,7 +250,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `State` | The address, the title, whether it is loading, and `canGoBack` and `canGoForward`; sent when the view binds a page already at an address and whenever any of them changes. |
 | `FullScreen` | `isFullScreen` and the page's `origin`, null for a page without one, as the view's page enters or leaves [full screen](#full-screen). |
 | `LoadFailed` | The address, the engine's code and its description. |
-| `LinkPressed` | The clicked `address` of a same-tab link in public mode, as [A link the person pressed](#a-link-the-person-pressed) describes. |
+| `LinkPressed` | The clicked `address` of a permitted same-tab link, as [A link the person pressed](#a-link-the-person-pressed) describes. |
 | `NavigationRefused` | The address, its origin, whether a redirect led there, and `fromPress`, as [A refused page navigation](#a-refused-page-navigation) says; the main frame's only, and the page stays where it was. |
 | `FrameNavigationRefused` | The same for one of the page's frames, with its `frameId`, as [A frame's refused navigation](#a-frames-refused-navigation) says. |
 | `Download` | A [download](#downloads) the view's page started, as it starts, moves on, pauses, resumes and ends; only the window part gets it. |
@@ -263,7 +263,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 
 ### A link the person pressed
 
-In public mode a permitted same-tab link in the main frame can raise `LinkPressed` when it starts a document navigation.
+A permitted same-tab link in the main frame can raise `LinkPressed` when it starts a document navigation, in public mode and in a view that keeps to its allowed origins.
 Its only detail is the clicked `address`, even if the link forwards elsewhere.
 Links that stay in the current document, including fragment jumps and links the page handles with the Navigation API’s `intercept()`, raise no event.
 An in-page navigation clears the pending match only when the main frame reaches the pressed address.
@@ -272,9 +272,9 @@ The isolated world checks the same trusted link record as `NavigationRefused.fro
 It reports the address only for a user-initiated navigation from that link, before a redirect can replace the document.
 The host matches the address against the next main-frame navigation and checks that the main frame initiated it.
 Navigation proceeds without waiting for this event.
-Ending public mode discards a pending match.
+Starting or ending public mode discards a pending match.
 A load by itself, a script, a redirect, a link in a child frame and input sent by the runtime part never supply this signal.
-Restricted views keep the existing refusal events.
+A link to an address the view doesn't permit raises only `NavigationRefused`, whose `fromPress` tells the press.
 
 The module decides what the press grants.
 It must never read the event as proof that the site was visited.
