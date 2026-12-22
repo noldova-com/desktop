@@ -102,6 +102,7 @@ export class WebViewMenuFixture {
 
   public async [Symbol.asyncDispose](): Promise<void> {
     this.mainProcess.acceptFailures(/^main: ALSA lib /u);
+    this.release();
     await WebViewMenuFixture.stopServerAsync(this.server);
   }
 
@@ -122,7 +123,7 @@ export class WebViewMenuFixture {
         request.open("GET", ${JSON.stringify(path)}, false);
         request.send();
         globalThis.releasedWith = request.status;
-      }`);
+      }`).catch(() => undefined);
     }, [frame, WebViewMenuFixture.HELD_PATH] as const);
     await expect.poll(() => this.held.length).toBe(1);
   }
