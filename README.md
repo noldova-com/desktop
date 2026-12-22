@@ -366,9 +366,9 @@ The time is the higher of the latest Linux and macOS runs, the sum of the file's
 
 | File | Time | Why |
 |---|---|---|
-| `tests/services/runtime-entry.test.ts` | 18.5 s | One test waits out the runtime's 5 s takeover time while another holder owns the data directory without publishing discovery; one waits out the 3 s after which a stopped runtime's process is ended, which proves that default. The other tests of that limit pass 1 s: one lets a module take 1.6 s to stop, one lets a module save for 1.6 s as it stops and then waits out the limit, one holds a save's flush for 1.6 s and then waits out the limit, and two wait out the limit alone. |
 | `tests/services/client/runtime-launcher.test.ts` | 24.2 s | 43 tests, nearly each starting a real runtime process and stopping it, some two of them for a takeover or a handover. |
 | `tests/services/process/posix-process-ender.test.ts` | 23.5 s | 34 tests start and end real programs; one waits out a 1 s grace before the kill. |
+| `tests/services/runtime-entry.test.ts` | 23.2 s | One test waits out the runtime's 5 s takeover time while another holder owns the data directory without publishing discovery; one waits out the 3 s after which a stopped runtime's process is ended, which proves that default. The other tests of that limit pass 1 s: one lets a module take 1.6 s to stop, one lets a module save for 1.6 s as it stops and then waits out the limit, one holds a save's flush for 1.6 s and then waits out the limit, and two wait out the limit alone. |
 | `tests/services/process/process-supervisor.test.ts` | 20.7 s | 46 tests start and end real programs and real pseudo-terminals. |
 | `tests/services/client/hung-runtime-ender.test.ts` | 20.5 s | 7 tests start real runtime processes and end them; the longest waits out the launch limit of a runtime that never answers, one the stop timeout, and one a close held by a flush that never ends; #1004 is to find how much of it is waiting. |
 | `tests/services/process/windows-process-ender.test.ts` | 6.4 s | 19 tests start and end real programs. |
