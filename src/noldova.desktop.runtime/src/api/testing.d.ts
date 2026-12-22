@@ -902,6 +902,25 @@ export declare class FakeModuleDatabase extends Fake<IModuleDatabase> implements
   public readonly reclaimSpaceAsync: IModuleDatabase["reclaimSpaceAsync"];
 
   /**
+   * Stands in for {@link IModuleDatabase.settleRestored}. Records each call,
+   * which {@link Fake.callsOf} reads, and calls the answer that
+   * {@link Fake.answer} gives.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeModuleDatabase } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerSettleRestored(fake: FakeModuleDatabase): void {
+   *   fake.answer("settleRestored", () => undefined);
+   * }
+   * ```
+   */
+  public readonly settleRestored: NonNullable<IModuleDatabase["settleRestored"]>;
+
+  /**
    * Stands in for {@link IModuleDatabase.backgroundSaves}. Reads the value
    * that {@link Fake.answer} gives.
    *
@@ -919,6 +938,24 @@ export declare class FakeModuleDatabase extends Fake<IModuleDatabase> implements
    * ```
    */
   public get backgroundSaves(): NonNullable<IModuleDatabase["backgroundSaves"]>;
+
+  /**
+   * Stands in for {@link IModuleDatabase.restoredFrom}. Reads the value
+   * that {@link Fake.answer} gives.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeModuleDatabase } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerRestoredFrom(fake: FakeModuleDatabase, value: Date | null): void {
+   *   fake.answer("restoredFrom", value);
+   * }
+   * ```
+   */
+  public get restoredFrom(): Date | null;
 
   /**
    * Stands in for {@link IModuleDatabase.transaction}. Records each call, which

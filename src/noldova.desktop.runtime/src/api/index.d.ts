@@ -2301,6 +2301,12 @@ export declare class ModuleDatabase extends MigratedDatabase implements IModuleD
    */
   public static openAsync(directory: DataDirectory, moduleId: string, migrations: readonly Migration[], moment?: Date, diagnostics?: Writable,
     made?: string[], progress?: StartProgress, displayName?: string, onDamaged?: (damage: DatabaseDamagedException) => void): Promise<ModuleDatabase>;
+
+  /** When the backup was made that this database was restored from, as {@link IModuleDatabase.restoredFrom} describes. */
+  public get restoredFrom(): Date | null;
+
+  /** Notes that the module has settled its restore, as {@link IModuleDatabase.settleRestored} describes. */
+  public settleRestored(): void;
 }
 
 /**
@@ -8422,6 +8428,13 @@ export interface IRuntimePart {
   readonly migrations?: readonly Migration[];
 
   /**
+   * Whether the part settles a restored database, as {@link IModuleDatabase.restoredFrom} describes: nothing that was
+   * waiting when the backup was made may start again by itself. The runtime offers the person a restore of the
+   * module's database only when this is true.
+   */
+  readonly settlesRestore?: boolean;
+
+  /**
    * Activates the part once, after the modules it depends on: it registers its
    * methods and events, publishes its services and keeps heavy work for later.
    *
@@ -8721,6 +8734,43 @@ export interface IModuleDatabase {
    * ```
    */
   readonly backgroundSaves?: IBackgroundSaves;
+
+  /**
+   * When the backup was made that this database was restored from, or null when nothing of a restore is left to
+   * settle. What happened after that moment is missing from the database, though it may have happened outside it.
+   * Every database the runtime opens has it.
+   *
+   * @example
+   * ```ts
+   * import type { IModuleDatabase } from "@noldova/desktop.runtime";
+   *
+   * export function wasRestored(database: IModuleDatabase): boolean {
+   *   return (database.restoredFrom ?? null) !== null;
+   * }
+   * ```
+   */
+  readonly restoredFrom?: Date | null;
+
+  /**
+   * Notes that the module has settled its restore, so {@link IModuleDatabase.restoredFrom} is null from then on.
+   * Call it in the {@link IModuleDatabase.transaction} that settles everything: a runtime that ends in between then
+   * leaves both undone, and the next start settles the restore from the beginning. Without a restore it changes nothing.
+   *
+   * @throws {DatabaseDamagedException} Synchronously when the database is damaged.
+   * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
+   * @example
+   * ```ts
+   * import type { IModuleDatabase } from "@noldova/desktop.runtime";
+   *
+   * export function settle(database: IModuleDatabase): void {
+   *   database.transaction(() => {
+   *     database.run("UPDATE reminders SET state = 'missed' WHERE state = 'waiting'");
+   *     database.settleRestored?.();
+   *   });
+   * }
+   * ```
+   */
+  settleRestored?(): void;
 }
 
 /**

@@ -197,6 +197,10 @@ export class Resources {
   public static readonly createRestoredStatement: string = "CREATE TABLE IF NOT EXISTS desktop_restored (backup_made_at TEXT NOT NULL) STRICT";
   public static readonly clearRestoredStatement: string = "DELETE FROM desktop_restored";
   public static readonly insertRestoredStatement: string = "INSERT INTO desktop_restored (backup_made_at) VALUES (?)";
+  public static readonly findRestoredStatement: string = "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'desktop_restored'";
+  public static readonly readRestoredStatement: string = "SELECT backup_made_at FROM desktop_restored";
+  public static readonly dropRestoredStatement: string = "DROP TABLE IF EXISTS desktop_restored";
+  public static readonly backupMadeAtColumn: string = "backup_made_at";
   public static readonly rollbackJournalStatement: string = "PRAGMA journal_mode = DELETE";
   public static readonly databaseFileSuffixes: readonly string[] = [String.empty, "-wal", "-shm", "-journal"];
   public static readonly recordSuffix: string = "-record";
