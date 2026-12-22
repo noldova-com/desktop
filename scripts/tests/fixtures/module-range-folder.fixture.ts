@@ -29,10 +29,11 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
     "const folder = import.meta.dirname;",
     "const registry = JSON.parse(readFileSync(path.join(folder, \"registry.json\"), \"utf8\"));",
     "const [command, ...rest] = process.argv.slice(2);",
-    "const write = (name, version) => {",
-    "  mkdirSync(path.join(\"node_modules\", name), { recursive: true });",
-    "  writeFileSync(path.join(\"node_modules\", name, \"package.json\"), JSON.stringify({ name, version }));",
+    "const write = (name, version, at = \".\") => {",
+    "  mkdirSync(path.join(at, \"node_modules\", name), { recursive: true });",
+    "  writeFileSync(path.join(at, \"node_modules\", name, \"package.json\"), JSON.stringify({ name, version }));",
     "};",
+    "const read = file => JSON.parse(readFileSync(file, \"utf8\"));",
     "if (command === \"view\") {",
     "  const [spec, field] = rest;",
     "  const value = registry.fields[spec.slice(0, spec.lastIndexOf(\"@\"))]?.[field];",
@@ -49,6 +50,10 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
     "      write(name, version);",
     "  for (const [name, version] of Object.entries(registry.forced))",
     "    write(name, version);",
+    "  for (const workspace of read(\"package.json\").workspaces ?? [])",
+    "    for (const [name, version] of Object.entries(read(path.join(workspace, \"package.json\")).devDependencies ?? {}))",
+    "      if (existsSync(path.join(\"node_modules\", name)) && read(path.join(\"node_modules\", name, \"package.json\")).version !== version)",
+    "        write(name, version, workspace);",
     "}"
   ].join("\n");
 
@@ -128,6 +133,10 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
 
   public async readViewsAsync(): Promise<readonly string[]> {
     return await this.readLinesAsync("views.txt");
+  }
+
+  public async readManifestAsync(folder: string): Promise<string> {
+    return await readFile(path.join(this.folder, folder, ModuleRangeFolderFixture.MANIFEST), "utf8");
   }
 
   public async readVersionAsync(name: string, folder: string = "."): Promise<string> {

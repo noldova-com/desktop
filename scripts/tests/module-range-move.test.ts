@@ -56,13 +56,29 @@ const WORKSPACE = {
     packages: {
       "": { name: "@example/root", workspaces: ["packages/notes"] },
       "node_modules/@example/notes": { resolved: "packages/notes", link: true },
-      "node_modules/@noldova/desktop.runtime": locked("@noldova/desktop.runtime", "0.0.10"),
       "packages/notes": { name: "@example/notes", devDependencies: { "@noldova/desktop.runtime": "0.0.10" } },
+      "packages/notes/node_modules/@noldova/desktop.runtime": locked("@noldova/desktop.runtime", "0.0.10"),
       "packages/notes/node_modules/@noldova/context.collections": locked("@noldova/context.collections", "0.0.10", { peer: true })
     }
   },
-  ...installed("", { "@noldova/desktop.runtime": "0.0.10" }),
-  ...installed("packages/notes/", { "@noldova/context.collections": "0.0.10" })
+  ...installed("packages/notes/", { "@noldova/desktop.runtime": "0.0.10", "@noldova/context.collections": "0.0.10" })
+};
+
+const PINNING_WORKSPACE = {
+  "package.json": { name: "@example/root", private: true, workspaces: ["packages/notes"], devDependencies: { "@noldova/desktop.runtime": "0.0.10" } },
+  "packages/notes/package.json": { name: "@example/notes", devDependencies: { "@noldova/desktop.runtime": "0.0.10", "@noldova/desktop.window": "0.0.10" } },
+  "package-lock.json": {
+    name: "@example/root",
+    lockfileVersion: 3,
+    packages: {
+      "": { name: "@example/root", workspaces: ["packages/notes"], devDependencies: { "@noldova/desktop.runtime": "0.0.10" } },
+      "node_modules/@example/notes": { resolved: "packages/notes", link: true },
+      "node_modules/@noldova/desktop.runtime": locked("@noldova/desktop.runtime", "0.0.10"),
+      "node_modules/@noldova/desktop.window": locked("@noldova/desktop.window", "0.0.10"),
+      "packages/notes": { name: "@example/notes", devDependencies: { "@noldova/desktop.runtime": "0.0.10", "@noldova/desktop.window": "0.0.10" } }
+    }
+  },
+  ...installed("", { "@noldova/desktop.runtime": "0.0.10", "@noldova/desktop.window": "0.0.10" })
 };
 
 describe("module-range.yml's move step", { skip: !IS_POSIX }, () => {
@@ -87,6 +103,30 @@ describe("module-range.yml's move step", { skip: !IS_POSIX }, () => {
     assert.deepEqual(await folder.readInstallsAsync(), [JSON.stringify(["packages/notes", ...FLAGS, "@noldova/desktop.runtime@0.0.11",
       "@noldova/context.collections@0.0.10"])]);
     assert.equal(await folder.readVersionAsync("@noldova/context.collections", "packages/notes"), "0.0.10");
+  });
+
+  it("moves a workspace's own pins with the root's, so npm installs one copy of each package, and leaves the manifests as they were", async () => {
+    await using folder = await ModuleRangeFolderFixture.createAsync(PINNING_WORKSPACE, new ModuleRangeRegistryFixture(FIELDS, {}, []));
+
+    const result = await folder.runAsync("0.0.11");
+
+    assert.equal(result.status, 0, result.output);
+    assert.deepEqual(await folder.readInstallsAsync(), [JSON.stringify([".", ...FLAGS, "@noldova/desktop.runtime@0.0.11", "@noldova/desktop.window@0.0.11"])]);
+    assert.deepEqual([await folder.readVersionAsync("@noldova/desktop.runtime"), await folder.readVersionAsync("@noldova/desktop.window")], ["0.0.11", "0.0.11"]);
+    await assert.rejects(folder.readVersionAsync("@noldova/desktop.window", "packages/notes"), { code: "ENOENT" });
+    assert.deepEqual([await folder.readManifestAsync("."), await folder.readManifestAsync("packages/notes")],
+      [JSON.stringify(PINNING_WORKSPACE["package.json"]), JSON.stringify(PINNING_WORKSPACE["packages/notes/package.json"])]);
+  });
+
+  it("fails naming both copies when the install holds two of a Noldova Desktop package", async () => {
+    await using folder = await ModuleRangeFolderFixture.createAsync({ ...ROOT, ...installed("node_modules/@example/other/", { "@noldova/desktop.runtime": "0.0.10" }) },
+      new ModuleRangeRegistryFixture(FIELDS, {}, []));
+
+    const result = await folder.runAsync("0.0.11");
+
+    assert.equal(result.status, 1);
+    assert.ok(result.output.includes("::error::npm installed 2 copies of @noldova/desktop.runtime in ., so the module would build against more than one Noldova Desktop: " +
+      "node_modules/@example/other/node_modules/@noldova/desktop.runtime 0.0.10, node_modules/@noldova/desktop.runtime 0.0.11."), result.output);
   });
 
   it("fails naming a locked package the install moved anyway", async () => {
