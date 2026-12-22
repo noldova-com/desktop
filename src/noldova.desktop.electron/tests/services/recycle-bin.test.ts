@@ -58,11 +58,11 @@ export class RecycleBinTests {
   @TestMethod
   @TestData("MaxCapacity    REG_DWORD    0x64")
   @TestData("NukeOnDelete    REG_DWORD    0x0")
-  @TestData("MaxCapacity    REG_DWORD    0x64", "NukeOnDelete    REG_DWORD    0x1")
-  public async refusesAnItemWhenTheBinsSettingIsIncompleteOrDeletesAtOnce(...values: readonly string[]): Promise<void> {
+  @TestData("MaxCapacity    REG_DWORD    0x64\r\n    NukeOnDelete    REG_DWORD    0x1")
+  public async refusesAnItemWhenTheBinsSettingIsIncompleteOrDeletesAtOnce(values: string): Promise<void> {
     for (const isFile of [true, false]) {
       const disk = new WindowsDiskFixture();
-      disk.settings = WindowsDiskFixture.settingsOf(values);
+      disk.settings = WindowsDiskFixture.settingsOf([values]);
       disk.isFile = isFile;
 
       await RecycleBinTests.assertAsync(disk, false);
