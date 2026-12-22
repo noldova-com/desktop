@@ -12,7 +12,10 @@ import { SearchQuery } from "../../../src/app/models/search-query";
 
 describe("SearchQuery", () => {
   it.each<[string, string, boolean]>([
-    ["  term ", "term", false],
+    ["  term ", "  term ", false],
+    [" AI ", " AI ", false],
+    [" AI", " AI", false],
+    ["AI ", "AI", false],
     [String.empty, String.empty, false],
     ["   ", String.empty, false],
     [">", String.empty, true],
@@ -26,7 +29,9 @@ describe("SearchQuery", () => {
   });
 
   it("equals a query of the same text and kind only", () => {
-    expect(SearchQuery.parse(" term").equals(SearchQuery.parse("term "))).toBe(true);
+    expect(SearchQuery.parse("term").equals(SearchQuery.parse("term "))).toBe(true);
+    expect(SearchQuery.parse(" term").equals(SearchQuery.parse("term"))).toBe(false);
+    expect(SearchQuery.parse(" term").equals(SearchQuery.parse(" term "))).toBe(false);
     expect(SearchQuery.parse("term").equals(SearchQuery.parse(">term"))).toBe(false);
     expect(SearchQuery.parse("term").equals(SearchQuery.parse("terms"))).toBe(false);
     expect(SearchQuery.parse(" ").equals(SearchQuery.empty)).toBe(true);

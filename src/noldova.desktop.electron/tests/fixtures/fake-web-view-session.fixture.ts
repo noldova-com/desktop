@@ -11,6 +11,7 @@ import type { IWebViewRequestAnswer } from "../../src/interfaces/i-web-view-requ
 
 import { Resources } from "../../src/resources.js";
 import { FakePreventableEvent } from "./fake-preventable-event.fixture.js";
+import { FakeWebViewStorageReader } from "./fake-web-view-storage-reader.fixture.js";
 import { ListenerRegistry } from "./listener-registry.fixture.js";
 
 export class FakeWebViewSession implements IWebViewSession {
@@ -22,7 +23,7 @@ export class FakeWebViewSession implements IWebViewSession {
   private headersListener: ((request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void) | null = null;
   private responseListener: ((request: IWebViewRequest, callback: (response: IWebViewResponseAnswer) => void) => void) | null = null;
   private redirectListener: ((redirect: IWebViewRedirect) => void) | null = null;
-  private endedListener: ((webContentsId: number | undefined, requestId: number, isAborted?: boolean) => void) | null = null;
+  private endedListener: ((webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean) => void) | null = null;
   public checkHandler: (() => boolean) | null = null;
   public deviceHandler: (() => boolean) | null = null;
   public readonly addresses: Map<string, readonly string[]> = new Map();
@@ -40,6 +41,7 @@ export class FakeWebViewSession implements IWebViewSession {
   public ignoresIconAborts: boolean = false;
   public clears: number = 0;
   public readonly clearedSites: string[] = [];
+  public readonly storage: FakeWebViewStorageReader = new FakeWebViewStorageReader();
   public folder: string | null = null;
   public readonly spellCalls: string[] = [];
   public isSpellChecking: boolean = true;
@@ -94,8 +96,8 @@ export class FakeWebViewSession implements IWebViewSession {
     this.redirectListener = listener;
   }
 
-  public endRequest(webContentsId: number | undefined, requestId: number, isAborted?: boolean): void {
-    this.endedListener?.(webContentsId, requestId, isAborted);
+  public endRequest(webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean): void {
+    this.endedListener?.(webContentsId, requestId, isAborted, isBlocked);
   }
 
   public setSpellCheckerEnabled(isEnabled: boolean): void {
@@ -160,6 +162,8 @@ export class FakeWebViewSession implements IWebViewSession {
     this.clearedSites.push(origin);
     return Object.isNull(this.clearFailure) ? Promise.resolve() : Promise.reject(this.clearFailure);
   }
+
+  public openStorageReader?: () => FakeWebViewStorageReader = () => this.storage;
 
   public locateFolder(): string | null {
     return this.folder;

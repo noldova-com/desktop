@@ -479,8 +479,10 @@ export class Resources {
   public static readonly toggleViewGlyph: IconName = "view_sidebar";
   public static readonly viewArgument: string = "view";
   public static readonly commandsOnlyPrefix: string = ">";
+  public static readonly preserveSpacesPrefix: string = " ";
   public static readonly wordCharacterPattern: RegExp = /[\p{L}\p{N}]/u;
   public static readonly allFilterLabel: string = "All";
+  public static readonly searchCharacterLimit: number = 256;
   public static readonly searchGroupRows: number = 2;
   public static readonly recentAsk: string = "recent";
   public static readonly answerAsk: string = "answer";
@@ -501,6 +503,7 @@ export class Resources {
   public static readonly searchMarginProbeStyle: string = "position: fixed; visibility: hidden; height: var(--nol-quick-input-margin)";
   public static readonly searchGlyph: IconName = "search";
   public static readonly cappedCountMark: string = "+";
+  public static readonly searchTooLong: string = `Search takes up to ${Resources.searchCharacterLimit} characters.`;
   public static readonly nothingFound: string = "Nothing found.";
   public static readonly searchFooterHints: readonly string[] = ["Enter to open", "↑ ↓ to move", "Tab for the next filter"];
   public static readonly commandsOnlyHint: string = "Type > for commands only";

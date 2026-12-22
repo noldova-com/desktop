@@ -32,7 +32,7 @@ export class StuckReadFixture implements AsyncDisposable {
   }
 
   public get importArguments(): readonly string[] {
-    const source = `import { readFile } from "node:fs/promises"; void readFile(${JSON.stringify(this.file)});`;
+    const source = `import { readFile } from "node:fs/promises"; import { isMainThread } from "node:worker_threads"; if (isMainThread) void readFile(${JSON.stringify(this.file)});`;
     return ["--import", `data:text/javascript,${encodeURIComponent(source)}`];
   }
 

@@ -168,6 +168,24 @@ export class ModuleWebViewsTests {
   }
 
   @TestMethod
+  public async keepsPopUpsOnlyWhenTheModuleAllowsThem(): Promise<void> {
+    await using allowing = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ popUps: true }) });
+    await using refusing = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ popUps: false }) });
+
+    const read = [await ModuleWebViews.readAsync(allowing.path, ModuleWebViewsTests.FOLDER), await ModuleWebViews.readAsync(refusing.path, ModuleWebViewsTests.FOLDER)];
+
+    Assert.areEqual(JSON.stringify([{ methods: [], events: [], popUps: true }, { methods: [], events: [] }]), JSON.stringify(read));
+  }
+
+  @TestMethod
+  @TestData("\"yes\"")
+  @TestData("1")
+  @TestData("null")
+  public refusesPopUpsThatAreNotTrueOrFalse(value: string): Promise<void> {
+    return ModuleWebViewsTests.assertOutputAsync({ popUps: JSON.parse(value) }, `${ModuleWebViewsTests.FILE}must say popUps as true or false.\n`);
+  }
+
+  @TestMethod
   @TestData({ requests: true })
   @TestData({ requests: false, inject: true })
   @TestData({ pages: true })
@@ -202,7 +220,7 @@ export class ModuleWebViewsTests {
 
   @TestMethod
   public async keepsThePrivacyTheModuleDeclares(): Promise<void> {
-    const privacy = { settings: true, partitionConnections: true, script: true };
+    const privacy = { settings: true, partitionConnections: true, script: true, siteUse: true };
     await using tree = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ privacy }) });
 
     const read = await ModuleWebViews.readAsync(tree.path, ModuleWebViewsTests.FOLDER);
@@ -217,12 +235,12 @@ export class ModuleWebViewsTests {
   @TestData("{\"partitionConnections\":true,\"script\":true}")
   public refusesPrivacyThatAsksForNothingOrIsNotTrueOrFalse(privacy: string): Promise<void> {
     return ModuleWebViewsTests.assertOutputAsync({ privacy: JSON.parse(privacy) },
-      `${ModuleWebViewsTests.FILE}must give privacy settings, partitionConnections or script, each as true or false, at least one of the first two true, and script only with settings.\n`);
+      `${ModuleWebViewsTests.FILE}must give privacy settings, partitionConnections, siteUse or script, each as true or false, at least one of them true, and script only with settings.\n`);
   }
 
   @TestMethod
   public refusesAnUnknownField(): Promise<void> {
-    return ModuleWebViewsTests.assertOutputAsync({ popups: true }, `${ModuleWebViewsTests.FILE}must be an object with optional methods, events, keys, newWindows, loadingKeys, watchedKeys, filter and privacy.\n`);
+    return ModuleWebViewsTests.assertOutputAsync({ popups: true }, `${ModuleWebViewsTests.FILE}must be an object with optional methods, events, keys, newWindows, loadingKeys, watchedKeys, filter, privacy and popUps.\n`);
   }
 
   @TestMethod

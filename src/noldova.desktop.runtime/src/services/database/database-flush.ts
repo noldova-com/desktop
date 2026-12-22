@@ -23,13 +23,13 @@ export class DatabaseFlush {
     this.timeout = timeout;
   }
 
-  public run(connection: DatabaseSync, file: string): void {
+  public run(connection: DatabaseSync, file: string, statement: string = Resources.flushDatabaseStatement): void {
     const deadline = performance.now() + this.timeout;
     const ownWait = Number(connection.prepare(Resources.readBusyTimeoutStatement).get()?.[Resources.busyTimeoutColumn]);
     connection.exec(Resources.formatBusyTimeout(0));
     connection.exec(Resources.fullFlushStatement);
     try {
-      while (connection.prepare(Resources.flushDatabaseStatement).get()?.[Resources.busyColumn] === Resources.checkpointBusy) {
+      while (connection.prepare(statement).get()?.[Resources.busyColumn] === Resources.checkpointBusy) {
         const remaining = deadline - performance.now();
         if (remaining <= 0)
           throw new DatabaseBusyException(file);

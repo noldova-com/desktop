@@ -59,6 +59,10 @@ export class BackupChecks {
     this.runningValue = this.runningValue.then(() => this.runAsync());
   }
 
+  public checkDatabase(file: string, finishAsync: (problem: string | null) => Promise<void>): void {
+    this.runningValue = this.runningValue.then(() => this.checkDatabaseAsync(file, finishAsync));
+  }
+
   public get settling(): Promise<void> {
     return this.settlingValue;
   }
@@ -91,6 +95,20 @@ export class BackupChecks {
     }
   }
 
+  private async checkDatabaseAsync(file: string, finishAsync: (problem: string | null) => Promise<void>): Promise<void> {
+    if (this.ending.signal.aborted)
+      return;
+    try {
+      const result = await this.readResultAsync(file, Resources.formatDatabaseCheckUnfinished);
+      if (!Object.isNull(result))
+        await finishAsync(result === Resources.integrityOk ? null : BackupChecks.shorten(result));
+    }
+    catch (error) {
+      if (!this.ending.signal.aborted)
+        this.diagnostics.write(Resources.formatDatabaseCheckUnfinished(file, String(error)));
+    }
+  }
+
   private async findNextAsync(tried: ReadonlySet<string>): Promise<UncheckedBackup | null> {
     return (await this.listAsync(Resources.uncheckedSuffix)).find(t => !tried.has(t.name)) ?? null;
   }
@@ -104,7 +122,7 @@ export class BackupChecks {
   private async checkAsync(backup: UncheckedBackup): Promise<void> {
     const file = path.join(this.folder, backup.name);
     const status = await lstat(file, { bigint: true });
-    const result = await BackupRecord.matchesAsync(file, status) ? Resources.integrityOk : await this.readResultAsync(file);
+    const result = await BackupRecord.matchesAsync(file, status) ? Resources.integrityOk : await this.readResultAsync(file, Resources.formatBackupCheckUnfinished);
     if (!Object.isNull(result))
       await this.takeTurnAsync(() => this.finishAsync(backup, file, status, result));
   }
@@ -130,7 +148,7 @@ export class BackupChecks {
       }
       if (!Object.isNull(problem)) {
         this.diagnostics.write(Resources.formatBackupDamaged(file, await BackupRetention.findNewestAsync(this.folder, owner),
-          problem.split(Resources.lineSeparator, Resources.loggedProblemLines).join(Resources.problemSeparator)));
+          BackupChecks.shorten(problem)));
         await rename(`${file}${Resources.uncheckedSuffix}`, `${file}${Resources.unreportedSuffix}`);
         return true;
       }
@@ -174,7 +192,11 @@ export class BackupChecks {
       }
   }
 
-  private async readResultAsync(file: string): Promise<string | null> {
+  private static shorten(problem: string): string {
+    return problem.split(Resources.lineSeparator, Resources.loggedProblemLines).join(Resources.problemSeparator);
+  }
+
+  private async readResultAsync(file: string, formatUnfinished: (file: string, reason: string) => string): Promise<string | null> {
     const request = new ProcessRequest(process.execPath, [Resources.nodeEvaluateArgument, Resources.backupCheckScript, file], this.folder,
       { [Resources.runAsNodeVariable]: Resources.runAsNodeValue }, [], this.ending.signal);
     const check = await this.processes.startAsync(Resources.reservedModuleId, request);
@@ -182,7 +204,7 @@ export class BackupChecks {
     if (exit.isClean && output.length > 0)
       return output;
     if (!this.ending.signal.aborted)
-      this.diagnostics.write(Resources.formatBackupCheckUnfinished(file, errors.trim()));
+      this.diagnostics.write(formatUnfinished(file, errors.trim()));
     return null;
   }
 }

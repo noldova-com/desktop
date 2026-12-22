@@ -81,6 +81,7 @@ export class Resources {
   public static readonly webViewProfileKeyField: string = "profileKey";
   public static readonly webViewPrivacyField: string = "privacy";
   public static readonly webViewOriginField: string = "origin";
+  public static readonly webViewOriginsField: string = "origins";
   public static readonly webViewMethodField: string = "method";
   public static readonly webViewParamsField: string = "params";
   public static readonly webViewTimeoutField: string = "timeoutMilliseconds";
@@ -173,6 +174,11 @@ export class Resources {
   public static readonly plainFlushStatement: string = "PRAGMA checkpoint_fullfsync = OFF";
   public static readonly keepLogStatement: string = "PRAGMA wal_autocheckpoint = 0";
   public static readonly emptyLogAtTimesStatement: string = "PRAGMA wal_autocheckpoint = 1000";
+  public static readonly fullLogFlushStatement: string = "PRAGMA fullfsync = ON";
+  public static readonly readUserVersionStatement: string = "PRAGMA user_version";
+  public static readonly saveNotCommitted: string = "its transaction is still open";
+  public static readonly backgroundLogLimitBytes: number = 4_096_000;
+  public static readonly backgroundSaveBusyTimeout: number = 1_000;
   public static readonly readBusyTimeoutStatement: string = "PRAGMA busy_timeout";
   public static readonly busyTimeoutColumn: string = "timeout";
   public static readonly truncateLogStatement: string = "PRAGMA wal_checkpoint(TRUNCATE)";
@@ -187,8 +193,12 @@ export class Resources {
   public static readonly uncheckedSuffix: string = "-unchecked";
   public static readonly unreportedSuffix: string = "-unreported";
   public static readonly damagedSuffix: string = "-damaged";
+  public static readonly daysSuffix: string = "-days";
+  public static readonly backupDaysPattern: RegExp = /^(?:\d{8}\n)+$/u;
+  public static readonly backupDayLength: number = 8;
+  public static readonly backupGoodDays: number = 7;
   public static readonly recordSeparator: string = " ";
-  public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record", "-source", "-unchecked", "-unreported", "-damaged"];
+  public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record", "-source", "-unchecked", "-unreported", "-damaged", "-days"];
   public static readonly backupSpaceMargin: number = 1.1;
   public static readonly minimumMigrationSpaceBytes: number = 100_000_000;
   public static readonly windowsTemporaryVariables: readonly string[] = ["TMP", "TEMP", "USERPROFILE"];
@@ -331,6 +341,55 @@ export class Resources {
     "} else",
     "  parentPort.postMessage(workerData.busy);"
   ].join("\n");
+  public static readonly backgroundSavesScript: string = [
+    "const { closeSync, fdatasyncSync, fstatSync, openSync } = require('node:fs');",
+    "const { DatabaseSync } = require('node:sqlite');",
+    "const { parentPort, workerData } = require('node:worker_threads');",
+    "const { state } = workerData;",
+    "if (Atomics.compareExchange(state, workerData.stateIndex, workerData.waiting, workerData.running) === workerData.waiting) {",
+    "  let database = null;",
+    "  let log = null;",
+    "  process.on('exit', () => {",
+    "    try {",
+    "      if (log !== null)",
+    "        closeSync(log);",
+    "      database?.close();",
+    "    } finally {",
+    "      Atomics.store(state, workerData.stateIndex, workerData.ended);",
+    "      Atomics.notify(state, workerData.stateIndex);",
+    "    }",
+    "  });",
+    "  database = new DatabaseSync(new URL(workerData.location), { timeout: workerData.timeout });",
+    "  for (const setting of workerData.settings)",
+    "    database.exec(setting);",
+    "  const readVersion = () => database.prepare(workerData.version).get().user_version;",
+    "  readVersion();",
+    "  log = openSync(workerData.log, 'r+');",
+    "  const save = () => {",
+    "    fdatasyncSync(log);",
+    "    return fstatSync(log).size >= workerData.logLimit;",
+    "  };",
+    "  const restart = () => database.prepare(workerData.restart).get().busy !== workerData.busy;",
+    "  const begin = () => {",
+    "    try {",
+    "      database.exec(workerData.begin);",
+    "    } catch (error) {",
+    "      if (error.errcode % workerData.codeModulus !== workerData.busyCode)",
+    "        throw error;",
+    "      return false;",
+    "    }",
+    "    database.exec(`${workerData.version} = ${readVersion()}`);",
+    "    database.exec(workerData.commit);",
+    "    return true;",
+    "  };",
+    "  parentPort.on('message', step => {",
+    "    if (step === null || Atomics.load(state, workerData.stopIndex) === 1)",
+    "      parentPort.close();",
+    "    else",
+    "      parentPort.postMessage(step === workerData.restartStep ? restart() : step === workerData.beginStep ? begin() : save());",
+    "  });",
+    "}"
+  ].join("\n");
   public static readonly windowStateWriterScript: string = [
     "const { DatabaseSync } = require('node:sqlite');",
     "const { parentPort, workerData } = require('node:worker_threads');",
@@ -357,6 +416,8 @@ export class Resources {
   public static readonly memoryDatabaseLocation: string = ":memory:";
   public static readonly sqlitePrimaryCodeModulus: number = 256;
   public static readonly ioErrorCode: number = 10;
+  public static readonly sqliteCorruptCode: number = 11;
+  public static readonly damagedErrorCodes: readonly number[] = [11, 26];
   public static readonly fullErrorCode: number = 13;
   public static readonly ioErrorNames: readonly string[] = [
     "SQLITE_IOERR",
@@ -435,7 +496,7 @@ export class Resources {
   public static readonly updateBackupInfix: string = "-before-update-";
   public static readonly backupExtension: string = ".sqlite";
   public static readonly backupGuardFileName: string = ".backup-guard";
-  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-unchecked|-unreported|-damaged|-clone)?$/u;
+  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-unchecked|-unreported|-damaged|-days|-clone)?$/u;
   public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-before-(?:migration|update)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
   public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-(?:[2-9]|[1-9]\d+)|update)-(\d{8}T\d{6}Z)\.sqlite\.tmp(?:-journal|-wal|-shm|-clone)?$/u;
   public static readonly timestampPattern: RegExp = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/u;
@@ -553,6 +614,7 @@ export class Resources {
   public static readonly systemRootMissing: string = "SystemRoot is not set, so the Windows system tools cannot be found.";
   public static readonly loggedProblemLines: number = 3;
   public static readonly problemSeparator: string = "; ";
+  public static readonly damagedDatabaseText: string = "Some of its data may be missing or wrong.";
   public static readonly noCheckedBackup: string = "There is no older backup that passed its check.";
   public static readonly backupUnverified: string = "The database backup did not pass its integrity check.";
   public static readonly shellDatabaseName: string = "shell database";
@@ -1033,11 +1095,11 @@ export class Resources {
   public static readonly identifierPattern: RegExp = /^[A-Z][a-z]{2,}(?:[A-Z][a-z]{2,})+$/;
   public static readonly backupValuePattern: RegExp = /^[a-z][a-z0-9-]{0,30}-before-(?:migration-\d{1,6}|update)-\d{8}T\d{6}Z$/;
   public static readonly tokenPartAverageLength: number = 12;
-  public static readonly urlCredentialsPattern: RegExp = /([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\s/?#]+@/g;
+  public static readonly urlCredentialsPattern: RegExp = /(?<=[A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\s/?#]+@/g;
   public static get urlCredentialsReplacement(): string {
-    return `$1${Resources.redactedValue}@`;
+    return `${Resources.redactedValue}@`;
   }
-  public static readonly emailPattern: RegExp = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
+  public static readonly wordOrEmailPattern: RegExp = /[\p{L}\p{N}._%+-]+(@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,})?/gu;
   public static readonly pathSeparatorPattern: RegExp = /[\\/]/;
   public static readonly pathSeparatorSource: string = "(?:\\\\{1,2}|/)";
   public static readonly nameEndSource: string = "(?=[.,;:!?)\\]}]*(?:$|[\\\\/\"'`<>|]|\\s(?![^\\s\\\\/\"'`<>|]+[\\\\/])))";
@@ -2178,6 +2240,10 @@ export class Resources {
     return `A part failed to hear that the app's ${list} changed: ${reason}\n`;
   }
 
+  public static formatAppUpdateNotHeard(reason: string): string {
+    return `A part failed to hear that an update's preparation started or was given up: ${reason}\n`;
+  }
+
   public static formatWindowKeysNotHeard(reason: string): string {
     return `A part failed to hear the live window keys: ${reason}\n`;
   }
@@ -2331,6 +2397,22 @@ export class Resources {
     return `The runtime could not convert the database ${file} to incremental auto_vacuum, so it opened in its old mode, where freed space stays in the file, and the next open tries again: ${reason}\n`;
   }
 
+  public static formatThreadExit(code: number): string {
+    return `it exited with code ${code}`;
+  }
+
+  public static formatBackgroundSavesEnded(file: string, reason: string): string {
+    return `The thread that saves the database ${file} in the background ended, so the saves that waited for it failed, and until the next start each save waits for the disk itself: ${reason}\n`;
+  }
+
+  public static formatSaveNotFlushed(file: string, reason: string): string {
+    return `A save in the database ${file} isn't known to be on the disk: ${reason}`;
+  }
+
+  public static formatSavesNotFlushedAtClose(file: string, reason: string): string {
+    return `The runtime could not flush the last saves of the database ${file} as it closed: ${reason}\n`;
+  }
+
   public static formatNewDatabaseNotFlushed(file: string, reason: string): string {
     return `The runtime could not flush the database ${file} to disk in the background, so its first write flushes it: ${reason}\n`;
   }
@@ -2349,6 +2431,15 @@ export class Resources {
 
   public static formatOlderBackupsBusy(folder: string): string {
     return `The runtime kept the older backups in ${folder}, since a backup there was still running.\n`;
+  }
+
+  public static formatUnneededBackupRemoved(file: string, bytes: number, days: number): string {
+    const size = Resources.formatMegabytes(Math.ceil(bytes / Resources.bytesPerMegabyte));
+    return `The runtime removed the backup ${file} (${size}), since the app started well with the changed database on ${days} days after it was made and the database passed a full check.\n`;
+  }
+
+  public static formatBackupDaysNotCounted(file: string, reason: string): string {
+    return `The runtime could not keep count in ${file} of the days the app started well, so a backup may stay longer: ${reason}\n`;
   }
 
   public static formatBackupSpaceShort(folder: string, needed: number, free: number): string {
@@ -2416,6 +2507,10 @@ export class Resources {
     return `The check of the backup ${file} ended without a result, so the next start checks it again: ${reason}\n`;
   }
 
+  public static formatDatabaseCheckUnfinished(file: string, reason: string): string {
+    return `The check of the database ${file} ended without a result, so the copy made before its last change stays and the next start tries again: ${reason}\n`;
+  }
+
   public static formatBackupChangedDuringCheck(file: string): string {
     return `The backup ${file} changed during its check, so the next start checks it again.\n`;
   }
@@ -2436,8 +2531,24 @@ export class Resources {
     return `${name}'s database is damaged`;
   }
 
-  public static formatDatabaseDamagedText(checkedFile: string | null): string {
-    return `Some of its data may be missing or wrong. ${Resources.formatCheckedBackup(checkedFile)}`;
+  public static formatDatabaseDamaged(name: string): string {
+    return `${Resources.formatDatabaseDamagedTitle(name)}.`;
+  }
+
+  public static formatDatabaseDamageMet(file: string, text: string, code: number, checked: string | null): string {
+    return `The database ${file} is damaged: ${text} (SQLite code ${code}).${Object.isNull(checked) ? String.empty : ` ${checked}`}\n`;
+  }
+
+  public static formatBackupGuardDamaged(file: string): string {
+    return `The backups' guard file ${file} is damaged, so no backup can be made.`;
+  }
+
+  public static formatBackupsNotListed(folder: string, reason: string): string {
+    return `The runtime could not look for a checked backup in ${folder}: ${reason}\n`;
+  }
+
+  public static formatDatabaseDamagedText(checked: string | null): string {
+    return Object.isNull(checked) ? Resources.damagedDatabaseText : `${Resources.damagedDatabaseText} ${checked}`;
   }
 
   public static formatSettingsSourceMissing(folder: string): string {

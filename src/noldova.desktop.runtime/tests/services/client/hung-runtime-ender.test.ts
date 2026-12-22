@@ -14,7 +14,7 @@ import path from "node:path";
 import "@noldova/context.core";
 import { Assert, Category, TestClass, TestMethod } from "@noldova/context.testing";
 import {
-  ClientSettings, DataDirectory, DiscoveryReader, LaunchSettings, RuntimeDiscovery, RuntimeEntry, RuntimeExitedException, type RuntimeLauncher
+  ClientSettings, DataDirectory, DiscoveryReader, LaunchSettings, ModuleDatabase, RuntimeDiscovery, RuntimeEntry, RuntimeExitedException, type RuntimeLauncher
 } from "@noldova/desktop.runtime";
 
 import { HungRuntimeEnder } from "../../../src/services/client/hung-runtime-ender.js";
@@ -109,6 +109,22 @@ export class HungRuntimeEnderTests {
     Assert.isTrue(isHungEnded);
     Assert.isTrue(await WaitFixture.untilAsync(() => hung.isGone, 10_000));
     Assert.isFalse(isNoneEnded);
+  }
+
+  @TestMethod
+  public async endsARuntimeWhoseCloseWaitsForAFlushTheDiskNeverFinishesAndKeepsItsSave(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(path.join(folder.path, "data"));
+    await using hung = await HungRuntimeFixture.startAsync(directory.root);
+    await hung.closeOnAHeldFlushAsync();
+
+    const isEnded = await HungRuntimeEnderTests.launcher(directory, 3_000).endUnstoppedAsync();
+    const isGone = await WaitFixture.untilAsync(() => hung.isGone, 10_000);
+    using reopened = await ModuleDatabase.openAsync(directory, "notes", [HungRuntimeFixture.NOTES]);
+
+    Assert.isTrue(isEnded);
+    Assert.isTrue(isGone);
+    Assert.areEqual(1, reopened.readAll("SELECT id FROM notes").length);
   }
 
   @TestMethod

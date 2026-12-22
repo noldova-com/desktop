@@ -664,7 +664,12 @@ export declare enum WebViewAction {
   /**
    * Clears what one site stored in a profile; it names no view, and its value holds `profileKey` and `origin`.
    */
-  ClearSiteData = "ClearSiteData"
+  ClearSiteData = "ClearSiteData",
+
+  /**
+   * Asks which of the sites it names still store something in a profile; it names no view, its value holds `profileKey` and `origins`, 1 to 100 of them, and its answer is those of the origins that do.
+   */
+  FindStoredSites = "FindStoredSites"
 }
 
 /**
@@ -708,6 +713,13 @@ export declare enum WebViewEventKind {
    * Never treat the event as proof that the site was visited or apply it to a forwarding destination.
    */
   LinkPressed = "LinkPressed",
+
+  /**
+   * The person clicked, tapped or pressed a key in the page, or in one of its frames, for the first time since the page loaded; its details are the `origin` of the page itself and, only for a page in the view's pop-up, `isPopUp`, `true`.
+   * Only a module whose `webViews.json` declares `privacy.siteUse` gets it, and only its runtime part.
+   * Input the runtime part sends and events a page's script makes never raise it.
+   */
+  PageUsed = "PageUsed",
 
   /**
    * The origin check refused a navigation inside one of the page's frames, and the host shows its own refused page in that frame; its details are the `address`, its `origin`, `isRedirect` and `frameId`, a positive whole number that names the frame for as long as it exists in the view and is never used again.
@@ -3740,7 +3752,7 @@ export declare class WebViewFilterDeclaration {
 
 /**
  * What a module asks of its web views' privacy, the `privacy` of its `webViews.json`: only a module that declares it sets
- * privacy settings or has its views' connections partitioned.
+ * privacy settings, has its views' connections partitioned or follows which sites the person uses.
  */
 export declare class WebViewPrivacyDeclaration {
   /**
@@ -3759,12 +3771,18 @@ export declare class WebViewPrivacyDeclaration {
   public readonly script: boolean;
 
   /**
+   * Whether the module's runtime part is told that the person used a page, as `PageUsed`, and may ask which sites still store something.
+   */
+  public readonly siteUse: boolean;
+
+  /**
    * Creates the declaration.
    *
    * @param settings Whether the module sets its profiles' privacy.
    * @param partitionConnections Whether the app partitions its connections; `false` by default.
    * @param script Whether its privacy settings may hold a script; `false` by default.
-   * @throws ArgumentException synchronously when the module asks for neither settings nor partitioned connections, or for a script
+   * @param siteUse Whether the module follows which sites the person uses; `false` by default.
+   * @throws ArgumentException synchronously when the module asks for none of settings, partitioned connections and the sites' use, or for a script
    * without settings.
    *
    * @example
@@ -3774,7 +3792,7 @@ export declare class WebViewPrivacyDeclaration {
    * export const privacy: WebViewPrivacyDeclaration = new WebViewPrivacyDeclaration(true);
    * ```
    */
-  public constructor(settings: boolean, partitionConnections?: boolean, script?: boolean);
+  public constructor(settings: boolean, partitionConnections?: boolean, script?: boolean, siteUse?: boolean);
 
   /**
    * Reads the declaration from its wire form; a field left out is `false`.
@@ -3933,6 +3951,11 @@ export declare class WebViewRequest {
   public readonly frameOrigin: string | null;
 
   /**
+   * Whether the view's pop-up asks, whose page the page's origin then is, rather than the view's own page.
+   */
+  public readonly isPopUp: boolean;
+
+  /**
    * Creates the request.
    *
    * @param viewId The view's id.
@@ -3940,6 +3963,7 @@ export declare class WebViewRequest {
    * @param resourceType What the page asks it for.
    * @param pageOrigin The origin of the view's page.
    * @param frameOrigin The origin of the document that asks; `null` by default.
+   * @param isPopUp Whether the view's pop-up asks; `false` by default.
    * @throws ArgumentException synchronously when a text is blank.
    *
    * @example
@@ -3949,7 +3973,7 @@ export declare class WebViewRequest {
    * export const request: WebViewRequest = new WebViewRequest("1", "https://ads.example/ad.js", WebViewResourceType.Script, "https://example.com", "https://example.com");
    * ```
    */
-  public constructor(viewId: string, url: string, resourceType: WebViewResourceType, pageOrigin: string, frameOrigin?: string | null);
+  public constructor(viewId: string, url: string, resourceType: WebViewResourceType, pageOrigin: string, frameOrigin?: string | null, isPopUp?: boolean);
 
   /**
    * Reads a request from its wire form.
@@ -4071,10 +4095,16 @@ export declare class WebViewDocument {
   public readonly url: string;
 
   /**
+   * Whether the view's pop-up loads the page, rather than the view itself.
+   */
+  public readonly isPopUp: boolean;
+
+  /**
    * Creates the document.
    *
    * @param viewId The view's id.
    * @param url The page's address.
+   * @param isPopUp Whether the view's pop-up loads the page; `false` by default.
    * @throws ArgumentException synchronously when a text is blank.
    *
    * @example
@@ -4084,7 +4114,7 @@ export declare class WebViewDocument {
    * export const page: WebViewDocument = new WebViewDocument("1", "https://example.com/");
    * ```
    */
-  public constructor(viewId: string, url: string);
+  public constructor(viewId: string, url: string, isPopUp?: boolean);
 
   /**
    * Reads a document from its wire form.
@@ -4235,6 +4265,14 @@ export declare class WebViewDeclaration {
   public readonly privacy: WebViewPrivacyDeclaration | null;
 
   /**
+   * Whether a script's `window.open` that asks for a popup, on the person's
+   * own press and without `noopener`, opens a small window of the host's that
+   * keeps its tie to the page; such requests go the `newWindows` way
+   * otherwise.
+   */
+  public readonly popUps: boolean;
+
+  /**
    * Creates the declaration.
    *
    * @param methods The methods; none by default.
@@ -4247,6 +4285,8 @@ export declare class WebViewDeclaration {
    * @param filter What the module's filter does; `null`, for none, by default.
    * @param privacy What the module asks of its views' privacy; `null`, for
    * nothing, by default.
+   * @param popUps Whether a page's popup request opens a pop-up window tied to
+   * it; `false` by default.
    * @throws ArgumentException synchronously when a method or an event is
    * named twice, an event is not a domain, a dot and a name, a key is named
    * twice across `keys` and `loadingKeys`, a platform's key belongs to two of
@@ -4262,7 +4302,7 @@ export declare class WebViewDeclaration {
    * ```
    */
   public constructor(methods?: readonly WebViewMethod[], events?: readonly string[], keys?: readonly WebViewKey[], newWindows?: boolean, loadingKeys?: readonly WebViewKey[],
-    watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null);
+    watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null, popUps?: boolean);
 
   /**
    * Reads a declaration from its wire form; every field is optional.
@@ -5008,7 +5048,7 @@ export declare class WebViewFailure {
 /**
  * A runtime part's call on its module's web views, which the runtime sends one main process in `desktop.webViewCommand`
  * and the main process answers by its call number. Each action takes its own value, as `WebViewAction` says, and every
- * action but `List`, `ClearProfile`, `SetPrivacy` and `ClearSiteData` names a view.
+ * action but `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData` and `FindStoredSites` names a view.
  */
 export declare class WebViewCommand {
   /**
@@ -5027,7 +5067,7 @@ export declare class WebViewCommand {
   public readonly action: WebViewAction;
 
   /**
-   * The view's id, or `null` for `List`, `ClearProfile`, `SetPrivacy` and `ClearSiteData`.
+   * The view's id, or `null` for `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData` and `FindStoredSites`.
    */
   public readonly view: string | null;
 
@@ -5042,11 +5082,11 @@ export declare class WebViewCommand {
    * @param call A positive integer.
    * @param module The module's id.
    * @param action The action.
-   * @param view The view's id, or `null`, the default, for `List`, `ClearProfile`, `SetPrivacy` and `ClearSiteData`.
+   * @param view The view's id, or `null`, the default, for `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData` and `FindStoredSites`.
    * @param value The action's value: an address of at most 32768 characters for `navigate`, an array of texts for
    * `setAllowedOrigins`, a profile key for `clearProfile`, and for `send` an object of `method`, `params` and
    * `timeoutMilliseconds` from 1 to 10000; a boolean for `setControlled` and `setFiltered`, an object of `profileKey` and
-   * `privacy` for `setPrivacy` and of `profileKey` and `origin` for `clearSiteData`; `null`, the default, for every other action.
+   * `privacy` for `setPrivacy`, of `profileKey` and `origin` for `clearSiteData` and of `profileKey` and 1 to 100 `origins` for `findStoredSites`; `null`, the default, for every other action.
    * @throws ArgumentException synchronously when a field is invalid or the value doesn't fit the action.
    *
    * @example
@@ -6694,6 +6734,8 @@ export declare class ShellNotifications {
    * database damaged, keyed by the database's owner; an error that names the
    * last backup that passed its check. Each start posts it again until the
    * person has read, dismissed or cleared it.
+   * It is also posted the first time a module's database shows damage while
+   * the runtime runs, once until the runtime starts again.
    */
   public static readonly databaseDamaged: QualifiedName;
 
