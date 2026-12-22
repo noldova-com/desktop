@@ -10,6 +10,7 @@ import { spawn } from "node:child_process";
 import { EventEmitter, once } from "node:events";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { PassThrough, Writable } from "node:stream";
 
 import "@noldova/context.core";
@@ -20,6 +21,7 @@ import { AddonModuleFixture } from "../fixtures/addon-module.fixture.js";
 import { CoverageEnvironmentFixture } from "../fixtures/coverage-environment.fixture.js";
 import { RuntimeCopyFixture } from "../fixtures/runtime-copy.fixture.js";
 import { RuntimeHostFixture } from "../fixtures/runtime-host.fixture.js";
+import { StuckReadFixture } from "../fixtures/stuck-read.fixture.js";
 import { TemporaryFolderFixture } from "../../src/testing/models/temporary-folder-fixture.js";
 import { UnreadableErrorFixture } from "../fixtures/unreadable-error.fixture.js";
 import { UpdateBarrierFixture } from "../fixtures/update-barrier.fixture.js";
@@ -187,6 +189,48 @@ export class RuntimeEntryTests {
     await copy.addModuleAsync("notes", "export class RuntimePart { async activateAsync() { setInterval(() => undefined, 3_600_000); } async deactivateAsync() {} }");
 
     await RuntimeEntryTests.endsWithATimerLeftAsync([copy.entryPath]);
+  }
+
+  @TestMethod
+  public async killsItsProcessWhenAFileReadNeverEndsAndNamesTheExitCodeItWouldHaveHad(): Promise<void> {
+    await using stuck = await StuckReadFixture.createAsync();
+
+    await RuntimeEntryTests.runAsync(async fixture => {
+      const [code, lines] = await RuntimeEntryTests.endAsync([...stuck.importArguments, RuntimeEntry.entryPath], fixture);
+
+      RuntimeEntryTests.verifyKilled(code, lines);
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+    });
+  }
+
+  @TestMethod
+  public async keepsEverySaveAModuleMakesAsItStopsWhenAFileReadNeverEnds(): Promise<void> {
+    await using stuck = await StuckReadFixture.createAsync();
+    await using copy = await RuntimeCopyFixture.createAsync();
+    await copy.addModuleAsync("notes", [
+      "import { setTimeout as delay } from \"node:timers/promises\";",
+      `import { Migration } from ${JSON.stringify(copy.packageUrl)};`,
+      "export class RuntimePart {",
+      "  migrations = [new Migration(\"create-saves\", [\"CREATE TABLE saves (value INTEGER NOT NULL) STRICT\"])];",
+      "  async activateAsync(context) { this.database = context.database; }",
+      "  async deactivateAsync() {",
+      "    for (let value = 1; value <= 4; value++) {",
+      "      await delay(1_000);",
+      "      this.database.run(\"INSERT INTO saves (value) VALUES (?)\", value);",
+      "    }",
+      "  }",
+      "}"
+    ].join("\n"));
+
+    await RuntimeEntryTests.runAsync(async fixture => {
+      const [code, lines] = await RuntimeEntryTests.endAsync([...stuck.importArguments, copy.entryPath], fixture);
+
+      RuntimeEntryTests.verifyKilled(code, lines);
+      const folder = path.join(fixture.dataDirectory.root, "modules", "notes");
+      const [file] = (await readdir(folder)).filter(t => t.endsWith(".sqlite"));
+      using database = new DatabaseSync(path.join(folder, String(file)), { readOnly: true });
+      Assert.areEqual("1,2,3,4", database.prepare("SELECT value FROM saves ORDER BY value").all().map(t => t["value"]).join(","));
+    });
   }
 
   @TestMethod
@@ -388,6 +432,13 @@ export class RuntimeEntryTests {
       Assert.areEqual(1, code);
       Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
     });
+  }
+
+  private static verifyKilled(code: unknown, lines: readonly string[]): void {
+    Assert.areEqual(2, lines.length, lines.join("\n"));
+    Assert.areEqual(RuntimeEntryTests.UNREACHED, lines[0]);
+    Assert.isTrue(/^The runtime stopped, but its process still ran 3000 ms later with a file or name lookup request that didn't end, so it was killed\. Its exit code would have been 1\. Still open: .*\bFSReqPromise\b.*\.$/u.test(String(lines[1])), lines[1]);
+    Assert.areEqual(process.platform === "win32" ? 1 : null, code);
   }
 
   private static async endAsync(program: readonly string[], fixture: RuntimeHostFixture): Promise<[unknown, readonly string[]]> {

@@ -860,6 +860,7 @@ export class Resources {
   public static readonly launchLimit: number = 60_000;
   public static readonly stopTimeoutMargin: number = 10_000;
   public static readonly exitLimit: number = 3_000;
+  public static readonly threadRequests: readonly string[] = ["FSReqPromise", "FSReqCallback", "CloseReq", "GetAddrInfoReqWrap", "GetNameInfoReqWrap"];
   public static readonly launchCheckInterval: number = 100;
   public static readonly productVersionPattern: RegExp = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/;
   public static readonly positiveIntegerPattern: RegExp = /^[1-9]\d{0,9}$/;
@@ -1662,6 +1663,11 @@ export class Resources {
 
   public static formatExitForced(limit: number, resources: readonly string[]): string {
     return `The runtime stopped, but its process still ran ${limit} ms later, so it was ended. Still open: ${resources.join(", ")}.${Resources.lineEnd}`;
+  }
+
+  public static formatExitKilled(limit: number, exitCode: string, resources: readonly string[]): string {
+    return `The runtime stopped, but its process still ran ${limit} ms later with a file or name lookup request that didn't end, so it was killed. `
+      + `Its exit code would have been ${exitCode}. Still open: ${resources.join(", ")}.${Resources.lineEnd}`;
   }
 
   public static formatStopStepsFailed(count: number): string {
