@@ -147,6 +147,8 @@ export class BackgroundSavesTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     using notes = new LoggedNotesFixture(path.join(folder.path, BackgroundSavesTests.NAME));
     const output = new TextOutputFixture();
+    const ended = Promise.withResolvers<void>();
+    process.once("worker", worker => worker.once("exit", () => ended.resolve()));
     const flushed = new BackgroundSaves(notes.file, () => Promise.resolve(), output);
     const refused = new BackgroundSaves(notes.file, () => Promise.resolve(), output);
     const save = flushed.savedAsync();
@@ -163,6 +165,7 @@ export class BackgroundSavesTests {
       throw new Error("no disk");
     }, 0);
     await save;
+    await ended.promise;
 
     Assert.areEqual("Error: no disk", String(await other));
     Assert.areEqual(1, flushes);
