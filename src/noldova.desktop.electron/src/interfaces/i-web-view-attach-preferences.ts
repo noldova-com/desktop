@@ -24,5 +24,6 @@ export interface IWebViewAttachPreferences {
   safeDialogs?: boolean;
   disableHtmlFullscreenWindowResize?: boolean;
   zoomMode?: string;
+  transparent?: boolean;
   noldovaView?: string;
 }
