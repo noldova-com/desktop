@@ -759,6 +759,9 @@ export class Resources {
   public static readonly lockfileLinuxPlatform: string = "linux";
   public static readonly lockfilePlatforms: ReadonlyMap<string, string> = new Map([[Resources.windowsTarget, "win32"], [Resources.macosTarget, "darwin"], [Resources.linuxTarget, Resources.lockfileLinuxPlatform]]);
   public static readonly lockfileLinuxLibrary: string = "glibc";
+  public static readonly lockfileMuslLibrary: string = "musl";
+  public static readonly lockfileAny: string = "any";
+  public static readonly linuxLoaderScript: string = "/usr/bin/ldd";
   public static readonly lockfileVersionField: string = "lockfileVersion";
   public static readonly lockfilePackagesField: string = "packages";
   public static readonly lockfileDependenciesField: string = "dependencies";

@@ -144,12 +144,17 @@ export class ThirdPartyClosureTests {
   }
 
   @TestMethod
-  public async readsTheLibraryOnlyForLinuxAsync(): Promise<void> {
+  public async takesAPackageThatNamesALibraryForLinuxOnlyAsync(): Promise<void> {
+    const windows = new PackageTarget(Resources.windowsTarget, "x64");
+    const musl = { ...ThirdPartyClosureTests.lock("1.0.0"), libc: ["musl"] };
     const shipped = await ThirdPartyClosureTests.collectAsync({
-      "node_modules/musl": { ...ThirdPartyClosureTests.lock("1.0.0"), libc: ["musl"] }
-    }, [], ["musl"], null, new PackageTarget(Resources.windowsTarget, "x64"));
+      "node_modules/host": { ...ThirdPartyClosureTests.lock("1.0.0"), optionalDependencies: { musl: "^1.0.0" } },
+      "node_modules/musl": musl
+    }, [], ["host"], null, windows);
+    const needed = await Assert.throwsAsync(() => ThirdPartyClosureTests.collectAsync({ "node_modules/musl": musl }, [], ["musl"], null, windows), BuildException);
 
-    Assert.areEqual("musl@1.0.0", shipped);
+    Assert.areEqual("host@1.0.0", shipped);
+    Assert.areEqual("node_modules/musl in package-lock.json does not run on windows-x64, yet a shipped package needs it.", needed.message);
   }
 
   @TestMethod

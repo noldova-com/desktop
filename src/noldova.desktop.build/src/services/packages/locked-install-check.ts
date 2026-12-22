@@ -16,6 +16,7 @@ import { JsonException, type JsonObject, JsonReader, type JsonValue } from "@nol
 import { PlatformFit } from "../../models/packages/platform-fit.ts";
 import { BuildException } from "../../exceptions/build.exception.ts";
 import { Resources } from "../../resources.ts";
+import { LinuxLibrary } from "./linux-library.ts";
 
 export class LockedInstallCheck {
   public static async listLockedSpecsAsync(root: string, builtPeers: readonly string[] = []): Promise<readonly string[]> {
@@ -85,10 +86,10 @@ export class LockedInstallCheck {
     for (const [location, value] of Object.entries(installed)) {
       const entry = LockedInstallCheck.toRecord(locked[location]);
       const held = LockedInstallCheck.toRecord(value);
-      if (!Object.hasOwn(locked, location) || Resources.installedEntryFields.some(t => entry[t] !== held[t]) || !existsSync(path.join(root, location)))
+      if (!Object.hasOwn(locked, location) || Resources.installedEntryFields.some(t => entry[t] !== held[t]) || !existsSync(path.join(root, location, Resources.packageManifestFileName)))
         return false;
     }
-    const needed = LockedInstallCheck.listNeeded(locked);
+    const needed = LockedInstallCheck.listNeeded(locked, await LinuxLibrary.readAsync(process.platform));
     return Object.entries(locked).every(([location, value]) => location === String.empty || Object.hasOwn(installed, location)
       || (LockedInstallCheck.isOptional(LockedInstallCheck.toRecord(value)) && !needed.has(location)));
   }
@@ -97,13 +98,13 @@ export class LockedInstallCheck {
     return entry[Resources.optionalField] === true || entry[Resources.lockDevOptionalField] === true;
   }
 
-  private static listNeeded(locked: JsonObject): ReadonlySet<string> {
+  private static listNeeded(locked: JsonObject, library: string): ReadonlySet<string> {
     const needed = new Set(Object.keys(locked).filter(t => !t.split(Resources.pathSegmentSeparator).includes(Resources.nodeModulesFolder)));
     for (const location of needed) {
       const entry = LockedInstallCheck.toRecord(locked[location]);
       for (const name of Resources.lockNeedFields.flatMap(t => Object.keys(LockedInstallCheck.toRecord(entry[t])))) {
         const found = LockedInstallCheck.findNeeded(locked, location, name);
-        if (!Object.isNull(found) && PlatformFit.fits(LockedInstallCheck.toRecord(locked[found]), process.platform, process.arch))
+        if (!Object.isNull(found) && PlatformFit.fits(LockedInstallCheck.toRecord(locked[found]), process.platform, process.arch, library))
           needed.add(found);
       }
     }

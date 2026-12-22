@@ -6,6 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
+
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -213,7 +216,6 @@ export class LockedInstallCheckTests {
   @TestData("a package the app itself needs", false)
   @TestData("a package an installed one needs", false)
   @TestData("a package an installed one needs as a peer", false)
-  @TestData("a helper of a package that should be installed", false)
   @TestData("a helper an installed package needs too", false)
   @TestData("a required helper", false)
   public async takesALeftOutPackageAsInstalledOnlyWhenEveryPackageThatNeedsItIsLeftOutToo(left: string, isInstalled: boolean): Promise<void> {
@@ -230,7 +232,6 @@ export class LockedInstallCheckTests {
       "a package the app itself needs": { "": { name: "app", version: "1.0.0", optionalDependencies: { direct: "1.0.0" } }, "node_modules/direct": helper },
       "a package an installed one needs": { "node_modules/native": helper },
       "a package an installed one needs as a peer": { "node_modules/native": other, "node_modules/peer": helper },
-      "a helper of a package that should be installed": { "node_modules/native": { ...helper, dependencies: { helper: "1.0.0" } }, "node_modules/helper": helper },
       "a helper an installed package needs too": { "node_modules/native": { ...other, dependencies: { shared: "1.0.0" } }, "node_modules/shared": helper },
       "a required helper": { "node_modules/native": { ...other, dependencies: { helper: "1.0.0" } }, "node_modules/helper": { version: "1.0.0" } }
     };
@@ -243,6 +244,27 @@ export class LockedInstallCheckTests {
     await using tree = await LockedInstallCheckTests.createInstallAsync(LockedInstallCheckTests.HELD, Object.keys(LockedInstallCheckTests.HELD), locked);
 
     Assert.areEqual(isInstalled, await LockedInstallCheck.isInstalledAsync(tree.path));
+  }
+
+  @TestMethod
+  @TestData("", "helper", "node_modules/helper")
+  @TestData("any", "helper", "node_modules/helper")
+  @TestData("", "b", "node_modules/native/node_modules/b")
+  public async refusesAnInstallThatLeftOutAHelperOfAnInstalledOptionalPackage(system: string, name: string, location: string): Promise<void> {
+    const native = { version: "1.0.0", optional: true, ...system === "" ? {} : { os: [system], cpu: [system] }, dependencies: { [name]: "1.0.0" } };
+    const installed = { ...LockedInstallCheckTests.HELD, "src/c": { version: "0.0.1", optionalDependencies: { native: "1.0.0" } }, "node_modules/native": native };
+    const locked = { ...installed, [location]: { version: "1.0.0", optional: true } };
+    await using tree = await LockedInstallCheckTests.createInstallAsync(installed, Object.keys(installed), locked);
+
+    Assert.isFalse(await LockedInstallCheck.isInstalledAsync(tree.path));
+  }
+
+  @TestMethod
+  public async refusesAnInstalledPackageWithoutItsManifest(): Promise<void> {
+    await using tree = await LockedInstallCheckTests.createInstallAsync(LockedInstallCheckTests.HELD, Object.keys(LockedInstallCheckTests.HELD).slice(1));
+    await mkdir(path.join(tree.path, "node_modules", "a"));
+
+    Assert.isFalse(await LockedInstallCheck.isInstalledAsync(tree.path));
   }
 
   @TestMethod
