@@ -11,6 +11,7 @@ import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { JsonReader } from "@noldova/context.json";
 import { QualifiedName, SettingScope } from "@noldova/desktop.protocol";
 import type { IRuntimePart, IRuntimePartContext } from "@noldova/desktop.runtime";
 
@@ -68,6 +69,13 @@ export class RuntimePart implements IRuntimePart {
         await mkdir(context.moduleFolder, { recursive: true });
         await writeFile(text, Array.from({ length: Resources.textLines }, (_, i) => `${Resources.textLine}${i}`).join("\n"));
         return await context.files.shareAsync(text, request, { mediaType: Resources.textMediaType });
+      }
+    });
+    context.registerMethod(Resources.moveToTrashMethod, {
+      handleAsync: async request => {
+        const item = JsonReader.fromValue(request.payload);
+        await context.trash.moveAsync(path.join(context.moduleFolder, item.readString(Resources.folderField)), item.readString(Resources.nameField));
+        return null;
       }
     });
     context.registerMethod(Resources.waitForCancelMethod, {

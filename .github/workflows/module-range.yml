@@ -152,9 +152,11 @@ jobs:
           const build = "@noldova/desktop.build";
           const isCore = name => name.startsWith("@noldova/desktop.");
           const npm = (...values) => execFileSync("npm", ["view", ...values, "--json"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+          const locked = existsSync("package-lock.json") ? JSON.parse(readFileSync("package-lock.json", "utf8")).packages ?? {} : {};
           const roots = [build];
           for (const file of execFileSync("git", ["ls-files", "package.json", "**/package.json"], { encoding: "utf8" }).split("\n").filter(t => t !== "")) {
-            const folder = dirname(file).endsWith(".window.app") ? "." : dirname(file);
+            const own = dirname(file);
+            const folder = own.endsWith(".window.app") || own in locked ? "." : own;
             if (!existsSync(join(folder, "node_modules")))
               continue;
             const manifest = JSON.parse(readFileSync(file, "utf8"));
@@ -220,85 +222,146 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
           VERSION: ${{ steps.choose.outputs.version }}
         run: |
+          manifests() { git ls-files -z -- package.json '**/package.json'; }
+          manifests | tar --null -T - -cf "$RUNNER_TEMP/manifests.tar"
+          trap 'tar -xf "$RUNNER_TEMP/manifests.tar"' EXIT
           node --input-type=module <<'SCRIPT' > "$RUNNER_TEMP/moves.tsv"
           import { execFileSync } from "node:child_process";
-          import { existsSync, readFileSync } from "node:fs";
+          import { existsSync, readFileSync, writeFileSync } from "node:fs";
           import { dirname, join } from "node:path";
 
           const isCore = name => name.startsWith("@noldova/desktop.");
           const isFoundation = name => name === "@noldova/ui.components.angular" || name.startsWith("@noldova/context.");
+          const isExact = version => /^\d+\.\d+\.\d+$/.test(version);
+          const read = file => JSON.parse(readFileSync(file, "utf8"));
+          const readLocked = folder => existsSync(join(folder, "package-lock.json")) ? read(join(folder, "package-lock.json")).packages ?? {} : {};
           const files = execFileSync("git", ["ls-files", "package.json", "**/package.json"], { encoding: "utf8" }).split("\n").filter(t => t !== "");
-          const folders = [];
+          const workspaces = readLocked(".");
+          const installs = new Map();
           for (const file of files) {
-            const folder = dirname(file).endsWith(".window.app") ? "." : dirname(file);
+            const own = dirname(file);
+            const isApp = own.endsWith(".window.app");
+            const folder = isApp || own in workspaces ? "." : own;
             if (!existsSync(join(folder, "node_modules")))
               continue;
-            const manifest = JSON.parse(readFileSync(file, "utf8"));
-            const names = Object.keys({ ...manifest.dependencies, ...manifest.devDependencies });
-            if (names.some(isCore))
-              folders.push([folder, names]);
+            const manifest = read(file);
+            installs.set(folder, [...installs.get(folder) ?? [], { place: isApp ? folder : own, names: Object.keys({ ...manifest.dependencies, ...manifest.devDependencies }) }]);
           }
+          for (const [folder, manifests] of installs)
+            if (!manifests.some(t => t.names.some(isCore)))
+              installs.delete(folder);
           const pinned = new Map();
-          const read = new Set();
-          const waiting = ["@noldova/desktop.build", ...folders.flatMap(([, names]) => names.filter(isCore))];
+          const needs = new Map();
+          const waiting = ["@noldova/desktop.build", ...[...installs.values()].flat().flatMap(t => t.names.filter(isCore))];
           while (waiting.length > 0) {
             const name = waiting.shift();
-            if (read.has(name))
+            if (needs.has(name))
               continue;
-            read.add(name);
+            needs.set(name, []);
             for (const field of ["dependencies", "peerDependencies"]) {
               const text = execFileSync("npm", ["view", `${name}@${process.env.VERSION}`, field, "--json"], { encoding: "utf8" }).trim();
               for (const [dependency, version] of Object.entries(text === "" ? {} : JSON.parse(text)))
-                if (isCore(dependency))
+                if (isCore(dependency)) {
+                  needs.get(name).push(dependency);
                   waiting.push(dependency);
-                else if (isFoundation(dependency) && /^\d+\.\d+\.\d+$/.test(version))
+                } else if (isFoundation(dependency) && isExact(version))
                   pinned.set(dependency, version);
             }
           }
-          console.error(`Pins read from ${[...read].sort().join(", ")}.`);
-          const moves = new Map();
-          for (const [folder, names] of folders) {
-            const folderMoves = moves.get(folder) ?? new Set();
-            for (const move of names.flatMap(t => isCore(t) ? [`${t}@${process.env.VERSION}`] : pinned.has(t) ? [`${t}@${pinned.get(t)}`] : []))
-              folderMoves.add(move);
-            moves.set(folder, folderMoves);
-          }
-          const modules = "node_modules/";
-          for (const [folder, folderMoves] of moves) {
-            const moved = new Set([...folderMoves].map(t => t.slice(0, t.lastIndexOf("@"))));
-            const lockFolder = existsSync(join(folder, "package-lock.json")) ? folder : ".";
-            const lockfile = join(lockFolder, "package-lock.json");
-            const prefix = lockFolder === folder ? modules : `${folder}/${modules}`;
-            const locked = existsSync(lockfile) ? Object.entries(JSON.parse(readFileSync(lockfile, "utf8")).packages ?? {}) : [];
-            const kept = locked.flatMap(([key, entry]) => {
-              const name = key.slice(prefix.length);
-              const installed = join(lockFolder, key, "package.json");
+          console.error(`Pins read from ${[...needs.keys()].sort().join(", ")}.`);
+          const versionOf = name => isCore(name) ? process.env.VERSION : pinned.get(name);
+          // The Noldova Desktop packages a named one needs move with it, since the lockfile holds them at the version the old one needed.
+          const movedOf = names => {
+            const reached = new Set(names);
+            for (const name of reached)
+              for (const needed of needs.get(name) ?? [])
+                reached.add(needed);
+            return [...reached].filter(t => versionOf(t) !== undefined);
+          };
+          const expected = [];
+          const nested = new Map();
+          for (const [folder, manifests] of installs) {
+            const moved = new Set(manifests.flatMap(t => movedOf(t.names)));
+            expected.push(...manifests.flatMap(t => movedOf(t.names).map(u => [t.place, u, versionOf(u)])));
+            const kept = [];
+            for (const [key, entry] of Object.entries(readLocked(folder))) {
+              const [, workspace, name] = /^((?:(?!node_modules\/)[^/]+\/)*)node_modules\/((?:@[^/]+\/)?[^/]+)$/.exec(key) ?? [];
+              const installed = join(folder, key, "package.json");
               const isRegistryCopy = typeof entry.resolved === "string" && entry.resolved.includes(`/${name}/-/`) && (entry.name ?? name) === name;
-              return key.startsWith(prefix) && !name.includes(`/${modules}`) && !moved.has(name) && isRegistryCopy && typeof entry.version === "string"
-                && existsSync(installed) && JSON.parse(readFileSync(installed, "utf8")).version === entry.version ? [`${name}@${entry.version}`] : [];
-            });
-            console.log(`${folder}\t${[...folderMoves].join(" ")}\t${kept.sort().join(" ")}`);
+              if (name === undefined || moved.has(name) || !isRegistryCopy || typeof entry.version !== "string" || !existsSync(installed) || read(installed).version !== entry.version)
+                continue;
+              const place = join(folder, workspace.slice(0, -1));
+              if (workspace === "")
+                kept.push(`${name}@${entry.version}`);
+              else
+                nested.set(join(place, "package.json"), [...nested.get(join(place, "package.json")) ?? [], [name, entry.version]]);
+              expected.push([place, name, entry.version]);
+            }
+            console.log(`${folder}\t${[...moved].map(t => `${t}@${versionOf(t)}`).join(" ")}\t${kept.sort().join(" ")}`);
+          }
+          writeFileSync(join(process.env.RUNNER_TEMP, "expected.json"), JSON.stringify(expected));
+          // npm gives a workspace a copy of its own of a package it pins at another version than the root's, so every exact pin names the new version until this step ends.
+          // A package the lockfile holds under a workspace can't be named to the root's install, so the workspace pins it at its locked version until then.
+          const fields = ["dependencies", "optionalDependencies", "devDependencies"];
+          for (const file of files) {
+            const manifest = read(file);
+            for (const field of fields)
+              for (const [name, version] of Object.entries(manifest[field] ?? {}))
+                if (isExact(version) && versionOf(name) !== undefined)
+                  manifest[field][name] = versionOf(name);
+            for (const [name, version] of nested.get(file) ?? []) {
+              const field = fields.find(t => manifest[t]?.[name] !== undefined) ?? "devDependencies";
+              manifest[field] = { ...manifest[field], [name]: version };
+            }
+            writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
           }
           SCRIPT
           sort -t "$(printf '\t')" -k1,1 "$RUNNER_TEMP/moves.tsv" | while IFS="$(printf '\t')" read -r folder moves kept; do
             echo "::group::$folder: $moves, keeping $(echo "$kept" | wc -w) locked packages"
             # shellcheck disable=SC2086
             (cd "$folder" && npm install --no-save --no-audit --no-fund --ignore-scripts $moves $kept < /dev/null)
-            # shellcheck disable=SC2086
-            node --eval '
-              const { readFileSync } = require("node:fs");
-              const [folder, ...specs] = process.argv.slice(1);
-              for (const spec of specs) {
-                const name = spec.slice(0, spec.lastIndexOf("@"));
-                const wanted = spec.slice(spec.lastIndexOf("@") + 1);
-                const installed = JSON.parse(readFileSync(`${folder}/node_modules/${name}/package.json`, "utf8")).version;
-                if (installed !== wanted) {
-                  console.log(`::error::${folder} holds ${name} ${installed} after the move, not ${wanted}, the version it asked for or its lockfile holds.`);
-                  process.exit(1);
-                }
-              }' "$folder" $moves $kept < /dev/null
             echo "::endgroup::"
           done
+          node --input-type=module <<'SCRIPT'
+          import { existsSync, readFileSync, readdirSync } from "node:fs";
+          import { dirname, join } from "node:path";
+
+          const versionAt = folder => JSON.parse(readFileSync(join(folder, "package.json"), "utf8")).version;
+          const resolve = (place, name) => {
+            const folder = join(place, "node_modules", name);
+            if (existsSync(join(folder, "package.json")))
+              return folder;
+            return place === "." ? null : resolve(dirname(place), name);
+          };
+          for (const [place, name, wanted] of JSON.parse(readFileSync(join(process.env.RUNNER_TEMP, "expected.json"), "utf8"))) {
+            const folder = resolve(place, name);
+            const installed = folder === null ? "at no version" : versionAt(folder);
+            if (installed !== wanted) {
+              console.log(`::error::${place} holds ${name} ${installed} after the move, not ${wanted}, the version it asked for or its lockfile holds.`);
+              process.exit(1);
+            }
+          }
+          const copies = new Map();
+          const walk = (folder, install) => {
+            for (const entry of readdirSync(folder, { withFileTypes: true })) {
+              if (!entry.isDirectory() || entry.name === ".git")
+                continue;
+              const at = join(folder, entry.name);
+              const name = /(?:^|\/)node_modules\/(@noldova\/desktop\.[^/]+)$/.exec(at)?.[1];
+              if (name !== undefined && existsSync(join(at, "package.json"))) {
+                const key = `${name} in ${install}`;
+                copies.set(key, [...copies.get(key) ?? [], `${at} ${versionAt(at)}`]);
+              }
+              walk(at, !at.includes("node_modules") && existsSync(join(at, "package-lock.json")) ? at : install);
+            }
+          };
+          walk(".", ".");
+          for (const [key, found] of copies)
+            if (found.length > 1) {
+              console.log(`::error::npm installed ${found.length} copies of ${key}, so the module would build against more than one of it: ${found.sort().join(", ")}.`);
+              process.exitCode = 1;
+            }
+          SCRIPT
 
       - name: Choose the folder and cache key of Playwright's browsers
         id: browser

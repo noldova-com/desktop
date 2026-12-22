@@ -12,6 +12,7 @@ import type { Writable } from "node:stream";
 import "@noldova/context.core";
 import { ModuleState, ModuleStatus, ModuleStatusList, QualifiedName, type SettingDefinition, SettingKey, ShellEvents } from "@noldova/desktop.protocol";
 
+import type { IModuleTrash } from "../../interfaces/i-module-trash.js";
 import type { IRuntimePart } from "../../interfaces/i-runtime-part.js";
 import type { IRuntimePartLoader } from "../../interfaces/i-runtime-part-loader.js";
 import type { ISecretBackend } from "../../interfaces/i-secret-backend.js";
@@ -45,6 +46,7 @@ import { MachineSecretBackend } from "../secrets/machine-secret-backend.js";
 import type { SettingsService } from "../settings/settings.service.js";
 import { ToolRegistry } from "../tools/tool-registry.js";
 import { ToolSchemaValidator } from "../tools/tool-schema.validator.js";
+import { TrashCenter } from "../trash/trash-center.js";
 import { WebViewCenter } from "../web-views/web-view-center.js";
 import { WorkTracker } from "../work/work-tracker.js";
 import { ErrorText } from "../diagnostics/error-text.js";
@@ -69,6 +71,7 @@ export class ModuleHost {
   private readonly webViews: WebViewCenter;
   private readonly grants: FileGrantTable;
   private readonly secrets: ISecretBackend;
+  private readonly trash: IModuleTrash;
   private readonly appSurface: AppSurface;
   private readonly unavailable: ReadonlySet<string>;
   private readonly platformName: string;
@@ -108,7 +111,8 @@ export class ModuleHost {
     noldovaDesktop: string | null = null,
     windowKeys: WindowKeys = new WindowKeys(closures, diagnostics),
     awake: WorkTracker = new WorkTracker(() => undefined),
-    progress: StartProgress = StartProgress.none) {
+    progress: StartProgress = StartProgress.none,
+    trash: IModuleTrash = new TrashCenter()) {
     this.declarations = declarations;
     this.noldovaDesktop = noldovaDesktop;
     this.progress = progress;
@@ -128,6 +132,7 @@ export class ModuleHost {
     this.webViews = webViews;
     this.grants = grants;
     this.secrets = secrets;
+    this.trash = trash;
     this.appSurface = appSurface;
     this.unavailable = new Set(declarations.filter(t => !t.runsOn(platform)).map(t => t.id));
     this.platformName = Resources.platformDisplayNames.get(Resources.modulePlatforms.get(platform) ?? platform) ?? Resources.otherPlatformName;
@@ -361,7 +366,7 @@ export class ModuleHost {
     const context = new ModuleContext(
       declaration, this.dataDirectory, this.methods, this.events, this.commands, this.notifications, this.notificationPolicy, this.services, this.tools,
       settings, this.work, processes, this.diagnostics, this.redactor, database, this.closures, this.webViews, this.grants, this.dependencyStates, this.secrets,
-      this.appSurface, this.windowKeys, this.awake);
+      this.appSurface, this.windowKeys, this.awake, this.trash);
     try {
       await part.activateAsync(context);
     }

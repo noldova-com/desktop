@@ -19,6 +19,7 @@ import { FakeModuleDatabase } from "./fake-module-database.js";
 import { FakeModuleLog } from "./fake-module-log.js";
 import { FakeModuleSecrets } from "./fake-module-secrets.js";
 import { FakeModuleSettings } from "./fake-module-settings.js";
+import { FakeModuleTrash } from "./fake-module-trash.js";
 import { FakePermissionsContext } from "./fake-permissions-context.js";
 import { FakeRuntimeFiles } from "./fake-runtime-files.js";
 import { FakeRuntimeWebViews } from "./fake-runtime-web-views.js";
@@ -38,6 +39,7 @@ export class FakeRuntimePartContext extends Fake<IRuntimePartContext> implements
   public readonly webViews: FakeRuntimeWebViews = new FakeRuntimeWebViews();
   public readonly files: FakeRuntimeFiles = new FakeRuntimeFiles();
   public readonly secrets: FakeModuleSecrets = new FakeModuleSecrets();
+  public readonly trash: FakeModuleTrash = new FakeModuleTrash();
   public readonly appWindows: FakeAppWindows = new FakeAppWindows();
   public readonly shortcuts: FakeAppShortcuts = new FakeAppShortcuts();
   public readonly getWorkFolderAsync: IRuntimePartContext["getWorkFolderAsync"] = (...args) => this.respondAsync("getWorkFolderAsync", args, this.answers.getWorkFolderAsync);
@@ -97,6 +99,6 @@ export class FakeRuntimePartContext extends Fake<IRuntimePartContext> implements
   }
 
   protected override parts(): readonly Pick<Fake<object>, "beStrict">[] {
-    return [this.database, this.settings, this.log, this.tools, this.permissions, this.webViews, this.files, this.secrets, this.appWindows, this.shortcuts];
+    return [this.database, this.settings, this.log, this.tools, this.permissions, this.webViews, this.files, this.secrets, this.trash, this.appWindows, this.shortcuts];
   }
 }

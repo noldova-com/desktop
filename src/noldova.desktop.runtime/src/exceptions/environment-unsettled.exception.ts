@@ -9,8 +9,12 @@
 import { Resources } from "../resources.js";
 import { RuntimeException } from "./runtime.exception.js";
 
-export class EnvironmentUnreadableException extends RuntimeException {
-  public constructor() {
-    super(Resources.windowsEnvironmentOutputInvalid);
+export class EnvironmentUnsettledException extends RuntimeException {
+  public readonly reads: number;
+
+  public constructor(reads: number) {
+    super(Resources.formatEnvironmentUnsettled(reads));
+
+    this.reads = reads;
   }
 }

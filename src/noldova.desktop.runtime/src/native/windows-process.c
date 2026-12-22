@@ -31,6 +31,10 @@
 #define JOB_LIST_CAPACITY 64
 #define SUBJECT_FORMAT (CERT_X500_NAME_STR | CERT_NAME_STR_REVERSE_FLAG)
 #define LOOPBACK_ADDRESS 0x0100007FUL
+#define MACHINE_ENVIRONMENT_KEY L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment"
+#define PERSON_ENVIRONMENT_KEY L"Environment"
+#define REGISTRY_NAME_LENGTH 16384
+#define REGISTRY_VALUE_SIZE 4096
 #define PARAMETERS_ENVIRONMENT_OFFSET 0x80
 #define PARAMETERS_ENVIRONMENT_SIZE_OFFSET 0x3F0
 #define ENVIRONMENT_LIMIT (16 * 1024 * 1024)
@@ -49,6 +53,13 @@ typedef struct {
   WCHAR *message;
   WCHAR *subject;
 } signature_check;
+
+typedef struct {
+  HKEY key;
+  WCHAR *name;
+  BYTE *value;
+  DWORD capacity;
+} registry_reading;
 
 static napi_value fail(napi_env env) {
   bool is_pending = false;
@@ -250,6 +261,83 @@ static napi_value read_image_path(napi_env env, napi_callback_info info) {
   else if (napi_create_string_utf16(env, (const char16_t *)path, length, &result) != napi_ok)
     result = fail(env);
   free(path);
+  return result;
+}
+
+static bool append_variable(napi_env env, napi_value list, uint32_t index, const registry_reading *reading, DWORD name_length, DWORD size, bool is_expandable) {
+  const WCHAR *text = (const WCHAR *)reading->value;
+  size_t length = wcsnlen(text, size / sizeof(WCHAR));
+  napi_value row;
+  napi_value item;
+  return napi_create_array_with_length(env, 3, &row) == napi_ok
+    && napi_create_string_utf16(env, (const char16_t *)reading->name, name_length, &item) == napi_ok && napi_set_element(env, row, 0, item) == napi_ok
+    && napi_create_string_utf16(env, (const char16_t *)text, length, &item) == napi_ok && napi_set_element(env, row, 1, item) == napi_ok
+    && napi_get_boolean(env, is_expandable, &item) == napi_ok && napi_set_element(env, row, 2, item) == napi_ok
+    && napi_set_element(env, list, index, row) == napi_ok;
+}
+
+static napi_value to_variables(napi_env env, registry_reading *reading) {
+  napi_value list;
+  BYTE *grown;
+  uint32_t count = 0;
+  DWORD index = 0;
+  DWORD name_length;
+  DWORD size;
+  DWORD type;
+  LSTATUS status;
+  if (napi_create_array(env, &list) != napi_ok)
+    return fail(env);
+  for (;;) {
+    name_length = REGISTRY_NAME_LENGTH;
+    size = reading->capacity;
+    status = RegEnumValueW(reading->key, index, reading->name, &name_length, NULL, &type, reading->value, &size);
+    if (status == ERROR_NO_MORE_ITEMS)
+      return list;
+    if (status == ERROR_MORE_DATA) {
+      size = size > reading->capacity ? size : reading->capacity * 2;
+      grown = realloc(reading->value, size);
+      if (grown == NULL) {
+        napi_throw_error(env, NULL, "The Windows process addon could not allocate memory for a variable's value.");
+        return NULL;
+      }
+      reading->value = grown;
+      reading->capacity = size;
+      continue;
+    }
+    if (status != ERROR_SUCCESS)
+      return fail_windows(env, "RegEnumValueW", (DWORD)status);
+    if (name_length > 0 && (type == REG_SZ || type == REG_EXPAND_SZ) && !append_variable(env, list, count++, reading, name_length, size, type == REG_EXPAND_SZ))
+      return fail(env);
+    index++;
+  }
+}
+
+static napi_value read_environment_key(napi_env env, napi_callback_info info) {
+  registry_reading reading = { NULL, NULL, NULL, REGISTRY_VALUE_SIZE };
+  napi_value argument;
+  napi_value result = NULL;
+  bool is_machine;
+  LSTATUS status;
+  if (!read_arguments(env, info, 1, &argument))
+    return NULL;
+  if (napi_get_value_bool(env, argument, &is_machine) != napi_ok) {
+    napi_throw_type_error(env, NULL, "The Windows process addon expects a boolean that says whether to read the machine's variables.");
+    return NULL;
+  }
+  status = RegOpenKeyExW(is_machine ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER, is_machine ? MACHINE_ENVIRONMENT_KEY : PERSON_ENVIRONMENT_KEY, 0, KEY_QUERY_VALUE, &reading.key);
+  if (status == ERROR_FILE_NOT_FOUND)
+    return napi_create_array(env, &result) == napi_ok ? result : fail(env);
+  if (status != ERROR_SUCCESS)
+    return fail_windows(env, "RegOpenKeyExW", (DWORD)status);
+  reading.name = malloc(REGISTRY_NAME_LENGTH * sizeof(WCHAR));
+  reading.value = malloc(reading.capacity);
+  if (reading.name == NULL || reading.value == NULL)
+    napi_throw_error(env, NULL, "The Windows process addon could not allocate memory for the saved variables.");
+  else
+    result = to_variables(env, &reading);
+  free(reading.name);
+  free(reading.value);
+  RegCloseKey(reading.key);
   return result;
 }
 
@@ -655,7 +743,8 @@ NAPI_MODULE_INIT() {
     { "listJobProcesses", NULL, list_job_processes, NULL, NULL, NULL, napi_enumerable, NULL },
     { "verifySignatureAsync", NULL, verify_signature, NULL, NULL, NULL, napi_enumerable, NULL },
     { "findTcpOwner", NULL, find_tcp_owner, NULL, NULL, NULL, napi_enumerable, NULL },
-    { "readEnvironment", NULL, read_environment, NULL, NULL, NULL, napi_enumerable, NULL }
+    { "readEnvironment", NULL, read_environment, NULL, NULL, NULL, napi_enumerable, NULL },
+    { "readEnvironmentKey", NULL, read_environment_key, NULL, NULL, NULL, napi_enumerable, NULL }
   };
   return napi_define_properties(env, exports, sizeof(functions) / sizeof(functions[0]), functions) == napi_ok ? exports : fail(env);
 }

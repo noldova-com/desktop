@@ -65,12 +65,12 @@ export class ToolCall {
     this.isNothingSentMarked = true;
   }
 
-  public async requestPermissionAsync(request: IPermissionRequest): Promise<PermissionOutcome> {
+  public async requestPermissionAsync(request: IPermissionRequest, signal?: AbortSignal): Promise<PermissionOutcome> {
     if (Object.isUndefined(this.permissions))
       return new PermissionOutcome(PermissionDecision.Denied);
     const started = this.now();
     try {
-      return await this.permissions.requestAsync(request, this.signal);
+      return await this.permissions.requestAsync(request, Object.isUndefined(signal) ? this.signal : AbortSignal.any([this.signal, signal]));
     }
     finally {
       this.waited += this.now() - started;

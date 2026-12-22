@@ -13,6 +13,9 @@ export class Resources {
   public static readonly releaseOptionsMethod: string = "notes.releaseOptions";
   public static readonly sharePhotoMethod: string = "notes.sharePhoto";
   public static readonly shareTextMethod: string = "notes.shareText";
+  public static readonly moveToTrashMethod: string = "notes.moveToTrash";
+  public static readonly folderField: string = "folder";
+  public static readonly nameField: string = "name";
   public static readonly waitForCancelMethod: string = "notes.waitForCancel";
   public static readonly cancelStartedMethod: string = "notes.cancelStarted";
   public static readonly cancelledMethod: string = "notes.cancelled";

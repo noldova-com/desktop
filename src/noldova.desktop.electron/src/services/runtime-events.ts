@@ -41,6 +41,10 @@ export class RuntimeEvents {
       void this.owners.secrets.answerAsync(event.payload);
       return;
     }
+    if (event.name.text === ShellEvents.trashCommand.text) {
+      void this.owners.trash.answerAsync(event.payload);
+      return;
+    }
     if (event.name.text === ShellEvents.quitting.text) {
       this.owners.quitForRuntime();
       return;

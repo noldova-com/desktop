@@ -24,6 +24,7 @@ import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
 import type { FileGrantTable } from "./file-grant-table.js";
 import { FileIdentity } from "./file-identity.js";
+import { FolderBounds } from "./folder-bounds.js";
 
 export class ModuleFiles implements IRuntimeFiles {
   private readonly moduleId: string;
@@ -45,12 +46,7 @@ export class ModuleFiles implements IRuntimeFiles {
     if (request.client !== ShellClients.mainProcess || Object.isNull(window) || Object.isNull(page))
       throw ModuleFiles.fail(FailureCode.Unauthorized, Resources.fileSharesNotFromPage);
     const { path: real, stats } = await ModuleFiles.readAsync(file);
-    const folders = await Promise.all(this.folders.map(t => realpath(t).catch((error: unknown) => {
-      if (!SystemErrorCode.isAny(error, Resources.missingPathCodes))
-        throw error;
-      return null;
-    })));
-    if (!folders.some(t => !Object.isNull(t) && ModuleFiles.isInside(t, real)))
+    if (!await FolderBounds.holdAsync(this.folders, real))
       throw ModuleFiles.fail(FailureCode.InvalidParams, Resources.sharedFileOutside);
     if (!stats.isFile())
       throw ModuleFiles.fail(FailureCode.InvalidParams, Resources.sharedFileNotRegular);
@@ -71,11 +67,6 @@ export class ModuleFiles implements IRuntimeFiles {
         throw error;
       throw ModuleFiles.fail(FailureCode.NotFound, Resources.formatSharedFileUnreadable(code), new ExceptionOptions(error));
     }
-  }
-
-  private static isInside(folder: string, file: string): boolean {
-    const relative = path.relative(folder, file);
-    return !path.isAbsolute(relative) && relative.split(path.sep)[0] !== Resources.parentFolder;
   }
 
   private static fail(code: FailureCode, message: string, options?: ExceptionOptions): MethodFailureException {

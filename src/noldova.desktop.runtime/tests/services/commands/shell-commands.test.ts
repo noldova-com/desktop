@@ -16,6 +16,6 @@ export class ShellCommandsTests {
   @TestMethod
   public namesTheAgentControlCommandsAndTheStopKey(): void {
     Assert.areEqual("desktop.stopAgentControl,desktop.resumeAgentControl", [ShellCommands.stopAgentControl.text, ShellCommands.resumeAgentControl.text].join(","));
-    Assert.areEqual("Mod+Shift+Period", KeyChord.parseDefault(ShellCommands.stopAgentControlKey).text);
+    Assert.areEqual("Ctrl+Shift+Period", KeyChord.parseDefault(ShellCommands.stopAgentControlKey).text);
   }
 }

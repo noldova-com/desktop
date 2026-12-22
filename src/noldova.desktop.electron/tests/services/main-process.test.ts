@@ -2555,7 +2555,7 @@ export class MainProcessTests {
 
     Assert.areEqual(JSON.stringify([
       { windows: [{ handle: window.id * 1000, processId: 1000 }] },
-      { shortcuts: [{ key: "Mod+Shift+Period", command: "desktop.stopAgentControl", isGlobal: true }, ...MainProcessTests.MAC_KEYS] }
+      { shortcuts: [{ key: "Ctrl+Shift+Period", command: "desktop.stopAgentControl", isGlobal: true }, ...MainProcessTests.MAC_KEYS] }
     ]), JSON.stringify(ready));
     Assert.areEqual(JSON.stringify({ shortcuts: [
       { key: "Ctrl+Alt+F12", command: "desktop.stopAgentControl", isGlobal: true },
@@ -2581,7 +2581,7 @@ export class MainProcessTests {
     Assert.areEqual(JSON.stringify({ windows: [{ handle: hasHandle ? window.id * 1000 : null, processId: 1000 }] }),
       JSON.stringify(MainProcessTests.last(connection, MainProcessTests.WINDOWS)));
     Assert.areEqual(hasHandle ? 1 : 0, window.mediaSourceReads);
-    Assert.areEqual(JSON.stringify({ shortcuts: [{ key: "Mod+Shift+Period", command: "desktop.stopAgentControl", isGlobal: true }] }),
+    Assert.areEqual(JSON.stringify({ shortcuts: [{ key: "Ctrl+Shift+Period", command: "desktop.stopAgentControl", isGlobal: true }] }),
       JSON.stringify(MainProcessTests.last(connection, MainProcessTests.SHORTCUTS)));
   }
 
@@ -2602,7 +2602,7 @@ export class MainProcessTests {
 
     Assert.areEqual(JSON.stringify(MainProcessTests.last(first, MainProcessTests.WINDOWS)), JSON.stringify(MainProcessTests.last(second, MainProcessTests.WINDOWS)));
     Assert.areEqual(JSON.stringify({ shortcuts: [
-      { key: "Mod+Shift+Period", command: "desktop.stopAgentControl", isGlobal: true },
+      { key: "Ctrl+Shift+Period", command: "desktop.stopAgentControl", isGlobal: true },
       { key: "Mod+B", command: "desktop.toggleLeftDock", isGlobal: false }
     ] }), JSON.stringify(MainProcessTests.last(second, MainProcessTests.SHORTCUTS)));
   }

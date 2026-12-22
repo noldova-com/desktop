@@ -48,7 +48,7 @@ export class WebViewKeyTests {
   @TestData("reload", "keys", "Alt+ArrowLeft", "Mod+R")
   @TestData("reload", "macKeys", "Mod+R", "Mod+BracketLeft")
   @TestData("reload", "keys", "Ctrl+Tab", "Mod+R")
-  @TestData("reload", "macKeys", "Mod+R", "Mod+Shift+Period")
+  @TestData("reload", "macKeys", "Mod+R", "Ctrl+Shift+Period")
   public refusesABadNameATypingKeyAndAKeyThatEditingTheSystemOrNoldovaDesktopHolds(name: string, parameter: string, key: string, macKey: string): void {
     Assert.areEqual(parameter === "keys" && name !== "reload" ? "name" : parameter,
       Assert.throws(() => new WebViewKey(name, [KeyChord.parse(key)], [KeyChord.parse(macKey)]), ArgumentException).parameterName);
