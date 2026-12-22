@@ -60,7 +60,10 @@ export class ReleaseReportsTests {
 
     const verified = await new ReleaseReports([], targets).verifyAsync(folder.path);
 
+    const installed = await new ReleaseReports([], targets, ["linux-arm64"]).verifyAsync(folder.path);
+
     Assert.areEqual("linux-arm64", verified.unstarted.map(t => t.id).join());
+    Assert.areEqual(String.empty, installed.unstarted.map(t => t.id).join());
   }
 
   @TestMethod

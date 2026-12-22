@@ -15,7 +15,7 @@ import { CommandFakesFixture } from "./fixtures/command-fakes.fixture.ts";
 import { WorkflowStepFixture } from "./fixtures/workflow-step.fixture.ts";
 
 const SMOKE = WorkflowStepFixture.readRun("package-app.yml", "Install, start and quit the package");
-const SKIPPED = "::notice::Skipped installing the installer package into /Applications, which needs root: this self-hosted runner has none, and CI's run on a GitHub-hosted runner covers it. The smoke below runs the app from the package's payload.";
+const SKIPPED = "::notice::Skipped installing the installer package into /Applications, which needs root: this self-hosted runner has none. A release installs it on a GitHub-hosted runner before it publishes anything, in release-app.yml's job Install the macOS package. The smoke below runs the app from the package's payload.";
 
 async function runAsync(hosted: boolean, isPackageBuilt: boolean): Promise<{ status: number | null, calls: readonly string[], output: string }> {
   await using fakes = await CommandFakesFixture.createAsync({ "npm": "exit 0" });

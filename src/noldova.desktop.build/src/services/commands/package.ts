@@ -28,7 +28,9 @@ import { MacUpdateArchiveCheck } from "../packaging/mac-update-archive-check.ts"
 import { NativeBinaries } from "../packaging/native-binaries.ts";
 import { PackageConfiguration } from "../packaging/package-configuration.ts";
 import { PackageLayout } from "../packaging/package-layout.ts";
+import { PackageContents } from "../../models/packaging/package-contents.ts";
 import { PackageReport } from "../../models/packaging/package-report.ts";
+import { PackedModule } from "../../models/packaging/packed-module.ts";
 import { PackageStage } from "../packaging/package-stage.ts";
 import { PackageTarget } from "../../models/packaging/package-target.ts";
 import { PackagedArchitecture } from "../packaging/packaged-architecture.ts";
@@ -71,6 +73,7 @@ export class Package {
     const credentials = SigningCredentials.take(this.environment);
     const layout = new PackageLayout(this.root, this.environment);
     await rm(layout.report, { force: true });
+    await rm(layout.contents, { force: true });
     await rm(layout.updateSignatures, { force: true });
     const feedIndex = packageArguments.indexOf(Resources.updateFeedOption);
     const updateFeed = feedIndex < 0 ? null : packageArguments[feedIndex + 1] ?? String.empty;
@@ -96,7 +99,8 @@ export class Package {
       const sourcePages = await this.stage.stageAsync(target, this.output, updateFeed, signing?.windowsPublisher ?? null, signing?.updateKeys, fixtures);
       const natives = ShippedFiles.filter(await NativeBinaries.listAsync(this.stage.folder), target);
       const unpackedFiles = new Set([...natives, ...await UnpackedFiles.listAsync(this.stage.folder, target)]);
-      await configuration.writeAsync(layout.configuration, PackagedUnpackedFiles.toPatterns([...unpackedFiles]));
+      const patterns = PackagedUnpackedFiles.toPatterns([...unpackedFiles]);
+      await configuration.writeAsync(layout.configuration, patterns);
       await rm(layout.output, { recursive: true, force: true });
       await electron.copyAsync();
       try {
@@ -104,6 +108,8 @@ export class Package {
           this.runner.start(Resources.macPackagingLimit);
         await signing?.prepareAsync();
         await this.buildAsync(target, layout, configuration, signing, product, sourcePages, fixtures);
+        await new PackageContents(version, patterns, (await new ModuleCatalog(this.root).listBuildAsync(false, [], fixtures)).map(t => PackedModule.fromDeclaration(t)))
+          .writeAsync(layout.contents);
       }
       finally {
         this.runner.stop();
