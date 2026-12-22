@@ -173,6 +173,10 @@ export class Resources {
   public static readonly plainFlushStatement: string = "PRAGMA checkpoint_fullfsync = OFF";
   public static readonly keepLogStatement: string = "PRAGMA wal_autocheckpoint = 0";
   public static readonly emptyLogAtTimesStatement: string = "PRAGMA wal_autocheckpoint = 1000";
+  public static readonly fullLogFlushStatement: string = "PRAGMA fullfsync = ON";
+  public static readonly readUserVersionStatement: string = "PRAGMA user_version";
+  public static readonly backgroundLogLimitBytes: number = 4_096_000;
+  public static readonly backgroundSaveBusyTimeout: number = 1_000;
   public static readonly readBusyTimeoutStatement: string = "PRAGMA busy_timeout";
   public static readonly busyTimeoutColumn: string = "timeout";
   public static readonly truncateLogStatement: string = "PRAGMA wal_checkpoint(TRUNCATE)";
@@ -330,6 +334,43 @@ export class Resources {
     "  }",
     "} else",
     "  parentPort.postMessage(workerData.busy);"
+  ].join("\n");
+  public static readonly backgroundSavesScript: string = [
+    "const { closeSync, fdatasyncSync, fstatSync, openSync } = require('node:fs');",
+    "const { DatabaseSync } = require('node:sqlite');",
+    "const { parentPort, workerData } = require('node:worker_threads');",
+    "const { steps } = workerData;",
+    "const database = new DatabaseSync(new URL(workerData.location), { timeout: workerData.timeout });",
+    "for (const setting of workerData.settings)",
+    "  database.exec(setting);",
+    "const readVersion = () => database.prepare(workerData.readVersion).get().user_version;",
+    "readVersion();",
+    "const log = openSync(workerData.log, 'r+');",
+    "const take = step => {",
+    "  if (step === steps.save) {",
+    "    fdatasyncSync(log);",
+    "    return fstatSync(log).size >= workerData.logLimit;",
+    "  }",
+    "  if (step === steps.copy) {",
+    "    const copied = database.prepare(workerData.copy).get();",
+    "    return copied.busy !== workerData.busy && copied.log === copied.checkpointed;",
+    "  }",
+    "  if (database.prepare(workerData.restart).get().busy === workerData.busy)",
+    "    return false;",
+    "  database.exec(`${workerData.readVersion} = ${readVersion()}`);",
+    "  return true;",
+    "};",
+    "parentPort.on('message', step => {",
+    "  if (step !== null) {",
+    "    parentPort.postMessage(take(step));",
+    "    return;",
+    "  }",
+    "  closeSync(log);",
+    "  database.close();",
+    "  parentPort.close();",
+    "  Atomics.store(workerData.ended, 0, 1);",
+    "  Atomics.notify(workerData.ended, 0);",
+    "});"
   ].join("\n");
   public static readonly windowStateWriterScript: string = [
     "const { DatabaseSync } = require('node:sqlite');",
@@ -2328,6 +2369,10 @@ export class Resources {
 
   public static formatAutoVacuumNotConverted(file: string, reason: string): string {
     return `The runtime could not convert the database ${file} to incremental auto_vacuum, so it opened in its old mode, where freed space stays in the file, and the next open tries again: ${reason}\n`;
+  }
+
+  public static formatBackgroundSavesEnded(file: string, reason: string): string {
+    return `The thread that saves the database ${file} in the background ended, so until the next start each save waits for the disk itself: ${reason}\n`;
   }
 
   public static formatNewDatabaseNotFlushed(file: string, reason: string): string {

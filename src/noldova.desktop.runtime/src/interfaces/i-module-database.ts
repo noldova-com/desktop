@@ -19,4 +19,10 @@ export interface IModuleDatabase {
   transaction<T>(action: () => T & ([T] extends [PromiseLike<unknown>] ? never : unknown)): T;
 
   reclaimSpaceAsync(): Promise<void>;
+
+  saveInBackground(): void;
+
+  readyToSaveAsync(): Promise<void>;
+
+  savedAsync(): Promise<void>;
 }

@@ -356,9 +356,18 @@ SQLite holds every durable record.
   That removal is best effort: when the guard or a file can't be used, it leaves the files, writes what it left to the runtime's log, and the database opens.
   An unknown or newer schema is refused, never reset, and its module fails with its database untouched.
   Opening a database never waits for a flush to disk, so a busy disk can't hold the runtime's start: SQLite creates a new database without flushing (`synchronous` at OFF) and migrates an existing one flushing only at checkpoints (NORMAL).
-  Once a database is open, every commit is flushed before it returns (FULL).
-  The one exception is `runUnflushed`, for a record that only matters within the system's current boot: its commit doesn't wait for the disk (NORMAL), and the write-ahead log keeps it through a crash of the runtime, though not always through a crash or power loss of the system, after which the next start drops such records anyway.
+  Once a database is open, every commit is flushed before it returns (FULL), unless its module saves in the background.
+  The other exception is `runUnflushed`, for a record that only matters within the system's current boot: its commit doesn't wait for the disk (NORMAL), and the write-ahead log keeps it through a crash of the runtime, though not always through a crash or power loss of the system, after which the next start drops such records anyway.
   Each program's record is written that way, so starting and ending a program never waits for the disk.
+  A module whose saves must not hold the runtime while the disk stalls calls `saveInBackground` on its database.
+  A commit then only writes the log (NORMAL), and a thread of the runtime's, with its own connection, flushes it; one flush covers every save made before it, and `savedAsync` resolves once they are on the disk.
+  A change may be shown as saved, or start something outside the database, only after `savedAsync`; a power loss undoes a save that never waited for it, whole.
+  When the log reaches about 4 MB, that thread flushes it, moves it into the file, flushes the file and empties the log, then writes and flushes the new log's first record itself, since SQLite flushes a new log's header in the connection that writes first.
+  `readyToSaveAsync` holds new saves back while the log starts anew; the runtime keeps running meanwhile.
+  That first record writes the file's `user_version` again with its own value, so it changes nothing.
+  When the thread fails, the runtime logs why, flushes what was saved on its own connection, outside any transaction, and saves as other databases do until the next start; `savedAsync` rejects only when that flush fails too.
+  A close waits up to 5 seconds for the step the thread is at, then flushes the log itself.
+  On macOS the thread asks the drive to empty its cache, which SQLite doesn't do for a commit, so `savedAsync` takes longer there than a commit does otherwise.
   Every database opens with `secure_delete` on, so SQLite overwrites a deleted row's bytes with zeros, and with incremental `auto_vacuum`, so the pages a delete frees can go back to the file system.
   A file in another `auto_vacuum` mode, such as one an earlier version created, is converted once as it opens, after its migrations, with `VACUUM` outside any transaction, which rewrites the whole file, then a `TRUNCATE` checkpoint, so the log doesn't keep a copy of it; a file already in that mode opens without it.
   When the conversion fails, for example for want of disk space for its temporary copy or because another connection kept the file past the wait, the runtime writes why to its diagnostics and opens the file in its old mode, where `reclaimSpaceAsync` can't shrink it, and the next open tries again.

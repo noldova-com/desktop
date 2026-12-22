@@ -796,6 +796,67 @@ export declare class FakeModuleDatabase extends Fake<IModuleDatabase> implements
   public readonly reclaimSpaceAsync: IModuleDatabase["reclaimSpaceAsync"];
 
   /**
+   * Stands in for {@link IModuleDatabase.saveInBackground}. Records each
+   * call, which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeModuleDatabase } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerSaveInBackground(fake: FakeModuleDatabase): void {
+   *   fake.answer("saveInBackground", () => undefined);
+   * }
+   * ```
+   */
+  public readonly saveInBackground: IModuleDatabase["saveInBackground"];
+
+  /**
+   * Stands in for {@link IModuleDatabase.readyToSaveAsync}. Records each
+   * call, which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it
+   * returns rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { FakeModuleDatabase } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerReadyToSaveAsync(fake: FakeModuleDatabase): void {
+   *   fake.answer("readyToSaveAsync", () => Promise.resolve());
+   * }
+   * ```
+   */
+  public readonly readyToSaveAsync: IModuleDatabase["readyToSaveAsync"];
+
+  /**
+   * Stands in for {@link IModuleDatabase.savedAsync}. Records each
+   * call, which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it
+   * returns rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { FakeModuleDatabase } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerSavedAsync(fake: FakeModuleDatabase): void {
+   *   fake.answer("savedAsync", () => Promise.resolve());
+   * }
+   * ```
+   */
+  public readonly savedAsync: IModuleDatabase["savedAsync"];
+
+  /**
    * Stands in for {@link IModuleDatabase.transaction}. Records each call, which
    * {@link Fake.callsOf} reads, and returns what the answer that
    * {@link Fake.answer} gives returns.

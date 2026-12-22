@@ -16,7 +16,7 @@ import { Worker } from "node:worker_threads";
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DatabaseBusyException, DatabaseIoException, DataDirectory, Migration, MigrationException, ModuleDatabase } from "@noldova/desktop.runtime";
+import { DatabaseBusyException, DatabaseIoException, DataDirectory, type MigratedDatabase, Migration, MigrationException, ModuleDatabase } from "@noldova/desktop.runtime";
 
 import { CheckpointFixture } from "../../fixtures/checkpoint.fixture.js";
 import { CloseFixture } from "../../fixtures/close.fixture.js";
@@ -124,6 +124,68 @@ export class MigratedDatabaseTests {
     Assert.areEqual(1, changes);
     Assert.areEqual("0,2", database.readAll("SELECT level FROM levels").map(t => String(t["level"])).join(","));
     Assert.areEqual("2", String(database.read("PRAGMA synchronous")?.["synchronous"]));
+  }
+
+  @TestMethod
+  public async savesInTheBackgroundUntilItClosesAndKeepsWhatItSaved(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const database = await ModuleDatabase.openAsync(directory, "levels", [MigratedDatabaseTests.LEVELS]);
+    await Promise.all([database.readyToSaveAsync(), database.savedAsync()]);
+
+    database.saveInBackground();
+    database.saveInBackground();
+    await database.readyToSaveAsync();
+    database.run(MigratedDatabaseTests.READ_LEVEL);
+    database.runUnflushed(MigratedDatabaseTests.READ_LEVEL);
+    database.transaction(() => database.run(MigratedDatabaseTests.READ_LEVEL).changes);
+    await database.savedAsync();
+    const settings = MigratedDatabaseTests.readSaveSettings(database);
+    database.run(MigratedDatabaseTests.READ_LEVEL);
+    const last = database.savedAsync();
+    database.close();
+    await last;
+    using reopened = await ModuleDatabase.openAsync(directory, "levels", [MigratedDatabaseTests.LEVELS]);
+
+    Assert.areEqual("1,0", settings);
+    Assert.areEqual("0,1,1,1,1", reopened.readAll("SELECT level FROM levels").map(t => String(t["level"])).join(","));
+    Assert.areEqual("2,1000", MigratedDatabaseTests.readSaveSettings(reopened));
+  }
+
+  @TestMethod
+  public async waitsForTheDiskAtEachSaveAgainOnceTheOpenTransactionEndsWhenItsThreadFails(): Promise<void> {
+    using database = new MemoryDatabaseFixture();
+    const output = new TextOutputFixture();
+    database.run("BEGIN");
+    database.run("CREATE TABLE levels (level INTEGER NOT NULL) STRICT");
+    database.run("COMMIT");
+
+    database.saveInBackground(output);
+    database.run("BEGIN");
+    const save = database.savedAsync();
+    await WaitFixture.untilAsync(() => output.text.length > 0, MigratedDatabaseTests.WAIT_LIMIT_MILLISECONDS);
+    const during = MigratedDatabaseTests.readSaveSettings(database);
+    database.run("COMMIT");
+    await save;
+
+    Assert.areEqual("1,0", during);
+    Assert.areEqual("2,1000", MigratedDatabaseTests.readSaveSettings(database));
+    Assert.isTrue(output.text.includes(":memory:"), output.text);
+  }
+
+  @TestMethod
+  public async closesWhileItWaitsForATransactionAfterItsThreadFailed(): Promise<void> {
+    const database = new MemoryDatabaseFixture();
+    const output = new TextOutputFixture();
+    database.saveInBackground(output);
+    database.run("BEGIN");
+    const save = database.savedAsync().then(() => null, (error: unknown) => error);
+    await WaitFixture.untilAsync(() => output.text.length > 0, MigratedDatabaseTests.WAIT_LIMIT_MILLISECONDS);
+
+    database.close();
+    await save;
+
+    Assert.throws(() => database.read("SELECT 1"), Error);
   }
 
   @TestMethod
@@ -896,6 +958,10 @@ export class MigratedDatabaseTests {
     Assert.areEqual(`The runtime could not convert the database ${file} to incremental auto_vacuum, so it opened in its old mode, where freed space stays in the file, and the next open tries again: Error: database or disk is full\n`, diagnostics.text);
     Assert.areEqual("2", String(converted.read("PRAGMA auto_vacuum")?.["auto_vacuum"]));
     Assert.areEqual("Older row", converted.readAll("SELECT title FROM notes").map(t => t["title"]).join(","));
+  }
+
+  private static readSaveSettings(database: MigratedDatabase): string {
+    return [database.read("PRAGMA synchronous")?.["synchronous"], database.read("PRAGMA wal_autocheckpoint")?.["wal_autocheckpoint"]].map(t => String(t)).join(",");
   }
 
   private static async openWithFailingVacuumAsync(directory: DataDirectory, diagnostics: TextOutputFixture): Promise<ModuleDatabase> {
