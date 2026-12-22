@@ -1,0 +1,48 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import type { IPopUpWindow } from "@noldova/desktop.electron";
+
+import { FakeWebViewContents } from "./fake-web-view-contents.fixture.js";
+import { ListenerRegistry } from "./listener-registry.fixture.js";
+
+export class FakePopUpWindow implements IPopUpWindow {
+  private readonly listeners: ListenerRegistry = new ListenerRegistry();
+  public readonly contents: FakeWebViewContents;
+  public openerOrigin: string | null = "https://example.com";
+  public shownOrigins: number = 0;
+  public closes: number = 0;
+  public destroyed: boolean = false;
+
+  public constructor(contentsId: number) {
+    this.contents = new FakeWebViewContents(contentsId);
+  }
+
+  public showOrigin(): void {
+    this.shownOrigins += 1;
+  }
+
+  public close(): void {
+    this.closes += 1;
+    if (this.destroyed)
+      return;
+    this.destroyed = true;
+    this.contents.destroyed = true;
+    this.listeners.emit("closed");
+  }
+
+  public isDestroyed(): boolean {
+    return this.destroyed;
+  }
+
+  public on(event: string, listener: (...values: never[]) => void): this {
+    this.listeners.add(event, listener);
+    return this;
+  }
+}

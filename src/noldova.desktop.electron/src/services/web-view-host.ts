@@ -36,6 +36,7 @@ import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewEngine } from "../interfaces/i-web-view-engine.js";
 import type { IWebViewFilterCaller } from "../interfaces/i-web-view-filter-caller.js";
 import type { IWebViewHeadersAnswer } from "../interfaces/i-web-view-headers-answer.js";
+import type { IPopUpWindow } from "../interfaces/i-pop-up-window.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
@@ -51,12 +52,15 @@ import type { WebViewDownloadRegistry } from "./web-view-download-registry.js";
 import { WebViewEventBacklog } from "./web-view-event-backlog.js";
 import { WebViewFiltering } from "./web-view-filtering.js";
 import { WebViewOriginCheck } from "./web-view-origin-check.js";
+import { WebViewPopUp } from "./web-view-pop-up.js";
+import { WebViewPopUpFilter } from "./web-view-pop-up-filter.js";
 import { WebViewPrintGuard } from "./web-view-print-guard.js";
 import { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
 import { WebViewPrivacyHeaders } from "./web-view-privacy-headers.js";
 import { WebViewSessionKeeper } from "./web-view-session-keeper.js";
 import { WebViewSessionRecord } from "./web-view-session-record.js";
 import type { WebViewSessionStore } from "./web-view-session-store.js";
+import { WebViewSiteUse } from "./web-view-site-use.js";
 import { WebViewStoredSites } from "./web-view-stored-sites.js";
 
 export class WebViewHost {
@@ -89,6 +93,7 @@ export class WebViewHost {
   private readonly kept: OpenWebView[] = [];
   private readonly expected: OpenWebView[] = [];
   private readonly closedContents: Set<number> = new Set();
+  private readonly popUps: Map<number, WebViewPopUp> = new Map();
   private readonly storageReaders: Set<IWebViewStorageReader> = new Set();
   private readonly sessions: Map<string, IWebViewSession> = new Map();
   private readonly privacies: Map<string, WebViewPrivacy> = new Map();
@@ -172,7 +177,7 @@ export class WebViewHost {
       new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, () => this.readWindowTop(windowId),
       new WebViewFiltering(info.id, declaration.filter, this.filterCaller, this.log), allowsInspect, keeper,
       new WebViewPrivacyGuard(info.id, () => this.privacies.get(partition) ?? null, waitAsync, this.log),
-      new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log));
+      new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log), t => this.startPopUp(open, session, declaration, t));
     if (this.clearsOf(partition) !== clears)
       open.clearProfile();
     this.views.set(info.id, open);
@@ -466,7 +471,7 @@ export class WebViewHost {
     if (request.requestHeaders?.[Resources.serviceWorkerHeader] === Resources.serviceWorkerScript)
       return { cancel: true };
     const privacy = this.privacies.get(partition);
-    const contents = this.findByContents(request.webContentsId)?.contents ?? null;
+    const contents = this.findByContents(request.webContentsId)?.contents ?? this.findPopUp(request.webContentsId)?.contents ?? null;
     return Object.isUndefined(privacy) || Object.isNull(contents) ? { cancel: false } : WebViewPrivacyHeaders.judge(privacy, request, contents.getURL());
   }
 
@@ -497,9 +502,14 @@ export class WebViewHost {
         callback({ cancel: false });
         return;
       }
+      const popUp = this.findPopUp(request.webContentsId);
+      if (!Object.isNull(popUp)) {
+        void popUp.judgeRequestAsync(request).then(callback);
+        return;
+      }
       const open = this.findByContents(request.webContentsId);
       if (Object.isNull(open) && Object.isNumber(request.webContentsId) && !this.closedContents.has(request.webContentsId) && request.resourceType === Resources.mainFrameResource)
-        this.log(Resources.formatWebViewPageWithoutView(request.webContentsId, request.url));
+        this.log(Resources.formatWebViewPageWithoutView(request.webContentsId, URL.parse(request.url)?.origin ?? Resources.nullOrigin));
       if (Object.isNull(open))
         callback({ cancel: !this.allowsIconRequest(partition, request) });
       else
@@ -507,21 +517,26 @@ export class WebViewHost {
     });
     session.onBeforeSendHeaders((request, callback) => callback(this.judgeHeaders(partition, request)));
     session.onHeadersReceived((request, callback) => {
+      const popUp = this.findPopUp(request.webContentsId);
       const open = this.findByContents(request.webContentsId);
-      if (Object.isNull(open))
+      if (!Object.isNull(popUp))
+        void popUp.judgeResponseAsync(request).then(callback);
+      else if (Object.isNull(open))
         callback({ cancel: !this.allowsIconRequest(partition, request) && !this.isStoragePage(request) });
       else
         void open.judgeResponseAsync(request).then(callback);
     });
-    session.onBeforeRedirect(redirect => this.findByContents(redirect.webContentsId)?.noteRedirect(redirect));
+    session.onBeforeRedirect(redirect => (this.findPopUp(redirect.webContentsId) ?? this.findByContents(redirect.webContentsId))?.noteRedirect(redirect));
     session.onRequestEnded?.((contentsId, requestId, isAborted = false, isBlocked = false) => {
       const views = [...this.views.values()];
       for (const open of views.filter(t => Object.isUndefined(contentsId) ? t.partition === partition : t.contents?.id === contentsId))
         open.noteRequestEnd(requestId, isAborted, isBlocked);
+      for (const popUp of [...this.popUps.values()].filter(t => Object.isUndefined(contentsId) ? t.isIn(session) : t.contents.id === contentsId))
+        popUp.noteRequestEnd(requestId);
     });
     session.on(Resources.willDownloadEvent, (event, item, contentsId) => {
       const open = this.findByContents(contentsId);
-      open?.noteDownload(item.getURL());
+      (open ?? this.findPopUp(contentsId))?.noteDownload(item.getURL());
       const choice = Object.isNull(open) ? undefined : this.downloadChoices.get(open);
       if (!Object.isNull(open) && !Object.isUndefined(choice) && open.takeDownload()
         && this.downloads.start(open.windowId, open.info.module, open.info.id, item, choice))
@@ -557,6 +572,25 @@ export class WebViewHost {
 
   private allowsIconRequest(partition: string, request: IWebViewRequest): boolean {
     return Object.isUndefined(request.webContentsId) && [...this.views.values()].some(t => t.partition === partition && t.allowsIconRequest(request));
+  }
+
+  private findPopUp(contentsId: number | null | undefined): WebViewPopUp | null {
+    return Object.isNullOrUndefined(contentsId) ? null : this.popUps.get(contentsId) ?? null;
+  }
+
+  private startPopUp(open: OpenWebView, session: IWebViewSession, declaration: WebViewDeclaration, window: IPopUpWindow): void {
+    const contents = window.contents;
+    const name = Resources.formatPopUpName(open.info.id);
+    const waitAsync = (milliseconds: number, signal: AbortSignal): Promise<void> => this.engine.waitAsync(milliseconds, signal);
+    const filtering = new WebViewFiltering(open.info.id, declaration.filter, this.filterCaller, this.log, true);
+    this.remember(contents);
+    const popUp: WebViewPopUp = new WebViewPopUp(open.info.id, window, session, this.check, () => open.navigationPolicy, t => this.isShortcut(open.windowId, t),
+      (t, answer) => this.forwardShortcut(open, t, answer), this.platform, new WebViewPrivacyGuard(name, () => this.privacies.get(open.partition) ?? null, waitAsync, this.log),
+      new WebViewPrintGuard(name, randomUUID(), waitAsync, this.log),
+      new WebViewPopUpFilter(contents, filtering, () => open.isFiltered, waitAsync, !Object.isUndefined(session.onRequestEnded)),
+      new WebViewSiteUse(declaration.privacy?.siteUse === true, t => open.notePopUpUse(t)), () => open.filterScript, t => open.notePopUpAddress(t), () => this.popUps.delete(contents.id), this.log);
+    this.popUps.set(contents.id, popUp);
+    this.log(Resources.formatWebViewPopUpOpened(open.info.id));
   }
 
   private findByContents(contentsId: number | null | undefined): OpenWebView | null {
