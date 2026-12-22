@@ -7,7 +7,7 @@
  */
 
 import { execFile } from "node:child_process";
-import { lstat, mkdir, readdir, readFile, symlink, truncate, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, realpath, symlink, truncate, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -51,6 +51,7 @@ test.describe("module trash", () => {
       await moveAsync(mainProcess, "scratch", "missing.txt")
     ];
     const before = (await readdir(own)).sort();
+    const deletedFrom = await realpath(own);
     const moved = [
       await moveAsync(mainProcess, "scratch", "linked"),
       await moveAsync(mainProcess, "scratch", "draft.txt"),
@@ -65,7 +66,7 @@ test.describe("module trash", () => {
     if (process.platform === "linux")
       expect((await readdir(path.join(userData, "Trash", "files"))).sort()).toEqual(["app.asar", "draft.txt", "linked", "old notes"]);
     if (process.platform === "win32")
-      expect(await readRecycledAsync(own)).toEqual(["app", "draft", "linked", "old notes"]);
+      expect(await readRecycledAsync(deletedFrom)).toEqual(["app", "draft", "linked", "old notes"]);
     expect((await lstat(outside)).isDirectory()).toBe(true);
     expect(await readFile(path.join(outside, "keep.txt"), "utf8")).toBe("kept");
     await mainProcess.checkpointAsync("module-items-trashed");

@@ -16,6 +16,7 @@ import { Event, FailureCode, Response, ShellEvents, TrashCommand } from "@noldov
 import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { Condition } from "../fixtures/condition.fixture.js";
+import { DiskFilesFixture } from "../fixtures/disk-files.fixture.js";
 import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
@@ -166,7 +167,7 @@ export class TrashAnswererTests {
     const disk = new WindowsDiskFixture();
     environment.programs.answers = (file, programArguments) => disk.answer(file, programArguments);
     if (!Object.isNull(unreadable))
-      environment.diskFiles = { ...environment.diskFiles, lstat: () => Promise.reject(Object.assign(new Error(unreadable), { code: "EACCES" })) };
+      environment.diskFiles = new DiskFilesFixture(Object.assign(new Error(unreadable), { code: "EACCES" }));
     const electron = await MainProcessStartFixture.startReadyAsync(platform, launcher, new FakeElectron(), new FakeDeviceIdentity(), environment);
     return new StartedMainProcessFixture(electron, launcher, connection, environment);
   }

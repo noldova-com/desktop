@@ -13,6 +13,7 @@ import "@noldova/context.core";
 import { ProgramException } from "../exceptions/program.exception.js";
 import type { IDiskFiles } from "../interfaces/i-disk-files.js";
 import type { IProgramHost } from "../interfaces/i-program-host.js";
+import { CaughtFailure } from "../models/caught-failure.js";
 import { RecycleBinRoom } from "../models/recycle-bin-room.js";
 import { Resources } from "../resources.js";
 
@@ -60,7 +61,7 @@ export class RecycleBin {
       return await this.runAsync(Resources.registryProgram, Resources.registryQuery, key, ...options);
     }
     catch (error) {
-      const cause = error instanceof ProgramException ? error.cause : null;
+      const cause = CaughtFailure.expect(error, ProgramException).cause;
       if (cause instanceof Error && Resources.errorCodeField in cause && cause[Resources.errorCodeField] === Resources.registryKeyMissingExitCode)
         return String.empty;
       throw error;

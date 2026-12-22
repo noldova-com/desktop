@@ -1924,7 +1924,7 @@ export interface IMainProcessEnvironment {
 
   /**
    * Reads an item before it goes to the system's trash: `lstat`, `realpath` and `statfs` from `fs/promises` of
-   * Electron's `original-fs`, which reads an `.asar` archive as the file it is.
+   * Electron's `node:original-fs`, which reads an `.asar` archive as the file it is.
    */
   readonly diskFiles: IDiskFiles;
 

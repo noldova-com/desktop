@@ -9,15 +9,18 @@
 import { win32 } from "node:path";
 
 import "@noldova/context.core";
-import { type IDiskFiles, type IDiskFileStatus, ProgramException } from "@noldova/desktop.electron";
+import { type IDiskFiles, type IDiskFileStatus, type IDiskSpace, ProgramException } from "@noldova/desktop.electron";
+
+import { DiskFileStatusFixture } from "./disk-file-status.fixture.js";
+import { DiskSpaceFixture } from "./disk-space.fixture.js";
 
 export class WindowsDiskFixture implements IDiskFiles {
-  private static readonly VOLUME: string = "{0b3e1c52-0000-0000-0000-100000000000}";
-  private static readonly BIN_KEY: string = "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket";
-
   public static readonly FOLDER: string = "C:\\data";
   public static readonly ITEM: string = "draft.txt";
   public static readonly MEBIBYTE: number = 1_048_576;
+
+  private static readonly VOLUME: string = "{0b3e1c52-0000-0000-0000-100000000000}";
+  private static readonly BIN_KEY: string = "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket";
 
   public readonly programs: string[] = [];
   public size: number = 1;
@@ -42,16 +45,15 @@ export class WindowsDiskFixture implements IDiskFiles {
 
   public lstat(file: string): Promise<IDiskFileStatus> {
     const isItem = file === win32.join(WindowsDiskFixture.FOLDER, WindowsDiskFixture.ITEM);
-    const isFile = isItem && this.isFile;
-    return Promise.resolve({ mode: 0, size: this.size, dev: isItem ? this.itemVolume : 1, isFile: () => isFile, isDirectory: () => !isFile, isSymbolicLink: () => false });
+    return Promise.resolve(new DiskFileStatusFixture(this.size, isItem ? this.itemVolume : 1, isItem && this.isFile));
   }
 
   public realpath(file: string): Promise<string> {
     return Promise.resolve(file);
   }
 
-  public statfs(): Promise<{ readonly bsize: number; readonly blocks: number }> {
-    return Promise.resolve({ bsize: 4096, blocks: 256_000 });
+  public statfs(): Promise<IDiskSpace> {
+    return Promise.resolve(new DiskSpaceFixture());
   }
 
   public answer(file: string, programArguments: readonly string[]): Promise<string> | null {

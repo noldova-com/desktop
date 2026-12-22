@@ -9,7 +9,7 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { lstat, readdir, readlink, realpath, rename } from "node:fs/promises";
-import { promises as diskFiles } from "original-fs";
+import { promises as diskFiles } from "node:original-fs";
 import { devNull, homedir, release, tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { isatty } from "node:tty";

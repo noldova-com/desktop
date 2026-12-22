@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { lstat, readdir, readlink, realpath, statfs } from "node:fs/promises";
+import { lstat, readdir, readlink, realpath } from "node:fs/promises";
 import path from "node:path";
 import { Writable } from "node:stream";
 
@@ -16,6 +16,7 @@ import { ProcessPresence } from "@noldova/desktop.runtime";
 import type { IDiskFiles, IMainProcessEnvironment, IMainProcessFiles } from "@noldova/desktop.electron";
 
 import { DetachedStart } from "./detached-start.fixture.js";
+import { DiskFilesFixture } from "./disk-files.fixture.js";
 import { FakeProgramHost } from "./fake-program-host.fixture.js";
 import { RelaunchCall } from "./relaunch-call.fixture.js";
 
@@ -50,7 +51,7 @@ export class FakeMainProcessEnvironment implements IMainProcessEnvironment {
   public webViewsFailure: Error | null = null;
   public readonly programs: FakeProgramHost = new FakeProgramHost();
   public files: IMainProcessFiles = { lstat, readlink, realpath, rename: (from: string) => Promise.reject(new Error(`EPERM: ${from}`)), readdir };
-  public diskFiles: IDiskFiles = { lstat, realpath, statfs };
+  public diskFiles: IDiskFiles = new DiskFilesFixture();
   public readonly presence: ProcessPresence = ProcessPresence.create(process.platform);
   public readonly exceptionListeners: ((error: unknown) => void)[] = [];
   public readonly rejectionListeners: ((reason: unknown) => void)[] = [];
