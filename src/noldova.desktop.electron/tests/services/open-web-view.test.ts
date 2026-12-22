@@ -384,7 +384,10 @@ export class OpenWebViewTests {
     harness.session.addresses.set("example.com", ["93.184.215.14"]);
     open.setAllowedOrigins(["https://example.com"]);
     const showAsync = async (id: number): Promise<number> => {
-      await OpenWebViewTests.allowsAsync(open, { ...page, id });
+      const allowed = OpenWebViewTests.allowsAsync(open, { ...page, id });
+      await OpenWebViewTests.drainAsync();
+      harness.waits.elapse(500);
+      await allowed;
       contents.show(page.url);
       await OpenWebViewTests.drainAsync();
       return renewals();
@@ -402,6 +405,47 @@ export class OpenWebViewTests {
     Assert.areEqual("0,0", same);
     Assert.areEqual(isLate ? "1,1" : "0,1", [first, second].join(","));
     Assert.areEqual("host|host,new;", [exempt, scripts(begun)].join("|"));
+  }
+
+  @TestMethod
+  @TestData("named")
+  @TestData("stopped")
+  @TestData("replaced")
+  public async waitsForTheNameOfAnOldScriptAndRemovesItWithoutStartingTheSessionAgain(end: string): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const { contents, open } = harness;
+    const { replies, sent } = contents.debugger;
+    const named = Promise.withResolvers<unknown>();
+    const set = (sites: readonly string[]): void => {
+      harness.privacy = new WebViewPrivacy(undefined, undefined, undefined, undefined, sites, "old;");
+    };
+    const page = (id: number, name: string): IWebViewRequest => ({ id, url: `https://${name}/`, webContentsId: 7, resourceType: "mainFrame" });
+    const removed = (): string => sent.filter(t => t.method === "Page.removeScriptToEvaluateOnNewDocument").map(t => String(Reflect.get(t.params, "identifier"))).join(",");
+    for (const name of ["example.com", "example.net"])
+      harness.session.addresses.set(name, ["93.184.215.14"]);
+    open.setAllowedOrigins(["https://example.com", "https://example.net"]);
+    set([]);
+    replies.set("Page.addScriptToEvaluateOnNewDocument", () => named.promise);
+    await OpenWebViewTests.allowsAsync(open, page(1, "example.com"));
+
+    set(["example.com"]);
+    const answers: boolean[] = [];
+    const asked = OpenWebViewTests.allowsAsync(open, page(2, "example.com")).then(t => answers.push(t));
+    await OpenWebViewTests.drainAsync();
+    const waiting = `${answers.length},${harness.waits.count(500)}`;
+    if (end === "stopped")
+      contents.emit("did-stop-loading");
+    if (end === "replaced")
+      await OpenWebViewTests.allowsAsync(open, page(3, "example.net"));
+    named.resolve({ identifier: "7" });
+    await asked;
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("0,1", waiting);
+    Assert.areEqual("true", answers.join(","));
+    Assert.areEqual(0, harness.waits.count(500));
+    Assert.areEqual("7", removed());
+    Assert.areEqual(String.empty, harness.logs.join("|"));
   }
 
   @TestMethod

@@ -593,7 +593,7 @@ export class OpenWebView {
     }
     const [answer] = await Promise.all([
       isAdmitted ? { cancel: false } : this.filtering.judgeAsync(request, () => this.readPageAsync(guest, request), t => this.frameCommits.isShownAsync(t.frameTreeNodeId, request)),
-      isPage && !Object.isNull(guest) && this.pageLoad?.id === request.id ? this.preparePageAsync(guest, request.url, isRedirect) : undefined
+      isPage && !Object.isNull(guest) && this.pageLoad?.id === request.id ? this.preparePageAsync(guest, request, isRedirect) : undefined
     ]);
     if (!answer.cancel && this.guest === guest && (!isPage || this.permits(request.url, policy)))
       return answer;
@@ -614,7 +614,13 @@ export class OpenWebView {
     return { cancel: false, responseHeaders: WebViewPrintGuard.withoutDialogs(request.responseHeaders ?? {}) };
   }
 
-  private async preparePageAsync(guest: IWebViewContents, url: string, isRedirect: boolean): Promise<void> {
+  private async preparePageAsync(guest: IWebViewContents, request: IWebViewRequest, isRedirect: boolean): Promise<void> {
+    const url = request.url;
+    if (this.privacyGuard.mayRunOldScript(guest, url, isRedirect)) {
+      await this.privacyGuard.waitForScriptsAsync();
+      if (this.guest !== guest || this.pageLoad?.id !== request.id)
+        return;
+    }
     if (this.privacyGuard.mayRunOldScript(guest, url, isRedirect)) {
       this.log(Resources.formatWebViewSessionRenewed(this.info.id));
       guest.debugger.detach();
