@@ -30,6 +30,7 @@ export class FakeRuntimeWebViewsTests {
     setFilteredAsync: ["answered", t => t.setFilteredAsync(FakeRuntimeWebViewsTests.VIEW, false)],
     setPrivacyAsync: ["answered", t => t.setPrivacyAsync("notes.preview", new WebViewPrivacy())],
     clearSiteDataAsync: ["answered", t => t.clearSiteDataAsync("notes.preview", "https://example.com")],
+    findStoredSitesAsync: ["answered", t => t.findStoredSitesAsync("notes.preview", ["https://example.com"])],
     clearProfileAsync: ["answered", t => t.clearProfileAsync("notes.preview")],
     onViewEvent: ["registered", t => t.onViewEvent(() => undefined)]
   };

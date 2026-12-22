@@ -81,6 +81,7 @@ export { MigrationException } from "../exceptions/migration.exception.js";
 export { MigrationSpaceException } from "../exceptions/migration-space.exception.js";
 export { ModuleActivationException } from "../exceptions/module-activation.exception.js";
 export { ModuleDatabaseException } from "../exceptions/module-database.exception.js";
+export { SaveNotFlushedException } from "../exceptions/save-not-flushed.exception.js";
 export { ModuleDeactivatedException } from "../exceptions/module-deactivated.exception.js";
 export { ModuleIdDeviceException } from "../exceptions/module-id-device.exception.js";
 export { ModuleLoadException } from "../exceptions/module-load.exception.js";
@@ -169,6 +170,7 @@ export type { IWindowsProcessApi } from "../interfaces/i-windows-process-api.js"
 export type { IWindowsSignature } from "../interfaces/i-windows-signature.js";
 export type { IRuntimeClientListener } from "../interfaces/i-runtime-client-listener.js";
 export type { IRuntimeDiscoveryJson } from "../interfaces/i-runtime-discovery-json.js";
+export type { IBackgroundSaves } from "../interfaces/i-background-saves.js";
 export type { IModuleDatabase } from "../interfaces/i-module-database.js";
 export type { IModuleLog } from "../interfaces/i-module-log.js";
 export type { IModuleSecrets } from "../interfaces/i-module-secrets.js";
