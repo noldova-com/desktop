@@ -4,6 +4,33 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.66
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.104 with this version: `@noldova/desktop.window` peers on the kit at 0.0.104 or later, below 0.1.0 (#989).
+
+A module needs no change.
+
+**Web views**
+
+- In dark mode, a page that sets no background now stands on white, as in Chrome, and no longer shows black text on the app's dark color (#992, #986).
+  A page that asks for the dark color scheme gets the engine's dark color.
+- A web view stays unseen until its first page is there, so the area keeps the module's own color and never flashes white.
+  F6 passes over a view that has no page yet.
+- A module's own page that is made for dark mode sets a background or `color-scheme`; without either, its light text stands on white.
+
+**Agent tools**
+
+- A module can withdraw one permission request that still waits, without ending the call: `call.requestPermissionAsync(request, signal)` takes a signal for that request (#990, #674).
+  Its card goes away, the decision is `Withdrawn`, and nothing is kept, also when an answer comes later.
+  When the call has already returned, the next call on the same resource runs at once.
+
+**Saved variables on Windows**
+
+- A saved variable can no longer be missing from a program's environment because another program deleted one during the read (#993, #985).
+  Desktop reads the registry key until two reads in a row give the same variables, at most ten times.
+- When the key keeps changing, programs start with the app's own variables, and the diagnostics say why.
+
 ## 0.0.65
 
 An app needs no change.
