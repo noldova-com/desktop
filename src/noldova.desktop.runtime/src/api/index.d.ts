@@ -15174,6 +15174,22 @@ export declare class ModuleHost {
   public onSwitched(listener: () => void): Registration;
 
   /**
+   * Sets what runs before a module's database opens, at the start and whenever the module is turned on: the runtime
+   * finishes a restore a person asked for there.
+   *
+   * @param restoreDatabaseAsync Called with the module's id and its migrations; an error keeps the module from starting.
+   * @example
+   * ```ts
+   * import type { Migration, ModuleHost } from "@noldova/desktop.runtime";
+   *
+   * export function restoreFirst(host: ModuleHost, restoreAsync: (moduleId: string, migrations: readonly Migration[]) => Promise<void>): void {
+   *   host.restoreDatabasesWith(restoreAsync);
+   * }
+   * ```
+   */
+  public restoreDatabasesWith(restoreDatabaseAsync: (moduleId: string, migrations: readonly Migration[]) => Promise<void>): void;
+
+  /**
    * Runs work that no switch of a module may meet, such as the removal of
    * older backups, which holds the {@link BackupGuard} a module's migration
    * needs: it waits for every change of a switch setting heard so far, and a
