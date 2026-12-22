@@ -57,6 +57,7 @@ class SessionHostHarness {
   public readonly engine: FakeWebViewEngine = new FakeWebViewEngine();
   public readonly storage: FakeSecretStorageHost = new FakeSecretStorageHost();
   public readonly logs: string[] = [];
+  public readonly presses: string[] = [];
   public readonly profile: string;
   public readonly host: WebViewHost;
 
@@ -67,7 +68,7 @@ class SessionHostHarness {
     session.folder = this.profile;
     session.addresses.set("example.com", ["93.184.216.34"]);
     this.host = new WebViewHost(this.engine, new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", declaration]])), "linux",
-      () => undefined, () => undefined, () => undefined, () => false, () => undefined, t => this.logs.push(t), () => null, () => undefined, () => undefined, downloads,
+      () => undefined, (t, u, v) => this.presses.push(`${t} ${u.key} ${v}`), () => undefined, () => false, () => undefined, t => this.logs.push(t), () => null, () => undefined, () => undefined, downloads,
       new FakeWebViewFilterCaller(), () => undefined, this.store, t => t === 1 ? "main" : undefined);
   }
 
@@ -3347,6 +3348,26 @@ export class WebViewHostTests {
     Assert.isFalse(afterClose);
     Assert.areEqual(2, harness.logs.filter(t => t.includes("opened a pop-up")).length);
     Assert.isFalse(harness.logs.some(t => t.includes("example.")), harness.logs.join("|"));
+  }
+
+  @TestMethod
+  public async givesAPopUpsKeysToItsWindowsShortcutsAndBackToItsPageWhenTheAppDoesNotRunThem(): Promise<void> {
+    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
+    const guest = await harness.openAsync(null);
+    const popUp = new FakePopUpWindow(805);
+    const key = (key: string): boolean =>
+      popUp.contents.prevent("before-input-event", { type: "keyDown", key, code: key, isAutoRepeat: false, control: false, alt: false, shift: false, meta: false });
+    guest.contents.inputInPage("mouseDown");
+    guest.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);
+
+    const before = key("F6");
+    const isSet = harness.host.setShortcuts(1, ["F6"]);
+    const taken = [key("F6"), key("F7")];
+    const isAnswered = harness.host.answerShortcut(1, 1, false);
+
+    Assert.areEqual("false,true,true,false,true", [before, isSet, ...taken, isAnswered].join(","));
+    Assert.areEqual("1 F6 1", harness.presses.join(","));
+    Assert.areEqual("keyDown F6", popUp.contents.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
   }
 
   @TestMethod

@@ -48,7 +48,7 @@ class PopUpHarness {
       signal.addEventListener("abort", () => reject(new Error("The wait was aborted.")), { once: true });
     });
     const log = (text: string): number => this.logs.push(text);
-    this.popUp = new WebViewPopUp("4", 3, this.window, this.session, new WebViewOriginCheck(), () => this.policy, t => this.shortcuts.includes(t.key),
+    this.popUp = new WebViewPopUp("4", this.window, this.session, new WebViewOriginCheck(), () => this.policy, t => this.shortcuts.includes(t.key),
       (t, answer) => {
         this.presses.push(t.key);
         this.answers.push(answer);

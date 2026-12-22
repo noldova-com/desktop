@@ -38,6 +38,7 @@ export interface IMainProcessWindow {
   isDestroyed(): boolean;
   isMinimized(): boolean;
   isFocused(): boolean;
+  getChildWindows(): readonly Pick<IMainProcessWindow, "isFocused">[];
   show(): void;
   hide(): void;
   restore(): void;

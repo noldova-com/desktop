@@ -22,6 +22,7 @@ import { WindowAppearance } from "../../src/models/window-appearance.js";
 import { OpenWebView } from "../../src/services/open-web-view.js";
 import { WebViewFiltering } from "../../src/services/web-view-filtering.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
+import type { WindowOpenAnswer } from "../../src/models/window-open-answer.js";
 import { WebViewPrintGuard } from "../../src/services/web-view-print-guard.js";
 import { WebViewPrivacyGuard } from "../../src/services/web-view-privacy-guard.js";
 import { WebViewSessionKeeper } from "../../src/services/web-view-session-keeper.js";
@@ -2452,6 +2453,37 @@ export class OpenWebViewTests {
     Assert.areEqual("false,false,false,false,false,false,false,false,true,false,false,true", results.join(","));
     Assert.areEqual(1, harness.popUps.length);
     Assert.areEqual(first, harness.popUps[0]);
+  }
+
+  @TestMethod
+  public async usesUpThePressForAPopUpThatClosedOrNeverOpened(): Promise<void> {
+    const results: string[] = [];
+    for (const opens of [true, false]) {
+      const harness = await new OpenWebViewHarness(OpenWebViewTests.POP_UPS).startAsync();
+      const ask = (): WindowOpenAnswer | undefined => harness.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup");
+      harness.contents.inputInPage("mouseDown");
+      const first = ask();
+      if (opens) {
+        const popUp = new FakePopUpWindow(51);
+        first?.open?.(popUp);
+        popUp.close();
+      }
+      results.push(`${first?.isAllowed},${ask()?.isAllowed}`);
+    }
+
+    Assert.areEqual("true,false|true,false", results.join("|"));
+  }
+
+  @TestMethod
+  public async refusesAPopUpForContentsItsTabNoLongerShows(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.POP_UPS).startAsync();
+    harness.contents.inputInPage("mouseDown");
+
+    harness.contents.emit("destroyed");
+    const answer = harness.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup");
+
+    Assert.isTrue(answer?.isAllowed === false);
+    Assert.areEqual(0, harness.popUps.length);
   }
 
   @TestMethod

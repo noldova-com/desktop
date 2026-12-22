@@ -545,7 +545,7 @@ export class WebViewHost {
     const name = Resources.formatPopUpName(open.info.id);
     const waitAsync = (milliseconds: number, signal: AbortSignal): Promise<void> => this.engine.waitAsync(milliseconds, signal);
     this.remember(contents);
-    const popUp: WebViewPopUp = new WebViewPopUp(open.info.id, open.windowId, window, session, this.check, () => open.navigationPolicy, t => this.isShortcut(open.windowId, t),
+    const popUp: WebViewPopUp = new WebViewPopUp(open.info.id, window, session, this.check, () => open.navigationPolicy, t => this.isShortcut(open.windowId, t),
       (t, answer) => this.forwardShortcut(open, t, answer), this.platform, new WebViewPrivacyGuard(name, () => this.privacies.get(open.partition) ?? null, waitAsync, this.log),
       new WebViewPrintGuard(name, randomUUID(), waitAsync, this.log), () => this.popUps.delete(contents.id), this.log);
     this.popUps.set(contents.id, popUp);

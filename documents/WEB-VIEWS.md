@@ -341,7 +341,8 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
 
 - The host opens one only for a `window.open` whose features ask for a popup, `disposition` `new-window`, without `noopener` or `noreferrer`, to an address within [the limit](#limits), on the person's own press in the last 5 seconds with no input the runtime part relayed since.
   The pop-up uses up that press, and a view has at most one pop-up at a time.
-- Every other request takes the path [New windows](#new-windows) describes, and the module gets no event for a request the host opened as a pop-up, so it never learns the pop-up's address.
+- Every other request takes the path [New windows](#new-windows) describes, and the module gets no `NewWindowRequested` for a request the host opened as a pop-up.
+  A stated limit: a module that lists `Page.windowOpen` still learns the address the page asked for, as the page's own script can, but none of the pop-up's later addresses.
 - The pop-up is a small window of its own over the app's window, in its view's profile, and its page keeps `window.opener`, so it can answer the page that opened it.
 - It closes with its view, when its view takes another page's contents, and when its page's process ends; the person can close it at any time.
 - It loads only what its view's allowed sites allow, as they are at each request, and gets its view's profile [privacy](#privacy) and the host's print rule before its first page, which waits until they are in place, as a view's does.

@@ -48,12 +48,8 @@ export class WebViewPopUp {
   private readonly attached: Promise<boolean>;
   private isClosed: boolean = false;
 
-  public readonly opener: string;
-  public readonly windowId: number;
-
   public constructor(
     opener: string,
-    windowId: number,
     window: IPopUpWindow,
     session: IWebViewSession,
     check: WebViewOriginCheck,
@@ -65,8 +61,6 @@ export class WebViewPopUp {
     printGuard: WebViewPrintGuard,
     closed: () => void,
     log: (text: string) => void) {
-    this.opener = opener;
-    this.windowId = windowId;
     this.window = window;
     this.session = session;
     this.check = check;

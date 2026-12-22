@@ -6656,6 +6656,21 @@ export interface IMainProcessWindow {
   isFocused(): boolean;
 
   /**
+   * The windows open over this one, such as a pop-up a page opened.
+   *
+   * @returns The open child windows.
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function isInUse(window: IMainProcessWindow): boolean {
+   *   return window.isFocused() || window.getChildWindows().some(t => t.isFocused());
+   * }
+   * ```
+   */
+  getChildWindows(): readonly Pick<IMainProcessWindow, "isFocused">[];
+
+  /**
    * Shows the window.
    *
    * @example
