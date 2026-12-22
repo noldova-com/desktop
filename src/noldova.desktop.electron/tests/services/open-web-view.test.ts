@@ -1753,6 +1753,8 @@ export class OpenWebViewTests {
   @TestData("dropped after its own redirect", 2)
   @TestData("dropped after the older page's redirect", 2)
   @TestData("dropped under a moving pointer", 2)
+  @TestData("dropped for a page without an address", 2)
+  @TestData("dropped and then not found", 2)
   @TestData("still loading", 1)
   @TestData("not passed over", 1)
   @TestData("answered", 1)
@@ -1827,6 +1829,16 @@ export class OpenWebViewTests {
         pass();
         contents.inputInPage("mouseMove");
         drop();
+        break;
+      case "dropped for a page without an address":
+        contents.show(String.empty);
+        drop();
+        break;
+      case "dropped and then not found":
+        pass();
+        contents.loadFailure = new Error("ERR_NAME_NOT_RESOLVED");
+        drop();
+        await OpenWebViewTests.drainAsync();
         break;
       case "still loading":
         pass();
