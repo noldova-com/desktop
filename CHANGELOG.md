@@ -9,7 +9,8 @@ Each version's section is written by the pull request that changes the version, 
 An app needs no change.
 
 A module must act on one point:
-- A module whose tests implement the whole `IRuntimePartContext` themselves adds `trash` to that double. `FakeRuntimePartContext` has it already (#969).
+- A module whose tests implement the whole `IRuntimePartContext` themselves adds `trash` to that double.
+  `FakeRuntimePartContext` has it already (#969).
 
 **The system's trash**
 
