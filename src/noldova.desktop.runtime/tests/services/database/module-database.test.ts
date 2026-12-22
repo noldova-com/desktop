@@ -15,7 +15,8 @@ import { mock } from "node:test";
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  BackupVerificationException, DatabaseBackup, DataDirectory, Migration, MigrationException, MigrationSpaceException, ModuleDatabase, StartProgress, UnknownSchemaException, UpdateBackup
+  BackupVerificationException, DatabaseBackup, DatabaseDamagedException, DataDirectory, Migration, MigrationException, MigrationSpaceException, ModuleDatabase,
+  RuntimeException, SaveNotFlushedException, StartProgress, UnknownSchemaException, UpdateBackup
 } from "@noldova/desktop.runtime";
 
 import { BackupRetention } from "../../../src/services/database/backup-retention.js";
@@ -34,6 +35,7 @@ export class ModuleDatabaseTests {
   private static readonly LATER: Date = new Date("2026-10-03T09:10:11.000Z");
   private static readonly UPDATE_BACKUP: string = "notes-before-update-20261001T070809Z.sqlite";
   private static readonly MIGRATION_BACKUP: string = "notes-before-migration-2-20261002T080910Z.sqlite";
+  private static readonly LONG_TITLE_LENGTH: number = 200_000;
   private static readonly TAGS: Migration = new Migration("create-tags", ["CREATE TABLE tags (note INTEGER NOT NULL, tag TEXT NOT NULL) STRICT"]);
 
   @TestMethod
@@ -330,6 +332,108 @@ export class ModuleDatabaseTests {
     finally {
       open.close();
     }
+  }
+
+  @TestMethod
+  @TestData("cut", 11)
+  @TestData("without its header", 26)
+  public async saysThatADatabaseIsDamagedWhenItCannotOpenIt(damage: string, errcode: number): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
+    await (damage === "cut" ? CorruptDatabaseFixture.cutToFirstPageAsync(file) : CorruptDatabaseFixture.breakHeaderAsync(file));
+    const met: DatabaseDamagedException[] = [];
+
+    const exception = await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES], undefined, new TextOutputFixture(),
+      undefined, undefined, "Notes", t => met.push(t)), DatabaseDamagedException);
+
+    Assert.areEqual(`Notes's database is damaged. ${file} ${errcode}`, `${exception.message} ${exception.file} ${exception.errcode}`);
+    Assert.areEqual(exception, met[0]);
+    Assert.areEqual(1, met.length);
+  }
+
+  @TestMethod
+  public async leavesTheDatabaseOutOfItWhenOnlyTheBackupsGuardFileIsDamagedBeforeAMigration(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
+    const guard = path.join(directory.backupsFolder, ".backup-guard");
+    await mkdir(directory.backupsFolder, { recursive: true });
+    await writeFile(guard, "This is plain text, not a SQLite database, and it is long enough to have a header.");
+    const met: DatabaseDamagedException[] = [];
+
+    const exception = await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], undefined,
+      new TextOutputFixture(), undefined, undefined, "Notes", t => met.push(t)), RuntimeException);
+
+    Assert.areEqual(`The backups' guard file ${guard} is damaged, so no backup can be made.`, exception.message);
+    Assert.areEqual(0, met.length);
+  }
+
+  @TestMethod
+  public async saysThatADatabaseIsDamagedForEachStatementThatMeetsTheDamageAndLeavesTheOthersAlone(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const migrations = [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS];
+    (await ModuleDatabase.openAsync(directory, "notes", migrations)).close();
+    await CorruptDatabaseFixture.breakTableAsync(directory.locateModuleDatabase("notes"), "notes");
+    const met: DatabaseDamagedException[] = [];
+
+    using database = await ModuleDatabase.openAsync(directory, "notes", migrations, undefined, undefined, undefined, undefined, undefined, t => met.push(t));
+    const failures = [
+      Assert.throws(() => database.read("SELECT title FROM notes"), DatabaseDamagedException),
+      Assert.throws(() => database.readAll("SELECT title FROM notes"), DatabaseDamagedException),
+      Assert.throws(() => database.run("INSERT INTO notes (title) VALUES (?)", "First"), DatabaseDamagedException),
+      Assert.throws(() => database.runUnflushed("INSERT INTO notes (title) VALUES (?)", "First"), DatabaseDamagedException),
+      Assert.throws(() => database.transaction(() => database.read("SELECT title FROM notes")), DatabaseDamagedException)
+    ];
+
+    Assert.areEqual("notes's database is damaged.", [...new Set(failures.map(t => t.message))].join());
+    Assert.areEqual(failures.length, met.length);
+    Assert.isTrue(failures.every((t, index) => t === met[index]));
+    database.run("INSERT INTO tags (note, tag) VALUES (1, 'kept')");
+    Assert.areEqual("kept", database.read("SELECT tag FROM tags")?.["tag"]);
+    Assert.throws(() => database.read("SELECT missing FROM tags"), Error);
+    Assert.areEqual(failures.length, met.length);
+  }
+
+  @TestMethod
+  public async saysThatADatabaseIsDamagedWhenTheThreadThatSavesItMeetsTheDamage(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
+    const met: DatabaseDamagedException[] = [];
+
+    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES], undefined, undefined, undefined, undefined, "Notes", t => met.push(t));
+    await CorruptDatabaseFixture.breakHeaderAsync(directory.locateModuleDatabase("notes"));
+    database.backgroundSaves.start();
+    const failure = await Assert.throwsAsync(() => database.backgroundSaves.savedAsync(), SaveNotFlushedException);
+
+    Assert.areEqual(1, met.length);
+    Assert.areEqual("Notes's database is damaged. 26", `${String(met[0]?.message)} ${String(met[0]?.errcode)}`);
+    Assert.areEqual(met[0], failure.cause);
+  }
+
+  @TestMethod
+  public async saysThatADatabaseIsDamagedWhenTheFlushOfItsCloseMeetsTheDamage(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const first = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    first.run("INSERT INTO notes (title) VALUES (?)", "x".repeat(ModuleDatabaseTests.LONG_TITLE_LENGTH));
+    first.close();
+    const met: DatabaseDamagedException[] = [];
+
+    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES], undefined, undefined, undefined, undefined, "Notes", t => met.push(t));
+    database.backgroundSaves.start();
+    database.run("INSERT INTO notes (title) VALUES (?)", "Second");
+    await CorruptDatabaseFixture.cutToFirstPageAsync(directory.locateModuleDatabase("notes"));
+    const save = database.backgroundSaves.savedAsync();
+    database.close();
+    const failure = await Assert.throwsAsync(() => save, DatabaseDamagedException);
+
+    Assert.areEqual(1, met.length);
+    Assert.areEqual(met[0], failure);
+    Assert.areEqual("Notes's database is damaged. 11", `${failure.message} ${failure.errcode}`);
   }
 
   @TestMethod

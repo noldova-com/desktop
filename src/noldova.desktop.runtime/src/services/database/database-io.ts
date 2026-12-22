@@ -39,7 +39,11 @@ export class DatabaseIo {
     const errcode: unknown = Resources.errorCodeField in error ? error[Resources.errorCodeField] : undefined;
     if (!Object.isNumber(errcode) || errcode % Resources.sqlitePrimaryCodeModulus !== Resources.ioErrorCode)
       return error;
+    return new DatabaseIoException(file, errcode, DatabaseIo.textOf(error), new ExceptionOptions(error));
+  }
+
+  public static textOf(error: Error): string {
     const errstr: unknown = Resources.errorTextField in error ? error[Resources.errorTextField] : undefined;
-    return new DatabaseIoException(file, errcode, Object.isString(errstr) ? errstr : error.message, new ExceptionOptions(error));
+    return Object.isString(errstr) ? errstr : error.message;
   }
 }

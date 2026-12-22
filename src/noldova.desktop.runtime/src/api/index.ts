@@ -42,6 +42,7 @@ export { ConnectionException } from "../exceptions/connection.exception.js";
 export { ConnectionRefusedException } from "../exceptions/connection-refused.exception.js";
 export { DataDirectoryOwnedException } from "../exceptions/data-directory-owned.exception.js";
 export { DatabaseBusyException } from "../exceptions/database-busy.exception.js";
+export { DatabaseDamagedException } from "../exceptions/database-damaged.exception.js";
 export { DatabaseIoException } from "../exceptions/database-io.exception.js";
 export { DeclarationFieldInvalidException } from "../exceptions/declaration-field-invalid.exception.js";
 export { DeclarationNotObjectException } from "../exceptions/declaration-not-object.exception.js";
