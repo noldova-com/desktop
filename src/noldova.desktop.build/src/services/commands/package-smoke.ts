@@ -296,7 +296,8 @@ export class PackageSmoke {
     this.output.write(Resources.formatOutputLine(await entry.requireUpdateAsync(installed.program, updateAsync,
       t => installer.updateWindowsWhileHeldAsync(target, product, manifest.productVersion, folder, t))));
     await this.requireOnPathAsync(userPath, installed.command, Resources.smokePathHoldsAgainIntro);
-    this.output.write(Resources.formatOutputLine(await entry.requireOthersKeptAsync(process.execPath, async () => {
+    const elsewhere = path.win32.join(Resources.smokeOfflineFolder, path.basename(installed.program));
+    this.output.write(Resources.formatOutputLine(await entry.requireOthersKeptAsync(elsewhere, async () => {
       await updateAsync();
       await installer.uninstallWindowsAsync(target, product, manifest.productVersion, folder);
     })));

@@ -166,7 +166,7 @@ export class StartMenuEntryTests {
   }
 
   private static createEntry(runner: SmokeRunnerFixture, folder: string, menuFolder: string | null): StartMenuEntry {
-    return new StartMenuEntry(runner, {}, path.join(folder, "roaming"), "Sample App", menuFolder, folder);
+    return new StartMenuEntry(runner, {}, path.join(folder, "roaming"), "Sample App", menuFolder, folder, "C:\\Programs\\sample\\Sample App.exe");
   }
 
   private static createRunner(): SmokeRunnerFixture {

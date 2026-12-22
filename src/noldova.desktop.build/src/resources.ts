@@ -609,7 +609,7 @@ export class Resources {
     "}",
     "exit $update.ExitCode"
   ].join(Resources.lineSeparator);
-  public static readonly smokeGoneFolder: string = "Smoke Gone";
+  public static readonly smokeOfflineFolder: string = "\\\\offline.invalid\\apps";
   public static readonly exclusiveCreateFlag: string = "wx";
   public static readonly shortcutCreatedVariable: string = "NOLDOVA_DESKTOP_SHORTCUT_CREATED";
   public static readonly shortcutTargetVariable: string = "NOLDOVA_DESKTOP_SHORTCUT_TARGET";

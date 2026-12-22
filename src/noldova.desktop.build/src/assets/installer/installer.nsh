@@ -111,6 +111,12 @@
   ${EndIf}
 !macroend
 
+!macro claimEarlierProgram FOLDER OWNER
+  ${If} $3 == "${FOLDER}\${APP_EXECUTABLE_FILENAME}"
+    StrCpy ${OWNER} "earlier"
+  ${EndIf}
+!macroend
+
 !macro readShortcutOwner LINK OWNER
   StrCpy ${OWNER} "none"
   ${If} ${FileExists} "${LINK}"
@@ -138,12 +144,13 @@
     !insertmacro readLongPath $4
     ${If} $3 == $4
       StrCpy ${OWNER} "app"
-    ${ElseIf} $3 != ""
-    ${AndIfNot} ${FileExists} "$3"
-      ${GetFileName} $3 $0
-      ${If} $0 == "${APP_EXECUTABLE_FILENAME}"
-        StrCpy ${OWNER} "gone"
-      ${EndIf}
+    !ifndef BUILD_UNINSTALLER
+      ${Else}
+        !insertmacro claimEarlierProgram $perUserInstallationFolder ${OWNER}
+        !ifdef MENU_FILENAME
+          !insertmacro claimEarlierProgram $defaultFolder ${OWNER}
+        !endif
+    !endif
     ${EndIf}
     Pop $4
     Pop $3
@@ -168,26 +175,26 @@
   !endif
   StrCpy $R2 "unwanted"
   ${If} $keepShortcuts == "false"
-  ${OrIf} $R0 == "gone"
-  ${OrIf} $R1 == "gone"
+  ${OrIf} $R0 == "earlier"
+  ${OrIf} $R1 == "earlier"
   ${OrIf} $R1 == "app"
     StrCpy $R2 "wanted"
   ${EndIf}
   ${If} $R2 == "wanted"
     ${If} $R0 == "none"
-    ${OrIf} $R0 == "gone"
+    ${OrIf} $R0 == "earlier"
       !insertmacro writeStartMenuShortcut "${START_MENU_SHORTCUT}" $R0
     ${EndIf}
   ${EndIf}
   !ifdef MENU_FILENAME
     ${If} $R0 == "app"
       ${If} $R1 == "app"
-      ${OrIf} $R1 == "gone"
+      ${OrIf} $R1 == "earlier"
         Delete "${EARLIER_MENU_SHORTCUT}"
       ${EndIf}
     ${ElseIf} $R2 == "wanted"
       ${If} $R1 == "none"
-      ${OrIf} $R1 == "gone"
+      ${OrIf} $R1 == "earlier"
         CreateDirectory "${EARLIER_MENU_FOLDER}"
         !insertmacro writeStartMenuShortcut "${EARLIER_MENU_SHORTCUT}" $R1
       ${EndIf}
@@ -348,26 +355,27 @@
 
 !macro customInit
   !ifdef MENU_FILENAME
+    Var /GLOBAL defaultFolder
     Var /GLOBAL movedFrom
     StrCpy $movedFrom ""
     Push $0
     Push $1
     Push $2
-    !insertmacro GetDParameter $0
-    ${If} $0 == ""
-      StrCpy $0 "$LOCALAPPDATA\Programs"
-      StrCpy $2 0
-      System::Call 'SHELL32::SHGetKnownFolderPath(g "{5CD7AEE2-2219-4A67-B85D-6C9CE15660CB}", i 0x00008000, p 0, *p .r2)i.r1'
-      ${If} $1 == 0
-        System::Call 'KERNEL32::lstrcpynW(w .r0, p r2, i ${NSIS_MAX_STRLEN})p'
-      ${EndIf}
-      ${If} $2 != 0
-        System::Call 'OLE32::CoTaskMemFree(p r2)'
-      ${EndIf}
-      ${If} $INSTDIR == "$0\${APP_FILENAME}"
-        StrCpy $movedFrom $INSTDIR
-        StrCpy $INSTDIR "$0\${MENU_FILENAME}\${PRODUCT_FILENAME}"
-      ${EndIf}
+    StrCpy $0 "$LOCALAPPDATA\Programs"
+    StrCpy $2 0
+    System::Call 'SHELL32::SHGetKnownFolderPath(g "{5CD7AEE2-2219-4A67-B85D-6C9CE15660CB}", i 0x00008000, p 0, *p .r2)i.r1'
+    ${If} $1 == 0
+      System::Call 'KERNEL32::lstrcpynW(w .r0, p r2, i ${NSIS_MAX_STRLEN})p'
+    ${EndIf}
+    ${If} $2 != 0
+      System::Call 'OLE32::CoTaskMemFree(p r2)'
+    ${EndIf}
+    StrCpy $defaultFolder "$0\${APP_FILENAME}"
+    !insertmacro GetDParameter $1
+    ${If} $1 == ""
+    ${AndIf} $INSTDIR == $defaultFolder
+      StrCpy $movedFrom $INSTDIR
+      StrCpy $INSTDIR "$0\${MENU_FILENAME}\${PRODUCT_FILENAME}"
     ${EndIf}
     Pop $2
     Pop $1

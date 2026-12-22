@@ -265,8 +265,8 @@ export class SmokeRunnerFixture extends ProcessRunner {
     const placed = commandArguments.find(t => t.startsWith(option))?.slice(option.length);
     const folder = placed ?? this.locateWindowsFolder(environment);
     const programs = path.join(environment["APPDATA"] ?? String.empty, "Microsoft", "Windows", "Start Menu", "Programs");
+    const old = path.join(environment["LOCALAPPDATA"] ?? String.empty, "Programs", SmokeRunnerFixture.SLUG);
     if (Object.isUndefined(placed) && !Object.isNull(this.installFolder)) {
-      const old = path.join(environment["LOCALAPPDATA"] ?? String.empty, "Programs", SmokeRunnerFixture.SLUG);
       await rm(old, { recursive: true, force: true });
       this.userPath = (this.userPath ?? String.empty).split(";").filter(t => t !== path.join(old, "bin")).join(";");
     }
@@ -279,23 +279,23 @@ export class SmokeRunnerFixture extends ProcessRunner {
     this.program = program;
     this.shortcut = path.join(programs, `${SmokeRunnerFixture.PRODUCT_NAME}.lnk`);
     await FolderFixture.ensureAsync(programs);
-    await this.placeShortcutAsync(this.shortcut, environment["NOLDOVA_DESKTOP_SHORTCUT_HELD"] === this.shortcut);
+    await this.placeShortcutAsync(this.shortcut, [program, path.join(old, path.basename(program))],
+      environment["NOLDOVA_DESKTOP_SHORTCUT_HELD"] === this.shortcut);
     const entry = path.join(folder, "bin");
     const entries = (this.userPath ?? String.empty).split(";").filter(t => t.length > 0);
     if (this.addsToPath && !entries.includes(entry))
       this.userPath = [...entries, entry].join(";");
   }
 
-  private async placeShortcutAsync(shortcut: string, isHeld: boolean): Promise<void> {
+  private async placeShortcutAsync(shortcut: string, own: readonly string[], isHeld: boolean): Promise<void> {
     const target = await SmokeRunnerFixture.readShortcutAsync(shortcut);
-    const isGone = path.basename(target) === path.basename(this.program) && !existsSync(target);
-    if (this.updateTakesOthers || !isHeld && (target.length === 0 || isGone))
+    if (this.updateTakesOthers || !isHeld && (target.length === 0 || own.includes(target)))
       await writeFile(shortcut, this.program);
     if (Object.isNull(this.installFolder) || await SmokeRunnerFixture.readShortcutAsync(shortcut) !== this.program)
       return;
     const menu = path.join(path.dirname(shortcut), this.installFolder);
     const earlier = path.join(menu, path.basename(shortcut));
-    if (path.basename(await SmokeRunnerFixture.readShortcutAsync(earlier)) === path.basename(this.program))
+    if (own.includes(await SmokeRunnerFixture.readShortcutAsync(earlier)))
       await rm(earlier);
     if (existsSync(menu) && (await readdir(menu)).length === 0)
       await rmdir(menu);

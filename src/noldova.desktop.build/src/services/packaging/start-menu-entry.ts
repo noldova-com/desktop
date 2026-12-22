@@ -27,8 +27,10 @@ export class StartMenuEntry {
   private readonly shortcut: string;
   private readonly earlier: string | null;
   private readonly pins: string;
+  private readonly oldProgram: string;
 
-  public constructor(runner: ProcessRunner, environment: NodeJS.ProcessEnv, appData: string, name: string, menuFolder: string | null, folder: string) {
+  public constructor(runner: ProcessRunner, environment: NodeJS.ProcessEnv, appData: string, name: string, menuFolder: string | null, folder: string,
+    oldProgram: string) {
     const programs = path.join(appData, ...Resources.startMenuProgramsSegments);
     const file = `${name}${Resources.shortcutExtension}`;
     this.runner = runner;
@@ -37,6 +39,7 @@ export class StartMenuEntry {
     this.shortcut = path.join(programs, file);
     this.earlier = Object.isNull(menuFolder) ? null : path.join(programs, menuFolder, file);
     this.pins = path.join(appData, ...Resources.taskbarPinsSegments);
+    this.oldProgram = oldProgram;
   }
 
   private get shortcuts(): readonly string[] {
@@ -143,7 +146,7 @@ export class StartMenuEntry {
   private async requireHeldUpdateAsync(earlier: string, program: string, updateWhileHeldAsync: (shortcut: string) => Promise<void>): Promise<void> {
     await this.placeEarlierAsync();
     await rm(this.shortcut);
-    await this.createAsync(this.shortcut, path.join(path.dirname(program), Resources.smokeGoneFolder, path.basename(program)));
+    await this.createAsync(this.shortcut, this.oldProgram);
     const held = await readFile(this.shortcut);
     await updateWhileHeldAsync(this.shortcut);
     if (!held.equals(await readFile(this.shortcut)))

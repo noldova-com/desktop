@@ -182,7 +182,8 @@ export class PackageInstaller {
     const appData = this.environment[Resources.appDataVariable] ?? String.empty;
     if (appData.length === 0)
       throw new BuildException(Resources.appDataMissing);
-    return new StartMenuEntry(this.runner, this.createInstallerEnvironment(), appData, product.name, menuFolder, folder);
+    return new StartMenuEntry(this.runner, this.createInstallerEnvironment(), appData, product.name, menuFolder, folder,
+      path.join(this.locateWindowsDefaultFolder(product), `${product.name}${Resources.windowsProgramExtension}`));
   }
 
   private static requireUpdated(update: ProcessResult): void {

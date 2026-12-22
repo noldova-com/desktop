@@ -335,7 +335,7 @@ export class PackageSmokeTests {
     const earlier = path.join(path.dirname(shortcut), "Sample Makers", path.basename(shortcut));
     Assert.isTrue(result.output.includes(Resources.formatOutputLine(Resources.formatOtherShortcutsKept([shortcut, earlier]))), result.output);
     Assert.areEqual(1, runner.environments.filter(t => t["NOLDOVA_DESKTOP_SHORTCUT_HELD"] === shortcut).length);
-    Assert.areEqual([shortcut, earlier].join(), runner.environments.filter(t => t["NOLDOVA_DESKTOP_SHORTCUT_TARGET"] === process.execPath)
+    Assert.areEqual([shortcut, earlier].join(), runner.environments.filter(t => t["NOLDOVA_DESKTOP_SHORTCUT_TARGET"] === "\\\\offline.invalid\\apps\\Sample App.exe")
       .map(t => t["NOLDOVA_DESKTOP_SHORTCUT_CREATED"]).join());
     Assert.areEqual(String.empty, (await readdir(path.dirname(PackageSmokeTests.shortcutIn(parent.path)))).join());
   }
