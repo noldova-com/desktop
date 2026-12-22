@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
 import "@noldova/context.core";
@@ -48,8 +48,13 @@ export class LoggedNotesFixture implements Disposable {
   }
 
   public copyTo(file: string): void {
-    copyFileSync(this.log, `${file}-wal`);
-    copyFileSync(this.file, file);
+    let log: Buffer;
+    let content: Buffer;
+    do {
+      log = LoggedNotesFixture.readLog(this.file);
+      content = readFileSync(this.file);
+    } while (!log.equals(LoggedNotesFixture.readLog(this.file)));
+    LoggedNotesFixture.write(file, content, log);
   }
 
   public [Symbol.dispose](): void {
