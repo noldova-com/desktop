@@ -306,6 +306,18 @@ export class WebViewPopUpTests {
   }
 
   @TestMethod
+  public tellsThePersonsUseOfAPageThatStoppedItsOwnLoad(): void {
+    const harness = new PopUpHarness();
+    harness.start();
+    harness.contents.show("https://example.com/sign-in");
+    harness.contents.emit("did-fail-load", {}, -3, "ERR_ABORTED", "https://example.com/sign-in", true);
+
+    harness.contents.inputInPage("mouseDown");
+
+    Assert.areEqual("https://example.com", harness.uses.join(","));
+  }
+
+  @TestMethod
   public async closesOnceWhenItsPageIsGoneOrItsDebuggerLetsGo(): Promise<void> {
     const crashed = new PopUpHarness();
     crashed.start();

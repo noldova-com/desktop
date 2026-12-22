@@ -214,8 +214,8 @@ export class WebViewPopUp {
         this.noteInput(input);
     });
     contents.on(Resources.didFrameNavigateEvent, (_event, url) => this.noteAddress(url));
-    contents.on(Resources.didFailLoadEvent, (_event, _code, _description, url, isMainFrame) => {
-      if (isMainFrame && contents.getURL() === url)
+    contents.on(Resources.didFailLoadEvent, (_event, code, _description, url, isMainFrame) => {
+      if (isMainFrame && code !== Resources.webViewAbortedLoadCode && contents.getURL() === url)
         this.siteUse.forgetDocument();
     });
     contents.on(Resources.didNavigateEvent, (_event, url) => {
