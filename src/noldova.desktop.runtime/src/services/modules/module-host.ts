@@ -157,6 +157,14 @@ export class ModuleHost {
     return new Set([...this.statuses.values()].filter(t => t.state === ModuleState.Active).map(t => t.id));
   }
 
+  public get failedModuleIds(): ReadonlySet<string> {
+    return new Set([...this.statuses.values()].filter(t => t.state === ModuleState.Failed).map(t => t.id));
+  }
+
+  public get openedDatabaseIds(): ReadonlySet<string> {
+    return new Set(this.activations.filter(t => !Object.isUndefined(t.database)).map(t => t.declaration.id));
+  }
+
   public get backups(): readonly string[] {
     return [...this.madeBackups];
   }

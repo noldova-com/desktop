@@ -220,6 +220,24 @@ export class BackupRetentionTests {
     Assert.areEqual(String.empty, output.text);
   }
 
+  @TestMethod
+  public async keepsACopyNoLongerNeededThatItCannotRemove(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const copy = "desktop-before-migration-2-20261001T080910Z.sqlite";
+    await BackupRetentionTests.writeBackupAsync(folder.path, copy);
+    const output = new TextOutputFixture();
+    let isRemoved = true;
+
+    await BackupRetentionTests.failingRemovalAsync(path.join(folder.path, copy), async () => {
+      isRemoved = await BackupRetention.removeUnneededAsync(path.join(folder.path, copy), 7, output);
+    });
+
+    Assert.isFalse(isRemoved);
+    Assert.areEqual(BackupRetentionTests.list([".backup-guard"], [copy]), (await readdir(folder.path)).sort().join(","));
+    const said = `The runtime could not remove the older backup ${path.join(folder.path, copy)}, so what it could not remove stays: `;
+    Assert.isTrue(output.text.startsWith(said) && !output.text.includes("The runtime removed"), output.text);
+  }
+
   private static async writeStuckAsync(folder: string): Promise<string> {
     const stuck = "desktop-before-update-20261001T080910Z.sqlite";
     for (const name of [stuck, BackupRetentionTests.NEWEST])

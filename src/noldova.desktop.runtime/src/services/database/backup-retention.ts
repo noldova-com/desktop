@@ -43,6 +43,28 @@ export class BackupRetention {
     return Object.isUndefined(newest) ? null : path.join(folder, newest.name);
   }
 
+  public static async removeUnneededAsync(file: string, days: number, diagnostics: Writable): Promise<boolean> {
+    const folder = path.dirname(file);
+    const guard = await BackupGuard.holdAloneAsync(folder);
+    if (Object.isNull(guard)) {
+      diagnostics.write(Resources.formatOlderBackupsBusy(folder));
+      return false;
+    }
+    try {
+      const status = await lstat(file, { bigint: true });
+      if (!status.isFile() || status.nlink > 1n || !await BackupRecord.matchesAsync(file, status))
+        return false;
+      await BackupRetention.removeAsync(file, [String.empty, ...Resources.backupSideSuffixes], diagnostics);
+      if (await FilePresence.existsAsync(file))
+        return false;
+      diagnostics.write(Resources.formatUnneededBackupRemoved(file, Number(status.size), days));
+      return true;
+    }
+    finally {
+      guard.release();
+    }
+  }
+
   private static async removeOlderAsync(
     folder: string,
     listSeries: (names: readonly string[]) => readonly string[],

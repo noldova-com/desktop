@@ -14785,6 +14785,18 @@ export declare class ModuleHost {
   public get activeModuleIds(): ReadonlySet<string>;
 
   /**
+   * The ids of the modules that could not start, without those another
+   * module blocks.
+   */
+  public get failedModuleIds(): ReadonlySet<string>;
+
+  /**
+   * The ids of the active modules whose own database is open; a module
+   * without migrations has none.
+   */
+  public get openedDatabaseIds(): ReadonlySet<string>;
+
+  /**
    * The backups the modules' databases published before their migrations when they opened, also those of modules whose
    * migrations or activation then failed; see {@link MigratedDatabase.migrateAsync}.
    */
