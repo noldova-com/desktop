@@ -69,9 +69,10 @@ export class ElectronWebViewSession implements IWebViewSession {
     this.profile.webRequest.onBeforeRedirect(details => listener(details));
   }
 
-  public onRequestEnded(listener: (webContentsId: number | undefined, requestId: number, isAborted: boolean) => void): void {
-    this.profile.webRequest.onCompleted(details => listener(details.webContentsId, details.id, false));
-    this.profile.webRequest.onErrorOccurred(details => listener(details.webContentsId, details.id, details.error === Resources.abortedRequestError));
+  public onRequestEnded(listener: (webContentsId: number | undefined, requestId: number, isAborted: boolean, isBlocked: boolean) => void): void {
+    this.profile.webRequest.onCompleted(details => listener(details.webContentsId, details.id, false, false));
+    this.profile.webRequest.onErrorOccurred(details => listener(details.webContentsId, details.id, details.error === Resources.abortedRequestError,
+      details.error === Resources.blockedRequestError));
   }
 
   public on(event: "will-download", listener: (event: IPreventableEvent, item: IWebViewDownloadItem, webContentsId: number | null) => void): unknown {

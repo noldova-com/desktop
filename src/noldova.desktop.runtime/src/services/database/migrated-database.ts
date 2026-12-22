@@ -38,19 +38,21 @@ export class MigratedDatabase implements Disposable {
   private readonly connection: DatabaseSync;
   private readonly flush: NewFileFlush | null;
   private readonly file: string;
+  private readonly describe: (error: unknown) => unknown;
   private readonly saves: BackgroundSaves;
 
   public readonly appliedMigrations: readonly string[];
   public readonly backup: string | null;
 
-  protected constructor(connection: DatabaseSync, appliedMigrations: readonly string[]) {
+  protected constructor(connection: DatabaseSync, appliedMigrations: readonly string[], describe: (error: unknown) => unknown = t => t) {
     this.connection = connection;
+    this.describe = describe;
     this.appliedMigrations = [...appliedMigrations];
     const backup = MigratedDatabase.backups.get(connection);
     this.backup = Object.isUndefined(backup) ? null : backup;
     this.flush = MigratedDatabase.flushes.get(connection) ?? null;
     this.file = connection.location() ?? Resources.memoryDatabaseLocation;
-    this.saves = new BackgroundSaves(connection, this.file, () => this.flushNewFile());
+    this.saves = new BackgroundSaves(connection, this.file, () => this.flushNewFile(), describe);
   }
 
   public get backgroundSaves(): IBackgroundSaves {
@@ -58,7 +60,7 @@ export class MigratedDatabase implements Disposable {
   }
 
   public read(statement: string, ...values: SQLInputValue[]): Record<string, SQLOutputValue> | undefined {
-    return DatabaseIo.run(this.file, () => {
+    return this.execute(() => {
       const prepared = this.connection.prepare(statement);
       this.flushNewFile();
       return prepared.get(...values);
@@ -66,7 +68,7 @@ export class MigratedDatabase implements Disposable {
   }
 
   public readAll(statement: string, ...values: SQLInputValue[]): Record<string, SQLOutputValue>[] {
-    return DatabaseIo.run(this.file, () => {
+    return this.execute(() => {
       const prepared = this.connection.prepare(statement);
       this.flushNewFile();
       return prepared.all(...values);
@@ -74,7 +76,7 @@ export class MigratedDatabase implements Disposable {
   }
 
   public run(statement: string, ...values: SQLInputValue[]): StatementResultingChanges {
-    return DatabaseIo.run(this.file, () => {
+    return this.execute(() => {
       const prepared = this.connection.prepare(statement);
       this.flushNewFile();
       return prepared.run(...values);
@@ -82,7 +84,7 @@ export class MigratedDatabase implements Disposable {
   }
 
   public runUnflushed(statement: string, ...values: SQLInputValue[]): StatementResultingChanges {
-    return DatabaseIo.run(this.file, () => {
+    return this.execute(() => {
       const prepared = this.connection.prepare(statement);
       this.flushNewFile();
       if (this.connection.isTransaction)
@@ -98,7 +100,7 @@ export class MigratedDatabase implements Disposable {
   }
 
   public transaction<T>(action: () => T & ([T] extends [PromiseLike<unknown>] ? never : unknown)): T {
-    return DatabaseIo.run(this.file, () => {
+    return this.execute(() => {
       this.flushNewFile();
       this.connection.exec(Resources.beginMigrationStatement);
       let result: T;
@@ -324,6 +326,15 @@ export class MigratedDatabase implements Disposable {
     catch (error) {
       if (connection.isOpen && !flush.isFileFlushed && (flush.isNew || !(error instanceof DatabaseBusyException)))
         diagnostics.write(Resources.formatNewDatabaseNotFlushed(flush.file, String(error)));
+    }
+  }
+
+  private execute<T>(action: () => T): T {
+    try {
+      return DatabaseIo.run(this.file, action);
+    }
+    catch (error) {
+      throw this.describe(error);
     }
   }
 

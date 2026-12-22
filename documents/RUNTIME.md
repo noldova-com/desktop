@@ -404,7 +404,16 @@ SQLite holds every durable record.
   An empty or missing file with a log beside it moves aside with that log the same way, since SQLite would delete the log of an empty file.
   A damaged file that holds data stays an error.
 - When SQLite fails to read or write a database's files, its "disk I/O error", the shell's and modules' databases, the ownership lock, the backup guard and the copy a migration's or an update's backup writes throw `DatabaseIoException`, which names the file and SQLite's extended code, such as 266 (`SQLITE_IOERR_READ`), so a failure names what failed.
-  It keeps the SQLite error as its cause, with that error's `code`, `errcode` and `errstr`; every other SQLite failure is thrown as SQLite threw it.
+  It keeps the SQLite error as its cause, with that error's `code`, `errcode` and `errstr`; every other SQLite failure is thrown as SQLite threw it, except damage in a module's database or in the backup guard.
+- When SQLite finds a module's database damaged, its codes 11 (`SQLITE_CORRUPT`) and 26 (`SQLITE_NOTADB`) with their extended codes, the database throws `DatabaseDamagedException`, while it opens and on every later read, write and transaction.
+  Its message is one sentence for the person, such as "Notes's database is damaged.", so a module can show it as it is; it keeps the same fields and SQLite's error as its cause.
+  The background saves' thread and flushes report it the same way: a save the thread failed for is refused with a `SaveNotFlushedException` that has it as its cause.
+  A module that can't start for it, from opening its database or from its activation, shows that sentence as its cause.
+  The first time a module's database shows damage after the runtime started, the runtime posts `desktop.databaseDamaged`, also when the module can't start for it or catches the error itself, and writes the file, SQLite's text and the last checked backup to its log.
+  When it can't look for that backup, it writes why, and the notice says nothing about one.
+  Later damage in the same database posts and writes nothing more until the runtime starts again.
+  The shell's own database throws SQLite's error as it is.
+  A damaged `.backup-guard` file isn't damage of a database: the guard throws a `RuntimeException` that names its file, with SQLite's error as its cause, so a module with a pending migration keeps its general cause.
 - Installing an update first backs up the shell database and each module's database of every data directory the installation has used, verified, to the same `backups` folder, as `<owner>-before-update-<timestamp>.sqlite`, where the owner is `desktop` or the module's id.
   It reads each database read-only once its runtime has exited, so an update that changes no schema still leaves a copy to go back to.
   A module's database is the one its id names, so a folder in `modules` whose name is no module's id, such as `desktop`, is skipped and said so in the log.

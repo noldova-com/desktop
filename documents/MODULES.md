@@ -221,6 +221,7 @@ The runtime decides which modules are active, and the window and the command lin
 3. A module is active when its runtime part, if it has one, and all its dependencies have activated.
    Otherwise the runtime records why it failed, or which dependency blocks it, absent, inactive or at a version it doesn't accept, and Noldova Desktop and the other modules carry on.
    A runtime part that can tell the person why it can't run, such as a missing system feature, throws a `ModuleActivationException` from its activation with one sentence for the person, which the module's status then shows as its cause; it names no path, secret or error text, and the error behind it goes in the exception's `cause`, which only the log shows.
+   A `DatabaseDamagedException` of the module's own database, on its own or among the error's causes, shows its message, such as "Notes's database is damaged.".
    Any other error shows "Its runtime part failed to activate." and reaches only the log, as does an exception of the same name from another copy of `@noldova/desktop.runtime`.
    An optional dependency never blocks it: one the app doesn't include, that isn't active or that is at a version it doesn't accept leaves the module to run without it, and the runtime's log says which and why.
 4. The window and the command line ask the runtime which modules are active, and activate only those modules' parts, in dependency order.
@@ -330,6 +331,15 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
   The list holds the window's keys as the person bound them, the stop key, marked global since it works while agents act in another app, and on macOS the app and window menus' keys, Quit, Hide, Hide Others, Minimize and Close Window, with no command, since they quit, hide or close the app while its window is focused.
   The edit menu's keys, such as copy, paste, undo and select all, are not on it, so agents can use them freely.
 - `appWindows.list()` and `shortcuts.list()` are empty while the app's main process isn't connected; `onChanged` is called when a list changes and each time the main process connects or goes, even with no window open, but not when the same main process reports the same list again, and the runtime withdraws its listeners when the part deactivates.
+
+## An update being prepared
+
+- While Noldova Desktop prepares an update, the runtime starts no program, and a runtime part's `startProcessAsync` or `startPseudoTerminalAsync` fails with an `UpdatePreparingException`.
+- A runtime part's context says whether an update is being prepared with `updates.isPreparing`, also to a part that starts during the preparation, and calls the listeners of `updates.onChanged(listener)` when that changes.
+  They hear a preparation that starts before the runtime refuses any program for it, so a module can hold its work back and nothing fails, and they hear one that is given up once programs start again, so the module goes on.
+- An update that goes on stops the runtime, and the listeners hear nothing more; the module does what it held back after the restart.
+- A preparation whose updater goes away without a word counts as given up, as [RUNTIME.md](RUNTIME.md) says.
+- The runtime withdraws the listeners when the part deactivates.
 
 ## Undo
 

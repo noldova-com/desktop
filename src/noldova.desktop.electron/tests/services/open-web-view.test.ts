@@ -1791,6 +1791,221 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("dropped", 2)
+  @TestData("dropped before its request", 2)
+  @TestData("dropped twice", 2)
+  @TestData("dropped with its request and its loading", 2)
+  @TestData("dropped after an error page", 2)
+  @TestData("dropped after its own redirect", 2)
+  @TestData("dropped after the older page's redirect", 2)
+  @TestData("dropped under a moving pointer", 2)
+  @TestData("dropped for a page without an address", 2)
+  @TestData("dropped and then not found", 2)
+  @TestData("still loading", 1)
+  @TestData("not passed over", 1)
+  @TestData("answered", 1)
+  @TestData("shown without a request", 1)
+  @TestData("failed", 1)
+  @TestData("aborted", 1)
+  @TestData("refused by its address", 1)
+  @TestData("stopped", 1)
+  @TestData("moved back", 1)
+  @TestData("reloaded", 1)
+  @TestData("link pressed", 1)
+  @TestData("refused link pressed", 1)
+  @TestData("page pressed", 1)
+  @TestData("page pressed before its own load failed", 1)
+  @TestData("another page asked for by the engine", 1)
+  @TestData("origins withdrawn", 1)
+  @TestData("public navigation withdrawn", 1)
+  @TestData("crashed", 1)
+  @TestData("replaced", 1)
+  @TestData("destroyed", 1)
+  @TestData("closed", 1)
+  public async loadsTheNewestAddressOnceMoreOnlyWhenTheEngineDroppedItForAnOlderPage(course: string, loads: number): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const { contents, open } = harness;
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
+    open.setAllowedOrigins(["https://example.com"], course === "public navigation withdrawn");
+    const load = (id: number, page: string): IWebViewRequest => ({ id, url: `https://example.com/${page}`, resourceType: "mainFrame", method: "GET" });
+    const pass = (): void => contents.show("https://example.com/a");
+    const drop = (): void => open.noteRequestEnd(2, false, true);
+    const stop = (): void => {
+      contents.loading = false;
+      contents.emit("did-stop-loading");
+    };
+    await open.navigateAsync("https://example.com/a");
+    contents.loading = true;
+    await open.judgeRequestAsync(load(1, "a"));
+    if (course !== "dropped after the older page's redirect")
+      await open.judgeResponseAsync({ ...load(1, "a"), statusCode: 200 });
+    await open.navigateAsync("https://example.com/b#part");
+    if (!["dropped before its request", "shown without a request"].includes(course))
+      await open.judgeRequestAsync(load(2, "b"));
+
+    switch (course) {
+      case "dropped before its request":
+        pass();
+        break;
+      case "dropped twice":
+        pass();
+        drop();
+        await open.judgeRequestAsync(load(3, "b"));
+        pass();
+        open.noteRequestEnd(3, false, true);
+        break;
+      case "dropped after an error page":
+        contents.showError("https://example.com/a");
+        contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", "https://example.com/a", true, 7, 1);
+        drop();
+        break;
+      case "dropped after its own redirect":
+        await open.judgeResponseAsync({ ...load(2, "b"), statusCode: 302 });
+        open.noteRedirect({ id: 2, url: "https://example.com/b", redirectURL: "https://example.com/c" });
+        await open.judgeRequestAsync(load(2, "c"));
+        pass();
+        drop();
+        break;
+      case "dropped after the older page's redirect":
+        open.noteRedirect({ id: 1, url: "https://example.com/a", redirectURL: "https://example.com/d" });
+        await open.judgeRequestAsync(load(1, "d"));
+        contents.show("https://example.com/d");
+        drop();
+        break;
+      case "dropped under a moving pointer":
+        pass();
+        contents.inputInPage("mouseMove");
+        drop();
+        break;
+      case "dropped for a page without an address":
+        contents.show(String.empty);
+        drop();
+        break;
+      case "dropped and then not found":
+        pass();
+        contents.loadFailure = new Error("ERR_NAME_NOT_RESOLVED");
+        drop();
+        await OpenWebViewTests.drainAsync();
+        break;
+      case "still loading":
+        pass();
+        contents.emit("did-stop-loading");
+        contents.show("https://example.com/b#part");
+        break;
+      case "not passed over":
+        drop();
+        break;
+      case "answered":
+        pass();
+        await open.judgeResponseAsync({ ...load(2, "b"), statusCode: 200 });
+        drop();
+        break;
+      case "shown without a request":
+        pass();
+        contents.show("https://example.com/b");
+        break;
+      case "failed":
+        pass();
+        contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", "https://example.com/b", true, 7, 1);
+        drop();
+        break;
+      case "aborted":
+        pass();
+        open.noteRequestEnd(2, true);
+        break;
+      case "refused by its address":
+        pass();
+        harness.session.addresses.set("example.com", ["127.0.0.1"]);
+        await open.judgeRequestAsync(load(2, "b"));
+        drop();
+        break;
+      case "stopped":
+        pass();
+        await open.actAsync(WebViewAction.Stop);
+        drop();
+        break;
+      case "moved back":
+        contents.show("https://example.com/first");
+        pass();
+        await open.actAsync(WebViewAction.Back);
+        drop();
+        break;
+      case "reloaded":
+        pass();
+        await open.actAsync(WebViewAction.Reload);
+        drop();
+        break;
+      case "link pressed":
+        pass();
+        Assert.isFalse(contents.navigateFrame("https://example.com/link", true));
+        drop();
+        break;
+      case "refused link pressed":
+        pass();
+        Assert.isTrue(contents.navigateFrame("https://example.org/", true));
+        drop();
+        break;
+      case "page pressed":
+        pass();
+        contents.inputInPage("mouseDown");
+        drop();
+        break;
+      case "page pressed before its own load failed":
+        pass();
+        contents.inputInPage("mouseDown");
+        contents.emit("did-fail-load", {}, -106, "ERR_INTERNET_DISCONNECTED", "https://example.com/a", true, 7, 1);
+        break;
+      case "another page asked for by the engine":
+        pass();
+        await open.judgeRequestAsync(load(3, "other"));
+        drop();
+        break;
+      case "origins withdrawn":
+        pass();
+        open.setAllowedOrigins([]);
+        drop();
+        break;
+      case "public navigation withdrawn":
+        pass();
+        open.revokePublicNavigation();
+        drop();
+        break;
+      case "crashed":
+        pass();
+        contents.emit("render-process-gone", {}, { reason: "crashed" });
+        drop();
+        break;
+      case "replaced":
+        pass();
+        await OpenWebViewTests.replaceContentsAsync(harness);
+        drop();
+        break;
+      case "destroyed":
+        pass();
+        contents.destroyed = true;
+        drop();
+        break;
+      case "closed":
+        pass();
+        open.close();
+        drop();
+        break;
+      default:
+        pass();
+        drop();
+        break;
+    }
+    const again = contents.calls.slice(-2).join("|");
+    if (course !== "dropped")
+      stop();
+
+    if (["dropped", "dropped twice", "dropped after an error page"].includes(course))
+      Assert.areEqual("stop|load https://example.com/b#part", again);
+    Assert.areEqual(loads, contents.calls.filter(t => t === "load https://example.com/b#part").length);
+    Assert.areEqual(loads - 1, harness.logs.filter(t => t.includes("loads its newest address once more")).length);
+  }
+
+  @TestMethod
   public async startsNoWaitForALoadThatEndedWhileItsInjectionWasRead(): Promise<void> {
     const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true, inject: true } })).startAsync();
     const { contents, filterCaller, open } = harness;
