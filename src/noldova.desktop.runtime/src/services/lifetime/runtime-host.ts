@@ -21,6 +21,7 @@ import { DataDirectoryState } from "../../enums/data-directory-state.js";
 import { UpdateBarrierStatus } from "../../enums/update-barrier-status.js";
 import { WindowStateKind } from "../../enums/window-state-kind.js";
 import { DataDirectoryOwnedException } from "../../exceptions/data-directory-owned.exception.js";
+import { DatabaseDamagedException } from "../../exceptions/database-damaged.exception.js";
 import { MethodFailureException } from "../../exceptions/method-failure.exception.js";
 import { UpdateInProgressException } from "../../exceptions/update-in-progress.exception.js";
 import type { IIdleParticipant } from "../../interfaces/i-idle-participant.js";
@@ -28,7 +29,6 @@ import { AppImageSource } from "../../models/app-image-source.js";
 import { CapabilityToken } from "../../models/capability-token.js";
 import { CaughtFailure } from "../../models/caught-failure.js";
 import { ClientSettings } from "../../models/client-settings.js";
-import type { DamagedBackup } from "../../models/damaged-backup.js";
 import type { Endpoint } from "../../models/endpoint.js";
 import type { EventChannel } from "../../models/event-channel.js";
 import type { ModuleDeclaration } from "../../models/module-declaration.js";
@@ -53,9 +53,11 @@ import { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
 import { StandardErrorCap } from "../diagnostics/standard-error-cap.js";
 import { StartupTimeline } from "../diagnostics/startup-timeline.js";
 import { BackupChecks } from "../database/backup-checks.js";
+import { BackupDays } from "../database/backup-days.js";
 import { BackupRetention } from "../database/backup-retention.js";
 import { ShellDatabase } from "../database/shell-database.js";
 import { ShellMigrations } from "../database/shell-migrations.js";
+import type { UncheckedBackup } from "../database/unchecked-backup.js";
 import { DiscoveryPublisher } from "../discovery/discovery-publisher.js";
 import { FolderProtectorFactory } from "../discovery/folder-protector-factory.js";
 import { DiscardFileGrantsMethod } from "../files/discard-file-grants-method.js";
@@ -131,6 +133,7 @@ import { WindowStateWriter } from "../window-state/window-state-writer.js";
 import { WorkMethod } from "../work/work-method.js";
 import { WorkTracker } from "../work/work-tracker.js";
 import { AppImageCopyCleanup } from "./app-image-copy-cleanup.js";
+import { AppUpdates } from "./app-updates.js";
 import { CleanupSteps } from "./cleanup-steps.js";
 import { IdleMonitor } from "./idle-monitor.js";
 import { MoveAsideMethod } from "./move-aside-method.js";
@@ -165,6 +168,9 @@ export class RuntimeHost implements IIdleParticipant {
   private windowStates: WindowStateStore | null = null;
   private processes: ProcessSupervisor | null = null;
   private checks: BackupChecks | null = null;
+  private readonly damagedOwners: Set<string> = new Set();
+  private readonly days: BackupDays;
+  private backupWork: Promise<void> = Promise.resolve();
   private discovery: RuntimeDiscovery | null = null;
   private movingAside: Promise<void> | null = null;
   private isStopping: boolean = false;
@@ -178,6 +184,7 @@ export class RuntimeHost implements IIdleParticipant {
   private readonly errorsCap: StandardErrorCap | null;
   private readonly updating: EventChannel;
   private readonly updateEnded: EventChannel;
+  private readonly updates: AppUpdates;
   private preparation: UpdatePreparation | null = null;
   private readonly quit: QuitRelay;
   private readonly webViews: WebViewCenter;
@@ -204,6 +211,7 @@ export class RuntimeHost implements IIdleParticipant {
     lock: OwnershipLock,
     log: RuntimeLog,
     database: ShellDatabase | null,
+    days: BackupDays,
     declarations: readonly ModuleDeclaration[],
     noldovaDesktop: string | null,
     timeline: StartupTimeline,
@@ -217,6 +225,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.environment = environment;
     this.log = log;
     this.database = database;
+    this.days = days;
     this.identity = RuntimeBuild.identity;
     this.work = new WorkTracker(() => this.workChanged());
     this.awake = new WorkTracker(() => this.awakeEvent.publish(this.awake.report.toJson()));
@@ -242,6 +251,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.grants = new FileGrantTable(lock.dataDirectory.stagedFolder, this.server.closures);
     this.secrets = new MachineSecretBackend(this.events.declare(ShellEvents.secretCommand));
     this.trash = new TrashCenter(this.events.declare(ShellEvents.trashCommand));
+    this.updates = new AppUpdates(log.diagnostics);
     const appSurface = new AppSurface(this.server.closures, process.platform, log.diagnostics);
     const notificationsChanged = this.events.declare(ShellEvents.notifications);
     this.notifications = new NotificationCenter(
@@ -249,7 +259,8 @@ export class RuntimeHost implements IIdleParticipant {
     this.modules = new ModuleHost(
       declarations, lock.dataDirectory, this.methods, this.events, this.commands, this.notifications, new PackageRuntimePartLoader(), log.diagnostics,
       this.work, new DiagnosticRedactor(homedir(), [ProductInfo.current.name]), this.server.closures, this.webViews, new PermissionCenter(ProductInfo.current.permissionsModule),
-      this.grants, this.secrets, appSurface, platform, noldovaDesktop, this.server.windowKeys, this.awake, progress, this.trash);
+      this.grants, this.secrets, appSurface, platform, noldovaDesktop, this.server.windowKeys, this.awake, progress, this.trash,
+      (t, u) => this.meetDamage(t, u), this.updates);
     this.quit = new QuitRelay(this.server, this.events.declare(ShellEvents.quitting));
     this.methods.register(ShellMethods.stop, new StopMethod(this.work, t => this.server.countOtherClients(t) - this.quit.countWaiting(t), (t, u) => this.quit.recordStop(t.connection, u.quitsAll), t => this.requestStop(t)));
     this.methods.register(ShellMethods.quit, new QuitMethod(this.quit));
@@ -320,6 +331,7 @@ export class RuntimeHost implements IIdleParticipant {
     timeline.mark(Resources.startupOwnershipTaken);
     let log: RuntimeLog | null = null;
     let database: ShellDatabase | null = null;
+    let days: BackupDays;
     let progress = StartProgress.none;
     try {
       if (!Object.isNull(options.startLogName) && !await FilePresence.existsAsync(path.join(lock.dataDirectory.logsFolder, options.startLogName)))
@@ -336,6 +348,7 @@ export class RuntimeHost implements IIdleParticipant {
       timeline.mark(Resources.startupAppImageCopiesRemoved);
       const inspection = await DataDirectoryInspector.inspectAsync(options.dataDirectory);
       timeline.mark(Resources.startupDataDirectoryInspected);
+      days = await BackupDays.takeAsync(lock.dataDirectory.backupsFolder, log.diagnostics);
       if (inspection.state !== DataDirectoryState.PreShell) {
         database = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), log.diagnostics, progress);
         timeline.mark(Resources.startupDatabaseOpened);
@@ -352,7 +365,7 @@ export class RuntimeHost implements IIdleParticipant {
       throw error;
     }
 
-    const host = new RuntimeHost(options, platform, environment, presence, lock, log, database, declarations, noldovaDesktop, timeline, progress);
+    const host = new RuntimeHost(options, platform, environment, presence, lock, log, database, days, declarations, noldovaDesktop, timeline, progress);
     try {
       await host.openAsync(platform);
     }
@@ -480,9 +493,11 @@ export class RuntimeHost implements IIdleParticipant {
     this.timeline.mark(Resources.startupDiscoveryPublished);
     await this.progress.endAsync();
     this.discovery = discovery;
-    if (!Object.isNull(this.database))
+    if (!Object.isNull(this.database) && !Object.isNull(this.checks)) {
       await this.trimBackupsAsync(this.database);
-    this.checks?.start();
+      await this.countDayAsync(this.checks);
+      this.checks.start();
+    }
     this.checkIdle();
   }
 
@@ -491,12 +506,59 @@ export class RuntimeHost implements IIdleParticipant {
     return BackupRetention.trimAsync(this.lock.dataDirectory.backupsFolder, kept, new Date(), this.log.diagnostics, this.modules.activeModuleIds);
   }
 
-  private reportDamage(damaged: DamagedBackup): void {
-    const name = damaged.owner === Resources.reservedModuleId
-      ? ProductInfo.current.name
-      : this.declarations.find(t => t.id === damaged.owner)?.displayName ?? damaged.owner;
-    this.notifications.post(new NotificationPost(ShellNotifications.databaseDamaged, damaged.owner, Resources.formatDatabaseDamagedTitle(name),
-      Resources.formatDatabaseDamagedText(damaged.checkedFile), NotificationSeverity.Error, null, [], null));
+  private countDayAsync(checks: BackupChecks): Promise<void> {
+    this.backupWork = this.backupWork.then(async () => {
+      const complete = await this.days.countAsync(
+        new Set([Resources.reservedModuleId, ...this.modules.openedDatabaseIds]), new Set([...this.damagedOwners, ...this.modules.failedModuleIds]), new Date());
+      for (const backup of complete) {
+        const directory = this.lock.dataDirectory;
+        const file = backup.owner === Resources.reservedModuleId ? directory.shellDatabase : directory.locateModuleDatabase(backup.owner);
+        checks.checkDatabase(file, t => this.finishDaysAsync(backup, file, t));
+      }
+    });
+    return this.backupWork;
+  }
+
+  private finishDaysAsync(backup: UncheckedBackup, file: string, problem: string | null): Promise<void> {
+    if (Object.isNull(problem))
+      this.backupWork = this.backupWork.then(() => this.days.removeAsync(backup));
+    else
+      this.meetDamage(backup.owner, new DatabaseDamagedException(this.nameOf(backup.owner), file, Resources.sqliteCorruptCode, problem));
+    return this.backupWork;
+  }
+
+  private forgetDays(owners: ReadonlySet<string>): void {
+    this.backupWork = this.backupWork.then(() => this.days.forgetAsync(owners));
+  }
+
+  private meetDamage(owner: string, damage: DatabaseDamagedException): void {
+    if (this.damagedOwners.has(owner))
+      return;
+    this.damagedOwners.add(owner);
+    this.forgetDays(new Set([owner]));
+    this.backupWork = this.backupWork.then(() => this.reportDamageAsync(owner, damage));
+  }
+
+  private async reportDamageAsync(owner: string, damage: DatabaseDamagedException): Promise<void> {
+    const folder = this.lock.dataDirectory.backupsFolder;
+    let checked: string | null = null;
+    try {
+      checked = Resources.formatCheckedBackup(await BackupRetention.findNewestAsync(folder, owner));
+    }
+    catch (error) {
+      this.log.diagnostics.write(Resources.formatBackupsNotListed(folder, String(error)));
+    }
+    this.log.diagnostics.write(Resources.formatDatabaseDamageMet(damage.file, damage.errstr, damage.errcode, checked));
+    this.postDamage(owner, checked);
+  }
+
+  private postDamage(owner: string, checked: string | null): void {
+    this.notifications.post(new NotificationPost(ShellNotifications.databaseDamaged, owner, Resources.formatDatabaseDamagedTitle(this.nameOf(owner)),
+      Resources.formatDatabaseDamagedText(checked), NotificationSeverity.Error, null, [], null));
+  }
+
+  private nameOf(owner: string): string {
+    return owner === Resources.reservedModuleId ? ProductInfo.current.name : this.declarations.find(t => t.id === owner)?.displayName ?? owner;
   }
 
   private moveAsideAsync(): Promise<void> {
@@ -525,15 +587,21 @@ export class RuntimeHost implements IIdleParticipant {
     processes.onChanged(() => this.programsEvent.publish(processes.status.toJson()));
     this.methods.register(ShellMethods.programs, new ProgramsMethod(() => processes.status));
     const preparation = new UpdatePreparation(
-      this.server, this.presence, processes, this.updating, this.updateEnded,
+      this.server, this.presence, processes, this.updating, this.updateEnded, this.updates,
       this.serverSettings.updateSaveWait, this.serverSettings.updateBarrierHolderCheckInterval, this.installationFolder);
     this.preparation = preparation;
     this.methods.register(ShellMethods.update, new UpdateMethod(preparation));
     this.methods.register(ShellMethods.updateSaved, new UpdateSavedMethod(preparation));
-    const checks = new BackupChecks(this.lock.dataDirectory.backupsFolder, processes, diagnostics, t => this.reportDamage(t), () => this.trimBackupsAsync(database),
-      t => this.modules.runBetweenSwitchesAsync(t));
+    const checks = new BackupChecks(this.lock.dataDirectory.backupsFolder, processes, diagnostics,
+      t => {
+        this.forgetDays(new Set([t.owner]));
+        this.postDamage(t.owner, Resources.formatCheckedBackup(t.checkedFile));
+      }, () => this.trimBackupsAsync(database), t => this.modules.runBetweenSwitchesAsync(t));
     this.checks = checks;
-    this.modules.onSwitched(() => checks.start());
+    this.modules.onSwitched(() => {
+      this.forgetDays(this.modules.failedModuleIds);
+      checks.start();
+    });
     this.notifications.onSeen(t => {
       if (t.post.kind.text === ShellNotifications.databaseDamaged.text)
         checks.settle(t.post.key);
@@ -609,6 +677,7 @@ export class RuntimeHost implements IIdleParticipant {
     await steps.runAsync(() => this.server.closeAsync());
     await steps.runAsync(() => this.modules.deactivateAsync());
     await steps.runAsync(() => this.checks?.endAsync());
+    await steps.runAsync(() => this.backupWork);
     await steps.runAsync(() => this.processes?.stopAllAsync(endsLasting));
     await steps.runAsync(() => Object.isNull(this.discovery) ? null : this.publisher.withdrawAsync(this.discovery));
     await steps.runAsync(() => this.windowStates?.[Symbol.asyncDispose]());

@@ -12,6 +12,7 @@ import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 
 import "@noldova/context.core";
+import { ExceptionOptions } from "@noldova/context.exceptions";
 
 import { BackgroundSaveStep } from "../../enums/background-save-step.js";
 import { SaveNotFlushedException } from "../../exceptions/save-not-flushed.exception.js";
@@ -24,6 +25,7 @@ export class BackgroundSaves implements IBackgroundSaves {
   private readonly connection: DatabaseSync;
   private readonly file: string;
   private readonly prepare: () => void;
+  private readonly describe: (error: unknown) => unknown;
   private readonly diagnostics: Writable;
   private readonly busyTimeout: number;
   private readonly state: Int32Array = new Int32Array(new SharedArrayBuffer(2 * Int32Array.BYTES_PER_ELEMENT));
@@ -36,11 +38,12 @@ export class BackgroundSaves implements IBackgroundSaves {
   private isStarted: boolean = false;
   private isFlushOwed: boolean = false;
 
-  public constructor(connection: DatabaseSync, file: string, prepare: () => void, diagnostics: Writable = process.stderr,
-    busyTimeout: number = Resources.backgroundSaveBusyTimeout) {
+  public constructor(connection: DatabaseSync, file: string, prepare: () => void, describe: (error: unknown) => unknown,
+    diagnostics: Writable = process.stderr, busyTimeout: number = Resources.backgroundSaveBusyTimeout) {
     this.connection = connection;
     this.file = file;
     this.prepare = prepare;
+    this.describe = describe;
     this.diagnostics = diagnostics;
     this.busyTimeout = busyTimeout;
   }
@@ -52,7 +55,7 @@ export class BackgroundSaves implements IBackgroundSaves {
   public start(): void {
     if (this.isStarted)
       return;
-    DatabaseIo.run(this.file, () => {
+    this.run(() => {
       this.prepare();
       try {
         this.apply(Resources.unflushedSynchronousStatement, Resources.keepLogStatement);
@@ -142,7 +145,7 @@ export class BackgroundSaves implements IBackgroundSaves {
       }
     });
     worker.on(Resources.messageEvent, (answer: unknown) => this.finish(worker, answer === true));
-    worker.on(Resources.errorEvent, (error: unknown) => this.fail(worker, String(error)));
+    worker.on(Resources.errorEvent, (error: unknown) => this.fail(worker, String(error), error));
     worker.on(Resources.exitEvent, (code: number) => this.fail(worker, Resources.formatThreadExit(code)));
     worker.unref();
     return worker;
@@ -184,14 +187,14 @@ export class BackgroundSaves implements IBackgroundSaves {
     }
   }
 
-  private fail(worker: Worker, reason: string): void {
+  private fail(worker: Worker, reason: string, error?: unknown): void {
     if (worker !== this.worker)
       return;
     this.worker = null;
     this.isFlushOwed = true;
     this.diagnostics.write(Resources.formatBackgroundSavesEnded(this.file, reason));
     this.openGate();
-    this.refuse(new SaveNotFlushedException(this.file, reason));
+    this.refuse(new SaveNotFlushedException(this.file, reason, new ExceptionOptions(this.describe(error))));
     if (!this.connection.isTransaction)
       this.apply(Resources.openSynchronousStatement, Resources.emptyLogAtTimesStatement);
   }
@@ -199,11 +202,20 @@ export class BackgroundSaves implements IBackgroundSaves {
   private flushOwed(): void {
     if (!this.isFlushOwed)
       return;
-    DatabaseIo.run(this.file, () => {
+    this.run(() => {
       this.apply(Resources.openSynchronousStatement, Resources.emptyLogAtTimesStatement);
       new DatabaseFlush(0).run(this.connection, this.file, Resources.truncateLogStatement);
     });
     this.isFlushOwed = false;
+  }
+
+  private run(action: () => void): void {
+    try {
+      DatabaseIo.run(this.file, action);
+    }
+    catch (error) {
+      throw this.describe(error);
+    }
   }
 
   private apply(synchronous: string, checkpoints: string): void {

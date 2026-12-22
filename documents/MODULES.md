@@ -221,6 +221,7 @@ The runtime decides which modules are active, and the window and the command lin
 3. A module is active when its runtime part, if it has one, and all its dependencies have activated.
    Otherwise the runtime records why it failed, or which dependency blocks it, absent, inactive or at a version it doesn't accept, and Noldova Desktop and the other modules carry on.
    A runtime part that can tell the person why it can't run, such as a missing system feature, throws a `ModuleActivationException` from its activation with one sentence for the person, which the module's status then shows as its cause; it names no path, secret or error text, and the error behind it goes in the exception's `cause`, which only the log shows.
+   A `DatabaseDamagedException` of the module's own database, on its own or among the error's causes, shows its message, such as "Notes's database is damaged.".
    Any other error shows "Its runtime part failed to activate." and reaches only the log, as does an exception of the same name from another copy of `@noldova/desktop.runtime`.
    An optional dependency never blocks it: one the app doesn't include, that isn't active or that is at a version it doesn't accept leaves the module to run without it, and the runtime's log says which and why.
 4. The window and the command line ask the runtime which modules are active, and activate only those modules' parts, in dependency order.
@@ -228,6 +229,8 @@ The runtime decides which modules are active, and the window and the command lin
 5. When the runtime starts again, the window asks each window part it keeps whether it continues; a part that doesn't, or fails to, is built again, with every part that depends on it, as [WINDOW.md](WINDOW.md#when-the-runtime-starts-again) says.
 6. A part that fails to activate in the window or the command line affects that host alone: its contributions are withdrawn there and its dependents don't activate there.
 7. Hosts deactivate parts in reverse order, releasing their contributions, subscriptions, timers, files and programs.
+   A runtime part's `deactivateAsync` waits for every file write the part started, those of its timers, listeners and calls in flight included, since nothing waits for them after it.
+   When the runtime stops, its process ends by itself once every part has deactivated and every database has closed; whatever still runs in it 3 seconds later is ended with the process, and a file write among it can be cut short, as [RUNTIME.md](RUNTIME.md) says.
    In the runtime, a deactivated or failed part's context likewise registers nothing: it still refuses a name a live context refuses, but registers no method, command, service, tool or permissions answerer, declares no event, whose channel then refuses to publish as a withdrawn one does, calls no listener for closures, settings, the app's windows and shortcuts, dependencies, tool sessions, revocations, or its web views' events and protocol events, and the functions it returns do nothing; it posts no notification, whose handle then changes nothing, and reports no work, whose item comes already cancelled; a late `tools.openSession`, `startProcessAsync` or `startPseudoTerminalAsync`, or a late call that drives its web views, `navigateAsync`, `actAsync`, `setAllowedOriginsAsync`, `setControlledAsync`, `leaveFullScreenAsync`, `clearProfileAsync` or the relay's `sendAsync`, throws `ModuleDeactivatedException` and sends nothing, after any refusal a live context makes, so the part's next activation registers the same names again.
    In the window, a deactivated or failed part's context then ignores what would register, mark or post something, or change the window's tabs, such as a call from a load that finishes late: it still refuses a name or value a live context refuses, but registers nothing, opens, changes, closes or shows no document or view, shows none in a view dialog, shows no badge, working tab or notification, and the functions it returns do nothing; a document or view the part asked to open, change or close during an activation that failed is never opened, changed or closed.
    The calls that reach the system do nothing either: the folder chooser answers no folder and the save dialog answers cancelled without showing, opening a link, a file or a file's folder opens and shows nothing, a link's menu doesn't show, and the part doesn't become the in-app browser.
@@ -328,6 +331,15 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
   The list holds the window's keys as the person bound them, the stop key, marked global since it works while agents act in another app, and on macOS the app and window menus' keys, Quit, Hide, Hide Others, Minimize and Close Window, with no command, since they quit, hide or close the app while its window is focused.
   The edit menu's keys, such as copy, paste, undo and select all, are not on it, so agents can use them freely.
 - `appWindows.list()` and `shortcuts.list()` are empty while the app's main process isn't connected; `onChanged` is called when a list changes and each time the main process connects or goes, even with no window open, but not when the same main process reports the same list again, and the runtime withdraws its listeners when the part deactivates.
+
+## An update being prepared
+
+- While Noldova Desktop prepares an update, the runtime starts no program, and a runtime part's `startProcessAsync` or `startPseudoTerminalAsync` fails with an `UpdatePreparingException`.
+- A runtime part's context says whether an update is being prepared with `updates.isPreparing`, also to a part that starts during the preparation, and calls the listeners of `updates.onChanged(listener)` when that changes.
+  They hear a preparation that starts before the runtime refuses any program for it, so a module can hold its work back and nothing fails, and they hear one that is given up once programs start again, so the module goes on.
+- An update that goes on stops the runtime, and the listeners hear nothing more; the module does what it held back after the restart.
+- A preparation whose updater goes away without a word counts as given up, as [RUNTIME.md](RUNTIME.md) says.
+- The runtime withdraws the listeners when the part deactivates.
 
 ## Undo
 

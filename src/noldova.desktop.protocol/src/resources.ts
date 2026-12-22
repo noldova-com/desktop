@@ -367,6 +367,7 @@ export class Resources {
   public static readonly fragmentGroup: string = "fragment";
   public static readonly parameterSeparator: string = "&";
   public static readonly webViewPrivacyField: string = "privacy";
+  public static readonly popUpsField: string = "popUps";
   public static readonly webViewSettingsField: string = "settings";
   public static readonly partitionConnectionsField: string = "partitionConnections";
   public static readonly thirdPartyCookiesField: string = "thirdPartyCookies";
@@ -383,6 +384,7 @@ export class Resources {
   public static readonly siteUseField: string = "siteUse";
   public static readonly webViewInjectionLimit: number = 1024 * 1024;
   public static readonly frameOriginField: string = "frameOrigin";
+  public static readonly isPopUpField: string = "isPopUp";
   public static readonly parametersField: string = "parameters";
   public static readonly requiredField: string = "required";
   public static readonly valuesField: string = "values";

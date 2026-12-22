@@ -707,7 +707,7 @@ export declare enum WebViewEventKind {
   NavigationRefused = "NavigationRefused",
 
   /**
-   * The person activated a same-tab link that starts a main-frame document navigation in public mode.
+   * The person activated a same-tab link that starts a permitted main-frame document navigation, in public mode and in a view that keeps to its allowed origins.
    * In-page navigation, including fragment jumps and links handled with `intercept()`, raises no event.
    * The sole detail is the clicked `address`. A module decides what this grants.
    * Never treat the event as proof that the site was visited or apply it to a forwarding destination.
@@ -715,7 +715,7 @@ export declare enum WebViewEventKind {
   LinkPressed = "LinkPressed",
 
   /**
-   * The person clicked, tapped or pressed a key in the page, or in one of its frames, for the first time since the page loaded; its only detail is the `origin` of the page itself.
+   * The person clicked, tapped or pressed a key in the page, or in one of its frames, for the first time since the page loaded; its details are the `origin` of the page itself and, only for a page in the view's pop-up, `isPopUp`, `true`.
    * Only a module whose `webViews.json` declares `privacy.siteUse` gets it, and only its runtime part.
    * Input the runtime part sends and events a page's script makes never raise it.
    */
@@ -3951,6 +3951,11 @@ export declare class WebViewRequest {
   public readonly frameOrigin: string | null;
 
   /**
+   * Whether the view's pop-up asks, whose page the page's origin then is, rather than the view's own page.
+   */
+  public readonly isPopUp: boolean;
+
+  /**
    * Creates the request.
    *
    * @param viewId The view's id.
@@ -3958,6 +3963,7 @@ export declare class WebViewRequest {
    * @param resourceType What the page asks it for.
    * @param pageOrigin The origin of the view's page.
    * @param frameOrigin The origin of the document that asks; `null` by default.
+   * @param isPopUp Whether the view's pop-up asks; `false` by default.
    * @throws ArgumentException synchronously when a text is blank.
    *
    * @example
@@ -3967,7 +3973,7 @@ export declare class WebViewRequest {
    * export const request: WebViewRequest = new WebViewRequest("1", "https://ads.example/ad.js", WebViewResourceType.Script, "https://example.com", "https://example.com");
    * ```
    */
-  public constructor(viewId: string, url: string, resourceType: WebViewResourceType, pageOrigin: string, frameOrigin?: string | null);
+  public constructor(viewId: string, url: string, resourceType: WebViewResourceType, pageOrigin: string, frameOrigin?: string | null, isPopUp?: boolean);
 
   /**
    * Reads a request from its wire form.
@@ -4089,10 +4095,16 @@ export declare class WebViewDocument {
   public readonly url: string;
 
   /**
+   * Whether the view's pop-up loads the page, rather than the view itself.
+   */
+  public readonly isPopUp: boolean;
+
+  /**
    * Creates the document.
    *
    * @param viewId The view's id.
    * @param url The page's address.
+   * @param isPopUp Whether the view's pop-up loads the page; `false` by default.
    * @throws ArgumentException synchronously when a text is blank.
    *
    * @example
@@ -4102,7 +4114,7 @@ export declare class WebViewDocument {
    * export const page: WebViewDocument = new WebViewDocument("1", "https://example.com/");
    * ```
    */
-  public constructor(viewId: string, url: string);
+  public constructor(viewId: string, url: string, isPopUp?: boolean);
 
   /**
    * Reads a document from its wire form.
@@ -4253,6 +4265,14 @@ export declare class WebViewDeclaration {
   public readonly privacy: WebViewPrivacyDeclaration | null;
 
   /**
+   * Whether a script's `window.open` that asks for a popup, on the person's
+   * own press and without `noopener`, opens a small window of the host's that
+   * keeps its tie to the page; such requests go the `newWindows` way
+   * otherwise.
+   */
+  public readonly popUps: boolean;
+
+  /**
    * Creates the declaration.
    *
    * @param methods The methods; none by default.
@@ -4265,6 +4285,8 @@ export declare class WebViewDeclaration {
    * @param filter What the module's filter does; `null`, for none, by default.
    * @param privacy What the module asks of its views' privacy; `null`, for
    * nothing, by default.
+   * @param popUps Whether a page's popup request opens a pop-up window tied to
+   * it; `false` by default.
    * @throws ArgumentException synchronously when a method or an event is
    * named twice, an event is not a domain, a dot and a name, a key is named
    * twice across `keys` and `loadingKeys`, a platform's key belongs to two of
@@ -4280,7 +4302,7 @@ export declare class WebViewDeclaration {
    * ```
    */
   public constructor(methods?: readonly WebViewMethod[], events?: readonly string[], keys?: readonly WebViewKey[], newWindows?: boolean, loadingKeys?: readonly WebViewKey[],
-    watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null);
+    watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null, popUps?: boolean);
 
   /**
    * Reads a declaration from its wire form; every field is optional.
@@ -6712,6 +6734,8 @@ export declare class ShellNotifications {
    * database damaged, keyed by the database's owner; an error that names the
    * last backup that passed its check. Each start posts it again until the
    * person has read, dismissed or cleared it.
+   * It is also posted the first time a module's database shows damage while
+   * the runtime runs, once until the runtime starts again.
    */
   public static readonly databaseDamaged: QualifiedName;
 

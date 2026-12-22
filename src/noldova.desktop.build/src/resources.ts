@@ -759,6 +759,9 @@ export class Resources {
   public static readonly lockfileLinuxPlatform: string = "linux";
   public static readonly lockfilePlatforms: ReadonlyMap<string, string> = new Map([[Resources.windowsTarget, "win32"], [Resources.macosTarget, "darwin"], [Resources.linuxTarget, Resources.lockfileLinuxPlatform]]);
   public static readonly lockfileLinuxLibrary: string = "glibc";
+  public static readonly lockfileMuslLibrary: string = "musl";
+  public static readonly lockfileAny: string = "any";
+  public static readonly linuxLoaderScript: string = "/usr/bin/ldd";
   public static readonly lockfileVersionField: string = "lockfileVersion";
   public static readonly lockfilePackagesField: string = "packages";
   public static readonly lockfileDependenciesField: string = "dependencies";
@@ -921,6 +924,7 @@ export class Resources {
   public static readonly escapeKey: string = "Escape";
   public static readonly spaceKey: string = "Space";
   public static readonly newWindowsField: string = "newWindows";
+  public static readonly popUpsField: string = "popUps";
   public static readonly filterField: string = "filter";
   public static readonly webViewSettingsField: string = "settings";
   public static readonly requestsField: string = "requests";
@@ -1168,7 +1172,7 @@ export class Resources {
     "Input.setInterceptDrags", "DOM.getFileInfo", "Input.setIgnoreInputEvents"
   ];
   public static readonly webViewRefusedDomains: readonly string[] = ["Target", "Browser", "Fetch", "Security"];
-  public static readonly webViewFields: readonly string[] = [Resources.methodsKind, Resources.eventsKind, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField, Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField];
+  public static readonly webViewFields: readonly string[] = [Resources.methodsKind, Resources.eventsKind, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField, Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField, Resources.popUpsField];
   public static readonly webViewFilterFields: readonly string[] = [Resources.requestsField, Resources.injectField, Resources.pagesField];
   public static readonly webViewPrivacyFields: readonly string[] = [Resources.webViewSettingsField, Resources.partitionConnectionsField, Resources.scriptField, Resources.siteUseField];
   public static readonly webViewMethodFields: readonly string[] = [Resources.nameField, Resources.parametersField];
@@ -1180,11 +1184,12 @@ export class Resources {
   public static readonly webViewStandardPlatforms: string = "Windows and Linux";
   public static readonly webViewMacPlatform: string = "macOS";
   public static readonly webViewFileInvalid: string =
-    `must be an object with optional ${Resources.methodsKind}, ${Resources.eventsKind}, ${Resources.keysField}, ${Resources.newWindowsField}, ${Resources.loadingKeysField}, ${Resources.watchedKeysField}, ${Resources.filterField} and ${Resources.webViewPrivacyField}`;
+    `must be an object with optional ${Resources.methodsKind}, ${Resources.eventsKind}, ${Resources.keysField}, ${Resources.newWindowsField}, ${Resources.loadingKeysField}, ${Resources.watchedKeysField}, ${Resources.filterField}, ${Resources.webViewPrivacyField} and ${Resources.popUpsField}`;
   public static readonly webViewMethodRepeated: string = "names a method more than once";
   public static readonly webViewEventsInvalid: string =
     "must list its events once each as a debugging protocol domain, a dot and a name, such as Page.loadEventFired";
   public static readonly webViewNewWindowsNotBoolean: string = `must say ${Resources.newWindowsField} as true or false`;
+  public static readonly webViewPopUpsNotBoolean: string = `must say ${Resources.popUpsField} as true or false`;
   public static readonly webViewFilterInvalid: string = `must give ${Resources.filterField} ${Resources.requestsField}, ${Resources.injectField} or ${Resources.pagesField}, each as true or false, at least one of them true`;
   public static readonly webViewPrivacyInvalid: string = `must give ${Resources.webViewPrivacyField} ${Resources.webViewSettingsField}, ${Resources.partitionConnectionsField}, ${Resources.siteUseField} or ${Resources.scriptField}, each as true or false, at least one of them true, and ${Resources.scriptField} only with ${Resources.webViewSettingsField}`;
   public static readonly webViewKeysInvalid: string = `must name each of its keys and loading keys once, with at most ${Resources.webViewKeysLimit} names in all`;
@@ -1624,6 +1629,9 @@ export class Resources {
   public static readonly pkgutilPackagesOption: string = "--pkgs";
   public static readonly dpkgDebFieldOption: string = "--field";
   public static readonly debianPackageField: string = "Package";
+  public static readonly debianDescriptionField: string = "Description";
+  public static readonly debianBlankLine: string = ".";
+  public static readonly debianLicenseField: string = "License";
   public static readonly readlinkCommand: string = "readlink";
   public static readonly readlinkCanonicalOption: string = "--canonicalize-existing";
   public static readonly linuxCommandFolder: string = "/usr/bin";
@@ -2111,6 +2119,12 @@ export class Resources {
   public static readonly rootManifestUnreadable: string = `The root ${Resources.packageManifestFileName} could not be read as JSON.`;
   public static readonly acceptedLicensesField: string = "acceptedLicenses";
   public static readonly licenseField: string = "license";
+  public static readonly packageSummaryLimit: number = 80;
+  public static readonly packageSummaryInvalid: string =
+    `The root ${Resources.packageManifestFileName}'s ${Resources.descriptionField} must say in one line of at most ${Resources.packageSummaryLimit} characters what the app is; the Debian package shows it.`;
+  public static readonly packageDescriptionInvalid: string = `The root ${Resources.packageManifestFileName}'s desktop.packaging.${Resources.descriptionField} must be one line of text.`;
+  public static readonly packageLicenseInvalid: string =
+    `The root ${Resources.packageManifestFileName}'s ${Resources.licenseField} must name the app's license, such as MIT; the Debian package shows it.`;
   public static readonly packagingReasonField: string = "reason";
   public static readonly acceptedLicensesShape: string =
     `The root package.json's ${Resources.acceptedLicensesSection} must map each package, as <name>@<version>, to { "license": "<the exact license in its package.json>", "reason": "<why the app may ship it>" }.`;
@@ -2143,6 +2157,8 @@ export class Resources {
   public static readonly lockInBundleField: string = "inBundle";
   public static readonly lockLinkField: string = "link";
   public static readonly lockDevOptionalField: string = "devOptional";
+  public static readonly lockNeedFields: readonly string[] = [Resources.lockfileDependenciesField, Resources.manifestDevDependenciesField,
+    Resources.lockfileOptionalDependenciesField, Resources.lockfilePeerDependenciesField];
   public static readonly installedEntryFields: readonly string[] = [Resources.manifestVersionField, Resources.lockResolvedField, Resources.lockIntegrityField, Resources.lockLinkField];
   public static readonly ownArchiveFolder: RegExp = /^(?:\.\.\/)*_packages$/u;
   public static readonly omittedOptionalsField: string = "omittedOptionals";
@@ -5108,6 +5124,22 @@ export class Resources {
 
   public static formatDebianProfileInstalled(profile: string): string {
     return `${profile} is the package's AppArmor profile, which allows the program user namespaces, and it is loaded.`;
+  }
+
+  public static formatDebianFieldUnread(file: string, field: string, exitCode: number | null, output: string): string {
+    return `${file}'s ${field} could not be read: ${Resources.dpkgDebCommand} exited with ${exitCode}: ${output}`;
+  }
+
+  public static formatDebianDescriptionMissing(file: string, description: string): string {
+    return `${file} must have a summary and a description, but its ${Resources.debianDescriptionField} is ${JSON.stringify(description)}.`;
+  }
+
+  public static formatDebianLicenseWrong(file: string, shown: string, license: string): string {
+    return `${file} shows its license as "${shown}", not ${license}.`;
+  }
+
+  public static formatDebianFieldsChecked(summary: string, license: string): string {
+    return `The Debian package has a summary, "${summary}", a description and its license, ${license}.`;
   }
 
   public static formatDebianPackageTypeChecked(file: string): string {
