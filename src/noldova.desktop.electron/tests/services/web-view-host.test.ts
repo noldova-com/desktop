@@ -1368,6 +1368,31 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  @TestData(true, 2)
+  @TestData(false, 1)
+  public async loadsADroppedAddressOnceMoreWhileTheOlderPageLoadsOnlyWhenItsSessionSaysTheEngineBlockedIt(isBlocked: boolean, loads: number): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync();
+    await WebViewHostTests.openAsync(electron);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    session.addresses.set("example.com", ["93.184.216.34"]);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", [...WebViewHostTests.ALLOWED]);
+    await this.commandAsync(launcher, connection, WebViewAction.Navigate, "1", "https://example.com/a");
+    contents.loading = true;
+    Assert.isTrue(await session.requestAsync({ id: 1, url: "https://example.com/a", webContentsId: contents.id, resourceType: "mainFrame" }));
+    await this.commandAsync(launcher, connection, WebViewAction.Navigate, "1", "https://example.com/b");
+    Assert.isTrue(await session.requestAsync({ id: 2, url: "https://example.com/b", webContentsId: contents.id, resourceType: "mainFrame" }));
+    contents.show("https://example.com/a");
+
+    if (isBlocked)
+      session.endRequest(contents.id, 2, false, true);
+    else
+      session.endRequest(contents.id, 2, false);
+
+    Assert.areEqual(loads, contents.calls.filter(t => t === "load https://example.com/b").length);
+  }
+
+  @TestMethod
   public async endsOnlyTheWaitOfTheViewWhoseRequestEndedWithoutAContentsId(): Promise<void> {
     const [electron, launcher, connection] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ filter: { requests: true } }) });
     await WebViewHostTests.openAsync(electron);
