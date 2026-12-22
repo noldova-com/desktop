@@ -198,12 +198,49 @@ export class LockedInstallCheckTests {
   @TestData("{\"version\":\"1.0.0\",\"optional\":true}")
   @TestData("{\"version\":\"1.0.0\",\"devOptional\":true,\"os\":[\"PLATFORM\"]}")
   @TestData("{\"version\":\"1.0.0\",\"os\":[\"OTHER\"]}")
-  public async refusesAnInstallThatLeftOutALockedPackageThisPlatformTakes(entry: string): Promise<void> {
+  public async refusesAnInstallThatLeftOutALockedPackageAnInstalledOneNeeds(entry: string): Promise<void> {
     const left = JsonReader.parse(entry.replace("PLATFORM", process.platform).replace("OTHER", LockedInstallCheckTests.OTHER_PLATFORM)).toJson();
-    const locked = { ...LockedInstallCheckTests.HELD, "node_modules/left": left };
+    const locked = { ...LockedInstallCheckTests.HELD, "src/c": { version: "0.0.1", optionalDependencies: { left: "1.0.0" } }, "node_modules/left": left };
     await using tree = await LockedInstallCheckTests.createInstallAsync(LockedInstallCheckTests.HELD, Object.keys(LockedInstallCheckTests.HELD), locked);
 
     Assert.isFalse(await LockedInstallCheck.isInstalledAsync(tree.path));
+  }
+
+  @TestMethod
+  @TestData("a helper only a left-out package needs", true)
+  @TestData("a chain of two helpers", true)
+  @TestData("a helper of its own copy", true)
+  @TestData("a package an installed one needs", false)
+  @TestData("a package an installed one needs as a peer", false)
+  @TestData("a helper of a package that should be installed", false)
+  @TestData("a helper an installed package needs too", false)
+  @TestData("a required helper", false)
+  public async takesALeftOutPackageAsInstalledOnlyWhenEveryPackageThatNeedsItIsLeftOutToo(left: string, isInstalled: boolean): Promise<void> {
+    const other = { version: "1.0.0", optional: true, cpu: ["other"] };
+    const helper = { version: "1.0.0", optional: true };
+    const packages: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+      "a helper only a left-out package needs": { "node_modules/native": { ...other, dependencies: { helper: "1.0.0" } }, "node_modules/helper": helper },
+      "a chain of two helpers": {
+        "node_modules/native": { ...other, dependencies: { helper: "1.0.0" } },
+        "node_modules/helper": { ...helper, dependencies: { second: "1.0.0" } },
+        "node_modules/second": helper
+      },
+      "a helper of its own copy": { "node_modules/native": { ...other, dependencies: { b: "1.0.0" } }, "node_modules/native/node_modules/b": helper },
+      "a package an installed one needs": { "node_modules/native": helper },
+      "a package an installed one needs as a peer": { "node_modules/native": other, "node_modules/peer": helper },
+      "a helper of a package that should be installed": { "node_modules/native": { ...helper, dependencies: { helper: "1.0.0" } }, "node_modules/helper": helper },
+      "a helper an installed package needs too": { "node_modules/native": { ...other, dependencies: { shared: "1.0.0" } }, "node_modules/shared": helper },
+      "a required helper": { "node_modules/native": { ...other, dependencies: { helper: "1.0.0" } }, "node_modules/helper": { version: "1.0.0" } }
+    };
+    const locked = {
+      ...LockedInstallCheckTests.HELD,
+      "node_modules/a": { ...LockedInstallCheckTests.HELD["node_modules/a"], optionalDependencies: { native: "1.0.0", shared: "1.0.0" }, peerDependencies: { peer: "1.0.0" } },
+      "src/c": { version: "0.0.1", dependencies: { a: "1.0.0" } },
+      ...packages[left]
+    };
+    await using tree = await LockedInstallCheckTests.createInstallAsync(LockedInstallCheckTests.HELD, Object.keys(LockedInstallCheckTests.HELD), locked);
+
+    Assert.areEqual(isInstalled, await LockedInstallCheck.isInstalledAsync(tree.path));
   }
 
   @TestMethod

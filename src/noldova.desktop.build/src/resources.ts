@@ -2142,6 +2142,8 @@ export class Resources {
   public static readonly lockInBundleField: string = "inBundle";
   public static readonly lockLinkField: string = "link";
   public static readonly lockDevOptionalField: string = "devOptional";
+  public static readonly lockNeedFields: readonly string[] = [Resources.lockfileDependenciesField, Resources.manifestDevDependenciesField,
+    Resources.lockfileOptionalDependenciesField, Resources.lockfilePeerDependenciesField];
   public static readonly installedEntryFields: readonly string[] = [Resources.manifestVersionField, Resources.lockResolvedField, Resources.lockIntegrityField, Resources.lockLinkField];
   public static readonly ownArchiveFolder: RegExp = /^(?:\.\.\/)*_packages$/u;
   public static readonly omittedOptionalsField: string = "omittedOptionals";

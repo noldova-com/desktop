@@ -88,12 +88,36 @@ export class LockedInstallCheck {
       if (!Object.hasOwn(locked, location) || Resources.installedEntryFields.some(t => entry[t] !== held[t]) || !existsSync(path.join(root, location)))
         return false;
     }
+    const needed = LockedInstallCheck.listNeeded(locked);
     return Object.entries(locked).every(([location, value]) => location === String.empty || Object.hasOwn(installed, location)
-      || LockedInstallCheck.isLeftOut(LockedInstallCheck.toRecord(value)));
+      || (LockedInstallCheck.isOptional(LockedInstallCheck.toRecord(value)) && !needed.has(location)));
   }
 
-  private static isLeftOut(entry: JsonObject): boolean {
-    return (entry[Resources.optionalField] === true || entry[Resources.lockDevOptionalField] === true) && !PlatformFit.fits(entry, process.platform, process.arch);
+  private static isOptional(entry: JsonObject): boolean {
+    return entry[Resources.optionalField] === true || entry[Resources.lockDevOptionalField] === true;
+  }
+
+  private static listNeeded(locked: JsonObject): ReadonlySet<string> {
+    const needed = new Set(Object.keys(locked).filter(t => !t.split(Resources.pathSegmentSeparator).includes(Resources.nodeModulesFolder)));
+    for (const location of needed) {
+      const entry = LockedInstallCheck.toRecord(locked[location]);
+      for (const name of Resources.lockNeedFields.flatMap(t => Object.keys(LockedInstallCheck.toRecord(entry[t])))) {
+        const found = LockedInstallCheck.findNeeded(locked, location, name);
+        if (!Object.isNull(found) && PlatformFit.fits(LockedInstallCheck.toRecord(locked[found]), process.platform, process.arch))
+          needed.add(found);
+      }
+    }
+    return needed;
+  }
+
+  private static findNeeded(locked: JsonObject, location: string, name: string): string | null {
+    const segments = location === String.empty ? [] : location.split(Resources.pathSegmentSeparator);
+    for (let count = segments.length; count >= 0; count--) {
+      const candidate = [...segments.slice(0, count), Resources.nodeModulesFolder, name].join(Resources.pathSegmentSeparator);
+      if (Object.hasOwn(locked, candidate))
+        return candidate;
+    }
+    return null;
   }
 
   private static locate(location: string, links: ReadonlyMap<string, string>): string {
