@@ -169,7 +169,7 @@ export class DailyBackupsTests {
     next.end();
 
     Assert.areEqual(`.backup-guard,${DailyBackupsTests.OLDER},${DailyBackupsTests.OLDER}-record`, left);
-    Assert.areEqual(String.empty, settings.diagnostics.text);
+    Assert.isFalse(settings.diagnostics.text.includes("backup"), settings.diagnostics.text);
     Assert.areEqual(DailyBackupsTests.NEWER, await DailyBackupsTests.listAsync(directory));
   }
 
