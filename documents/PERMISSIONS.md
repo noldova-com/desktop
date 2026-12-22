@@ -73,6 +73,8 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
   Expiry gives `Expired`, withdrawal gives `Withdrawn`, and removing the answerer gives `Denied`.
   Neither the request content nor the caller's abort reason is forwarded.
   Answerers can ignore the reason.
+  Older runtimes give a generic `AbortError`.
+  If the reason is not a recognized `PermissionDecision`, the answerer knows only that the wait ended.
 - Disposing the answerer's registration denies the requests waiting for it, and the requesting module's log says why.
 - Without one, the request is `denied`, and the requesting module's log says why; Noldova Desktop's own card is still to come, as [Open points](#open-points) says.
 - For ordinary requests the answerer gets the request only when no remembered answer decides it.

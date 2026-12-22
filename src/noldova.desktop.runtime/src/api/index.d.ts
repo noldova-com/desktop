@@ -17342,6 +17342,8 @@ export interface IPermissionAnswerer {
    * @param signal Aborts when the question ends so the answerer can remove its card. Its reason is the
    * `PermissionDecision` that ended the wait, including `Expired` on timeout, `Withdrawn` on cancellation and
    * `Denied` on removal of the answerer. It contains no request content or caller abort reason.
+   * Older runtimes give a generic `AbortError`. If the reason is not a recognized `PermissionDecision`,
+   * the answerer knows only that the wait ended.
    * @returns A promise of the decision. An allowing or remembered decision counts only when the request offers its
    * option; any other answer, a rejection or a throw denies the request, and `Expired` expires it.
    * @example
