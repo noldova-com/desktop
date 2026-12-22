@@ -8234,6 +8234,9 @@ export interface IRuntimePart {
   /**
    * Deactivates the part when the runtime stops, before the runtime withdraws
    * what the part registered: it releases its timers, files and processes.
+   * It waits for every file write the part started: once every part has
+   * deactivated and every database has closed, whatever still runs 3 seconds
+   * later is ended with the process, which can cut a write short.
    *
    * @returns A promise that resolves once the part has released everything.
    * @example
