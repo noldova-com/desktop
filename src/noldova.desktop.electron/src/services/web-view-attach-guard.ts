@@ -52,6 +52,7 @@ export class WebViewAttachGuard {
     preferences.safeDialogs = true;
     preferences.disableHtmlFullscreenWindowResize = true;
     preferences.zoomMode = Resources.webViewZoomMode;
+    preferences.transparent = false;
   }
 
   private static viewOf(webPreferences: string | undefined): string | null {

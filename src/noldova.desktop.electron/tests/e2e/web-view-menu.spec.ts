@@ -216,12 +216,12 @@ test.describe("web view menus", () => {
       }).toPass({ timeout: 20000 });
       expect(await menus.readAsync("document.activeElement.id", frame)).toBe("plain");
       await menus.focusWindowAsync();
-      await menus.keepBusyAsync(frame, 3000);
+      await menus.keepBusyAsync(frame);
 
       expect([origin, await menus.giveFocusAndActAsync("Paste")]).toEqual([origin, false]);
 
-      const answered = Date.now();
-      expect(Number(await menus.readAsync("globalThis.busyUntil", frame))).toBeGreaterThan(answered);
+      menus.release();
+      expect(await menus.readAsync("globalThis.releasedWith", frame)).toBe(200);
       expect(await menus.readAsync("[document.activeElement.localName, document.getElementById(\"plain\").value].join()", frame)).toBe("body,abcd");
       expect(await menus.readFocusAsync()).toBe(`${menus.origin}/menus`);
     }

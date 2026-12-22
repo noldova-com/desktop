@@ -16,7 +16,7 @@ The names a module registers are in [ARCHITECTURE.md](ARCHITECTURE.md#names); ho
 
 A module's tests use Noldova Desktop's fakes of the interfaces Noldova Desktop hands the module's window and runtime parts, never fakes of their own, so a member Noldova Desktop adds to such an interface breaks no module's tests:
 - `@noldova/desktop.window/testing` has `FakeWindowPartContext`, with the fakes of its web views and secrets;
-- `@noldova/desktop.runtime/testing` has `FakeRuntimePartContext`, with the fakes of its database, settings, log, secrets, tools, permissions, web views and their relay, files, app windows and shortcuts, and `TemporaryFolderFixture`, a folder of the test's own under the operating system's temporary folder, made with `FolderCreation.createTemporaryAsync` and removed with everything in it when the test disposes of it, as `await using` does;
+- `@noldova/desktop.runtime/testing` has `FakeRuntimePartContext`, with the fakes of its database, settings, log, secrets, trash, tools, permissions, web views and their relay, files, app windows and shortcuts, and `TemporaryFolderFixture`, a folder of the test's own under the operating system's temporary folder, made with `FolderCreation.createTemporaryAsync` and removed with everything in it when the test disposes of it, as `await using` does;
 - `@noldova/desktop.protocol/testing` has their base, `Fake`, for a module that fakes an interface of its own the same way.
 
 Noldova Desktop ships no fake of what those fakes answer with, such as the `IWebViewHandle` that `openAsync` of `FakeWindowWebViews` returns or the `IWindowPalette` that `openBelowWindowRowAsync` of `FakeWindowPartContext` returns: a module's test gives the fake that answer itself, built on `Fake` when it records calls; Noldova Desktop's own fakes of them stay in the Window package's `tests/fixtures`.
@@ -306,6 +306,18 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
   - `NoDevice`: every call, when the main process has no device identity;
   - `Unprotected`: a save, when the system has no keyring that protects the value, and nothing is saved, and a read then too, naming the secret it didn't read;
   - `Undecryptable`: a read, when the keyring can't decrypt the value, which the module then saves again.
+
+## The system's trash
+
+- A runtime part moves its module's own files to the system's trash with its context's `trash.moveAsync(folder, name)`: the Trash on macOS, the Recycle Bin on Windows and the desktop's trash on Linux, where the person can take them back.
+  Nothing is ever deleted for good instead.
+  Where the system has no trash, as on Linux for a file on a system mount of its own such as a separate `/tmp`, the call fails as `Unavailable` and the item stays where it is.
+  It fails the same way on Windows for an item the drive's Recycle Bin wouldn't keep, such as a file larger than the bin.
+- The call moves one file, folder or link, named by its folder and its name in it, as [RUNTIME.md](RUNTIME.md#the-systems-trash) says.
+  The folder is the module's own data folder, its work folder or a folder in them, and never itself a link; the name is a single name, never a path.
+- A link moves as a link, and what it points to stays untouched, a Windows junction's target too.
+- The call doesn't check whether something uses the item, so the module does, before it asks.
+- Only the runtime part has the call; a window part asks its own runtime part, which decides what may go.
 
 ## The app's own windows and keys
 

@@ -66,6 +66,8 @@ A keep that comes while a restored page still waits for its scroll-back keeps th
   The element allows its page's new windows, so each request reaches the host, which [judges it](#new-windows) and opens none itself.
 - Since the view is an element of the window's page, the module's own menus, and Noldova Desktop's own menus, dialogs, cards and notifications, lie over it like over any other element, and the page under them stays live.
 - A view behind another tab of its group keeps its place, its page and its size, takes no clicks or focus, and still takes `navigateAsync`, `actAsync` and finding; it is hidden by `visibility` and `opacity`, never removed, so a tab switch shows the next view with no blank frame, and its page keeps running.
+  A view is opaque, so a page that sets no background stands on the engine's white, and one that asks for a dark color scheme, with `color-scheme`, on the engine's dark color, as in a web browser; the module's own color never shows through a page.
+  The element stays unseen, by `opacity`, until its first page commits, and again after a move in the window until its page is back, so the module's own color shows meanwhile and the empty start never flashes white.
   A stated limit: a page that paints no content, such as an empty body, takes no click for up to half a second after its new document starts, as in a web browser on the same engine, since the engine holds a new page's input until its first contentful paint, or for 500 ms when none comes.
   The hold counts from the start of the page's new document, not from its tab showing, so a view whose page loaded behind another tab takes the first click once that time has passed, and a page that paints content takes clicks once it paints.
 - While the person drags a tab or a toolbar item, the views take no pointer, so the drag passes over them.
@@ -220,7 +222,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `list()` | Lists the module's open views, each with its id, pane and profile key. |
 | `navigateAsync(id, url)`, `actAsync(id, action)` | Load an address, or go back, go forward, reload or stop, with the same answers as the bridge. |
 | `setAllowedOriginsAsync(id, origins, allowPublicNavigation?)` | Sets the origins the view may load; the module sets them from the person's answers and the app's settings, never from a tool's arguments alone. |
-| `setControlledAsync(id, isControlled)` | Marks whether an agent controls the view, so the window [keeps it painted](#a-controlled-view-keeps-painting) while hidden and no page of it [opens the print dialog](#printing); it ends once the engine has the print rule in the open page and its frames, and closing the view ends the mark. When the engine refuses the rule or takes longer than 2 seconds, the view stays the person's and the call fails as `Unavailable`. |
+| `setControlledAsync(id, isControlled)` | Marks whether an agent controls the view, so the window [keeps it painted](#a-controlled-view-keeps-painting) while hidden and no page of it [opens the print dialog](#printing); it ends once the engine has the print rule in the open page and its frames, and closing the view ends the mark. When the engine refuses the rule or takes longer than 2 seconds, the view stays the person's and the call fails as `Unavailable`; a page that waits for its next page's answer [needs no such confirmation](#printing). |
 | `leaveFullScreenAsync(id)` | Ends the [full screen](#full-screen) of the view's page; does nothing when it isn't in it. |
 | `filter(filter)` | Registers the module's [filter](#the-filter) for its views' pages, in place of any it had, and returns a release. |
 | `setFilteredAsync(id, isFiltered)` | Turns the filter on or off for one view, such as for a site the person trusts; it is on when a view opens. |
@@ -671,11 +673,11 @@ The file is an object with nine optional fields: `methods`, each `{ "name": "<Do
 - A name and a platform's key appear once across `keys` and `loadingKeys` together, with at most 32 names in all, and the `Key` event names a loading key the same way.
 - A watched key's keys are one to four of `Space` and the function keys, with no modifier, the same on every platform, and never a key that the operating system or Noldova Desktop holds; letters, digits, punctuation and editing keys can't be watched, so no module can follow what the person types.
   There are at most four watched keys, each named once across the file, and none of their keys is also in `keys` or `loadingKeys` on either platform.
-- A declared key goes ahead of the app's shortcuts in its views, so the build refuses one that is one of Noldova Desktop's default keys on that platform, but F6, Shift+F6 and `Mod+Slash` below, and the stop key's default, `Mod+Shift+Period`, which is never declarable:
+- A declared key goes ahead of the app's shortcuts in its views, so the build refuses one that is one of Noldova Desktop's default keys on that platform, but F6, Shift+F6 and `Mod+Slash` below, and the stop key's default, `Ctrl+Shift+Period`, which is never declarable:
 
 | Platform | Refused as Noldova Desktop's keys |
 |---|---|
-| Every platform | `Mod+Shift+P`, `Mod+Comma`, `Mod+W`, `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Mod+B`, `Mod+J`, `Mod+Alt+B`, `Mod+Shift+Quote`, `Mod+F6`, `Mod+Shift+F6`, `Mod+Shift+Period` |
+| Every platform | `Mod+Shift+P`, `Mod+Comma`, `Mod+W`, `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Mod+B`, `Mod+J`, `Mod+Alt+B`, `Mod+Shift+Quote`, `Mod+F6`, `Mod+Shift+F6`, `Ctrl+Shift+Period` |
 | Windows and Linux | `Alt+ArrowLeft`, `Alt+ArrowRight`, `Ctrl+PageDown`, `Ctrl+PageUp` |
 | macOS | `Mod+BracketLeft`, `Mod+BracketRight`, `Mod+Alt+ArrowRight`, `Mod+Alt+ArrowLeft` |
 
@@ -743,6 +745,10 @@ The print dialog blocks its page until the person answers it, so the host decide
 - A `print()` while the page loads waits for its load, as in a browser, and the rule is applied then, so an agent that takes the page in between gets no dialog.
 - The runtime part awaits `setControlledAsync` before the agent's first call, and before the first navigation of a view the agent opens, so the rule holds before any script of the page runs.
   When that call fails, the agent doesn't have the view and makes no call in it; a later try may succeed, such as once a busy page answers again.
+- While a page waits for its next page's answer, the engine holds back everything sent to the page, the rule too, so `setControlledAsync` doesn't wait for it there (#956).
+  The engine runs the rule before any later call of the agent, and the host refuses the agent's `Input` calls, which the engine doesn't hold back, as `Unavailable` until the rule is in.
+  The next page then loads before the rule is confirmed, so it opens no dialog, as below.
+  An agent that lets go meanwhile costs the next page nothing, since the rule that the page has is the stricter one.
 - The host replaces both calls in each page and frame before its scripts run, and judges them in a world of its own, which the page can't read or change.
   A view that gets its kept session back has no page process yet, so the host starts one first, by a load of `http://start.invalid/` that it stops at once and whose request it refuses, and restores the session once the engine has the rule, at most 2 seconds later.
   For this, the engine gives each frame of another process a debugging session, which starts the frame a little later, once the engine has confirmed the rule for that frame.
@@ -798,7 +804,7 @@ The print dialog blocks its page until the person answers it, so the host decide
 - A reply or an event that doesn't have the expected shape is a failure, never a guess.
 - The module's [filter](#the-filter) fails open, on purpose: it only adds to the checks above, which run before it and still refuse what they refuse.
 - The [print rule](#printing) fails closed for a page that loads: until the engine has confirmed the rule, the page opens no dialog at all, unless the site's own service worker serves it.
-  A page that is already open when an agent takes the view keeps the rule it had until the engine takes the new one, which comes before anything the agent does there.
+  A page that is already open when an agent takes the view keeps the rule it had until the engine takes the new one, which comes before anything the agent does there; until then, the host refuses the agent's input.
 - The [privacy settings](#privacy) fail open, on purpose, and the main process logs it: a page loads without those the engine doesn't take in time.
 - A method, an event or a parameter outside `webViews.json` is refused, and so is a view for a module without the file.
 

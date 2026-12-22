@@ -1635,6 +1635,67 @@ export class ToolPermissionsTests {
   }
 
   @TestMethod
+  public givesUpTheResourcesTurnWhenTheModuleWithdrawsAReturnedCallsRequestAndKeepsNoLaterAnswer(): Promise<void> {
+    const grants: ((decision: PermissionDecision) => void)[] = [];
+    const answerer = new PermissionAnswererFixture(() => new Promise(resolve => grants.push(resolve)));
+    return ToolPermissionsTests.withRegistryAsync(answerer, async registry => {
+      const page = new AbortController();
+      const request = { ...ToolPermissionsTests.REQUEST, options: [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny] };
+      const waiting: Promise<PermissionOutcome>[] = [];
+      const steps: string[] = [];
+      const handler = new ToolHandlerFixture(async t => {
+        steps.push("started");
+        waiting.push(t.requestPermissionAsync(request, waiting.length === 0 ? page.signal : undefined));
+        await answerer.waitForQuestionAsync(waiting.length);
+        return new ToolResult([]);
+      });
+      registry.register("notes", new ToolDescriptor({ ...ToolPermissionsTests.DELETE, inputSchema: { type: "object", properties: { note: { type: "string" } } }, resource: "/note" },
+        ToolPermissionsTests.TOOLS), handler, ToolPermissionsTests.TOOLS, new ModuleLogFixture());
+      const session = registry.openSession("conversation-1", {});
+
+      await session.callAsync("notes_delete", { note: "first" });
+      const second = session.callAsync("notes_delete", { note: "first" }, { deadlineMilliseconds: 5_000 });
+      await setImmediate();
+      steps.push("withdrawn");
+      page.abort();
+      grants[0]?.(PermissionDecision.AllowedAlways);
+      const outcome = await second;
+      const isSecondWaiting = answerer.signals[1]?.aborted === false;
+      grants[1]?.(PermissionDecision.Denied);
+      const decisions = (await Promise.all(waiting)).map(t => t.decision);
+
+      Assert.isFalse(outcome.isFailure);
+      Assert.areEqual("started,withdrawn,started", steps.join(","));
+      Assert.areEqual(true, answerer.signals[0]?.aborted);
+      Assert.isTrue(isSecondWaiting);
+      Assert.areEqual(`${PermissionDecision.Withdrawn},${PermissionDecision.Denied}`, decisions.join(","));
+    });
+  }
+
+  @TestMethod
+  public letsACallGoOnAfterItsModuleWithdrewItsRequest(): Promise<void> {
+    const answerer = new PermissionAnswererFixture(() => PermissionAnswererFixture.never());
+    return ToolPermissionsTests.withRegistryAsync(answerer, async registry => {
+      const page = new AbortController();
+      const handler = new ToolHandlerFixture(async t => {
+        const asking = t.requestPermissionAsync(ToolPermissionsTests.REQUEST, page.signal);
+        await answerer.waitForQuestionAsync(1);
+        page.abort();
+        await asking;
+        await t.requestPermissionAsync(ToolPermissionsTests.REQUEST, page.signal);
+        return new ToolResult([]);
+      });
+      registry.register("notes", new ToolDescriptor(ToolPermissionsTests.DELETE, ToolPermissionsTests.TOOLS), handler, ToolPermissionsTests.TOOLS, new ModuleLogFixture());
+
+      const outcome = await registry.openSession("conversation-1", {}).callAsync("notes_delete", {});
+
+      Assert.isFalse(outcome.isFailure);
+      Assert.areEqual(1, answerer.questions.length);
+      Assert.areEqual(`${PermissionDecision.Withdrawn},${PermissionDecision.Withdrawn}`, outcome.requests.map(t => t.decision).join(","));
+    });
+  }
+
+  @TestMethod
   public listsARememberedOnlyRequestWithNothingRememberedAsDenied(): Promise<void> {
     const answerer = new PermissionAnswererFixture();
     return ToolPermissionsTests.withRegistryAsync(answerer, async registry => {

@@ -20,6 +20,7 @@ export class RuntimeTestingApiTests {
       "FakeModuleLog",
       "FakeModuleSecrets",
       "FakeModuleSettings",
+      "FakeModuleTrash",
       "FakePermissionsContext",
       "FakeRuntimeFiles",
       "FakeRuntimePartContext",

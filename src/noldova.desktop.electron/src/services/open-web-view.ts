@@ -542,6 +542,8 @@ export class OpenWebView {
       const end = (kind: WebViewFailureKind): void => finish(OpenWebView.fail(call, kind));
       const go = (guest: IWebViewContents): void => {
         this.attachWaits.delete(go);
+        if (this.printGuard.isOwed && method.startsWith(Resources.inputDomainPrefix))
+          return end(WebViewFailureKind.Unavailable);
         this.endings.add(end);
         this.relay(guest, call, method, params, finish);
       };
@@ -578,8 +580,10 @@ export class OpenWebView {
     const isFrame = request.resourceType === Resources.subFrameResource;
     if (isPage && !isRedirect && request.url === Resources.processStartPage)
       return { cancel: true };
-    if (isPage && (!isRedirect || this.pageLoad?.id === request.id))
+    if (isPage && (!isRedirect || this.pageLoad?.id === request.id)) {
       this.pageLoad = request;
+      this.printGuard.noteLeave(request.id);
+    }
     const policy = isPage && isRedirect
       ? this.pagePolicies.get(request.id) ?? this.loadingPolicy ?? new WebViewNavigationPolicy(this.policy.origins)
       : isPage ? this.loadingPolicy ?? this.policy : this.policy;
@@ -611,7 +615,8 @@ export class OpenWebView {
   public async judgeResponseAsync(request: IWebViewRequest): Promise<IWebViewResponseAnswer> {
     const guest = this.guest;
     const needsRule = request.resourceType === Resources.mainFrameResource && !Object.isNull(guest);
-    const ruled = needsRule ? this.printGuard.isInPlaceAsync(guest) : Promise.resolve(true);
+    this.printGuard.endLeave(request.id);
+    const ruled = needsRule ? this.printGuard.coversNextPageAsync(guest) : Promise.resolve(true);
     if (!await this.allowsResponseAsync(request, ruled))
       return { cancel: true };
     if (await ruled)
@@ -686,6 +691,7 @@ export class OpenWebView {
   }
 
   private endCommits(): void {
+    this.printGuard.endLeave();
     this.commit.end();
     this.frameCommits.clear();
   }
@@ -706,6 +712,7 @@ export class OpenWebView {
 
   public noteRequestEnd(requestId: number, isAborted: boolean): void {
     this.endRequest(requestId);
+    this.printGuard.endLeave(requestId);
     this.answering.delete(requestId);
     if (isAborted && this.answeredPage !== requestId)
       this.keepShownPage(requestId);

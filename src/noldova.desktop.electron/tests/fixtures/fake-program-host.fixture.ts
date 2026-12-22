@@ -33,6 +33,7 @@ export class FakeProgramHost implements IProgramHost {
   public readonly runs: IFakeRun[] = [];
   public readonly starts: IFakeStart[] = [];
   public stops: number = 0;
+  public answers: ((file: string, programArguments: readonly string[]) => Promise<string> | null) | null = null;
 
   public static settleAsync(): Promise<void> {
     return new Promise<void>(resolve => setImmediate(resolve));
@@ -45,6 +46,9 @@ export class FakeProgramHost implements IProgramHost {
   public runAsync(file: string, programArguments: readonly string[], environment: NodeJS.ProcessEnv): Promise<string> {
     const run: IFakeRun = { file, programArguments, environment, answer: Promise.withResolvers<string>() };
     this.runs.push(run);
+    const answered = this.answers?.(file, programArguments) ?? null;
+    if (!Object.isNull(answered))
+      return answered;
     this.pending.push(run);
     return run.answer.promise;
   }

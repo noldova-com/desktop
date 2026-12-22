@@ -9,7 +9,7 @@
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { SettingChange, WebViewEvent } from "@noldova/desktop.protocol";
 import { Fake, type UnansweredCallException } from "@noldova/desktop.protocol/testing";
-import type { ClientClosure, FolderCreation, IAppShortcuts, IAppWindows, IModuleDatabase, IModuleLog, IModuleSecrets, IModuleSettings, IPermissionsContext, IRuntimeFiles,
+import type { ClientClosure, FolderCreation, IAppShortcuts, IAppWindows, IModuleDatabase, IModuleLog, IModuleSecrets, IModuleSettings, IModuleTrash, IPermissionsContext, IRuntimeFiles,
   IRuntimePartContext, IRuntimeWebViews, IToolsContext, IWebViewRelay, PermissionRevocation, Registration, RegistrationException,
   WebViewFailureException, WebViewProtocolEvent } from "@noldova/desktop.runtime";
 
@@ -104,6 +104,12 @@ export declare class FakeRuntimePartContext extends Fake<IRuntimePartContext> im
    * and answers of its own.
    */
   public readonly secrets: FakeModuleSecrets;
+
+  /**
+   * The fake that stands in for {@link IRuntimePartContext.trash}, with calls
+   * and answers of its own.
+   */
+  public readonly trash: FakeModuleTrash;
 
   /**
    * The fake that stands in for {@link IRuntimePartContext.appWindows}, with
@@ -652,7 +658,7 @@ export declare class FakeRuntimePartContext extends Fake<IRuntimePartContext> im
 
   /**
    * The fakes it holds, its database, settings, log, tools, permissions,
-   * web views, files, secrets, app windows and shortcuts, which
+   * web views, files, secrets, trash, app windows and shortcuts, which
    * {@link Fake.beStrict} makes strict with it.
    *
    * @returns The fakes it holds.
@@ -1218,6 +1224,48 @@ export declare class FakeModuleSecrets extends Fake<IModuleSecrets> implements I
    * ```
    */
   public readonly isSetAsync: IModuleSecrets["isSetAsync"];
+}
+
+/**
+ * A fake of {@link IRuntimePartContext.trash}, the module's way to the system's
+ * trash, for a module's tests: it records every call and moves nothing, and a
+ * test answers each member with {@link Fake.answer}.
+ *
+ * A member throws {@link UnansweredCallException}, naming it, until the test
+ * answers it.
+ *
+ * @example
+ * ```ts
+ * import { FakeModuleTrash } from "@noldova/desktop.runtime/testing";
+ *
+ * export function takesAll(): FakeModuleTrash {
+ *   const trash = new FakeModuleTrash();
+ *   trash.answer("moveAsync", () => Promise.resolve());
+ *   return trash;
+ * }
+ * ```
+ */
+export declare class FakeModuleTrash extends Fake<IModuleTrash> implements IModuleTrash {
+  /**
+   * Stands in for {@link IModuleTrash.moveAsync}. Records each call, which
+   * {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { FakeModuleTrash } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerMoveAsync(fake: FakeModuleTrash): void {
+   *   fake.answer("moveAsync", () => Promise.resolve());
+   * }
+   * ```
+   */
+  public readonly moveAsync: IModuleTrash["moveAsync"];
 }
 
 /**

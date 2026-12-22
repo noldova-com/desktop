@@ -1923,6 +1923,12 @@ export interface IMainProcessEnvironment {
   readonly files: IMainProcessFiles;
 
   /**
+   * Reads an item before it goes to the system's trash: `lstat`, `realpath` and `statfs` from `fs/promises` of
+   * Electron's `node:original-fs`, which reads an `.asar` archive as the file it is.
+   */
+  readonly diskFiles: IDiskFiles;
+
+  /**
    * Identifies processes by process id and start time, for the launch barrier and the update stop.
    */
   readonly presence: Pick<ProcessPresence, "stampAsync" | "isRunningAsync">;
@@ -6073,7 +6079,7 @@ export interface IShortcutHost {
    * import type { IShortcutHost } from "@noldova/desktop.electron";
    *
    * export function take(host: IShortcutHost, stop: () => void): boolean {
-   *   return host.register("CommandOrControl+Shift+.", stop);
+   *   return host.register("Control+Shift+.", stop);
    * }
    * ```
    */
@@ -6088,7 +6094,7 @@ export interface IShortcutHost {
    * import type { IShortcutHost } from "@noldova/desktop.electron";
    *
    * export function release(host: IShortcutHost): void {
-   *   host.unregister("CommandOrControl+Shift+.");
+   *   host.unregister("Control+Shift+.");
    * }
    * ```
    */
@@ -7022,6 +7028,92 @@ export interface IPathCommandFiles {
    * ```
    */
   symlink(target: string, link: string): Promise<void>;
+}
+
+/**
+ * The reads the main process checks an item with before it goes to the system's trash, as Node.js's `fs/promises`
+ * provides them.
+ */
+export interface IDiskFiles {
+  /**
+   * Reads a file's own status, without following it when it is a link.
+   *
+   * @param file The file.
+   * @returns A promise of its status; rejects with code `ENOENT` when it is missing.
+   * @example
+   * ```ts
+   * import type { IDiskFiles } from "@noldova/desktop.electron";
+   *
+   * export async function sizeAsync(files: IDiskFiles, file: string): Promise<number> {
+   *   return (await files.lstat(file)).size;
+   * }
+   * ```
+   */
+  lstat(file: string): Promise<IDiskFileStatus>;
+
+  /**
+   * Finds a file's real path, following every link on the way.
+   *
+   * @param file The file.
+   * @returns A promise of its real path; rejects with code `ENOENT` when it is missing.
+   * @example
+   * ```ts
+   * import type { IDiskFiles } from "@noldova/desktop.electron";
+   *
+   * export function realPathAsync(files: IDiskFiles): Promise<string> {
+   *   return files.realpath("/data/modules/notes");
+   * }
+   * ```
+   */
+  realpath(file: string): Promise<string>;
+
+  /**
+   * Reads the size of the volume a folder is on.
+   *
+   * @param folder The folder.
+   * @returns A promise of the volume's size, in blocks.
+   * @example
+   * ```ts
+   * import type { IDiskFiles } from "@noldova/desktop.electron";
+   *
+   * export async function volumeSizeAsync(files: IDiskFiles): Promise<number> {
+   *   const { bsize, blocks } = await files.statfs("C:\\");
+   *   return bsize * blocks;
+   * }
+   * ```
+   */
+  statfs(folder: string): Promise<IDiskSpace>;
+}
+
+/**
+ * The part of a file's own status the main process reads before the file goes to the system's trash, as Node.js's
+ * `Stats` provides it.
+ */
+export interface IDiskFileStatus extends IShownPathStatus {
+  /**
+   * The file's size in bytes.
+   */
+  readonly size: number;
+
+  /**
+   * The number of the volume the file is on.
+   */
+  readonly dev: number;
+}
+
+/**
+ * The size of a volume, as Node.js's `StatsFs` provides it.
+ */
+export interface IDiskSpace {
+  /**
+   * The size of a block in bytes.
+   */
+  readonly bsize: number;
+
+  /**
+   * How many blocks the volume has.
+   */
+  readonly blocks: number;
 }
 
 /**

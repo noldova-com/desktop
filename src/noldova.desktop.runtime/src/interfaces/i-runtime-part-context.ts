@@ -27,6 +27,7 @@ import type { IModuleDatabase } from "./i-module-database.js";
 import type { IModuleLog } from "./i-module-log.js";
 import type { IModuleSecrets } from "./i-module-secrets.js";
 import type { IModuleSettings } from "./i-module-settings.js";
+import type { IModuleTrash } from "./i-module-trash.js";
 import type { IPermissionsContext } from "./i-permissions-context.js";
 import type { IRuntimeFiles } from "./i-runtime-files.js";
 import type { IRuntimeWebViews } from "./i-runtime-web-views.js";
@@ -50,6 +51,8 @@ export interface IRuntimePartContext {
   readonly files: IRuntimeFiles;
 
   readonly secrets: IModuleSecrets;
+
+  readonly trash: IModuleTrash;
 
   readonly appWindows: IAppWindows;
 

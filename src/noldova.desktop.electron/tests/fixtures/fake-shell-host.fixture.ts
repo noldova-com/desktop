@@ -17,6 +17,7 @@ export class FakeShellHost implements IShellHost {
   public readonly shownFiles: string[] = [];
   public readonly trashed: string[] = [];
   public trashFailure: Error | null = null;
+  public trashHold: Promise<void> | null = null;
 
   public openPath(path: string): Promise<string> {
     this.opened.push(path);
@@ -34,6 +35,8 @@ export class FakeShellHost implements IShellHost {
 
   public trashItem(path: string): Promise<void> {
     this.trashed.push(path);
+    if (!Object.isNull(this.trashHold))
+      return this.trashHold;
     return Object.isNull(this.trashFailure) ? Promise.resolve() : Promise.reject(this.trashFailure);
   }
 }

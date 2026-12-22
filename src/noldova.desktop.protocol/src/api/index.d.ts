@@ -284,6 +284,26 @@ export declare enum SecretFailureKind {
 }
 
 /**
+ * Why the main process didn't move the item of a `TrashCommand` to the system's trash.
+ */
+export declare enum TrashFailureKind {
+  /**
+   * The item, or its folder, isn't there.
+   */
+  Missing = "Missing",
+
+  /**
+   * The folder isn't a real folder's own absolute path, such as one behind a link, or the name isn't a single name on this system.
+   */
+  Unsafe = "Unsafe",
+
+  /**
+   * The system didn't take the item, such as on a drive without a trash, and nothing was deleted instead.
+   */
+  Refused = "Refused"
+}
+
+/**
  * Why a module's secret call failed, which `SecretFailures.reasonOf` reads from the call's `Unavailable` failure, so a
  * module can tell the person what to do without reading the message.
  */
@@ -5402,6 +5422,156 @@ export declare class SecretAnswered {
 }
 
 /**
+ * The runtime's call to move one item of a module's folder to the system's trash, in `desktop.trashCommand`, which only the
+ * main process gets and answers with a `TrashAnswered`.
+ */
+export declare class TrashCommand {
+  /**
+   * The number that the answer names.
+   */
+  public readonly call: number;
+
+  /**
+   * The real path of the item's folder.
+   */
+  public readonly folder: string;
+
+  /**
+   * The item's name in the folder, never a path.
+   */
+  public readonly name: string;
+
+  /**
+   * Creates the command.
+   *
+   * @param call A positive integer.
+   * @param folder The real path of the item's folder.
+   * @param name The item's name in the folder.
+   * @throws ArgumentException synchronously when the call is invalid, the folder is empty or holds a null character, or the
+   * name isn't a single name.
+   *
+   * @example
+   * ```ts
+   * import { TrashCommand } from "@noldova/desktop.protocol";
+   *
+   * export const command: TrashCommand = new TrashCommand(1, "/home/person/.noldova/desktop/modules/notes", "draft.txt");
+   * ```
+   */
+  public constructor(call: number, folder: string, name: string);
+
+  /**
+   * Whether a text is the single name of an item in a folder: not empty, not `.` or `..`, with no slash or null character;
+   * on Windows also with no backslash or colon, and no dot or space at its end, since Windows reads those as a path or as
+   * another name.
+   *
+   * @param name The text.
+   * @param platform The platform, as Node.js names it; `null`, the default, checks only what holds on every platform.
+   * @returns Whether it is a single name.
+   *
+   * @example
+   * ```ts
+   * import { TrashCommand } from "@noldova/desktop.protocol";
+   *
+   * export const isName: boolean = TrashCommand.isItemName("../notes", "linux"); // false
+   * ```
+   */
+  public static isItemName(name: string, platform?: string | null): boolean;
+
+  /**
+   * Reads a command from its wire form, which accepts no unknown fields.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The command.
+   * @throws JsonException synchronously when the value is not a valid command.
+   *
+   * @example
+   * ```ts
+   * import { TrashCommand } from "@noldova/desktop.protocol";
+   *
+   * export const command: TrashCommand = TrashCommand.fromJson({ call: 1, folder: "/data/notes", name: "draft.txt" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): TrashCommand;
+
+  /**
+   * Writes the command in its wire form.
+   *
+   * @returns The command's JSON object.
+   *
+   * @example
+   * ```ts
+   * import { TrashCommand } from "@noldova/desktop.protocol";
+   *
+   * export const json: string = JSON.stringify(new TrashCommand(1, "/data/notes", "draft.txt").toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The main process's answer to a `TrashCommand`, in `desktop.trashAnswered`: the item is in the trash, or why it isn't.
+ */
+export declare class TrashAnswered {
+  /**
+   * The number of the call it answers.
+   */
+  public readonly call: number;
+
+  /**
+   * Why the item wasn't moved, or `null` when it was.
+   */
+  public readonly failure: TrashFailureKind | null;
+
+  /**
+   * Creates the answer.
+   *
+   * @param call A positive integer.
+   * @param failure Why the item wasn't moved; `null`, the default, when it was.
+   * @throws ArgumentException synchronously when the call is invalid.
+   *
+   * @example
+   * ```ts
+   * import { TrashAnswered, TrashFailureKind } from "@noldova/desktop.protocol";
+   *
+   * export const answered: TrashAnswered = new TrashAnswered(1, TrashFailureKind.Missing);
+   * ```
+   */
+  public constructor(call: number, failure?: TrashFailureKind | null);
+
+  /**
+   * Reads an answer from its wire form, which accepts no unknown fields.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The answer.
+   * @throws JsonException synchronously when the value is not a valid answer.
+   *
+   * @example
+   * ```ts
+   * import { TrashAnswered } from "@noldova/desktop.protocol";
+   *
+   * export const answered: TrashAnswered = TrashAnswered.fromJson({ call: 1, failure: "Refused" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): TrashAnswered;
+
+  /**
+   * Writes the answer in its wire form, leaving out a missing failure.
+   *
+   * @returns The answer's JSON object.
+   *
+   * @example
+   * ```ts
+   * import { TrashAnswered } from "@noldova/desktop.protocol";
+   *
+   * export const json: string = JSON.stringify(new TrashAnswered(1).toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * A module's secret by its name: the payload of `desktop.removeSecret` and `desktop.secretStatus`.
  */
 export declare class SecretReference {
@@ -6120,7 +6290,7 @@ export declare class AppShortcut {
    * ```ts
    * import { AppShortcut, KeyChord } from "@noldova/desktop.protocol";
    *
-   * export const stop: AppShortcut = new AppShortcut(KeyChord.parse("Mod+Shift+Period"), "desktop.stopAgentControl", true);
+   * export const stop: AppShortcut = new AppShortcut(KeyChord.parse("Ctrl+Shift+Period"), "desktop.stopAgentControl", true);
    * ```
    */
   public constructor(key: KeyChord, command: string | null, isGlobal: boolean);
@@ -6287,7 +6457,7 @@ export declare class AgentControlState {
  */
 export declare class ShellKeys {
   /**
-   * The stop key's default, `Mod+Shift+Period`, for `desktop.stopAgentControl`.
+   * The stop key's default, `Ctrl+Shift+Period`, for `desktop.stopAgentControl`.
    */
   public static readonly stopAgentControl: KeyChord;
 
@@ -6452,6 +6622,13 @@ export declare class ShellEvents {
    * main process answers with `desktop.secretAnswered`.
    */
   public static readonly secretCommand: QualifiedName;
+
+  /**
+   * `desktop.trashCommand`: the runtime asks the main process to move one item of a module's folder to the system's trash; the
+   * runtime sends it to one main process only, and its payload is a `TrashCommand`, which the main process answers with
+   * `desktop.trashAnswered`.
+   */
+  public static readonly trashCommand: QualifiedName;
 
   /**
    * `desktop.agentControlChanged`: agent control stopped or resumed, or the first agent session opened or the last one ended;
@@ -6850,6 +7027,12 @@ export declare class ShellMethods {
    * The runtime takes an answer only from the main process it sent the command to.
    */
   public static readonly secretAnswered: QualifiedName;
+
+  /**
+   * `desktop.trashAnswered`: the main process answers a `desktop.trashCommand`; its payload is a `TrashAnswered`.
+   * The runtime takes an answer only from the main process it sent the command to.
+   */
+  public static readonly trashAnswered: QualifiedName;
 
   /**
    * `desktop.agentControl`: reads whether agent control is stopped and whether any agent session is open; it takes no
