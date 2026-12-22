@@ -20,6 +20,7 @@ export class WebViewEventTests {
     [WebViewEventKind.State, { address: "https://example.com/", title: "Example", isLoading: false, canGoBack: true, canGoForward: false }],
     [WebViewEventKind.LoadFailed, { address: "https://example.com/", code: -105, description: "ERR_NAME_NOT_RESOLVED" }],
     [WebViewEventKind.LinkPressed, { address: "https://example.net/" }],
+    [WebViewEventKind.PageUsed, { origin: "https://example.net" }],
     [WebViewEventKind.NavigationRefused, { address: "https://example.net/", origin: "https://example.net", isRedirect: true, fromPress: false }],
     [WebViewEventKind.FrameNavigationRefused, { address: "https://example.net/", origin: "https://example.net", isRedirect: false, frameId: 7 }],
     [WebViewEventKind.Crashed, {}],
@@ -100,6 +101,13 @@ export class WebViewEventTests {
   }
 
   @TestMethod
+  public carriesThePersonsUseOfAPopUpsPageMarkedAsThePopUps(): void {
+    const text = "{\"module\":\"browser\",\"view\":\"7\",\"kind\":\"PageUsed\",\"details\":{\"origin\":\"https://example.net\",\"isPopUp\":true}}";
+
+    Assert.areEqual(text, JSON.stringify(WebViewEvent.fromJson(JsonReader.parse(text).toJson()).toJson()));
+  }
+
+  @TestMethod
   public carriesAPageWithoutAnIconAndTheLargestIcon(): void {
     const largest = `data:image/png;base64,${"A".repeat(21_848)}`;
 
@@ -143,6 +151,7 @@ export class WebViewEventTests {
         { address: "https://example.com/next", hadRecentInput: false, origin: null, disposition: "default", fromPress: 1 },
         { address: "https://example.com/next", hadRecentInput: false, origin: null, disposition: "default", fromPress: false, fromLink: "yes" }
       ]],
+      [WebViewEventKind.PageUsed, [{}, { origin: null }, { origin: "x", key: "a" }, { origin: "x", isPopUp: "yes" }]],
       [WebViewEventKind.LinkPressed, [{}, { address: false }, { address: "x", origin: "x" }]],
       [WebViewEventKind.NavigationRefused, [
         { address: "https://example.net/", origin: "https://example.net", isRedirect: false, fromPress: null },

@@ -13,6 +13,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { CommandRun, Failure, FailureCode, Response } from "@noldova/desktop.protocol";
 
 import { Condition } from "../fixtures/condition.fixture.js";
+import { FakeMainProcessWindow } from "../fixtures/fake-main-process-window.fixture.js";
 import type { FakeSystemNotification } from "../fixtures/fake-notification-host.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { TrayFixture } from "../fixtures/tray.fixture.js";
@@ -251,6 +252,22 @@ export class StopKeyControllerTests {
   public async saysNothingWhenTheKeyIsPressedInTheAppWhichShowsItsBar(): Promise<void> {
     const fixture = await StopKeyControllerTests.startActingAsync("win32");
     MainProcessStartFixture.firstWindow(fixture.electron).isFocusedNow = true;
+
+    await StopKeyControllerTests.stopByKeyAsync(fixture);
+    await setImmediate();
+
+    Assert.areEqual(0, StopKeyControllerTests.stoppedNotices(fixture).length);
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(fixture.process, "Agents were stopped by the stop key Ctrl+Shift+.").length);
+  }
+
+  @TestMethod
+  public async saysNothingWhenTheKeyIsPressedInAPopUpOverTheApp(): Promise<void> {
+    const fixture = await StopKeyControllerTests.startActingAsync("win32");
+    const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    const popUp = new FakeMainProcessWindow({}, 91);
+    window.isFocusedNow = false;
+    window.children.push(popUp);
+    popUp.isFocusedNow = true;
 
     await StopKeyControllerTests.stopByKeyAsync(fixture);
     await setImmediate();

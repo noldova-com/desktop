@@ -356,9 +356,24 @@ SQLite holds every durable record.
   That removal is best effort: when the guard or a file can't be used, it leaves the files, writes what it left to the runtime's log, and the database opens.
   An unknown or newer schema is refused, never reset, and its module fails with its database untouched.
   Opening a database never waits for a flush to disk, so a busy disk can't hold the runtime's start: SQLite creates a new database without flushing (`synchronous` at OFF) and migrates an existing one flushing only at checkpoints (NORMAL).
-  Once a database is open, every commit is flushed before it returns (FULL).
-  The one exception is `runUnflushed`, for a record that only matters within the system's current boot: its commit doesn't wait for the disk (NORMAL), and the write-ahead log keeps it through a crash of the runtime, though not always through a crash or power loss of the system, after which the next start drops such records anyway.
+  Once a database is open, every commit is flushed before it returns (FULL), unless its module saves in the background.
+  The other exception is `runUnflushed`, for a record that only matters within the system's current boot: its commit doesn't wait for the disk (NORMAL), and the write-ahead log keeps it through a crash of the runtime, though not always through a crash or power loss of the system, after which the next start drops such records anyway.
   Each program's record is written that way, so starting and ending a program never waits for the disk.
+  A module whose saves must not hold the runtime while the disk stalls calls `backgroundSaves.start()` on its database.
+  A commit then only writes the log (NORMAL), and a thread of the runtime's, with its own connection, flushes it; one flush covers every save made before it.
+  `savedAsync` resolves only after a flush that began after the save was written has succeeded; anything else, such as a thread that failed, rejects it.
+  A change may be shown as saved, or start something outside the database, only after `savedAsync`; a power loss undoes a save that never waited for it, whole.
+  It doesn't cover a `runUnflushed` made while no thread saves in the background, which asks for no flush at all.
+  When the log reaches about 4 MB, that thread flushes it, moves it into the file, flushes the file and empties the log (a `TRUNCATE` checkpoint), then writes and flushes the new log's first record itself, since SQLite flushes a new log's header in the connection that writes first.
+  `readyAsync` holds new saves back from before that copy until the new log has begun; the runtime keeps running meanwhile.
+  That first record writes the file's `user_version` again with its own value, read inside the same write transaction, so a version another connection writes meanwhile is kept.
+  When another connection writes or reads for longer than a second just then, the thread leaves the log as it is and tries again after a later save.
+  When one takes the write lock of the emptied log before that first record, new saves wait until it lets go, as their own writes would, and the thread then writes the record.
+  Three connections of the runtime's can be open to such a database at once: the module's own, this thread's, and, just after the opening, the one that flushes a new file or a log left behind; a backup or another program can add its own.
+  When the thread fails, the waiting saves reject, the runtime logs why, and each later save waits for the disk itself until the next start; the first `savedAsync` after it empties the log with a `TRUNCATE` checkpoint, and rejects until one has succeeded.
+  A close waits, without a limit, for the step the thread is at, since the thread must not write once the close has returned and another process may own the database, and then flushes the log itself; when that flush fails, the waiting saves reject and the runtime logs it.
+  When a disk holds that step for good, the app ends the runtime's process after its stop limit, which ends the thread and frees the database together.
+  On macOS the thread asks the drive to empty its cache, which SQLite doesn't do for a commit, so `savedAsync` takes longer there than a commit does otherwise.
   Every database opens with `secure_delete` on, so SQLite overwrites a deleted row's bytes with zeros, and with incremental `auto_vacuum`, so the pages a delete frees can go back to the file system.
   A file in another `auto_vacuum` mode, such as one an earlier version created, is converted once as it opens, after its migrations, with `VACUUM` outside any transaction, which rewrites the whole file, then a `TRUNCATE` checkpoint, so the log doesn't keep a copy of it; a file already in that mode opens without it.
   When the conversion fails, for example for want of disk space for its temporary copy or because another connection kept the file past the wait, the runtime writes why to its diagnostics and opens the file in its old mode, where `reclaimSpaceAsync` can't shrink it, and the next open tries again.
@@ -386,7 +401,16 @@ SQLite holds every durable record.
   An empty or missing file with a log beside it moves aside with that log the same way, since SQLite would delete the log of an empty file.
   A damaged file that holds data stays an error.
 - When SQLite fails to read or write a database's files, its "disk I/O error", the shell's and modules' databases, the ownership lock, the backup guard and the copy a migration's or an update's backup writes throw `DatabaseIoException`, which names the file and SQLite's extended code, such as 266 (`SQLITE_IOERR_READ`), so a failure names what failed.
-  It keeps the SQLite error as its cause, with that error's `code`, `errcode` and `errstr`; every other SQLite failure is thrown as SQLite threw it.
+  It keeps the SQLite error as its cause, with that error's `code`, `errcode` and `errstr`; every other SQLite failure is thrown as SQLite threw it, except damage in a module's database or in the backup guard.
+- When SQLite finds a module's database damaged, its codes 11 (`SQLITE_CORRUPT`) and 26 (`SQLITE_NOTADB`) with their extended codes, the database throws `DatabaseDamagedException`, while it opens and on every later read, write and transaction.
+  Its message is one sentence for the person, such as "Notes's database is damaged.", so a module can show it as it is; it keeps the same fields and SQLite's error as its cause.
+  The background saves' thread and flushes report it the same way: a save the thread failed for is refused with a `SaveNotFlushedException` that has it as its cause.
+  A module that can't start for it, from opening its database or from its activation, shows that sentence as its cause.
+  The first time a module's database shows damage after the runtime started, the runtime posts `desktop.databaseDamaged`, also when the module can't start for it or catches the error itself, and writes the file, SQLite's text and the last checked backup to its log.
+  When it can't look for that backup, it writes why, and the notice says nothing about one.
+  Later damage in the same database posts and writes nothing more until the runtime starts again.
+  The shell's own database throws SQLite's error as it is.
+  A damaged `.backup-guard` file isn't damage of a database: the guard throws a `RuntimeException` that names its file, with SQLite's error as its cause, so a module with a pending migration keeps its general cause.
 - Installing an update first backs up the shell database and each module's database of every data directory the installation has used, verified, to the same `backups` folder, as `<owner>-before-update-<timestamp>.sqlite`, where the owner is `desktop` or the module's id.
   It reads each database read-only once its runtime has exited, so an update that changes no schema still leaves a copy to go back to.
   A module's database is the one its id names, so a folder in `modules` whose name is no module's id, such as `desktop`, is skipped and said so in the log.

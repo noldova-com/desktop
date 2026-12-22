@@ -36,6 +36,20 @@ export class WebViewDeclarationTests {
   }
 
   @TestMethod
+  public opensPopUpsOnlyWhenItSaysSo(): void {
+    const declaration = WebViewDeclaration.fromJson({ popUps: true });
+
+    Assert.isTrue(declaration.popUps);
+    Assert.isFalse(declaration.newWindows);
+    Assert.areEqual("{\"methods\":[],\"events\":[],\"keys\":[],\"popUps\":true}", JSON.stringify(declaration.toJson()));
+    Assert.isTrue(new WebViewDeclaration([], [], [], false, [], [], null, null, true).popUps);
+    Assert.isFalse(WebViewDeclaration.fromJson({ popUps: false }).popUps);
+    Assert.isFalse(WebViewDeclaration.fromJson({}).popUps);
+    Assert.isFalse(new WebViewDeclaration().popUps);
+    Assert.areEqual("$.popUps", Assert.throws(() => WebViewDeclaration.fromJson({ popUps: "yes" }), JsonException).path);
+  }
+
+  @TestMethod
   public allowsOnlyDeclaredCallsAndEvents(): void {
     const declaration = WebViewDeclaration.fromJson({
       methods: [{ name: "Page.enable" }, { name: "Page.captureScreenshot", parameters: { quality: { maximum: 100 } } }],

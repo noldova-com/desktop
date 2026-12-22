@@ -34,7 +34,7 @@ export class BackupRetention {
 
   public static async findNewestAsync(folder: string, owner: string): Promise<string | null> {
     const found: BackupFileName[] = [];
-    for (const name of await readdir(folder)) {
+    for (const name of await FilePresence.unlessMissingAsync(readdir(folder)) ?? []) {
       const parsed = BackupFileName.parse(name, `${owner}${Resources.backupInfix}`) ?? BackupFileName.parse(name, Resources.formatUpdateBackupSeries(owner));
       if (!Object.isNull(parsed) && await BackupRetention.isVerifiedAsync(path.join(folder, name)))
         found.push(parsed);

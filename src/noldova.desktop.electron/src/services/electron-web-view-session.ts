@@ -20,10 +20,13 @@ import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewRequestAnswer } from "../interfaces/i-web-view-request-answer.js";
 import type { IWebViewResponseAnswer } from "../interfaces/i-web-view-response-answer.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
+import type { IWebViewStorageReader } from "../interfaces/i-web-view-storage.reader.js";
 import { ResponseBody } from "../models/response-body.js";
 import { WebViewDownloadSource } from "../models/web-view-download-source.js";
 import { Resources } from "../resources.js";
+import { ElectronWebViewStoragePage } from "./electron-web-view-storage-page.js";
 import { FaviconFetch } from "./favicon-fetch.js";
+import { WebViewStorageReader } from "./web-view-storage.reader.js";
 
 export class ElectronWebViewSession implements IWebViewSession {
   private readonly profile: Session;
@@ -66,9 +69,10 @@ export class ElectronWebViewSession implements IWebViewSession {
     this.profile.webRequest.onBeforeRedirect(details => listener(details));
   }
 
-  public onRequestEnded(listener: (webContentsId: number | undefined, requestId: number, isAborted: boolean) => void): void {
-    this.profile.webRequest.onCompleted(details => listener(details.webContentsId, details.id, false));
-    this.profile.webRequest.onErrorOccurred(details => listener(details.webContentsId, details.id, details.error === Resources.abortedRequestError));
+  public onRequestEnded(listener: (webContentsId: number | undefined, requestId: number, isAborted: boolean, isBlocked: boolean) => void): void {
+    this.profile.webRequest.onCompleted(details => listener(details.webContentsId, details.id, false, false));
+    this.profile.webRequest.onErrorOccurred(details => listener(details.webContentsId, details.id, details.error === Resources.abortedRequestError,
+      details.error === Resources.blockedRequestError));
   }
 
   public on(event: "will-download", listener: (event: IPreventableEvent, item: IWebViewDownloadItem, webContentsId: number | null) => void): unknown {
@@ -144,5 +148,9 @@ export class ElectronWebViewSession implements IWebViewSession {
     catch (error) {
       throw new ProfileNotClearedException(new ExceptionOptions(error));
     }
+  }
+
+  public openStorageReader(): IWebViewStorageReader {
+    return new WebViewStorageReader(async () => (await this.profile.cookies.get({})).map(t => t.domain ?? String.empty), () => new ElectronWebViewStoragePage(this.profile));
   }
 }

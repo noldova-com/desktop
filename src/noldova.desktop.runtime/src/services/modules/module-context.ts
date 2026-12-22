@@ -31,6 +31,7 @@ import type { IModuleTrash } from "../../interfaces/i-module-trash.js";
 import type { IPermissionsContext } from "../../interfaces/i-permissions-context.js";
 import type { IRuntimePartContext } from "../../interfaces/i-runtime-part-context.js";
 import type { IAppShortcuts } from "../../interfaces/i-app-shortcuts.js";
+import type { IAppUpdates } from "../../interfaces/i-app-updates.js";
 import type { IAppWindows } from "../../interfaces/i-app-windows.js";
 import type { IRuntimeFiles } from "../../interfaces/i-runtime-files.js";
 import type { IRuntimeWebViews } from "../../interfaces/i-runtime-web-views.js";
@@ -62,6 +63,8 @@ import { ClientClosures } from "../endpoint/client-closures.js";
 import { WindowKeys } from "../endpoint/window-keys.js";
 import { FileGrantTable } from "../files/file-grant-table.js";
 import { ModuleFiles } from "../files/module-files.js";
+import { AppUpdates } from "../lifetime/app-updates.js";
+import { ModuleAppUpdates } from "../lifetime/module-app-updates.js";
 import type { NotificationCenter } from "../notifications/notification-center.js";
 import type { NotificationPolicy } from "../notifications/notification-policy.js";
 import { ModulePermissions } from "../permissions/module-permissions.js";
@@ -115,6 +118,7 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
   public readonly trash: IModuleTrash;
   public readonly appWindows: IAppWindows;
   public readonly shortcuts: IAppShortcuts;
+  public readonly updates: IAppUpdates;
 
   public constructor(
     declaration: ModuleDeclaration,
@@ -140,7 +144,8 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     appSurface: AppSurface = new AppSurface(closures, process.platform, diagnostics),
     windowKeys: WindowKeys = new WindowKeys(closures, diagnostics),
     awake: WorkTracker = new WorkTracker(() => undefined),
-    trash: IModuleTrash = new TrashCenter()) {
+    trash: IModuleTrash = new TrashCenter(),
+    updates: AppUpdates = new AppUpdates(diagnostics)) {
     this.declaration = declaration;
     this.dependencyStates = dependencyStates;
     this.moduleDatabase = database;
@@ -167,6 +172,7 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     this.trash = new ModuleTrash(trash, [this.moduleFolder, this.workFolder]);
     this.appWindows = new ModuleAppWindows(appSurface, this.registrations, this.stopping.signal);
     this.shortcuts = new ModuleAppShortcuts(appSurface, this.registrations, this.stopping.signal);
+    this.updates = new ModuleAppUpdates(updates, this.registrations, this.stopping.signal);
     if (!Object.isNull(declaration.webViews))
       this.registrations.push(webViews.attach(declaration.id));
   }

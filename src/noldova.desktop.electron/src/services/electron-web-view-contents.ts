@@ -8,7 +8,7 @@
 
 import type { EventEmitter } from "node:events";
 
-import type { NavigationHistory, WebContents, WindowOpenHandlerResponse } from "electron";
+import type { NavigationHistory, WebContents } from "electron";
 
 import type { IFindInPageOptions } from "../interfaces/i-find-in-page-options.js";
 import type { IIsolatedScript } from "../interfaces/i-isolated-script.js";
@@ -19,7 +19,9 @@ import type { IWebViewMenuFrame } from "../interfaces/i-web-view-menu-frame.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWindowOpenDetails } from "../interfaces/i-window-open-details.js";
 import { WebViewHistory } from "../models/web-view-history.js";
+import type { WindowOpenAnswer } from "../models/window-open-answer.js";
 import { Resources } from "../resources.js";
+import { ElectronPopUpWindow } from "./electron-pop-up-window.js";
 
 export class ElectronWebViewContents implements IWebViewContents {
   private readonly page: WebContents;
@@ -107,8 +109,22 @@ export class ElectronWebViewContents implements IWebViewContents {
     this.page.stop();
   }
 
-  public setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenHandlerResponse): void {
-    this.page.setWindowOpenHandler(handler);
+  public setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenAnswer): void {
+    this.page.setWindowOpenHandler(details => {
+      const open = handler(details).open;
+      if (Object.isNull(open))
+        return { action: Resources.denyWindowOpen };
+      return {
+        action: Resources.allowWindowOpen,
+        outlivesOpener: false,
+        overrideBrowserWindowOptions: { show: false, webPreferences: { ...Resources.popUpPreferences } },
+        createWindow: options => {
+          const window = new ElectronPopUpWindow(options, this.page);
+          open(window);
+          return window.page;
+        }
+      };
+    });
   }
 
   public setWebRTCIPHandlingPolicy(policy: "disable_non_proxied_udp"): void {

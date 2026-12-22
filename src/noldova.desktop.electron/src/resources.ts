@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import { ShellClients, ShellMethods, WebViewResourceType, type WorkCount } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
-import type { KeyboardInputEvent, MouseInputEvent } from "electron";
+import type { KeyboardInputEvent, MouseInputEvent, WebPreferences } from "electron";
 
 import { CommandLineResources } from "./command-line.resources.js";
 import { MainProcessFailureKind } from "./enums/main-process-failure-kind.js";
@@ -317,7 +317,8 @@ export class Resources {
   public static readonly valueField: string = "value";
   public static readonly takeAccessKeyExpression: string = "globalThis.noldovaTakeAccessKey?.() ?? null";
   public static readonly frameNavigatedEvent: string = "Page.frameNavigated";
-  public static readonly navigationStartEvents: readonly string[] = ["Page.frameRequestedNavigation", "Page.frameStartedNavigating"];
+  public static readonly navigationRequestEvent: string = "Page.frameRequestedNavigation";
+  public static readonly navigationStartEvents: readonly string[] = [Resources.navigationRequestEvent, "Page.frameStartedNavigating"];
   public static readonly interceptFileChooserMethod: string = "Page.setInterceptFileChooserDialog";
   public static readonly addScriptMethod: string = "Page.addScriptToEvaluateOnNewDocument";
   public static readonly sourceField: string = "source";
@@ -370,6 +371,8 @@ export class Resources {
   public static readonly codeField: string = "code";
   public static readonly modifiersField: string = "modifiers";
   public static readonly originField: string = "origin";
+  public static readonly isPopUpField: string = "isPopUp";
+  public static readonly originsField: string = "origins";
   public static readonly dispositionField: string = "disposition";
   public static readonly refusedPageLimit: number = 64;
   public static readonly refusedPageNameLimit: number = 64;
@@ -469,8 +472,19 @@ export class Resources {
   public static readonly secureScheme: string = "https:";
   public static readonly siteDataTypes: readonly ("cookies" | "localStorage" | "indexedDB" | "cache" | "serviceWorkers" | "fileSystems" | "webSQL")[] =
     ["cookies", "localStorage", "indexedDB", "cache", "serviceWorkers", "fileSystems", "webSQL"];
+  public static readonly emptyPage: string = "data:text/html,";
+  public static readonly storageReaderClosedMessage: string = "The storage reader is closed.";
+  public static readonly dottedHostPattern: RegExp = /\.(?::\d+)?\/?$/;
+  public static readonly leadingDotPattern: RegExp = /^\./;
+  public static readonly storedSiteMilliseconds: number = 5_000;
+  public static readonly getUsageMethod: string = "Storage.getUsageAndQuota";
+  public static readonly usageField: string = "usage";
+  public static readonly getStorageItemsMethod: string = "DOMStorage.getDOMStorageItems";
+  public static readonly requestDatabaseNamesMethod: string = "IndexedDB.requestDatabaseNames";
+  public static readonly databaseNamesField: string = "databaseNames";
   public static readonly privacyField: string = "privacy";
   public static readonly webViewPrivacyTimeout: number = 2_000;
+  public static readonly webViewScriptTimeout: number = 500;
   public static readonly webViewPrintTimeout: number = 2_000;
   public static readonly contentPolicyHeader: string = "content-security-policy";
   public static readonly noDialogsPolicy: string = "sandbox allow-downloads allow-forms allow-orientation-lock allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation allow-top-navigation-to-custom-protocols";
@@ -495,6 +509,7 @@ export class Resources {
   public static readonly didFrameNavigateEvent: "did-frame-navigate" = "did-frame-navigate";
   public static readonly didNavigateInPageEvent: "did-navigate-in-page" = "did-navigate-in-page";
   public static readonly pageTitleUpdatedEvent: "page-title-updated" = "page-title-updated";
+  public static readonly willPreventUnloadEvent: "will-prevent-unload" = "will-prevent-unload";
   public static readonly didFailLoadEvent: "did-fail-load" = "did-fail-load";
   public static readonly certificateErrorEvent: "certificate-error" = "certificate-error";
   public static readonly selectClientCertificateEvent: "select-client-certificate" = "select-client-certificate";
@@ -526,6 +541,7 @@ export class Resources {
   public static readonly webViewCommitTimeout: number = 10_000;
   public static readonly statusesWithoutPage: readonly number[] = [204, 205];
   public static readonly abortedRequestError: string = "net::ERR_ABORTED";
+  public static readonly blockedRequestError: string = "net::ERR_BLOCKED_BY_CLIENT";
   public static readonly webViewFilterTimeout: number = 500;
   public static readonly maximumFilterBatch: number = 64;
   public static readonly maximumFilterBatchLength: number = 262_144;
@@ -577,6 +593,9 @@ export class Resources {
   public static readonly newWindowRequest: string = "newWindow";
   public static readonly personInputTypes: readonly string[] = ["rawKeyDown", "keyDown", "mouseDown", "touchStart"];
   public static readonly personPressTypes: readonly string[] = ["mouseDown", "touchStart"];
+  public static readonly touchStartType: string = "touchStart";
+  public static readonly touchEndType: string = "touchEnd";
+  public static readonly tapBreakTypes: readonly string[] = ["touchCancel", "gestureScrollBegin", "gesturePinchBegin"];
   public static readonly everyFrameMouseTypes: readonly string[] = ["mouseDown", "mouseUp"];
   public static readonly everyFrameKeyTypes: readonly string[] = ["rawKeyDown", "keyDown", "keyUp"];
   public static readonly buttonField: string = "button";
@@ -614,6 +633,10 @@ export class Resources {
   public static readonly unpressedDownloadLimit: number = 3;
   public static readonly pressedDownloadLimit: number = 3;
   public static readonly newWindowRequestLimit: number = 5;
+  public static readonly newWindowDisposition: string = "new-window";
+  public static readonly featureSeparator: string = ",";
+  public static readonly featureValueSeparator: string = "=";
+  public static readonly noOpenerFeatures: readonly string[] = ["noopener", "noreferrer"];
   public static readonly newWindowRequestMilliseconds: number = 1000;
   public static readonly refusalMilliseconds: number = 1000;
   public static readonly permissionRequest: string = "permission";
@@ -1086,6 +1109,39 @@ export class Resources {
   public static readonly windowVibrancy: "under-window" = "under-window";
   public static readonly clearBackground: string = "#00000000";
   public static readonly denyWindowOpen: "deny" = "deny";
+  public static readonly allowWindowOpen: "allow" = "allow";
+  public static readonly popUpPreferences: Readonly<WebPreferences> = {
+    sandbox: true,
+    contextIsolation: true,
+    nodeIntegration: false,
+    nodeIntegrationInSubFrames: false,
+    nodeIntegrationInWorker: false,
+    webviewTag: false,
+    devTools: false,
+    spellcheck: false,
+    webSecurity: true,
+    allowRunningInsecureContent: false,
+    navigateOnDragDrop: false,
+    safeDialogs: true,
+    experimentalFeatures: false
+  };
+  public static readonly popUpAddressLimit: number = 1_000;
+  public static readonly popUpAddressTextLimit: number = 256 * 1024;
+  public static readonly popUpEventTextLimit: number = 64 * 1024;
+  public static readonly windowOpenEvent: string = "Page.windowOpen";
+  public static readonly ownNavigationEvents: readonly string[] = [...Resources.navigationStartEvents, Resources.frameNavigatedEvent, "Page.navigatedWithinDocument"];
+  public static readonly urlField: string = "url";
+  public static readonly addressEndPattern: RegExp = /[\s"'`<>(){}[\]|\\,;:?#&]/u;
+  public static readonly addressPathPattern: RegExp = /https?:\/\/[^\s/?#"'`<>\\]+[/?#]/iu;
+  public static readonly addressStartPattern: RegExp = /https?:\/\//gu;
+  public static readonly addressPattern: RegExp = /https?:\/\/[^\s"'`<>\\]+/giu;
+  public static readonly addressDetailPattern: RegExp = /[?#]/u;
+  public static readonly popUpWidth: number = 500;
+  public static readonly popUpHeight: number = 640;
+  public static readonly popUpMinimumSize: number = 320;
+  public static readonly popUpMaximumWidth: number = 1200;
+  public static readonly popUpMaximumHeight: number = 900;
+  public static readonly popUpUnknownOrigin: string = "Unknown site";
   public static readonly trafficLightPosition: Readonly<{ x: number; y: number }> = { x: 12, y: 9 };
   public static readonly willNavigateEvent: "will-navigate" = "will-navigate";
   public static readonly willRedirectEvent: "will-redirect" = "will-redirect";
@@ -1875,8 +1931,8 @@ export class Resources {
     return `The modules' web view declarations could not be read, so no web view opens: ${reason}`;
   }
 
-  public static formatWebViewPageWithoutView(contentsId: number, address: string): string {
-    return `A page load was refused because its web contents ${contentsId} belong to no web view Noldova Desktop opened: ${address}`;
+  public static formatWebViewPageWithoutView(contentsId: number, origin: string): string {
+    return `A page load was refused because its web contents ${contentsId} belong to no web view Noldova Desktop opened: ${origin}`;
   }
 
   public static formatWebViewNotKept(module: string, view: string, message: string): string {
@@ -2719,6 +2775,22 @@ export class Resources {
     return `Web view ${view} loads a frame with its scripts but without its print rule: the engine has not confirmed it`;
   }
 
+  public static formatPopUpName(view: string): string {
+    return `${view}'s pop-up`;
+  }
+
+  public static formatWebViewPopUpOpened(view: string): string {
+    return `Web view ${view} opened a pop-up for a page's popup request on the person's press`;
+  }
+
+  public static formatWebViewPopUpPageRefused(view: string): string {
+    return `Web view ${view} refused a page its view's allowed sites leave out`;
+  }
+
+  public static formatWebViewPopUpNotStarted(view: string, reason: string): string {
+    return `Web view ${view} closed before loading anything: its settings could not be set: ${reason}`;
+  }
+
   public static formatWebViewFrameNotStarted(view: string, reason: string): string {
     return `Web view ${view} loads a frame without its settings: ${reason}`;
   }
@@ -2749,6 +2821,10 @@ export class Resources {
 
   public static formatWebViewPrivacyNotApplied(view: string, reason: string): string {
     return `Web view ${view} loads a page without its profile's privacy settings: ${reason}`;
+  }
+
+  public static formatWebViewLoadDropped(view: string): string {
+    return `Web view ${view} loads its newest address once more, since the engine dropped that load when an older page showed.`;
   }
 
   public static formatWebViewSessionRenewed(view: string): string {
@@ -2975,6 +3051,14 @@ export class Resources {
 
   public static formatIpv4(first: number, second: number, third: number, fourth: number): string {
     return `${first}.${second}.${third}.${fourth}`;
+  }
+
+  public static formatSitePage(origin: string): string {
+    return `${origin}/`;
+  }
+
+  public static formatHostPage(host: string): string {
+    return `http://${host}/`;
   }
 
   public static formatSubdomainSuffix(hostname: string): string {

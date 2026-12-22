@@ -38,7 +38,7 @@ export class WindowRegistry {
   }
 
   public get isAnyFocused(): boolean {
-    return this.all.some(t => !t.window.isDestroyed() && t.window.isFocused());
+    return this.all.some(t => !t.window.isDestroyed() && (t.window.isFocused() || t.window.getChildWindows().some(u => u.isFocused())));
   }
 
   public add(contentsId: number, open: OpenWindow): void {

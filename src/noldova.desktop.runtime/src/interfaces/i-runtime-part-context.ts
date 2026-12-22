@@ -21,6 +21,7 @@ import type { RuntimeCommand } from "../models/runtime-command.js";
 import type { WaitingHandle } from "../models/waiting-handle.js";
 import type { WorkItem } from "../models/work-item.js";
 import type { IAppShortcuts } from "./i-app-shortcuts.js";
+import type { IAppUpdates } from "./i-app-updates.js";
 import type { IAppWindows } from "./i-app-windows.js";
 import type { IMethodHandler } from "./i-method-handler.js";
 import type { IModuleDatabase } from "./i-module-database.js";
@@ -57,6 +58,8 @@ export interface IRuntimePartContext {
   readonly appWindows: IAppWindows;
 
   readonly shortcuts: IAppShortcuts;
+
+  readonly updates: IAppUpdates;
 
   getWorkFolderAsync(): Promise<string>;
 
