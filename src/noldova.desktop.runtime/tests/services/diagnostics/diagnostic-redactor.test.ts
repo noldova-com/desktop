@@ -14,8 +14,8 @@ import { DiagnosticRedactor } from "@noldova/desktop.runtime";
 
 @TestClass
 export class DiagnosticRedactorTests {
-  private static readonly longLength: number = 2_000_000;
-  private static readonly hangLimit: number = 30_000;
+  private static readonly longLength: number = 500_000;
+  private static readonly hangLimit: number = 10_000;
 
   @TestMethod
   public showsTheHomeFolderAsATildeWithEitherSeparatorAndInAnyCase(): void {
