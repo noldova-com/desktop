@@ -471,6 +471,22 @@ export class ModuleHostTests {
   }
 
   @TestMethod
+  public async saysThatADatabaseIsDamagedAlsoWhenNobodyIsToldOfTheDamage(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const items = new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"]);
+    (await ModuleDatabase.openAsync(directory, "notes", [items])).close();
+    await CorruptDatabaseFixture.cutToFirstPageAsync(directory.locateModuleDatabase("notes"));
+    const parts = new Map<string, IRuntimePart>([["notes-runtime", new RuntimePartFixture("notes", [], () => undefined, null, [items])]]);
+    const host = ModuleHostFixture.create([ModuleHostFixture.declare("notes", [], "notes-runtime")], parts, new MethodRegistry(), new TextOutputFixture(), folder.path);
+
+    await host.activateAsync(settings.service, settings.processes);
+
+    Assert.areEqual("notes Failed notes's database is damaged.", ModuleHostTests.describe(host));
+  }
+
+  @TestMethod
   public async quittingDuringVerificationStopsDiscoveryInsteadOfLeavingTheModuleBehind(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
