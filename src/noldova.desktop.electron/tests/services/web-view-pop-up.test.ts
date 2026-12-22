@@ -97,11 +97,15 @@ export class WebViewPopUpTests {
     const publicPage = await popUp.judgeRequestAsync(PopUpHarness.page("https://example.net/sign-in", 7));
     const publicFrame = await popUp.judgeRequestAsync({ id: 8, url: "https://example.net/frame", webContentsId: 21, resourceType: "subFrame" });
     const publicSocket = await popUp.judgeRequestAsync({ id: 11, url: "wss://example.net/socket", webContentsId: 21, resourceType: "webSocket" });
+    const plainSocket = await popUp.judgeRequestAsync({ id: 12, url: "ws://example.net/socket", webContentsId: 21, resourceType: "webSocket" });
+    harness.policy = new WebViewNavigationPolicy(["http://example.net"], Symbol());
+    const listedPlainSocket = await popUp.judgeRequestAsync({ id: 13, url: "ws://example.net/socket", webContentsId: 21, resourceType: "webSocket" });
     harness.policy = new WebViewNavigationPolicy(["https://example.net"]);
     const changed = await popUp.judgeRequestAsync(PopUpHarness.page("https://example.com/sign-in", 9));
 
     Assert.areEqual("false,true,true,false,false,false,false", answers.map(t => t.cancel).join(","));
     Assert.areEqual("false,false,false,true", [publicPage.cancel, publicFrame.cancel, publicSocket.cancel, changed.cancel].join(","));
+    Assert.areEqual("true,false", [plainSocket.cancel, listedPlainSocket.cancel].join(","));
     Assert.areEqual(2, harness.logs.filter(t => t === "Web view 4's pop-up refused a page its view's allowed sites leave out").length);
     Assert.isFalse(harness.logs.some(t => t.includes("example.")));
   }

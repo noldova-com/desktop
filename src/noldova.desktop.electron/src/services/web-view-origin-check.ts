@@ -91,7 +91,8 @@ export class WebViewOriginCheck {
     const origin = WebViewOriginCheck.originOf(parsed);
     if (kind === WebAddressKind.Loopback || kind === WebAddressKind.Private)
       return allowed.includes(origin);
-    return Object.isUndefined(socketScheme) || WebViewOriginCheck.matches(origin, allowed) || (allowPublicSockets && !this.localOrigins.has(origin));
+    return Object.isUndefined(socketScheme) || WebViewOriginCheck.matches(origin, allowed)
+      || (allowPublicSockets && !Resources.plainProtocols.includes(parsed.protocol) && !this.localOrigins.has(origin));
   }
 
   public allowsNavigation(url: string, allowed: readonly string[], isFrame: boolean, allowPublicNavigation: boolean = false): boolean {

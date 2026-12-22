@@ -716,7 +716,8 @@ The file is an object with nine optional fields: `methods`, each `{ "name": "<Do
   So a page in a view can't download a file unless the view takes downloads, upload one, use the camera, microphone, location or notifications, or sign in through a browser prompt: each such request raises `RequestRefused`, and the module tells the person and offers to open the page in their own browser.
 - The origin check runs on every navigation, whoever starts it, history and redirects included, and on every request of the profile, of every kind.
   By default a page or frame may navigate only to one of the view's allowed origins.
-  Passing `true` as the third argument to `setAllowedOriginsAsync` also permits public HTTP and HTTPS pages in that view alone, the frames in its pages and their WebSockets to public sites included, since a page such as a shop's takes its payment or sign-in frame from another site.
+  Passing `true` as the third argument to `setAllowedOriginsAsync` also permits public HTTP and HTTPS pages in that view alone, the frames in its pages and their `wss:` WebSockets to public sites included, since a page such as a shop's takes its payment or sign-in frame from another site.
+  A `ws:` WebSocket still needs its site on the list, because nothing but a certificate shows that the server a socket reaches is the site's own.
   An unlisted destination must resolve to public addresses.
   The list and mode change together.
   This adds no origin to the list and changes no other view, even one sharing the profile.
@@ -743,7 +744,9 @@ The file is an object with nine optional fields: `methods`, each `{ "name": "<Do
   [#95](https://github.com/noldova-com/desktop/issues/95) tracks judging each connection's address before anything is sent.
   For ordinary page requests through a proxy, the host checks only the name because the engine reports the proxy's address.
   For an icon from another origin the host uses the profile to resolve the name and route, then makes a separate request pinned to the checked public address.
-  A WebSocket's handshake carries no address, so a WebSocket is judged only by its name, before it is sent: a name whose answer changes to a local address after that opens a live socket to it.
+  A WebSocket's handshake carries no address, so a WebSocket is judged only by its name, before it is sent: a name whose answer changes to a local address after that connects to it.
+  Over `ws:` that is a live socket, so only a site on the list can open one, also in a view open to public pages.
+  Over `wss:` the server there must show a valid certificate for the site's name, which a service on the machine or the local network doesn't have, so the connection ends before the handshake is sent.
   A WebSocket's origin, for this and for the allowed origins, is the `http:` or `https:` origin of its host and port.
 - A loopback address never passes on a port of the app's own endpoints, the runtime's TCP endpoint and every module's tool endpoint, even when the allowed origins name it.
   The runtime sends those ports to the main process on each change, and gives a tool endpoint's address to anyone only after the main process has acknowledged its port; it takes a port off the list only after its endpoint has closed.

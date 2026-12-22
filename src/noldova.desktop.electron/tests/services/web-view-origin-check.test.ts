@@ -39,6 +39,9 @@ export class WebViewOriginCheckTests {
 
     Assert.isTrue(check.allowsRequest("wss://example.com/socket", [], true));
     Assert.isFalse(check.allowsRequest("wss://example.com/socket", []));
+    Assert.isFalse(check.allowsRequest("ws://example.com/", [], true));
+    Assert.isTrue(check.allowsRequest("ws://example.com/", ["http://example.com"], true));
+    Assert.isFalse(check.allowsRequest("ws://example.com/", ["https://example.com"], true));
     Assert.isFalse(check.allowsRequest("wss://local.test/socket", [], true));
     Assert.isTrue(check.allowsRequest("wss://local.test/socket", ["https://local.test"], true));
     Assert.isFalse(check.allowsRequest("ws://localhost:4200/", ["http://localhost:4200"], true));

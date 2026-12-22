@@ -1280,6 +1280,20 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async refusesAPlainSocketToAnUnlistedSiteAlsoWhileTheViewIsOpenToPublicPages(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    harness.session.addresses.set("live.example.com", ["93.184.216.34"]);
+    const ask = (id: number): Promise<boolean> => OpenWebViewTests.allowsAsync(harness.open, { id, url: "ws://live.example.com/", resourceType: "webSocket" });
+
+    harness.open.setAllowedOrigins([], true);
+    const unlisted = await ask(1);
+    harness.open.setAllowedOrigins(["http://live.example.com"], true);
+
+    Assert.isFalse(unlisted);
+    Assert.isTrue(await ask(2));
+  }
+
+  @TestMethod
   @TestData("subFrame", "https")
   @TestData("webSocket", "wss")
   public async refusesAPublicFrameOrSocketWhenTheViewReturnsToItsListDuringLookup(resourceType: string, scheme: string): Promise<void> {

@@ -9818,8 +9818,8 @@ export declare class WebViewOriginCheck {
    *
    * @param url The request's address.
    * @param allowed The view's allowed origins.
-   * @param allowPublicSockets Whether a WebSocket to any public origin may also pass, as in a view opened to public pages. The caller must
-   * still check resolved addresses.
+   * @param allowPublicSockets Whether a `wss:` WebSocket to any public origin may also pass, as in a view opened to public pages. A `ws:`
+   * one always needs an allowed origin. The caller must still check resolved addresses.
    * @returns True when the request may go out.
    * @example
    * ```ts
