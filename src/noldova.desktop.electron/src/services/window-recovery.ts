@@ -93,20 +93,30 @@ export class WindowRecovery {
   private async confirmCloseAsync(signal: AbortSignal): Promise<boolean> {
     this.isConfirmingClose = true;
     this.unresponsiveBox?.abort();
+    let choice: string | null;
     try {
-      const choice = await this.askAsync(Resources.savingUnfinished, Resources.unsavedTextWarning, [Resources.keepOpenButton, Resources.closeAnywayButton], 0, signal);
-      return choice === Resources.closeAnywayButton;
+      choice = await this.askAsync(Resources.savingUnfinished, Resources.unsavedTextWarning, [Resources.keepOpenButton, Resources.closeAnywayButton], 0, signal);
     }
     finally {
       this.isConfirmingClose = false;
     }
+    if (choice === Resources.closeAnywayButton)
+      return true;
+    if (this.isUnresponsive && !this.open.window.isDestroyed())
+      void this.offerReloadAsync();
+    return false;
   }
 
   private async recoverFromUnresponsiveAsync(): Promise<void> {
-    if (this.isUnresponsive || this.isConfirmingClose)
+    if (this.isUnresponsive)
       return;
     this.isUnresponsive = true;
     this.log.write(Resources.windowUnresponsive);
+    if (!this.isConfirmingClose)
+      await this.offerReloadAsync();
+  }
+
+  private async offerReloadAsync(): Promise<void> {
     const box = new AbortController();
     this.unresponsiveBox = box;
     const choice = await this.askAsync(Resources.windowNotResponding, Resources.windowNotRespondingDetail, [Resources.waitButton, Resources.reloadButton], 0, box.signal);

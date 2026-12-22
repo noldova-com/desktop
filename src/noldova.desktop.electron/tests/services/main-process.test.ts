@@ -280,6 +280,46 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  public async tellsTheRuntimeWhetherADocumentOrUnsavedTextKeptItOpenInEitherPhase(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const launcher = new FakeRuntimeLauncher(connection);
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", launcher);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    MainProcessTests.paint(electron, "linux", window);
+    const requestsOf = (kind: string): unknown[] => window.webContents.sent.filter(t => t[0] === "desktop:closeRequest" && t[2] === kind).map(t => t[1]);
+    const answersOf = (): unknown[] => connection.payloads.filter((_t, u) => connection.calls[u] === "desktop.quitAnswered");
+    electron.ipcMain.invoke("desktop:setUnsavedText", event, true);
+    electron.answersCloseAsks = false;
+
+    launcher.listener?.onEvent(new Event(ShellEvents.quitting, null));
+    await Condition.waitAsync(() => requestsOf("Ask").length === 1);
+    electron.ipcMain.invoke("desktop:closeAnswer", event, requestsOf("Ask")[0], false);
+    await Condition.waitAsync(() => answersOf().length === 1);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      for (const kind of ["Ask", "Save"]) {
+        const answered = answersOf().length;
+        const asked = requestsOf(kind).length;
+        electron.answersCloseAsks = kind === "Save";
+        launcher.listener?.onEvent(new Event(ShellEvents.quitting, null));
+        await Condition.waitAsync(() => requestsOf(kind).length > asked);
+        mock.timers.tick(5_000);
+        electron.dialog.pendingBoxes.at(-1)?.({ response: 0, checkboxChecked: false });
+        await Condition.waitAsync(() => answersOf().length > answered);
+      }
+    }
+    finally {
+      mock.timers.reset();
+    }
+
+    Assert.areEqual("[{\"answer\":\"KeptOpen\"},{\"answer\":\"KeptUnsavedText\"},{\"answer\":\"KeptUnsavedText\"}]", JSON.stringify(answersOf()));
+    Assert.areEqual(2, electron.dialog.boxes.length);
+    Assert.isFalse(window.isGone);
+    window.destroy();
+  }
+
+  @TestMethod
   public async tellsTheRuntimeOnceItStayedWhenAWindowCannotSaveOrThePersonKeepsIt(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     connection.answers.set("desktop.work", Response.success("r", { descriptions: ["Indexing the project"], sequence: 1 }));

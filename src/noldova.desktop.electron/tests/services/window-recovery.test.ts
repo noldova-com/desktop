@@ -70,14 +70,44 @@ export class WindowRecoveryTests {
       Assert.areEqual('7 This window hasn’t finished saving. | Closing now may lose unsaved text. | ["Keep open","Close anyway"] 0 0', recovered.boxes[1]);
       recovered.dialog.pendingBoxes[1]?.({ response: 0, checkboxChecked: false });
       Assert.isFalse(await close);
+      Assert.areEqual(WindowRecoveryTests.NOT_RESPONDING, recovered.boxes[2]);
       recovered.dialog.answers.push(1);
       const retry = coordinator.requestAsync();
       mock.timers.tick(5_000);
       Assert.isTrue(await retry);
+      Assert.isTrue(recovered.dialog.boxes[2]?.options.signal?.aborted === true);
+      Assert.areEqual(4, recovered.boxes.length);
     }
     finally {
       mock.timers.reset();
     }
+  }
+
+  @TestMethod
+  public async offersReloadAgainAfterKeepOpenOnlyWhileTheOpenWindowStillDoesNotRespond(): Promise<void> {
+    const boxes: number[] = [];
+    for (const change of ["none", "responsive", "destroyed"]) {
+      const recovered = new Recovered([]);
+      recovered.open.coordinator.setUnsavedText(true);
+      recovered.window.change("unresponsive");
+      mock.timers.enable({ apis: ["setTimeout"] });
+      try {
+        const close = recovered.open.coordinator.requestAsync();
+        mock.timers.tick(5_000);
+        if (change === "responsive")
+          recovered.window.change("responsive");
+        if (change === "destroyed")
+          recovered.window.isGone = true;
+        recovered.dialog.pendingBoxes[1]?.({ response: 0, checkboxChecked: false });
+        Assert.isFalse(await close);
+        boxes.push(recovered.boxes.length);
+      }
+      finally {
+        mock.timers.reset();
+      }
+    }
+
+    Assert.areEqual("3,2,2", boxes.join(","));
   }
 
   @TestMethod

@@ -293,6 +293,21 @@ export interface ICloseGuard {
 }
 
 /**
+ * Why a quit stopped, and the windows whose own answers stopped it.
+ */
+export interface IQuitRefusal {
+  /**
+   * What the main process answers the runtime.
+   */
+  readonly answer: QuitAnswer;
+
+  /**
+   * The windows that stay open. {@link QuitFlow.canCloseAsync} refuses only their closes made while the quit was asking.
+   */
+  readonly windows: readonly IQuitPrompt[];
+}
+
+/**
  * What {@link QuitFlow} asks of the main process as Noldova Desktop Sample closes windows and quits.
  */
 export interface IQuitHost {
@@ -344,34 +359,34 @@ export interface IQuitHost {
 
   /**
    * Asks the open windows' documents that have a close check whether they may close, one window at a time, stopping
-   * at the first window that keeps a document open; nothing saves.
+   * at the first window that stays open; nothing saves.
    *
-   * @returns A promise of whether every window's documents may close.
+   * @returns A promise of `null` when every window's documents may close, or of the window that stays open and why.
    * @example
    * ```ts
-   * import type { IQuitHost } from "@noldova/desktop.electron";
+   * import type { IQuitHost, IQuitRefusal } from "@noldova/desktop.electron";
    *
-   * export function askAsync(host: IQuitHost): Promise<boolean> {
+   * export function askAsync(host: IQuitHost): Promise<IQuitRefusal | null> {
    *   return host.askAllAsync();
    * }
    * ```
    */
-  askAllAsync(): Promise<boolean>;
+  askAllAsync(): Promise<IQuitRefusal | null>;
 
   /**
    * Asks every open window to save, without asking its documents again.
    *
-   * @returns A promise of whether every window saved; a window whose save failed keeps Noldova Desktop Sample open.
+   * @returns A promise of `null` when every window saved, or of the windows that keep Noldova Desktop Sample open and why.
    * @example
    * ```ts
-   * import type { IQuitHost } from "@noldova/desktop.electron";
+   * import type { IQuitHost, IQuitRefusal } from "@noldova/desktop.electron";
    *
-   * export function saveAsync(host: IQuitHost): Promise<boolean> {
+   * export function saveAsync(host: IQuitHost): Promise<IQuitRefusal | null> {
    *   return host.saveAllAsync();
    * }
    * ```
    */
-  saveAllAsync(): Promise<boolean>;
+  saveAllAsync(): Promise<IQuitRefusal | null>;
 
   /**
    * Asks the runtime to stop unless another client uses it, which keeps it running with its work.
@@ -1811,7 +1826,8 @@ export declare class QuitFlow implements ICloseGuard {
 
   /**
    * See {@link ICloseGuard.canCloseAsync}. Closing the window that asks about running work cancels that
-   * question before the close proceeds. A refusal or a failed save during Quit also stops an overlapping Close.
+   * question before the close proceeds. A window that refuses
+   * or fails to save during Quit also stays open when it was closed meanwhile; another window's close proceeds.
    *
    * @param prompt The closing window.
    * @returns A promise of whether the window may close.
@@ -8121,6 +8137,11 @@ export declare class CloseCoordinator {
    * ```
    */
   public constructor(send: (requestId: string, kind: CloseRequestKind) => boolean, timeout: number);
+
+  /**
+   * Whether the newest refusal came from a page with unsaved text that didn't answer in time, not from the page's own answer.
+   */
+  public get isKeptByTimeout(): boolean;
 
   /**
    * Provides the native question for a page that reported unsaved text and timed out.

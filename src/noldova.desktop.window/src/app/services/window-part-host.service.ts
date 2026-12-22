@@ -372,8 +372,8 @@ export class WindowPartHostService implements IWindowPartHost {
   }
 
   public registerUnsavedText(): () => void {
-    if (++this.unsavedTextCount === 1)
-      this.reportUnsavedText(true);
+    this.unsavedTextCount++;
+    this.reportUnsavedText(true);
     return () => {
       if (--this.unsavedTextCount === 0)
         this.reportUnsavedText(false);

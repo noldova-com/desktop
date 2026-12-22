@@ -7,12 +7,12 @@
  */
 
 import type { StopPolicy } from "@noldova/desktop.protocol";
-import type { IQuitHost, IQuitPrompt } from "@noldova/desktop.electron";
+import type { IQuitHost, IQuitPrompt, IQuitRefusal } from "@noldova/desktop.electron";
 
 export class FakeQuitHost implements IQuitHost {
   public readonly calls: string[] = [];
-  public readonly asks: boolean[] = [];
-  public readonly saves: boolean[] = [];
+  public readonly asks: (IQuitRefusal | null)[] = [];
+  public readonly saves: (IQuitRefusal | null)[] = [];
   public readonly busy: boolean[] = [];
   public prompt: IQuitPrompt | null = null;
   public isLastWindow: boolean = true;
@@ -32,15 +32,15 @@ export class FakeQuitHost implements IQuitHost {
     return this.isLastWindow;
   }
 
-  public askAllAsync(): Promise<boolean> {
+  public askAllAsync(): Promise<IQuitRefusal | null> {
     this.calls.push("ask");
-    return Promise.resolve(this.asks.shift() ?? true);
+    return Promise.resolve(this.asks.shift() ?? null);
   }
 
-  public async saveAllAsync(): Promise<boolean> {
+  public async saveAllAsync(): Promise<IQuitRefusal | null> {
     this.calls.push("save");
     await this.saving;
-    return this.saves.shift() ?? true;
+    return this.saves.shift() ?? null;
   }
 
   public stopAsync(policy: StopPolicy): Promise<boolean> {

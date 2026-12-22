@@ -41,6 +41,41 @@ export class CloseCoordinatorTests {
   }
 
   @TestMethod
+  public async asksAgainForADraftStartedAfterTheConsentWhileTheFirstOneIsStillReported(): Promise<void> {
+    const coordinator = new CloseCoordinator(() => true, 1);
+    let asked = 0;
+    coordinator.onUnsavedTextTimeout(() => Promise.resolve(++asked === 1));
+    coordinator.setUnsavedText(true);
+
+    const consent = await coordinator.requestAsync(CloseRequestKind.Ask);
+    coordinator.setUnsavedText(true);
+    const save = await coordinator.requestAsync(CloseRequestKind.Save);
+
+    Assert.isTrue(consent);
+    Assert.isFalse(save);
+    Assert.areEqual(2, asked);
+  }
+
+  @TestMethod
+  public async tellsATimeoutThatKeptTheWindowFromTheWindowsOwnAnswer(): Promise<void> {
+    const ids: string[] = [];
+    const coordinator = new CloseCoordinator(t => ids.push(t) > 0, 1);
+    coordinator.setUnsavedText(true);
+    const before = coordinator.isKeptByTimeout;
+
+    await coordinator.requestAsync(CloseRequestKind.Ask);
+    const afterTimeout = coordinator.isKeptByTimeout;
+    const answered = coordinator.requestAsync(CloseRequestKind.Ask);
+    coordinator.answer(ids[1], false);
+    await answered;
+    const afterAnswer = coordinator.isKeptByTimeout;
+    coordinator.onUnsavedTextTimeout(() => Promise.resolve(true));
+    await coordinator.requestAsync(CloseRequestKind.Ask);
+
+    Assert.areEqual("false,true,false,false", [before, afterTimeout, afterAnswer, coordinator.isKeptByTimeout].join(","));
+  }
+
+  @TestMethod
   public async keepsTextWhenTheQuestionIsMissingFailsOrBelongsToAReplacedPage(): Promise<void> {
     const coordinator = new CloseCoordinator(() => true, 1);
     coordinator.setUnsavedText(true);

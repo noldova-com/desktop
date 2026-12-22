@@ -376,7 +376,7 @@ describe("WindowPartHostService", () => {
     await vi.waitFor(() => expect(errors).toEqual([failure]));
   });
 
-  it("reports the first unsaved edit and the last release across parts", async () => {
+  it("reports each unsaved edit and the last release across parts", async () => {
     const releases: (() => void)[] = [];
     const notes = new WindowPartFixture("notes", log, t => releases.push(t.registerUnsavedText()));
     const clock = new WindowPartFixture("clock", log, t => releases.push(t.registerUnsavedText()));
@@ -385,9 +385,9 @@ describe("WindowPartHostService", () => {
     await vi.waitFor(() => expect(releases).toHaveLength(2));
     releases[0]?.();
     releases[0]?.();
-    expect(bridge.unsavedText).toEqual([true]);
+    expect(bridge.unsavedText).toEqual([true, true]);
     releases[1]?.();
-    expect(bridge.unsavedText).toEqual([true, false]);
+    expect(bridge.unsavedText).toEqual([true, true, false]);
   });
 
   it("lists the save steps of the active parts that registered any, by module", async () => {

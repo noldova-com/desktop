@@ -629,7 +629,10 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   If the page misses the deadline with any registration outstanding, a native dialog warns that closing now may lose unsaved text.
   Keep open is the default, and Escape or a failed dialog keeps the window open too.
   Only Close anyway permits closing on that timeout.
-  Overlapping requests and the save phases of one quit share the choice until the page clears its report or goes away.
+  Overlapping requests and the save phases of one quit share the choice until the page registers another draft, clears its report or goes away; a draft registered after Close anyway is asked about again.
+  After Keep open, a page that still doesn't respond brings the Wait and Reload question back.
+  Keep open during a quit answers the command line `Cancelled`, saying a window that hadn't finished saving was kept open.
+  A close of another window made while the quit was asking goes on once the quit has stopped; only a window whose own answer stopped the quit stays open.
   With no registration, a timeout still permits closing.
 - A failed save of the layout is logged and closing goes on.
 - Quitting asks the runtime to stop as [RUNTIME.md](RUNTIME.md#work-and-quitting) says, and asks the person first when work is in progress; closing the window that asks answers Cancel, so the app stays open.

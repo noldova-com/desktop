@@ -20,6 +20,7 @@ export class CloseCoordinator {
   private readonly pending: Map<string, (canClose: boolean) => void> = new Map();
   private readonly timers: Map<string, ReturnType<typeof setTimeout>> = new Map();
   private hasUnsavedText: boolean = false;
+  private isKeptByTimeoutValue: boolean = false;
   private confirmAsync: (signal: AbortSignal) => Promise<boolean> = () => Promise.resolve(false);
   private question: AbortController | undefined;
   private decision: Promise<boolean> | undefined;
@@ -31,6 +32,10 @@ export class CloseCoordinator {
     this.timeout = timeout;
     this.question = undefined;
     this.decision = undefined;
+  }
+
+  public get isKeptByTimeout(): boolean {
+    return this.isKeptByTimeoutValue;
   }
 
   public onUnsavedTextTimeout(confirmAsync: (signal: AbortSignal) => Promise<boolean>): void {
@@ -67,6 +72,7 @@ export class CloseCoordinator {
     const finish = Object.isString(requestId) ? this.pending.get(requestId) : undefined;
     if (Object.isUndefined(finish) || !Object.isBoolean(isSaved))
       return false;
+    this.isKeptByTimeoutValue = false;
     finish(isSaved);
     return true;
   }
@@ -84,11 +90,13 @@ export class CloseCoordinator {
       finish(true);
   }
 
-  private allowTimeoutAsync(): Promise<boolean> {
+  private async allowTimeoutAsync(): Promise<boolean> {
     if (!this.hasUnsavedText)
-      return Promise.resolve(true);
+      return true;
     this.decision ??= this.askAsync();
-    return this.decision;
+    const canClose = await this.decision;
+    this.isKeptByTimeoutValue = !canClose;
+    return canClose;
   }
 
   private async askAsync(): Promise<boolean> {
