@@ -194,6 +194,24 @@ export class WebViewPageScriptTests {
   }
 
   @TestMethod
+  public runsAScriptAtOnceOnlyWhileTheContentsHaveNoPageYet(): void {
+    const script = new WebViewPageScript("4", t => this.logs.push(t), false);
+    const guest = WebViewPageScriptTests.createGuest(() => Promise.resolve({ identifier: "first" }));
+
+    script.add(guest, "1;");
+    script.forget();
+    script.add(guest, "2;");
+    script.noteNavigation();
+    script.add(guest, "3;");
+
+    Assert.areEqual(JSON.stringify([
+      { method: WebViewPageScriptTests.ADD, params: { source: "1;", runImmediately: true } },
+      { method: WebViewPageScriptTests.ADD, params: { source: "2;", runImmediately: true } },
+      { method: WebViewPageScriptTests.ADD, params: { source: "3;" } }
+    ]), JSON.stringify(guest.debugger.sent));
+  }
+
+  @TestMethod
   public removesNothingWhenNothingWasAdded(): void {
     const guest = new FakeWebViewContents(5);
 

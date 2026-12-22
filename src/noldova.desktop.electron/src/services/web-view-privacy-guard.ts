@@ -40,13 +40,14 @@ export class WebViewPrivacyGuard {
   private stopping: AbortController = new AbortController();
   private running: Promise<void> | null = null;
 
-  public constructor(view: string, readPrivacy: () => WebViewPrivacy | null, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, log: (text: string) => void) {
+  public constructor(view: string, readPrivacy: () => WebViewPrivacy | null, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, log: (text: string) => void,
+    hasPage: boolean = true) {
     this.view = view;
     this.readPrivacy = readPrivacy;
     this.waitAsync = waitAsync;
     this.log = log;
-    this.signal = new WebViewPageScript(view, log);
-    this.script = new WebViewPageScript(view, log);
+    this.signal = new WebViewPageScript(view, log, hasPage);
+    this.script = new WebViewPageScript(view, log, hasPage);
   }
 
   public get isPrepared(): boolean {
@@ -89,6 +90,8 @@ export class WebViewPrivacyGuard {
   public noteNavigation(guest: IWebViewContents): void {
     const url = guest.getURL();
     this.bind(guest);
+    this.signal.noteNavigation();
+    this.script.noteNavigation();
     const attachment = JSON.stringify(this.attachment);
     this.shown = this.wantedOrigin === WebViewPrivacyGuard.readOrigin(url) ? this.wanted : this.readControls(url);
     if (JSON.stringify(this.attachment) !== attachment)

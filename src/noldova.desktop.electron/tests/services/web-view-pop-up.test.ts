@@ -10,7 +10,7 @@ import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { WebViewFilterDeclaration, type WebViewInjection, WebViewPrivacy, WebViewThirdPartyCookies } from "@noldova/desktop.protocol";
+import { WebViewFilterDeclaration, WebViewInjection, WebViewPrivacy, WebViewThirdPartyCookies } from "@noldova/desktop.protocol";
 
 import type { IWebViewRequest } from "../../src/interfaces/i-web-view-request.js";
 import type { IWebViewRequestAnswer } from "../../src/interfaces/i-web-view-request-answer.js";
@@ -58,7 +58,7 @@ class PopUpHarness {
       (t, answer) => {
         this.presses.push(t.key);
         this.answers.push(answer);
-      }, "linux", new WebViewPrivacyGuard("4's pop-up", () => this.privacy, waitAsync, log), new WebViewPrintGuard("4's pop-up", "key-4", waitAsync, log),
+      }, "linux", new WebViewPrivacyGuard("4's pop-up", () => this.privacy, waitAsync, log, false), new WebViewPrintGuard("4's pop-up", "key-4", waitAsync, log),
       new WebViewPopUpFilter(this.contents, new WebViewFiltering("4", new WebViewFilterDeclaration(true, true, true), this.caller, log, true), () => true, waitAsync, true), () => {
         this.closings += 1;
       }, log);
@@ -312,6 +312,34 @@ export class WebViewPopUpTests {
     Assert.areEqual(1, asked);
     Assert.isFalse((await changing).cancel);
     Assert.isTrue((await page).cancel);
+  }
+
+  @TestMethod
+  public async runsItsScriptsAtOnceUntilItsFirstPageShowsSoAPageThatKeepsTheEmptyDocumentsWindowGetsThem(): Promise<void> {
+    const harness = new PopUpHarness();
+    harness.privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Allow, undefined, undefined, true);
+    harness.caller.injection = () => Promise.resolve(new WebViewInjection(null, "globalThis.fixed = 1;"));
+    const popUp = harness.start();
+    const load = async (url: string, id: number): Promise<string> => {
+      const before = harness.contents.debugger.sent.length;
+      await popUp.judgeRequestAsync(PopUpHarness.page(url, id));
+      await popUp.judgeResponseAsync({ ...PopUpHarness.page(url, id), statusCode: 200 });
+      harness.contents.url = url;
+      harness.contents.emit("did-navigate");
+      return harness.contents.debugger.sent.slice(before)
+        .filter(t => t.method === "Page.addScriptToEvaluateOnNewDocument")
+        .map(t => JSON.stringify(t.params))
+        .filter(t => t.includes("globalPrivacyControl") || t.includes("globalThis.fixed"))
+        .map(t => String(t.includes("\"runImmediately\":true")))
+        .join(",");
+    };
+
+    const first = await load("https://example.com/sign-in", 1);
+    harness.policy = new WebViewNavigationPolicy(["https://example.net"]);
+    const next = await load("https://example.net/sign-in", 2);
+
+    Assert.areEqual("true,true", first);
+    Assert.areEqual("false,false", next);
   }
 
   @TestMethod

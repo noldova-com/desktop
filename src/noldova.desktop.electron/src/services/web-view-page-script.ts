@@ -17,12 +17,14 @@ export class WebViewPageScript {
   private readonly log: (text: string) => void;
   private script: WebViewScript | null = null;
   private isFailed: boolean = false;
+  private hasPage: boolean;
   private dropped: Set<WebViewScript> = new Set();
   private leftovers: Map<string, WebViewScript> = new Map();
 
-  public constructor(view: string, log: (text: string) => void) {
+  public constructor(view: string, log: (text: string) => void, hasPage: boolean = true) {
     this.view = view;
     this.log = log;
+    this.hasPage = hasPage;
   }
 
   public get isRefused(): boolean {
@@ -33,12 +35,16 @@ export class WebViewPageScript {
     return this.leftovers.size > 0;
   }
 
+  public noteNavigation(): void {
+    this.hasPage = true;
+  }
+
   public add(guest: IWebViewContents, source: string): void {
     const script = new WebViewScript(source);
     const dropped = this.dropped;
     this.script = script;
     this.isFailed = false;
-    void guest.debugger.sendCommand(Resources.addScriptMethod, { [Resources.sourceField]: source }).then(reply => {
+    void guest.debugger.sendCommand(Resources.addScriptMethod, { [Resources.sourceField]: source, ...this.hasPage ? {} : { [Resources.runImmediatelyField]: true } }).then(reply => {
       const id: unknown = Object.isPlainObject(reply) ? Reflect.get(reply, Resources.identifierField) : null;
       if (!Object.isString(id)) {
         this.fail(script, Resources.scriptUnidentified);

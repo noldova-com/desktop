@@ -71,7 +71,7 @@ const pressFramePage = "<!doctype html><title>Pressed</title><body style=\"margi
 const keyFramePage = "<!doctype html><title>Keyed</title><body style=\"margin:0\"><input id=\"f\" style=\"width:300px;height:150px\"><script>addEventListener(\"pointermove\", () => { globalThis.isPointed = true; }); addEventListener(\"keydown\", () => window.open(\"/k\"));</script></body>";
 const signInOpenerPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"><div id=\"d\" style=\"width:200px;height:100px\">D</div><script>addEventListener(\"message\", event => { if (event.source === globalThis.popUp) globalThis.answer = event.data; }); document.getElementById(\"d\").addEventListener(\"click\", () => { globalThis.popUp = window.open(\"/sign-in\", \"sign-in\", \"popup,width=480,height=600\"); }); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Sign-in opener\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
 const filteredSignInOpenerPage = signInOpenerPage.replace("/sign-in", "/filtered-sign-in?id=1&fbclid=1");
-const filteredSignInPage = `${filteredPage}<script>addEventListener("message", event => { if (event.source === window.opener && event.data === "done") window.close(); }); const tell = () => { const shown = ${filteredScript}; window.opener.postMessage(shown, "*"); if (shown[3] !== "none") requestAnimationFrame(tell); }; addEventListener("load", tell);</script>`;
+const filteredSignInPage = `${filteredPage.replace("</title>", "</title><script>globalThis.early = [String(globalThis.guarded), String(navigator.globalPrivacyControl)];</script>")}<script>addEventListener("message", event => { if (event.source === window.opener && event.data === "done") window.close(); }); const tell = () => { const shown = [...${filteredScript}, ...globalThis.early]; window.opener.postMessage(shown, "*"); if (shown[3] !== "none") requestAnimationFrame(tell); }; addEventListener("load", tell);</script>`;
 const signInPage = "<!doctype html><title>Provider sign-in</title><p>Sign in</p><script>addEventListener(\"message\", event => { if (event.source === window.opener && event.data === \"done\") window.close(); }); window.opener.postMessage({ require: typeof require, process: typeof process, bridge: typeof desktop, names: Object.getOwnPropertyNames(window) }, \"*\");</script>";
 const openerPage = "<!doctype html><title>Loading</title><a href=\"/first\" target=\"_blank\" style=\"display:block;font-size:40px\">First</a><script>new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Opener\"; } }).observe({ type: \"paint\", buffered: true });</script>";
 const paintedScript = "new Promise(resolve => new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); resolve(); } }).observe({ type: \"paint\", buffered: true }))";
@@ -2853,7 +2853,7 @@ test.describe("web views", () => {
     }
   });
 
-  test("the module's filter works in a pop-up as in its view, and the pop-up still answers its opener, while the module's view shows nothing of it", async ({ mainProcess }) => {
+  test("the module's filter and the profile's privacy work in a pop-up as in its view, from its first page's first script, and the pop-up still answers its opener, while the module's view shows nothing of it", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();
     try {
@@ -2865,12 +2865,13 @@ test.describe("web views", () => {
       await expect(view(window, 1)).toHaveAttribute("data-view", /./);
       await requestAsync(window, "pages.allow", [origin]);
       await requestAsync(window, "pages.filter", { blocked: ["/ads/"], cut: ["fbclid"], styles: "#ad { display: none !important; }", script: "globalThis.fixed = 1;", isFiltered: true });
+      await requestAsync(window, "pages.privacy", { globalPrivacyControl: true, script: "globalThis.guarded = (globalThis.guarded ?? 0) + 1;" });
       expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/filtered-sign-in-opener` })).toEqual({ kind: "Started", origin: null });
       await expect(view(window, 0)).toHaveText("Sign-in opener");
       filterRequests.length = 0;
 
       expect(await clickInFirstViewAsync(mainProcess, 50, 20)).toBe(true);
-      await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.answer === undefined ? null : globalThis.answer")).toEqual(["1", "true", "/wanted.js", "none", "block", "1"]);
+      await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.answer === undefined ? null : globalThis.answer")).toEqual(["1", "true", "/wanted.js", "none", "block", "1", "1", "true"]);
       const judged = await requestAsync(window, "pages.filtered", null);
       const shown = [await view(window, 0).getAttribute("data-address"), await view(window, 0).textContent()];
       const events = await eventsAsync(window);

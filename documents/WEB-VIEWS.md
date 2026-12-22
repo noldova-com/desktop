@@ -348,6 +348,7 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
 - The pop-up is a small window of its own over the app's window, in its view's profile, and its page keeps `window.opener`, so it can answer the page that opened it.
 - It closes with its view, when its view takes another page's contents, and when its page's process ends; the person can close it at any time.
 - It loads only what its view's allowed sites allow, as they are at each request, and gets its view's profile [privacy](#privacy) and the host's print rule before its first page, which waits until they are in place, as a view's does.
+  The privacy script and the filter's script also run when that page is of its opener's own site and so keeps the empty document's `window`.
 - Its title shows its page's origin, never the page's own title.
 - Its page runs sandboxed and with context isolation, with no Node.js, no preload, no developer tools, no spell checker and no `<webview>`, so nothing of the app reaches it.
 - It refuses a window of its own, a nested view, a certificate error, a client certificate, a sign-in prompt, every permission, full screen included, a download and a file chooser.
