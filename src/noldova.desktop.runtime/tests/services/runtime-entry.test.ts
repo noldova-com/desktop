@@ -19,6 +19,7 @@ import { DiscoveryReader, type IPosixProcessAddon, NativeAddon, OwnershipLock, P
 
 import { AddonModuleFixture } from "../fixtures/addon-module.fixture.js";
 import { CoverageEnvironmentFixture } from "../fixtures/coverage-environment.fixture.js";
+import { HeldSaveFixture } from "../fixtures/held-save.fixture.js";
 import { RuntimeCopyFixture } from "../fixtures/runtime-copy.fixture.js";
 import { RuntimeHostFixture } from "../fixtures/runtime-host.fixture.js";
 import { StuckReadFixture } from "../fixtures/stuck-read.fixture.js";
@@ -226,10 +227,41 @@ export class RuntimeEntryTests {
       const [code, lines] = await RuntimeEntryTests.endAsync([...stuck.importArguments, copy.entryPath], fixture);
 
       RuntimeEntryTests.verifyEnded(code, lines);
-      const folder = path.join(fixture.dataDirectory.root, "modules", "notes");
-      const [file] = (await readdir(folder)).filter(t => t.endsWith(".sqlite"));
-      using database = new DatabaseSync(path.join(folder, String(file)), { readOnly: true });
-      Assert.areEqual("1,2,3,4", database.prepare("SELECT value FROM saves ORDER BY value").all().map(t => t["value"]).join(","));
+      Assert.areEqual("1,2,3,4", await RuntimeEntryTests.readSavesAsync(fixture));
+    });
+  }
+
+  @TestMethod
+  public async waitsForABackgroundSaveHeldPastTheExitLimitWhenAFileReadNeverEnds(): Promise<void> {
+    await using stuck = await StuckReadFixture.createAsync();
+    await using copy = await RuntimeCopyFixture.createAsync();
+    await copy.addModuleAsync("notes", [
+      "import { once } from \"node:events\";",
+      `import { Migration } from ${JSON.stringify(copy.packageUrl)};`,
+      "export class RuntimePart {",
+      "  migrations = [new Migration(\"create-saves\", [\"CREATE TABLE saves (value INTEGER NOT NULL) STRICT\"])];",
+      "  async activateAsync(context) {",
+      "    this.database = context.database;",
+      "    this.database.backgroundSaves.start();",
+      "  }",
+      "  async deactivateAsync() {",
+      `    const channel = new BroadcastChannel(${JSON.stringify(HeldSaveFixture.CHANNEL)});`,
+      "    const held = once(channel, \"message\");",
+      "    this.database.run(\"INSERT INTO saves (value) VALUES (1)\");",
+      "    void this.database.backgroundSaves.savedAsync();",
+      "    await held;",
+      "    channel.close();",
+      "  }",
+      "}"
+    ].join("\n"));
+
+    await RuntimeEntryTests.runAsync(async fixture => {
+      const save = new HeldSaveFixture(fixture.root);
+      const [code, lines] = await RuntimeEntryTests.endAsync([...stuck.importArguments, ...save.importArguments, copy.entryPath], fixture);
+
+      RuntimeEntryTests.verifyEnded(code, lines);
+      Assert.areEqual(HeldSaveFixture.FLUSHED, await save.readAsync());
+      Assert.areEqual("1", await RuntimeEntryTests.readSavesAsync(fixture));
     });
   }
 
@@ -430,6 +462,13 @@ export class RuntimeEntryTests {
       Assert.isTrue(/\bTimeout\b/u.test(String(lines[1])), lines[1]);
       Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
     });
+  }
+
+  private static async readSavesAsync(fixture: RuntimeHostFixture): Promise<string> {
+    const folder = path.join(fixture.dataDirectory.root, "modules", "notes");
+    const [file] = (await readdir(folder)).filter(t => t.endsWith(".sqlite"));
+    using database = new DatabaseSync(path.join(folder, String(file)), { readOnly: true });
+    return database.prepare("SELECT value FROM saves ORDER BY value").all().map(t => t["value"]).join(",");
   }
 
   private static verifyEnded(code: unknown, lines: readonly string[]): void {
