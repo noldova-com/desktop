@@ -99,12 +99,11 @@ export class ModuleTrashTests {
   public async passesOnAFailureThatSaysNothingIsMissing(): Promise<void> {
     await using temporary = await TemporaryFolderFixture.createAsync();
     const { data } = await ModuleFoldersFixture.createAsync(temporary.path);
-    const loop = path.join(data, "loop");
-    await symlink(loop, loop, "junction");
+    const tooLong = path.join(data, ...Array.from({ length: 200 }, () => "x".repeat(200)));
 
-    const outcome = await ModuleTrashTests.outcomeAsync(this.createTrash([data]).moveAsync(path.join(loop, "inner"), "draft.txt"));
+    const outcome = await ModuleTrashTests.outcomeAsync(this.createTrash([data]).moveAsync(tooLong, "draft.txt"));
 
-    Assert.isTrue(outcome.includes("ELOOP"), outcome);
+    Assert.isTrue(outcome.includes("ENAMETOOLONG"), outcome);
     Assert.areEqual(0, this.commands.length);
   }
 
