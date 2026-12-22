@@ -1722,8 +1722,9 @@ export class Resources {
     return `No client reached the runtime within its launch timeout of ${launchTimeout} ms, so it stopped.${Resources.lineEnd}`;
   }
 
-  public static formatExitForced(limit: number, resources: readonly string[]): string {
-    return `The runtime stopped, but its process still ran ${limit} ms later, so it was ended. Still open: ${resources.join(", ")}.${Resources.lineEnd}`;
+  public static formatExitForced(limit: number, exitCode: string, resources: readonly string[]): string {
+    const open = resources.length > 0 ? resources.join(", ") : "nothing that Node.js lists";
+    return `The runtime stopped, but its process still ran ${limit} ms later, so it was ended. Its exit code would have been ${exitCode}. Still open: ${open}.${Resources.lineEnd}`;
   }
 
   public static formatStopStepsFailed(count: number): string {

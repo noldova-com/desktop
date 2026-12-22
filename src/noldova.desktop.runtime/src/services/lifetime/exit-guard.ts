@@ -6,19 +6,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { IEndingProgram } from "../../interfaces/i-ending-program.js";
 import { Resources } from "../../resources.js";
 
 export class ExitGuard {
-  public static start(program: NodeJS.Process): void {
-    setTimeout(() => ExitGuard.end(program), Resources.exitLimit).unref();
+  public static start(program: IEndingProgram, limit: number = Resources.exitLimit): void {
+    setTimeout(() => ExitGuard.end(program, limit), limit).unref();
   }
 
-  private static end(program: NodeJS.Process): void {
-    try {
-      program.stderr.write(Resources.formatExitForced(Resources.exitLimit, program.getActiveResourcesInfo()));
-    }
-    finally {
-      program.exit();
-    }
+  private static end(program: IEndingProgram, limit: number): void {
+    program.stderr.write(Resources.formatExitForced(limit, String(program.exitCode), program.getActiveResourcesInfo()),
+      () => program.kill(program.pid, Resources.killSignal));
   }
 }

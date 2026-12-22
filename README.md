@@ -366,13 +366,13 @@ The time is the higher of the latest Linux and macOS runs, the sum of the file's
 
 | File | Time | Why |
 |---|---|---|
+| `tests/services/runtime-entry.test.ts` | 37.9 s | One test waits out the runtime's 5 s takeover time while another holder owns the data directory without publishing discovery; one lets a module take 4 s to stop, longer than the 3 s after which the runtime's process is ended, one lets a module save for 4 s as it stops and then waits out those 3 s, one holds a save's flush for 4 s and then waits out those 3 s, and three wait out those 3 s. |
 | `tests/services/client/runtime-launcher.test.ts` | 24.2 s | 43 tests, nearly each starting a real runtime process and stopping it, some two of them for a takeover or a handover. |
 | `tests/services/process/posix-process-ender.test.ts` | 23.5 s | 34 tests start and end real programs; one waits out a 1 s grace before the kill. |
 | `tests/services/process/process-supervisor.test.ts` | 20.7 s | 46 tests start and end real programs and real pseudo-terminals. |
 | `tests/services/client/hung-runtime-ender.test.ts` | 20.5 s | 7 tests start real runtime processes and end them; the longest waits out the launch limit of a runtime that never answers, one the stop timeout, and one a close held by a flush that never ends; #1004 is to find how much of it is waiting. |
 | `tests/services/process/windows-process-ender.test.ts` | 6.4 s | 19 tests start and end real programs. |
 | `tests/services/database/background-saves.test.ts` | 5.4 s | 21 tests on a fresh SQLite database each, with real flushes, for which macOS empties the drive's cache; on Linux they take 1.2 s. |
-| `tests/services/runtime-entry.test.ts` | 19.3 s | One test waits out the runtime's 5 s takeover time while another holder owns the data directory without publishing discovery; one lets a module take 4 s to stop, longer than the 3 s after which the runtime's process is ended, and two wait out those 3 s. |
 | `tests/services/lifetime/runtime-host.test.ts` | 7.7 s | 49 tests start a real runtime host with its database, lock and local socket, and wait for another holder to let go of the data directory. |
 | `tests/services/environment/login-shell-environment.test.ts` | 4.2 s | Real login shells read profiles under a real file-system watch; one waits out a 1.5 s limit for a shell that never answers. |
 | `tests/services/ownership/ownership-lock.test.ts` | 3.6 s | Real processes load, then race together for the data directory's lock, and one owner is killed so the lock passes on. |
@@ -448,6 +448,7 @@ Each such parameter defaults to the real value or operation, and no production c
 - `UpdateBarrierWatch`'s `now` and `schedule`, in `src/noldova.desktop.electron/src/services/update-barrier-watch.ts`: the clock and the timer of the barrier checks a main process runs again by itself after its runtime is lost, 0.1 s doubling to 0.8 s, for 5 s at most; nothing outside the watch decides when a check runs again, so the tests pass a fake clock to reach each delay, the limit and the 5 s deadline without waiting them out.
 - `BackgroundSaves`' `busyTimeout`, in `src/noldova.desktop.runtime/src/services/database/background-saves.ts`: how long its thread waits for another connection before it leaves the log as it is, 1 second; when the thread asks for the lock is its own moment, so the tests shorten it to reach that answer without waiting a second each time, and lengthen it where another connection writes all the time.
 - `ThirdPartyPackage.prepareAsync`'s `download`: the `fetch` it downloads with; no server's answer can be timed to fail only once the attempt's limit has passed, so the test of a body cut by that limit passes a `fetch` whose body fails when the limit aborts it, rather than racing a real server against the limit, and the test of an answer that never starts passes the real `fetch` with the attempt's signal on its first attempt only, so the attempt meant to pass never races the test's short limit.
+- `ExitGuard.start`'s `limit`, in `src/noldova.desktop.runtime/src/services/lifetime/exit-guard.ts`: how long a stopped runtime's process may still run, 3 seconds; nothing outside the guard decides it, so the test of the order of its line and the kill passes 1 ms instead of waiting out the 3 seconds for each case.
 
 ### Casts the tests keep
 
