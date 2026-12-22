@@ -67,7 +67,12 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
 
 - The app names its permissions module, one of its modules, in `desktop.product.permissionsModule`, as [BUILD.md](BUILD.md#an-apps-inputs) says, and the build refuses a name that isn't one of `desktop.modules`.
 - The app's permissions module registers one answerer, `context.permissions.registerAnswerer(answerer)`, which receives each request with its id, module, session and scope and returns the decision; a second registration is refused, and so is one from any other module; one made after the module's context is disposed registers nothing, so the next activation registers its answerer again.
-- The answerer's signal aborts when its answer is no longer wanted, at the request's expiry or withdrawal, so it removes its card; an answer that comes after counts for nothing.
+- The answerer's signal aborts when the question ends so it can remove the card.
+  A later answer has no effect.
+  `signal.reason` carries only the `PermissionDecision` that ended the wait.
+  Expiry gives `Expired`, withdrawal gives `Withdrawn`, and removing the answerer gives `Denied`.
+  Neither the request content nor the caller's abort reason is forwarded.
+  Answerers can ignore the reason.
 - Disposing the answerer's registration denies the requests waiting for it, and the requesting module's log says why.
 - Without one, the request is `denied`, and the requesting module's log says why; Noldova Desktop's own card is still to come, as [Open points](#open-points) says.
 - For ordinary requests the answerer gets the request only when no remembered answer decides it.

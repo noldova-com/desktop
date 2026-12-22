@@ -17339,8 +17339,9 @@ export interface IPermissionAnswerer {
    * Answers one request that no remembered answer decides.
    *
    * @param question The request, with the module that raised it and the call's session and scope.
-   * @param signal Aborts when the answer is no longer wanted: the request expired after 5 minutes, or its call was
-   * aborted, so the answerer removes its card.
+   * @param signal Aborts when the question ends so the answerer can remove its card. Its reason is the
+   * `PermissionDecision` that ended the wait, including `Expired` on timeout, `Withdrawn` on cancellation and
+   * `Denied` on removal of the answerer. It contains no request content or caller abort reason.
    * @returns A promise of the decision. An allowing or remembered decision counts only when the request offers its
    * option; any other answer, a rejection or a throw denies the request, and `Expired` expires it.
    * @example
