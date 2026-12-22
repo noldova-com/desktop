@@ -1625,6 +1625,7 @@ export class Resources {
   public static readonly dpkgDebFieldOption: string = "--field";
   public static readonly debianPackageField: string = "Package";
   public static readonly debianDescriptionField: string = "Description";
+  public static readonly debianBlankLine: string = ".";
   public static readonly debianLicenseField: string = "License";
   public static readonly readlinkCommand: string = "readlink";
   public static readonly readlinkCanonicalOption: string = "--canonicalize-existing";

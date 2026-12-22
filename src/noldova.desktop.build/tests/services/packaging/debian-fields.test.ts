@@ -47,9 +47,16 @@ export class DebianFieldsTests {
   }
 
   @TestMethod
+  public async acceptsADescriptionWhoseTextFollowsABlankLineAsync(): Promise<void> {
+    const checked = await new DebianFields(new FieldRunner("Keeps samples\n .\n Sample App keeps samples in order.\n", "MIT\n"), DebianFieldsTests.FILE, "/work").verifyAsync("MIT");
+
+    Assert.areEqual('The Debian package has a summary, "Keeps samples", a description and its license, MIT.', checked);
+  }
+
+  @TestMethod
   public async refusesAPackageWithoutItsSummaryOrItsDescriptionAsync(): Promise<void> {
     for (const [description, shown] of [["\n Sample App keeps samples in order.\n", '"\\n Sample App keeps samples in order.\\n"'], ["Keeps samples\n \n", '"Keeps samples\\n \\n"'],
-      ["\n \n", '"\\n \\n"'], ["", '""']] as const) {
+      ["Keeps samples\n .\n", '"Keeps samples\\n .\\n"'], ["\n \n", '"\\n \\n"'], ["", '""']] as const) {
       const error = await Assert.throwsAsync(() => new DebianFields(new FieldRunner(description, "MIT\n"), DebianFieldsTests.FILE, "/work").verifyAsync("MIT"), BuildException);
 
       Assert.areEqual(`${DebianFieldsTests.FILE} must have a summary and a description, but its Description is ${shown}.`, error.message);

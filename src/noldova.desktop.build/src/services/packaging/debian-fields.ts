@@ -25,7 +25,7 @@ export class DebianFields {
 
   public async verifyAsync(license: string): Promise<string> {
     const [summary = String.empty, ...description] = (await this.readAsync(Resources.debianDescriptionField)).split(Resources.lineSeparator);
-    if (String.isNullOrWhitespace(summary) || description.every(t => String.isNullOrWhitespace(t)))
+    if (String.isNullOrWhitespace(summary) || description.every(t => String.isNullOrWhitespace(t) || t.trim() === Resources.debianBlankLine))
       throw new BuildException(Resources.formatDebianDescriptionMissing(this.file, [summary, ...description].join(Resources.lineSeparator)));
     const shown = (await this.readAsync(Resources.debianLicenseField)).trim();
     if (shown !== license)
