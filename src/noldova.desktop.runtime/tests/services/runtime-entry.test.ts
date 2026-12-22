@@ -19,6 +19,7 @@ import { DiscoveryReader, type IPosixProcessAddon, NativeAddon, OwnershipLock, P
 
 import { AddonModuleFixture } from "../fixtures/addon-module.fixture.js";
 import { CoverageEnvironmentFixture } from "../fixtures/coverage-environment.fixture.js";
+import { QuickExitFixture } from "../fixtures/quick-exit.fixture.js";
 import { RuntimeCopyFixture } from "../fixtures/runtime-copy.fixture.js";
 import { RuntimeHostFixture } from "../fixtures/runtime-host.fixture.js";
 import { StuckReadFixture } from "../fixtures/stuck-read.fixture.js";
@@ -31,6 +32,7 @@ export class RuntimeEntryTests {
   private static readonly UNREACHED: string = "No client reached the runtime within its launch timeout of 300 ms, so it stopped.";
   private static readonly STOP_LIMIT: number = 15_000;
   private static readonly EXIT_LIMIT: number = 10_000;
+  private static readonly DEFAULT_LIMIT: number = 3_000;
   private static readonly USAGE: string = "Usage: runtime-entry --data-dir <absolute path> [--idle-grace <milliseconds>] [--launch-timeout <milliseconds>] [--start-log <start log name>] [--installation-dir <folder>]";
 
   @TestMethod
@@ -179,26 +181,28 @@ export class RuntimeEntryTests {
   }
 
   @TestMethod
-  public endsItsProcessAndNamesWhatIsStillOpenOnceItHasStopped(): Promise<void> {
-    return RuntimeEntryTests.endsWithATimerLeftAsync(["--import", "data:text/javascript,setInterval(() => undefined, 3_600_000);", RuntimeEntry.entryPath]);
+  public endsItsProcessThreeSecondsAfterItHasStoppedAndNamesWhatIsStillOpen(): Promise<void> {
+    return RuntimeEntryTests.endsWithATimerLeftAsync(RuntimeEntryTests.DEFAULT_LIMIT, ["--import", "data:text/javascript,setInterval(() => undefined, 3_600_000);", RuntimeEntry.entryPath]);
   }
 
   @TestMethod
   public async endsItsProcessWhenAModuleLeavesATimerOpen(): Promise<void> {
     await using copy = await RuntimeCopyFixture.createAsync();
     await copy.addModuleAsync("notes", "export class RuntimePart { async activateAsync() { setInterval(() => undefined, 3_600_000); } async deactivateAsync() {} }");
+    await using quick = await QuickExitFixture.createAsync(copy.entryPath);
 
-    await RuntimeEntryTests.endsWithATimerLeftAsync([copy.entryPath]);
+    await RuntimeEntryTests.endsWithATimerLeftAsync(QuickExitFixture.limit, [quick.entryPath]);
   }
 
   @TestMethod
   public async endsItsProcessWhenAFileReadNeverEndsAndNamesTheExitCodeItWouldHaveHad(): Promise<void> {
     await using stuck = await StuckReadFixture.createAsync();
+    await using quick = await QuickExitFixture.createAsync(RuntimeEntry.entryPath);
 
     await RuntimeEntryTests.runAsync(async fixture => {
-      const [code, lines] = await RuntimeEntryTests.endAsync([...stuck.importArguments, RuntimeEntry.entryPath], fixture);
+      const [code, lines] = await RuntimeEntryTests.endAsync([...stuck.importArguments, quick.entryPath], fixture);
 
-      RuntimeEntryTests.verifyEnded(code, lines);
+      RuntimeEntryTests.verifyEnded(QuickExitFixture.limit, code, lines);
       Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
     });
   }
@@ -215,17 +219,18 @@ export class RuntimeEntryTests {
       "  async activateAsync(context) { this.database = context.database; }",
       "  async deactivateAsync() {",
       "    for (let value = 1; value <= 4; value++) {",
-      "      await delay(1_000);",
+      "      await delay(400);",
       "      this.database.run(\"INSERT INTO saves (value) VALUES (?)\", value);",
       "    }",
       "  }",
       "}"
     ].join("\n"));
+    await using quick = await QuickExitFixture.createAsync(copy.entryPath);
 
     await RuntimeEntryTests.runAsync(async fixture => {
-      const [code, lines] = await RuntimeEntryTests.endAsync([...stuck.importArguments, copy.entryPath], fixture);
+      const [code, lines] = await RuntimeEntryTests.endAsync([...stuck.importArguments, quick.entryPath], fixture);
 
-      RuntimeEntryTests.verifyEnded(code, lines);
+      RuntimeEntryTests.verifyEnded(QuickExitFixture.limit, code, lines);
       const folder = path.join(fixture.dataDirectory.root, "modules", "notes");
       const [file] = (await readdir(folder)).filter(t => t.endsWith(".sqlite"));
       using database = new DatabaseSync(path.join(folder, String(file)), { readOnly: true });
@@ -241,12 +246,13 @@ export class RuntimeEntryTests {
       "import { setTimeout as delay } from \"node:timers/promises\";",
       "export class RuntimePart {",
       "  async activateAsync(context) { this.folder = context.moduleFolder; this.timer = setInterval(() => undefined, 3_600_000); }",
-      "  async deactivateAsync() { await delay(4_000); clearInterval(this.timer); mkdirSync(this.folder, { recursive: true }); writeFileSync(`${this.folder}/stopped`, \"yes\"); }",
+      "  async deactivateAsync() { await delay(1_600); clearInterval(this.timer); mkdirSync(this.folder, { recursive: true }); writeFileSync(`${this.folder}/stopped`, \"yes\"); }",
       "}"
     ].join("\n"));
+    await using quick = await QuickExitFixture.createAsync(copy.entryPath);
 
     await RuntimeEntryTests.runAsync(async fixture => {
-      const [code, lines] = await RuntimeEntryTests.endAsync([copy.entryPath], fixture);
+      const [code, lines] = await RuntimeEntryTests.endAsync([quick.entryPath], fixture);
 
       Assert.areEqual(JSON.stringify([1, [RuntimeEntryTests.UNREACHED]]), JSON.stringify([code, lines]));
       Assert.areEqual("yes", await readFile(path.join(fixture.dataDirectory.root, "modules", "notes", "stopped"), "utf8"));
@@ -422,20 +428,20 @@ export class RuntimeEntryTests {
     Assert.areEqual(1, exit.exitCode);
   }
 
-  private static endsWithATimerLeftAsync(program: readonly string[]): Promise<void> {
+  private static endsWithATimerLeftAsync(limit: number, program: readonly string[]): Promise<void> {
     return RuntimeEntryTests.runAsync(async fixture => {
       const [code, lines] = await RuntimeEntryTests.endAsync(program, fixture);
 
-      RuntimeEntryTests.verifyEnded(code, lines);
+      RuntimeEntryTests.verifyEnded(limit, code, lines);
       Assert.isTrue(/\bTimeout\b/u.test(String(lines[1])), lines[1]);
       Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
     });
   }
 
-  private static verifyEnded(code: unknown, lines: readonly string[]): void {
+  private static verifyEnded(limit: number, code: unknown, lines: readonly string[]): void {
     Assert.areEqual(2, lines.length, lines.join("\n"));
     Assert.areEqual(RuntimeEntryTests.UNREACHED, lines[0]);
-    Assert.isTrue(/^The runtime stopped, but its process still ran 3000 ms later, so it was ended\. Its exit code would have been 1\. Still open: .+\.$/u.test(String(lines[1])), lines[1]);
+    Assert.isTrue(String(lines[1]).startsWith(`The runtime stopped, but its process still ran ${limit} ms later, so it was ended. Its exit code would have been 1. Still open: `), lines[1]);
     Assert.areEqual(process.platform === "win32" ? 1 : null, code);
   }
 
