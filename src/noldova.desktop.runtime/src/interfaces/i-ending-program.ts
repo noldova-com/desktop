@@ -15,7 +15,5 @@ export interface IEndingProgram {
 
   getActiveResourcesInfo(): string[];
 
-  exit(): unknown;
-
   kill(processId: number, signal: NodeJS.Signals): unknown;
 }

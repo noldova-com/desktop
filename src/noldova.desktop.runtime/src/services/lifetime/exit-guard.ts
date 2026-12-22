@@ -15,16 +15,7 @@ export class ExitGuard {
   }
 
   private static end(program: IEndingProgram, limit: number): void {
-    const resources = program.getActiveResourcesInfo();
-    if (resources.some(t => Resources.threadRequests.includes(t))) {
-      program.stderr.write(Resources.formatExitKilled(limit, String(program.exitCode), resources), () => program.kill(program.pid, Resources.killSignal));
-      return;
-    }
-    try {
-      program.stderr.write(Resources.formatExitForced(limit, resources));
-    }
-    finally {
-      program.exit();
-    }
+    program.stderr.write(Resources.formatExitForced(limit, String(program.exitCode), program.getActiveResourcesInfo()),
+      () => program.kill(program.pid, Resources.killSignal));
   }
 }

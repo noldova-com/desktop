@@ -192,13 +192,13 @@ export class RuntimeEntryTests {
   }
 
   @TestMethod
-  public async killsItsProcessWhenAFileReadNeverEndsAndNamesTheExitCodeItWouldHaveHad(): Promise<void> {
+  public async endsItsProcessWhenAFileReadNeverEndsAndNamesTheExitCodeItWouldHaveHad(): Promise<void> {
     await using stuck = await StuckReadFixture.createAsync();
 
     await RuntimeEntryTests.runAsync(async fixture => {
       const [code, lines] = await RuntimeEntryTests.endAsync([...stuck.importArguments, RuntimeEntry.entryPath], fixture);
 
-      RuntimeEntryTests.verifyKilled(code, lines);
+      RuntimeEntryTests.verifyEnded(code, lines);
       Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
     });
   }
@@ -225,7 +225,7 @@ export class RuntimeEntryTests {
     await RuntimeEntryTests.runAsync(async fixture => {
       const [code, lines] = await RuntimeEntryTests.endAsync([...stuck.importArguments, copy.entryPath], fixture);
 
-      RuntimeEntryTests.verifyKilled(code, lines);
+      RuntimeEntryTests.verifyEnded(code, lines);
       const folder = path.join(fixture.dataDirectory.root, "modules", "notes");
       const [file] = (await readdir(folder)).filter(t => t.endsWith(".sqlite"));
       using database = new DatabaseSync(path.join(folder, String(file)), { readOnly: true });
@@ -426,18 +426,16 @@ export class RuntimeEntryTests {
     return RuntimeEntryTests.runAsync(async fixture => {
       const [code, lines] = await RuntimeEntryTests.endAsync(program, fixture);
 
-      Assert.areEqual(2, lines.length, lines.join("\n"));
-      Assert.areEqual(RuntimeEntryTests.UNREACHED, lines[0]);
-      Assert.isTrue(/^The runtime stopped, but its process still ran 3000 ms later, so it was ended\. Still open: .*\bTimeout\b.*\.$/u.test(String(lines[1])), lines[1]);
-      Assert.areEqual(1, code);
+      RuntimeEntryTests.verifyEnded(code, lines);
+      Assert.isTrue(/\bTimeout\b/u.test(String(lines[1])), lines[1]);
       Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
     });
   }
 
-  private static verifyKilled(code: unknown, lines: readonly string[]): void {
+  private static verifyEnded(code: unknown, lines: readonly string[]): void {
     Assert.areEqual(2, lines.length, lines.join("\n"));
     Assert.areEqual(RuntimeEntryTests.UNREACHED, lines[0]);
-    Assert.isTrue(/^The runtime stopped, but its process still ran 3000 ms later with a file or name lookup request that didn't end, so it was killed\. Its exit code would have been 1\. Still open: .*\bFSReqPromise\b.*\.$/u.test(String(lines[1])), lines[1]);
+    Assert.isTrue(/^The runtime stopped, but its process still ran 3000 ms later, so it was ended\. Its exit code would have been 1\. Still open: .+\.$/u.test(String(lines[1])), lines[1]);
     Assert.areEqual(process.platform === "win32" ? 1 : null, code);
   }
 

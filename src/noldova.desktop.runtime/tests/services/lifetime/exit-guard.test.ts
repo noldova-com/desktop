@@ -16,29 +16,18 @@ import { WaitFixture } from "../../fixtures/wait.fixture.js";
 @TestClass
 export class ExitGuardTests {
   @TestMethod
-  public async killsAProgramWithAnOpenFileOrNameLookupRequestOnlyOnceItsLineIsWritten(): Promise<void> {
-    for (const request of ["FSReqPromise", "FSReqCallback", "CloseReq", "GetAddrInfoReqWrap", "GetNameInfoReqWrap"]) {
-      const program = new EndingProgramFixture(["Timeout", request]);
+  public async killsAProgramThatStillRunsOnlyOnceItsLineIsWritten(): Promise<void> {
+    for (const [resources, open] of [[["Timeout", "FSReqPromise"], "Timeout, FSReqPromise"], [[], "nothing that Node.js lists"]] as const) {
+      const program = new EndingProgramFixture(resources);
 
       ExitGuard.start(program, 1);
       await WaitFixture.untilAsync(() => program.actions.length > 0, 5_000);
       const before = program.actions.join("|");
       program.flush();
 
-      const line = "The runtime stopped, but its process still ran 1 ms later with a file or name lookup request that didn't end, so it was killed. "
-        + `Its exit code would have been 1. Still open: Timeout, ${request}.\n`;
+      const line = `The runtime stopped, but its process still ran 1 ms later, so it was ended. Its exit code would have been 1. Still open: ${open}.\n`;
       Assert.areEqual(line, before);
       Assert.areEqual(`${line}|kill 4242 SIGKILL`, program.actions.join("|"));
     }
-  }
-
-  @TestMethod
-  public async exitsAProgramThatHoldsAnythingElse(): Promise<void> {
-    const program = new EndingProgramFixture(["Timeout", "PipeWrap", "MessagePort"]);
-
-    ExitGuard.start(program, 1);
-    await WaitFixture.untilAsync(() => program.actions.length > 1, 5_000);
-
-    Assert.areEqual("The runtime stopped, but its process still ran 1 ms later, so it was ended. Still open: Timeout, PipeWrap, MessagePort.\n|exit", program.actions.join("|"));
   }
 }

@@ -38,10 +38,6 @@ export class EndingProgramFixture implements IEndingProgram {
     return [...this.resources];
   }
 
-  public exit(): void {
-    this.actions.push("exit");
-  }
-
   public kill(processId: number, signal: NodeJS.Signals): void {
     this.actions.push(`kill ${processId} ${signal}`);
   }
