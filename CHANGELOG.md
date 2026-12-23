@@ -4,6 +4,59 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.67
+
+An app must act on three points:
+- An app names Electron 44.13.3 in its own `package.json` to get its fixes (#1009).
+- An app's root `package.json` needs a `description` of at most 80 characters and a `license`; packaging refuses an app without them, on every system (#1051).
+- An app moves `@noldova/ui.components.angular` to 0.0.107 with this version: `@noldova/desktop.window` peers on the kit at 0.0.107 or later, below 0.1.0 (#1050).
+
+A module needs no change.
+A session of an app's own engine needs none either: the new members are optional.
+
+**Web views**
+
+- A module can let a page open a sign-in pop-up, with `"popUps": true` in its `webViews.json`: a small window over the app's window that keeps the page's opener, only on the person's own press, one at a time (#942, #878).
+  Nothing of a pop-up reaches an agent's tools, and it closes with its view.
+  A pop-up to a site the view doesn't allow isn't opened; the module hears of it as a new window.
+- In a web view open to any public page, frames and `wss:` WebSockets reach public sites too, such as a payment frame; `ws:` still needs its site on the list (#1021, #1017).
+- `LinkPressed` also comes in a web view that keeps to its allowed origins (#1026, #1023).
+- A module can ask which sites the person used and which still store something, with `"privacy": { "siteUse": true }` (#941, #879).
+- A web view asked for a second address just as its first page arrives no longer stays on the first page (#1030, #1015).
+- Changing a site's privacy settings while one of its pages loads no longer stops that page's dialogs or an agent's running calls (#1007, #1003).
+
+**Databases**
+
+- A module can let its saves wait for the disk on another thread, so a slow disk doesn't hold up the runtime: `backgroundSaves` on `IModuleDatabase`.
+  A save is still reported only once it's on the disk (#999, #998).
+- A damaged database is named as such: the module says "Its database is damaged", and the notice comes at the first damaged read.
+  `DatabaseDamagedException` is new for modules (#1027, #1020).
+- The copy made before a database change goes after seven days with a good start and a full check of the current database (#1033, #1025).
+
+**Windows and the search palette**
+
+- When a window stops answering while the person has unsaved text, Desktop asks before it closes the window.
+  A window part reports such text with `registerUnsavedText()` (#943, #853).
+- A search longer than 256 characters stays editable, and the palette says why it doesn't search (#1032, #1024).
+- A search that starts with a space reaches the modules as it was typed (#1016, #991).
+- A hidden tab whose content moved meanwhile comes back at its new place, not at the old one (#1043, #1039).
+
+**For modules**
+
+- A runtime's process no longer stays when a file read never comes back, such as one on a network drive that stopped answering: it ends 3 seconds after its stop, and its log line names the exit code it would have had (#1012, #1005).
+  A part that writes a file waits for the write in its own `deactivateAsync`, since the end can cut a write that nothing waited for.
+- `context.updates` tells a runtime part when an update starts being prepared and when it is given up (#1046, #1044).
+- A permission's answerer can read from `signal.reason` which decision ended the wait (#1010, #1008).
+
+**Packaging and logs**
+
+- On Windows, an app has one entry in the Start menu, right in the menu instead of in a folder, and an uninstall removes it; an update moves the earlier entry (#1052, #1053).
+- A Debian package has its description and its license (#1051, #1054).
+- Desktop moves to Electron 44.13.3, whose `fetch` no longer ends the process when a server closes the connection during an answer (#1009, #1006).
+- Cleaning a very long line of a log takes milliseconds instead of seconds (#1022, #1018).
+- `noldova-desktop-build install` no longer installs twice when npm rightly left out a small helper package (#1036, #197).
+- When Windows' saved variables keep changing during the read, the diagnostics no longer name the wrong key (#997, #996).
+
 ## 0.0.66
 
 An app must act on one point:
