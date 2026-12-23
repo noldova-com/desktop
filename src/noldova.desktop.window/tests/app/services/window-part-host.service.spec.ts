@@ -1892,7 +1892,7 @@ describe("WindowPartHostService", () => {
     expect(later).toEqual(["1", "3"]);
   });
 
-  it("lists a part's open documents at once while it continues after the runtime starts again, one it just opened among them, and then starts the module after it", async () => {
+  it("lists a continuing part's open documents at once after the runtime starts again, then takes back the parts after it", async () => {
     const lists: (readonly string[] | null)[] = [];
     let listAsync = (): Promise<readonly string[] | null> => Promise.resolve(null);
     const part = new WindowPartFixture("notes", log, t => {
@@ -1907,16 +1907,28 @@ describe("WindowPartHostService", () => {
       lists.push(await listAsync());
       return true;
     };
-    const { host, layout } = start([source("notes", part), source("clock", new WindowPartFixture("clock", log))], [status("notes"), status("clock", ModuleState.Failed, "It broke.")]);
+    const messages: JsonValue[] = [];
+    let readAsync = (): Promise<JsonValue> => Promise.reject(new Error("chats isn't active."));
+    const chats = new WindowPartFixture("chats", log, t => {
+      readAsync = () => t.requestAsync("chats.read", null);
+    });
+    chats.onReconnect = async () => {
+      messages.push(await readAsync());
+      return true;
+    };
+    const { host, layout } = start([source("notes", part), source("chats", chats), source("clock", new WindowPartFixture("clock", log))],
+      [status("notes"), status("chats"), status("clock", ModuleState.Failed, "It broke.")]);
     await vi.waitFor(() => expect(host.generation()).toBe(1));
 
-    bridge.responses.set("desktop.modules", { payload: { modules: [status("notes"), status("clock")] } });
+    bridge.responses.set("desktop.modules", { payload: { modules: [status("notes"), status("chats"), status("clock")] } });
+    bridge.responses.set("chats.read", { payload: ["Sent meanwhile"] });
     bridge.publishStartup({ kind: "Connecting", details: [] });
     bridge.publishStartup({ kind: "Ready", details: [] });
     await vi.waitFor(() => expect(host.generation()).toBe(2));
 
     expect(lists).toEqual([["1", "2"]]);
-    expect(log).toEqual(["activate notes", "reconnect notes", "activate clock"]);
+    expect(messages).toEqual([["Sent meanwhile"]]);
+    expect(log).toEqual(["activate notes", "activate chats", "reconnect notes", "reconnect chats", "activate clock"]);
     expect(host.failures()).toEqual([]);
     expect(layout.layout().documents.tabs).toEqual([new DocumentTab("notes.note", "1"), new DocumentTab("notes.note", "2")]);
   });
