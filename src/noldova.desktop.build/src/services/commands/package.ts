@@ -29,6 +29,7 @@ import { NativeBinaries } from "../packaging/native-binaries.ts";
 import { PackageConfiguration } from "../packaging/package-configuration.ts";
 import { PackageLayout } from "../packaging/package-layout.ts";
 import { PackageContents } from "../../models/packaging/package-contents.ts";
+import { PackageMetadata } from "../../models/packaging/package-metadata.ts";
 import { PackageReport } from "../../models/packaging/package-report.ts";
 import { PackedModule } from "../../models/packaging/packed-module.ts";
 import { PackageStage } from "../packaging/package-stage.ts";
@@ -88,13 +89,14 @@ export class Package {
 
     try {
       const product = await ProductIdentity.readAsync(this.root);
+      const metadata = await PackageMetadata.readAsync(this.root);
       const target = PackageTarget.fromProcess(this.platform, this.architecture).withInstallFolder(product.installFolder);
       const version = (await RootManifest.readAsync(this.root)).productVersion;
       const signing = options.length === 0 ? null : this.createSigning(target, layout, credentials, product, version);
       await new ProductIcons(this.root).writeAsync();
       const electron = new ElectronDistribution(this.root, layout.electron);
       const configuration = new PackageConfiguration(this.root, product, version, target, this.stage.folder, layout.output, electron.folder, await electron.readVersionAsync(),
-        !Object.isNull(signing), signing?.windowsPublisher ?? null, await new ModuleCatalog(this.root).hasWebViewsAsync(fixtures));
+        !Object.isNull(signing), signing?.windowsPublisher ?? null, await new ModuleCatalog(this.root).hasWebViewsAsync(fixtures), metadata);
       await configuration.writeAsync(layout.configuration);
       const sourcePages = await this.stage.stageAsync(target, this.output, updateFeed, signing?.windowsPublisher ?? null, signing?.updateKeys, fixtures);
       const natives = ShippedFiles.filter(await NativeBinaries.listAsync(this.stage.folder), target);

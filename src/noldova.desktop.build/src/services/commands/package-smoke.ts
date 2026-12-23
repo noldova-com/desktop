@@ -30,6 +30,7 @@ import { PackagedWindow } from "../packaging/packaged-window.ts";
 import { PackagedSandbox } from "../packaging/packaged-sandbox.ts";
 import { PackagedPublisherCheck } from "../packaging/packaged-publisher-check.ts";
 import { PackagedUnpackedFiles } from "../packaging/packaged-unpacked-files.ts";
+import { DebianFields } from "../packaging/debian-fields.ts";
 import { DebianInstall } from "../packaging/debian-install.ts";
 import type { ISystemInstall } from "../../interfaces/i-system-install.ts";
 import { MacInstall } from "../packaging/mac-install.ts";
@@ -42,6 +43,7 @@ import { UserNamespaces } from "../desktop/user-namespaces.ts";
 import { ModuleCatalog } from "../modules/module-catalog.ts";
 import type { PackageContents } from "../../models/packaging/package-contents.ts";
 import type { PackedModule } from "../../models/packaging/packed-module.ts";
+import { PackageMetadata } from "../../models/packaging/package-metadata.ts";
 import { PackageReport } from "../../models/packaging/package-report.ts";
 import { PackageTarget } from "../../models/packaging/package-target.ts";
 import { UserPath } from "../packaging/user-path.ts";
@@ -248,6 +250,10 @@ export class PackageSmoke {
         await this.captureScreenAsync(target, folder);
       }
 
+      if (!Object.isNull(installed.command))
+        this.output.write(Resources.formatOutputLine(await installer.createStartMenuEntry(product, product.installFolder, folder)
+          .requireRestoredAsync(installed.program, mainProcess, timers.setTimeout, () => PackageSmoke.readTailAsync(logs))));
+
       await this.quitAsync(installed, data, folder);
       if (!await mainProcess.waitAsync(Resources.smokeQuitLimit))
         throw new BuildException(Resources.formatSmokeMainDidNotExit(this.slug, await PackageSmoke.readTailAsync(logs)));
@@ -290,9 +296,19 @@ export class PackageSmoke {
     }
     if (Object.isNull(installed.command))
       return;
-    await installer.installAsync(target, product, version, folder);
+    const entry = installer.createStartMenuEntry(product, product.installFolder, folder);
+    const updateAsync = (): Promise<void> => installer.updateWindowsAsync(target, product, version, folder);
+    await installer.uninstallWindowsOnceAsync(product, folder);
+    this.output.write(Resources.formatOutputLine(entry.requireGone()));
+    await updateAsync();
+    this.output.write(Resources.formatOutputLine(await entry.requireUpdateAsync(installed.program, updateAsync,
+      t => installer.updateWindowsWhileHeldAsync(target, product, version, folder, t))));
     await this.requireOnPathAsync(userPath, installed.command, Resources.smokePathHoldsAgainIntro);
-    await installer.uninstallWindowsAsync(target, product, version, folder);
+    const elsewhere = path.win32.join(Resources.smokeOfflineFolder, path.basename(installed.program));
+    this.output.write(Resources.formatOutputLine(await entry.requireOthersKeptAsync(elsewhere, async () => {
+      await updateAsync();
+      await installer.uninstallWindowsAsync(target, product, version, folder);
+    })));
     const pathAfter = await userPath.readAsync();
     if (pathAfter !== pathBefore)
       throw new BuildException(Resources.formatSmokePathChanged(pathAfter, pathBefore));
@@ -424,6 +440,7 @@ export class PackageSmoke {
 
   private async installDebianAsync(target: PackageTarget, product: ProductIdentity, version: string, folder: string): Promise<InstalledPackage> {
     const file = path.join(new PackageLayout(this.root).output, target.formatFileName(product.name, version, Resources.debianPackageTarget));
+    this.output.write(Resources.formatOutputLine(await new DebianFields(this.runner, file, folder).verifyAsync((await PackageMetadata.readAsync(this.root)).license)));
     this.system = await DebianInstall.installAsync(this.runner, file, product.slug, product.installFolder, folder, product.applicationId, product.isManyWindows, this.output);
     return this.system.installed;
   }

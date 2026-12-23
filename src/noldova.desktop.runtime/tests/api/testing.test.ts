@@ -15,6 +15,7 @@ export class RuntimeTestingApiTests {
   public exportsAFakeOfEachInterfaceTheRuntimeHandsAModuleAndATemporaryFolderFixture(): void {
     const exportNames = [
       "FakeAppShortcuts",
+      "FakeAppUpdates",
       "FakeAppWindows",
       "FakeModuleDatabase",
       "FakeModuleLog",

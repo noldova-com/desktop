@@ -423,6 +423,78 @@ export class BackupChecksTests {
   }
 
   @TestMethod
+  public async checksADatabaseInUseAndTellsWhetherItIsSound(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const [sound, damaged] = [path.join(folder.path, "sound.sqlite"), path.join(folder.path, "damaged.sqlite")];
+    using open = new DatabaseSync(sound);
+    open.exec("PRAGMA journal_mode = WAL; CREATE TABLE items (name TEXT) STRICT; INSERT INTO items VALUES ('kept')");
+    await CorruptDatabaseFixture.writeAsync(damaged);
+    const checks = new BackupChecks(folder.path, settings.processes, settings.diagnostics, BackupChecksTests.failOnDamage, () => Promise.resolve());
+    const found: (string | null)[] = [];
+
+    for (const file of [sound, damaged])
+      checks.checkDatabase(file, async t => {
+        found.push(t);
+      });
+    await checks.running;
+
+    Assert.areEqual(2, found.length);
+    Assert.isNull(found[0]);
+    Assert.isTrue(found[1]?.includes("index i") ?? false, String(found[1]));
+    Assert.areEqual("1", String(open.prepare("SELECT count(*) AS count FROM items").get()?.["count"]));
+    Assert.areEqual(String.empty, settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async tellsNothingOfADatabaseItCouldNotCheckAndSaysWhy(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "missing.sqlite");
+    const unread = new BackupChecks(folder.path, settings.processes, settings.diagnostics, BackupChecksTests.failOnDamage, () => Promise.resolve());
+    const refused = new BackupChecks(folder.path, new BackupCheckStarterFixture(() => Promise.reject(new Error("No process."))), settings.diagnostics,
+      BackupChecksTests.failOnDamage, () => Promise.resolve());
+    let told = 0;
+
+    for (const checks of [unread, refused]) {
+      checks.checkDatabase(file, async () => {
+        told++;
+      });
+      await checks.running;
+    }
+
+    const said = `The check of the database ${file} ended without a result, so the copy made before its last change stays and the next start tries again: `;
+    Assert.areEqual(0, told);
+    Assert.areEqual(3, settings.diagnostics.text.split(said).length, settings.diagnostics.text);
+    Assert.isTrue(settings.diagnostics.text.endsWith(`${said}Error: No process.\n`), settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async checksNoDatabaseOnceItIsEndingAndSaysNothingOfACheckThatEndCut(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const started = Promise.withResolvers<void>();
+    let starts = 0;
+    const checks = new BackupChecks(folder.path, new BackupCheckStarterFixture((_moduleId, request) => {
+      starts++;
+      started.resolve();
+      return new Promise((_resolve, reject) => request.signal?.addEventListener("abort", () => reject(new Error("Ended.")), { once: true }));
+    }), settings.diagnostics, BackupChecksTests.failOnDamage, () => Promise.resolve());
+    let told = 0;
+    const tellAsync = async (): Promise<void> => {
+      told++;
+    };
+
+    checks.checkDatabase(path.join(folder.path, "first.sqlite"), tellAsync);
+    checks.checkDatabase(path.join(folder.path, "second.sqlite"), tellAsync);
+    await started.promise;
+    await checks.endAsync();
+
+    Assert.areEqual("1,0", [starts, told].join());
+    Assert.areEqual(String.empty, settings.diagnostics.text);
+  }
+
+  @TestMethod
   public async findsNothingToCheckWithoutAFolderOrABackupBesideItsMarker(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
