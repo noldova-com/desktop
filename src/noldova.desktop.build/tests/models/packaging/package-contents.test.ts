@@ -26,12 +26,13 @@ export class PackageContentsTests {
       const contents = new PackageContents("1.2.3-internal.7", ["**/*.node"], [
         PackedModule.fromDeclaration({ id: "notes", platforms: null, dependencies: [], switchSetting: null }),
         PackedModule.fromDeclaration({ id: "screen", platforms: ["macos"], dependencies: ["notes"], switchSetting: "screen.enabled" })
-      ]);
+      ], true);
 
       await contents.writeAsync(file);
       const read = await PackageContents.readAsync(file);
 
       Assert.areEqual(JSON.stringify(contents), JSON.stringify(read));
+      Assert.isTrue(read.hasWebViews);
     });
   }
 

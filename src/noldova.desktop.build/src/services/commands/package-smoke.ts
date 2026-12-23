@@ -454,7 +454,7 @@ export class PackageSmoke {
   private async checkCookieEncryptionAsync(target: PackageTarget, installed: InstalledPackage): Promise<void> {
     const binary = target.platform === Resources.macosTarget ? path.join(installed.resources, ...Resources.macFuseBinarySegments) : installed.program;
     const isEncrypted = PackageSmoke.readFuse(binary, await readFile(binary), Resources.cookieEncryptionFuse);
-    const hasWebViews = await new ModuleCatalog(this.root).hasWebViewsAsync();
+    const hasWebViews = this.contents?.hasWebViews ?? await new ModuleCatalog(this.root).hasWebViewsAsync();
     if (isEncrypted !== hasWebViews)
       throw new BuildException(hasWebViews ? Resources.formatSmokeCookiesUnencrypted(binary) : Resources.formatSmokeCookiesEncrypted(binary));
     this.output.write(Resources.formatSmokeCookieEncryption(isEncrypted));

@@ -95,8 +95,9 @@ export class Package {
       const signing = options.length === 0 ? null : this.createSigning(target, layout, credentials, product, version);
       await new ProductIcons(this.root).writeAsync();
       const electron = new ElectronDistribution(this.root, layout.electron);
+      const hasWebViews = await new ModuleCatalog(this.root).hasWebViewsAsync(fixtures);
       const configuration = new PackageConfiguration(this.root, product, version, target, this.stage.folder, layout.output, electron.folder, await electron.readVersionAsync(),
-        !Object.isNull(signing), signing?.windowsPublisher ?? null, await new ModuleCatalog(this.root).hasWebViewsAsync(fixtures), metadata);
+        !Object.isNull(signing), signing?.windowsPublisher ?? null, hasWebViews, metadata);
       await configuration.writeAsync(layout.configuration);
       const sourcePages = await this.stage.stageAsync(target, this.output, updateFeed, signing?.windowsPublisher ?? null, signing?.updateKeys, fixtures);
       const natives = ShippedFiles.filter(await NativeBinaries.listAsync(this.stage.folder), target);
@@ -110,8 +111,8 @@ export class Package {
           this.runner.start(Resources.macPackagingLimit);
         await signing?.prepareAsync();
         await this.buildAsync(target, layout, configuration, signing, product, sourcePages, fixtures);
-        await new PackageContents(version, patterns, (await new ModuleCatalog(this.root).listBuildAsync(false, [], fixtures)).map(t => PackedModule.fromDeclaration(t)))
-          .writeAsync(layout.contents);
+        const modules = (await new ModuleCatalog(this.root).listBuildAsync(false, [], fixtures)).map(t => PackedModule.fromDeclaration(t));
+        await new PackageContents(version, patterns, modules, hasWebViews).writeAsync(layout.contents);
       }
       finally {
         this.runner.stop();
