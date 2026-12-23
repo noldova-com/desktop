@@ -289,6 +289,7 @@ export class RuntimeApiTests {
       "RemovalUnclaimedException",
       "StaleFileRemoval",
       "WindowsDeviceNames",
+      "WindowsDriveReader",
       "WindowsElevation",
       "WindowsFolderProtector",
       "WindowsProcessApi",

@@ -62,6 +62,7 @@ import type { ShellDatabase } from "../database/shell-database.js";
 import { CurrentEnvironment } from "../environment/current-environment.js";
 import { HeldTerminalLink } from "../terminal-host/held-terminal-link.js";
 import type { RemoteTerminalHandle } from "../terminal-host/remote-terminal-handle.js";
+import { CommandPromptFolderReader } from "./command-prompt-folder.reader.js";
 import { ForegroundProcessGroupReader } from "./foreground-process-group.reader.js";
 import { ProcessClock } from "./process-clock.js";
 import { ProcessEnderFactory } from "./process-ender-factory.js";
@@ -89,6 +90,7 @@ export class ProcessSupervisor {
   private readonly currentEnvironment: CurrentEnvironment;
   private readonly readForegroundGroupAsync: (processId: number, started: Date) => Promise<number | null>;
   private readonly readForegroundAsync: (processId: number, started: Date) => Promise<ForegroundProcess | null>;
+  private readonly readFolderAsync: (processId: number, started: Date) => Promise<string | null>;
   private readonly lasting: HeldTerminalLink | null;
   private readonly running: Map<OwnedProcess | PseudoTerminal, RunningProcess> = new Map();
   private readonly kept: Map<KeptProgram, Date> = new Map();
@@ -126,6 +128,8 @@ export class ProcessSupervisor {
     const foregroundGroups = new ForegroundProcessGroupReader(platform);
     this.readForegroundGroupAsync = (t, u) => foregroundGroups.readAsync(t, u);
     this.readForegroundAsync = (t, u) => foregroundGroups.readProcessAsync(t, u);
+    const folders = CommandPromptFolderReader.create(platform, environment);
+    this.readFolderAsync = (t, u) => folders.readAsync(t, u);
     this.lasting = Object.isNull(terminalHost) ? null : new HeldTerminalLink(terminalHost, diagnostics);
   }
 
@@ -357,7 +361,8 @@ export class ProcessSupervisor {
     const requested = this.clock.now();
     const library = this.spawnTerminal(program, launch, request);
     const handle = new WatchedPseudoTerminalHandle(library, this.terminalWatchMilliseconds, this.terminalReportMilliseconds, () => this.readExitCodeAsync(moduleId, program, library.pid));
-    const terminal = new PseudoTerminal(handle, program, new Date(), t => this.stopTerminalAsync(t), this.readForegroundGroupAsync, this.readForegroundAsync);
+    const terminal = new PseudoTerminal(handle, program, new Date(), t => this.stopTerminalAsync(t), this.readForegroundGroupAsync, this.readForegroundAsync,
+      null, undefined, this.readFolderAsync);
     const terminalConsole = new PseudoTerminalConsole(library, this.platform);
     const exitTime = terminal.exited.then(() => this.clock.now());
     await ProcessSupervisor.waitForProcessAsync(handle, terminal, request.signal);
@@ -413,7 +418,7 @@ export class ProcessSupervisor {
 
   private createLasting(link: HeldTerminalLink, name: HeldTerminalName, handle: RemoteTerminalHandle, program: string, started: Date): PseudoTerminal {
     return new PseudoTerminal(handle, program, started, t => ProcessSupervisor.endLastingAsync(link, name, t), this.readForegroundGroupAsync, this.readForegroundAsync,
-      name.key, handle.detached);
+      name.key, handle.detached, this.readFolderAsync);
   }
 
   private async endAllLastingAsync(): Promise<void> {

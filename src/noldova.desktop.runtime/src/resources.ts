@@ -17,6 +17,8 @@ import { PermissionDetailKind } from "./enums/permission-detail-kind.js";
 import { PermissionOption } from "./enums/permission-option.js";
 import { ToolRisk } from "./enums/tool-risk.js";
 import { WindowStateKind } from "./enums/window-state-kind.js";
+import type { IWindowsDriveAddon } from "./interfaces/i-windows-drive-addon.js";
+import type { IWindowsFolderAddon } from "./interfaces/i-windows-folder-addon.js";
 import type { IWindowsPeerAddon } from "./interfaces/i-windows-peer-addon.js";
 import type { IWindowsProcessAddon } from "./interfaces/i-windows-process-addon.js";
 
@@ -1453,6 +1455,7 @@ export class Resources {
   public static readonly clockTicksFunction: "clockTicks" = "clockTicks";
   public static readonly windowsAddonFile: string = "windows-process.node";
   public static readonly listProcessesFunction: "listProcesses" = "listProcesses";
+  public static readonly listProcessTimesFunction: "listProcessTimes" = "listProcessTimes";
   public static readonly openProcessFunction: "openProcess" = "openProcess";
   public static readonly readCreationTimeFunction: "readCreationTime" = "readCreationTime";
   public static readonly readImagePathFunction: "readImagePath" = "readImagePath";
@@ -1476,6 +1479,8 @@ export class Resources {
   public static readonly environmentKeyReads: number = 10;
   public static readonly readProcessPathFunction: "readProcessPath" = "readProcessPath";
   public static readonly readEnvironmentFunction: "readEnvironment" = "readEnvironment";
+  public static readonly readCurrentFolderFunction: "readCurrentFolder" = "readCurrentFolder";
+  public static readonly readDriveTargetFunction: "readDriveTarget" = "readDriveTarget";
   public static readonly readVolumeFunction: "readVolume" = "readVolume";
   public static readonly cloneFileFunction: "cloneFile" = "cloneFile";
   public static readonly readResponsibleProcessIdFunction: "readResponsibleProcessId" = "readResponsibleProcessId";
@@ -1496,6 +1501,22 @@ export class Resources {
     Resources.closeHandleFunction
   ];
   public static readonly windowsReadAccess: number = 0x0400 | 0x0010;
+  public static readonly windowsFolderFunctions: readonly (keyof IWindowsFolderAddon)[] = [
+    Resources.listProcessTimesFunction,
+    Resources.openProcessFunction,
+    Resources.readCreationTimeFunction,
+    Resources.readImagePathFunction,
+    Resources.hasExitedFunction,
+    Resources.readCurrentFolderFunction,
+    Resources.closeHandleFunction
+  ];
+  public static readonly windowsDriveFunctions: readonly (keyof IWindowsDriveAddon)[] = [Resources.readDriveTargetFunction];
+  public static readonly windowsProcessTimeRowLength: number = 3;
+  public static readonly windowsFolderAccess: number = 0x0400 | 0x0010 | 0x100000;
+  public static readonly commandPromptFolders: readonly string[] = [Resources.systemFolderName, "SysWOW64"];
+  public static readonly windowsDrivePattern: RegExp = /^[A-Za-z]:$/u;
+  public static readonly windowsDriveRootPattern: RegExp = /^[A-Za-z]:\\$/u;
+  public static readonly pseudoTerminalStartMilliseconds: number = 30_000;
   public static readonly socketHandleField: "_handle" = "_handle";
   public static readonly socketDescriptorField: "fd" = "fd";
   public static readonly environmentFile: string = "environ";
