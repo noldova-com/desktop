@@ -104,7 +104,7 @@ export class WebViewPopUp {
     const policy = this.readPolicy();
     if (isPage || request.resourceType === Resources.subFrameResource)
       this.noteAddress(request.url);
-    const allows = await this.attached && !this.isClosed && this.allows(request, policy) && await this.connectsAsync(request.url, policy, isPage);
+    const allows = await this.attached && !this.isClosed && this.allows(request, policy) && await this.connectsAsync(request.url, policy, isPage || request.resourceType === Resources.subFrameResource);
     const [answer] = allows
       ? await Promise.all([this.filter.judgeAsync(request), isPage ? this.privacyGuard.prepareAsync(contents, request.url, false, this.redirects.has(request.id)) : undefined])
       : [{ cancel: true }];
@@ -158,20 +158,20 @@ export class WebViewPopUp {
   }
 
   private allows(request: IWebViewRequest, policy: WebViewNavigationPolicy): boolean {
-    if (request.resourceType === Resources.mainFrameResource)
-      return this.check.allowsNavigation(request.url, policy.origins, false, !Object.isNull(policy.permission));
-    if (request.resourceType === Resources.subFrameResource)
-      return this.check.allowsNavigation(request.url, policy.origins, true);
-    return this.check.allowsRequest(request.url, policy.origins);
+    const isPublic = !Object.isNull(policy.permission);
+    const isFrame = request.resourceType === Resources.subFrameResource;
+    return isFrame || request.resourceType === Resources.mainFrameResource ? this.check.allowsNavigation(request.url, policy.origins, isFrame, isPublic)
+      : this.check.allowsRequest(request.url, policy.origins, isPublic);
   }
 
-  private async connectsAsync(url: string, policy: WebViewNavigationPolicy, isPage: boolean): Promise<boolean> {
+  private async connectsAsync(url: string, policy: WebViewNavigationPolicy, isDocument: boolean): Promise<boolean> {
     const parsed = new URL(url);
     if (!Resources.webViewSchemes.includes(parsed.protocol) && !Resources.webViewSocketSchemes.has(parsed.protocol))
       return true;
     const host = parsed.hostname.replace(Resources.webViewBracketsPattern, String.empty);
     const addresses = isIP(host) !== 0 ? [host] : await this.session.resolveHostAsync(host).catch(() => []);
-    if (isPage && addresses.length === 0 && !Object.isNull(policy.permission) && !this.check.allowsNavigation(url, policy.origins, false))
+    if (addresses.length === 0 && !Object.isNull(policy.permission)
+      && !(isDocument ? this.check.allowsNavigation(url, policy.origins, false) : this.check.allowsRequest(url, policy.origins)))
       return false;
     return addresses.every(t => this.check.allowsConnection(url, policy.origins, t));
   }

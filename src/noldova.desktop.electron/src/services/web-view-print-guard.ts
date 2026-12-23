@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
+import { WebViewPrintAsk } from "../models/web-view-print-ask.js";
 import { WebViewPrintJudge } from "../models/web-view-print-judge.js";
 import { Resources } from "../resources.js";
 import { WebViewSite } from "./web-view-site.js";
@@ -151,12 +152,12 @@ export class WebViewPrintGuard {
 
   private install(guest: IWebViewContents, judge: WebViewPrintJudge, session: string | null): void {
     this.judges.set(session, judge);
-    judge.wrapper = this.addAsync(guest, session, { [Resources.sourceField]: Resources.formatPrintWrapScript(this.key), [Resources.runImmediatelyField]: true });
+    judge.wrapper = this.addAsync(guest, judge, Resources.printWrapperName, session, { [Resources.sourceField]: Resources.formatPrintWrapScript(this.key), [Resources.runImmediatelyField]: true });
     this.renew(guest, judge, session);
   }
 
   private renew(guest: IWebViewContents, judge: WebViewPrintJudge, session: string | null): void {
-    const added = this.addAsync(guest, session, {
+    const added = this.addAsync(guest, judge, Resources.printRuleName, session, {
       [Resources.sourceField]: Resources.formatPrintJudgeScript(this.key, this.isControlled, judge.host, judge.suffix),
       [Resources.worldNameField]: Resources.printWorld,
       [Resources.runImmediatelyField]: true
@@ -184,22 +185,39 @@ export class WebViewPrintGuard {
     return after;
   }
 
-  private async addAsync(guest: IWebViewContents, session: string | null, params: object): Promise<string | null | undefined> {
+  private async addAsync(guest: IWebViewContents, judge: WebViewPrintJudge, name: string, session: string | null, params: object): Promise<string | null | undefined> {
+    const ask = new WebViewPrintAsk(name, session, Date.now());
+    judge.asks.add(ask);
     try {
       const reply = JsonReader.fromValue(await guest.debugger.sendCommand(Resources.addScriptMethod, params, session ?? undefined));
+      if (ask.isLate)
+        this.log(Resources.formatWebViewPrintAnswered(this.view, name, session, Date.now() - ask.askedAt));
       return reply.hasField(Resources.identifierField) ? reply.readString(Resources.identifierField) : null;
     }
     catch (error) {
-      if (!this.noteFailure(String(error)) && !Object.isNull(session))
+      const reason = String(error);
+      const isGone = !this.noteFailure(reason);
+      if (isGone && ask.isLate)
+        this.log(Resources.formatWebViewPrintGone(this.view, name, session, Date.now() - ask.askedAt, reason));
+      if (isGone && !Object.isNull(session))
         this.judges.delete(session);
       return undefined;
+    }
+    finally {
+      judge.asks.delete(ask);
     }
   }
 
   private noteLate(judges: readonly WebViewPrintJudge[]): void {
-    for (const judge of judges)
+    const names: string[] = [];
+    for (const judge of judges) {
       judge.isLate = !judge.isInPlace;
-    this.noteFailure(Resources.webViewEngineLate);
+      for (const ask of judge.asks) {
+        ask.isLate = true;
+        names.push(Resources.formatWebViewPrintAsk(ask.name, ask.session, Date.now() - ask.askedAt));
+      }
+    }
+    this.noteFailure(Resources.formatWebViewPrintsLate(names));
   }
 
   private noteFailure(reason: string): boolean {

@@ -96,7 +96,7 @@ export class BuildApiTests {
     const result = spawnSync(process.execPath, [path.join(folder, ...BuildApiTests.RELEASE_ENTRY), "package"], { encoding: "utf8" });
 
     Assert.areEqual(2, result.status);
-    Assert.areEqual("Usage: noldova-desktop-release <command> [<argument>...], where the command is one of list-targets, release-check, choose-feed, release-publish, release-lock, release-unlock, feed-check, module-range, noldova-desktop-range. "
+    Assert.areEqual("Usage: noldova-desktop-release <command> [<argument>...], where the command is one of list-targets, release-check, choose-feed, release-publish, release-install, release-lock, release-unlock, feed-check, module-range, noldova-desktop-range. "
       + "It loads only Node.js's own modules and the context packages desktop.build takes as peers, so it runs from desktop.build's archive with those beside it, without an install.\n", result.stderr);
   }
 

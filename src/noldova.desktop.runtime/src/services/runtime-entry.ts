@@ -20,9 +20,9 @@ import { Resources } from "../resources.js";
 import { ErrorText } from "./diagnostics/error-text.js";
 import { StartupTimeline } from "./diagnostics/startup-timeline.js";
 import { ProcessPresence } from "./installation/process-presence.js";
-import { ExitGuard } from "./lifetime/exit-guard.js";
 import { RuntimeHost } from "./lifetime/runtime-host.js";
 import { PosixResponsibilityApi } from "./process/posix-responsibility-api.js";
+import { RuntimeProgram } from "./runtime-program.js";
 
 export class RuntimeEntry {
   public static get entryPath(): string {
@@ -112,5 +112,4 @@ export class RuntimeEntry {
 }
 
 if (import.meta.main)
-  void RuntimeEntry.settleAsync(RuntimeEntry.runAsync(process.argv.slice(Resources.entryArgumentsStart), process.platform, process.env, process, process.stderr), process.stderr, process)
-    .then(() => ExitGuard.start(process));
+  void RuntimeProgram.runAsync();

@@ -24,6 +24,7 @@ export class Resources {
   public static readonly noldovaDesktopRangeCommand: string = "noldova-desktop-range";
   public static readonly releaseAssetsCommand: string = "release-assets";
   public static readonly releasePublishCommand: string = "release-publish";
+  public static readonly releaseInstallCommand: string = "release-install";
   public static readonly releaseLockCommand: string = "release-lock";
   public static readonly releaseUnlockCommand: string = "release-unlock";
   public static readonly commands: readonly string[] = [
@@ -46,6 +47,7 @@ export class Resources {
     Resources.releaseCheckCommand,
     Resources.chooseFeedCommand,
     Resources.releasePublishCommand,
+    Resources.releaseInstallCommand,
     Resources.releaseLockCommand,
     Resources.releaseUnlockCommand,
     Resources.feedCheckCommand,
@@ -54,6 +56,7 @@ export class Resources {
   ];
   public static readonly releaseUsage: string = `Usage: ${Resources.releaseCommandName} <command> [<argument>...], where the command is one of ${Resources.releaseCommands.join(", ")}.`
     + " It loads only Node.js's own modules and the context packages desktop.build takes as peers, so it runs from desktop.build's archive with those beside it, without an install.\n";
+  public static readonly releaseInstallUsage: string = `Usage: ${Resources.releaseCommandName} ${Resources.releaseInstallCommand}\n`;
   public static readonly licenseNotice: readonly string[] = [
     "@license",
     "Copyright (c) Noldova.",
@@ -596,6 +599,38 @@ export class Resources {
     Resources.powershellStopLine,
     `(Microsoft.PowerShell.Utility\\New-Object -ComObject WScript.Shell).CreateShortcut($env:${Resources.shortcutVariable}).TargetPath`
   ].join(Resources.lineSeparator);
+  public static readonly heldShortcutVariable: string = "NOLDOVA_DESKTOP_SHORTCUT_HELD";
+  public static readonly installerVariable: string = "NOLDOVA_DESKTOP_INSTALLER";
+  public static readonly heldUpdateScript: string = [
+    Resources.powershellStopLine,
+    `$handle = [System.IO.File]::Open($env:${Resources.heldShortcutVariable}, 'Open', 'Read', 'Read')`,
+    "try {",
+    `  $update = Microsoft.PowerShell.Management\\Start-Process -FilePath $env:${Resources.installerVariable} -ArgumentList '/S' -Wait -PassThru`,
+    "}",
+    "finally {",
+    "  $handle.Dispose()",
+    "}",
+    "exit $update.ExitCode"
+  ].join(Resources.lineSeparator);
+  public static readonly smokeOfflineFolder: string = "\\\\offline.invalid\\apps";
+  public static readonly exclusiveCreateFlag: string = "wx";
+  public static readonly shortcutCreatedVariable: string = "NOLDOVA_DESKTOP_SHORTCUT_CREATED";
+  public static readonly shortcutTargetVariable: string = "NOLDOVA_DESKTOP_SHORTCUT_TARGET";
+  public static readonly shortcutCreateScript: string = [
+    Resources.powershellStopLine,
+    `$shortcut = (Microsoft.PowerShell.Utility\\New-Object -ComObject WScript.Shell).CreateShortcut($env:${Resources.shortcutCreatedVariable})`,
+    `$shortcut.TargetPath = $env:${Resources.shortcutTargetVariable}`,
+    "$shortcut.Save()"
+  ].join(Resources.lineSeparator);
+  public static readonly taskbarPinsSegments: readonly string[] = ["Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar"];
+  public static readonly mainProcessVariable: string = "NOLDOVA_DESKTOP_MAIN_PROCESS";
+  public static readonly closeWindowScript: string = [
+    Resources.powershellStopLine,
+    `(Microsoft.PowerShell.Management\\Get-Process -Id $env:${Resources.mainProcessVariable}).CloseMainWindow()`
+  ].join(Resources.lineSeparator);
+  public static readonly windowClosedAnswer: string = "True";
+  public static readonly shortcutMomentInstalled: string = "after the install, where the app has one entry";
+  public static readonly shortcutMomentUninstalled: string = "after the uninstall";
   public static readonly packageLayoutFolderSegments: readonly string[] = [Resources.buildFolder, "package"];
   public static readonly packageStageFolder: string = "app";
   public static readonly packageStagedProductSegments: readonly string[] = [Resources.buildFolder, "product.json"];
@@ -610,6 +645,7 @@ export class Resources {
   public static readonly packageArchiveCheckFolder: string = "archive-check";
   public static readonly packageConfigurationFile: string = "electron-builder.json";
   public static readonly packageReportFile: string = "package-report.json";
+  public static readonly packageContentsFile: string = "package-contents.json";
   public static readonly packageUpdateSignaturesFile: string = "update-signatures.json";
   public static readonly packageThirdPartyFolder: string = "third-party";
   public static readonly packageCompanyFolder: string = "company";
@@ -1462,6 +1498,7 @@ export class Resources {
   public static readonly noSignedPlatforms: string = "none";
   public static readonly releaseFolderVariable: string = "RELEASE_FOLDER";
   public static readonly releaseReportsVariable: string = "RELEASE_REPORTS";
+  public static readonly releaseInstalledVariable: string = "RELEASE_INSTALLED_TARGETS";
   public static readonly releaseRunVariable: string = "RELEASE_RUN_URL";
   public static readonly releaseLockRunVariable: string = "RELEASE_LOCK_RUN";
   public static readonly releaseLockRevisionVariable: string = "RELEASE_LOCK_REVISION";
@@ -1629,6 +1666,9 @@ export class Resources {
   public static readonly pkgutilPackagesOption: string = "--pkgs";
   public static readonly dpkgDebFieldOption: string = "--field";
   public static readonly debianPackageField: string = "Package";
+  public static readonly debianDescriptionField: string = "Description";
+  public static readonly debianBlankLine: string = ".";
+  public static readonly debianLicenseField: string = "License";
   public static readonly readlinkCommand: string = "readlink";
   public static readonly readlinkCanonicalOption: string = "--canonicalize-existing";
   public static readonly linuxCommandFolder: string = "/usr/bin";
@@ -1679,6 +1719,8 @@ export class Resources {
   public static readonly smokeKillLimit: number = 10_000;
   public static readonly namespaceProbeLimit: number = 10_000;
   public static readonly smokePollInterval: number = 500;
+  public static readonly shortcutWait: number = 60_000;
+  public static readonly shortcutPolls: number = Resources.shortcutWait / Resources.smokePollInterval;
   public static readonly smokeLastingPolls: number = Resources.smokeLastingLimit / Resources.smokePollInterval;
   public static readonly smokeStartPolls: number = Resources.smokeStartLimit / Resources.smokePollInterval;
   public static readonly smokeStopPolls: number = Resources.smokeStopLimit / Resources.smokePollInterval;
@@ -2116,6 +2158,12 @@ export class Resources {
   public static readonly rootManifestUnreadable: string = `The root ${Resources.packageManifestFileName} could not be read as JSON.`;
   public static readonly acceptedLicensesField: string = "acceptedLicenses";
   public static readonly licenseField: string = "license";
+  public static readonly packageSummaryLimit: number = 80;
+  public static readonly packageSummaryInvalid: string =
+    `The root ${Resources.packageManifestFileName}'s ${Resources.descriptionField} must say in one line of at most ${Resources.packageSummaryLimit} characters what the app is; the Debian package shows it.`;
+  public static readonly packageDescriptionInvalid: string = `The root ${Resources.packageManifestFileName}'s desktop.packaging.${Resources.descriptionField} must be one line of text.`;
+  public static readonly packageLicenseInvalid: string =
+    `The root ${Resources.packageManifestFileName}'s ${Resources.licenseField} must name the app's license, such as MIT; the Debian package shows it.`;
   public static readonly packagingReasonField: string = "reason";
   public static readonly acceptedLicensesShape: string =
     `The root package.json's ${Resources.acceptedLicensesSection} must map each package, as <name>@<version>, to { "license": "<the exact license in its package.json>", "reason": "<why the app may ship it>" }.`;
@@ -2165,6 +2213,13 @@ export class Resources {
   public static readonly packageReportStartedField: "started" = "started";
   public static readonly packageReportSourcePagesField: "sourcePages" = "sourcePages";
   public static readonly packageReportFixturesField: "fixtures" = "fixtures";
+  public static readonly packageContentsVersionField: "version" = "version";
+  public static readonly packageContentsUnpackedField: "unpackedFiles" = "unpackedFiles";
+  public static readonly packageContentsModulesField: "modules" = "modules";
+  public static readonly packedModuleIdField: "id" = "id";
+  public static readonly packedModulePlatformsField: "platforms" = "platforms";
+  public static readonly packedModuleDependenciesField: "dependencies" = "dependencies";
+  public static readonly packedModuleSwitchField: "switchSetting" = "switchSetting";
   public static readonly sourceFileFieldCount: number = 3;
   public static readonly sourceFileUrlField: string = "url";
   public static readonly sourceFileSizeField: string = "size";
@@ -2990,6 +3045,66 @@ export class Resources {
 
   public static formatShortcutElsewhere(shortcut: string, target: string, program: string): string {
     return `${shortcut} starts "${target}", not ${program}.`;
+  }
+
+  public static formatShortcutKept(shortcuts: readonly string[], moment: string): string {
+    return `The Start menu still has ${shortcuts.join(Resources.listSeparator)} ${moment}.`;
+  }
+
+  public static formatMenuFolderKept(folder: string): string {
+    return `The install left ${folder} in the Start menu, with nothing in it.`;
+  }
+
+  public static formatShortcutsTaken(shortcuts: readonly string[]): string {
+    return `The update removed ${shortcuts.join(Resources.listSeparator)}, which isn't the app's Start menu entry.`;
+  }
+
+  public static formatShortcutUpdated(shortcut: string): string {
+    return `An update in place kept the app's one Start menu entry, ${shortcut}, left another app's entry beside it or in an earlier one's folder, and a taskbar pin still starts the app.`;
+  }
+
+  public static formatShortcutNotCreated(shortcut: string, exitCode: number | null, output: string): string {
+    return `${shortcut} could not be created: ${Resources.windowsPowershellCommand} exited with ${exitCode}:${Resources.lineSeparator}${output}`;
+  }
+
+  public static formatOtherShortcutsTaken(shortcuts: readonly string[]): string {
+    return `An update or uninstall removed or changed ${shortcuts.join(Resources.listSeparator)}, though it started another program.`;
+  }
+
+  public static formatOtherShortcutsKept(shortcuts: readonly string[]): string {
+    return `An update and an uninstall left ${shortcuts.join(Resources.listSeparator)}, which started another program under the app's name.`;
+  }
+
+  public static formatHeldShortcutChanged(shortcut: string): string {
+    return `The update changed ${shortcut}, though another process held it open.`;
+  }
+
+  public static formatHeldUpdateTookEntry(earlier: string, shortcut: string): string {
+    return `The update removed ${earlier}, though it couldn't write ${shortcut}, so the app has no entry that starts it.`;
+  }
+
+  public static formatShortcutRemoved(shortcut: string): string {
+    return `The uninstall after the notification removed ${shortcut}.`;
+  }
+
+  public static formatShortcutNotRestored(shortcut: string, reason: string, log: string): string {
+    return `The app didn't put ${shortcut} back with its first notification, after its window closed: ${reason}${Resources.lineSeparator}${log}`;
+  }
+
+  public static formatShortcutRestored(shortcut: string): string {
+    return `The app's first notification, after its window closed, kept its one Start menu entry, ${shortcut}.`;
+  }
+
+  public static formatWindowNotClosed(exitCode: number | null, output: string): string {
+    return `its window wasn't closed, as ${Resources.windowsPowershellCommand} exited with ${exitCode}: ${output}`;
+  }
+
+  public static formatShortcutWaitOver(seconds: number): string {
+    return `none came within ${seconds} seconds`;
+  }
+
+  public static formatMainEndedWithWindow(ending: string): string {
+    return `the main process ended with the window: ${ending}`;
   }
 
   public static formatShortcutReadFailed(shortcut: string, exitCode: number | null, output: string): string {
@@ -5117,6 +5232,22 @@ export class Resources {
     return `${profile} is the package's AppArmor profile, which allows the program user namespaces, and it is loaded.`;
   }
 
+  public static formatDebianFieldUnread(file: string, field: string, exitCode: number | null, output: string): string {
+    return `${file}'s ${field} could not be read: ${Resources.dpkgDebCommand} exited with ${exitCode}: ${output}`;
+  }
+
+  public static formatDebianDescriptionMissing(file: string, description: string): string {
+    return `${file} must have a summary and a description, but its ${Resources.debianDescriptionField} is ${JSON.stringify(description)}.`;
+  }
+
+  public static formatDebianLicenseWrong(file: string, shown: string, license: string): string {
+    return `${file} shows its license as "${shown}", not ${license}.`;
+  }
+
+  public static formatDebianFieldsChecked(summary: string, license: string): string {
+    return `The Debian package has a summary, "${summary}", a description and its license, ${license}.`;
+  }
+
   public static formatDebianPackageTypeChecked(file: string): string {
     return `${file} holds ${Resources.debianPackageTarget}, so the installed copy updates as a Debian package.`;
   }
@@ -5524,6 +5655,18 @@ export class Resources {
 
   public static formatChecksumMismatch(checksum: string, name: string): string {
     return `${checksum} does not match ${name}.`;
+  }
+
+  public static formatPackageContentsUnreadable(file: string): string {
+    return `${file}, which npm run package writes with the package, could not be read.`;
+  }
+
+  public static formatReleaseInstallFilesUnreadable(name: string, folder: string): string {
+    return `${name} and its checksum could not be read from ${folder}.`;
+  }
+
+  public static formatReleaseInstallChecked(name: string, sha256: string): string {
+    return `Checked ${name}, the file the release publishes: its SHA-256 is ${sha256}.\n`;
   }
 
   public static formatReleaseRunInvalid(runUrl: string): string {

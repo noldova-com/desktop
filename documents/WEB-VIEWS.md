@@ -254,7 +254,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `State` | The address, the title, whether it is loading, and `canGoBack` and `canGoForward`; sent when the view binds a page already at an address and whenever any of them changes. |
 | `FullScreen` | `isFullScreen` and the page's `origin`, null for a page without one, as the view's page enters or leaves [full screen](#full-screen). |
 | `LoadFailed` | The address, the engine's code and its description. |
-| `LinkPressed` | The clicked `address` of a same-tab link in public mode, as [A link the person pressed](#a-link-the-person-pressed) describes. |
+| `LinkPressed` | The clicked `address` of a permitted same-tab link, as [A link the person pressed](#a-link-the-person-pressed) describes. |
 | `PageUsed` | The page's `origin`, and `isPopUp` for a page in the view's [pop-up](#pop-ups), at the person's first click, tap or key press in it, as [Sites the person uses](#sites-the-person-uses) describes; only the runtime part of a module that declares it gets it. |
 | `NavigationRefused` | The address, its origin, whether a redirect led there, and `fromPress`, as [A refused page navigation](#a-refused-page-navigation) says; the main frame's only, and the page stays where it was. |
 | `FrameNavigationRefused` | The same for one of the page's frames, with its `frameId`, as [A frame's refused navigation](#a-frames-refused-navigation) says. |
@@ -268,7 +268,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 
 ### A link the person pressed
 
-In public mode a permitted same-tab link in the main frame can raise `LinkPressed` when it starts a document navigation.
+A permitted same-tab link in the main frame can raise `LinkPressed` when it starts a document navigation, in public mode and in a view that keeps to its allowed origins.
 Its only detail is the clicked `address`, even if the link forwards elsewhere.
 Links that stay in the current document, including fragment jumps and links the page handles with the Navigation API’s `intercept()`, raise no event.
 An in-page navigation clears the pending match only when the main frame reaches the pressed address.
@@ -277,9 +277,10 @@ The isolated world checks the same trusted link record as `NavigationRefused.fro
 It reports the address only for a user-initiated navigation from that link, before a redirect can replace the document.
 The host matches the address against the next main-frame navigation and checks that the main frame initiated it.
 Navigation proceeds without waiting for this event.
-Ending public mode discards a pending match.
+Starting or ending public mode discards a pending match.
 A load by itself, a script, a redirect, a link in a child frame and input sent by the runtime part never supply this signal.
-Restricted views keep the existing refusal events.
+A link to an address the view refuses before it looks up the name raises only `NavigationRefused`, whose `fromPress` tells the press.
+A press this event reports can still be refused later, by the addresses its name leads to or by a redirect; `NavigationRefused` then follows with `fromPress` false.
 
 The module decides what the press grants.
 It must never read the event as proof that the site was visited.
@@ -747,11 +748,15 @@ The file is an object with nine optional fields: `methods`, each `{ "name": "<Do
   So a page in a view can't download a file unless the view takes downloads, upload one, use the camera, microphone, location or notifications, or sign in through a browser prompt: each such request raises `RequestRefused`, and the module tells the person and offers to open the page in their own browser.
 - The origin check runs on every navigation, whoever starts it, history and redirects included, and on every request of the profile, of every kind.
   By default a page or frame may navigate only to one of the view's allowed origins.
-  Passing `true` as the third argument to `setAllowedOriginsAsync` also permits public HTTP and HTTPS pages in that view alone.
+  Passing `true` as the third argument to `setAllowedOriginsAsync` also permits public HTTP and HTTPS pages in that view alone, the frames in its pages and their `wss:` WebSockets to public sites included, since a page such as a shop's takes its payment or sign-in frame from another site.
+  A `ws:` WebSocket still needs its site on the list, because nothing but a certificate shows that the server a socket reaches is the site's own.
   An unlisted destination must resolve to public addresses.
   The list and mode change together.
   This adds no origin to the list and changes no other view, even one sharing the profile.
-  Frames, pop-ups, permissions and downloads keep their own checks.
+  A sign-in pop-up follows its view's list and mode, as each stands when the pop-up asks.
+  Permissions and downloads keep their own checks.
+  A frame or a WebSocket still waiting for its lookup or its filter when the view returns to the list is refused unless the list allows it.
+  One whose request was already sent goes on, as does the page that holds it, until its next navigation.
   A restricted navigation keeps its restrictions through pending lookups, deferred steps and redirects when the view switches to public navigation.
   Omitting the argument or passing `false` returns to the list, revokes pending public navigation and stops a public load.
   For every module, including one that never allows public navigation, a malformed origin list clears the view's previous list and turns off public navigation.
@@ -771,7 +776,9 @@ The file is an object with nine optional fields: `methods`, each `{ "name": "<Do
   [#95](https://github.com/noldova-com/desktop/issues/95) tracks judging each connection's address before anything is sent.
   For ordinary page requests through a proxy, the host checks only the name because the engine reports the proxy's address.
   For an icon from another origin the host uses the profile to resolve the name and route, then makes a separate request pinned to the checked public address.
-  A WebSocket's handshake carries no address, so a WebSocket is judged only by its name, before it is sent: a name whose answer changes to a local address after that opens a live socket to it.
+  A WebSocket's handshake carries no address, so a WebSocket is judged only by its name, before it is sent: a name whose answer changes to a local address after that connects to it.
+  Over `ws:` that is a live socket, so only a site on the list can open one, also in a view open to public pages.
+  Over `wss:` the server there must show a valid certificate for the site's name, which a service on the machine or the local network doesn't have, so the connection ends before the handshake is sent.
   A WebSocket's origin, for this and for the allowed origins, is the `http:` or `https:` origin of its host and port.
 - A loopback address never passes on a port of the app's own endpoints, the runtime's TCP endpoint and every module's tool endpoint, even when the allowed origins name it.
   The runtime sends those ports to the main process on each change, and gives a tool endpoint's address to anyone only after the main process has acknowledged its port; it takes a port off the list only after its endpoint has closed.

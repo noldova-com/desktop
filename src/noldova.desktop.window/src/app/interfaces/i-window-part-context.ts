@@ -72,6 +72,8 @@ export interface IWindowPartContext {
   registerStatusBarItem(item: StatusBarItemContribution): StatusBarItem;
   registerTopBarAction(action: TopBarActionContribution): TopBarAction;
   registerSave(save: () => Promise<void>): () => void;
+  registerUnsavedText(): () => void;
+
   registerCloseCheck(document: string, check: (instance: string) => Promise<boolean>): () => void;
   registerSelectionSource(element: HTMLElement, source: ISelectionSource): () => void;
   provideUndo(provider: IUndoProvider): () => void;

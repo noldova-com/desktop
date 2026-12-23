@@ -23,6 +23,7 @@ import { Package } from "../../../src/services/commands/package.js";
 import { BuildLayout } from "../../../src/services/packages/build-layout.js";
 import { PackageAssets } from "../../../src/services/packaging/package-assets.js";
 import { LinuxSigning } from "../../../src/services/packaging/linux-signing.js";
+import { PackageContents } from "../../../src/models/packaging/package-contents.js";
 import { PackageLayout } from "../../../src/services/packaging/package-layout.js";
 import { PackageStage } from "../../../src/services/packaging/package-stage.js";
 import { NpmCommand } from "../../../src/services/toolchain/npm-command.js";
@@ -652,12 +653,36 @@ export class PackageTests {
     Assert.isTrue(result.output.endsWith(Resources.formatPackagesMade(files)), result.output);
     Assert.areEqual("linux-x64,false,false,false", [report.readString("target"), String(report.readBoolean("signed")), String(report.readBoolean("checked")),
       String(report.readBoolean("started"))].join());
+    Assert.areEqual(JSON.stringify(new PackageContents(PackageTests.PRODUCT_VERSION, [], [])), JSON.stringify(await PackageContents.readAsync(layout.contents)));
     Assert.areEqual(1, result.environments.length);
     Assert.areEqual("/usr/bin", result.environments[0]?.["PATH"]);
     Assert.isTrue(Object.isUndefined(result.environments[0]?.["SAMPLE_SECRET"]));
     Assert.areEqual(layout.toolCache, result.environments[0]?.[Resources.builderCacheVariable]);
     Assert.areEqual(Resources.builderIdentityDiscoveryOff, result.environments[0]?.[Resources.builderIdentityDiscoveryVariable]);
     Assert.isTrue(Object.isUndefined(result.environments[0]?.[Resources.builderCompressionFilterVariable]));
+  }
+
+  @TestMethod
+  public async listsInItsContentsTheFilesItKeepsOutsideTheArchiveAsync(): Promise<void> {
+    await using app = await InstalledAppFixture.createAsync();
+    await app.installAsync(InstalledAppFixture.CLI, null, { "sample-script": "1.0.0" });
+    await app.installAsync(InstalledAppFixture.ELECTRON);
+    await app.addThirdPartyTarballAsync("sample-script", TarballFixture.create({
+      "package.json": JSON.stringify({ name: "sample-script", version: "1.0.0", license: "MIT", noldovaDesktop: { unpacked: ["jxa/script.js"] } }),
+      "LICENSE": "Script license",
+      "jxa/script.js": "console.log(\"sample\");\n"
+    }));
+    await app.writeAppFileAsync("node_modules/electron/dist/electron", String.empty);
+    const layout = new PackageLayout(app.path);
+    const files = PackageTarget.fromProcess("linux", "x64").listFileNames(PackageTests.PRODUCT_NAME, PackageTests.PRODUCT_VERSION).map(t => path.join(layout.output, t));
+    const temporary = await TemporaryFolderRunnerFixture.createAsync(path.join(app.path, "temporary"));
+    const stage = new PackageStage(app.path, new NpmCommand(temporary, process.env), new StandInBuildFixture(app.path));
+
+    const exitCode = await new Package(app.path, "linux", "x64", stage, new StandInBuilderRunnerFixture(temporary, files), {}, new PassThrough().resume(), []).runAsync([]);
+    const contents = await PackageContents.readAsync(layout.contents);
+
+    Assert.areEqual(0, exitCode);
+    Assert.areEqual(JSON.stringify(["**/node_modules/sample-script/jxa/script.js"]), JSON.stringify(contents.unpackedFiles));
   }
 
   @TestMethod

@@ -314,6 +314,10 @@ export class WindowPartContext implements IWindowPartContext {
     }));
   }
 
+  public registerUnsavedText(): () => void {
+    return WindowPartContext.untrack(untracked(() => this.isWithdrawn ? WindowPartContext.ignore : this.keep(this.host.registerUnsavedText())));
+  }
+
   public registerCloseCheck(document: string, check: (instance: string) => Promise<boolean>): () => void {
     return WindowPartContext.untrack(untracked(() => {
       this.requireOwnDocument(document);
