@@ -7,20 +7,40 @@
  */
 
 
+import type { DatabaseSync, SQLInputValue, StatementResultingChanges } from "node:sqlite";
 import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
 
 import { DataDirectoryState } from "../../enums/data-directory-state.js";
 import { PreShellDataException } from "../../exceptions/pre-shell-data.exception.js";
+import type { IShellSaves } from "../../interfaces/i-shell-saves.js";
 import type { Migration } from "../../models/migration.js";
 import { Resources } from "../../resources.js";
 import { DataDirectoryInspector } from "../data-directory/data-directory-inspector.js";
 import type { OwnershipLock } from "../ownership/ownership-lock.js";
 import { StartProgress } from "../lifetime/start-progress.js";
 import { MigratedDatabase } from "./migrated-database.js";
+import { ShellSaves } from "./shell-saves.js";
 
 export class ShellDatabase extends MigratedDatabase {
+  private readonly threads: ShellSaves;
+
+  private constructor(connection: DatabaseSync, file: string, appliedMigrations: readonly string[], diagnostics: Writable) {
+    super(connection, appliedMigrations);
+    this.threads = new ShellSaves(connection, file, diagnostics);
+  }
+
+  public get shellSaves(): IShellSaves {
+    return this.threads;
+  }
+
+  public override run(statement: string, ...values: SQLInputValue[]): StatementResultingChanges {
+    const result = super.run(statement, ...values);
+    this.threads.note();
+    return result;
+  }
+
   public static async openAsync(
     lock: OwnershipLock,
     migrations: readonly Migration[],
@@ -43,6 +63,6 @@ export class ShellDatabase extends MigratedDatabase {
       diagnostics,
       [],
       progress);
-    return new ShellDatabase(connection, applied);
+    return new ShellDatabase(connection, directory.shellDatabase, applied, diagnostics);
   }
 }

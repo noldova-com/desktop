@@ -40,7 +40,7 @@ export class ProcessEnvironmentTests {
       ProcessSupervisorFixture.MODULE,
       new ProcessRequest(name, [ProgramFixture.file, ProgramFixture.ENVIRONMENT], folder.path, { NOLDOVA_DESKTOP_SET: "set" }, ["NOLDOVA_DESKTOP_INHERITED", "NOLDOVA_DESKTOP_MISSING"]));
     const running = processes.programs.map(t => `${t.moduleId} ${t.program} ${t.processId} ${t.started.getTime()}`);
-    const recorded = settings.database.readAll(ProcessSupervisorFixture.RECORDS);
+    const recorded = await ProcessSupervisorFixture.recordsAsync(settings);
     const runningBefore = owned.hasExited;
     let errors = String.empty;
     owned.errors.setEncoding("utf8");
@@ -64,7 +64,7 @@ export class ProcessEnvironmentTests {
     Assert.isTrue(exit.isClean);
     Assert.isTrue(owned.hasExited);
     Assert.areEqual(0, processes.programs.length);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
     Assert.areEqual(String.empty, settings.diagnostics.text);
   }
 

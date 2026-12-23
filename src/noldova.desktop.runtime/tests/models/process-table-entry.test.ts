@@ -37,6 +37,6 @@ export class ProcessTableEntryTests {
       "The module notes's program tool (process 900115): An earlier runtime left processes 900116 running, so they were ended.\n" +
       "The module notes's program tool (process 900111): It was no longer running, and nothing showed that processes 900112 were what it started, so they were left running.\n",
       settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 }

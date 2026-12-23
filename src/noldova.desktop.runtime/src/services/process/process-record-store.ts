@@ -8,35 +8,106 @@
 
 import type { SQLOutputValue } from "node:sqlite";
 
+import "@noldova/context.core";
+
+import type { IModuleDatabase } from "../../interfaces/i-module-database.js";
+import type { IShellSaves } from "../../interfaces/i-shell-saves.js";
+import { KeptProcessRecord } from "../../models/kept-process-record.js";
 import { ProcessRecord } from "../../models/process-record.js";
+import { ShellChange } from "../../models/shell-change.js";
 import { Resources } from "../../resources.js";
-import type { ShellDatabase } from "../database/shell-database.js";
 
 export class ProcessRecordStore {
-  private readonly database: ShellDatabase;
+  private readonly database: IModuleDatabase;
+  private readonly saves: IShellSaves;
+  private readonly onFailed: (reason: string, isFirst: boolean) => void;
+  private readonly kept: Map<number, KeptProcessRecord> = new Map();
+  private readonly owed: Set<number> = new Set();
+  private sending: Promise<void> | null = null;
+  private lastId: number = 0;
+  private isFailing: boolean = false;
 
-  public constructor(database: ShellDatabase) {
+  public constructor(database: IModuleDatabase, saves: IShellSaves, onFailed: (reason: string, isFirst: boolean) => void) {
     this.database = database;
+    this.saves = saves;
+    this.onFailed = onFailed;
+  }
+
+  public get isOwed(): boolean {
+    return !this.saves.hasEnded && (this.owed.size > 0 || !Object.isNull(this.sending));
   }
 
   public add(moduleId: string, processId: number, program: string, executable: string, boot: string, requested: number, started: number, clockOffset: number): ProcessRecord {
-    const result = this.database.runUnflushed(Resources.insertOwnedProcessStatement, moduleId, processId, program, executable, boot, requested, started, started, clockOffset);
-    return new ProcessRecord(Number(result.lastInsertRowid), moduleId, processId, program, executable, boot, requested, started, started, clockOffset);
+    const record = new ProcessRecord(++this.lastId, moduleId, processId, program, executable, boot, requested, started, started, clockOffset);
+    this.kept.set(record.id, new KeptProcessRecord(record));
+    this.owed.add(record.id);
+    this.send();
+    return record;
   }
 
   public markSeen(records: readonly ProcessRecord[], seen: number, clockOffset: number): void {
-    this.database.transaction(() => {
-      for (const record of records)
-        this.database.run(Resources.updateOwnedProcessSeenStatement, seen, clockOffset, record.id);
-    });
+    for (const kept of records.map(t => this.kept.get(t.id)).filter(t => !Object.isUndefined(t))) {
+      kept.seen = seen;
+      kept.clockOffset = clockOffset;
+      this.owed.add(kept.record.id);
+    }
+    this.send();
   }
 
   public remove(record: ProcessRecord): void {
-    this.database.runUnflushed(Resources.deleteOwnedProcessStatement, record.id);
+    const kept = this.kept.get(record.id);
+    this.kept.delete(record.id);
+    if (Object.isUndefined(kept) || kept.isSent)
+      this.owed.add(record.id);
+    else
+      this.owed.delete(record.id);
+    this.send();
   }
 
   public readAll(): readonly ProcessRecord[] {
-    return this.database.readAll(Resources.readOwnedProcessesStatement).map(t => ProcessRecordStore.toRecord(t));
+    const records = this.database.readAll(Resources.readOwnedProcessesStatement).map(t => ProcessRecordStore.toRecord(t));
+    this.lastId = Math.max(this.lastId, ...records.map(t => t.id));
+    return records;
+  }
+
+  public async saveOwedAsync(): Promise<void> {
+    await this.settledAsync();
+    this.send();
+    await this.settledAsync();
+  }
+
+  private async settledAsync(): Promise<void> {
+    while (!Object.isNull(this.sending))
+      await this.sending;
+  }
+
+  private send(): void {
+    if (!Object.isNull(this.sending) || !this.isOwed)
+      return;
+    const ids = [...this.owed];
+    this.owed.clear();
+    this.sending = this.saves.saveAsync(ids.map(t => this.describe(t)), false).then(failure => {
+      this.sending = null;
+      const isFirst = !this.isFailing;
+      this.isFailing = !Object.isNull(failure);
+      if (Object.isNull(failure)) {
+        this.send();
+        return;
+      }
+      for (const id of ids)
+        this.owed.add(id);
+      this.onFailed(failure, isFirst);
+    });
+  }
+
+  private describe(id: number): ShellChange {
+    const kept = this.kept.get(id);
+    if (Object.isUndefined(kept))
+      return new ShellChange(Resources.deleteOwnedProcessStatement, id);
+    kept.isSent = true;
+    const record = kept.record;
+    return new ShellChange(Resources.writeOwnedProcessStatement, id, record.moduleId, record.processId, record.program, record.executable, record.boot, record.requested,
+      record.started, kept.seen, kept.clockOffset);
   }
 
   private static toRecord(row: Record<string, SQLOutputValue>): ProcessRecord {
