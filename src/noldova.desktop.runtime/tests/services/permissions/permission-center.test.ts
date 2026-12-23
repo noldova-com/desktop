@@ -390,7 +390,8 @@ export class PermissionCenterTests {
         () => Promise.resolve(PermissionDecision.Denied)
       ];
       const log = new ModuleLogFixture();
-      center.registerAnswerer(PermissionCenterTests.APP, new PermissionAnswererFixture(() => answers.shift()?.() ?? PermissionAnswererFixture.never()), log);
+      const answerer = new PermissionAnswererFixture(() => answers.shift()?.() ?? PermissionAnswererFixture.never());
+      center.registerAnswerer(PermissionCenterTests.APP, answerer, log);
       const request = { ...PermissionCenterTests.REQUEST, options: [PermissionOption.AllowOnce] };
 
       const outcomes: PermissionOutcome[] = [];
@@ -401,6 +402,7 @@ export class PermissionCenterTests {
         [PermissionDecision.Denied, PermissionDecision.Denied, PermissionDecision.Denied, PermissionDecision.Denied, PermissionDecision.Denied,
           PermissionDecision.Expired, PermissionDecision.Denied].join(","),
         outcomes.map(t => t.decision).join(","));
+      Assert.areEqual(outcomes.map(t => t.decision).join(","), answerer.signals.map(t => t.reason).join(","));
       Assert.areEqual(5, log.lines.length);
       Assert.isTrue(log.lines[0]?.startsWith("The answerer failed for notes.deleteItem, so the request is denied: Error: The card failed.") === true, log.lines[0]);
       Assert.isTrue(log.lines[1]?.startsWith("The answerer failed for notes.deleteItem, so the request is denied: Error: The policy failed.") === true, log.lines[1]);
@@ -420,6 +422,7 @@ export class PermissionCenterTests {
 
       PermissionCenterTests.assertOutcome(PermissionDecision.Expired, false, outcome);
       Assert.isTrue(answerer.signals[0]?.aborted === true);
+      Assert.areEqual(PermissionDecision.Expired, answerer.signals[0]?.reason);
     }, 20);
   }
 
@@ -448,6 +451,8 @@ export class PermissionCenterTests {
       for (const outcome of await Promise.all([first, second, third]))
         PermissionCenterTests.assertOutcome(PermissionDecision.Withdrawn, false, outcome);
       Assert.areEqual("true,true,true", answerer.signals.map(t => t.aborted).join(","));
+      for (const signal of answerer.signals)
+        Assert.areEqual(PermissionDecision.Withdrawn, signal.reason);
       Assert.areEqual(0, center.listRemembered(PermissionCenterTests.APP).length);
     });
   }
@@ -478,6 +483,9 @@ export class PermissionCenterTests {
       const reason = "The permission request for notes.deleteItem was denied: The module that answers permission requests withdrew its answerer while the request waited.";
       Assert.areEqual(`${reason}\n${reason}`, log.lines.join("\n"));
       Assert.areEqual("true,true", first.signals.map(t => t.aborted).join(","));
+      for (const signal of first.signals)
+        Assert.areEqual(PermissionDecision.Denied, signal.reason);
+      Assert.areEqual(PermissionDecision.AllowedOnce, second.signals[0]?.reason);
       PermissionCenterTests.assertOutcome(PermissionDecision.AllowedOnce, false, next);
       Assert.areEqual(0, center.listRemembered(PermissionCenterTests.APP).length);
     });

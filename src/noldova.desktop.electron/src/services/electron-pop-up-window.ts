@@ -1,0 +1,75 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { BrowserWindow, type BrowserWindowConstructorOptions, type WebContents } from "electron";
+
+import "@noldova/context.core";
+
+import type { IPopUpWindow } from "../interfaces/i-pop-up-window.js";
+import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
+import { Resources } from "../resources.js";
+import { ElectronWebViewContents } from "./electron-web-view-contents.js";
+
+export class ElectronPopUpWindow implements IPopUpWindow {
+  private readonly window: BrowserWindow;
+
+  public readonly contents: IWebViewContents;
+  public readonly openerOrigin: string | null;
+
+  public constructor(options: BrowserWindowConstructorOptions & { readonly webContents?: WebContents }, opener: WebContents) {
+    const host = opener.hostWebContents;
+    const parent = Object.isNullOrUndefined(host) ? null : BrowserWindow.fromWebContents(host);
+    const engine = { webContents: options.webContents };
+    this.window = new BrowserWindow({
+      ...engine,
+      width: ElectronPopUpWindow.fit(options.width, Resources.popUpWidth, Resources.popUpMaximumWidth),
+      height: ElectronPopUpWindow.fit(options.height, Resources.popUpHeight, Resources.popUpMaximumHeight),
+      ...Object.isNull(parent) ? {} : { parent },
+      show: true,
+      title: String.empty,
+      fullscreenable: false,
+      autoHideMenuBar: true,
+      webPreferences: { ...options.webPreferences, ...Resources.popUpPreferences }
+    });
+    this.window.removeMenu();
+    this.window.on(Resources.pageTitleUpdatedEvent, event => event.preventDefault());
+    this.window.webContents.on(Resources.willPreventUnloadEvent, event => event.preventDefault());
+    this.contents = new ElectronWebViewContents(this.window.webContents);
+    const origin = this.window.webContents.mainFrame.origin;
+    this.openerOrigin = Object.isNullOrUndefined(origin) || origin === Resources.nullOrigin ? null : origin;
+  }
+
+  public get page(): WebContents {
+    return this.window.webContents;
+  }
+
+  public showOrigin(): void {
+    if (this.window.isDestroyed())
+      return;
+    const page = this.window.webContents;
+    const origin = page.mainFrame.origin;
+    const shown = Object.isNullOrUndefined(origin) || origin === Resources.nullOrigin ? URL.parse(page.getURL())?.origin ?? Resources.nullOrigin : origin;
+    this.window.setTitle(shown === Resources.nullOrigin ? Resources.popUpUnknownOrigin : shown);
+  }
+
+  public close(): void {
+    this.window.destroy();
+  }
+
+  public isDestroyed(): boolean {
+    return this.window.isDestroyed();
+  }
+
+  public on(event: "closed", listener: () => void): unknown {
+    return this.window.on(event, listener);
+  }
+
+  private static fit(asked: number | undefined, usual: number, most: number): number {
+    return Object.isUndefined(asked) || !Number.isFinite(asked) ? usual : Math.min(most, Math.max(Resources.popUpMinimumSize, Math.round(asked)));
+  }
+}

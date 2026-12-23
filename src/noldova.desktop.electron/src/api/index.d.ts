@@ -344,34 +344,34 @@ export interface IQuitHost {
 
   /**
    * Asks the open windows' documents that have a close check whether they may close, one window at a time, stopping
-   * at the first window that keeps a document open; nothing saves.
+   * at the first window that stays open; nothing saves.
    *
-   * @returns A promise of whether every window's documents may close.
+   * @returns A promise of `null` when every window's documents may close, or of the window that stays open and why.
    * @example
    * ```ts
-   * import type { IQuitHost } from "@noldova/desktop.electron";
+   * import type { IQuitHost, QuitRefusal } from "@noldova/desktop.electron";
    *
-   * export function askAsync(host: IQuitHost): Promise<boolean> {
+   * export function askAsync(host: IQuitHost): Promise<QuitRefusal | null> {
    *   return host.askAllAsync();
    * }
    * ```
    */
-  askAllAsync(): Promise<boolean>;
+  askAllAsync(): Promise<QuitRefusal | null>;
 
   /**
    * Asks every open window to save, without asking its documents again.
    *
-   * @returns A promise of whether every window saved; a window whose save failed keeps Noldova Desktop Sample open.
+   * @returns A promise of `null` when every window saved, or of the windows that keep Noldova Desktop Sample open and why.
    * @example
    * ```ts
-   * import type { IQuitHost } from "@noldova/desktop.electron";
+   * import type { IQuitHost, QuitRefusal } from "@noldova/desktop.electron";
    *
-   * export function saveAsync(host: IQuitHost): Promise<boolean> {
+   * export function saveAsync(host: IQuitHost): Promise<QuitRefusal | null> {
    *   return host.saveAllAsync();
    * }
    * ```
    */
-  saveAllAsync(): Promise<boolean>;
+  saveAllAsync(): Promise<QuitRefusal | null>;
 
   /**
    * Asks the runtime to stop unless another client uses it, which keeps it running with its work.
@@ -430,6 +430,38 @@ export interface IQuitHost {
    * ```
    */
   exit(): void;
+}
+
+/**
+ * Why a quit stopped, and the windows whose own answers stopped it.
+ */
+export declare class QuitRefusal {
+  /**
+   * What the main process answers the runtime.
+   */
+  public readonly answer: QuitAnswer;
+
+  /**
+   * The windows that stay open. {@link QuitFlow.canCloseAsync} refuses only their closes made while the quit was asking.
+   */
+  public readonly windows: readonly IQuitPrompt[];
+
+  /**
+   * Creates the refusal.
+   *
+   * @param answer What the main process answers the runtime.
+   * @param windows The windows that stay open.
+   * @example
+   * ```ts
+   * import { type IQuitPrompt, QuitRefusal } from "@noldova/desktop.electron";
+   * import { QuitAnswer } from "@noldova/desktop.protocol";
+   *
+   * export function refuse(prompt: IQuitPrompt): QuitRefusal {
+   *   return new QuitRefusal(QuitAnswer.SaveFailed, [prompt]);
+   * }
+   * ```
+   */
+  public constructor(answer: QuitAnswer, windows: readonly IQuitPrompt[]);
 }
 
 /**
@@ -1810,8 +1842,9 @@ export declare class QuitFlow implements ICloseGuard {
   public get isQuitting(): boolean;
 
   /**
-   * See {@link ICloseGuard.canCloseAsync}. While a quit runs, closing the window that asks its question cancels the
-   * quit; the window is then judged as any other once the quit has ended, and stays open when Noldova Desktop Sample exits.
+   * See {@link ICloseGuard.canCloseAsync}. Closing the window that asks about running work cancels that
+   * question before the close proceeds. A window that refuses
+   * or fails to save during Quit also stays open when it was closed meanwhile; another window's close proceeds.
    *
    * @param prompt The closing window.
    * @returns A promise of whether the window may close.
@@ -1830,7 +1863,8 @@ export declare class QuitFlow implements ICloseGuard {
    * Quits Noldova Desktop Sample, or joins the quit already running.
    *
    * @returns A promise of `null` once Noldova Desktop Sample exits, or of why it stayed open: `Stayed` when the person kept it open,
-   * `KeptOpen` when the person kept open a document that asked whether it may close, `SaveFailed` when a window could not save.
+   * `KeptOpen` when the person kept open a document that asked whether it may close, `KeptUnsavedText` when a window with unsaved text
+   * didn't answer in time and the person kept it open, `SaveFailed` when a window could not save.
    * @example
    * ```ts
    * import type { QuitAnswer } from "@noldova/desktop.protocol";
@@ -3890,6 +3924,82 @@ export interface IWindowOpenDetails {
    * Electron always gives it; without it, the request's event carries none.
    */
   readonly disposition?: string;
+
+  /**
+   * The window features the page asked for, such as `popup` or `noopener`, comma separated, as Electron gives them.
+   */
+  readonly features?: string;
+}
+
+/**
+ * A small window the host opened for a page's popup request, which keeps its tie to the page that asked.
+ */
+export interface IPopUpWindow {
+  /**
+   * The pop-up's page.
+   */
+  readonly contents: IWebViewContents;
+
+  /**
+   * The origin of the empty document the pop-up opened with, which is its opener's, or null when it has none of its own.
+   */
+  readonly openerOrigin: string | null;
+
+  /**
+   * Shows the origin of the pop-up's document in its title bar, outside the page's reach.
+   */
+  showOrigin(): void;
+
+  /**
+   * Closes the pop-up.
+   */
+  close(): void;
+
+  /**
+   * Whether the pop-up is closed and gone.
+   */
+  isDestroyed(): boolean;
+
+  /**
+   * Listens for the pop-up to close.
+   *
+   * @param event `closed`.
+   * @param listener Runs once the pop-up is closed.
+   */
+  on(event: "closed", listener: () => void): unknown;
+}
+
+/**
+ * The host's answer to a page's request for a new window: refused, or a pop-up window the host prepares before it loads anything.
+ */
+export declare class WindowOpenAnswer {
+  /**
+   * The answer that refuses the window.
+   */
+  public static readonly denied: WindowOpenAnswer;
+
+  /**
+   * Prepares the pop-up the engine opens, before its page loads anything, or `null` when the window is refused.
+   */
+  public readonly open: ((window: IPopUpWindow) => void) | null;
+
+  /**
+   * Creates the answer.
+   *
+   * @param open Prepares the pop-up, or `null` to refuse the window.
+   * @example
+   * ```ts
+   * import { WindowOpenAnswer, type IPopUpWindow } from "@noldova/desktop.electron";
+   *
+   * export const answer: WindowOpenAnswer = new WindowOpenAnswer((window: IPopUpWindow) => window.showOrigin());
+   * ```
+   */
+  public constructor(open: ((window: IPopUpWindow) => void) | null);
+
+  /**
+   * Whether the engine opens the window.
+   */
+  public get isAllowed(): boolean;
 }
 
 /**
@@ -4257,17 +4367,17 @@ export interface IWebViewContents {
   /**
    * Answers the page's requests for a new window.
    *
-   * @param handler Receives each request's address and referrer, and answers it.
+   * @param handler Receives each request's address, referrer, disposition and features, and answers it.
    * @example
    * ```ts
-   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   * import { WindowOpenAnswer, type IWebViewContents } from "@noldova/desktop.electron";
    *
    * export function refuseWindows(contents: IWebViewContents): void {
-   *   contents.setWindowOpenHandler(() => ({ action: "deny" }));
+   *   contents.setWindowOpenHandler(() => WindowOpenAnswer.denied);
    * }
    * ```
    */
-  setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenHandlerResponse): void;
+  setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenAnswer): void;
 
   /**
    * Sets which routes real-time media may take.
@@ -4569,6 +4679,23 @@ export interface IWebViewContents {
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "did-start-loading" | "did-stop-loading" | "dom-ready" | "did-navigate" | "did-navigate-in-page" | "page-title-updated" | "destroyed" | "blur", listener: () => void): unknown;
+
+  /**
+   * Listens for a new document in the page's main frame.
+   *
+   * @param event The event's name.
+   * @param listener Called with the event and the address of the new document, which an engine may leave out; the host then reads the page's address.
+   * @returns Whatever the contents returns, such as itself.
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function followPage(contents: IWebViewContents, report: (url: string) => void): void {
+   *   contents.on("did-navigate", (_event, url) => report(url ?? contents.getURL()));
+   * }
+   * ```
+   */
+  on(event: "did-navigate", listener: (event: unknown, url?: string) => void): unknown;
 
   /**
    * Listens for a load that failed.
@@ -4925,6 +5052,79 @@ export interface IWebViewPermissionRequest {
 }
 
 /**
+ * Reads what the sites of a web view profile store, through the engine's developer tools protocol on a page that no window shows.
+ * The page takes a site's address without asking the network for anything and runs no script.
+ */
+export interface IWebViewStorageReader {
+  /**
+   * The id of the page's web contents, or null while none is open. The host lets that page load only the empty document with which it takes a site's address.
+   */
+  readonly contentsId: number | null;
+
+  /**
+   * Reads the hosts that cookies of the session belong to.
+   *
+   * @returns The hosts, one per cookie, as the engine writes a cookie's domain, so with a leading dot when the cookie also goes to the hosts under it.
+   * @example
+   * ```ts
+   * import type { IWebViewStorageReader } from "@noldova/desktop.electron";
+   *
+   * export async function hasCookiesAsync(reader: IWebViewStorageReader): Promise<boolean> {
+   *   return (await reader.readCookieHostsAsync()).length > 0;
+   * }
+   * ```
+   */
+  readCookieHostsAsync(): Promise<readonly string[]>;
+
+  /**
+   * Gives the page the address of a site, so that the engine answers for that site's storage.
+   *
+   * @param origin The site's origin, such as `https://example.com`.
+   * @returns A promise that settles once the page has the address; it rejects when the engine can't load it.
+   * @example
+   * ```ts
+   * import type { IWebViewStorageReader } from "@noldova/desktop.electron";
+   *
+   * export function openAsync(reader: IWebViewStorageReader): Promise<void> {
+   *   return reader.openAsync("https://example.com");
+   * }
+   * ```
+   */
+  openAsync(origin: string): Promise<void>;
+
+  /**
+   * Sends the page a method of the developer tools protocol.
+   *
+   * @param method The method's name.
+   * @param params Its parameters.
+   * @returns The engine's answer; it rejects when the engine refuses the method.
+   * @example
+   * ```ts
+   * import type { IWebViewStorageReader } from "@noldova/desktop.electron";
+   *
+   * export function readUsageAsync(reader: IWebViewStorageReader): Promise<unknown> {
+   *   return reader.sendAsync("Storage.getUsageAndQuota", { origin: "https://example.com" });
+   * }
+   * ```
+   */
+  sendAsync(method: string, params: object): Promise<unknown>;
+
+  /**
+   * Closes the page, if one was opened.
+   *
+   * @example
+   * ```ts
+   * import type { IWebViewStorageReader } from "@noldova/desktop.electron";
+   *
+   * export function finish(reader: IWebViewStorageReader): void {
+   *   reader.close();
+   * }
+   * ```
+   */
+  close(): void;
+}
+
+/**
  * A web view profile's session: the permissions, requests and downloads of its pages, as Electron's `Session` provides them.
  */
 export interface IWebViewSession extends ISpellCheckHost {
@@ -5004,9 +5204,9 @@ export interface IWebViewSession extends ISpellCheckHost {
   /**
    * Reports the end of a request after its redirects, including a cancellation or network error.
    *
-   * @param listener Receives the page's id when known, the request's id and whether it was given up, such as by a page that stopped loading, rather than answered in full or failed. A session that leaves the last one out says it wasn't given up.
+   * @param listener Receives the page's id when known, the request's id and whether it was given up, such as by a page that stopped loading, rather than answered in full or failed, and whether the engine or a request handler blocked it, as the engine does to a page load it drops for an older page. A session that leaves one of the last two out says it wasn't so.
    */
-  onRequestEnded?(listener: (webContentsId: number | undefined, requestId: number, isAborted?: boolean) => void): void;
+  onRequestEnded?(listener: (webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean) => void): void;
 
   /**
    * Listens for a download, which the listener may cancel.
@@ -5110,6 +5310,22 @@ export interface IWebViewSession extends ISpellCheckHost {
    * ```
    */
   clearSiteDataAsync(origin: string): Promise<void>;
+
+  /**
+   * Opens a reader of what the sites of the session store, with which the host answers a module's `findStoredSitesAsync`.
+   * A session without it can't tell, and the host answers that question as unavailable.
+   *
+   * @returns The reader, which the host closes once it has its answer.
+   * @example
+   * ```ts
+   * import type { IWebViewSession, IWebViewStorageReader } from "@noldova/desktop.electron";
+   *
+   * export function readStorage(session: IWebViewSession): IWebViewStorageReader | null {
+   *   return session.openStorageReader?.() ?? null;
+   * }
+   * ```
+   */
+  openStorageReader?(): IWebViewStorageReader;
 
   /**
    * Reads where the session keeps its data, under which the host keeps the sessions of the profile's web views.
@@ -6583,6 +6799,21 @@ export interface IMainProcessWindow {
    * ```
    */
   isFocused(): boolean;
+
+  /**
+   * The windows open over this one, such as a pop-up a page opened.
+   *
+   * @returns The open child windows.
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function isInUse(window: IMainProcessWindow): boolean {
+   *   return window.isFocused() || window.getChildWindows().some(t => t.isFocused());
+   * }
+   * ```
+   */
+  getChildWindows(): readonly Pick<IMainProcessWindow, "isFocused">[];
 
   /**
    * Shows the window.
@@ -8103,8 +8334,8 @@ export declare class CommandLineStart {
 
 /**
  * Asks one window to save before it closes, and decides whether it may close: a window that reports a failed save,
- * or a document it asked that stays open, stays open, while a window that is gone or does not answer in time does
- * not block closing. A window that holds its request is waited for past the timeout.
+ * or a document it asked that stays open, stays open. A timeout permits closing unless the page reported unsaved text.
+ * A window that holds its request is waited for past the timeout.
  */
 export declare class CloseCoordinator {
   /**
@@ -8123,11 +8354,49 @@ export declare class CloseCoordinator {
   public constructor(send: (requestId: string, kind: CloseRequestKind) => boolean, timeout: number);
 
   /**
+   * Whether the newest refusal came from a page with unsaved text that didn't answer in time, not from the page's own answer.
+   */
+  public get isKeptByTimeout(): boolean;
+
+  /**
+   * Provides the native question for a page that reported unsaved text and timed out.
+   * Without a question, or if the question fails, the window stays open.
+   *
+   * @param confirmAsync Asks whether to close anyway. The signal cancels an obsolete question.
+   * @example
+   * ```ts
+   * import type { CloseCoordinator } from "@noldova/desktop.electron";
+   *
+   * export function keepDrafts(coordinator: CloseCoordinator): void {
+   *   coordinator.onUnsavedTextTimeout(() => Promise.resolve(false));
+   * }
+   * ```
+   */
+  public onUnsavedTextTimeout(confirmAsync: (signal: AbortSignal) => Promise<boolean>): void;
+
+  /**
+   * Records whether this page has unsaved text. Releasing the page clears the report.
+   * `false` while the native question is open takes the question away and lets the waiting close go on.
+   *
+   * @param value The flag from the trusted page.
+   * @returns Whether the flag was a boolean.
+   * @example
+   * ```ts
+   * import type { CloseCoordinator } from "@noldova/desktop.electron";
+   *
+   * export function reportDraft(coordinator: CloseCoordinator): boolean {
+   *   return coordinator.setUnsavedText(true);
+   * }
+   * ```
+   */
+  public setUnsavedText(value: unknown): boolean;
+
+  /**
    * Asks the window to save.
    *
    * @param kind What the request asks; `Close` by default.
-   * @returns A promise of `true` when the window may close: it saved, or its documents may close, it is gone or it did
-   * not answer in time; `false` when it reported a failed save or a document kept open.
+   * @returns Whether the window may close. A timeout with unsaved text needs explicit consent,
+   * shared across overlapping requests and the save phases of the same quit.
    * @example
    * ```ts
    * import { CloseCoordinator } from "@noldova/desktop.electron";
@@ -8169,7 +8438,8 @@ export declare class CloseCoordinator {
   public hold(requestId: unknown): boolean;
 
   /**
-   * Lets every waiting request close, held ones too, as when the window is gone or its page went away or reloaded.
+   * Releases requests awaiting the page, including held requests, when the page goes away or reloads.
+   * Clears the unsaved text report and cancels any outstanding native question.
    *
    * @example
    * ```ts
@@ -8624,8 +8894,9 @@ export declare class OpenWindow implements IQuitPrompt {
 
   /**
    * Asks the page's documents that have a close check whether they may close, as a quit does before any window saves;
-   * nothing saves. A page that has crashed, or does not answer within five seconds without saying a document is
-   * asking, counts as letting them close; so does one that goes away or reloads while a document asks.
+   * nothing saves. A crashed page counts as allowing close. A document asking holds the request until the
+   * page answers, goes away or reloads. Otherwise a five-second timeout permits closing unless the page
+   * reported unsaved text, in which case the person decides.
    *
    * @returns A promise of whether every document the page asked may close.
    * @example
@@ -8641,8 +8912,8 @@ export declare class OpenWindow implements IQuitPrompt {
 
   /**
    * Asks the page to save, as closing does, then saves the window's bounds. A page that has crashed counts as saved
-   * at once, and so does one that does not answer within five seconds, unless it said a document is asking whether
-   * it may close, when the window waits for its answer until the page answers, goes away or reloads.
+   * at once. A document asking holds the request until the page answers, goes away or reloads. Otherwise a
+   * five-second timeout with unsaved text requires consent to close, shared across the phases of one quit.
    *
    * @param kind `Close`, by default, to ask the documents that have a close check first, or `Save` to only save, when a
    * quit asked them already.
@@ -9727,6 +9998,8 @@ export declare class WebViewOriginCheck {
    *
    * @param url The request's address.
    * @param allowed The view's allowed origins.
+   * @param allowPublicSockets Whether a `wss:` WebSocket to any public origin may also pass, as in a view opened to public pages. A `ws:`
+   * one always needs an allowed origin. The caller must still check resolved addresses.
    * @returns True when the request may go out.
    * @example
    * ```ts
@@ -9735,7 +10008,7 @@ export declare class WebViewOriginCheck {
    * export const isAllowed: boolean = new WebViewOriginCheck().allowsRequest("http://192.168.1.1/a.png", ["https://example.com"]);
    * ```
    */
-  public allowsRequest(url: string, allowed: readonly string[]): boolean;
+  public allowsRequest(url: string, allowed: readonly string[], allowPublicSockets?: boolean): boolean;
 
   /**
    * The address and navigation checks, for a page or a frame that loads an address: only `http:` and `https:` of an allowed origin,
@@ -9744,7 +10017,7 @@ export declare class WebViewOriginCheck {
    * @param url The address it loads.
    * @param allowed The view's allowed origins.
    * @param isFrame Whether a frame, rather than the page, loads it.
-   * @param allowPublicNavigation Whether public HTTP(S) pages may also pass the origin check. The caller must still check resolved addresses.
+   * @param allowPublicNavigation Whether public HTTP(S) pages and frames may also pass the origin check. The caller must still check resolved addresses.
    * @returns True when it may load.
    * @example
    * ```ts

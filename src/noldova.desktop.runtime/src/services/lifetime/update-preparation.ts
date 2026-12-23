@@ -21,6 +21,7 @@ import type { RuntimeServer } from "../endpoint/runtime-server.js";
 import { Installation } from "../installation/installation.js";
 import type { ProcessPresence } from "../installation/process-presence.js";
 import type { ProcessSupervisor } from "../process/process-supervisor.js";
+import type { AppUpdates } from "./app-updates.js";
 
 export class UpdatePreparation implements Disposable {
   private readonly server: RuntimeServer;
@@ -28,6 +29,7 @@ export class UpdatePreparation implements Disposable {
   private readonly processes: ProcessSupervisor;
   private readonly updating: EventChannel;
   private readonly ended: EventChannel;
+  private readonly updates: AppUpdates;
   private readonly saveWait: number;
   private readonly barrierHolderCheckInterval: number;
   private readonly installationFolder: string | null;
@@ -46,6 +48,7 @@ export class UpdatePreparation implements Disposable {
     processes: ProcessSupervisor,
     updating: EventChannel,
     ended: EventChannel,
+    updates: AppUpdates,
     saveWait: number,
     barrierHolderCheckInterval: number,
     installationFolder: string | null) {
@@ -54,6 +57,7 @@ export class UpdatePreparation implements Disposable {
     this.processes = processes;
     this.updating = updating;
     this.ended = ended;
+    this.updates = updates;
     this.saveWait = saveWait;
     this.barrierHolderCheckInterval = barrierHolderCheckInterval;
     this.installationFolder = installationFolder;
@@ -85,6 +89,7 @@ export class UpdatePreparation implements Disposable {
     this.answered = settled.resolve;
     this.server.beginUpdate(failure);
     this.server.refuseAfterSave(connection);
+    this.updates.begin();
     this.processes.pause();
     this.updating.publish(null);
     this.watchBarrier(installation, watcher, fail);
@@ -202,6 +207,7 @@ export class UpdatePreparation implements Disposable {
     this.expected = [];
     this.server.endUpdate();
     this.processes.resume();
+    this.updates.end();
     this.ended.publish(null);
   }
 }

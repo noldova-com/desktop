@@ -7,20 +7,21 @@
  */
 
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
-import { once } from "node:events";
 import { writeFile } from "node:fs/promises";
 
 import type { IProcessStarter } from "@noldova/desktop.runtime";
 
+import { ReportingProgramFixture } from "./reporting-program.fixture.js";
+
 export class FinishedStarterFixture implements IProcessStarter {
   private readonly child: ChildProcessWithoutNullStreams;
-  private readonly chunks: Buffer[] = [];
+  private readonly program: ReportingProgramFixture;
 
   public readonly processIds: number[] = [];
 
-  private constructor(child: ChildProcessWithoutNullStreams) {
+  private constructor(child: ChildProcessWithoutNullStreams, program: ReportingProgramFixture) {
     this.child = child;
-    child.stderr.on("data", (chunk: Buffer) => this.chunks.push(chunk));
+    this.program = program;
   }
 
   public static async prepareAsync(delay: number, reason: string): Promise<FinishedStarterFixture> {
@@ -29,16 +30,13 @@ export class FinishedStarterFixture implements IProcessStarter {
       process.stdout.write("ready");
     }, ${String(delay)});`;
     const child = spawn(process.execPath, ["-e", script]);
-    const starter = new FinishedStarterFixture(child);
-    await once(child.stdout, "data");
-    return starter;
+    return new FinishedStarterFixture(child, await ReportingProgramFixture.followAsync(child));
   }
 
   public async startAsync(_executable: string, _launchArguments: readonly string[], _environment: NodeJS.ProcessEnv, errorFile: string): Promise<number> {
-    const closed = once(this.child, "close");
     this.child.stdin.end();
-    await closed;
-    await writeFile(errorFile, Buffer.concat(this.chunks).toString("utf8"), { flag: "a" });
+    await this.program.waitForEndAsync();
+    await writeFile(errorFile, this.program.errorOutput, { flag: "a" });
     this.processIds.push(Number(this.child.pid));
     return Number(this.child.pid);
   }

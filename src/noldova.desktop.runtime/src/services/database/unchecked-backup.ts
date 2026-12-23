@@ -37,6 +37,10 @@ export class UncheckedBackup {
     return this.file.name;
   }
 
+  public get stamp(): string {
+    return this.file.stamp;
+  }
+
   public compare(other: UncheckedBackup): number {
     return this.file.compare(other.file);
   }

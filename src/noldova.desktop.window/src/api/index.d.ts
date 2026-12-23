@@ -2374,6 +2374,25 @@ export interface IWindowPartContext {
   registerSave(save: () => Promise<void>): () => void;
 
   /**
+   * Reports unsaved text without sending the text to the main process.
+   * If the page fails to answer Close or Quit within five seconds while any
+   * registration remains, the person must confirm before the window closes.
+   * Use {@link IWindowPartContext.registerSave} for the save step itself.
+   *
+   * @returns A function to call after saving or discarding the text. Calling
+   * it again has no effect. Deactivating the part releases its registrations.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function protectDraft(context: IWindowPartContext): () => void {
+   *   return context.registerUnsavedText();
+   * }
+   * ```
+   */
+  registerUnsavedText(): () => void;
+
+  /**
    * Registers a check that runs before the person closes a tab of one of the
    * part's own documents, so it can ask "Save changes?" and keep the tab open.
    * The tab's close button, Close tab, Close other tabs, Close tabs to the
@@ -3077,7 +3096,9 @@ export interface IWindowPartContext {
    *
    * @param name The document's name.
    * @returns A promise of the open instances, in tab order, or of `null`
-   * when the part deactivates or its activation fails first; it rejects when
+   * when the part deactivates or its activation fails first, or when the part
+   * asks while it reconnects before the window has read the saved layout,
+   * since the saved tabs aren't known yet; it rejects when
    * the document belongs to another module or the module does not declare
    * it.
    * @example
@@ -4908,8 +4929,9 @@ export declare class SearchSourceContribution {
   public readonly recentAsync: (signal: AbortSignal) => Promise<readonly SearchResult[]>;
 
   /**
-   * Resolves to the source's matches for a trimmed query that never starts
-   * with `>`.
+   * Resolves to the source's matches. A leading space preserves the query
+   * as typed, including trailing spaces. Otherwise the query is trimmed.
+   * Modules receive neither blank queries nor commands-only searches.
    */
   public readonly searchAsync: (query: string, signal: AbortSignal) => Promise<SearchAnswer>;
 

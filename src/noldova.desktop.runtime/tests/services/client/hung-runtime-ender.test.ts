@@ -10,11 +10,12 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { rename, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, Category, TestClass, TestMethod } from "@noldova/context.testing";
 import {
-  ClientSettings, DataDirectory, DiscoveryReader, LaunchSettings, RuntimeDiscovery, RuntimeEntry, RuntimeExitedException, type RuntimeLauncher
+  ClientSettings, DataDirectory, DiscoveryReader, LaunchSettings, ModuleDatabase, RuntimeDiscovery, RuntimeEntry, RuntimeExitedException, type RuntimeLauncher
 } from "@noldova/desktop.runtime";
 
 import { HungRuntimeEnder } from "../../../src/services/client/hung-runtime-ender.js";
@@ -30,6 +31,9 @@ import { WaitFixture } from "../../fixtures/wait.fixture.js";
 @TestClass
 @Category("Packaging")
 export class HungRuntimeEnderTests {
+  private static readonly LAUNCH_LIMIT: number = 6_000;
+  private static readonly STOP_TIMEOUT: number = 5_000;
+
   @TestMethod
   public async endsTheRuntimeTheDiscoveryNamesWithTheProcessesItStartedAndSaysSo(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
@@ -86,10 +90,11 @@ export class HungRuntimeEnderTests {
     const starter = new ScriptedStarterFixture("console.error('It started after the end.'); process.exitCode = 1;");
     const logs: string[] = [];
 
-    const exception = await Assert.throwsAsync(
-      () => UpdateBarrierFixture.createLauncher(HungRuntimeEnderTests.settings(directory, 5_000, 6_000), RuntimeServerFixture.IDENTITY, starter, t => logs.push(t))
-        .attachAsync("main", new ClientListenerFixture()),
-      RuntimeExitedException);
+    const launcher = UpdateBarrierFixture.createLauncher(HungRuntimeEnderTests.settings(directory, 5_000, HungRuntimeEnderTests.LAUNCH_LIMIT), RuntimeServerFixture.IDENTITY,
+      starter, t => logs.push(t));
+
+    const exception = await HungRuntimeEnderTests.passFirstWaitAsync(HungRuntimeEnderTests.LAUNCH_LIMIT, () => Promise.resolve(),
+      () => Assert.throwsAsync(() => launcher.attachAsync("main", new ClientListenerFixture()), RuntimeExitedException));
 
     Assert.isTrue(await WaitFixture.untilAsync(() => hung.isGone, 10_000));
     Assert.areEqual("The runtime exited while starting: It started after the end.", exception.message);
@@ -112,12 +117,29 @@ export class HungRuntimeEnderTests {
   }
 
   @TestMethod
+  public async endsARuntimeWhoseCloseWaitsForAFlushTheDiskNeverFinishesAndKeepsItsSave(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(path.join(folder.path, "data"));
+    await using hung = await HungRuntimeFixture.startAsync(directory.root);
+    await hung.closeOnAHeldFlushAsync();
+
+    const isEnded = await HungRuntimeEnderTests.launcher(directory, 3_000).endUnstoppedAsync();
+    const isGone = await WaitFixture.untilAsync(() => hung.isGone, 10_000);
+    using reopened = await ModuleDatabase.openAsync(directory, "notes", [HungRuntimeFixture.NOTES]);
+
+    Assert.isTrue(isEnded);
+    Assert.isTrue(isGone);
+    Assert.areEqual(1, reopened.readAll("SELECT id FROM notes").length);
+  }
+
+  @TestMethod
   public async waitsForARuntimeThatGivesUpTheDirectoryWithinTheStopTimeoutAndEndsNothing(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(path.join(folder.path, "data"));
     await using stopping = await HungRuntimeFixture.startAsync(directory.root);
 
-    const isEnded = await HungRuntimeEnderTests.whileWaitingAsync(directory, () => stopping.giveUpAsync());
+    const isEnded = await HungRuntimeEnderTests.passFirstWaitAsync(0, () => stopping.giveUpAsync(),
+      () => HungRuntimeEnderTests.launcher(directory, HungRuntimeEnderTests.STOP_TIMEOUT).endUnstoppedAsync());
 
     Assert.isFalse(isEnded);
     Assert.areEqual(0, stopping.exitCode);
@@ -130,10 +152,10 @@ export class HungRuntimeEnderTests {
     await using stopping = await HungRuntimeFixture.startAsync(directory.root);
     await using next = await HungRuntimeFixture.loadAsync(directory.root);
 
-    const isEnded = await HungRuntimeEnderTests.whileWaitingAsync(directory, async () => {
+    const isEnded = await HungRuntimeEnderTests.passFirstWaitAsync(HungRuntimeEnderTests.STOP_TIMEOUT, async () => {
       await stopping.giveUpAsync();
       await next.publishAsync();
-    });
+    }, () => HungRuntimeEnderTests.launcher(directory, HungRuntimeEnderTests.STOP_TIMEOUT).endUnstoppedAsync());
 
     Assert.isFalse(isEnded);
     Assert.areEqual(0, stopping.exitCode);
@@ -145,19 +167,26 @@ export class HungRuntimeEnderTests {
     return UpdateBarrierFixture.createLauncher(HungRuntimeEnderTests.settings(directory, 5_000, 5_000, stopTimeout), RuntimeServerFixture.IDENTITY);
   }
 
-  private static async whileWaitingAsync(directory: DataDirectory, act: () => Promise<void>): Promise<boolean> {
+  private static async passFirstWaitAsync<T>(time: number, act: () => Promise<void>, run: () => Promise<T>): Promise<T> {
     const wait = FolderWatch.prototype.waitAsync;
+    const now = Date.now;
+    let passed = 0;
     let acting: Promise<void> | null = null;
+    const clock = mock.method(Date, "now", () => now() + passed);
     FolderWatch.prototype.waitAsync = async function (this: FolderWatch, timeout: number, isDone: () => boolean): Promise<boolean> {
-      acting ??= act();
+      if (!Object.isNull(acting))
+        return await wait.call(this, timeout, isDone);
+      acting = act();
       await acting;
-      return await wait.call(this, timeout, isDone);
+      passed = time;
+      return await wait.call(this, timeout - time, isDone);
     };
     try {
-      return await HungRuntimeEnderTests.launcher(directory, 5_000).endUnstoppedAsync();
+      return await run();
     }
     finally {
       FolderWatch.prototype.waitAsync = wait;
+      clock.mock.restore();
     }
   }
 

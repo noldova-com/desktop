@@ -550,7 +550,7 @@ jobs:
               if [ "$HOSTED" = true ]; then
                 npm run package:smoke -- --pkg
               else
-                echo "::notice::Skipped installing the installer package into /Applications, which needs root: this self-hosted runner has none, and CI's run on a GitHub-hosted runner covers it. The smoke below runs the app from the package's payload."
+                echo "::notice::Skipped installing the installer package into /Applications, which needs root: this self-hosted runner has none. A release installs it on a GitHub-hosted runner before it publishes anything, in release-app.yml's job Install the macOS package. The smoke below runs the app from the package's payload."
               fi
             fi
             npm run package:smoke
@@ -747,7 +747,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: report-${{ matrix.platform }}-${{ matrix.architecture }}${{ inputs.artifact-suffix }}
-          path: ${{ inputs.app-folder }}/_build/package/package-report.json
+          path: &report-files |
+            ${{ inputs.app-folder }}/_build/package/package-report.json
+            ${{ inputs.app-folder }}/_build/package/package-contents.json
           retention-days: *retention
           if-no-files-found: error
           overwrite: true
@@ -765,7 +767,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: report-${{ matrix.platform }}-${{ matrix.architecture }}${{ inputs.artifact-suffix }}
-          path: ${{ inputs.app-folder }}/_build/package/package-report.json
+          path: *report-files
           retention-days: *retention
           if-no-files-found: error
           overwrite: true
@@ -781,7 +783,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: report-${{ matrix.platform }}-${{ matrix.architecture }}${{ inputs.artifact-suffix }}
-          path: ${{ inputs.app-folder }}/_build/package/package-report.json
+          path: *report-files
           retention-days: *retention
           if-no-files-found: error
           overwrite: true

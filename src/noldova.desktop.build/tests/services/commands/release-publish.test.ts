@@ -211,6 +211,21 @@ export class ReleasePublishTests {
   }
 
   @TestMethod
+  public async leavesOutOfTheNotesATargetWhosePackageTheReleaseInstalledAfterItsBuildAsync(): Promise<void> {
+    const arm = new PackageTarget("macos", "arm64");
+    const targets = [...ReleasePublishTests.TARGETS, arm];
+    await using app = await ReleasePublishTests.createAppAsync("1.2.3", targets, [arm.id]);
+    const github = new GitHubReleasesFixture();
+    const environment = { ...ReleasePublishTests.environment(app, String.empty), RELEASE_INTERNAL_VERSION: undefined, RELEASE_TARGETS: targets.map(t => t.id).join(","),
+      RELEASE_INSTALLED_TARGETS: arm.id };
+
+    const result = await ReleasePublishTests.runAsync(app.path, github, environment);
+
+    Assert.areEqual(0, result.exitCode, result.output);
+    Assert.isTrue(github.requests.some(t => t.includes("in the run that built it: https://github.com/example/sample-app/actions/runs/1")), github.requests.join("\n"));
+  }
+
+  @TestMethod
   public async linksInTheNotesTheUpstreamSourcePagesThePackagesNameAndUploadsOnlyTheReleaseFilesAsync(): Promise<void> {
     const page = "https://example.com/git/tree/v1.0.0";
     await using app = await ReleasePublishTests.createAppAsync("1.2.3", ReleasePublishTests.TARGETS, [], [page]);

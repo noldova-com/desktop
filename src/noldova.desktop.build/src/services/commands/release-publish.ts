@@ -79,7 +79,8 @@ export class ReleasePublish {
       ReleasePublish.requireInternal(internal, request, signed);
     const supported = await SupportedTargets.readAsync(this.root);
     const targets = ReleaseTargets.read(this.environment, supported);
-    const verified = await new ReleaseReports(signed, targets).verifyAsync(reports);
+    const installed = (this.environment[Resources.releaseInstalledVariable] ?? String.empty).split(Resources.releaseTargetsSeparator);
+    const verified = await new ReleaseReports(signed, targets, installed).verifyAsync(reports);
     const notes = ReleaseNotes.compose(product, targets, supported ?? [], signed, request, this.environment[Resources.releaseRunVariable] ?? String.empty, verified.unstarted,
       verified.sourcePages);
     this.output.write(Resources.formatOutputLine(verified.text));

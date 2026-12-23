@@ -148,6 +148,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A settings page, the placeholder of an empty document group and a palette are never the active document, and a layer over a web view is while its view's tab is.
   A module's settings page is shown while the Settings document is, so it reads false with the Settings tab behind another document.
   A hidden view tells its part it is hidden; when it shows again, it renders what changed and its focus and scroll positions come back.
+  A hidden view keeps the position its content has by then, such as one it moved to because its lines wrap differently, also when its tab moves to another group; the positions noted before are written back only where the browser had lost them before the view rendered again.
+  Positions are read before a change of the layout reaches the page, so a group that gets narrower in the same step, whose text then wraps into more lines, doesn't pass for content that moved.
+  A view that moves to another place, such as another tab group, gets them back once that place has its size, before the content's own work after the render, so the content moves on from there; a position its content was too short for is written again after that work, unless the content has moved meanwhile.
 - Choosing a document's or a view's tab with the pointer moves the focus into its content, to the element it last held there, else its first focusable element; until the content shows one, such as while its part activates, the focus stays on the tab and moves in once it does, for up to 10 seconds, unless first the focus moves elsewhere, the person clicks or presses a key outside the tab and its content, or another tab of that group is chosen.
   A module's web view is a page of its own, whose focus and presses the window doesn't see, so they don't end the wait.
   Choosing a tab with the keyboard in its tab row keeps the focus on the tab.
@@ -323,6 +326,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - Clicking the field or pressing its key opens the search palette in the field's place, 40rem wide, its top at the field's top, with its field focused; the key of `desktop.showCommands`, Ctrl+Shift+P by default, opens it with `>` typed.
   The field keeps its place, hidden, while the palette covers it.
   `desktop.search` with `{ "source": name }`, the name of a source, opens the palette under that source's filter; it, `desktop.openSettings` and `desktop.maximizeDock` are the three Noldova Desktop commands a window part may run with its context's `runCommandAsync`; the View menu runs `desktop.search` and `desktop.showCommands` as Search and Show all commands.
+- The search palette accepts up to 256 characters, counting Unicode code points including spaces and the commands prefix.
+  A longer query stays editable and shows “Search takes up to 256 characters.” The palette cancels the previous search and sends no query to sources until the text fits again.
 - Escape, a pointer outside the palette and opening a result close it, and focus goes back where it was when that is still there.
 - Under the field, a filter for All and one for each source, each source's with its match count while there is a query, with a `+` right after a count the source capped; Tab moves to the next filter, Shift+Tab to the one before, and a filter shows only its source.
 - Before the person types, the palette shows each source's recent items in a group of its own under the source's recent heading, such as Recent chats and Recent commands, with the first row selected.
@@ -348,7 +353,11 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   - `recentAsync(signal)`, which resolves to its recent items, the most recent first;
   - `searchAsync(query, signal)`, which resolves to a `SearchAnswer`: its matches, the best first, `total`, how many it found, which may be more than it lists, and `isCapped`, whether it stopped counting at that total, false unless it says so.
 - A `SearchResult` has an `id` unique within its source, a `title`, a `titleMatch`, the matched range of the title as a `TextRange` of `start` and `length` or null, a `detail` and its `detailMatch`, a `keyLabel` or null, and `openAsync()`, which the palette calls after it closes.
-- The query a source gets is trimmed, never starts with `>`, and is never empty; only Noldova Desktop's Commands gets an empty one, for `>` alone.
+- Start a query with a space to send modules the text exactly as typed, including any trailing spaces.
+  Otherwise the window trims the query.
+  A blank query shows recent items.
+  A leading `>` after trimming searches only Commands, which gets an empty query for `>` alone.
+  Commands, Settings and the Best match ranking always use the trimmed text.
 - Sources come in the order of their modules in the module list, a module's own in the order it registered them, then Noldova Desktop's.
 - The Best match is the result whose title the window's matcher ranks best in the first answer that has one: the query at the title's start first, then at the start of a word, then anywhere, a tie going to the earlier result; a result whose title doesn't hold the query is never the Best match.
   It stays until the query changes, so the row Enter opens never changes under the person: a later answer's better result shows in its own source's group.
@@ -438,6 +447,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   When a dialog opens or closes while the runtime starts again and the startup card moves above it or back, focus on one of the card's buttons, such as Try again, moves with the card, even when the browser has already taken focus off the button, which the opening dialog made inert.
 - When the runtime is ready again, the window asks each window part it keeps, in module order, whether it continues, with `reconnectAsync`.
   A part that continues keeps its views and their unsaved input, and first reads again everything it took from the runtime, since the events sent meanwhile are lost.
+  While it decides, `listOpenDocumentsAsync` answers it at once, so it can tell the runtime which of its documents are open; only a part that activates waits for the saved layout.
+  When the runtime went away before the window had read the saved layout, that answer is `null`, never a list without the saved documents; what the part asked while it activated is still answered once the layout is in place.
   A part that answers false, or fails, is built again with every part that depends on it, and only their tabs load again.
   The window tells each part that continued that a module it optionally depends on turned off right after that module's part deactivates, or, for a module without a window part, once the parts that stop have deactivated, and, once every part is active, which turned on, through `onDependencyChanged`, as [MODULES.md](MODULES.md#optional-dependencies) says; so a part never reads a withdrawn dependency as active while later parts activate.
 - A request that fails with `Disconnected` while the runtime is away changes nothing and reports nothing; the window reads again once the runtime is ready.
@@ -623,6 +634,18 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - Closing a window, and quitting, then wait for each window to save: the window runs the save steps its parts register with its own layout save.
   A part whose save fails keeps the app open and is reported as `desktop.saveFailed`; a part whose save hasn't settled after 4 seconds doesn't block closing and is reported as `desktop.saveUnfinished`.
   The main process waits at most 5 seconds for each window's answer, unless a document is asking.
+  A window part calls `registerUnsavedText()` for each draft and calls the returned function when it saves or discards that draft.
+  Calling it again does nothing, and deactivating a part releases its remaining registrations.
+  Only the presence of unsaved text goes to the main process.
+  If the page misses the deadline with any registration outstanding, a native dialog warns that closing now may lose unsaved text.
+  Keep open is the default, and Escape or a failed dialog keeps the window open too.
+  Only Close anyway permits closing on that timeout.
+  Overlapping requests and the save phases of one quit share the choice until the page registers another draft, clears its report or goes away; a draft registered after Close anyway is asked about again.
+  A page that recovers and clears its last registration while the question is open takes the question away, and the close or quit goes on.
+  After Keep open, a page that still doesn't respond brings the Wait and Reload question back.
+  Keep open during a quit answers the command line `Cancelled`, saying a window that hadn't finished saving was kept open.
+  A close of another window made while the quit was asking goes on once the quit has stopped; only a window whose own answer stopped the quit stays open.
+  With no registration, a timeout still permits closing.
 - A failed save of the layout is logged and closing goes on.
 - Quitting asks the runtime to stop as [RUNTIME.md](RUNTIME.md#work-and-quitting) says, and asks the person first when work is in progress; closing the window that asks answers Cancel, so the app stays open.
 - On Linux and macOS the main process quits this way on SIGTERM and SIGHUP.

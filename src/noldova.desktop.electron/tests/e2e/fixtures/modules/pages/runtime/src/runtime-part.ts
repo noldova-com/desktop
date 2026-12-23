@@ -17,13 +17,19 @@ export class RuntimePart implements IRuntimePart {
   private readonly refusals: string[] = [];
   private readonly windows: string[] = [];
   private readonly protocol: string[] = [];
+  private readonly reports: string[] = [];
   private readonly judged: string[] = [];
+  private readonly uses: string[] = [];
   private readonly heard: Set<string> = new Set();
   private release: () => void = () => undefined;
 
   public async activateAsync(context: IRuntimePartContext): Promise<void> {
     const views = context.webViews;
     this.release = views.onViewEvent(t => {
+      if (t.kind === Resources.pageUsedKind) {
+        this.uses.push(`${String(t.details[Resources.originField])}${t.details[Resources.isPopUpField] === true ? " pop-up" : String.empty}`);
+        return;
+      }
       const link = t.kind === Resources.linkPressedKind ? ` ${String(t.details[Resources.addressField])}` : String.empty;
       this.events.push(`${t.view} ${t.kind}${link}`);
       if (t.kind === Resources.navigationRefusedKind)
@@ -86,6 +92,16 @@ export class RuntimePart implements IRuntimePart {
         return null;
       }
     });
+    context.registerMethod(Resources.watchReportsMethod, {
+      handleAsync: async request => {
+        const view = RuntimePart.find(views, Number(request.payload));
+        views.relay.onProtocolEvent(view, t => this.reports.push(`${t.method} ${JSON.stringify(t.params)}`));
+        for (const method of [Resources.runtimeEnableMethod, Resources.logEnableMethod])
+          await views.relay.sendAsync(view, method, {}, Resources.captureTimeout);
+        return null;
+      }
+    });
+    context.registerMethod(Resources.reportsMethod, { handleAsync: async () => [...this.reports] });
     context.registerMethod(Resources.protocolMethod, { handleAsync: async () => this.protocol.splice(0) });
     context.registerMethod(Resources.refusalsMethod, { handleAsync: async () => [...this.refusals] });
     context.registerMethod(Resources.windowsMethod, { handleAsync: async () => [...this.windows] });
@@ -127,6 +143,13 @@ export class RuntimePart implements IRuntimePart {
         return null;
       }
     });
+    context.registerMethod(Resources.usesMethod, { handleAsync: () => Promise.resolve([...this.uses]) });
+    context.registerMethod(Resources.storingMethod, {
+      handleAsync: async request => {
+        const origins = Array.isArray(request.payload) ? request.payload.filter(Object.isString) : [];
+        return [...await views.findStoredSitesAsync(String(keys()[0]), origins)];
+      }
+    });
     context.registerMethod(Resources.clearSiteMethod, {
       handleAsync: async request => {
         await Promise.all(keys().map(t => views.clearSiteDataAsync(t, String(request.payload))));
@@ -153,7 +176,7 @@ export class RuntimePart implements IRuntimePart {
               return new WebViewCutAddress(address);
             if (t.resourceType === WebViewResourceType.Page)
               return WebViewVerdict.Allow;
-            this.judged.push(`${t.resourceType} ${t.url} ${t.pageOrigin} ${String(t.frameOrigin)}`);
+            this.judged.push(`${t.resourceType} ${t.url} ${t.pageOrigin} ${String(t.frameOrigin)}${t.isPopUp ? " pop-up" : String.empty}`);
             return blocked.some(u => t.url.includes(u)) ? WebViewVerdict.Block : WebViewVerdict.Allow;
           },
           injectAsync: async () => new WebViewInjection(Object.isString(styles) ? styles : null, Object.isString(script) ? script : null)

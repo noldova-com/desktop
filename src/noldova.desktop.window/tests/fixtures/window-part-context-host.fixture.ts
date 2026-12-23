@@ -122,6 +122,11 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     this.calls.push(`forget ${moduleId} ${name} ${instance}`);
   }
 
+  public registerUnsavedText(): () => void {
+    this.calls.push("unsaved");
+    return () => this.calls.push("released");
+  }
+
   public registerCloseCheck(name: string, check: (instance: string) => Promise<boolean>): () => void {
     this.closeChecks.set(name, check);
     return () => this.closeChecks.delete(name);

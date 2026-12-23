@@ -29,6 +29,7 @@ export class WindowRecovery {
   private reloadedAt: number | undefined;
   private isCrashingToReload: boolean = false;
   private isUnresponsive: boolean = false;
+  private isConfirmingClose: boolean = false;
   private unresponsiveBox: AbortController | undefined;
   private endTimer: NodeJS.Timeout | undefined;
 
@@ -54,6 +55,7 @@ export class WindowRecovery {
     this.reloadedAt = undefined;
     this.unresponsiveBox = undefined;
     this.endTimer = undefined;
+    open.coordinator.onUnsavedTextTimeout(signal => this.confirmCloseAsync(signal));
     open.window.webContents.on(Resources.renderProcessGoneEvent, (_event, details) => void this.recoverFromGoneAsync(details));
     open.window.on(Resources.unresponsiveEvent, () => void this.recoverFromUnresponsiveAsync());
     open.window.on(Resources.responsiveEvent, () => this.noteResponsive());
@@ -88,11 +90,33 @@ export class WindowRecovery {
       this.quit();
   }
 
+  private async confirmCloseAsync(signal: AbortSignal): Promise<boolean> {
+    this.isConfirmingClose = true;
+    this.unresponsiveBox?.abort();
+    let choice: string | null;
+    try {
+      choice = await this.askAsync(Resources.savingUnfinished, Resources.unsavedTextWarning, [Resources.keepOpenButton, Resources.closeAnywayButton], 0, signal);
+    }
+    finally {
+      this.isConfirmingClose = false;
+    }
+    if (choice === Resources.closeAnywayButton)
+      return true;
+    if (this.isUnresponsive && !signal.aborted && !this.open.window.isDestroyed())
+      void this.offerReloadAsync();
+    return false;
+  }
+
   private async recoverFromUnresponsiveAsync(): Promise<void> {
     if (this.isUnresponsive)
       return;
     this.isUnresponsive = true;
     this.log.write(Resources.windowUnresponsive);
+    if (!this.isConfirmingClose)
+      await this.offerReloadAsync();
+  }
+
+  private async offerReloadAsync(): Promise<void> {
     const box = new AbortController();
     this.unresponsiveBox = box;
     const choice = await this.askAsync(Resources.windowNotResponding, Resources.windowNotRespondingDetail, [Resources.waitButton, Resources.reloadButton], 0, box.signal);

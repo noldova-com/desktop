@@ -7,7 +7,6 @@
  */
 
 import { spawn } from "node:child_process";
-import { once } from "node:events";
 import { mkdir, open, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { devNull } from "node:os";
@@ -27,6 +26,7 @@ import {
 import { AddonModuleFixture } from "../../fixtures/addon-module.fixture.js";
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
+import { ReportingProgramFixture } from "../../fixtures/reporting-program.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
 
@@ -190,10 +190,9 @@ export class PosixProcessApiTests {
   @TestMethod
   @PlatformFixture.posixOnly()
   public async listsAProcessThatEndedUnreapedAsAZombieOnLinuxAndLeavesItOutOnMacOS(): Promise<void> {
-    const parent = spawn("/bin/sh", ["-c", "sleep 0.1 & echo $!; exec sleep 30"], { stdio: ["ignore", "pipe", "ignore"] });
+    const parent = spawn("/bin/sh", ["-c", "sleep 0.1 & echo $!; exec sleep 30"], { stdio: ["ignore", "pipe", "pipe"] });
     try {
-      const [output]: unknown[] = await once(parent.stdout, "data");
-      const child = Number(String(output).trim());
+      const child = Number((await ReportingProgramFixture.followAsync(parent)).output);
       const findAsync = async (): Promise<readonly [number, number, number, number, number, number?] | undefined> =>
         (await PosixProcessApi.create().listProcessesAsync()).find(t => t[0] === child);
       const hasEnded = await WaitFixture.untilAsync(async () => {

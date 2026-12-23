@@ -24,6 +24,7 @@ export class WebViewPrintGuardTests {
   private static readonly ADD: string = "Page.addScriptToEvaluateOnNewDocument";
   private static readonly REMOVE: string = "Page.removeScriptToEvaluateOnNewDocument";
   private static readonly LIMIT: number = 2000;
+  private static readonly LATE: string = "Web view 1 has a page without its print rule: the engine did not answer in time";
 
   private readonly clock: FakeClock = new FakeClock();
   private readonly logs: string[] = [];
@@ -124,7 +125,7 @@ export class WebViewPrintGuardTests {
     await yieldTurn();
 
     Assert.isFalse(isHeld);
-    Assert.areEqual("Web view 1 has a page without its print rule: the engine did not answer in time", late);
+    Assert.areEqual(`${WebViewPrintGuardTests.LATE}: the page's wrapper, asked N ms ago, the page's rule, asked N ms ago, the page's rule, asked N ms ago`, WebViewPrintGuardTests.withoutTimes(late));
     Assert.areEqual(String.empty, this.logs.join("|"));
   }
 
@@ -301,6 +302,57 @@ export class WebViewPrintGuardTests {
   }
 
   @TestMethod
+  @TestData(0, "wrapper")
+  @TestData(1, "rule")
+  public async namesTheAnswerOfAFrameThatIsMissingAndSaysWhenItComesAfterAll(missing: number, name: string): Promise<void> {
+    this.guard.start(this.guest);
+    const answer = Promise.withResolvers<unknown>();
+    let count = 0;
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => {
+      count += 1;
+      return count - 1 === missing ? answer.promise : Promise.resolve({ identifier: "9" });
+    });
+    this.guard.startFrame(this.guest, "frame-1", "https://example.com/");
+    await yieldTurn();
+
+    const asked = this.guard.isInPlaceAsync(this.guest, "frame-1");
+    this.clock.advance(WebViewPrintGuardTests.LIMIT);
+    await asked;
+    const late = this.logs.splice(0).join("|");
+    answer.resolve({ identifier: "10" });
+    await yieldTurn();
+
+    Assert.areEqual(`${WebViewPrintGuardTests.LATE}: the frame's ${name}, asked N ms ago`, WebViewPrintGuardTests.withoutTimes(late));
+    Assert.areEqual(`Web view 1 got the engine's late answer for the frame's print ${name} after N ms`, WebViewPrintGuardTests.withoutTimes(this.logs.join("|")));
+  }
+
+  @TestMethod
+  @TestData(null, "page")
+  @TestData("frame-1", "frame")
+  public async saysThatTheSessionHasGoneWhenALateAnswerSaysSo(session: string | null, owner: string): Promise<void> {
+    if (!Object.isNull(session)) {
+      this.guard.start(this.guest);
+      await yieldTurn();
+    }
+    const answer = Promise.withResolvers<unknown>();
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => answer.promise);
+    if (Object.isNull(session))
+      this.guard.start(this.guest);
+    else
+      this.guard.startFrame(this.guest, session, "https://example.com/");
+
+    const asked = this.guard.isInPlaceAsync(this.guest, session);
+    this.clock.advance(WebViewPrintGuardTests.LIMIT);
+    await asked;
+    this.logs.length = 0;
+    answer.reject(new Error("Session with given id not found."));
+    await yieldTurn();
+
+    Assert.areEqual(["wrapper", "rule"].map(t => `Web view 1 lost the ${owner}'s session N ms after it asked for its print ${t}: Error: Session with given id not found.`).join("|"),
+      WebViewPrintGuardTests.withoutTimes(this.logs.join("|")));
+  }
+
+  @TestMethod
   @TestData(0)
   @TestData(1)
   public async isNotInPlaceWhenTheEngineRefusesEitherScript(refused: number): Promise<void> {
@@ -418,6 +470,10 @@ export class WebViewPrintGuardTests {
   private rules(): string {
     return this.guest.debugger.sent.map(t => /noldovaPrintRule = (?<rule>.+);/u.exec(String(Reflect.get(t.params, "source")))?.groups?.["rule"] ?? String.empty)
       .filter(t => t.length > 0).join("|");
+  }
+
+  private static withoutTimes(text: string): string {
+    return text.replaceAll(/\d+ ms/gu, "N ms");
   }
 
   private static reason(text: string): string {

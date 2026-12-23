@@ -7,8 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { WindowOpenHandlerResponse } from "electron";
-import { type IFindInPageOptions, type IIsolatedScript, type IWebViewContents, type IWebViewFrame, type IWebViewKeyEvent, type IWebViewMenuFrame, type IWebViewMouseEvent, type IWindowOpenDetails, WebViewHistory } from "@noldova/desktop.electron";
+import { type IFindInPageOptions, type IIsolatedScript, type IWebViewContents, type IWebViewFrame, type IWebViewKeyEvent, type IWebViewMenuFrame, type IWebViewMouseEvent, type IWindowOpenDetails, WebViewHistory, type WindowOpenAnswer } from "@noldova/desktop.electron";
 
 import { FakeFrameNavigation } from "./fake-frame-navigation.fixture.js";
 import { FakePreventableEvent } from "./fake-preventable-event.fixture.js";
@@ -25,7 +24,7 @@ export class FakeWebViewContents implements IWebViewContents {
   private static readonly KEY_TYPES: readonly string[] = ["rawKeyDown", "keyDown", "keyUp"];
 
   private readonly listeners: ListenerRegistry = new ListenerRegistry();
-  private openHandler: ((details: IWindowOpenDetails) => WindowOpenHandlerResponse) | null = null;
+  private openHandler: ((details: IWindowOpenDetails) => WindowOpenAnswer) | null = null;
   private begin: () => void = () => undefined;
   public readonly id: number;
   public readonly debugger: FakeWebViewDebugger = new FakeWebViewDebugger();
@@ -149,7 +148,7 @@ export class FakeWebViewContents implements IWebViewContents {
     this.calls.push("stop");
   }
 
-  public setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenHandlerResponse): void {
+  public setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenAnswer): void {
     this.openHandler = handler;
   }
 
@@ -286,6 +285,10 @@ export class FakeWebViewContents implements IWebViewContents {
     return this;
   }
 
+  public heard(): string[] {
+    return this.listeners.names();
+  }
+
   public emit(event: string, ...values: unknown[]): void {
     this.listeners.emit(event, ...values);
   }
@@ -319,13 +322,13 @@ export class FakeWebViewContents implements IWebViewContents {
     return navigation.isPrevented;
   }
 
-  public openWindow(url: string, referrer: string = String.empty, disposition: string | null = "foreground-tab"): WindowOpenHandlerResponse | undefined {
-    return this.openHandler?.({ url, referrer: { url: referrer }, ...Object.isNull(disposition) ? {} : { disposition } });
+  public openWindow(url: string, referrer: string = String.empty, disposition: string | null = "foreground-tab", features?: string): WindowOpenAnswer | undefined {
+    return this.openHandler?.({ url, referrer: { url: referrer }, ...Object.isNull(disposition) ? {} : { disposition }, ...Object.isUndefined(features) ? {} : { features } });
   }
 
   public show(url: string, title: string = String.empty): void {
     this.commit(url, title);
-    this.emit("did-navigate");
+    this.emit("did-navigate", {}, url);
   }
 
   public showError(url: string): void {
