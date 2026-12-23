@@ -32,6 +32,7 @@ import { BackupChecks } from "../../../src/services/database/backup-checks.js";
 import { BackupRecord } from "../../../src/services/database/backup-record.js";
 import { BackupRetention } from "../../../src/services/database/backup-retention.js";
 import { DailyBackups } from "../../../src/services/database/daily-backups.js";
+import { StartProgress } from "../../../src/services/lifetime/start-progress.js";
 import { ModuleHost } from "../../../src/services/modules/module-host.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { EventAndResponseFixture } from "../../fixtures/event-and-response.fixture.js";
@@ -990,6 +991,47 @@ export class RuntimeHostTests {
 
       Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
       Assert.isFalse(existsSync(fixture.dataDirectory.discoveryFile));
+    });
+  }
+
+  @TestMethod
+  public leavesNoDiscoveryWhenAClientStopsItBeforeItsStartEnds(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const published = Promise.withResolvers<void>();
+      const released = Promise.withResolvers<void>();
+      const { endAsync } = StartProgress.prototype;
+      const { release } = OwnershipLock.prototype;
+      let isStarting = true;
+      const ending = mock.method(StartProgress.prototype, "endAsync", async function(this: StartProgress): Promise<void> {
+        const isStart = isStarting;
+        isStarting = false;
+        await endAsync.call(this);
+        if (isStart) {
+          published.resolve();
+          await released.promise;
+        }
+      });
+      const releasing = mock.method(OwnershipLock.prototype, "release", function(this: OwnershipLock): void {
+        release.call(this);
+        released.resolve();
+      });
+      try {
+        const starting = fixture.startAsync();
+        await published.promise;
+        const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+        connection.sendMessages(new Request("main:1", ShellMethods.stop, new StopRequest(StopPolicy.IfIdle).toJson()));
+        const host = await starting;
+
+        Assert.areEqual("request", await host.waitForStopAsync());
+      }
+      finally {
+        ending.mock.restore();
+        releasing.mock.restore();
+      }
+
+      Assert.isFalse(existsSync(fixture.dataDirectory.discoveryFile));
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+      Assert.areEqual(1, releasing.mock.callCount(), "the runtime stops once");
     });
   }
 

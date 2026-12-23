@@ -496,10 +496,12 @@ export class RuntimeHost implements IIdleParticipant {
       this.identity.productVersion,
       this.identity.protocolVersion,
       this.identity.fingerprint);
+    this.discovery = discovery;
     await this.publisher.publishAsync(discovery);
     this.timeline.mark(Resources.startupDiscoveryPublished);
     await this.progress.endAsync();
-    this.discovery = discovery;
+    if (this.isStopping)
+      return;
     if (!Object.isNull(this.database) && !Object.isNull(this.checks)) {
       await this.trimBackupsAsync(this.database);
       await this.countDayAsync(this.checks);
