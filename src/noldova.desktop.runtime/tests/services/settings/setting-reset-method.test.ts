@@ -27,14 +27,18 @@ export class SettingResetMethodTests {
       held.fail();
 
       connection.sendMessages(new Request("main:2", ShellMethods.resetSetting, mode.toJson()));
-      const { responses, events } = await RuntimeHostFixture.readMessagesAsync(connection, 4);
+      const { responses, events } = await RuntimeHostFixture.readMessagesAsync(connection, 5);
+      const owed = fixture.host.notifications.list.notifications.map(t => `${t.post.kind.text}: ${String(t.post.text)}`).join("|");
       held.recover();
+      await RuntimeHostFixture.callAsync(connection, "main:3", ShellMethods.resetSetting, mode.toJson());
 
       const failure = responses.get("main:2")?.failure;
       Assert.areEqual(FailureCode.Internal, failure?.code);
       Assert.isTrue(failure?.message.includes("desktop.mode") === true && failure.message.includes(HeldWriterFixture.REASON), failure?.message);
-      Assert.areEqual("{\"name\":\"desktop.mode\",\"value\":\"Light\",\"isSet\":true}", JSON.stringify(events.at(-1)?.payload));
-      Assert.areEqual("desktop.settingsChanged,desktop.settingsChanged,desktop.settingsChanged", events.map(t => t.name.text).join(","));
+      Assert.areEqual("{\"name\":\"desktop.mode\",\"value\":\"Light\",\"isSet\":true}", JSON.stringify(events.at(-2)?.payload));
+      Assert.areEqual("desktop.settingsChanged,desktop.settingsChanged,desktop.settingsChanged,desktop.notifications", events.map(t => t.name.text).join(","));
+      Assert.areEqual("desktop.settingNotSaved: Back to the last saved value: Mode (Appearance).", owed);
+      Assert.areEqual(0, fixture.host.notifications.list.notifications.length);
     });
   }
 

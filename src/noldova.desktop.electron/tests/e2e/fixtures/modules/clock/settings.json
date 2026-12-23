@@ -12,6 +12,17 @@
       "group": "Ticks"
     },
     {
+      "name": "clock.volume",
+      "title": "Tick volume",
+      "description": "How loud a tick is.",
+      "type": { "kind": "Number", "minimum": 0, "maximum": 100, "step": 1, "display": "slider" },
+      "default": 0,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Clock",
+      "group": "Ticks"
+    },
+    {
       "name": "clock.enabled",
       "title": "Clock",
       "description": "Runs the clock and the modules that need it.",

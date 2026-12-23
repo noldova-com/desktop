@@ -83,7 +83,7 @@ nol-shortcuts {
 .nol-settings-rows {
   display: flex;
   flex-direction: column;
-  gap: var(--nol-row-gap);
+  gap: var(--nol-space-1);
 }
 
 .nol-settings-group + .nol-settings-group,
@@ -130,7 +130,7 @@ nol-settings-page-host + .nol-settings-group,
 .nol-settings-found-rows {
   display: flex;
   flex-direction: column;
-  gap: var(--nol-row-gap);
+  gap: var(--nol-space-1);
   margin: var(--nol-settings-heading-space) 0 0;
   padding: 0;
   list-style: none;

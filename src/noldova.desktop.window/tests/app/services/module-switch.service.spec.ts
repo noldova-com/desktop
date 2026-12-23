@@ -20,6 +20,7 @@ describe("ModuleSwitchService", () => {
   let calls: string[];
   let isSaved: boolean;
   let saving: Promise<void>;
+  let confirming: Promise<void>;
 
   const status = (id: string, dependencies: readonly string[], switchSetting: string | null = null): ModuleStatus =>
     new ModuleStatus(id, "0.0.1", id, `${id} for the specs.`, dependencies, new Map(), ModuleState.Active, null, null, [], switchSetting);
@@ -30,13 +31,14 @@ describe("ModuleSwitchService", () => {
     calls = [];
     isSaved = true;
     saving = Promise.resolve();
+    confirming = Promise.resolve();
     TestBed.configureTestingModule({
       providers: [
         {
           provide: SettingsService, useValue: {
             setAsync: (name: string, value: JsonValue): Promise<void> => {
               calls.push(`set ${name} ${JSON.stringify(value)}`);
-              return Promise.resolve();
+              return confirming;
             },
             resetAsync: (name: string): Promise<void> => {
               calls.push(`reset ${name}`);
@@ -93,6 +95,39 @@ describe("ModuleSwitchService", () => {
 
     expect(beforeSaved).toEqual(["save clock,alarm,snooze: Clock couldn't save, so nothing was turned off"]);
     expect(calls).toEqual(["save clock,alarm,snooze: Clock couldn't save, so nothing was turned off", "set clock.enabled false", "set clock.enabled true"]);
+  });
+
+  it("sends each setting's last queued change at once when asked, without its save or its confirmation, leaves out those between, and sends nothing again later", async () => {
+    const switches = TestBed.inject(ModuleSwitchService);
+    let release: () => void = () => undefined;
+    confirming = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    saving = confirming;
+    const changes = ["clock.step", "clock.step", "clock.step", "notes.size"].map((t, u) => switches.setAsync(t, u));
+    changes.push(switches.setAsync("clock.enabled", false));
+    await vi.waitFor(() => expect(calls.length).toBe(3));
+
+    switches.sendQueued();
+    const sent = calls.filter(t => t.startsWith("set "));
+    switches.sendQueued();
+    release();
+    await Promise.all(changes);
+    switches.sendQueued();
+
+    expect(sent.toSorted()).toEqual(["set clock.enabled false", "set clock.step 0", "set clock.step 2", "set notes.size 3"]);
+    expect(calls.filter(t => t.startsWith("set "))).toEqual(sent);
+  });
+
+  it("tells whoever made it that a change sent at once was not saved", async () => {
+    const switches = TestBed.inject(ModuleSwitchService);
+    confirming = Promise.reject(new Error("The disk is full."));
+
+    const changing = switches.setAsync("clock.step", 1);
+    switches.sendQueued();
+
+    await expect(changing).rejects.toThrow("The disk is full.");
+    expect(calls).toEqual(["set clock.step 1"]);
   });
 
   it("writes a setting's next change after one that failed, and rejects only the failed one", async () => {

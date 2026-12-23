@@ -432,6 +432,7 @@ SQLite holds every durable record.
   The runtime reads each of these tables once, as it starts, and answers reads from memory; a table it can't read then is logged and read again when it is asked for, so it fails only its own requests.
   What a person or a module chose to keep, a setting, a secret or a remembered permission, is flushed by its own commit (FULL, with the drive's own cache on macOS), and is answered as saved only after that; a window's state and a recent command are answered at once.
   A setting is in effect at once, before it is saved; one that can't be saved goes back to the last saved value, its listeners hear that value, the request fails as `Internal`, and the runtime logs it.
+  When a client asked for the change, the runtime also posts `desktop.settingNotSaved`, one error that names every such setting and goes away once a later change of each is saved.
   A secret reads as its last saved value until the new one is on the disk, and a save or removal that fails says so.
   Remembered permissions follow [PERMISSIONS.md](PERMISSIONS.md#remembered-answers).
   The thread writes a revoked or denied permission first, then the programs' records, then everything else in the order the runtime got it, so two changes of the same thing are saved in the order they were made.
@@ -447,6 +448,11 @@ SQLite holds every durable record.
   The log can't start over while another connection reads in an open transaction, such as a backup, so it grows by what is written meanwhile; a connection that is only open doesn't hold it back.
   When the second thread fails or can't start, also as the runtime stops, the runtime logs why, and until the next start its own connection copies the log again and window state reaches the disk with the next save of a setting or that copy.
   When the runtime stops, it ends the programs, tries the permission changes it still owes once more, and waits for them, for every other change and, last, for one more try at the records it still owes; once a change other than a record fails there, it gives up what is left, so the waits don't add up, except that revoked and denied permissions already waiting are still tried unless the one that failed was one of them.
+  A change of a setting that a client sent before the stop is saved and answered before the runtime closes the connections, and the main process keeps its own open until the runtime has ended or the stop timeout has passed.
+  The rule that a failed change gives up what is left then holds from there on, and the permission changes it still owes are tried once more before those settings that wait.
+  When the runtime keeps running for another client, the main process closes its connection once those changes are answered, or after 5 seconds.
+  When such a change can't be saved as the app quits, the notification comes too late to be read: the window is closing, and it isn't kept for the next start, which shows the last saved value.
+  Only the log names the setting then, unless the runtime keeps running for another client, whose next window still shows the notification.
   Both threads then end, the second after a last flush, and the runtime's own connection closes last.
   A power loss while a database opens can roll back a migration, which the next start backs up for and applies again.
   A new database's file and log are flushed right after it opens, and the open doesn't wait for that flush: a thread of the runtime's runs a `FULL` checkpoint through its own connection, which flushes the log, moves it into the file and flushes the file.

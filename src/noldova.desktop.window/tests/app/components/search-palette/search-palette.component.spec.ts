@@ -333,7 +333,7 @@ describe("SearchPaletteComponent", () => {
 
   for (const mode of AppearanceFixture.modes)
     for (const theme of AppearanceFixture.themes)
-      it(`draws the filters as chips 1.375rem tall and the kit's smallest space apart, the chosen one selected, and ends the footer with the commands hint, in the ${theme.id} theme in ${mode} mode`, async () => {
+      it(`draws the filters as high as the kit's buttons, with their corners, and the kit's smallest space apart, the chosen one selected, and ends the footer with the commands hint, in the ${theme.id} theme in ${mode} mode`, async () => {
         apply(theme, mode);
         const fixture = await renderAsync();
         const host = DomFixture.host(fixture);
@@ -343,13 +343,6 @@ describe("SearchPaletteComponent", () => {
         const [active, idle] = [getComputedStyle(DomFixture.present(chips[0])), getComputedStyle(DomFixture.present(chips[1]))];
         const end = DomFixture.one(host, ".nol-search-hint-end");
         const footer = DomFixture.one(host, ".nol-quick-input-footer");
-        const space = (): number => {
-          const element = host.appendChild(document.createElement("div"));
-          element.style.width = "var(--nol-space-1)";
-          const width = element.getBoundingClientRect().width;
-          element.remove();
-          return width;
-        };
         const probe = (token: string): string => {
           const element = host.appendChild(document.createElement("div"));
           element.style.backgroundColor = `var(${token})`;
@@ -360,15 +353,15 @@ describe("SearchPaletteComponent", () => {
 
         let previous: DOMRect | null = null;
         for (const box of boxes) {
-          AppearanceFixture.expectPixels(box.height, AppearanceFixture.toPixels(1.375));
+          AppearanceFixture.expectPixels(box.height, AppearanceFixture.measureLook("button-height"));
           if (!Object.isNull(previous)) {
             AppearanceFixture.expectPixels(box.top, previous.top);
-            AppearanceFixture.expectPixels(box.left - previous.right, space());
+            AppearanceFixture.expectPixels(box.left - previous.right, AppearanceFixture.measureLook("space-1"));
           }
           previous = box;
         }
-        AppearanceFixture.expectPixels(parseFloat(active.paddingLeft), AppearanceFixture.toPixels(0.5625));
-        AppearanceFixture.expectPixels(parseFloat(active.borderTopLeftRadius), AppearanceFixture.toPixels(0.6875));
+        AppearanceFixture.expectLook(active.paddingLeft, theme, "pill-padding", "padding-left");
+        AppearanceFixture.expectLook(active.borderTopLeftRadius, theme, "radius-small", "border-top-left-radius");
         expect([active.backgroundColor, active.color]).toEqual([probe("--nol-selected"), probe("--nol-text-strong")]);
         expect(idle.backgroundColor).not.toBe(active.backgroundColor);
         AppearanceFixture.expectPixels(end.getBoundingClientRect().right, footer.getBoundingClientRect().right - parseFloat(getComputedStyle(footer).paddingRight));

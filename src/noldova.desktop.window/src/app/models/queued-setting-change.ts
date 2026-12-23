@@ -1,0 +1,34 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+
+export class QueuedSettingChange {
+  private readonly maySendAsync: () => Promise<boolean>;
+  private readonly send: () => Promise<void>;
+  private sent: Promise<void> | undefined;
+
+  public constructor(maySendAsync: () => Promise<boolean>, send: () => Promise<void>) {
+    this.maySendAsync = maySendAsync;
+    this.send = send;
+  }
+
+  public async runAsync(): Promise<void> {
+    if (!Object.isUndefined(this.sent) || await this.maySendAsync())
+      await this.sendAsync();
+  }
+
+  public sendAsync(): Promise<void> {
+    this.sent ??= this.send();
+    return this.sent;
+  }
+
+  public drop(): void {
+    this.sent ??= Promise.resolve();
+  }
+}

@@ -1318,6 +1318,7 @@ export class Resources {
   public static readonly windowCascadeStep: number = 32;
   public static readonly closeAnswerTimeout: number = 5000;
   public static readonly layoutWriteTimeout: number = 5000;
+  public static readonly settingAnswerTimeout: number = 5000;
   public static readonly updateBarrierInterval: number = 1000;
   public static readonly barrierRecheckDelay: number = 100;
   public static readonly barrierRecheckLimit: number = 4;
