@@ -158,6 +158,24 @@ export class DatabaseRestoreTests {
   }
 
   @TestMethod
+  public async leavesTheDatabaseAsItIsWhenTheCopyDisappearsDuringItsCheck(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DatabaseRestoreTests.prepareAsync(folder.path);
+    await DatabaseRestoreTests.requestAsync(directory);
+    const file = directory.locateModuleDatabase("notes");
+    const source = new RestoreSource("notes", directory.backupsFolder, path.dirname(file), DatabaseRestoreTests.MIGRATIONS, async copy => {
+      await rm(copy);
+      return null;
+    });
+
+    const failure = await DatabaseRestoreTests.runAsync(new DatabaseRestore(file, source, new AbortController().signal, settings.diagnostics));
+
+    Assert.areEqual("The copy changed after this restore made it.", failure instanceof Error ? failure.message : String.empty);
+    Assert.areEqual("untouched", await DatabaseRestoreTests.describeWholeAsync(directory));
+  }
+
+  @TestMethod
   public async putsTheDatabaseBackThoughAnotherProgramLeftAFileInItsFolder(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
