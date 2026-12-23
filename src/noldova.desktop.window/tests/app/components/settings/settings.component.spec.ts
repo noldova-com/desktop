@@ -676,7 +676,7 @@ describe("SettingsComponent", () => {
 
   for (const mode of AppearanceFixture.modes)
     for (const theme of AppearanceFixture.themes)
-      it(`stands each setting row the row gap after the one before it, the tabs' gap until the kit names one, with the hovered row's fill its own box, in the ${theme.id} theme in ${mode} mode`, async () => {
+      it(`stands each setting row the kit's smallest space after the one before it, whatever the row gap of its lists, with the hovered row's fill its own box, in the ${theme.id} theme in ${mode} mode`, async () => {
         settings.definitions.set([SettingsFixture.timeFormat, SettingsFixture.dateTimeFormat, ...SettingsFixture.all]);
         const host = render(mode);
         AppearanceFixture.apply(theme, mode);
@@ -686,20 +686,14 @@ describe("SettingsComponent", () => {
           throw new Error("No group shows two setting rows.");
         await userEvent.hover(first);
         const gaps = (): readonly number[] => rows.flatMap(t => t.slice(1).map((u, index) => u.getBoundingClientRect().top - DomFixture.present(t[index]).getBoundingClientRect().bottom));
-        const tabs = host.appendChild(document.createElement("div"));
-        tabs.style.width = "calc(2 * var(--nol-tab-inset))";
-        const tabGap = tabs.getBoundingClientRect().width;
-        tabs.remove();
-        const kept = gaps();
         host.style.setProperty("--nol-row-gap", "0.5rem");
-        const named = gaps();
+        const kept = gaps();
+        const space = AppearanceFixture.measureLook("space-1");
 
         expect([getComputedStyle(first).backgroundColor, getComputedStyle(second).backgroundColor === getComputedStyle(first).backgroundColor])
           .toEqual([AppearanceFixture.readColor(theme, mode, "hover"), false]);
         for (const gap of kept)
-          AppearanceFixture.expectPixels(gap, tabGap);
-        for (const gap of named)
-          AppearanceFixture.expectPixels(gap, AppearanceFixture.toPixels(0.5));
+          AppearanceFixture.expectPixels(gap, space);
       });
 
   it("starts each group title, on a page and in search results, where its setting rows' headings start, inside their padding", async () => {

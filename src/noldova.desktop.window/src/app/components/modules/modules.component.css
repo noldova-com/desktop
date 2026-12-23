@@ -61,7 +61,7 @@
   margin: 0;
   padding: var(--nol-space-2);
   border: none;
-  border-radius: var(--nol-radius-small);
+  border-radius: var(--nol-row-radius);
   background-color: transparent;
   color: var(--nol-text);
   font: inherit;
@@ -240,7 +240,7 @@
 .nol-modules-contributions {
   display: flex;
   flex-direction: column;
-  gap: var(--nol-space-1);
+  gap: var(--nol-row-gap);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -251,6 +251,7 @@
   align-items: center;
   gap: var(--nol-space-2);
   min-width: 0;
+  min-height: var(--nol-row-height);
 }
 
 .nol-modules-program-name {
@@ -276,7 +277,6 @@
 }
 
 .nol-modules-contributions {
-  margin-top: var(--nol-space-1);
   padding-inline-start: calc(var(--nol-icon) + var(--nol-space-1));
 }
 
@@ -284,7 +284,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
+  align-content: center;
   gap: 0 var(--nol-space-2);
+  min-height: var(--nol-row-height);
 }
 
 .nol-modules-link {

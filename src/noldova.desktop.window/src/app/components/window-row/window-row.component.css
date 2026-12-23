@@ -69,7 +69,7 @@
   height: var(--nol-icon-button-target);
   padding: 0 var(--nol-space-2);
   border: var(--nol-border-width) solid var(--nol-menu-border);
-  border-radius: var(--nol-radius-medium);
+  border-radius: var(--nol-radius-small);
   background: var(--nol-input);
   color: var(--nol-text-muted);
   font: inherit;
