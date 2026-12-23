@@ -2374,6 +2374,25 @@ export interface IWindowPartContext {
   registerSave(save: () => Promise<void>): () => void;
 
   /**
+   * Reports unsaved text without sending the text to the main process.
+   * If the page fails to answer Close or Quit within five seconds while any
+   * registration remains, the person must confirm before the window closes.
+   * Use {@link IWindowPartContext.registerSave} for the save step itself.
+   *
+   * @returns A function to call after saving or discarding the text. Calling
+   * it again has no effect. Deactivating the part releases its registrations.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function protectDraft(context: IWindowPartContext): () => void {
+   *   return context.registerUnsavedText();
+   * }
+   * ```
+   */
+  registerUnsavedText(): () => void;
+
+  /**
    * Registers a check that runs before the person closes a tab of one of the
    * part's own documents, so it can ask "Save changes?" and keep the tab open.
    * The tab's close button, Close tab, Close other tabs, Close tabs to the

@@ -244,6 +244,10 @@ export class PackageSmoke {
         await this.captureScreenAsync(target, folder);
       }
 
+      if (!Object.isNull(installed.command))
+        this.output.write(Resources.formatOutputLine(await installer.createStartMenuEntry(product, product.installFolder, folder)
+          .requireRestoredAsync(installed.program, mainProcess, timers.setTimeout, () => PackageSmoke.readTailAsync(logs))));
+
       await this.quitAsync(installed, data, folder);
       if (!await mainProcess.waitAsync(Resources.smokeQuitLimit))
         throw new BuildException(Resources.formatSmokeMainDidNotExit(this.slug, await PackageSmoke.readTailAsync(logs)));
@@ -286,9 +290,19 @@ export class PackageSmoke {
     }
     if (Object.isNull(installed.command))
       return;
-    await installer.installAsync(target, product, manifest.productVersion, folder);
+    const entry = installer.createStartMenuEntry(product, product.installFolder, folder);
+    const updateAsync = (): Promise<void> => installer.updateWindowsAsync(target, product, manifest.productVersion, folder);
+    await installer.uninstallWindowsOnceAsync(product, folder);
+    this.output.write(Resources.formatOutputLine(entry.requireGone()));
+    await updateAsync();
+    this.output.write(Resources.formatOutputLine(await entry.requireUpdateAsync(installed.program, updateAsync,
+      t => installer.updateWindowsWhileHeldAsync(target, product, manifest.productVersion, folder, t))));
     await this.requireOnPathAsync(userPath, installed.command, Resources.smokePathHoldsAgainIntro);
-    await installer.uninstallWindowsAsync(target, product, manifest.productVersion, folder);
+    const elsewhere = path.win32.join(Resources.smokeOfflineFolder, path.basename(installed.program));
+    this.output.write(Resources.formatOutputLine(await entry.requireOthersKeptAsync(elsewhere, async () => {
+      await updateAsync();
+      await installer.uninstallWindowsAsync(target, product, manifest.productVersion, folder);
+    })));
     const pathAfter = await userPath.readAsync();
     if (pathAfter !== pathBefore)
       throw new BuildException(Resources.formatSmokePathChanged(pathAfter, pathBefore));

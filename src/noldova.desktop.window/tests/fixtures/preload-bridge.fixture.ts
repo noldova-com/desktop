@@ -52,6 +52,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public readonly changes: JsonObject[] = [];
   public readonly answers: string[] = [];
   public readonly holds: string[] = [];
+  public readonly unsavedText: boolean[] = [];
   public readonly updateSaveAnswers: string[] = [];
   public readonly actions: string[] = [];
   public startup: unknown = { kind: "Ready", details: [] };
@@ -189,6 +190,11 @@ export class PreloadBridgeFixture implements IPreloadBridge {
 
   public holdClose(requestId: string): Promise<boolean> {
     this.holds.push(requestId);
+    return Promise.resolve(true);
+  }
+
+  public setUnsavedText(value: boolean): Promise<boolean> {
+    this.unsavedText.push(value);
     return Promise.resolve(true);
   }
 

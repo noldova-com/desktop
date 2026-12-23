@@ -1579,6 +1579,7 @@ describe("WindowPartContext", () => {
   });
 
   it.each<[string, (part: WindowPartContext) => () => void]>([
+    ["registerUnsavedText", t => t.registerUnsavedText()],
     ["registerCloseCheck", t => t.registerCloseCheck("notes.note", () => Promise.resolve(true))],
     ["registerSelectionSource", t => t.registerSelectionSource(document.createElement("div"), { hasSelection: () => true, readSelection: () => "total 8" })],
     ["provideUndo", t => t.provideUndo({ canUndo: () => true, undoAsync: () => Promise.resolve() })],
@@ -1663,6 +1664,7 @@ describe("WindowPartContext", () => {
     ["registerTopBarAction", t => t.registerTopBarAction(new TopBarActionContribution("notes.compose", new TopBarActionState("note_add", "New note", "notes.newNote"))),
       t => t.topBarActions.length],
     ["registerSave", t => t.registerSave(() => Promise.resolve()), t => t.saves.length],
+    ["registerUnsavedText", t => t.registerUnsavedText(), () => host.calls.length],
     ["registerCloseCheck", t => t.registerCloseCheck("notes.note", () => Promise.resolve(true)), () => host.closeChecks.size],
     ["registerSelectionSource", t => t.registerSelectionSource(document.createElement("div"), { hasSelection: () => true, readSelection: () => "total 8" }),
       () => host.selectionSources.size],

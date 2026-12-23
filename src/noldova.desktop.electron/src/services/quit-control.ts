@@ -7,10 +7,11 @@
  */
 
 import "@noldova/context.core";
-import { FailureCode, QuitAnswered, ShellMethods, StopPolicy, StopRequest, WorkReport } from "@noldova/desktop.protocol";
+import { FailureCode, QuitAnswer, QuitAnswered, ShellMethods, StopPolicy, StopRequest, WorkReport } from "@noldova/desktop.protocol";
 
 import { CloseRequestKind } from "../enums/close-request-kind.js";
 import type { IQuitControlParts } from "../interfaces/i-quit-control-parts.js";
+import { QuitRefusal } from "../models/quit-refusal.js";
 import { Resources } from "../resources.js";
 import { QuitCoordinator } from "./quit-coordinator.js";
 import { QuitFlow } from "./quit-flow.js";
@@ -73,17 +74,21 @@ export class QuitControl {
     }
   }
 
-  private async askAllAsync(): Promise<boolean> {
+  private async askAllAsync(): Promise<QuitRefusal | null> {
     for (const window of this.parts.windows.all) {
       if (!await window.askAsync())
-        return false;
+        return new QuitRefusal(window.coordinator.isKeptByTimeout ? QuitAnswer.KeptUnsavedText : QuitAnswer.KeptOpen, [window]);
     }
-    return true;
+    return null;
   }
 
-  private async saveAllAsync(): Promise<boolean> {
-    const saved = await Promise.all(this.parts.windows.all.map(t => t.saveAsync(CloseRequestKind.Save)));
-    return saved.every(t => t);
+  private async saveAllAsync(): Promise<QuitRefusal | null> {
+    const windows = [...this.parts.windows.all];
+    const saved = await Promise.all(windows.map(t => t.saveAsync(CloseRequestKind.Save)));
+    const refusing = windows.filter((_t, u) => saved[u] === false);
+    if (refusing.length === 0)
+      return null;
+    return new QuitRefusal(refusing.every(t => t.coordinator.isKeptByTimeout) ? QuitAnswer.KeptUnsavedText : QuitAnswer.SaveFailed, refusing);
   }
 
   private async stopAsync(policy: StopPolicy): Promise<boolean> {

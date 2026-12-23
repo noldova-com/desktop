@@ -15,7 +15,7 @@ export class HeldSaveFixture {
   public static readonly CHANNEL: string = "nol-held-save";
   public static readonly FLUSHED: string = "flushed";
 
-  private static readonly HOLD_MILLISECONDS: number = 4_000;
+  private static readonly HOLD_MILLISECONDS: number = 1_600;
 
   private readonly hold: string;
   private readonly flushed: string;

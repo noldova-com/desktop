@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, readdir, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -28,6 +29,8 @@ export class SmokeRunnerFixture extends ProcessRunner {
   private static readonly PICKLE_LENGTH: number = 4;
   private static readonly PICKLE_PREFIX: number = 8;
   private static readonly MACH_HEADER: readonly number[] = [0xcf, 0xfa, 0xed, 0xfe, 0x07, 0x00, 0x00, 0x01];
+
+  private program: string = String.empty;
 
   public readonly captured: string[] = [];
   public readonly environments: NodeJS.ProcessEnv[] = [];
@@ -61,6 +64,13 @@ export class SmokeRunnerFixture extends ProcessRunner {
   public discoveryIsFolder: boolean = false;
   public debianFolder: string = String.empty;
   public heldUninstall: string = "2 29000";
+  public shortcut: string | null = null;
+  public closeAnswer: string = "True";
+  public restoresShortcut: boolean = true;
+  public endsWithWindow: boolean = false;
+  public uninstallKeepsShortcut: boolean = false;
+  public updateTakesOthers: boolean = false;
+  public installFolder: string | null = null;
 
   public static createArchive(product: string): Buffer {
     const content = Buffer.from(product);
@@ -92,6 +102,24 @@ export class SmokeRunnerFixture extends ProcessRunner {
       return this.answerRegistry(commandArguments);
     if (!Object.isUndefined(environment?.["NOLDOVA_DESKTOP_HELD_PROGRAM"]))
       return SmokeRunnerFixture.succeed(this.heldUninstall);
+    if (!Object.isUndefined(environment?.["NOLDOVA_DESKTOP_MAIN_PROCESS"]))
+      return this.closeWindowAsync();
+    if (!Object.isUndefined(environment?.["NOLDOVA_DESKTOP_SHORTCUT_HELD"])) {
+      await this.installWindowsAsync(environment, []);
+      return SmokeRunnerFixture.succeed(String.empty);
+    }
+    if (!Object.isUndefined(environment?.["NOLDOVA_DESKTOP_SHORTCUT"]))
+      return SmokeRunnerFixture.succeed(`${await readFile(environment["NOLDOVA_DESKTOP_SHORTCUT"], "utf8")}\r\n`);
+    if (!Object.isUndefined(environment?.["NOLDOVA_DESKTOP_SHORTCUT_CREATED"])) {
+      await writeFile(environment["NOLDOVA_DESKTOP_SHORTCUT_CREATED"], String(environment["NOLDOVA_DESKTOP_SHORTCUT_TARGET"]));
+      return SmokeRunnerFixture.succeed(String.empty);
+    }
+    if (!Object.isUndefined(environment?.["NOLDOVA_DESKTOP_UNINSTALL_FOLDER"])) {
+      await this.uninstallWindowsAsync([`_?=${environment["NOLDOVA_DESKTOP_UNINSTALL_FOLDER"]}`]);
+      await rm(environment["NOLDOVA_DESKTOP_UNINSTALL_FOLDER"], { recursive: true });
+      await rmdir(path.dirname(environment["NOLDOVA_DESKTOP_UNINSTALL_FOLDER"]));
+      return SmokeRunnerFixture.succeed(String.empty);
+    }
     if (name === "dpkg-deb" && commandArguments.at(-1) === "Description")
       return SmokeRunnerFixture.succeed("Keeps samples\n Keeps samples\n");
     if (name === "dpkg-deb" && commandArguments.at(-1) === "License")
@@ -112,7 +140,7 @@ export class SmokeRunnerFixture extends ProcessRunner {
       await rm(this.debianFolder, { recursive: true, force: true });
     if (name === `${SmokeRunnerFixture.PRODUCT_NAME}-1.2.3-windows-x64.exe`) {
       this.endApp();
-      await this.installWindowsAsync(environment ?? {});
+      await this.installWindowsAsync(environment ?? {}, commandArguments);
     }
     else if (name.startsWith("Uninstall "))
       await this.uninstallWindowsAsync(commandArguments);
@@ -159,6 +187,10 @@ export class SmokeRunnerFixture extends ProcessRunner {
     return new ProcessResult(0, output, String.empty);
   }
 
+  private static async readShortcutAsync(shortcut: string): Promise<string> {
+    return existsSync(shortcut) ? readFile(shortcut, "utf8") : String.empty;
+  }
+
   private static createProgram(isEncrypted: boolean, hasWire: boolean): Buffer {
     const state = isEncrypted ? 0x31 : 0x30;
     return Buffer.concat([Buffer.from("electron-program-"), ...(hasWire ? [Buffer.from(SmokeRunnerFixture.SENTINEL), Buffer.from([1, 2, 0x31, state])] : [])]);
@@ -170,6 +202,14 @@ export class SmokeRunnerFixture extends ProcessRunner {
     for (const started of [this.main, this.held])
       if (!Object.isNull(started) && !started.hasExited)
         started.signal("SIGKILL");
+  }
+
+  private async closeWindowAsync(): Promise<ProcessResult> {
+    if (this.endsWithWindow)
+      this.main?.exit(0);
+    else if (this.restoresShortcut && !Object.isNull(this.shortcut))
+      await writeFile(this.shortcut, this.program);
+    return SmokeRunnerFixture.succeed(`${this.closeAnswer}\r\n`);
   }
 
   private endMain(): void {
@@ -219,18 +259,50 @@ export class SmokeRunnerFixture extends ProcessRunner {
     await writeFile(path.join(resources, "app.asar"), SmokeRunnerFixture.createArchive(JSON.stringify({ windowsPublisher: this.publisher })));
   }
 
-  private async installWindowsAsync(environment: NodeJS.ProcessEnv): Promise<void> {
-    const folder = path.join(environment["LOCALAPPDATA"] ?? String.empty, "Programs", SmokeRunnerFixture.SLUG);
+  private locateWindowsFolder(environment: NodeJS.ProcessEnv): string {
+    const programs = path.join(environment["LOCALAPPDATA"] ?? String.empty, "Programs");
+    return Object.isNull(this.installFolder) ? path.join(programs, SmokeRunnerFixture.SLUG) : path.join(programs, this.installFolder, SmokeRunnerFixture.PRODUCT_NAME);
+  }
+
+  private async installWindowsAsync(environment: NodeJS.ProcessEnv, commandArguments: readonly string[]): Promise<void> {
+    const option = "/D=";
+    const placed = commandArguments.find(t => t.startsWith(option))?.slice(option.length);
+    const folder = placed ?? this.locateWindowsFolder(environment);
+    const programs = path.join(environment["APPDATA"] ?? String.empty, "Microsoft", "Windows", "Start Menu", "Programs");
+    const old = path.join(environment["LOCALAPPDATA"] ?? String.empty, "Programs", SmokeRunnerFixture.SLUG);
+    if (Object.isUndefined(placed) && !Object.isNull(this.installFolder)) {
+      await rm(old, { recursive: true, force: true });
+      this.userPath = (this.userPath ?? String.empty).split(";").filter(t => t !== path.join(old, "bin")).join(";");
+    }
     const program = path.join(folder, `${SmokeRunnerFixture.PRODUCT_NAME}.exe`);
     await this.writeAppAsync(program, path.join(folder, "resources"), program);
     await mkdir(path.join(folder, "bin"), { recursive: true });
     await writeFile(path.join(folder, "bin", `${SmokeRunnerFixture.SLUG}.cmd`), "@echo off\n");
     await writeFile(path.join(folder, "ffmpeg.dll"), "library");
     await writeFile(path.join(folder, `Uninstall ${SmokeRunnerFixture.PRODUCT_NAME}.exe`), "uninstaller");
+    this.program = program;
+    this.shortcut = path.join(programs, `${SmokeRunnerFixture.PRODUCT_NAME}.lnk`);
+    await FolderFixture.ensureAsync(programs);
+    await this.placeShortcutAsync(this.shortcut, [program, path.join(old, path.basename(program))],
+      environment["NOLDOVA_DESKTOP_SHORTCUT_HELD"] === this.shortcut);
     const entry = path.join(folder, "bin");
     const entries = (this.userPath ?? String.empty).split(";").filter(t => t.length > 0);
     if (this.addsToPath && !entries.includes(entry))
       this.userPath = [...entries, entry].join(";");
+  }
+
+  private async placeShortcutAsync(shortcut: string, own: readonly string[], isHeld: boolean): Promise<void> {
+    const target = await SmokeRunnerFixture.readShortcutAsync(shortcut);
+    if (this.updateTakesOthers || !isHeld && (target.length === 0 || own.includes(target)))
+      await writeFile(shortcut, this.program);
+    if (Object.isNull(this.installFolder) || await SmokeRunnerFixture.readShortcutAsync(shortcut) !== this.program)
+      return;
+    const menu = path.join(path.dirname(shortcut), this.installFolder);
+    const earlier = path.join(menu, path.basename(shortcut));
+    if (own.includes(await SmokeRunnerFixture.readShortcutAsync(earlier)))
+      await rm(earlier);
+    if (existsSync(menu) && (await readdir(menu)).length === 0)
+      await rmdir(menu);
   }
 
   private async uninstallWindowsAsync(commandArguments: readonly string[]): Promise<void> {
@@ -239,6 +311,8 @@ export class SmokeRunnerFixture extends ProcessRunner {
     for (const name of await readdir(folder))
       if (!name.startsWith("Uninstall "))
         await rm(path.join(folder, name), { recursive: true, force: true });
+    if (!Object.isNull(this.shortcut) && !this.uninstallKeepsShortcut && await SmokeRunnerFixture.readShortcutAsync(this.shortcut) === this.program)
+      await rm(this.shortcut);
     if (!this.uninstallKeepsPath)
       this.userPath = (this.userPath ?? String.empty).split(";").filter(t => t !== path.join(folder, "bin")).join(";");
   }

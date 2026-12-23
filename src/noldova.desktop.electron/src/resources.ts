@@ -44,6 +44,7 @@ export class Resources {
   public static readonly closeRequestChannel: string = "desktop:closeRequest";
   public static readonly closeAnswerChannel: string = "desktop:closeAnswer";
   public static readonly closeHoldChannel: string = "desktop:closeHold";
+  public static readonly setUnsavedTextChannel: string = "desktop:setUnsavedText";
   public static readonly updateSaveRequestChannel: string = "desktop:updateSaveRequest";
   public static readonly updateSaveAnswerChannel: string = "desktop:updateSaveAnswer";
   public static readonly startupStateChannel: string = "desktop:startupState";
@@ -1015,6 +1016,7 @@ export class Resources {
     chooseFolder: Resources.chooseFolderChannel,
     closeAnswer: Resources.closeAnswerChannel,
     closeHold: Resources.closeHoldChannel,
+    setUnsavedText: Resources.setUnsavedTextChannel,
     closeRequest: Resources.closeRequestChannel,
     commandWaiting: Resources.commandWaitingChannel,
     copyDetails: Resources.copyDetailsChannel,
@@ -1245,6 +1247,10 @@ export class Resources {
   public static readonly unreadablePathCodes: readonly string[] = ["ENOENT", "ENOTDIR", "ELOOP", "EINVAL", "EACCES", "EPERM"];
   public static readonly windowStoppedDetail: string = "Reload it to continue. Your layout comes back from the last save.";
   public static readonly windowStoppedAgainDetail: string = "It stopped again right after it was reloaded. The log folder has what it recorded.";
+  public static readonly savingUnfinished: string = "This window hasn’t finished saving.";
+  public static readonly unsavedTextWarning: string = "Closing now may lose unsaved text.";
+  public static readonly keepOpenButton: string = "Keep open";
+  public static readonly closeAnywayButton: string = "Close anyway";
   public static readonly windowNotRespondingDetail: string = "You can wait for it or reload it.";
   public static readonly reloadButton: string = "Reload";
   public static readonly quitButton: string = "Quit";

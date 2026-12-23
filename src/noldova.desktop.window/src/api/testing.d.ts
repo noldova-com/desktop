@@ -362,6 +362,22 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public readonly registerSave: IWindowPartContext["registerSave"];
 
   /**
+   * Stands in for {@link IWindowPartContext.registerUnsavedText}. Records each
+   * registration, which {@link Fake.activeCallsOf} lists until the disposer it
+   * returns runs; it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function activeRegisterUnsavedText(fake: FakeWindowPartContext): number {
+   *   return fake.activeCallsOf("registerUnsavedText").length;
+   * }
+   * ```
+   */
+  public readonly registerUnsavedText: IWindowPartContext["registerUnsavedText"];
+
+  /**
    * Stands in for {@link IWindowPartContext.registerCloseCheck}. Records each
    * registration, which {@link Fake.activeCallsOf} lists until the disposer it
    * returns runs; it takes no answer.
