@@ -139,6 +139,7 @@ export class MainProcessApiTests {
         "UpdateStateKind",
         "UpdateStatus",
         "UpdateStop",
+        "UpdateSpaceException",
         "UpdateStopException",
         "UpdateStopFailedUnexpectedlyException",
         "UpdateStopResult",

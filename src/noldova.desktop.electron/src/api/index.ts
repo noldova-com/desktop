@@ -163,6 +163,7 @@ export { UpdateRefusedException } from "../exceptions/update-refused.exception.j
 export { UpdateRuntimeNotFoundException } from "../exceptions/update-runtime-not-found.exception.js";
 export { UpdateRuntimeNotReachedException } from "../exceptions/update-runtime-not-reached.exception.js";
 export { UpdateRuntimeStillStartingException } from "../exceptions/update-runtime-still-starting.exception.js";
+export { UpdateSpaceException } from "../exceptions/update-space.exception.js";
 export { UpdateStopException } from "../exceptions/update-stop.exception.js";
 export { UpdateStopFailedUnexpectedlyException } from "../exceptions/update-stop-failed-unexpectedly.exception.js";
 export { UpdateUnderWayException } from "../exceptions/update-under-way.exception.js";

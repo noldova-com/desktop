@@ -7,15 +7,16 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, readdir, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, stat, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { BackupVerificationException, DatabaseIoException, DataDirectory, UpdateBackup } from "@noldova/desktop.runtime";
+import { BackupSpaceException, BackupVerificationException, DatabaseIoException, DataDirectory, UpdateBackup } from "@noldova/desktop.runtime";
 
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
+import { DriveSpaceFixture } from "../../fixtures/drive-space.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { SqliteIoFailureFixture } from "../../fixtures/sqlite-io-failure.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
@@ -135,6 +136,51 @@ export class UpdateBackupTests {
 
     Assert.areEqual(0, backups.length);
     Assert.isFalse(existsSync(directory.root));
+  }
+
+  @TestMethod
+  public async addsUpTheSpaceOfAllDatabasesOnOneDriveBeforeTheFirstCopy(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directories = ["first", "second"].map(t => new DataDirectory(path.join(folder.path, t)));
+    let needed = 0;
+    let largest = 0;
+    for (const directory of directories) {
+      await mkdir(directory.locateModuleFolder("notes"), { recursive: true });
+      for (const file of [directory.shellDatabase, directory.locateModuleDatabase("notes")]) {
+        UpdateBackupTests.write(file, "text");
+        const own = Math.ceil((await stat(file)).size * 1.1);
+        needed += own;
+        largest = Math.max(largest, own);
+      }
+    }
+    const gone = new DataDirectory(path.join(folder.path, "gone"));
+    let free = needed - 1;
+    using _drive = new DriveSpaceFixture(folder.path, () => free);
+
+    const failure = await Assert.throwsAsync(() => UpdateBackup.requireSpaceAsync([...directories, gone]), BackupSpaceException);
+
+    Assert.isTrue(largest < free);
+    Assert.areEqual(`${needed},${free}`, [failure.neededBytes, failure.freeBytes].join());
+    Assert.areEqual(String(directories[0]?.backupsFolder), failure.folder);
+    Assert.isFalse(existsSync(gone.root));
+    free = needed;
+    await UpdateBackup.requireSpaceAsync([...directories, gone]);
+  }
+
+  @TestMethod
+  public async countsEachDriveOnItsOwn(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const [first, second] = ["first", "second"].map(t => new DataDirectory(path.join(folder.path, t)));
+    if (Object.isUndefined(first) || Object.isUndefined(second))
+      throw new RangeError("Two folders are needed.");
+    for (const directory of [first, second]) {
+      await mkdir(path.join(directory.modulesFolder, "Bad_Name"), { recursive: true });
+      UpdateBackupTests.write(directory.shellDatabase, "text");
+    }
+    const needed = Math.ceil((await stat(first.shellDatabase)).size * 1.1);
+    using _drive = new DriveSpaceFixture(folder.path, () => needed, second.backupsFolder);
+
+    await UpdateBackup.requireSpaceAsync([first, second]);
   }
 
   @TestMethod

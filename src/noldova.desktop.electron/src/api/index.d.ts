@@ -22,7 +22,8 @@ import { type ArgumentException, Exception, type ExceptionOptions } from "@noldo
 import type { JsonException, JsonObject, JsonValue } from "@noldova/context.json";
 import type { CommandRun, Event, Failure, FileGrant, NotificationBroadcast, QualifiedName, QuitAnswer, Response, RuntimeHandover, StopPolicy, UpdateProcess, WebViewDeclaration, WindowStateKey, WorkReport } from "@noldova/desktop.protocol";
 import {
-  type AttachOptions, type ConnectionException, type DataDirectory, type DiagnosticRedactor, type Installation, type IProcessStarter, type IRuntimeClientListener, type IWindowsProcessApi,
+  type AttachOptions, type BackupSpaceException, type ConnectionException, type DataDirectory, type DiagnosticRedactor, type Installation, type IProcessStarter,
+  type IRuntimeClientListener, type IWindowsProcessApi,
   LaunchException, type LaunchSettings, type ProcessPresence, type ProductTrayItem, type SystemCommand, type UpdateBarrier, type UpdateBarrierStatus
 } from "@noldova/desktop.runtime";
 
@@ -542,6 +543,8 @@ export declare class UpdateStop {
    * later.
    * @param backUpAsync Backs up the databases of a recorded data directory once its runtime has exited;
    * `UpdateBackup.createAsync` of `@noldova/desktop.runtime` by default.
+   * @param requireSpaceAsync Checks, before the first copy, that each drive has the space for all the databases it gets a
+   * copy of; `UpdateBackup.requireSpaceAsync` of `@noldova/desktop.runtime` by default.
    * @example
    * ```ts
    * import { setTimeout as delay } from "node:timers/promises";
@@ -568,7 +571,8 @@ export declare class UpdateStop {
     wait: (milliseconds: number) => Promise<void>,
     restart: AppImageRestart | null,
     log: (text: string) => void,
-    backUpAsync?: (dataDirectory: string) => Promise<unknown>);
+    backUpAsync?: (dataDirectory: string) => Promise<unknown>,
+    requireSpaceAsync?: (dataDirectories: readonly string[]) => Promise<void>);
 
   /**
    * Stops the installation for an update and calls the handoff. It holds the launch barrier as `Preparing`, asks each
@@ -13143,7 +13147,7 @@ export declare class UpdateNoLongerOfferedException extends StaleUpdateException
 
 /**
  * The category of the exceptions thrown when an update cannot stop the installation; the message is the reason the updater shows.
- * Its subclasses name each condition: {@link UpdateUnderWayException}, {@link UpdateHolderNotFoundException}, {@link WorkStartedMeanwhileException}, {@link UpdateRuntimeNotFoundException}, {@link UpdateRuntimeNotReachedException}, {@link UpdateRuntimeStillStartingException}, {@link UpdateRefusedException}, {@link UpdateUnsavedException}, {@link DatabasesNotBackedUpException}, {@link ProcessesNotExitedException}, {@link UpdateStopFailedUnexpectedlyException}.
+ * Its subclasses name each condition: {@link UpdateUnderWayException}, {@link UpdateHolderNotFoundException}, {@link WorkStartedMeanwhileException}, {@link UpdateRuntimeNotFoundException}, {@link UpdateRuntimeNotReachedException}, {@link UpdateRuntimeStillStartingException}, {@link UpdateRefusedException}, {@link UpdateUnsavedException}, {@link DatabasesNotBackedUpException}, {@link UpdateSpaceException}, {@link ProcessesNotExitedException}, {@link UpdateStopFailedUnexpectedlyException}.
  */
 export declare abstract class UpdateStopException extends ElectronException {
   /**
@@ -13393,6 +13397,41 @@ export declare class DatabasesNotBackedUpException extends UpdateStopException {
    * ```
    */
   public constructor(dataDirectory: string, cause: unknown);
+}
+
+/**
+ * The exception thrown when a drive lacks the space for the copies an update makes first, so the update doesn't start;
+ * its message says how much space the drive needs and has.
+ */
+export declare class UpdateSpaceException extends UpdateStopException {
+  /**
+   * The backups folder on the drive that is too full.
+   */
+  public readonly folder: string;
+
+  /**
+   * How many bytes the copies need.
+   */
+  public readonly neededBytes: number;
+
+  /**
+   * How many bytes the drive had free.
+   */
+  public readonly freeBytes: number;
+
+  /**
+   * Creates the exception, with its message from the package's own text.
+   *
+   * @param cause The error that says which drive is too full.
+   * @example
+   * ```ts
+   * import { UpdateSpaceException } from "@noldova/desktop.electron";
+   * import { BackupSpaceException } from "@noldova/desktop.runtime";
+   *
+   * export const failure: UpdateSpaceException = new UpdateSpaceException(new BackupSpaceException("/data/desktop.sqlite", "/data/backups", 2_480_000_000, 1_900_000_000));
+   * ```
+   */
+  public constructor(cause: BackupSpaceException);
 }
 
 /**

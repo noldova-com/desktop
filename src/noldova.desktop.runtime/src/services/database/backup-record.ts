@@ -27,6 +27,18 @@ export class BackupRecord {
     }
   }
 
+  public static replaceAsync(file: string, status: BigIntStats): Promise<void> {
+    return OneStepFile.replaceAsync(`${file}${Resources.recordSuffix}`, BackupRecord.describe(status));
+  }
+
+  public static async describesContentAsync(file: string, status: BigIntStats): Promise<boolean> {
+    const text = await FilePresence.unlessMissingAsync(readFile(`${file}${Resources.recordSuffix}`, Resources.utf8Encoding));
+    if (Object.isNull(text) || !Resources.recordPattern.test(text))
+      return false;
+    const [recorded, current] = [text, BackupRecord.describe(status)].map(t => t.slice(0, t.lastIndexOf(Resources.recordSeparator)));
+    return recorded === current;
+  }
+
   public static async matchesAsync(file: string, status: BigIntStats): Promise<boolean> {
     return await FilePresence.unlessMissingAsync(readFile(`${file}${Resources.recordSuffix}`, Resources.utf8Encoding)) === BackupRecord.describe(status);
   }

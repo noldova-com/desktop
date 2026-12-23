@@ -2485,7 +2485,8 @@ export declare class UpdateBackup {
    * database and the module's id for a module's; it removes no older backups, which the runtime does once it has
    * started. It first removes the leftovers of interrupted backups, and reads each database through a read-only
    * connection, so it changes no database; a database that doesn't exist, or a folder in `modules` whose name is no
-   * module's id, is skipped. An update backup is kept separately from a migration's own verified copy.
+   * module's id, is skipped. The first migration after the update uses this backup as its own, under a second name, when
+   * a comparison of all bytes proves that the database hasn't changed since, and makes its own copy otherwise.
    *
    * @param directory The data directory, whose runtime has stopped.
    * @param moment The time that names the backups; now by default.
@@ -2509,6 +2510,27 @@ export declare class UpdateBackup {
    * ```
    */
   public static createAsync(directory: DataDirectory, moment?: Date, diagnostics?: Writable): Promise<readonly string[]>;
+
+  /**
+   * Checks, before an update's first copy, that each drive has the space for a copy of every database whose backups
+   * folder is on it, added up over all the data directories. It creates a missing `backups` folder of a data directory
+   * with databases, and nothing in one without.
+   *
+   * @param directories The data directories the update backs up.
+   * @returns A promise that resolves when every drive has the space.
+   * @throws {BackupSpaceException} The promise rejects when a drive lacks the space; the exception holds the sum its
+   * databases need, the first of its backups folders and what is free.
+   * @throws {Error} The promise rejects when a database or a drive can't be measured.
+   * @example
+   * ```ts
+   * import { DataDirectory, UpdateBackup } from "@noldova/desktop.runtime";
+   *
+   * export function checkAsync(roots: readonly string[]): Promise<void> {
+   *   return UpdateBackup.requireSpaceAsync(roots.map(t => new DataDirectory(t)));
+   * }
+   * ```
+   */
+  public static requireSpaceAsync(directories: readonly DataDirectory[]): Promise<void>;
 }
 
 /**
