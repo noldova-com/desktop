@@ -1551,6 +1551,7 @@ export class Resources {
   public static readonly processEndMilliseconds: number = 5_000;
   public static readonly processSeenMilliseconds: number = 5_000;
   public static readonly processFollowMilliseconds: number = 2_000;
+  public static readonly processSettleMilliseconds: number = 500;
   public static readonly processPollMilliseconds: number = 50;
   public static readonly windowsStartMargin: number = 50;
   public static readonly posixStartMargin: number = 1_000;

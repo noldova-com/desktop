@@ -96,10 +96,12 @@ export class ProcessSupervisor {
   private readonly lasting: HeldTerminalLink | null;
   private readonly running: Map<OwnedProcess | PseudoTerminal, RunningProcess> = new Map();
   private readonly kept: Map<KeptProgram, Date> = new Map();
+  private readonly followed: Set<KeptProgram> = new Set();
   private readonly pending: Map<Promise<void>, string> = new Map();
   private readonly stopping: Set<string> = new Set();
   private readonly listeners: Set<() => void> = new Set();
   private isStopping: boolean = false;
+  private isFollowing: boolean = false;
   private sequence: number = 0;
   private isPaused: boolean = false;
   private seeing: NodeJS.Timeout | undefined;
@@ -330,7 +332,7 @@ export class ProcessSupervisor {
       const listener = addAbortListener(request.signal, () => void owned.stopAsync());
       void exited.then(() => listener[Symbol.dispose]());
     }
-    void ending.then(([t, u]) => this.track(moduleId, this.handleExitAsync(owned, record, started, t.isClean, u).then(v => left.resolve(Object.isNull(v) ? null : this.follow(v)))));
+    void ending.then(([t, u]) => this.track(moduleId, this.handleExitAsync(owned, record, started, t.isClean, u).then(v => left.resolve(Object.isNull(v) ? null : this.leaveAsync(v)))));
     if (Object.isNull(secret))
       return owned;
     const stream = child.stdio[Resources.secretInputDescriptor];
@@ -634,29 +636,37 @@ export class ProcessSupervisor {
     return left;
   }
 
-  private follow(kept: KeptProgram): LeftProgram {
-    void this.followAsync(kept);
+  private async leaveAsync(kept: KeptProgram): Promise<LeftProgram | null> {
+    if (this.platform === Resources.windowsPlatform && await ProcessSignals.waitForAsync(kept.ended, Resources.processSettleMilliseconds) === LeftProgramEnd.Ended)
+      return null;
+    this.follow(kept);
     return new LeftProgram(kept.ended, () => this.stopLeftAsync(kept));
   }
 
-  private async followAsync(kept: KeptProgram): Promise<void> {
-    let hasFailed = false;
-    while (this.kept.has(kept)) {
+  private follow(kept: KeptProgram): void {
+    this.followed.add(kept);
+    if (this.isFollowing)
+      return;
+    this.isFollowing = true;
+    void this.followAllAsync();
+  }
+
+  private async followAllAsync(): Promise<void> {
+    let unread: readonly ProcessRecord[] = [];
+    while (this.followed.size > 0) {
       await delay(this.followMilliseconds, undefined, { ref: false });
-      if (!this.kept.has(kept))
-        return;
-      try {
-        const ending = await this.ender.followAsync(kept);
-        if (!Object.isNull(ending))
-          this.finishKept(kept, ending);
-        hasFailed = false;
-      }
-      catch (error) {
-        if (!hasFailed)
-          this.report(kept.record, error);
-        hasFailed = true;
-      }
+      for (const kept of [...this.followed].filter(t => !this.kept.has(t)))
+        this.followed.delete(kept);
+      const followed = [...this.followed];
+      const endings = await this.ender.followAsync(followed);
+      const failed = endings.filter(t => !Object.isUndefined(t.failure));
+      for (const ending of failed.filter(t => !unread.includes(t.record)))
+        this.report(ending.record, ending.failure);
+      unread = failed.map(t => t.record);
+      for (const kept of followed.filter(t => endings.some(u => u.record === t.record) && !unread.includes(t.record)))
+        this.finishKept(kept, endings);
     }
+    this.isFollowing = false;
   }
 
   private stopLeftAsync(kept: KeptProgram): Promise<readonly number[]> {
@@ -667,18 +677,21 @@ export class ProcessSupervisor {
 
   private async endLeftAsync(kept: KeptProgram): Promise<readonly number[]> {
     if (!this.kept.has(kept))
-      return [];
+      return await ProcessSupervisor.leftOfAsync(kept);
     try {
-      const ending = await this.ender.stopKeptAsync(kept);
-      if (Object.isUndefined(ending.failure) && ending.remaining.length === 0) {
-        this.finishKept(kept, ending);
-        return ending.left;
-      }
-      if (Object.isUndefined(ending.failure))
-        this.write(kept.record, Resources.formatProcessesRemaining(ending.remaining));
-      else
+      const endings = await this.ender.stopKeptAsync(kept);
+      const failed = endings.filter(t => !Object.isUndefined(t.failure));
+      const remaining = endings.flatMap(t => t.remaining);
+      for (const ending of failed)
         this.report(kept.record, ending.failure);
-      return Object.isUndefined(ending.failure) ? ending.remaining : kept.members.map(t => t.processId);
+      if (failed.length > 0)
+        return kept.members.map(t => t.processId);
+      if (remaining.length > 0) {
+        this.write(kept.record, Resources.formatProcessesRemaining(remaining));
+        return remaining;
+      }
+      this.finishKept(kept, endings);
+      return await ProcessSupervisor.leftOfAsync(kept);
     }
     catch (error) {
       this.report(kept.record, error);
@@ -686,22 +699,31 @@ export class ProcessSupervisor {
     }
   }
 
-  private finishKept(kept: KeptProgram, ending: ProcessEnding): void {
+  private static async leftOfAsync(kept: KeptProgram): Promise<readonly number[]> {
+    await kept.ended;
+    return kept.left;
+  }
+
+  private static settle(kept: KeptProgram, endings: readonly ProcessEnding[]): void {
+    const own = endings.filter(t => t.record === kept.record);
+    const isUnsure = own.length === 0 || own.some(t => !Object.isUndefined(t.failure));
+    const left = isUnsure ? kept.members.map(t => t.processId) : own.flatMap(t => [...t.remaining, ...t.left]);
+    kept.finish(isUnsure || left.length > 0 ? LeftProgramEnd.Lost : LeftProgramEnd.Ended, left);
+  }
+
+  private finishKept(kept: KeptProgram, endings: readonly ProcessEnding[]): void {
     if (!this.kept.delete(kept))
       return;
-    this.finishAll([ending]);
-    kept.finish(ending.left.length > 0 ? LeftProgramEnd.Lost : LeftProgramEnd.Ended);
+    this.finishAll(endings.filter(t => t.record === kept.record));
+    ProcessSupervisor.settle(kept, endings);
     this.publish();
   }
 
   private async releaseAsync(kept: KeptProgram): Promise<void> {
     try {
       const endings = await this.ender.releaseKeptAsync(kept);
-      if (Object.isNull(endings) || !this.kept.delete(kept))
-        return;
-      this.finishAll(endings);
-      kept.finish(LeftProgramEnd.Ended);
-      this.publish();
+      if (!Object.isNull(endings))
+        this.finishKept(kept, endings);
     }
     catch (error) {
       this.report(kept.record, error);
@@ -717,11 +739,10 @@ export class ProcessSupervisor {
     for (const item of kept)
       this.kept.delete(item);
     this.publish();
+    let endings: readonly ProcessEnding[] = [];
     try {
-      const endings = await this.ender.stopAsync(running, kept);
+      endings = await this.ender.stopAsync(running, kept);
       this.finishAll(endings);
-      for (const item of kept.filter(t => endings.some(u => u.record === t.record && u.left.length === 0 && u.remaining.length === 0 && Object.isUndefined(u.failure))))
-        item.finish(LeftProgramEnd.Ended);
       return endings;
     }
     catch (error) {
@@ -731,7 +752,7 @@ export class ProcessSupervisor {
     }
     finally {
       for (const item of kept)
-        item.finish(LeftProgramEnd.Lost);
+        ProcessSupervisor.settle(item, endings);
       await Promise.all(running.map(t => ProcessSignals.waitForAsync(t.exitTime, this.endMilliseconds)));
     }
   }

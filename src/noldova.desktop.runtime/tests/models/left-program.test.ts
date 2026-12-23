@@ -192,7 +192,7 @@ export class LeftProgramTests {
     simulated.add(LeftProgramTests.SUCCESSOR, leader);
 
     Assert.areEqual(LeftProgramEnd.Lost, await LeftProgramTests.endOfAsync(left));
-    Assert.areEqual(0, (await left.stopAsync()).length);
+    Assert.areEqual(String(LeftProgramTests.SUCCESSOR), (await left.stopAsync()).join(","));
     Assert.areEqual(String.empty, simulated.signals.join(","));
     Assert.isTrue(simulated.isAlive(LeftProgramTests.SUCCESSOR));
     Assert.areEqual(LeftProgramTests.strangerLine(owned, LeftProgramTests.SUCCESSOR), settings.diagnostics.text);
@@ -386,6 +386,139 @@ export class LeftProgramTests {
     Assert.areEqual(LeftProgramEnd.Ended, await LeftProgramTests.endOfAsync(left));
     Assert.areEqual(0, (await left.stopAsync()).length);
     Assert.areEqual(`-${leader} SIGTERM`, simulated.signals.join(","));
+  }
+
+  @TestMethod
+  public async leavesNothingWhenTheFirstReadShowsOnlyEndedProcessesOnPosix(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using simulated = new SimulatedProcessesFixture();
+    let leader = 0;
+    const rows = (): Promise<string> => Promise.resolve(simulated.list(t => `${t} 1 ${leader} 00:00 Z`));
+    const table = new ProcessTableFixture(LeftProgramTests.repeat(rows));
+    const processes = ProcessSupervisorFixture.createLinux(settings, table, LeftProgramTests.QUICK);
+    const owned = await LeftProgramTests.startAsync(processes, folder.path);
+    leader = owned.processId;
+    simulated.add(LeftProgramTests.SERVER, leader);
+
+    const left = await ProcessSupervisorFixture.boundAsync(owned.left, () => "What the program left was not read.");
+
+    Assert.isNull(left);
+    Assert.areEqual(1, table.reads);
+    Assert.areEqual(0, processes.programs.length);
+    Assert.areEqual(String.empty, simulated.signals.join(","));
+    Assert.areEqual(String.empty, settings.diagnostics.text);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
+  }
+
+  @TestMethod
+  public async returnsWhatStillRunsOnceAStopOfItsModuleUnderWayEndsOnPosix(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using simulated = new SimulatedProcessesFixture();
+    let leader = 0;
+    const rows = (): Promise<string> => Promise.resolve(simulated.list(t => `${t} 1 ${leader} 00:00`));
+    const table = new ProcessTableFixture(LeftProgramTests.repeat(rows));
+    const processes = ProcessSupervisorFixture.createLinux(settings, table, LeftProgramTests.QUICK);
+    const owned = await LeftProgramTests.startAsync(processes, folder.path);
+    leader = owned.processId;
+    simulated.add(LeftProgramTests.SERVER, leader, true);
+    const left = await LeftProgramTests.leftOfAsync(owned);
+
+    const stopping = processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
+    await ProcessSupervisorFixture.waitForAsync(() => simulated.signals.length > 0);
+    const remaining = await left.stopAsync();
+    await stopping;
+
+    Assert.areEqual(String(LeftProgramTests.SERVER), remaining.join(","));
+    Assert.areEqual(LeftProgramEnd.Lost, await LeftProgramTests.endOfAsync(left));
+    Assert.areEqual(String(LeftProgramTests.SERVER), (await left.stopAsync()).join(","));
+    Assert.areEqual(`-${leader} SIGTERM,-${leader} SIGKILL`, simulated.signals.join(","));
+  }
+
+  @TestMethod
+  public async followsWhatSeveralProgramsLeftWithOneReadOnPosix(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using simulated = new SimulatedProcessesFixture();
+    const leaders = new Map<number, number>();
+    const shifts = [0];
+    const rows = (): Promise<string> => {
+      const shift = shifts.pop() ?? 0;
+      return Promise.resolve(simulated.list(t => `${t + shift} 1 ${leaders.get(t)} 00:00`));
+    };
+    const table = new ProcessTableFixture(LeftProgramTests.repeat(rows));
+    const processes = ProcessSupervisorFixture.createLinux(settings, table, LeftProgramTests.QUICK);
+    const lefts: LeftProgram[] = [];
+    for (const server of [LeftProgramTests.SERVER, LeftProgramTests.SUCCESSOR]) {
+      const owned = await LeftProgramTests.startAsync(processes, folder.path);
+      leaders.set(server, owned.processId);
+      simulated.add(server, owned.processId);
+      lefts.push(await LeftProgramTests.leftOfAsync(owned));
+    }
+    await LeftProgramTests.readAgainAsync(table);
+
+    shifts.push(100);
+    const ends = await Promise.all(lefts.map(t => LeftProgramTests.endOfAsync(t)));
+
+    Assert.areEqual(`${LeftProgramEnd.Lost},${LeftProgramEnd.Lost}`, ends.join(","));
+    Assert.areEqual(0, processes.programs.length);
+    Assert.areEqual(String.empty, simulated.signals.join(","));
+  }
+
+  @TestMethod
+  public async leavesNothingWhenItsJobEmptiesRightAfterTheProgramOnWindows(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using simulated = new SimulatedProcessesFixture();
+    const program = await ProgramFixture.locateWindowsProgramAsync(folder.path);
+    const windows = new WindowsProcessApiFixture();
+    const rows = `${LeftProgramTests.SERVER}\t900399\t${ProcessSupervisorFixture.WINDOWS.now()}\tC:\\server.exe`;
+    let listingsAfterRead = 0;
+    windows.rest = () => rows;
+    windows.held = [LeftProgramTests.SERVER];
+    windows.onJobListing = () => {
+      if (windows.listings > 0 && ++listingsAfterRead === 2)
+        simulated.remove(LeftProgramTests.SERVER);
+    };
+    simulated.add(LeftProgramTests.SERVER, 0);
+    const processes = ProcessSupervisorFixture.createWindows(settings, windows, undefined, LeftProgramTests.QUICK);
+    const owned = await LeftProgramTests.startAsync(processes, folder.path, program);
+
+    const left = await ProcessSupervisorFixture.boundAsync(owned.left, () => "What the program left was not read.");
+
+    Assert.isNull(left);
+    Assert.areEqual(0, processes.programs.length);
+    Assert.areEqual(String.empty, simulated.signals.join(","));
+    Assert.areEqual(0, windows.openHandles);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
+  }
+
+  @TestMethod
+  public async keepsFollowingAJobItCouldNotReadOnWindows(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using simulated = new SimulatedProcessesFixture();
+    const program = await ProgramFixture.locateWindowsProgramAsync(folder.path);
+    const windows = new WindowsProcessApiFixture();
+    const rows = `${LeftProgramTests.SERVER}\t900399\t${ProcessSupervisorFixture.WINDOWS.now()}\tC:\\server.exe`;
+    windows.rest = () => rows;
+    windows.held = [LeftProgramTests.SERVER];
+    simulated.add(LeftProgramTests.SERVER, 0);
+    const processes = ProcessSupervisorFixture.createWindows(settings, windows, undefined, LeftProgramTests.QUICK);
+    const owned = await LeftProgramTests.startAsync(processes, folder.path, program);
+    const left = await LeftProgramTests.leftOfAsync(owned);
+
+    windows.jobListingFailure = new Error("The job could not be read.");
+    await ProcessSupervisorFixture.waitForAsync(() => settings.diagnostics.text.includes("The job could not be read."));
+    const listed = processes.programs.length;
+    windows.jobListingFailure = null;
+    simulated.remove(LeftProgramTests.SERVER);
+
+    Assert.areEqual(1, listed);
+    Assert.areEqual(LeftProgramEnd.Ended, await LeftProgramTests.endOfAsync(left));
+    Assert.areEqual(0, processes.programs.length);
+    Assert.areEqual(0, windows.openHandles);
   }
 
   @TestMethod

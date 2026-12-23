@@ -12447,10 +12447,14 @@ export declare class LeftProgram {
    * on Windows at once. Before each signal the runtime proves again that the
    * processes are the program's, and leaves them alone when it can't. What
    * survives stays followed, so it can be stopped again; a call during a stop
-   * returns that stop's promise.
+   * returns that stop's promise. Once {@link LeftProgram.ended} has resolved, a
+   * call ends nothing: it returns no ids after {@link LeftProgramEnd.Ended},
+   * and after {@link LeftProgramEnd.Lost} those of the processes the runtime
+   * left alone. A call while the module's programs are being ended waits for
+   * that end.
    *
-   * @returns A promise of the ids of the processes that still run; none when
-   * everything ended.
+   * @returns A promise of the ids of the processes that still run or were left
+   * alone; none when everything ended.
    * @example
    * ```ts
    * import type { OwnedProcess } from "@noldova/desktop.runtime";
@@ -12491,7 +12495,9 @@ export declare class OwnedProcess {
   /**
    * Resolves after the program exits, once the runtime has read what it left
    * running: `null` when it left nothing, when it failed or was stopped, since
-   * the runtime then ends what it left, and when the read failed.
+   * the runtime then ends what it left, and when the read failed. On Windows it
+   * first gives what ends by itself just after the program, such as its console
+   * host, up to half a second to go.
    */
   public readonly left: Promise<LeftProgram | null>;
 

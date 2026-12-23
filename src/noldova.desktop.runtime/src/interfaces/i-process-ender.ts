@@ -22,9 +22,9 @@ export interface IProcessEnder {
 
   endAfterExitAsync(record: ProcessRecord, isClean: boolean, exited: number): Promise<readonly ProcessEnding[] | KeptProgram>;
 
-  followAsync(kept: KeptProgram): Promise<ProcessEnding | null>;
+  followAsync(kept: readonly KeptProgram[]): Promise<readonly ProcessEnding[]>;
 
-  stopKeptAsync(kept: KeptProgram): Promise<ProcessEnding>;
+  stopKeptAsync(kept: KeptProgram): Promise<readonly ProcessEnding[]>;
 
   releaseKeptAsync(kept: KeptProgram): Promise<readonly ProcessEnding[] | null>;
 

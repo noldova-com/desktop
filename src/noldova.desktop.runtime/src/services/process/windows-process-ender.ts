@@ -111,21 +111,18 @@ export class WindowsProcessEnder implements IProcessEnder {
     }
   }
 
-  public followAsync(kept: KeptProgram): Promise<ProcessEnding | null> {
-    if (this.listMembers(kept.record).length > 0)
-      return Promise.resolve(null);
-    this.close(kept.record);
-    return Promise.resolve(new ProcessEnding(kept.record));
+  public followAsync(kept: readonly KeptProgram[]): Promise<readonly ProcessEnding[]> {
+    return Promise.resolve(kept.flatMap(t => this.check(t.record)));
   }
 
-  public async stopKeptAsync(kept: KeptProgram): Promise<ProcessEnding> {
+  public async stopKeptAsync(kept: KeptProgram): Promise<readonly ProcessEnding[]> {
     const members = this.addMembers(await this.reader.readAsync(), kept.record, []);
-    const [ending] = await this.killTreesAsync([[kept.record, members, []]]);
+    const endings = await this.killTreesAsync([[kept.record, members, []]]);
     await ProcessSignals.waitAsync(() => this.listMembers(kept.record).length === 0, this.settings.endMilliseconds);
     const remaining = this.listMembers(kept.record);
     if (remaining.length === 0)
       this.close(kept.record);
-    return new ProcessEnding(kept.record, ending?.forced, remaining);
+    return [new ProcessEnding(kept.record, endings.flatMap(t => t.forced), remaining)];
   }
 
   public async releaseKeptAsync(kept: KeptProgram): Promise<readonly ProcessEnding[] | null> {
@@ -151,6 +148,18 @@ export class WindowsProcessEnder implements IProcessEnder {
 
   private static isRunBy(leader: ProcessTableEntry, record: ProcessRecord): boolean {
     return !Object.isNull(leader.executable) && path.win32.normalize(leader.executable).toLowerCase() === path.win32.normalize(record.executable).toLowerCase();
+  }
+
+  private check(record: ProcessRecord): readonly ProcessEnding[] {
+    try {
+      if (this.listMembers(record).length > 0)
+        return [];
+      this.close(record);
+      return [new ProcessEnding(record)];
+    }
+    catch (error) {
+      return [new ProcessEnding(record, [], [], [], error)];
+    }
   }
 
   private listMembers(record: ProcessRecord): readonly number[] {

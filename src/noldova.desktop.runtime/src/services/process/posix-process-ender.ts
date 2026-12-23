@@ -58,26 +58,24 @@ export class PosixProcessEnder implements IProcessEnder {
       return [new ProcessEnding(record)];
     if (!isClean)
       return await this.endGroupsAsync([[record, Resources.terminateSignal]], new Map([[record, Promise.resolve()]]));
-    const members = (await this.reader.readAsync()).listGroup(record.processId);
+    const table = await this.reader.readAsync();
+    if (PosixProcessEnder.holdsOnlyZombies(table, record))
+      return [new ProcessEnding(record)];
+    const members = table.listGroup(record.processId);
     return new KeptProgram(record, members.some(t => t.started <= exited) ? members : []);
   }
 
-  public async followAsync(kept: KeptProgram): Promise<ProcessEnding | null> {
-    if (!ProcessSignals.isRunning(-kept.record.processId))
-      return new ProcessEnding(kept.record);
-    const table = await this.reader.readAsync();
-    const members = table.listGroup(kept.record.processId);
-    if (members.every(t => t.isZombie))
-      return new ProcessEnding(kept.record);
-    if (!PosixProcessEnder.isProven(table, kept.members))
-      return PosixProcessEnder.leave(table, kept.record);
-    kept.prove(members);
-    return null;
+  public async followAsync(kept: readonly KeptProgram[]): Promise<readonly ProcessEnding[]> {
+    const running = kept.filter(t => ProcessSignals.isRunning(-t.record.processId));
+    const ended = kept.filter(t => !running.includes(t)).map(t => new ProcessEnding(t.record));
+    if (running.length === 0)
+      return ended;
+    const [table, failure] = await this.tryReadAsync();
+    return [...ended, ...running.flatMap(t => Object.isUndefined(failure) ? PosixProcessEnder.check(table, t) : [new ProcessEnding(t.record, [], [], [], failure)])];
   }
 
-  public async stopKeptAsync(kept: KeptProgram): Promise<ProcessEnding> {
-    const [ending] = await this.stopAsync([], [kept]);
-    return ending ?? new ProcessEnding(kept.record);
+  public stopKeptAsync(kept: KeptProgram): Promise<readonly ProcessEnding[]> {
+    return this.stopAsync([], [kept]);
   }
 
   public releaseKeptAsync(): Promise<readonly ProcessEnding[] | null> {
@@ -117,6 +115,16 @@ export class PosixProcessEnder implements IProcessEnder {
       }
     }
     return failures[0];
+  }
+
+  private static check(table: ProcessTable, kept: KeptProgram): readonly ProcessEnding[] {
+    const members = table.listGroup(kept.record.processId);
+    if (members.every(t => t.isZombie))
+      return [new ProcessEnding(kept.record)];
+    if (!PosixProcessEnder.isProven(table, kept.members))
+      return [PosixProcessEnder.leave(table, kept.record)];
+    kept.prove(members);
+    return [];
   }
 
   private static isProven(table: ProcessTable, members: readonly ProcessTableEntry[]): boolean {

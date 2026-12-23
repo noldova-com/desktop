@@ -13,6 +13,7 @@ import type { ProcessTableEntry } from "./process-table-entry.js";
 export class KeptProgram {
   private readonly end: PromiseWithResolvers<LeftProgramEnd> = Promise.withResolvers<LeftProgramEnd>();
   private proven: readonly ProcessTableEntry[];
+  private leftIds: readonly number[] = [];
 
   public readonly record: ProcessRecord;
 
@@ -29,11 +30,16 @@ export class KeptProgram {
     return this.end.promise;
   }
 
+  public get left(): readonly number[] {
+    return this.leftIds;
+  }
+
   public prove(members: readonly ProcessTableEntry[]): void {
     this.proven = [...members];
   }
 
-  public finish(end: LeftProgramEnd): void {
+  public finish(end: LeftProgramEnd, left: readonly number[]): void {
+    this.leftIds = [...left];
     this.end.resolve(end);
   }
 }
