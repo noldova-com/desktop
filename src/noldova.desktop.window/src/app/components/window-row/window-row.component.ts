@@ -72,6 +72,7 @@ export class WindowRowComponent {
   private readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
+  private readonly isLayoutButtonHidden: boolean = this.bridge.isMac && inject(BuildTokens.hideMacLayoutButton);
   private readonly foldedValue: WritableSignal<boolean> = signal(false);
   private readonly shiftValue: WritableSignal<number> = signal(0);
   private readonly iconShownValue: WritableSignal<boolean> = signal(true);
@@ -141,7 +142,7 @@ export class WindowRowComponent {
     const value = this.settings.values().get(Resources.menuBarSetting);
     return value === MenuBarStyle.Button || value === MenuBarStyle.Hidden ? value : MenuBarStyle.Inline;
   });
-  protected readonly hasLayoutMenu: Signal<boolean> = computed(() => this.menus.resolve(Resources.layoutMenu).length > 0);
+  protected readonly hasLayoutMenu: Signal<boolean> = computed(() => !this.isLayoutButtonHidden && this.menus.resolve(Resources.layoutMenu).length > 0);
   protected readonly isBarShown: Signal<boolean> = computed(() => !this.isMac && this.style() === MenuBarStyle.Inline && this.menuBar.shownPlaces().length > 0);
   protected readonly isButtonShown: Signal<boolean> = computed(() =>
     !this.isMac && this.menuBar.shownPlaces().length > 0 && (this.style() === MenuBarStyle.Button || (this.style() === MenuBarStyle.Inline && this.isFolded())));

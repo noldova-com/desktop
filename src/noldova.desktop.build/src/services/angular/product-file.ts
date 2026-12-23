@@ -40,6 +40,7 @@ export class ProductFile {
       Resources.formatProductTitleBarLine({ name: product.titleBarName, icon: TitleBarIcon.of(this.root, product)?.address ?? null, documentTabs: isDocumentTabs || product.isTitleBarDocumentTabs }),
       Resources.formatProductLayoutLine(product.layout.toJson()),
       Resources.formatProductHiddenMenuGroupsLine(product.hiddenMenuGroups),
+      Resources.formatProductHideMacLayoutButtonLine(product.hidesMacLayoutButton),
       String.empty
     ].join(Resources.lineSeparator));
   }

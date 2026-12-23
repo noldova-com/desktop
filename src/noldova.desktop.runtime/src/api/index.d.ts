@@ -14444,6 +14444,11 @@ export declare class ShellSettings {
   public static readonly menuBar: QualifiedName;
 
   /**
+   * How the View menu shows the panels, in a submenu or as a list, `desktop.viewPanels`.
+   */
+  public static readonly viewPanels: QualifiedName;
+
+  /**
    * Whether opening a document previews it in a tab, `desktop.previewTabs`.
    */
   public static readonly previewTabs: QualifiedName;

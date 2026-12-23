@@ -98,6 +98,8 @@ export class Resources {
     ["desktop.modules", ["desktop.view"]],
     ["desktop.docks", ["desktop.view"]],
     ["desktop.maximizeDock", ["desktop.view"]],
+    ["desktop.viewPanels", ["desktop.view"]],
+    ["desktop.panelList", ["desktop.panels"]],
     ["desktop.bottomDock", ["desktop.view"]],
     ["desktop.groups", ["desktop.view"]],
     ["desktop.viewToolbars", ["desktop.view"]],
@@ -1458,6 +1460,7 @@ export class Resources {
   public static readonly productTitleBarIconField: string = "titleBarIcon";
   public static readonly productTitleBarDocumentTabsField: string = "titleBarDocumentTabs";
   public static readonly productHiddenMenuGroupsField: string = "hiddenMenuGroups";
+  public static readonly productHideMacLayoutButtonField: string = "hideMacLayoutButton";
   public static readonly productManyWindowsField: string = "manyWindows";
   public static readonly productWindowOpacityField: string = "windowOpacity";
   public static readonly productLayoutField: string = "layout";
@@ -2134,6 +2137,7 @@ export class Resources {
   public static readonly productTitleBarIconExpected: string = "a PNG or SVG file's path from the app's root, such as assets/title-bar.svg, or a data: URL of a PNG or SVG image";
   public static readonly productTitleBarDocumentTabsExpected: string = "true or false";
   public static readonly productHiddenMenuGroupsExpected: string = `a list of Noldova Desktop's menu groups, each named once, among ${[...Resources.shellMenuGroups.keys()].join(", ")}`;
+  public static readonly productHideMacLayoutButtonExpected: string = "true or false";
   public static readonly productManyWindowsExpected: string = "true or false";
   public static readonly productWindowOpacityExpected: string = "true or false";
   public static readonly productLayoutExpected: string = "an object with the app's views and collapsedDocks, each optional";
@@ -4085,6 +4089,10 @@ export class Resources {
 
   public static formatProductHiddenMenuGroupsLine(groups: readonly string[]): string {
     return `export const productHiddenMenuGroups: readonly string[] = ${JSON.stringify(groups)};`;
+  }
+
+  public static formatProductHideMacLayoutButtonLine(isHidden: boolean): string {
+    return `export const productHideMacLayoutButton: boolean = ${isHidden};`;
   }
 
   public static formatProductLayoutLine(layout: Readonly<Record<string, unknown>>): string {

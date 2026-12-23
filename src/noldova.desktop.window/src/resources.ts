@@ -889,6 +889,11 @@ export class Resources {
   public static readonly maximizeDockGroup: string = "desktop.maximizeDock";
   public static readonly joinedMenuGroups: ReadonlyMap<string, string> = new Map([[Resources.maximizeDockGroup, Resources.docksGroup]]);
   public static readonly bottomDockGroup: string = "desktop.bottomDock";
+  public static readonly viewPanelsGroup: string = "desktop.viewPanels";
+  public static readonly viewPanelsSetting: string = "desktop.viewPanels";
+  public static readonly panelsMenu: string = "desktop.panels";
+  public static readonly panelsMenuTitle: string = "Panels";
+  public static readonly panelListGroup: string = "desktop.panelList";
   public static readonly layoutGroup: string = "desktop.layout";
   public static readonly layoutMenu: string = "desktop.layoutMenu";
   public static readonly layoutMenuTitle: string = "Layout";
@@ -982,6 +987,7 @@ export class Resources {
   public static readonly productTitleBarToken: string = "The app's name and icon in the title bar";
   public static readonly productLayoutToken: string = "The app's places for its modules' views and the docks it starts collapsed";
   public static readonly productHiddenMenuGroupsToken: string = "The shell's menu groups the app hides";
+  public static readonly productHideMacLayoutButtonToken: string = "Whether the app hides the layout button on macOS";
   public static readonly tabInput: string = "tab";
   public static readonly dockedInput: string = "isDocked";
   public static readonly shownInput: string = "isShown";
