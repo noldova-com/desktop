@@ -1177,6 +1177,7 @@ export class Resources {
   public static readonly escapedMatch: string = "\\$&";
   public static readonly caseInsensitiveGlobalFlags: string = "giu";
   public static readonly unicodeFlag: string = "u";
+  public static readonly appendFlag: string = "a";
   public static readonly uncaughtExceptionEvent: string = "uncaughtExceptionMonitor";
   public static readonly startLogNameParameterName: string = "startLog";
   public static readonly stopTimedOut: string = "The other build's runtime did not stop in time.";
