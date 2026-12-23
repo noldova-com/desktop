@@ -14,7 +14,7 @@ import { pathToFileURL } from "node:url";
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { FailureCode, ModuleState, Request, RestoreDatabaseRequest, ShellMethods, StopPolicy } from "@noldova/desktop.protocol";
-import { type DataDirectory, Migration, ModuleDatabase, RequestContext, RuntimeBuild, RuntimeEntry } from "@noldova/desktop.runtime";
+import { type DataDirectory, Migration, ModuleDatabase, RequestContext, RuntimeBuild, RuntimeEntry, type RuntimeHost } from "@noldova/desktop.runtime";
 
 import { MethodFailureException } from "../../../src/exceptions/method-failure.exception.js";
 import { BackupRecord } from "../../../src/services/database/backup-record.js";
@@ -39,6 +39,7 @@ export class RestoreDatabaseMethodTests {
       await RestoreDatabaseMethodTests.damageAsync(directory);
       const first = await fixture.startAsync(30_000, declarations);
       const failed = first.modules.report.modules.map(t => `${t.state} ${String(t.restorableFrom)}`).join();
+      const offered = RestoreDatabaseMethodTests.describeActions(first);
       const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
 
       const missing = await RestoreDatabaseMethodTests.askAsync(connection, "main:1", "2026-09-30T08:00:00.000Z");
@@ -51,6 +52,7 @@ export class RestoreDatabaseMethodTests {
       await second.waitForStopAsync();
 
       Assert.areEqual(`${ModuleState.Failed} ${RestoreDatabaseMethodTests.MADE_AT}`, failed);
+      Assert.areEqual(`Restore the backup: desktop.restoreDatabase {"module":"notes","backupMadeAt":"${RestoreDatabaseMethodTests.MADE_AT}"}`, offered);
       Assert.areEqual(`${FailureCode.NotFound},${FailureCode.NotFound}`, [missing, other].join());
       Assert.areEqual("restore", reason);
       Assert.areEqual(`${ModuleState.Active} null`, restored);
@@ -67,12 +69,14 @@ export class RestoreDatabaseMethodTests {
       const host = await fixture.startAsync(30_000, declarations);
       const state = host.modules.report.modules.map(t => `${t.state} ${String(t.restorableFrom)}`).join();
       const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      const offered = RestoreDatabaseMethodTests.describeActions(host);
       const refused = await RestoreDatabaseMethodTests.askAsync(connection, "main:1", RestoreDatabaseMethodTests.MADE_AT);
       host.requestStop("test");
       await host.waitForStopAsync();
 
       Assert.areEqual(`${ModuleState.Failed} null`, state);
       Assert.areEqual(FailureCode.NotFound, refused);
+      Assert.areEqual(String.empty, offered);
     });
   }
 
@@ -109,6 +113,11 @@ export class RestoreDatabaseMethodTests {
     Assert.areEqual(String.empty, before);
     Assert.isTrue(running.signal.aborted);
     Assert.areEqual(`notes ${RestoreDatabaseMethodTests.MADE_AT},restore`, asked.join());
+  }
+
+  private static describeActions(host: RuntimeHost): string {
+    return host.notifications.list.notifications.flatMap(t => t.post.actions)
+      .map(t => `${t.title}: ${t.command.name.text} ${JSON.stringify(t.command.commandArguments)}`).join();
   }
 
   private static create(work: WorkTracker, asked: string[]): RestoreDatabaseMethod {

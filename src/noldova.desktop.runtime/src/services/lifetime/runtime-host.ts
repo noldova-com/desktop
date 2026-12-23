@@ -13,8 +13,8 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
 import {
-  type BuildIdentity, Failure, FailureCode, NotificationBroadcast, NotificationPost, NotificationSeverity, PreShellData, RuntimeHandover, SettingKey, ShellClients,
-  ShellEvents, ShellMethods, ShellNotifications
+  type BuildIdentity, CommandRun, Failure, FailureCode, NotificationAction, NotificationBroadcast, NotificationPost, NotificationSeverity, PreShellData,
+  RuntimeHandover, SettingKey, ShellClients, ShellEvents, ShellMethods, ShellNotifications
 } from "@noldova/desktop.protocol";
 
 import { DataDirectoryState } from "../../enums/data-directory-state.js";
@@ -560,12 +560,15 @@ export class RuntimeHost implements IIdleParticipant {
       this.log.diagnostics.write(Resources.formatBackupsNotListed(folder, String(error)));
     }
     this.log.diagnostics.write(Resources.formatDatabaseDamageMet(damage.file, damage.errstr, damage.errcode, checked));
-    this.postDamage(owner, checked);
+    await this.postDamageAsync(owner, checked);
   }
 
-  private postDamage(owner: string, checked: string | null): void {
+  private async postDamageAsync(owner: string, checked: string | null): Promise<void> {
+    const madeAt = this.modules.restorableModuleIds.has(owner) ? await this.findRestorableAsync(owner) : null;
+    const actions = Object.isNull(madeAt) ? [] : [new NotificationAction(
+      Resources.restoreBackupLabel, new CommandRun(ShellMethods.restoreDatabase, { module: owner, backupMadeAt: madeAt }))];
     this.notifications.post(new NotificationPost(ShellNotifications.databaseDamaged, owner, Resources.formatDatabaseDamagedTitle(this.nameOf(owner)),
-      Resources.formatDatabaseDamagedText(checked), NotificationSeverity.Error, null, [], null));
+      Resources.formatDatabaseDamagedText(checked), NotificationSeverity.Error, null, actions, null));
   }
 
   private nameOf(owner: string): string {
@@ -606,7 +609,8 @@ export class RuntimeHost implements IIdleParticipant {
     const checks = new BackupChecks(this.lock.dataDirectory.backupsFolder, processes, diagnostics,
       t => {
         this.forgetDays(new Set([t.owner]));
-        this.postDamage(t.owner, Resources.formatCheckedBackup(t.checkedFile));
+        const posting = this.postDamageAsync(t.owner, Resources.formatCheckedBackup(t.checkedFile));
+        this.backupWork = this.backupWork.then(() => posting);
       }, () => this.trimBackupsAsync(database), t => this.modules.runBetweenSwitchesAsync(t));
     this.checks = checks;
     this.modules.onSwitched(() => {

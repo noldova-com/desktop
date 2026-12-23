@@ -703,7 +703,8 @@ export class Resources {
     ShellMethods.discardFileGrants.text,
     ShellMethods.saveSecret.text,
     ShellMethods.removeSecret.text,
-    ShellMethods.secretStatus.text
+    ShellMethods.secretStatus.text,
+    ShellMethods.restoreDatabase.text
   ];
   public static readonly deviceMethods: readonly string[] = [
     ShellMethods.settings.text,

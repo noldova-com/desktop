@@ -1,0 +1,30 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (restores.question(); as question) {
+  <nol-dialog [title]="resources.formatRestoreTitle(question.displayName)" (dismissed)="restores.cancel()">
+    <p class="nol-restore-text">{{ text() }}</p>
+    <div aria-live="polite">
+      @if (question.work.length > 0) {
+        <p class="nol-restore-text">{{ resources.restoreStopsWork }}</p>
+        <ul class="nol-restore-list">
+          @for (description of question.shown; track $index) {
+            <li>{{ description }}</li>
+          }
+          @if (question.hiddenCount > 0) {
+            <li class="nol-restore-more">{{ resources.formatMoreWork(question.hiddenCount) }}</li>
+          }
+        </ul>
+      }
+    </div>
+    <button nol-button nolDialogAction type="button" data-nol-restore="Restore" [disabled]="restores.isAsking()" (click)="restore()">
+      {{ question.work.length > 0 ? resources.stopWorkAndRestore : resources.restore }}
+    </button>
+    <button nol-button nolDialogAction type="button" [variant]="secondary" data-nol-restore="Cancel" (click)="restores.cancel()">{{ resources.cancel }}</button>
+  </nol-dialog>
+}

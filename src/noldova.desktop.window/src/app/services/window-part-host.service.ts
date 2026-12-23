@@ -991,7 +991,7 @@ export class WindowPartHostService implements IWindowPartHost {
     const isOff = status.state === ModuleState.Off;
     const keepsDocuments = isOff || status.state === ModuleState.Unavailable;
     return new ModuleFailure(status.id, status.displayName, status.state, status.cause, source?.viewNames ?? [], keepsDocuments ? source?.documentNames : [],
-      isOff ? status.switchSetting : null, isTurnedOff);
+      isOff ? status.switchSetting : null, isTurnedOff, status.restorableFrom);
   }
 
   private async activateAsync(status: ModuleStatus, active: ReadonlySet<string>): Promise<ModuleStatus> {

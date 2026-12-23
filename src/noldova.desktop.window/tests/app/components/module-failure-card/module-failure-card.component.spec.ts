@@ -14,10 +14,12 @@ import { ModuleState } from "@noldova/desktop.protocol";
 
 import { ModuleFailureCardComponent } from "../../../../src/app/components/module-failure-card/module-failure-card.component";
 import { ModuleFailure } from "../../../../src/app/models/module-failure";
+import { DatabaseRestoreService } from "../../../../src/app/services/database-restore.service";
 import { ModuleSwitchService } from "../../../../src/app/services/module-switch.service";
 import { SettingsService } from "../../../../src/app/services/settings.service";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { DomFixture } from "../../../fixtures/dom.fixture";
+import { TimeFormatsFixture } from "../../../fixtures/time-formats.fixture";
 
 describe("ModuleFailureCardComponent", () => {
   afterEach(() => AppearanceFixture.reset());
@@ -56,6 +58,25 @@ describe("ModuleFailureCardComponent", () => {
     expect(card.querySelector("h2")?.textContent).toMatch(/^\s*error\s*Clock didn't start\s*$/);
     expect(card.querySelector(".nol-module-failure-card-icon")?.getAttribute("aria-hidden")).toBe("true");
     expect(card.querySelector(".nol-module-failure-card-cause")?.textContent).toBe("It depends on tasks, which is not active.");
+  });
+
+  it("offers the backup a damaged module can be restored from, with its time, and asks before it restores", () => {
+    const asked: string[][] = [];
+    TestBed.configureTestingModule({
+      providers: [new TimeFormatsFixture().provider, { provide: DatabaseRestoreService, useValue: { ask: (...values: string[]) => asked.push(values) } }]
+    });
+    const madeAt = new Date(2026, 11, 22, 9, 5).toISOString();
+    const fixture = TestBed.createComponent(ModuleFailureCardComponent);
+    fixture.componentRef.setInput("failure",
+      new ModuleFailure("clock", "Clock", ModuleState.Failed, "Clock's database is damaged.", [], [], null, false, madeAt));
+    fixture.detectChanges();
+    const button = DomFixture.oneOf(DomFixture.host(fixture), ".nol-module-restore", HTMLButtonElement);
+
+    button.click();
+
+    expect(button.querySelector("span:last-of-type")?.textContent).toContain("Restore the backup of Dec 22, 2026, 9:05 AM");
+    expect(asked).toEqual([["clock", madeAt]]);
+    expect(render("It depends on tasks, which is not active.").querySelector(".nol-module-restore")).toBeNull();
   });
 
   for (const mode of AppearanceFixture.modes)

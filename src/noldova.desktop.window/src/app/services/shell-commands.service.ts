@@ -37,6 +37,7 @@ import { FocusableGroup } from "../models/focusable-group.js";
 import { ProductName } from "../models/product-name.js";
 import { Resources } from "../../resources.js";
 import { SearchPaletteService } from "./search-palette.service.js";
+import { DatabaseRestoreService } from "./database-restore.service.js";
 import { DocumentHistoryService } from "./document-history.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { EditTargetService } from "./edit-target.service.js";
@@ -76,6 +77,7 @@ export class ShellCommandsService {
   private readonly settingsPages: SettingsPageService = inject(SettingsPageService);
   private readonly updates: UpdateService = inject(UpdateService);
   private readonly support: SupportService = inject(SupportService);
+  private readonly restores: DatabaseRestoreService = inject(DatabaseRestoreService);
   private readonly document: Document = inject(DOCUMENT);
   private readonly environment: EnvironmentInjector = inject(EnvironmentInjector);
 
@@ -163,6 +165,14 @@ export class ShellCommandsService {
     new CommandContribution(Resources.restartToUpdateCommand, Resources.restartToUpdateTitle, Resources.restartToUpdateGlyph, null,
       () => this.done(() => this.updates.act(UpdateAction.Restart)), () => this.updates.state().canRestart, null, () => this.updates.state().canRestart),
     new CommandContribution(Resources.openLogFolderCommand, Resources.openLogFolderLabel, Resources.logFolderGlyph, null, () => this.support.openLogFolderAsync()),
+    new CommandContribution(Resources.restoreDatabaseCommand, Resources.restore, Resources.restoreGlyph, null,
+      commandArguments => this.done(() => {
+        const module = ShellCommandsService.textOf(commandArguments, Resources.moduleArgument);
+        const madeAt = ShellCommandsService.textOf(commandArguments, Resources.backupMadeAtArgument);
+        if (!Object.isNull(module) && !Object.isNull(madeAt))
+          this.restores.ask(module, madeAt);
+      }),
+      commandArguments => ShellCommandsService.namesBackup(commandArguments), null, commandArguments => ShellCommandsService.namesBackup(commandArguments)),
     new CommandContribution(Resources.copyDetailsCommand, Resources.copyDetailsLabel, Resources.copyGlyph, null, () => this.support.copyDetailsAsync()),
     new CommandContribution(Resources.openModulesCommand, Resources.openModulesTitle, Resources.modulesGlyph, null,
       () => this.done(() => this.layout.openDocument(ShellDocuments.modulesTab)),
@@ -540,6 +550,11 @@ export class ShellCommandsService {
     const url = ShellCommandsService.textOf(commandArguments, Resources.urlArgument);
     const link = Object.isNull(url) ? null : LinkPolicy.findAllowed(url);
     return !Object.isNull(link) && LinkService.isWeb(link) ? link : null;
+  }
+
+  private static namesBackup(commandArguments: JsonValue): boolean {
+    return !Object.isNull(ShellCommandsService.textOf(commandArguments, Resources.moduleArgument))
+      && !Object.isNull(ShellCommandsService.textOf(commandArguments, Resources.backupMadeAtArgument));
   }
 
   private static textOf(commandArguments: JsonValue, name: string): string | null {

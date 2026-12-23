@@ -290,6 +290,9 @@ export class Resources {
   public static readonly restartToUpdateGlyph: IconName = "restart_alt";
   public static readonly pageArgument: string = "page";
   public static readonly openLogFolderCommand: string = "desktop.openLogFolder";
+  public static readonly restoreDatabaseCommand: string = "desktop.restoreDatabase";
+  public static readonly moduleArgument: string = "module";
+  public static readonly backupMadeAtArgument: string = "backupMadeAt";
   public static readonly copyDetailsCommand: string = "desktop.copyDetails";
   public static readonly openModulesCommand: string = "desktop.openModules";
   public static readonly openModulesTitle: string = "Modules…";
@@ -1163,6 +1166,11 @@ export class Resources {
   public static readonly waitThenUpdate: string = "Wait, then update";
   public static readonly stopWorkAndUpdate: string = "Stop the work and update";
   public static readonly cancel: string = "Cancel";
+  public static readonly restore: string = "Restore";
+  public static readonly stopWorkAndRestore: string = "Stop the work and restore";
+  public static readonly restoreStopsWork: string = "This is still running, and restoring stops it:";
+  public static readonly restoreGlyph: IconName = "history";
+  public static readonly restoreCancelFocusSelector: string = "[data-nol-restore=Cancel]";
   public static readonly quitListLimit: number = 5;
   public static readonly waitFocusSelector: string = "[data-nol-quit=Wait]";
   public static readonly closeNoticeDelay: number = 10000;
@@ -1582,6 +1590,18 @@ export class Resources {
 
   public static formatModulesDidNotStart(count: number): string {
     return count === 1 ? "1 module didn't start" : `${count} modules didn't start`;
+  }
+
+  public static formatRestoreBackup(madeAt: string): string {
+    return `Restore the backup of ${madeAt}`;
+  }
+
+  public static formatRestoreTitle(displayName: string): string {
+    return `Restore ${displayName}?`;
+  }
+
+  public static formatRestoreText(displayName: string, madeAt: string): string {
+    return `${displayName} goes back to its backup of ${madeAt}. Anything saved since then is left out; the damaged file is kept in the data folder.`;
   }
 
   public static formatModuleDidNotStart(displayName: string): string {
