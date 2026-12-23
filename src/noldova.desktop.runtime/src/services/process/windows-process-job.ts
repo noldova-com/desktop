@@ -13,23 +13,27 @@ import { ExitWaitTimedOutException } from "../../exceptions/exit-wait-timed-out.
 import { JobAssignmentFailedException } from "../../exceptions/job-assignment-failed.exception.js";
 import { JobClosedBeforeExitException } from "../../exceptions/job-closed-before-exit.exception.js";
 import type { IWindowsProcessApi } from "../../interfaces/i-windows-process-api.js";
+import type { ProcessTableEntry } from "../../models/process-table-entry.js";
 import { Resources } from "../../resources.js";
 import { ProcessSignals } from "./process-signals.js";
+import { WindowsProcessTableReader } from "./windows-process-table.reader.js";
 
 export class WindowsProcessJob {
   private readonly api: IWindowsProcessApi;
   private readonly handle: bigint;
   private readonly processId: number;
+  private readonly holdsDescendants: boolean;
   private process: bigint | null = null;
 
-  private constructor(api: IWindowsProcessApi, handle: bigint, processId: number) {
+  private constructor(api: IWindowsProcessApi, handle: bigint, processId: number, holdsDescendants: boolean) {
     this.api = api;
     this.handle = handle;
     this.processId = processId;
+    this.holdsDescendants = holdsDescendants;
   }
 
   public static open(api: IWindowsProcessApi, processId: number, holdsDescendants: boolean): WindowsProcessJob {
-    const job = new WindowsProcessJob(api, api.createJob(holdsDescendants), processId);
+    const job = new WindowsProcessJob(api, api.createJob(holdsDescendants), processId, holdsDescendants);
     try {
       const process = api.openProcess(processId, Resources.windowsJobAccess);
       if (Object.isNumber(process))
@@ -48,6 +52,14 @@ export class WindowsProcessJob {
 
   public listProcessIds(): readonly number[] {
     return this.api.listJobProcesses(this.handle).filter(t => t !== this.processId || Object.isNull(this.process) || !this.api.hasExited(this.process));
+  }
+
+  public findConsoleHost(): ProcessTableEntry | null {
+    if (this.holdsDescendants || Object.isNull(this.process))
+      return null;
+    const processId = this.api.readConsoleHost(this.process);
+    const host = Object.isNull(processId) ? null : WindowsProcessTableReader.readEntry(this.api, processId, 0);
+    return this.api.hasExited(this.process) ? null : host;
   }
 
   public async waitForExitAsync(milliseconds: number): Promise<void> {

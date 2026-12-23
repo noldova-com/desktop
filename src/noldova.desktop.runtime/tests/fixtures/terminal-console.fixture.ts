@@ -1,0 +1,100 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { ProcessClock, ProcessSettings } from "@noldova/desktop.runtime";
+
+import type { ProcessEnding } from "../../src/models/process-ending.js";
+import { ProcessRecord } from "../../src/models/process-record.js";
+import { RunningProcess } from "../../src/models/running-process.js";
+import { WindowsProcessEnder } from "../../src/services/process/windows-process-ender.js";
+import { WindowsProcessKiller } from "../../src/services/process/windows-process-killer.js";
+import { WindowsProcessTableReader } from "../../src/services/process/windows-process-table.reader.js";
+import { MissingEndingException } from "../exceptions/missing-ending.exception.js";
+import { SimulatedProcessesFixture } from "./simulated-processes.fixture.js";
+import { WindowsProcessApiFixture } from "./windows-process-api.fixture.js";
+
+export class TerminalConsoleFixture implements Disposable {
+  public static readonly SHELL: number = 900_901;
+  public static readonly HOST: number = 900_902;
+  public static readonly ENDED_PARENT: number = 900_903;
+  public static readonly PROGRAM: number = 900_904;
+  public static readonly WINDOWED: number = 900_905;
+  public static readonly OTHER_HOST: number = 900_906;
+  public static readonly OTHER_WINDOW: number = 900_907;
+  public static readonly DETACHED: number = 900_908;
+  public static readonly EARLIER: number = 900_909;
+  private static readonly STEP: number = 100;
+
+  private readonly simulated: SimulatedProcessesFixture = new SimulatedProcessesFixture();
+  private readonly starts: Map<number, number> = new Map();
+  private readonly requested: number = ProcessClock.create("win32").now() - 10_000;
+
+  public readonly windows: WindowsProcessApiFixture = new WindowsProcessApiFixture();
+  public endsShellFirst: boolean = false;
+  public onClose: () => void = () => undefined;
+  public onListing: (count: number) => void = () => undefined;
+
+  public constructor() {
+    this.windows.rest = () => {
+      this.onListing(this.windows.listings);
+      return this.format();
+    };
+    this.add(TerminalConsoleFixture.HOST, null, 0);
+    this.add(TerminalConsoleFixture.SHELL, TerminalConsoleFixture.HOST, 1);
+  }
+
+  public get signals(): string {
+    return this.simulated.signals.join(",");
+  }
+
+  public add(processId: number, consoleHost: number | null, step: number): void {
+    this.simulated.add(processId, 0);
+    this.starts.set(processId, this.requested + step * TerminalConsoleFixture.STEP);
+    if (Object.isNull(consoleHost))
+      this.windows.consoleHosts.delete(processId);
+    else
+      this.windows.consoleHosts.set(processId, consoleHost);
+  }
+
+  public remove(processId: number): void {
+    this.simulated.remove(processId);
+    this.starts.delete(processId);
+  }
+
+  public async stopAsync(holdsDescendants: boolean = false): Promise<ProcessEnding> {
+    const clock = ProcessClock.create("win32");
+    const reader = new WindowsProcessTableReader(this.windows, clock);
+    const ender = new WindowsProcessEnder(this.windows, reader, new WindowsProcessKiller(this.windows, reader), new ProcessSettings(300, 600), clock);
+    const record = new ProcessRecord(1, "notes", TerminalConsoleFixture.SHELL, "cmd", "C:\\Windows\\System32\\cmd.exe", clock.boot, this.requested, this.requested + 1_000,
+      this.requested + 1_000, clock.offset());
+    const exited = Promise.withResolvers<number>();
+    this.windows.listProcesses();
+    this.windows.listings = 0;
+    ender.adopt(record.processId, holdsDescendants);
+    ender.claim(record);
+    if (this.endsShellFirst)
+      this.remove(TerminalConsoleFixture.SHELL);
+    const [ending] = await ender.stopAsync([new RunningProcess(record, new Date(), exited.promise, "SIGHUP", () => {
+      this.remove(TerminalConsoleFixture.SHELL);
+      this.onClose();
+      exited.resolve(clock.now());
+    })], []);
+    if (Object.isUndefined(ending))
+      throw new MissingEndingException();
+    return ending;
+  }
+
+  public [Symbol.dispose](): void {
+    this.simulated[Symbol.dispose]();
+  }
+
+  private format(): string {
+    return [...this.starts].map(([processId, started]) => `${processId}\t${TerminalConsoleFixture.ENDED_PARENT}\t${started}\tC:\\Tools\\tool.exe`).join("\n");
+  }
+}

@@ -985,6 +985,39 @@ export class NodePtyTerminalsTests {
 
   @TestMethod
   @PlatformFixture.windowsOnly()
+  public async endsAProgramOfANestedShellThatOutlivesItsTerminalButNotAnAppItLaunchedOnWindows(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    await writeFile(path.join(folder.path, "outlive.cjs"), `
+      process.on("SIGHUP", () => undefined);
+      const app = require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => undefined, 60000)"], { detached: true, stdio: "ignore" });
+      app.unref();
+      console.log("launched=" + process.pid + " " + app.pid + "; started=" + process.pid + " started=" + app.pid + ".");
+      setTimeout(() => process.exit(), 60000);`);
+    const terminal = await ProcessSupervisorFixture.create(settings).startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE,
+      NodePtyTerminalsTests.requestLine(folder.path, "/d /q /k", {}));
+    const output = NodePtyTerminalsTests.collect(terminal);
+    try {
+      await NodePtyTerminalsTests.reachesFolderAsync(terminal, output, null, folder.path);
+      terminal.write(`"${NodePtyTerminalsTests.COMMAND_PROMPT}" /d /q /c ""${process.execPath}" outlive.cjs"\r`);
+      await ProcessSupervisorFixture.printedAsync(terminal, output, /started=\d+ started=\d+\./u);
+      const [program, app] = ProgramFixture.readLaunched(output());
+
+      const isClean = await terminal.stopAsync();
+
+      Assert.isFalse(ProgramFixture.isRunning(program), `The program outlived its terminal. ${settings.diagnostics.text}`);
+      Assert.isTrue(ProgramFixture.isRunning(app), `The app ended with the terminal. ${settings.diagnostics.text}`);
+      Assert.isFalse(isClean, settings.diagnostics.text);
+      Assert.isTrue(settings.diagnostics.text.includes(String(program)), settings.diagnostics.text);
+    }
+    finally {
+      await terminal.stopAsync();
+      await ProgramFixture.endLaunchedAsync(output());
+    }
+  }
+
+  @TestMethod
+  @PlatformFixture.windowsOnly()
   public async readsTheFolderOfTheCommandPromptThatWaitsNestedAndIn32BitsAndNoneWhileAProgramRunsOnWindows(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();

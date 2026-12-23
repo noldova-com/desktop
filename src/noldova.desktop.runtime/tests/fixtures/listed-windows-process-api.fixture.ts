@@ -29,6 +29,10 @@ export class ListedWindowsProcessApiFixture implements IWindowsProcessApi {
     return this.api.readCreationTime(handle);
   }
 
+  public readConsoleHost(handle: bigint): number | null {
+    return this.api.readConsoleHost(handle);
+  }
+
   public readImagePath(handle: bigint): string | null {
     return this.api.readImagePath(handle);
   }

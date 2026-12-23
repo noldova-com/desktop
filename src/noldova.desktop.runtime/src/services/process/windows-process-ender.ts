@@ -31,6 +31,7 @@ export class WindowsProcessEnder implements IProcessEnder {
   private readonly adopted: Map<number, WindowsProcessJob> = new Map();
   private readonly unadopted: Map<number, unknown> = new Map();
   private readonly jobs: Map<ProcessRecord, WindowsProcessJob> = new Map();
+  private readonly consoleHosts: Map<ProcessRecord, ProcessTableEntry> = new Map();
   private readonly reader: IProcessTableReader;
   private readonly killer: WindowsProcessKiller;
   private readonly settings: ProcessSettings;
@@ -70,8 +71,10 @@ export class WindowsProcessEnder implements IProcessEnder {
   }
 
   public async stopAsync(running: readonly RunningProcess[], kept: readonly KeptProgram[]): Promise<readonly ProcessEnding[]> {
-    for (const item of running)
+    for (const item of running) {
+      this.noteConsoleHost(item.record);
       item.beginEnd();
+    }
     try {
       const bound = Date.now() + this.settings.graceMilliseconds;
       const deadline = this.clock.now() + this.settings.graceMilliseconds;
@@ -139,7 +142,15 @@ export class WindowsProcessEnder implements IProcessEnder {
 
   private addMembers(table: ProcessTable, record: ProcessRecord, tree: readonly ProcessTableEntry[]): readonly ProcessTableEntry[] {
     const members = this.jobs.get(record)?.listProcessIds() ?? [];
-    return [...tree, ...table.entries.filter(t => members.includes(t.processId) && !tree.some(u => u.processId === t.processId))];
+    const host = this.consoleHosts.get(record);
+    const attached = Object.isUndefined(host) ? [] : table.findAttached(host);
+    return [...tree, ...table.entries.filter(t => (members.includes(t.processId) || attached.includes(t)) && !tree.some(u => u.processId === t.processId))];
+  }
+
+  private noteConsoleHost(record: ProcessRecord): void {
+    const host = this.jobs.get(record)?.findConsoleHost() ?? null;
+    if (!Object.isNull(host) && record.isAfterRequest(host))
+      this.consoleHosts.set(record, host);
   }
 
   private forget(processId: number): void {
@@ -150,6 +161,7 @@ export class WindowsProcessEnder implements IProcessEnder {
   private close(record: ProcessRecord): void {
     this.jobs.get(record)?.close();
     this.jobs.delete(record);
+    this.consoleHosts.delete(record);
   }
 
   private findTree(table: ProcessTable, record: ProcessRecord, exited: number | undefined): readonly ProcessTableEntry[] {
