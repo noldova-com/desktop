@@ -122,7 +122,7 @@ describe("WindowRowComponent", () => {
         AppearanceFixture.expectPixels(box.top, settings.top);
         expect([style.backgroundColor, style.color]).toEqual([ButtonLookFixture.resolveColor("--nol-input"), ButtonLookFixture.resolveColor("--nol-text-muted")]);
         expect([style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor]).toEqual(Array<string>(4).fill(ButtonLookFixture.resolveColor("--nol-menu-border")));
-        AppearanceFixture.expectLook(style.borderTopLeftRadius, theme, "radius-medium", "border-radius");
+        AppearanceFixture.expectLook(style.borderTopLeftRadius, theme, "radius-small", "border-radius");
         const probe = row.appendChild(document.createElement("span"));
         probe.style.fontSize = "var(--nol-text-small)";
         const small = getComputedStyle(probe).fontSize;
