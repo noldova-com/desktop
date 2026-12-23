@@ -42,4 +42,11 @@ describe("MenuGroupOrder", () => {
     expect(MenuGroupOrder.of([group("a"), about, group("b"), group("x", null, "desktop.about"), group("y", "notes.gone")]).map(t => t.name))
       .toEqual(["notes.a", "notes.b", "notes.y", "notes.x", "desktop.about"]);
   });
+
+  it("keeps the shell's last group last when a module's group asks to stand after it, or after one that does", () => {
+    const about = MenuGroup.dynamic("desktop.about", "notes.tools", false);
+
+    expect(MenuGroupOrder.of([about, group("a"), group("x", "desktop.about"), group("y", "notes.x"), group("z", null, "desktop.about")]).map(t => t.name))
+      .toEqual(["notes.a", "notes.z", "notes.x", "notes.y", "desktop.about"]);
+  });
 });
