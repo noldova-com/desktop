@@ -32,6 +32,7 @@ export class RuntimePart implements IRuntimePart {
     const hasBoard = existsSync(path.join(context.moduleFolder, Resources.boardMarker));
     const hasWide = existsSync(path.join(context.moduleFolder, Resources.wideMarker));
     const hasUndo = existsSync(path.join(context.moduleFolder, Resources.undoMarker));
+    const hasTabRow = existsSync(path.join(context.moduleFolder, Resources.tabRowMarker));
     const hasCancel = existsSync(path.join(context.moduleFolder, Resources.cancelMarker));
     const hasQuestion = existsSync(path.join(context.moduleFolder, Resources.questionMarker));
     this.isHolding = existsSync(path.join(context.moduleFolder, Resources.holdFirstOptionsMarker));
@@ -45,7 +46,7 @@ export class RuntimePart implements IRuntimePart {
           this.isHolding = false;
           await new Promise<void>(resolve => this.held.push(resolve));
         }
-        return { isMany, isLongCount, hasWelcome, hasSessions, hasFeed, hasBoard, hasWide, hasUndo, hasCancel, hasQuestion, runtime };
+        return { isMany, isLongCount, hasWelcome, hasSessions, hasFeed, hasBoard, hasWide, hasUndo, hasTabRow, hasCancel, hasQuestion, runtime };
       }
     });
     context.registerMethod(Resources.holdOptionsMethod, {

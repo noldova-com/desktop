@@ -65,6 +65,18 @@ export class BuildTests {
   }
 
   @TestMethod
+  public async buildsATestVariantWithTheBrowserTabsInTheTitleBarIntoAnOutputFolderAsync(): Promise<void> {
+    const steps = new BuildStepsFixture();
+    const output = path.resolve("out");
+
+    const result = await BuildTests.runAsync(steps, tmpdir(), ["--test", "--browser-tabs", "--output", "out"]);
+
+    Assert.areEqual(0, result.exitCode, result.output);
+    Assert.areEqual(["prepare", "packages true  false null null", "angular-packages", "modules true ", `product ${output}`, "icons", "desktop-version",
+      `artifacts 0 ${output} 1.2.3`, "product-file browser-tabs", "gallery false", "install-angular ", "electron", `window ${path.join(output, "window")}`].join("|"), steps.steps.join("|"));
+  }
+
+  @TestMethod
   public async buildsThePackagesAndTheirTestsWithoutTheWindowForTheSecondPartAsync(): Promise<void> {
     const steps = new BuildStepsFixture();
 
@@ -144,7 +156,11 @@ export class BuildTests {
       ["--test", "--document-tabs"],
       ["--document-tabs", "--output", "out"],
       ["--packaged", "--document-tabs", "--output", "out"],
-      ["--test", "--document-tabs", "--document-tabs", "--output", "out"]
+      ["--test", "--document-tabs", "--document-tabs", "--output", "out"],
+      ["--test", "--browser-tabs"],
+      ["--packaged", "--browser-tabs", "--output", "out"],
+      ["--test", "--browser-tabs", "--document-tabs", "--output", "out"],
+      ["--test", "--browser-tabs", "--browser-tabs", "--output", "out"]
     ];
 
     for (const buildArguments of cases) {

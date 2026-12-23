@@ -16,5 +16,6 @@ export class NotesState {
   public static readonly continued: WritableSignal<number> = signal(0);
   public static readonly isUndoable: WritableSignal<boolean> = signal(true);
   public static readonly undone: WritableSignal<number> = signal(0);
+  public static readonly hasTabRow: WritableSignal<boolean> = signal(false);
   public static readonly saving: WritableSignal<"saves" | "fails" | "hangs"> = signal("saves");
 }
