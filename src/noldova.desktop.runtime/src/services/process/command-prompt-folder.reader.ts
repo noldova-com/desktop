@@ -35,8 +35,8 @@ export class CommandPromptFolderReader {
     return new CommandPromptFolderReader(platform, NativeAddon.locate(Resources.windowsAddonFile), environment);
   }
 
-  private static isRow(value: unknown): value is readonly [number, number] {
-    return Array.isArray(value) && value.length === Resources.windowsProcessRowLength && value.every(t => Object.isNumber(t));
+  private static isRow(value: unknown): value is readonly [number, number, bigint] {
+    return Array.isArray(value) && value.length === Resources.windowsProcessTimeRowLength && Object.isNumber(value[0]) && Object.isNumber(value[1]) && Object.isBigInt(value[2]);
   }
 
   public readAsync(processId: number, started: Date): Promise<string | null> {
@@ -60,13 +60,13 @@ export class CommandPromptFolderReader {
   }
 
   private readWaiting(own: OpenedProcess, handles: bigint[]): string | null {
-    const listed = this.addon.expect(this.addon.load().listProcesses(),
-      (t): t is readonly (readonly [number, number])[] => Array.isArray(t) && t.every(u => CommandPromptFolderReader.isRow(u)));
+    const listed = this.addon.expect(this.addon.load().listProcessTimes(),
+      (t): t is readonly (readonly [number, number, bigint])[] => Array.isArray(t) && t.every(u => CommandPromptFolderReader.isRow(u)));
     const passed = new Set<number>();
     let current = own;
     while (this.isCommandPrompt(current)) {
       passed.add(current.processId);
-      const children = this.openChildren(listed.filter(([t, u]) => u === current.processId && !passed.has(t)).map(([t]) => t), current, handles);
+      const children = this.openChildren(listed.filter(([t, u, v]) => u === current.processId && !passed.has(t) && v >= current.created), handles);
       if (Object.isNull(children) || children.length > 1)
         return null;
       const child = children[0];
@@ -82,13 +82,13 @@ export class CommandPromptFolderReader {
     return Object.isNull(folder) || Resources.windowsDriveRootPattern.test(folder) || !folder.endsWith(path.win32.sep) ? folder : folder.slice(0, -1);
   }
 
-  private openChildren(processIds: readonly number[], parent: OpenedProcess, handles: bigint[]): readonly OpenedProcess[] | null {
+  private openChildren(listed: readonly (readonly [number, number, bigint])[], handles: bigint[]): readonly OpenedProcess[] | null {
     const children: OpenedProcess[] = [];
-    for (const processId of processIds) {
+    for (const [processId, , created] of listed) {
       const child = this.open(processId, handles);
-      if (Object.isNull(child))
+      if (Object.isNull(child) || child.created !== created)
         return null;
-      if (child.created >= parent.created && !this.addon.expect(this.addon.load().hasExited(child.handle), Object.isBoolean))
+      if (!this.addon.expect(this.addon.load().hasExited(child.handle), Object.isBoolean))
         children.push(child);
     }
     return children;

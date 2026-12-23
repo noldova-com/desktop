@@ -12,8 +12,11 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { AddonUnexpectedValueException } from "@noldova/desktop.runtime";
 
+import type { IWindowsFolderAddon } from "../../../src/interfaces/i-windows-folder-addon.js";
+import { NativeAddon } from "../../../src/services/native/native-addon.js";
 import { CommandPromptFolderReader } from "../../../src/services/process/command-prompt-folder.reader.js";
 import { AddonModuleFixture } from "../../fixtures/addon-module.fixture.js";
+import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { WindowsProcessApiFixture } from "../../fixtures/windows-process-api.fixture.js";
 
 @TestClass
@@ -24,7 +27,7 @@ export class CommandPromptFolderReaderTests {
   private static readonly CMD_32: string = "C:\\Windows\\SysWOW64\\cmd.exe";
   private static readonly NOTEPAD: string = "C:\\Windows\\System32\\notepad.exe";
 
-  private static row(processId: number, parentId: number, later: number, program: string | null, folder: string | null = null, fields: Readonly<Record<string, boolean>> = {}): string {
+  private static row(processId: number, parentId: number, later: number, program: string | null, folder: string | null = null, fields: Readonly<Record<string, boolean | string>> = {}): string {
     const created = String(WindowsProcessApiFixture.toFileTime(CommandPromptFolderReaderTests.STARTED + later));
     return `[${processId}, ${JSON.stringify({ parentId, created, program, folder, ...fields })}]`;
   }
@@ -38,7 +41,7 @@ export class CommandPromptFolderReaderTests {
       return {
         opened,
         open,
-        listProcesses: () => [...processes].map(([id, t]) => [id, t.parentId]),
+        listProcessTimes: () => [...processes].map(([id, t]) => [id, t.parentId, BigInt(t.listed ?? t.created)]),
         openProcess: (id, access) => {
           opened.push(id);
           if (!processes.has(id) || of(id).isDenied || access !== 0x100410)
@@ -76,12 +79,30 @@ export class CommandPromptFolderReaderTests {
 
   @TestMethod
   public async followsAnOnlyChildThatIsACommandPromptAndPassesOverOnesThatEndedOrStartedBeforeTheirParent(): Promise<void> {
-    Assert.areEqual("D:\\inner opened 10,11,13,12,14 left 0", await CommandPromptFolderReaderTests.readAsync([
+    Assert.areEqual("D:\\inner opened 10,11,12,14 left 0", await CommandPromptFolderReaderTests.readAsync([
       CommandPromptFolderReaderTests.row(10, 4, 0, CommandPromptFolderReaderTests.CMD, "C:\\work\\"),
       CommandPromptFolderReaderTests.row(11, 10, 5, CommandPromptFolderReaderTests.CMD_32, "C:\\middle\\"),
       CommandPromptFolderReaderTests.row(12, 11, 9, CommandPromptFolderReaderTests.CMD, "D:\\inner\\"),
       CommandPromptFolderReaderTests.row(13, 10, -5, CommandPromptFolderReaderTests.NOTEPAD),
       CommandPromptFolderReaderTests.row(14, 12, 12, CommandPromptFolderReaderTests.NOTEPAD, null, { isExited: true })
+    ]));
+  }
+
+  @TestMethod
+  public async passesOverAnEarlierProcessItCannotOpenWhoseEndedParentHadTheShellsId(): Promise<void> {
+    Assert.areEqual("C:\\work opened 10 left 0", await CommandPromptFolderReaderTests.readAsync([
+      CommandPromptFolderReaderTests.row(10, 4, 0, CommandPromptFolderReaderTests.CMD, "C:\\work\\"),
+      CommandPromptFolderReaderTests.row(11, 10, -5, null, null, { isDenied: true })
+    ]));
+  }
+
+  @TestMethod
+  public async answersNullForAChildWhoseIdAnotherProcessTookSinceTheListing(): Promise<void> {
+    const listed = String(WindowsProcessApiFixture.toFileTime(CommandPromptFolderReaderTests.STARTED + 5));
+
+    Assert.areEqual("null opened 10,11 left 0", await CommandPromptFolderReaderTests.readAsync([
+      CommandPromptFolderReaderTests.row(10, 4, 0, CommandPromptFolderReaderTests.CMD, "C:\\work\\"),
+      CommandPromptFolderReaderTests.row(11, 10, 9, CommandPromptFolderReaderTests.CMD, "C:\\other\\", { listed })
     ]));
   }
 
@@ -127,6 +148,24 @@ export class CommandPromptFolderReaderTests {
   }
 
   @TestMethod
+  @PlatformFixture.windowsOnly()
+  public listsEveryProcessWithItsParentAndStartOnWindowsAlsoOneItCannotOpen(): void {
+    const addon = new NativeAddon<IWindowsFolderAddon>(NativeAddon.locate("windows-process.node"), ["listProcessTimes", "openProcess", "readCreationTime", "closeHandle"]).load();
+    const listed = addon.listProcessTimes();
+    Assert.isTrue(Array.isArray(listed));
+    const rows = new Map(Array.from(Object(listed), ([id, parentId, created]) => [id, [parentId, created]]));
+    const handle = Object(addon.openProcess(process.pid, 0x1000)).valueOf();
+    try {
+      Assert.areEqual(`${process.ppid},${addon.readCreationTime(handle)}`, String(rows.get(process.pid)));
+      Assert.isTrue(Object.isNumber(Object(addon.openProcess(4, 0x100410)).valueOf()));
+      Assert.isTrue(rows.get(4)?.[1] > 0n && rows.get(4)?.[1] < rows.get(process.pid)?.[1]);
+    }
+    finally {
+      addon.closeHandle(handle);
+    }
+  }
+
+  @TestMethod
   @TestData("darwin")
   @TestData("linux")
   public async answersNullWithoutLoadingTheAddonOnAnotherSystem(platform: string): Promise<void> {
@@ -136,8 +175,11 @@ export class CommandPromptFolderReaderTests {
   }
 
   @TestMethod
-  @TestData("listProcesses: () => [[10]]")
-  @TestData("listProcesses: () => 'none'")
+  @TestData("listProcessTimes: () => [[10, 4]]")
+  @TestData("listProcessTimes: () => [['10', 4, 5n]]")
+  @TestData("listProcessTimes: () => [[10, '4', 5n]]")
+  @TestData("listProcessTimes: () => [[10, 4, 5]]")
+  @TestData("listProcessTimes: () => 'none'")
   @TestData("openProcess: () => null")
   @TestData("readCreationTime: () => 5")
   @TestData("readImagePath: () => 5")
