@@ -2230,6 +2230,7 @@ export class Resources {
   public static readonly packageContentsVersionField: "version" = "version";
   public static readonly packageContentsUnpackedField: "unpackedFiles" = "unpackedFiles";
   public static readonly packageContentsModulesField: "modules" = "modules";
+  public static readonly packageContentsWebViewsField: "hasWebViews" = "hasWebViews";
   public static readonly packedModuleIdField: "id" = "id";
   public static readonly packedModulePlatformsField: "platforms" = "platforms";
   public static readonly packedModuleDependenciesField: "dependencies" = "dependencies";
