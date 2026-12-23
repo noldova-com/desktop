@@ -15,7 +15,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { FailureCode } from "@noldova/desktop.protocol";
 import {
   LastingPseudoTerminalOptions, MethodFailureException, PosixProcessApi, ProcessClock, ProcessStartFailedException, ProcessSupervisor, PseudoTerminalKeyTakenException,
-  PseudoTerminalNotFoundException, PseudoTerminalRequest, WindowsProcessApi
+  PseudoTerminalNotFoundException, PseudoTerminalRequest, UpdatePreparingException, WindowsProcessApi
 } from "@noldova/desktop.runtime";
 
 import { FailingConnectorFixture } from "../../fixtures/failing-connector.fixture.js";
@@ -147,6 +147,21 @@ export class LastingPseudoTerminalsTests {
     Assert.areEqual("shell-1", taken.key);
     Assert.isNotNull(failed.cause ?? null);
     Assert.areEqual("shell-2", absent.key);
+  }
+
+  @TestMethod
+  public async opensNoLastingTerminalOnceAnUpdateIsPreparedWhileItLooksTheProgramUp(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using host = await HeldTerminalLinkFixture.createAsync();
+    const processes = LastingPseudoTerminalsTests.create(settings, host);
+
+    const starting = processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, LastingPseudoTerminalsTests.request(host, "shell-1"));
+    processes.pause();
+    await Assert.throwsAsync(() => starting, UpdatePreparingException);
+    const listed = await processes.listLastingPseudoTerminalsAsync(ProcessSupervisorFixture.MODULE);
+    await processes.stopAllAsync();
+
+    Assert.areEqual(0, listed.length);
   }
 
   @TestMethod

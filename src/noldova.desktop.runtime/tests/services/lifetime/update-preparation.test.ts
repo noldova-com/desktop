@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
+import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -32,6 +33,7 @@ import { WindowsProcessApiFixture } from "../../fixtures/windows-process-api.fix
 export class UpdatePreparationTests {
   private static readonly READ: QualifiedName = new QualifiedName("watch", "echo");
   private static readonly PART: string = [
+    "import { writeFileSync } from \"node:fs\";",
     "import path from \"node:path\";",
     String.empty,
     "export class RuntimePart {",
@@ -43,6 +45,7 @@ export class UpdatePreparationTests {
     "        isVerbatim: false, secretInput: null, expectedFolder: null };",
     "      const outcome = await context.startProcessAsync(request).then(() => \"started\", error => error.constructor.name);",
     "      heard.push(`${isPreparing} ${outcome}`);",
+    "      writeFileSync(new URL(\"heard\", import.meta.url), outcome);",
     "    });",
     "    context.registerMethod(`${context.moduleId}.echo`, { handleAsync: async () => ({ isPreparing: context.updates.isPreparing, heard }) });",
     "  }",
@@ -58,7 +61,9 @@ export class UpdatePreparationTests {
     return RuntimeHostFixture.runAsync(async fixture => {
       await using folder = await TemporaryFolderFixture.createAsync();
       const installation = UpdateBarrierFixture.open(folder.path);
-      await fixture.startAsync(30_000, await fixture.writeModulesAsync([new ModuleSourceFixture("watch", UpdatePreparationTests.PART)]), undefined, process.env,
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("watch", UpdatePreparationTests.PART)]);
+      const heard = path.join(path.dirname(declarations), "heard");
+      await fixture.startAsync(30_000, declarations, undefined, process.env,
         new ServerSettings(undefined, undefined, undefined, undefined, 5_000, 20), installation.folder);
       const { connection: mainProcess } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
       const before = await RuntimeHostFixture.callAsync(mainProcess, "main:1", UpdatePreparationTests.READ, null);
@@ -68,6 +73,7 @@ export class UpdatePreparationTests {
 
       mainProcess.sendMessages(new Request("main:2", ShellMethods.update, new UpdateRequest(installation.folder).toJson()));
       await RuntimeHostFixture.readMessagesAsync(mainProcess, 2);
+      await WaitFixture.untilAsync(() => existsSync(heard), 30_000);
       holder.kill();
       await UpdateBarrierFixture.readEventAsync(mainProcess, ShellEvents.updateEnded);
       const { connection: late } = await fixture.handshakeAsync("late", RuntimeBuild.identity);

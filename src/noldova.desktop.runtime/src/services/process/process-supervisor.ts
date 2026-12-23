@@ -348,6 +348,7 @@ export class ProcessSupervisor {
     const launch = await this.resolver.resolveAsync(program, request.arguments, environment);
     if (launch.isVerbatim)
       throw new PseudoTerminalBatchRefusedException(program);
+    this.checkStart(moduleId, request.program, request.signal);
     if (!Object.isNull(request.lasting))
       return this.launchLastingAsync(moduleId, program, launch, request, request.lasting);
     const requested = this.clock.now();

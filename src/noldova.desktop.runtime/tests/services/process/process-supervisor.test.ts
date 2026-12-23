@@ -1248,6 +1248,22 @@ export class ProcessSupervisorTerminalsTests {
   }
 
   @TestMethod
+  public async opensNoTerminalOnceAnUpdateIsPreparedWhileItLooksTheProgramUp(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.create(settings);
+    const library = new PseudoTerminalLibraryFixture();
+
+    const starting = processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTerminalsTests.request(library, folder.path, [ProgramFixture.WAIT]));
+    processes.pause();
+    const refused = await Assert.throwsAsync(() => starting, UpdatePreparingException);
+
+    Assert.areEqual(`${process.execPath} was not started for the module notes, because the runtime is preparing for an update.`, refused.message);
+    Assert.areEqual(0, library.started.length);
+    Assert.areEqual(0, processes.programs.length);
+  }
+
+  @TestMethod
   public async endsATerminalItCannotRecordAndStopsTheLibrarysOutputWorker(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     using lock = OwnershipLock.acquire(new DataDirectory(folder.path));
