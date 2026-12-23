@@ -26,7 +26,10 @@ export class PackagedUnpackedFiles {
   }
 
   public static async verifyAsync(resources: string, configuration: string): Promise<string> {
-    const listed = PackagedUnpackedFiles.readList(await readFile(configuration, Resources.textEncoding), configuration);
+    return PackagedUnpackedFiles.verifyListAsync(resources, PackagedUnpackedFiles.readList(await readFile(configuration, Resources.textEncoding), configuration));
+  }
+
+  public static async verifyListAsync(resources: string, listed: readonly string[]): Promise<string> {
     const archive = path.join(resources, Resources.packagedArchiveFile);
     const unpacked = path.join(resources, Resources.packagedUnpackedFolder);
     const patterns = listed.filter(t => t.startsWith(Resources.unpackedPackagePrefix));

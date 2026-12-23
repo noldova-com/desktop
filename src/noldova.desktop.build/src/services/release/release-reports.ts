@@ -24,10 +24,12 @@ import { Resources } from "../../resources.ts";
 export class ReleaseReports {
   private readonly signedPlatforms: readonly string[];
   private readonly targets: readonly PackageTarget[];
+  private readonly installed: readonly string[];
 
-  public constructor(signedPlatforms: readonly string[], targets: readonly PackageTarget[]) {
+  public constructor(signedPlatforms: readonly string[], targets: readonly PackageTarget[], installed: readonly string[] = []) {
     this.signedPlatforms = signedPlatforms;
     this.targets = targets;
+    this.installed = installed;
   }
 
   public async verifyAsync(folder: string): Promise<VerifiedReports> {
@@ -64,7 +66,7 @@ export class ReleaseReports {
     }
     if (problems.length > 0)
       throw new BuildException(Resources.formatReportsMismatch(problems));
-    return new VerifiedReports(Resources.formatReportsVerified(this.signedPlatforms), this.targets.filter(t => !reports.some(u => u.target === t.id && u.isStarted)),
+    return new VerifiedReports(Resources.formatReportsVerified(this.signedPlatforms), this.targets.filter(t => !this.installed.includes(t.id) && !reports.some(u => u.target === t.id && u.isStarted)),
       [...new Set(reports.flatMap(t => t.sourcePages))]);
   }
 

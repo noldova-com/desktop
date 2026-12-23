@@ -93,7 +93,7 @@ export class LiveViewService {
     this.mark(tab.key, true);
     this.hold(slot, view);
     view.ref.changeDetectorRef.markForCheck();
-    afterNextRender(() => view.restore(), { injector: this.environment });
+    afterNextRender({ earlyRead: () => view.place(), mixedReadWrite: () => view.restore() }, { injector: this.environment });
     return view.ref.instance;
   }
 

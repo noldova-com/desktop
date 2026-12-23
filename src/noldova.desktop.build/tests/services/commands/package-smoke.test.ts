@@ -19,6 +19,8 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
 import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
+import { PackageContents } from "../../../src/models/packaging/package-contents.js";
+import { PackedModule } from "../../../src/models/packaging/packed-module.js";
 import { PackageReport } from "../../../src/models/packaging/package-report.js";
 import { ProcessResult } from "../../../src/models/processes/process-result.js";
 import { Resources } from "../../../src/resources.js";
@@ -689,6 +691,30 @@ export class PackageSmokeTests {
     Assert.isFalse(afterFailure?.isStarted ?? true);
     Assert.areEqual(0, passed.exitCode, passed.output);
     Assert.isTrue(afterPass?.isStarted ?? false);
+  }
+
+  @TestMethod
+  public async checksAPackageAgainstTheContentsItIsGivenRatherThanTheAppsSourceAsync(): Promise<void> {
+    await using app = await InstalledAppFixture.createAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const manifest = await readFile(path.join(app.path, "package.json"), "utf8");
+    await app.writeAppFileAsync("package.json", manifest.replace("\"version\":\"1.2.3\"", "\"version\":\"0.9.0\""));
+    const contents = new PackageContents("1.2.3", [], [new PackedModule("notes", null, [], null)]);
+    const outputs: string[] = [];
+    const exitCodes: number[] = [];
+
+    for (const modules of [[{ id: "notes", state: "Active", cause: null }], []]) {
+      const runner = new SmokeRunnerFixture();
+      runner.modules = modules;
+      const output = new PassThrough();
+      const chunks: string[] = [];
+      output.on("data", (t: Buffer) => chunks.push(t.toString()));
+      exitCodes.push(await new PackageSmoke(app.path, "darwin", "x64", runner, new RecordingTemporaryFolderFixture(parent.path), "/proc", {}, output, contents).runAsync([]));
+      outputs.push(chunks.join(String.empty));
+    }
+
+    Assert.areEqual("0,1", exitCodes.join(), outputs.join("\n"));
+    Assert.isTrue(outputs[1]?.includes(Resources.formatPackagedModuleMissing("notes")) === true, outputs[1]);
   }
 
   @TestMethod

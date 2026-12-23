@@ -19,12 +19,12 @@ export class LiveView {
   private readonly offsets: Map<Element, ScrollOffset> = new Map();
   private readonly scrolled: Set<Element> = new Set();
   private readonly lost: Set<Element> = new Set();
+  private readonly placed: Map<Element, ScrollOffset> = new Map();
   private frame: number | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private focused: HTMLElement | null = null;
   private slotValue: HTMLElement | null = null;
   private isInPlace: boolean = true;
-  private hasLeft: boolean = false;
   private isConcealedValue: boolean = false;
 
   public readonly tab: Tab;
@@ -61,13 +61,14 @@ export class LiveView {
       this.keepPlace();
     this.uncover();
     this.element.remove();
-    this.hasLeft = true;
     this.slotValue = null;
   }
 
   public enter(slot: HTMLElement): void {
     slot.append(this.element);
     this.slotValue = slot;
+    for (const element of this.offsets.keys())
+      this.lost.add(element);
   }
 
   public reveal(): void {
@@ -77,17 +78,25 @@ export class LiveView {
     this.uncover();
   }
 
+  public place(): void {
+    for (const [element, offset] of this.offsets)
+      if (this.lost.has(element) && this.element.contains(element)) {
+        offset.restore();
+        this.placed.set(element, ScrollOffset.of(element));
+      }
+  }
+
   public restore(): void {
     this.isInPlace = true;
     for (const [element, offset] of this.offsets)
       if (!this.element.contains(element))
         this.offsets.delete(element);
-      else if (this.hasLeft || this.lost.has(element))
+      else if (this.placed.get(element)?.isCurrent === true)
         offset.restore();
       else
         this.scrolled.add(element);
-    this.hasLeft = false;
     this.lost.clear();
+    this.placed.clear();
     const focused = this.focused;
     this.focused = null;
     const document = this.element.ownerDocument;
@@ -97,9 +106,12 @@ export class LiveView {
 
   public readScrollOffsets(): void {
     this.cancelRead();
-    if (this.element.isConnected)
+    if (this.element.isConnected) {
       for (const element of this.scrolled)
         this.offsets.set(element, ScrollOffset.of(element));
+      if (this.isConcealedValue)
+        this.keepMoved();
+    }
     this.scrolled.clear();
   }
 
@@ -107,6 +119,7 @@ export class LiveView {
     this.cancelRead();
     this.scrolled.clear();
     this.lost.clear();
+    this.placed.clear();
   }
 
   private uncover(): void {
@@ -121,6 +134,12 @@ export class LiveView {
     const active = this.element.ownerDocument.activeElement;
     this.focused = active instanceof HTMLElement && this.element.contains(active) ? active : null;
     this.isInPlace = false;
+  }
+
+  private keepMoved(): void {
+    for (const [element, offset] of this.offsets)
+      if (!offset.isLost)
+        this.offsets.set(element, ScrollOffset.of(element));
   }
 
   private keep(event: Event): void {

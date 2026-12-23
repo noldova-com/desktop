@@ -489,6 +489,8 @@ export class Resources {
   public static readonly contentPolicyHeader: string = "content-security-policy";
   public static readonly noDialogsPolicy: string = "sandbox allow-downloads allow-forms allow-orientation-lock allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation allow-top-navigation-to-custom-protocols";
   public static readonly webViewEngineLate: string = "the engine did not answer in time";
+  public static readonly printWrapperName: string = "wrapper";
+  public static readonly printRuleName: string = "rule";
   public static readonly networkDomain: string = "Network";
   public static readonly networkDomainPrefix: string = "Network.";
   public static readonly networkEnableMethod: string = "Network.enable";
@@ -2761,6 +2763,22 @@ export class Resources {
 
   public static formatWebViewPrintsNotHeld(view: string, reason: string): string {
     return `Web view ${view} has a page without its print rule: ${reason}`;
+  }
+
+  public static formatWebViewPrintsLate(asks: readonly string[]): string {
+    return `${Resources.webViewEngineLate}: ${asks.join(", ")}`;
+  }
+
+  public static formatWebViewPrintAsk(name: string, session: string | null, milliseconds: number): string {
+    return `the ${Object.isNull(session) ? "page" : "frame"}'s ${name}, asked ${milliseconds} ms ago`;
+  }
+
+  public static formatWebViewPrintAnswered(view: string, name: string, session: string | null, milliseconds: number): string {
+    return `Web view ${view} got the engine's late answer for the ${Object.isNull(session) ? "page" : "frame"}'s print ${name} after ${milliseconds} ms`;
+  }
+
+  public static formatWebViewPrintGone(view: string, name: string, session: string | null, milliseconds: number, reason: string): string {
+    return `Web view ${view} lost the ${Object.isNull(session) ? "page" : "frame"}'s session ${milliseconds} ms after it asked for its print ${name}: ${reason}`;
   }
 
   public static formatWebViewPageWithoutDialogs(view: string): string {

@@ -6,9 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { WebViewPrintAsk } from "./web-view-print-ask.js";
+
 export class WebViewPrintJudge {
   public readonly host: string | null;
   public readonly suffix: string | null;
+  public readonly asks: Set<WebViewPrintAsk> = new Set();
   public script: Promise<string | null> = Promise.resolve(null);
   public wrapper: Promise<string | null | undefined> = Promise.resolve(undefined);
   public added: Promise<string | null | undefined> | null = null;
