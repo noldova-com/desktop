@@ -616,6 +616,15 @@ export class NodePtyTerminalsTests {
     }
   }
 
+  private static listOpened(terminal: PseudoTerminal): readonly number[] {
+    return WindowsProcessApi.create().listProcesses().filter(([, t]) => t === terminal.processId).map(([t]) => t);
+  }
+
+  private static async endAsync(processIds: readonly number[]): Promise<void> {
+    processIds.forEach(t => ProgramFixture.endIfRunning(t));
+    await Promise.all(processIds.map(t => ProgramFixture.waitForEndAsync(t, 3_000)));
+  }
+
   private static collect(terminal: PseudoTerminal): () => string {
     let text = String.empty;
     terminal.onOutput(t => {
@@ -1022,17 +1031,16 @@ export class NodePtyTerminalsTests {
   public async endsATerminalWithoutEndingTheAppsOpenedStraightFromItsShellOnWindows(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
-    const api = WindowsProcessApi.create();
     const terminal = await ProcessSupervisorFixture.create(settings).startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE,
       NodePtyTerminalsTests.requestLine(folder.path, "/d /q /k", {}));
     const output = NodePtyTerminalsTests.collect(terminal);
-    const listOpened = (): readonly number[] => api.listProcesses().filter(([, t]) => t === terminal.processId).map(([t]) => t);
     let opened: readonly number[] = [];
     try {
       await NodePtyTerminalsTests.reachesFolderAsync(terminal, output, null, folder.path);
       terminal.write(`charmap & start "" /min "${NodePtyTerminalsTests.COMMAND_PROMPT}" /d /q /k\r`);
-      await ProcessSupervisorFixture.waitForAsync(() => listOpened().length === 2, () => `The terminal's shell opened ${listOpened().length} programs.`);
-      opened = listOpened();
+      await ProcessSupervisorFixture.waitForAsync(() => NodePtyTerminalsTests.listOpened(terminal).length === 2,
+        () => `The terminal's shell opened ${NodePtyTerminalsTests.listOpened(terminal).length} programs.`);
+      opened = NodePtyTerminalsTests.listOpened(terminal);
 
       const isClean = await terminal.stopAsync();
 
@@ -1042,8 +1050,7 @@ export class NodePtyTerminalsTests {
     }
     finally {
       await terminal.stopAsync();
-      opened.forEach(t => ProgramFixture.endIfRunning(t));
-      await Promise.all(opened.map(t => ProgramFixture.waitForEndAsync(t, 3_000)));
+      await NodePtyTerminalsTests.endAsync(opened);
     }
   }
 
@@ -1094,7 +1101,9 @@ export class NodePtyTerminalsTests {
       Assert.isNull(await terminal.readCommandPromptFolderAsync());
     }
     finally {
+      const opened = NodePtyTerminalsTests.listOpened(terminal);
       await terminal.stopAsync();
+      await NodePtyTerminalsTests.endAsync(opened);
     }
   }
 
