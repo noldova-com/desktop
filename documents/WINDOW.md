@@ -427,7 +427,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A module unavailable on the platform, as [MODULES.md](MODULES.md#lifecycle) says, shows as unavailable with its cause, its icon muted as an off module's, with no Switch, no Copy details and no Open log folder; it and the modules it blocks are marked off rather than failed, and no status bar item calls for them, since nothing can make it run there.
   Its views and documents keep their places, their tabs and cards marked with a muted block glyph, and say it didn't start with its cause.
 - A module that can't start because its database is damaged, and that has a checked backup and can handle a restore, has a button with the backup's date and time on its card and its Modules page; the `desktop.databaseDamaged` notice has one too.
-  Open folder beside it opens the `backups` folder of the data folder, as the command `desktop.openBackupsFolder` does; when that fails, the shell posts a `desktop.support` warning like the log folder's.
+  Open backups folder beside it opens the `backups` folder of the data folder, as the command `desktop.openBackupsFolder` does; when that fails, the shell posts a `desktop.support` warning like the log folder's.
   It asks first, naming the module and the backup's time, with the focus on Cancel; when something is running, it lists that and asks once more before it stops it.
   The runtime then starts again and restores before the module starts, as [RUNTIME.md](RUNTIME.md) says.
 - Help has Open log folder and Copy details, as a failed module's card has.

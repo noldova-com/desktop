@@ -53,7 +53,7 @@ export class RestoreDatabaseMethodTests {
 
       Assert.areEqual(`${ModuleState.Failed} ${RestoreDatabaseMethodTests.MADE_AT}`, failed);
       Assert.areEqual(`Restore the backup: desktop.restoreDatabase {"module":"notes","backupMadeAt":"${RestoreDatabaseMethodTests.MADE_AT}"},`
-        + "Open folder: desktop.openBackupsFolder null", offered);
+        + "Open backups folder: desktop.openBackupsFolder null", offered);
       Assert.areEqual(`${FailureCode.NotFound},${FailureCode.NotFound}`, [missing, other].join());
       Assert.areEqual("restore", reason);
       Assert.areEqual(`${ModuleState.Active} null`, restored);
@@ -77,7 +77,7 @@ export class RestoreDatabaseMethodTests {
 
       Assert.areEqual(`${ModuleState.Failed} null`, state);
       Assert.areEqual(FailureCode.NotFound, refused);
-      Assert.areEqual(String.empty, offered);
+      Assert.areEqual("Open backups folder: desktop.openBackupsFolder null", offered);
     });
   }
 

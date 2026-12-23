@@ -246,7 +246,8 @@ export class RuntimeHostTests {
       Assert.areEqual("older,clone,unreported", await RuntimeHostTests.describeBackupsAsync(folder, older));
       const post = host.notifications.list.notifications[0]?.post;
       Assert.areEqual("desktop.databaseDamaged,notes,notes's database is damaged,Error", [post?.kind.text, post?.key, post?.title, post?.severity.toString()].join());
-      Assert.areEqual(`Some of its data may be missing or wrong. The last backup that passed its check is ${older}.`, post?.text);
+      Assert.areEqual("Some of its data may be missing or wrong. A backup that passed its check is ready.", post?.text);
+      Assert.areEqual("Open backups folder", post?.actions.map(t => t.title).join());
       host.requestStop("test");
       await host.waitForStopAsync();
       const log = await readFile(directory.runtimeLog, "utf8");
@@ -292,7 +293,7 @@ export class RuntimeHostTests {
       host.requestStop("test");
       await host.waitForStopAsync();
 
-      const checked = backups === "checked" ? ` The last backup that passed its check is ${backup}.`
+      const checked = backups === "checked" ? " A backup that passed its check is ready."
         : backups === "missing" ? " There is no older backup that passed its check." : String.empty;
       Assert.areEqual(`desktop.databaseDamaged|notes|notes's database is damaged|Some of its data may be missing or wrong.${checked}`,
         host.notifications.list.notifications.map(t => [t.post.kind.text, t.post.key, t.post.title, t.post.text].join("|")).join("\n"));

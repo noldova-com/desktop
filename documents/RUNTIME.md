@@ -409,7 +409,7 @@ SQLite holds every durable record.
   A module that can't start for it, from opening its database or from its activation, shows that sentence as its cause.
   The first time a module's database shows damage after the runtime started, the runtime posts `desktop.databaseDamaged`, also when the module can't start for it or catches the error itself, and writes the file, SQLite's text and the last checked backup to its log.
   When it can't look for that backup, it writes why, and the notice says nothing about one.
-  When the person can restore that database, the notice has the buttons Restore the backup and Open folder, which opens the backups folder.
+  The notice says whether a backup that passed its check is ready, never its path, and with one it has the button Open backups folder; when the person can restore that database, it has Restore the backup too.
   Later damage in the same database posts and writes nothing more until the runtime starts again.
   The shell's own database throws SQLite's error as it is.
   A damaged `.backup-guard` file isn't damage of a database: the guard throws a `RuntimeException` that names its file, with SQLite's error as its cause, so a module with a pending migration keeps its general cause.

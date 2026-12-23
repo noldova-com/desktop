@@ -45,7 +45,7 @@ test.describe("restoring a module's backup", () => {
 
     await expect(card).toHaveText(/Clock didn't start/);
     await expect(card.getByRole("button", { name: /^Restore the backup of .*\d/ })).toBeVisible();
-    await expect(card.getByRole("button", { name: "Open folder", exact: true })).toBeVisible();
+    await expect(card.getByRole("button", { name: "Open backups folder", exact: true })).toBeVisible();
     await CommandSearchFixture.searchAsync(window, "Modules");
     await window.keyboard.press("Enter");
     await window.locator(".nol-modules-row[data-module=clock]").click();
@@ -54,7 +54,7 @@ test.describe("restoring a module's backup", () => {
       await WindowModeFixture.setAsync(window, mode);
       await mainProcess.checkpointAsync(`module-restore-card-${mode.toLowerCase()}`);
       await window.locator("nol-notifications .nol-notifications-item").click();
-      await expect(row.locator(".nol-notifications-action")).toHaveText(["Restore the backup", "Open folder"]);
+      await expect(row.locator(".nol-notifications-action")).toHaveText(["Restore the backup", "Open backups folder"]);
       await mainProcess.checkpointAsync(`module-restore-notice-${mode.toLowerCase()}`);
       await row.getByRole("button", { name: "Restore the backup", exact: true }).click();
       await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();

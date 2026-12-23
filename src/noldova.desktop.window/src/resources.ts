@@ -1053,8 +1053,7 @@ export class Resources {
   public static readonly copiedLabel: string = "Copied";
   public static readonly copyPathLabel: string = "Copy path";
   public static readonly openLogFolderLabel: string = "Open log folder";
-  public static readonly openBackupsFolderTitle: string = "Open backups folder";
-  public static readonly openFolderLabel: string = "Open folder";
+  public static readonly openBackupsFolderLabel: string = "Open backups folder";
   public static readonly logFolderNotOpenedTitle: string = "The log folder didn't open";
   public static readonly backupsFolderNotOpenedTitle: string = "The backups folder didn't open";
   public static readonly selectionCopyRefused: string = "The selection was not copied: the main process refused it, and its log says why.";
@@ -1609,7 +1608,7 @@ export class Resources {
   }
 
   public static formatRestoreText(displayName: string, madeAt: string): string {
-    return `${displayName} goes back to its backup of ${madeAt}. Anything saved since then is left out; the damaged file is kept in the data folder.`;
+    return `${displayName} goes back to its backup of ${madeAt}. Anything saved after that will be missing. The damaged file stays in the data folder.`;
   }
 
   public static formatModuleDidNotStart(displayName: string): string {

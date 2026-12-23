@@ -99,7 +99,7 @@ describe("ModuleActionsComponent", () => {
     folder.click();
     await vi.waitFor(() => expect(errors.length).toBe(1));
 
-    expect(folder.querySelector("span:last-of-type")?.textContent).toContain("Open folder");
+    expect(folder.querySelector("span:last-of-type")?.textContent).toContain("Open backups folder");
     expect(bridge.backupsFolderOpens).toBe(2);
   });
 

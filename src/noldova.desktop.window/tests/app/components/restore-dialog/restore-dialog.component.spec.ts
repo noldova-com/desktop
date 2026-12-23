@@ -65,7 +65,7 @@ describe("RestoreDialogComponent", () => {
     await vi.waitFor(() => expect(document.querySelector("nol-restore-dialog")).toBeNull());
     expect(asked).toEqual([
       ["Restore Notes?"],
-      ["Notes goes back to its backup of Dec 22, 2026, 9:05 AM. Anything saved since then is left out; the damaged file is kept in the data folder."],
+      ["Notes goes back to its backup of Dec 22, 2026, 9:05 AM. Anything saved after that will be missing. The damaged file stays in the data folder."],
       ["Restore", "Cancel"], []]);
     expect(bridge.requests).toEqual([["desktop.restoreDatabase", { module: "notes", backupMadeAt: madeAt, policy: "IfIdle" }]]);
     expect([restores.question(), restores.isAsking(), errors]).toEqual([null, false, []]);

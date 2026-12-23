@@ -552,25 +552,31 @@ export class RuntimeHost implements IIdleParticipant {
 
   private async reportDamageAsync(owner: string, damage: DatabaseDamagedException): Promise<void> {
     const folder = this.lock.dataDirectory.backupsFolder;
+    let checkedFile: string | null = null;
     let checked: string | null = null;
+    let text = Resources.damagedDatabaseText;
     try {
-      checked = Resources.formatCheckedBackup(await BackupRetention.findNewestAsync(folder, owner));
+      checkedFile = await BackupRetention.findNewestAsync(folder, owner);
+      checked = Resources.formatCheckedBackup(checkedFile);
+      text = Resources.formatDatabaseDamagedText(checkedFile);
     }
     catch (error) {
       this.log.diagnostics.write(Resources.formatBackupsNotListed(folder, String(error)));
     }
     this.log.diagnostics.write(Resources.formatDatabaseDamageMet(damage.file, damage.errstr, damage.errcode, checked));
-    await this.postDamageAsync(owner, checked);
+    await this.postDamageAsync(owner, text, !Object.isNull(checkedFile));
   }
 
-  private async postDamageAsync(owner: string, checked: string | null): Promise<void> {
+  private async postDamageAsync(owner: string, text: string, hasBackup: boolean): Promise<void> {
     const madeAt = this.modules.restorableModuleIds.has(owner) ? await this.findRestorableAsync(owner) : null;
-    const actions = Object.isNull(madeAt) ? [] : [
-      new NotificationAction(Resources.restoreBackupLabel, new CommandRun(ShellMethods.restoreDatabase, { module: owner, backupMadeAt: madeAt })),
-      new NotificationAction(Resources.openFolderLabel, new CommandRun(new QualifiedName(Resources.reservedModuleId, Resources.openBackupsFolderMember), null))
-    ];
+    const actions: NotificationAction[] = [];
+    if (!Object.isNull(madeAt))
+      actions.push(new NotificationAction(Resources.restoreBackupLabel, new CommandRun(ShellMethods.restoreDatabase, { module: owner, backupMadeAt: madeAt })));
+    if (hasBackup)
+      actions.push(new NotificationAction(
+        Resources.openBackupsFolderLabel, new CommandRun(new QualifiedName(Resources.reservedModuleId, Resources.openBackupsFolderMember), null)));
     this.notifications.post(new NotificationPost(ShellNotifications.databaseDamaged, owner, Resources.formatDatabaseDamagedTitle(this.nameOf(owner)),
-      Resources.formatDatabaseDamagedText(checked), NotificationSeverity.Error, null, actions, null));
+      text, NotificationSeverity.Error, null, actions, null));
   }
 
   private nameOf(owner: string): string {
@@ -611,7 +617,7 @@ export class RuntimeHost implements IIdleParticipant {
     const checks = new BackupChecks(this.lock.dataDirectory.backupsFolder, processes, diagnostics,
       t => {
         this.forgetDays(new Set([t.owner]));
-        const posting = this.postDamageAsync(t.owner, Resources.formatCheckedBackup(t.checkedFile));
+        const posting = this.postDamageAsync(t.owner, Resources.formatDatabaseDamagedText(t.checkedFile), !Object.isNull(t.checkedFile));
         this.backupWork = this.backupWork.then(() => posting);
       }, () => this.trimBackupsAsync(database), t => this.modules.runBetweenSwitchesAsync(t));
     this.checks = checks;

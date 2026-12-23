@@ -165,7 +165,7 @@ export class ShellCommandsService {
     new CommandContribution(Resources.restartToUpdateCommand, Resources.restartToUpdateTitle, Resources.restartToUpdateGlyph, null,
       () => this.done(() => this.updates.act(UpdateAction.Restart)), () => this.updates.state().canRestart, null, () => this.updates.state().canRestart),
     new CommandContribution(Resources.openLogFolderCommand, Resources.openLogFolderLabel, Resources.logFolderGlyph, null, () => this.support.openLogFolderAsync()),
-    new CommandContribution(Resources.openBackupsFolderCommand, Resources.openBackupsFolderTitle, Resources.logFolderGlyph, null,
+    new CommandContribution(Resources.openBackupsFolderCommand, Resources.openBackupsFolderLabel, Resources.logFolderGlyph, null,
       () => this.support.openBackupsFolderAsync()),
     new CommandContribution(Resources.restoreDatabaseCommand, Resources.restore, Resources.restoreGlyph, null,
       commandArguments => this.done(() => {

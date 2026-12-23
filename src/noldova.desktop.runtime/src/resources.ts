@@ -641,10 +641,11 @@ export class Resources {
   public static readonly loggedProblemLines: number = 3;
   public static readonly problemSeparator: string = "; ";
   public static readonly restoreBackupLabel: string = "Restore the backup";
-  public static readonly openFolderLabel: string = "Open folder";
+  public static readonly openBackupsFolderLabel: string = "Open backups folder";
   public static readonly openBackupsFolderMember: string = "openBackupsFolder";
   public static readonly damagedDatabaseText: string = "Some of its data may be missing or wrong.";
   public static readonly noCheckedBackup: string = "There is no older backup that passed its check.";
+  public static readonly checkedBackupReady: string = "A backup that passed its check is ready.";
   public static readonly restoreUnfinished: string = "Restoring its backup didn't finish.";
   public static readonly backupUnverified: string = "The database backup did not pass its integrity check.";
   public static readonly shellDatabaseName: string = "shell database";
@@ -2630,8 +2631,8 @@ export class Resources {
     return `${name}'s backup wasn't restored`;
   }
 
-  public static formatDatabaseDamagedText(checked: string | null): string {
-    return Object.isNull(checked) ? Resources.damagedDatabaseText : `${Resources.damagedDatabaseText} ${checked}`;
+  public static formatDatabaseDamagedText(checkedFile: string | null): string {
+    return `${Resources.damagedDatabaseText} ${Object.isNull(checkedFile) ? Resources.noCheckedBackup : Resources.checkedBackupReady}`;
   }
 
   public static formatSettingsSourceMissing(folder: string): string {
