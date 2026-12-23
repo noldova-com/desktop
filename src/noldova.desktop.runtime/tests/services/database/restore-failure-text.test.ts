@@ -21,7 +21,7 @@ export class RestoreFailureTextTests {
     const damaged = "The backup is damaged too. The database is as it was.";
 
     Assert.areEqual("Free up space until the drive of /data has at least 3 MB free (it has 1 MB now), then quit and open the app again.",
-      RestoreFailureText.of(new BackupSpaceException("/data/notes.sqlite", "/data", 3 * 1024 * 1024, 1024 * 1024)));
+      RestoreFailureText.of(new BackupSpaceException("/data/notes.sqlite", "/data", 3_000_000, 1_000_000)));
     Assert.areEqual(damaged, RestoreFailureText.of(new BackupVerificationException()));
     Assert.areEqual(damaged, RestoreFailureText.of(new DatabaseDamagedException("Notes", "/data/notes.sqlite", 26, "file is not a database")));
     Assert.areEqual("The backup is from another version of the app. The database is as it was.",
