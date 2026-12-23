@@ -38,9 +38,13 @@ export class BackupRecord {
     return status.dev === other.dev && status.ino === other.ino && status.size === other.size && status.mtimeNs === other.mtimeNs;
   }
 
-  public static async isWholeAsync(file: string): Promise<boolean> {
+  public static async isUnreadableAsync(file: string): Promise<boolean> {
     const text = await FilePresence.unlessMissingAsync(readFile(`${file}${Resources.recordSuffix}`, Resources.utf8Encoding));
-    return !Object.isNull(text) && Resources.recordPattern.test(text);
+    return !Object.isNull(text) && !Resources.recordPattern.test(text);
+  }
+
+  public static isRecordedAsync(file: string): Promise<boolean> {
+    return FilePresence.existsAsync(`${file}${Resources.recordSuffix}`);
   }
 
   private static describe(status: BigIntStats): string {

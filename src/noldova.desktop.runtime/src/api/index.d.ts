@@ -11452,6 +11452,12 @@ export declare class ServerSettings {
  */
 export declare class WorkItem implements Disposable {
   /**
+   * An id no other work has, so work that began later is told from this one
+   * even with the same description.
+   */
+  public readonly id: string;
+
+  /**
    * What the work is, as shown to the person.
    */
   public readonly description: string;
@@ -16264,6 +16270,11 @@ export declare class WorkTracker {
    * The descriptions of the work in progress, in the order it began.
    */
   public get descriptions(): readonly string[];
+
+  /**
+   * The ids of the work in progress, in the order of {@link descriptions}.
+   */
+  public get ids(): readonly string[];
 
   /**
    * The work in progress as `desktop.work` reports it, with how many pieces of

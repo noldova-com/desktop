@@ -13,6 +13,7 @@ import type { Writable } from "node:stream";
 import "@noldova/context.core";
 
 import { Resources } from "../../resources.js";
+import { FileFlush } from "../files/file-flush.js";
 import { FilePresence } from "../files/file-presence.js";
 
 export class RestoreSources {
@@ -27,8 +28,13 @@ export class RestoreSources {
     this.diagnostics = diagnostics;
   }
 
-  public static markAsync(backup: string, stamp: string): Promise<void> {
-    return RestoreSources.writeAsync(backup, `${stamp}${Resources.lineSeparator}`);
+  public static async markAsync(
+    backup: string,
+    stamp: string,
+    flushFolderAsync: (folder: string) => Promise<void> = t => FileFlush.flushFolderAsync(t)): Promise<void> {
+    await RestoreSources.writeAsync(backup, `${stamp}${Resources.lineSeparator}`);
+    await FileFlush.flushAsync(`${backup}${Resources.restoredSuffix}`);
+    await flushFolderAsync(path.dirname(backup));
   }
 
   public static async takeAsync(folder: string, diagnostics: Writable): Promise<RestoreSources> {

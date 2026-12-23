@@ -71,7 +71,8 @@ export class RestoreDatabaseMethodTests {
       await RestoreDatabaseMethodTests.damageAsync(fixture.dataDirectory);
       const first = await fixture.startAsync(30_000, declarations);
       const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
-      const flush = mock.method(FileFlush, "flushFolderAsync", () => Promise.reject(new Error("the drive is busy")));
+      const flush = mock.method(FileFlush, "flushFolderAsync", (folder: string) =>
+        folder === fixture.dataDirectory.backupsFolder ? Promise.resolve() : Promise.reject(new Error("the drive is busy")));
 
       connection.sendMessages(RestoreDatabaseMethodTests.createRequest("main:1", RestoreDatabaseMethodTests.MADE_AT));
       const reason = await first.waitForStopAsync();
@@ -148,22 +149,56 @@ export class RestoreDatabaseMethodTests {
   }
 
   @TestMethod
-  @TestData("", "Ticking", false)
-  @TestData("Ticking", "Ticking", true)
-  @TestData("Ticking,Indexing", "Ticking", true)
-  @TestData("Ticking", "Ticking,Ticking", false)
-  @TestData("Ticking", "Ticking,Indexing", false)
-  public async stopsOnlyWorkThePersonAgreedToStop(confirmed: string, running: string, isStopped: boolean): Promise<void> {
+  @TestData("nothing", "Ticking", false)
+  @TestData("all", "Ticking", true)
+  @TestData("all and one that ended", "Ticking", true)
+  @TestData("the first", "Ticking,Ticking", false)
+  @TestData("the first", "Ticking,Indexing", false)
+  @TestData("the descriptions", "Ticking", false)
+  public async stopsOnlyWorkThePersonAgreedToStop(agreed: string, running: string, isStopped: boolean): Promise<void> {
     const asked: string[] = [];
     const work = new WorkTracker(() => undefined);
     const items = running.split(",").map(t => work.begin(t));
     const method = RestoreDatabaseMethodTests.create(work, asked);
+    const confirmed = new Map<string, readonly string[]>([
+      ["all", work.ids], ["all and one that ended", [...work.ids, "ended"]], ["the first", work.ids.slice(0, 1)], ["the descriptions", work.descriptions]
+    ]).get(agreed) ?? [];
 
-    const answer = await RestoreDatabaseMethodTests.answerAsync(method, confirmed.split(",").filter(t => t.length > 0));
+    const answer = await RestoreDatabaseMethodTests.answerAsync(method, confirmed);
 
-    Assert.areEqual(isStopped ? "null" : `Conflict ${JSON.stringify({ descriptions: running.split(",") })}`, answer);
+    Assert.areEqual(isStopped ? "null" : `Conflict ${JSON.stringify({ ids: items.map(t => t.id), descriptions: running.split(",") })}`, answer);
     Assert.areEqual(isStopped, items.every(t => t.signal.aborted));
     Assert.areEqual(isStopped ? `notes ${RestoreDatabaseMethodTests.MADE_AT},restore` : String.empty, asked.join());
+  }
+
+  @TestMethod
+  @TestData("while the question is open")
+  @TestData("while the restore is prepared")
+  public async asksAgainWhenNewWorkWithTheSameDescriptionTookThePlaceOfTheOneAgreedTo(when: string): Promise<void> {
+    const work = new WorkTracker(() => undefined);
+    const stops: string[] = [];
+    const agreed = work.begin("Indexing", "notes");
+    const confirmed = work.ids;
+    const replace = (): void => {
+      agreed[Symbol.dispose]();
+      work.begin("Indexing", "clock");
+    };
+    const method = new RestoreDatabaseMethod(work, async (_module, _madeAt, confirm, accept) => {
+      if (when === "while the restore is prepared")
+        replace();
+      await Promise.resolve();
+      confirm();
+      accept();
+      return true;
+    }, t => void stops.push(t));
+    if (when === "while the question is open")
+      replace();
+
+    const answer = await RestoreDatabaseMethodTests.answerAsync(method, confirmed);
+
+    Assert.areEqual(`Conflict ${JSON.stringify({ ids: work.ids, descriptions: ["Indexing"] })}`, answer);
+    Assert.areEqual(String.empty, stops.join());
+    Assert.isFalse(work.begin("Later").signal.aborted);
   }
 
   @TestMethod
@@ -181,7 +216,7 @@ export class RestoreDatabaseMethodTests {
 
     const answer = await RestoreDatabaseMethodTests.answerAsync(method, []);
 
-    Assert.areEqual("Conflict {\"descriptions\":[\"Indexing\"]}", answer);
+    Assert.areEqual(`Conflict ${JSON.stringify({ ids: items.map(t => t.id), descriptions: ["Indexing"] })}`, answer);
     Assert.areEqual("false", items.map(t => t.signal.aborted).join());
     Assert.areEqual(String.empty, stops.join());
   }

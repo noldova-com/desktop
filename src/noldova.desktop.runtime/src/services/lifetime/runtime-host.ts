@@ -39,6 +39,7 @@ import { ProductInfo } from "../../models/product-info.js";
 import { Refusal } from "../../models/refusal.js";
 import { RuntimeBuild } from "../../models/runtime-build.js";
 import { RuntimeDiscovery } from "../../models/runtime-discovery.js";
+import { RestoreOutcome } from "../../models/restore-outcome.js";
 import type { RunningProgram } from "../../models/running-program.js";
 import type { RuntimeOptions } from "../../models/runtime-options.js";
 import type { ServerSettings } from "../../models/server-settings.js";
@@ -62,6 +63,7 @@ import { DatabaseRestore } from "../database/database-restore.js";
 import { RestoreDatabaseMethod } from "../database/restore-database-method.js";
 import { RestoreFailureText } from "../database/restore-failure-text.js";
 import { RestoreRequest } from "../database/restore-request.js";
+import { RestoreSources } from "../database/restore-sources.js";
 import { ShellDatabase } from "../database/shell-database.js";
 import { ShellMigrations } from "../database/shell-migrations.js";
 import type { UncheckedBackup } from "../database/unchecked-backup.js";
@@ -650,14 +652,26 @@ export class RuntimeHost implements IIdleParticipant {
       throw new RestoreUnsettledException(file);
     const restore = new DatabaseRestore(file, moduleId, directory.backupsFolder, new FileRenamer(), t => checks.checkCopyAsync(t, checks.signal), checks.signal,
       this.log.diagnostics);
-    let failure: unknown = null;
+    let outcome = new RestoreOutcome(null, []);
     await this.progress.reportWhileAsync(Resources.restoreActivity, async () => {
-      failure = await restore.runAsync(migrations);
+      outcome = await restore.runAsync(migrations);
     });
-    if (!Object.isNull(failure))
-      this.notifications.post(new NotificationPost(
-        ShellNotifications.databaseNotRestored, moduleId, Resources.formatDatabaseNotRestoredTitle(this.nameOf(moduleId)),
-        RestoreFailureText.of(failure), NotificationSeverity.Error, null, [], null));
+    this.tellRestoreOutcome(moduleId, outcome);
+    await restore.finishAsync();
+  }
+
+  private tellRestoreOutcome(moduleId: string, outcome: RestoreOutcome): void {
+    const isFailed = !Object.isNull(outcome.failure);
+    const texts = [
+      ...isFailed ? [RestoreFailureText.of(outcome.failure)] : [],
+      ...outcome.foundFolders.length > 0 ? [Resources.formatRestoreFoundText(outcome.foundFolders)] : []
+    ];
+    if (texts.length === 0)
+      return;
+    const name = this.nameOf(moduleId);
+    this.notifications.post(new NotificationPost(
+      ShellNotifications.databaseNotRestored, moduleId, isFailed ? Resources.formatDatabaseNotRestoredTitle(name) : Resources.formatRestoreFoundTitle(name),
+      texts.join(Resources.textSeparator), isFailed ? NotificationSeverity.Error : NotificationSeverity.Warning, null, [], null));
   }
 
   private async findRestorableAsync(moduleId: string): Promise<string | null> {
@@ -681,7 +695,9 @@ export class RuntimeHost implements IIdleParticipant {
       const backup = (await BackupRetention.listOwnCheckedAsync(directory.backupsFolder, moduleId)).find(t => t.moment.getTime() === madeAt.getTime());
       if (Object.isUndefined(backup))
         return;
-      await new RestoreRequest(backup.name, Resources.formatTimestamp(new Date())).askAsync(database, confirm, accept);
+      const request = new RestoreRequest(backup.name, Resources.formatTimestamp(new Date()));
+      const protectAsync = (): Promise<void> => RestoreSources.markAsync(path.join(directory.backupsFolder, backup.name), request.stamp);
+      await request.askAsync(database, protectAsync, confirm, accept);
       isAsked = true;
       await FileFlush.flushFolderAsync(path.dirname(database)).catch((error: unknown) => {
         this.log.diagnostics.write(Resources.formatRestoreRequestNotFlushed(database, String(error)));

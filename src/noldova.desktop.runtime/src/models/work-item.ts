@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { randomUUID } from "node:crypto";
+
 import { ArgumentException } from "@noldova/context.exceptions";
 
 import { Resources } from "../resources.js";
@@ -14,6 +16,7 @@ export class WorkItem implements Disposable {
   private readonly controller: AbortController = new AbortController();
   private readonly finish: (item: WorkItem) => void;
 
+  public readonly id: string = randomUUID();
   public readonly description: string;
 
   public constructor(description: string, finish: (item: WorkItem) => void) {

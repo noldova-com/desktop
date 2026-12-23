@@ -33,6 +33,10 @@ export class WorkTracker {
     return [...this.items.keys()].map(t => t.description);
   }
 
+  public get ids(): readonly string[] {
+    return [...this.items.keys()].map(t => t.id);
+  }
+
   public get report(): WorkReport {
     return new WorkReport(this.descriptions, this.sequence, this.count(), [...this.waiting.values()].map(t => t.item));
   }

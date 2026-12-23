@@ -48,7 +48,7 @@ describe("RestoreDialogComponent", () => {
   }
 
   function answer(work: readonly string[]): unknown {
-    return { failure: { code: "Conflict", message: "Work is in progress.", details: { descriptions: [...work] } } };
+    return { failure: { code: "Conflict", message: "Work is in progress.", details: { ids: work.map(t => `id of ${t}`), descriptions: [...work] } } };
   }
 
   async function askAsync(): Promise<void> {
@@ -85,7 +85,7 @@ describe("RestoreDialogComponent", () => {
     expect(asked).toEqual(["This is still running, and restoring stops it:", ["Stop the work and restore", "Cancel"]]);
     expect(bridge.requests.map(t => t[1])).toEqual([
       { module: "notes", backupMadeAt: madeAt, confirmedWork: [] },
-      { module: "notes", backupMadeAt: madeAt, confirmedWork: ["One", "Two", "Three", "Four", "Five", "Six"] }]);
+      { module: "notes", backupMadeAt: madeAt, confirmedWork: ["One", "Two", "Three", "Four", "Five", "Six"].map(t => `id of ${t}`) }]);
   });
 
   it("closes without a request on Cancel and on Escape", async () => {

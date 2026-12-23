@@ -44,9 +44,10 @@ export class BackupRetention {
       return;
     }
     try {
-      for (const name of (await readdir(folder)).filter(t => !Object.isNull(BackupFileName.parse(t, series)))) {
+      const names = await readdir(folder);
+      for (const name of names.filter(t => !Object.isNull(BackupFileName.parse(t, series)) && !BackupRetention.isKept(names, t))) {
         const file = path.join(folder, name);
-        if ((await lstat(file)).isFile() && !await FilePresence.existsAsync(`${file}${Resources.heldSuffix}`) && !await BackupRecord.isWholeAsync(file))
+        if ((await lstat(file)).isFile() && !await BackupRecord.isRecordedAsync(file))
           await BackupRetention.removeAsync(file, [String.empty, ...Resources.backupSideSuffixes], diagnostics);
       }
     }
@@ -162,7 +163,7 @@ export class BackupRetention {
         continue;
       const file = path.join(folder, name);
       const status = await lstat(file, { bigint: true });
-      if (!status.isFile())
+      if (!status.isFile() || await BackupRecord.isUnreadableAsync(file))
         continue;
       files.push(parsed);
       if (await BackupRecord.matchesAsync(file, status))
