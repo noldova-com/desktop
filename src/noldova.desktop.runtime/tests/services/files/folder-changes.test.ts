@@ -19,6 +19,7 @@ import { FolderChanges } from "../../../src/services/files/folder-changes.js";
 import { FolderStamp } from "../../../src/services/files/folder-stamp.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { FolderReadsFixture } from "../../fixtures/folder-reads.fixture.js";
+import { FolderStampsFixture } from "../../fixtures/folder-stamps.fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
 import { WatchPatchFixture } from "../../fixtures/watch-patch.fixture.js";
 
@@ -100,6 +101,7 @@ export class FolderChangesTests {
   public async readsNeverTwiceAtOnceOnMacOSAndTellsNothingOnceEnded(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     using reads = new FolderReadsFixture(folder.path);
+    using stamps = new FolderStampsFixture();
     mock.timers.enable({ apis: ["setInterval"] });
     try {
       const counts: number[] = [];
@@ -117,13 +119,14 @@ export class FolderChangesTests {
       await writeFile(path.join(folder.path, "late.json"), "{}");
       changes[Symbol.dispose]();
       reads.release();
-      await FolderStamp.readAsync(folder.path);
+      await stamps.settledAsync();
       await setImmediate();
       mock.timers.tick(500);
       counts.push(reads.count);
 
       Assert.isTrue(isTold);
-      Assert.areEqual("1 2 3", counts.join(" "), "the third read is the test's own");
+      Assert.areEqual("1 2 2", counts.join(" "));
+      Assert.areEqual("read read", stamps.ends.join(" "));
       Assert.areEqual(1, this.changes);
     }
     finally {
@@ -137,6 +140,7 @@ export class FolderChangesTests {
     const target = path.join(folder.path, "installation");
     await mkdir(target);
     using reads = new FolderReadsFixture(target);
+    using stamps = new FolderStampsFixture();
     reads.hold();
     const changes = this.follow(target, FolderChangesTests.MAC);
 
@@ -145,28 +149,42 @@ export class FolderChangesTests {
     await rm(target, { recursive: true });
     await writeFile(target, String.empty);
     reads.release();
-    await Assert.throwsAsync(() => FolderStamp.readAsync(target), Error);
+    await stamps.settledAsync();
     await setImmediate();
 
     Assert.isTrue(hasStarted);
+    Assert.areEqual("failed", stamps.ends.join(" "));
     Assert.areEqual("0|", `${this.changes}|${this.failures.join()}`);
+  }
+
+  @TestMethod
+  public async refusesAFolderWhoseFirstReadFailsOnMacOS(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using reads = new FolderReadsFixture(folder.path);
+    reads.onFirstRead = () => {
+      throw new Error("EPERM");
+    };
+
+    Assert.areEqual("EPERM", Assert.throws(() => this.follow(folder.path, FolderChangesTests.MAC), Error).message);
   }
 
   @TestMethod
   public async stampsAFolderAlikeWhetherItWaitsForTheReadOrNot(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     await mkdir(path.join(folder.path, "data"));
-    for (const name of ["b.json", "a.json"])
+    for (const name of ["b.json", "a.json", "c.json"])
       await writeFile(path.join(folder.path, name), name);
 
     using reads = new FolderReadsFixture(folder.path);
     reads.unreadable = path.join(folder.path, "b.json");
+    reads.gone = path.join(folder.path, "c.json");
 
     const stamps = [FolderStamp.read(folder.path), await FolderStamp.readAsync(folder.path)];
 
     Assert.areEqual(String(stamps[0]), String(stamps[1]));
     Assert.isTrue(String(stamps[0]).includes("b.json Error: EPERM"), String(stamps[0]));
-    Assert.areEqual("a.json,b.json,data", String(stamps[0]).split("\n").map(t => t.split(" ")[0]).join(","));
+    Assert.isTrue(String(stamps[0]).includes("c.json 0 0"), String(stamps[0]));
+    Assert.areEqual("a.json,b.json,c.json,data", String(stamps[0]).split("\n").map(t => t.split(" ")[0]).join(","));
   }
 
   @TestMethod

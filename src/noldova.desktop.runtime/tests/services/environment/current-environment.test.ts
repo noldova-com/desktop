@@ -10,7 +10,7 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
 import type { IEnvironmentSource } from "../../../src/interfaces/i-environment-source.js";
 import { CurrentEnvironment } from "../../../src/services/environment/current-environment.js";
@@ -78,9 +78,11 @@ export class CurrentEnvironmentTests {
   }
 
   @TestMethod
-  public async readsOtherSystemsThroughTheLoginShellKeepingTheVariablesTheAppStartedWith(): Promise<void> {
+  @TestData("linux")
+  @TestData("darwin")
+  public async readsOtherSystemsThroughTheLoginShellKeepingTheVariablesTheAppStartedWith(platform: string): Promise<void> {
     await using home = await TemporaryFolderFixture.createAsync();
-    const environment = CurrentEnvironment.create("linux", {
+    const environment = CurrentEnvironment.create(platform, {
       ...process.env, HOME: home.path, SHELL: path.join(home.path, "missing-shell"), [CurrentEnvironmentTests.MARKER]: "kept", ELECTRON_RUN_AS_NODE: "1"
     }, new TextOutputFixture());
 
