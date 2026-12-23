@@ -199,6 +199,8 @@ export class MainProcessTests {
     Assert.areEqual(1, MainProcessStartFixture.closeRequests(window).length);
     Assert.areEqual("Ask,Save", kinds.join(","));
     Assert.isFalse(window.isGone);
+    Assert.isFalse(electron.ipcMain.invoke("desktop:setUnsavedText", { ...MainProcessStartFixture.trustedEvent("linux"), senderFrame: null }, true) === true);
+    Assert.isTrue(electron.ipcMain.invoke("desktop:setUnsavedText", MainProcessStartFixture.trustedEvent("linux"), true) === true);
     Assert.isFalse(electron.ipcMain.invoke("desktop:closeHold", { ...MainProcessStartFixture.trustedEvent("linux"), senderFrame: null }, request) === true);
     Assert.isTrue(electron.ipcMain.invoke("desktop:closeHold", MainProcessStartFixture.trustedEvent("linux"), request) === true);
     Assert.isTrue(electron.ipcMain.invoke("desktop:closeAnswer", MainProcessStartFixture.trustedEvent("linux"), request, true) === true);
@@ -275,6 +277,72 @@ export class MainProcessTests {
     Assert.areEqual(JSON.stringify([MainProcessTests.IF_IDLE]), JSON.stringify(MainProcessTests.stops(connection)));
     Assert.isFalse(connection.calls.includes("desktop.quitAnswered"));
     Assert.isFalse(window.webContents.sent.some(t => t[1] === "desktop.quitting"));
+  }
+
+  @TestMethod
+  public async tellsTheRuntimeWhetherADocumentOrUnsavedTextKeptItOpenInEitherPhase(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const launcher = new FakeRuntimeLauncher(connection);
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", launcher);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    MainProcessTests.paint(electron, "linux", window);
+    const requestsOf = (kind: string): unknown[] => window.webContents.sent.filter(t => t[0] === "desktop:closeRequest" && t[2] === kind).map(t => t[1]);
+    const answersOf = (): unknown[] => connection.payloads.filter((_t, u) => connection.calls[u] === "desktop.quitAnswered");
+    electron.ipcMain.invoke("desktop:setUnsavedText", event, true);
+    electron.answersCloseAsks = false;
+
+    launcher.listener?.onEvent(new Event(ShellEvents.quitting, null));
+    await Condition.waitAsync(() => requestsOf("Ask").length === 1);
+    electron.ipcMain.invoke("desktop:closeAnswer", event, requestsOf("Ask")[0], false);
+    await Condition.waitAsync(() => answersOf().length === 1);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      for (const kind of ["Ask", "Save"]) {
+        const answered = answersOf().length;
+        const asked = requestsOf(kind).length;
+        electron.answersCloseAsks = kind === "Save";
+        launcher.listener?.onEvent(new Event(ShellEvents.quitting, null));
+        await Condition.waitAsync(() => requestsOf(kind).length > asked);
+        mock.timers.tick(5_000);
+        electron.dialog.pendingBoxes.at(-1)?.({ response: 0, checkboxChecked: false });
+        await Condition.waitAsync(() => answersOf().length > answered);
+      }
+    }
+    finally {
+      mock.timers.reset();
+    }
+
+    Assert.areEqual("[{\"answer\":\"KeptOpen\"},{\"answer\":\"KeptUnsavedText\"},{\"answer\":\"KeptUnsavedText\"}]", JSON.stringify(answersOf()));
+    Assert.areEqual(2, electron.dialog.boxes.length);
+    Assert.isFalse(window.isGone);
+    window.destroy();
+  }
+
+  @TestMethod
+  public async quitsWhenThePageSavesItsTextWhileTheQuestionIsOpen(): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(new FakeRuntimeConnection()));
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    MainProcessTests.paint(electron, "linux", window);
+    electron.ipcMain.invoke("desktop:setUnsavedText", event, true);
+    electron.answersCloseAsks = false;
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      electron.app.quit();
+      await Condition.waitAsync(() => window.webContents.sent.some(t => t[0] === "desktop:closeRequest"));
+      mock.timers.tick(5_000);
+      await Condition.waitAsync(() => electron.dialog.boxes.length === 1);
+      electron.ipcMain.invoke("desktop:setUnsavedText", event, false);
+      await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 1);
+      await Condition.waitAsync(() => electron.app.calls.includes("quit"));
+    }
+    finally {
+      mock.timers.reset();
+    }
+
+    Assert.areEqual(1, electron.dialog.boxes.length);
+    Assert.isTrue(electron.dialog.boxes[0]?.options.signal?.aborted === true);
   }
 
   @TestMethod

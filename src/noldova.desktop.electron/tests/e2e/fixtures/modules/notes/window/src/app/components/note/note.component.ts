@@ -38,12 +38,24 @@ export class NoteComponent {
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly note: Signal<SettingScope> = computed(() => new SettingScope(QualifiedName.parse("notes.entry"), this.instance()));
   private reads: number = 0;
+  private releaseSummary: (() => void) | undefined;
   private clearWorking: () => void = () => undefined;
 
   public constructor() {
+    this.releaseSummary = undefined;
+    inject(DestroyRef).onDestroy(() => this.releaseSummary?.());
     effect(() => this.readWrapping(this.note()));
     inject(DestroyRef).onDestroy(this.context.onSettingChanged(NoteComponent.WRAPS_LINES, () => this.readWrapping(this.note())));
     inject(DestroyRef).onDestroy(() => this.clearWorking());
+  }
+
+  protected editSummary(value: string): void {
+    if (value.length > 0)
+      this.releaseSummary ??= this.context.registerUnsavedText();
+    else {
+      this.releaseSummary?.();
+      this.releaseSummary = undefined;
+    }
   }
 
   protected toggleWorking(): void {

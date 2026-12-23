@@ -12,7 +12,10 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
 - The runtime takes ownership before it opens a database, activates a module, cleans up programs or publishes its endpoint, and gives it up last, after closing its databases and its log.
 - Each step of the runtime's stop runs even when one before it failed, so a failed step never keeps a part from stopping or a database from closing; the runtime logs each failure and exits with its failure code.
 - Once the runtime has stopped, with its parts' stops finished and its databases and log closed, its process ends by itself as soon as nothing is open in it.
-  When something a part or a library left, such as a timer, still keeps it running 3 seconds later, the runtime writes the kinds of what is open, as Node's `process.getActiveResourcesInfo()` names them, to its standard error and ends its process with the exit code the stop decided, so a leftover never holds up an update, which waits for the process to end.
+  When something a part or a library left, such as a timer, still keeps it running 3 seconds later, the runtime writes the exit code the stop decided and the kinds of what is open, as Node's `process.getActiveResourcesInfo()` names them, to its standard error, and then kills its own process, so a leftover never holds up an update, which waits for the process to end.
+  It doesn't call `process.exit()`, which waits for good for a file read that never comes back, such as one on a network drive that stopped answering; Node.js doesn't even list a stuck `readFile`.
+  That can't cut a save in a database: the 3 seconds begin only after every part has stopped and every database has closed.
+  A file write that a part starts and doesn't wait for in its own stop can be cut, so a part waits for its writes.
 - Ownership is an exclusive transaction that the runtime's process holds in an ownership database of its own; nobody deletes that file to break a live lock.
 - A starting runtime that finds the directory owned leaves it to an owner that has published its endpoint, and waits up to five seconds for one that hasn't, which is starting or stopping.
 - A runtime started with `--settings-from <data directory>` that finds its own data directory empty copies every setting value and scope parent from that directory's shell database into its new database, and nothing else: no layout, window states, keys, permissions, secrets or module databases.
@@ -432,8 +435,26 @@ SQLite holds every durable record.
   Only regular files count, so a folder or a link with a backup's name is never removed and never takes the place of a real backup.
   Backups dated ahead by a clock set wrong stay.
   If an older backup is busy, removal retries up to 40 attempts, 50 ms apart.
-  That removal is best effort: a backup's own file goes first and its `-wal`, `-shm`, `-journal`, `-record`, `-source`, `-unchecked`, `-unreported` and `-damaged` files only after it, so a backup in use keeps every file and is tried again at a later start.
+  That removal is best effort: a backup's own file goes first and its `-wal`, `-shm`, `-journal`, `-record`, `-source`, `-unchecked`, `-unreported`, `-damaged` and `-days` files only after it, so a backup in use keeps every file and is tried again at a later start.
   Such side files whose backup is gone are removed at a later start, and publishing a backup first removes any its name's earlier backup left.
+- The copy made before a migration goes once the app has started well with the changed database on seven different days after the day of the copy, and the current database then passes a full check.
+  A process of its own makes that check while the app runs, one at a time with those of the clones, and the copy goes only right after it passes.
+  A check that finds damage keeps the copy, tells the person as any damage does, and starts the days again, so the copy stays until a later check passes.
+  A check that can't run or doesn't finish keeps the copy and the days, and the next good start tries again.
+  The check reads the database in one transaction, so its write-ahead log can't start over meanwhile and may grow.
+  The copy an update made isn't part of this: it stays until the next update's copy replaces it.
+  A start counts for the shell's database once the runtime has published its discovery, and for a module's once the module has also opened its database and activated.
+  Days are counted by start, so two starts on one day count once, and an app left running for weeks counts only the days it started and keeps its copy longer.
+  They are dates in UTC, not the time that has passed: a clock set a month ahead adds one day.
+  The runtime lists them in a `<name>-days` file beside the copy, one date a line; a list it can't read counts as empty.
+  Each start takes the lists away before it opens any database and writes them back once it has counted, so a start that fails or never gets that far leaves none, and the days count again from there.
+  They also count again when the module fails to start or to turn on, when its database shows damage, and when a check finds it or a clone of it damaged.
+  While a module is off, blocked, unavailable or no longer in the build, its database isn't opened, so its copy and its list stay as they are; so they do while a clone of its database waits for its check.
+  While a clone of its database is marked `-unreported` or `-damaged`, nothing is counted and every copy of it stays.
+  Another migration before the seven days are over makes a copy with a count of its own, and the older copy goes as described above.
+  Only a regular file with exactly the name of a migration's backup and a record that matches it goes, with its side files and while the runtime holds the folder's guard alone; a copy that has a second name in the file system stays.
+  The runtime looks at that before the full check too, so a copy that couldn't go, such as one whose data directory was moved to another computer, starts no check.
+  The runtime's log then names the copy, its size and the number of days; when the copy can't be removed, the next good start tries again.
   A failure, even in releasing the guard, is written to the log and never fails the start.
 - Related writes and their change records commit together in one database.
 

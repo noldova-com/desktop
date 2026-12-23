@@ -8411,6 +8411,9 @@ export interface IRuntimePart {
   /**
    * Deactivates the part when the runtime stops, before the runtime withdraws
    * what the part registered: it releases its timers, files and processes.
+   * It waits for every file write the part started: once every part has
+   * deactivated and every database has closed, whatever still runs 3 seconds
+   * later is ended with the process, which can cut a write short.
    *
    * @returns A promise that resolves once the part has released everything.
    * @example
@@ -15008,6 +15011,18 @@ export declare class ModuleHost {
   public get activeModuleIds(): ReadonlySet<string>;
 
   /**
+   * The ids of the modules that could not start, without those another
+   * module blocks.
+   */
+  public get failedModuleIds(): ReadonlySet<string>;
+
+  /**
+   * The ids of the active modules whose own database is open; a module
+   * without migrations has none.
+   */
+  public get openedDatabaseIds(): ReadonlySet<string>;
+
+  /**
    * The backups the modules' databases published before their migrations when they opened, also those of modules whose
    * migrations or activation then failed; see {@link MigratedDatabase.migrateAsync}.
    */
@@ -18640,7 +18655,8 @@ export interface IRuntimeWebViews {
    * list and wait for success before navigating again. If the main process
    * cannot be reached, do not assume the list was cleared.
    * @param allowPublicNavigation Whether this view may also navigate to public
-   * HTTP(S) pages. Defaults to false. Existing restricted loads stay restricted.
+   * HTTP(S) pages, and its pages load public frames and connect `wss:`
+   * WebSockets to public sites; `ws:` ones need an allowed origin. Defaults to false. Existing restricted loads stay restricted.
    * Returning to the default revokes outstanding public navigation before the
    * call succeeds. Wait for success before letting an agent act.
    * @returns A promise that settles once the main process applied both settings.
