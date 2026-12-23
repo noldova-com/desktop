@@ -45,7 +45,9 @@ export class WindowsProcessTableReader implements IProcessTableReader {
         started - Resources.windowsStartMargin,
         started + Resources.windowsStartMargin,
         api.readImagePath(handle),
-        api.readConsoleHost(handle) ?? 0);
+        api.readConsoleHost(handle) ?? 0,
+        false,
+        api.readSubsystem(handle));
     }
     finally {
       api.closeHandle(handle);

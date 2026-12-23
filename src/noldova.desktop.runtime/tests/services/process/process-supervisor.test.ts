@@ -1019,6 +1019,36 @@ export class NodePtyTerminalsTests {
 
   @TestMethod
   @PlatformFixture.windowsOnly()
+  public async endsATerminalWithoutEndingTheAppsOpenedStraightFromItsShellOnWindows(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const api = WindowsProcessApi.create();
+    const terminal = await ProcessSupervisorFixture.create(settings).startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE,
+      NodePtyTerminalsTests.requestLine(folder.path, "/d /q /k", {}));
+    const output = NodePtyTerminalsTests.collect(terminal);
+    const listOpened = (): readonly number[] => api.listProcesses().filter(([, t]) => t === terminal.processId).map(([t]) => t);
+    let opened: readonly number[] = [];
+    try {
+      await NodePtyTerminalsTests.reachesFolderAsync(terminal, output, null, folder.path);
+      terminal.write(`charmap & start "" /min "${NodePtyTerminalsTests.COMMAND_PROMPT}" /d /q /k\r`);
+      await ProcessSupervisorFixture.waitForAsync(() => listOpened().length === 2, () => `The terminal's shell opened ${listOpened().length} programs.`);
+      opened = listOpened();
+
+      const isClean = await terminal.stopAsync();
+
+      Assert.areEqual("true,true", opened.map(t => ProgramFixture.isRunning(t)).join(","), settings.diagnostics.text);
+      Assert.isTrue(isClean, settings.diagnostics.text);
+      Assert.areEqual(String.empty, settings.diagnostics.text);
+    }
+    finally {
+      await terminal.stopAsync();
+      opened.forEach(t => ProgramFixture.endIfRunning(t));
+      await Promise.all(opened.map(t => ProgramFixture.waitForEndAsync(t, 3_000)));
+    }
+  }
+
+  @TestMethod
+  @PlatformFixture.windowsOnly()
   public async readsTheFolderOfTheCommandPromptThatWaitsNestedAndIn32BitsAndNoneWhileAProgramRunsOnWindows(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
