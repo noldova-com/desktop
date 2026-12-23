@@ -307,7 +307,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   - `desktop.file`: `desktop.new` and `desktop.close`.
   - `desktop.edit`, on Windows and Linux, since macOS gives its own Edit menu: `desktop.editing`.
   - `desktop.view`: `desktop.search`, `desktop.modules`, `desktop.docks` with the docks' switches, `desktop.maximizeDock`, `desktop.bottomDock`, `desktop.groups`, `desktop.viewToolbars` and `desktop.layout`.
-  - `desktop.help`: `desktop.support`, and on Windows and Linux `desktop.updates`.
+  - `desktop.help`: `desktop.support`, and on Windows and Linux `desktop.updates` and `desktop.about`.
   - The macOS application menu, `desktop.app`: `desktop.updates`, `desktop.settings` and `desktop.commandLine`.
   - `desktop.tab`: `desktop.tabArrange`, `desktop.tabToolbars` and `desktop.tabClose`; its submenus `desktop.tabMoveTo`, `desktop.tabSplit` and `desktop.tabDock`: `desktop.tabDestinations`, `desktop.tabSplitEdges` and `desktop.tabDockSides`.
   - `desktop.field`: `desktop.fieldSpelling` and `desktop.fieldEditing`.
@@ -410,6 +410,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   An item the module's check refuses keeps the field open with the typed text and the message under the field; a stored item it refuses shows the message under that item, which describes the item's Edit.
 - About shows the app's logo left of its name and version, the icon drawn dark in light mode and the one drawn light in dark mode, then the one-line description the app gives, the platform and processor, the links to the app's website, named by its host, and to its Releases, the update's state, and under Licenses the text the app gives and **Show license files**; it shows only what the app gives in `desktop.product.about`, as [BUILD.md](BUILD.md#an-apps-inputs) says, and its links open in the system's browser through the window's one path for links.
   **Show license files** asks the main process to open the `licenses` folder an installed app ships in its resources, its own license and the third-party notices; a development build has none, and About then says the files didn't open.
+  On Windows and Linux, `desktop.openAbout`, About with the app's name, is Help's last row and opens Settings on it, enabled while Settings is registered; macOS has its own About in the app's menu, so the command isn't offered there.
 - Keyboard shortcuts lists every command with its owner and key; each change writes `desktop.keyBindings` whole, in one write.
   Reading `desktop.keyBindings` keeps every valid entry and skips the rest: a value that isn't an object reads as no bindings, and an entry whose command isn't a qualified name or whose key isn't a key chord it can bind or `null` is left out, so one bad entry the person wrote never loses the others.
   Each skipped value or entry goes to the window's error log with its command and the reason, each time the setting is read.

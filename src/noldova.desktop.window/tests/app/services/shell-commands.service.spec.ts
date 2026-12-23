@@ -18,6 +18,7 @@ import { LinkPlace } from "../../../src/app/enums/link-place";
 import { ToolbarMove } from "../../../src/app/enums/toolbar-move";
 import type { CommandContribution } from "../../../src/app/models/command-contribution";
 import { ContributionMatch } from "../../../src/app/models/contribution-match";
+import { ProductName } from "../../../src/app/models/product-name";
 import { ModuleState, ModuleStatus } from "@noldova/desktop.protocol";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
@@ -150,7 +151,7 @@ describe("ShellCommandsService", () => {
       "desktop.nextTab", "desktop.previousTab", "desktop.splitTabLeft", "desktop.splitTabRight", "desktop.splitTabUp", "desktop.splitTabDown", "desktop.dockTabLeft", "desktop.dockTabRight",
       "desktop.dockTabBottom", "desktop.moveTabToGroup", "desktop.moveTabToNextGroup", "desktop.moveTabToPreviousGroup", "desktop.focusNextGroup", "desktop.focusPreviousGroup", "desktop.focusNextRegion", "desktop.focusPreviousRegion",
       "desktop.toggleLeftDock", "desktop.toggleRightDock", "desktop.toggleBottomDock", "desktop.maximizeDock", "desktop.undo", "desktop.redo", "desktop.cut",
-      "desktop.copy", "desktop.paste", "desktop.selectAll", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser", "desktop.newWindow", "desktop.search", "desktop.showCommands", "desktop.openSettings", "desktop.showShortcuts", "desktop.installCommand", "desktop.checkForUpdates",
+      "desktop.copy", "desktop.paste", "desktop.selectAll", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser", "desktop.newWindow", "desktop.search", "desktop.showCommands", "desktop.openSettings", "desktop.showShortcuts", "desktop.openAbout", "desktop.installCommand", "desktop.checkForUpdates",
       "desktop.restartToUpdate", "desktop.openLogFolder", "desktop.copyDetails", "desktop.openModules", "desktop.showInDialog", "desktop.toggleToolbar", "desktop.moveToolbarLeft",
       "desktop.moveToolbarRight", "desktop.moveToolbarUp", "desktop.moveToolbarDown", "desktop.hideToolbar",
       "desktop.focusToolbars", "desktop.goBack", "desktop.goForward", "desktop.toggleView", "desktop.resetLayout", "desktop.spanBottomDock", "desktop.fitBottomDockBetween", "desktop.showAllTabs"
@@ -272,6 +273,28 @@ describe("ShellCommandsService", () => {
 
     expect([command("desktop.newWindow").isApplicable(null), enabled("desktop.newWindow")]).toEqual([false, false]);
     expect([oneWindow?.defaultKey, oneWindow?.isApplicable(null)]).toEqual([null, false]);
+  });
+
+  it("opens Settings on About, under the app's name, offered and enabled on Windows and Linux while Settings is registered, and not on macOS", async () => {
+    const pages = TestBed.inject(SettingsPageService);
+    const name = ProductName.current;
+    ProductName.use("Notes");
+    const title = TestBed.runInInjectionContext(() => new ShellCommandsService()).commands.find(t => t.name === "desktop.openAbout")?.title;
+    ProductName.use(name);
+    const offered: boolean[][] = [];
+    for (const platform of ["win32", "linux", "darwin"]) {
+      bridge.platform = platform;
+      offered.push([command("desktop.openAbout").isApplicable(null), enabled("desktop.openAbout")]);
+    }
+
+    bridge.platform = "linux";
+    await runAsync("desktop.openAbout");
+    const requested = pages.requested();
+    layout.setRegistry(new ViewRegistry([], ["notes.note"]));
+
+    expect(title).toBe("About Notes");
+    expect(offered).toEqual([[true, true], [true, true], [false, false]]);
+    expect([requested, enabled("desktop.openAbout")]).toEqual(["About", false]);
   });
 
   it("installs the command in PATH through the main process, offered and enabled only on macOS", async () => {

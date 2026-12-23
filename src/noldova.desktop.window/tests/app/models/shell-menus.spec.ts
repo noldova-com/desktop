@@ -23,7 +23,7 @@ describe("ShellMenus", () => {
       .toEqual([["desktop.linkOpen", ["desktop.openLinkInApp", "desktop.openLinkInBrowser"]]]);
     expect(mac.places.find(t => t.name === "desktop.field")?.isMenuBar).toBe(false);
     expect(mac.groups.some(t => t.name === "desktop.editing")).toBe(false);
-    expect(other.groups.slice(2)).toEqual(mac.groups.slice(1));
+    expect(other.groups.slice(2, -1)).toEqual(mac.groups.slice(1));
     expect([other.groups[0]?.name, other.groups[0]?.place, other.groups[0]?.items.map(t => t.command)]).toEqual(["desktop.updates", "desktop.help", ["desktop.checkForUpdates"]]);
     expect([mac.groups[0]?.name, mac.groups[0]?.place, mac.groups[0]?.items.map(t => t.command)]).toEqual(["desktop.updates", "desktop.app", ["desktop.checkForUpdates"]]);
     expect([other.groups[1]?.name, other.groups[1]?.place, other.groups[1]?.items.map(t => t.command)])
@@ -35,7 +35,8 @@ describe("ShellMenus", () => {
     expect(mac.groups.filter(t => t.place === "desktop.file").map(t => [t.name, t.items.map(u => u.command)]))
       .toEqual([["desktop.new", ["desktop.newWindow"]], ["desktop.close", ["desktop.closeTab"]]]);
     expect(other.groups.filter(t => t.place === "desktop.help").map(t => [t.name, t.items.map(u => u.command)]))
-      .toEqual([["desktop.updates", ["desktop.checkForUpdates"]], ["desktop.support", ["desktop.openLogFolder", "desktop.copyDetails"]]]);
+      .toEqual([["desktop.updates", ["desktop.checkForUpdates"]], ["desktop.support", ["desktop.openLogFolder", "desktop.copyDetails"]],
+        ["desktop.about", ["desktop.openAbout"]]]);
     expect(mac.groups.filter(t => t.place === "desktop.help").map(t => [t.name, t.items.map(u => u.command)])).toEqual([["desktop.support", ["desktop.openLogFolder", "desktop.copyDetails"]]]);
     expect(mac.groups.filter(t => t.isDynamic).map(t => t.name)).toContain("desktop.tabToolbars");
     expect(mac.groups.filter(t => t.isDynamic).length).toBe(5);
@@ -56,6 +57,7 @@ describe("ShellMenus", () => {
     const names = [...new Set(groups.map(t => t.name))].sort();
 
     expect(names.map(t => [t, [...new Set(groups.filter(u => u.name === t).map(u => u.place))]])).toEqual([
+      ["desktop.about", ["desktop.help"]],
       ["desktop.bottomDock", ["desktop.view"]],
       ["desktop.close", ["desktop.file"]],
       ["desktop.commandLine", ["desktop.app"]],

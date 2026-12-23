@@ -106,7 +106,8 @@ export class ShellMenus {
     const updates = new MenuGroup(Resources.updatesGroup, isMac ? Resources.appMenu : Resources.helpMenu, false, [MenuItem.ofCommand(Resources.checkForUpdatesCommand)]);
     return new MenuDeclarations(Resources.shellOwner, [...ShellMenus.PLACES, new MenuPlace(Resources.appMenu, ProductName.current, false)], isMac
       ? [updates, ShellMenus.FIELD_SPELLING, ShellMenus.FIELD_EDITING, ...ShellMenus.GROUPS]
-      : [updates, ShellMenus.EDITING, ShellMenus.FIELD_SPELLING, ShellMenus.FIELD_EDITING, ...ShellMenus.GROUPS]);
+      : [updates, ShellMenus.EDITING, ShellMenus.FIELD_SPELLING, ShellMenus.FIELD_EDITING, ...ShellMenus.GROUPS,
+        new MenuGroup(Resources.aboutGroup, Resources.helpMenu, false, [MenuItem.ofCommand(Resources.openAboutCommand)])]);
   }
 
   public static commandsHiddenBy(hidden: readonly string[], isMac: boolean): ReadonlySet<string> {

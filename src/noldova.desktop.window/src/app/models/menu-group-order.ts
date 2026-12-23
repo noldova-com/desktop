@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 
+import { Resources } from "../../resources.js";
 import type { MenuGroup } from "./menu-group.js";
 
 export class MenuGroupOrder {
@@ -15,7 +16,9 @@ export class MenuGroupOrder {
     const names = new Set(groups.map(t => t.name));
     const free = groups.filter(t => Object.isNull(t.anchor));
     const lost = groups.filter(t => !Object.isNull(t.anchor) && !names.has(t.anchor));
-    return [...free, ...lost].flatMap(t => MenuGroupOrder.blockOf(t, groups));
+    const roots = [...free, ...lost];
+    const isLast = (group: MenuGroup): boolean => Resources.lastMenuGroups.includes(group.name);
+    return [...roots.filter(t => !isLast(t)), ...roots.filter(isLast)].flatMap(t => MenuGroupOrder.blockOf(t, groups));
   }
 
   private static blockOf(group: MenuGroup, groups: readonly MenuGroup[]): readonly MenuGroup[] {
