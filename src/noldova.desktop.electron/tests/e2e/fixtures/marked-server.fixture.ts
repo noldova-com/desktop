@@ -14,6 +14,8 @@ export class MarkedServerFixture implements AsyncDisposable {
   private static readonly HOST: string = "127.0.0.1";
 
   private readonly server: Server;
+  public readonly requests: string[] = [];
+
   private readonly seen: Map<string, string> = new Map();
   private readonly paused: Map<string, () => void> = new Map();
 
@@ -57,6 +59,7 @@ export class MarkedServerFixture implements AsyncDisposable {
     const kind = url.pathname.slice("/marked-".length);
     const name = url.searchParams.get("name") ?? String.empty;
     const port = String(request.socket.localPort);
+    this.requests.push(`${Date.now()} ${request.headers.host ?? ""} ${request.url ?? ""}`);
     const read = "[self.markedPage, typeof hidden, typeof pageOrigin].join(\" \")";
     const tell = (place: string, value: string = read): string => `fetch("http://a.localhost:${port}/marked-place?name=${place}&value=" + encodeURIComponent(${value}), { mode: "no-cors" });`;
     const held = (code: string): string => `URL.createObjectURL(new Blob([${JSON.stringify(code)}]))`;

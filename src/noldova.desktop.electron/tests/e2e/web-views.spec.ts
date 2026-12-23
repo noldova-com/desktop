@@ -4135,6 +4135,91 @@ test.describe("web views", () => {
     expect(await mainProcess.application.evaluate(() => Reflect.get(globalThis, "renewedSessions") as number)).toBe(0);
   });
 
+  test("probe1131", async ({ mainProcess }) => {
+    test.setTimeout(600_000);
+    const window = mainProcess.window;
+    await using server = await MarkedServerFixture.startAsync();
+    const [first, second, exempt] = [server.originOf("a"), server.originOf("b"), server.originOf("c")];
+    await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+    await CommandSearchFixture.searchAsync(window, "Open the page");
+    await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+    await window.keyboard.press("Enter");
+    await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+    await requestAsync(window, "pages.allow", [first, second, exempt]);
+    await mainProcess.application.evaluate(({ webContents }) => {
+      const events: string[] = [];
+      Reflect.set(globalThis, "probeEvents", events);
+      for (const guest of webContents.getAllWebContents().filter(t => t.getType() === "webview")) {
+        const target = guest.debugger;
+        target.on("message", (_event, method, params, session) => {
+          if (/^Target|^Inspector|^Runtime\.exec|^Page\.frame(Nav|Det|Att)/.test(method))
+            events.push(`${Date.now()} < ${method} ${session} ${JSON.stringify(params).slice(0, 500)}`);
+        });
+        target.on("detach", (_event, reason) => events.push(`${Date.now()} detach ${reason}`));
+        const send = target.sendCommand.bind(target);
+        target.sendCommand = async (method: string, ...rest: [unknown?, string?]): Promise<unknown> => {
+          const id = events.length;
+          events.push(`${Date.now()} > ${id} ${method} ${rest[1] ?? ""} ${JSON.stringify(rest[0] ?? null).slice(0, 200)}`);
+          try {
+            const reply: unknown = await send(method, ...rest);
+            events.push(`${Date.now()} = ${id} ${JSON.stringify(reply).slice(0, 200)}`);
+            return reply;
+          }
+          catch (error) {
+            events.push(`${Date.now()} ! ${id} ${String(error)}`);
+            throw error;
+          }
+        };
+      }
+    });
+    const script = "const hidden = (self.markedRuns ?? 0) + 1; self.markedRuns = hidden; self.markedPage = pageOrigin + hidden;";
+    await requestAsync(window, "pages.privacy", { exemptSites: ["c.localhost"], script });
+    const places = ["blobWorker", "nestedWorker", "otherFrame", "otherFrameWorker", "page", "sameFrame", "sameFrameWorker", "sharedWorker", "textFrame", "worker"];
+    const added = ["nestedWorker", "otherFrame", "otherFrameWorker", "sameFrame", "sameFrameWorker", "worker"];
+    const missed: string[] = [];
+    const waitAsync = async (step: string, names: readonly string[]): Promise<boolean> => {
+      const started = Date.now();
+      const isThere = (): boolean => names.every(t => server.places.has(t));
+      const pollAsync = async (milliseconds: number): Promise<boolean> => await expect.poll(isThere, { timeout: milliseconds, intervals: [20] }).toBe(true).then(() => true, () => false);
+      if (await pollAsync(10_000))
+        return true;
+      const absent = names.filter(t => !server.places.has(t));
+      const isLate = await pollAsync(20_000);
+      const events = await mainProcess.application.evaluate(() => (Reflect.get(globalThis, "probeEvents") as string[]));
+      missed.push(`PROBE MISS ${step} ${absent.join(",")} late=${isLate} started=${started}`);
+      console.log([missed.at(-1), ...[...events.filter(t => Number(t.slice(0, 13)) > started - 3000), ...server.requests.filter(t => Number(t.slice(0, 13)) > started - 3000).map(t => `${t} [server]`)].sort((a, b) => Number(a.slice(0, 13)) - Number(b.slice(0, 13)))].join("\nPROBE "));
+      return false;
+    };
+    const navigateAsync = async (url: string): Promise<void> => {
+      server.clear();
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url })).toEqual({ kind: "Started", origin: null });
+    };
+    const addAsync = async (): Promise<void> => {
+      server.clear();
+      await readLoadingViewAsync(mainProcess, `for (const address of ["/marked-frame?name=sameFrame", "${second}/marked-frame?name=otherFrame"]) document.body.append(Object.assign(document.createElement("iframe"), { src: address })); new Worker("/marked-worker?name=worker"); null`);
+    };
+    const until = Date.now() + 400_000;
+    let rounds = 0;
+    for (; Date.now() < until && missed.length < 2; rounds += 1) {
+      await mainProcess.application.evaluate(() => {
+        (Reflect.get(globalThis, "probeEvents") as string[]).length = 0;
+      });
+      server.requests.length = 0;
+      await navigateAsync(`${first}/marked-page`);
+      await waitAsync(`page ${rounds}`, places);
+      await navigateAsync(`${exempt}/marked-file`);
+      await waitAsync(`file ${rounds}`, ["file"]);
+      await addAsync();
+      await waitAsync(`after file ${rounds}`, added);
+      await navigateAsync(`${exempt}/marked-held`);
+      await waitAsync(`held ${rounds}`, ["held"]);
+      await addAsync();
+      await waitAsync(`while held ${rounds}`, added);
+    }
+    console.log(`PROBE ROUNDS ${rounds} misses ${missed.length}`);
+    expect(missed).toEqual([]);
+  });
+
   test("a module's filter is told the page and the document each request belongs to from a page's first request on, while the view goes from one site to another", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();
