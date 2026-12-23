@@ -18,6 +18,8 @@ import {
   PseudoTerminalNotFoundException, PseudoTerminalRequest, UpdatePreparingException, WindowsProcessApi
 } from "@noldova/desktop.runtime";
 
+import type { ITerminalHostConnector } from "../../../src/interfaces/i-terminal-host-connector.js";
+import { DelayedConnectorFixture } from "../../fixtures/delayed-connector.fixture.js";
 import { FailingConnectorFixture } from "../../fixtures/failing-connector.fixture.js";
 import { HeldTerminalLinkFixture } from "../../fixtures/held-terminal-link.fixture.js";
 import { OutputCollectorFixture } from "../../fixtures/output-collector.fixture.js";
@@ -165,6 +167,28 @@ export class LastingPseudoTerminalsTests {
   }
 
   @TestMethod
+  public async sendsNoStartOnceAnUpdateIsPreparedWhileItConnectsToTheTerminalHost(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using host = await HeldTerminalLinkFixture.createAsync();
+    const connector = new DelayedConnectorFixture(host);
+    const processes = LastingPseudoTerminalsTests.create(settings, connector);
+
+    const starting = processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, LastingPseudoTerminalsTests.request(host, "shell-1"));
+    await connector.asked;
+    processes.pause();
+    connector.release();
+    await Assert.throwsAsync(() => starting, UpdatePreparingException);
+    const whilePrepared = await processes.listLastingPseudoTerminalsAsync(ProcessSupervisorFixture.MODULE);
+    processes.resume();
+    const again = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, LastingPseudoTerminalsTests.request(host, "shell-1"));
+    await processes.forgetPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, "shell-1");
+    await processes.stopAllAsync();
+
+    Assert.areEqual(0, whilePrepared.length);
+    Assert.areEqual("shell-1", again.lastingKey);
+  }
+
+  @TestMethod
   public async refusesLastingPseudoTerminalsWithoutATerminalHost(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
@@ -293,9 +317,9 @@ export class LastingPseudoTerminalsTests {
     return counts.join(", ");
   }
 
-  private static create(settings: SettingsFixture, host: HeldTerminalLinkFixture): ProcessSupervisor {
+  private static create(settings: SettingsFixture, connector: ITerminalHostConnector): ProcessSupervisor {
     return new ProcessSupervisor(settings.database, process.platform, process.env, PosixProcessApi.create(process.platform), settings.diagnostics, WindowsProcessApi.create(),
-      ProcessSupervisorFixture.LIMITS, ProcessClock.create(process.platform), host.connector);
+      ProcessSupervisorFixture.LIMITS, ProcessClock.create(process.platform), connector);
   }
 
   private static request(host: HeldTerminalLinkFixture, key: string, libraryUrl: string = host.libraryUrl): PseudoTerminalRequest {

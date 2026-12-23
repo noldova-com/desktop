@@ -69,20 +69,24 @@ export class UpdatePreparationTests {
       const before = await RuntimeHostFixture.callAsync(mainProcess, "main:1", UpdatePreparationTests.READ, null);
       const holder = spawn(process.execPath, ["-e", "setInterval(() => undefined, 1000);"], { stdio: "ignore" });
       await once(holder, "spawn");
-      await UpdateBarrierFixture.holdAsync(installation, Number(holder.pid));
-
-      mainProcess.sendMessages(new Request("main:2", ShellMethods.update, new UpdateRequest(installation.folder).toJson()));
-      await RuntimeHostFixture.readMessagesAsync(mainProcess, 2);
-      await WaitFixture.untilAsync(() => existsSync(heard), 30_000);
-      holder.kill();
+      try {
+        await UpdateBarrierFixture.holdAsync(installation, Number(holder.pid));
+        mainProcess.sendMessages(new Request("main:2", ShellMethods.update, new UpdateRequest(installation.folder).toJson()));
+        await RuntimeHostFixture.readMessagesAsync(mainProcess, 2);
+        Assert.isTrue(await WaitFixture.untilAsync(() => existsSync(heard), 30_000));
+      }
+      finally {
+        holder.kill();
+      }
       await UpdateBarrierFixture.readEventAsync(mainProcess, ShellEvents.updateEnded);
       const { connection: late } = await fixture.handshakeAsync("late", RuntimeBuild.identity);
       let after = before;
-      await WaitFixture.untilAsync(async () => {
+      const isToldAgain = await WaitFixture.untilAsync(async () => {
         after = await RuntimeHostFixture.callAsync(late, "late:1", UpdatePreparationTests.READ, null);
         return JSON.stringify(after.payload).includes("false ");
       }, 30_000);
 
+      Assert.isTrue(isToldAgain);
       Assert.areEqual(JSON.stringify({ isPreparing: false, heard: [] }), JSON.stringify(before.payload));
       Assert.areEqual(JSON.stringify({ isPreparing: false, heard: ["true UpdatePreparingException", "false started"] }), JSON.stringify(after.payload));
     });
