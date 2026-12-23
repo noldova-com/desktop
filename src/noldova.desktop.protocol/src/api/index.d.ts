@@ -6904,6 +6904,13 @@ export declare class ShellNotifications {
   public static readonly permissionNotSaved: QualifiedName;
 
   /**
+   * `desktop.settingNotSaved`: a changed or reset setting could not be saved,
+   * so it is back to its last saved value; one error that names every such
+   * setting and goes away once a later change of each is saved.
+   */
+  public static readonly settingNotSaved: QualifiedName;
+
+  /**
    * Every kind above, in this order.
    *
    * @example

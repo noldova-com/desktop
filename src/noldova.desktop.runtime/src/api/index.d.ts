@@ -14051,6 +14051,11 @@ export declare class RuntimeServer implements IEventSink {
   public get sessionCount(): number;
 
   /**
+   * Whether a request that sets or resets a setting is still unanswered, since its answer waits for the save.
+   */
+  public get isChangingSettings(): boolean;
+
+  /**
    * The authenticated connections of the runtime's build, in the order they connected.
    */
   public get clients(): readonly ConnectedClient[];
@@ -14237,6 +14242,23 @@ export declare class RuntimeServer implements IEventSink {
    * ```
    */
   public closeWindow(context: RequestContext, window: number, windowKey?: string | null, isForgotten?: boolean): void;
+
+  /**
+   * Waits until every request that sets or resets a setting and is unanswered now is answered; one that comes meanwhile
+   * isn't waited for. The runtime calls it as it stops, before {@link closeAsync}.
+   *
+   * @returns A promise that settles once they are answered.
+   * @example
+   * ```ts
+   * import type { RuntimeServer } from "@noldova/desktop.runtime";
+   *
+   * export async function shutDownAsync(server: RuntimeServer): Promise<void> {
+   *   await server.settingsAnsweredAsync();
+   *   await server.closeAsync();
+   * }
+   * ```
+   */
+  public settingsAnsweredAsync(): Promise<void>;
 
   /**
    * Stops accepting connections, ends the open ones and removes the socket file.
