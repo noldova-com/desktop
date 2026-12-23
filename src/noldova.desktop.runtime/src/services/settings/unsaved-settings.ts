@@ -24,7 +24,7 @@ export class UnsavedSettings {
   }
 
   public add(definition: SettingDefinition, key: SettingKey): void {
-    this.names.set(UnsavedSettings.identify(key), Resources.formatUnsavedSetting(definition.page, KeyText.format(definition.title, this.platform)));
+    this.names.set(UnsavedSettings.identify(key), Resources.formatUnsavedSetting(KeyText.format(definition.title, this.platform), definition.page));
     this.notice = this.notifications.post(this.describe());
   }
 

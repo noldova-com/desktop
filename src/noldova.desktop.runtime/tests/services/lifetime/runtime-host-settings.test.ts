@@ -71,7 +71,7 @@ export class RuntimeHostSettingsTests {
 
       Assert.areEqual("Internal,Internal", answers.map(t => t.failure?.code ?? FailureCode.Cancelled).join(","));
       const notices = events.filter(t => t.name.equals(ShellEvents.notifications)).flatMap(t => NotificationBroadcast.fromJson(t.payload).notifications);
-      Assert.areEqual("desktop.settingNotSaved: Back to the last saved value: Appearance: Mode.", [...new Set(notices.map(t => `${t.post.kind.text}: ${String(t.post.text)}`))].join("|"));
+      Assert.areEqual("desktop.settingNotSaved: Back to the last saved value: Mode (Appearance).", [...new Set(notices.map(t => `${t.post.kind.text}: ${String(t.post.text)}`))].join("|"));
       Assert.isTrue(RuntimeHostSettingsTests.readMode(fixture) !== "\"Dark\"");
     });
   }

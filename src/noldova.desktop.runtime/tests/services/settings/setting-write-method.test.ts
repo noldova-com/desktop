@@ -37,7 +37,7 @@ export class SettingWriteMethodTests {
       Assert.isTrue(failure?.message.includes("desktop.mode") === true && failure.message.includes(HeldWriterFixture.REASON), failure?.message);
       Assert.areEqual("{\"name\":\"desktop.mode\",\"value\":\"Light\",\"isSet\":true}", JSON.stringify(events.at(-2)?.payload));
       Assert.areEqual("desktop.settingsChanged,desktop.settingsChanged,desktop.settingsChanged,desktop.notifications", events.map(t => t.name.text).join(","));
-      Assert.areEqual("desktop.settingNotSaved: Back to the last saved value: Appearance: Mode.", owed);
+      Assert.areEqual("desktop.settingNotSaved: Back to the last saved value: Mode (Appearance).", owed);
       Assert.areEqual(0, fixture.host.notifications.list.notifications.length);
     });
   }
