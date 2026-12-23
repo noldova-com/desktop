@@ -62,6 +62,7 @@ import { FileReadsFixture } from "../../fixtures/file-reads.fixture.js";
 import { FinishedStarterFixture } from "../../fixtures/finished-starter.fixture.js";
 import { HeldOpenFixture } from "../../fixtures/held-open.fixture.js";
 import { HeldRenameFixture } from "../../fixtures/held-rename.fixture.js";
+import { PassedWaitsFixture } from "../../fixtures/passed-waits.fixture.js";
 import { RenameRetryFixture } from "../../fixtures/rename-retry.fixture.js";
 import { RuntimeBuildFixture } from "../../fixtures/runtime-build.fixture.js";
 import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
@@ -1026,15 +1027,16 @@ export class RuntimeLauncherTests {
     await using fake = await FakeRuntimeFixture.ownAsync();
     await mkdir(fake.dataDirectory.logsFolder, { recursive: true });
     await writeFile(fake.dataDirectory.startProgressFile, "left by an earlier start");
-    const file = JSON.stringify(fake.dataDirectory.startProgressFile);
-    const starter = new ScriptedStarterFixture(
-      `const fs = require("node:fs"); let count = 1; fs.writeFileSync(${file}, String(count)); const timer = setInterval(() => { count++; fs.writeFileSync(${file}, String(count)); if (count === 21) clearInterval(timer); }, 500); setInterval(() => {}, 1000);`);
-    const started = Date.now();
+    const starter = new ScriptedStarterFixture("setInterval(() => {}, 1000);");
+    using waits = new PassedWaitsFixture(async passed => {
+      if (passed <= 10_000)
+        await writeFile(fake.dataDirectory.startProgressFile, String(passed));
+    });
 
     const exception = await Assert.throwsAsync(
       () => UpdateBarrierFixture.createLauncher(fake.createSettings(200, 5_000), RuntimeServerFixture.IDENTITY, starter).attachAsync("main", new ClientListenerFixture()),
       LaunchLimitReachedException);
-    const elapsed = Date.now() - started;
+    const { elapsed } = waits;
     const processId = Number(starter.processIds[0]);
     process.kill(processId);
 
@@ -1050,12 +1052,14 @@ export class RuntimeLauncherTests {
     const file = JSON.stringify(fake.dataDirectory.startProgressFile);
     const starter = new ScriptedStarterFixture(
       `const fs = require("node:fs"); fs.writeFileSync(${file}, "1 1 10000"); setInterval(() => {}, 1000);`);
-    const started = Date.now();
+    using waits = new PassedWaitsFixture(async () => {
+      Assert.isTrue(await WaitFixture.untilAsync(() => existsSync(fake.dataDirectory.startProgressFile), 10_000), "The runtime announced no step within 10 s.");
+    });
 
     const exception = await Assert.throwsAsync(
       () => UpdateBarrierFixture.createLauncher(fake.createSettings(200, 5_000), RuntimeServerFixture.IDENTITY, starter).attachAsync("main", new ClientListenerFixture()),
       LaunchLimitReachedException);
-    const elapsed = Date.now() - started;
+    const { elapsed } = waits;
     const processId = Number(starter.processIds[0]);
     process.kill(processId);
 
@@ -1068,16 +1072,16 @@ export class RuntimeLauncherTests {
   public async waitsTheRestOfAStepTheRuntimeAnnouncedBeforeTheLauncherCame(): Promise<void> {
     await using fake = await FakeRuntimeFixture.ownAsync();
     await mkdir(fake.dataDirectory.logsFolder, { recursive: true });
-    const started = Date.now();
     await writeFile(fake.dataDirectory.startProgressFile, `${process.pid} 1 4000`);
-    const modified = (started + 0.375) / 1000;
+    const modified = (Date.now() + 0.375) / 1000;
     await utimes(fake.dataDirectory.startProgressFile, modified, modified);
     const starter = new ScriptedStarterFixture("setInterval(() => {}, 1000);");
+    using waits = new PassedWaitsFixture();
 
     const error = await Assert.throwsAsync(
       () => UpdateBarrierFixture.createLauncher(fake.createSettings(200, 1_000), RuntimeServerFixture.IDENTITY, starter).attachAsync("second", new ClientListenerFixture()),
       LaunchLimitReachedException);
-    const elapsed = Date.now() - started;
+    const { elapsed } = waits;
     const processId = Number(starter.processIds[0]);
     process.kill(processId);
 
@@ -1113,13 +1117,13 @@ export class RuntimeLauncherTests {
     await writeFile(fake.dataDirectory.startProgressFile, `${process.pid} 1 3000`);
     const future = new Date(Date.now() + 3_600_000);
     await utimes(fake.dataDirectory.startProgressFile, future, future);
-    const started = Date.now();
     const starter = new ScriptedStarterFixture("setInterval(() => {}, 1000);");
+    using waits = new PassedWaitsFixture();
 
     await Assert.throwsAsync(
       () => UpdateBarrierFixture.createLauncher(fake.createSettings(200, 1_000), RuntimeServerFixture.IDENTITY, starter).attachAsync("second", new ClientListenerFixture()),
       LaunchLimitReachedException);
-    const elapsed = Date.now() - started;
+    const { elapsed } = waits;
     const processId = Number(starter.processIds[0]);
     process.kill(processId);
 
