@@ -4135,7 +4135,8 @@ test.describe("web views", () => {
     expect(await mainProcess.application.evaluate(() => Reflect.get(globalThis, "renewedSessions") as number)).toBe(0);
   });
 
-  test("probe1131", async ({ mainProcess }) => {
+  for (const variant of ["base", "kept", "plain"])
+  test(`probe1131${variant}`, async ({ mainProcess }) => {
     test.setTimeout(600_000);
     const window = mainProcess.window;
     await using server = await MarkedServerFixture.startAsync();
@@ -4176,15 +4177,26 @@ test.describe("web views", () => {
     await requestAsync(window, "pages.privacy", { exemptSites: ["c.localhost"], script });
     const places = ["blobWorker", "nestedWorker", "otherFrame", "otherFrameWorker", "page", "sameFrame", "sameFrameWorker", "sharedWorker", "textFrame", "worker"];
     const added = ["nestedWorker", "otherFrame", "otherFrameWorker", "sameFrame", "sameFrameWorker", "worker"];
+    server.isKept = variant === "kept";
+    if (variant === "plain")
+      await requestAsync(window, "pages.privacy", { exemptSites: ["c.localhost"] });
     const missed: string[] = [];
     const waitAsync = async (step: string, names: readonly string[]): Promise<boolean> => {
       const started = Date.now();
       const isThere = (): boolean => names.every(t => server.places.has(t));
       const pollAsync = async (milliseconds: number): Promise<boolean> => await expect.poll(isThere, { timeout: milliseconds, intervals: [20] }).toBe(true).then(() => true, () => false);
-      if (await pollAsync(10_000))
+      if (await pollAsync(5_000))
         return true;
       const absent = names.filter(t => !server.places.has(t));
-      const isLate = await pollAsync(20_000);
+      const isLate = await pollAsync(5_000);
+      const targets = await mainProcess.application.evaluate(async ({ webContents }) => {
+        const guest = webContents.getAllWebContents().find(t => t.getType() === "webview");
+        const found: unknown = await guest?.debugger.sendCommand("Target.getTargets", { filter: [{}] }).catch(String);
+        await guest?.debugger.sendCommand("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: "iframe" }, { type: "worker" }] });
+        return JSON.stringify(found);
+      });
+      const isBack = await pollAsync(5_000);
+      console.log(`PROBE TARGETS back=${isBack} places=${JSON.stringify([...server.places])} ${targets}`);
       const events = await mainProcess.application.evaluate(() => (Reflect.get(globalThis, "probeEvents") as string[]));
       missed.push(`PROBE MISS ${step} ${absent.join(",")} late=${isLate} started=${started}`);
       console.log([missed.at(-1), ...[...events.filter(t => Number(t.slice(0, 13)) > started - 3000), ...server.requests.filter(t => Number(t.slice(0, 13)) > started - 3000).map(t => `${t} [server]`)].sort((a, b) => Number(a.slice(0, 13)) - Number(b.slice(0, 13)))].join("\nPROBE "));
@@ -4200,7 +4212,7 @@ test.describe("web views", () => {
     };
     const until = Date.now() + 400_000;
     let rounds = 0;
-    for (; Date.now() < until && missed.length < 2; rounds += 1) {
+    for (; Date.now() < until && missed.length < 4; rounds += 1) {
       await mainProcess.application.evaluate(() => {
         (Reflect.get(globalThis, "probeEvents") as string[]).length = 0;
       });
@@ -4216,7 +4228,7 @@ test.describe("web views", () => {
       await addAsync();
       await waitAsync(`while held ${rounds}`, added);
     }
-    console.log(`PROBE ROUNDS ${rounds} misses ${missed.length}`);
+    console.log(`PROBE ROUNDS ${variant} ${rounds} misses ${missed.length}`);
     expect(missed).toEqual([]);
   });
 

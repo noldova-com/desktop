@@ -15,6 +15,7 @@ export class MarkedServerFixture implements AsyncDisposable {
 
   private readonly server: Server;
   public readonly requests: string[] = [];
+  public isKept: boolean = false;
 
   private readonly seen: Map<string, string> = new Map();
   private readonly paused: Map<string, () => void> = new Map();
@@ -98,7 +99,7 @@ export class MarkedServerFixture implements AsyncDisposable {
       return;
     }
     const inner = kind === "frame"
-      ? `<script>new Worker("/marked-worker?name=${name}Worker"); addEventListener("message", () => { ${tell(`${name}Again`)} });</script>`
+      ? `<script>${this.isKept ? "self.kept = " : ""}new Worker("/marked-worker?name=${name}Worker"); ${this.isKept ? `self.kept.onerror = event => ${tell(`${name}Error`, "event.message")}` : ""}; addEventListener("message", () => { ${tell(`${name}Again`)} });</script>`
       : `<iframe src="/marked-frame?name=sameFrame"></iframe><iframe src="http://b.localhost:${port}/marked-frame?name=otherFrame"></iframe><iframe srcdoc='${script("textFrame")}'></iframe>
         <script>new Worker("/marked-worker?name=worker"); new Worker(${held(tell("blobWorker"))}); new SharedWorker(${held(`onconnect = event => event.ports[0].postMessage(${read})`)}).port.onmessage = event => ${tell("sharedWorker", "event.data")}</script>`;
     response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>Marked</title>${script(kind === "frame" ? name : "page")}${inner}`);
