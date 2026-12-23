@@ -25,7 +25,7 @@ export class PreloadTests {
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onCommandWaiting", "onFileDialogOpened", "onQuitQuestion",
       "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "attachWebView",
       "navigateWebView", "actOnWebView", "actOnWebViewMenu", "zoomWebView", "findInWebView", "closeWebView", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput",
-      "releaseWebViewFocus", "pressWebView", "logModule", "logError", "writeStartupPhase"
+      "releaseWebViewFocus", "pressWebView", "watchWebViewDismissal", "logModule", "logError", "writeStartupPhase"
     ].join(","), Object.keys(api).join(","));
     Assert.areEqual(process.platform, api["platform"]);
     Assert.areEqual(process.arch, api["processor"]);
@@ -187,6 +187,7 @@ export class PreloadTests {
     PreloadTests.invoke(api["answerWebViewShortcut"], 3, false);
     PreloadTests.invoke(api["releaseWebViewFocus"], "browser", "1");
     PreloadTests.invoke(api["pressWebView"], "browser", "1", "press");
+    PreloadTests.invoke(api["watchWebViewDismissal"], "browser", "1", 2);
     PreloadTests.invoke(api["logModule"], "clock", "line");
     PreloadTests.invoke(api["logError"], null, "error");
     PreloadTests.invoke(api["writeStartupPhase"], "parts activated", 412.5);
@@ -204,6 +205,7 @@ export class PreloadTests {
       ["desktop:webViewShortcutAnswer", 3, false],
       ["desktop:webViewFocusRelease", "browser", "1"],
       ["desktop:webViewPress", "browser", "1", "press"],
+      ["desktop:webViewDismissal", "browser", "1", 2],
       ["desktop:moduleLog", "clock", "line"],
       ["desktop:windowError", null, "error"],
       ["desktop:startupPhase", "parts activated", 412.5]

@@ -117,6 +117,7 @@ describe("PreloadBridgeService", () => {
     onWebViewInput: (): (() => void) => () => undefined,
     releaseWebViewFocus: (): void => undefined,
     pressWebView: (): void => undefined,
+    watchWebViewDismissal: (): void => undefined,
     logModule: (): void => undefined,
     logError: (): void => undefined,
     writeStartupPhase: (): void => undefined
@@ -204,6 +205,7 @@ describe("PreloadBridgeService", () => {
     ["no onWebViewInput", { ...complete, onWebViewInput: null }],
     ["no releaseWebViewFocus", { ...complete, releaseWebViewFocus: null }],
     ["no pressWebView", { ...complete, pressWebView: null }],
+    ["no watchWebViewDismissal", { ...complete, watchWebViewDismissal: null }],
     ["no logModule", { ...complete, logModule: null }],
     ["no logError", { ...complete, logError: null }],
     ["no logError member at all", Object.fromEntries(Object.entries(complete).filter(([t]) => t !== "logError"))],
@@ -1080,6 +1082,24 @@ describe("PreloadBridgeService", () => {
 
     expect(inputs).toEqual(["browser 3 Start", "browser 3 Press"]);
     expect(bridge.webViewCalls).toEqual(["release browser 3", "press browser 3 {\"kind\":\"mouseDown\"}"]);
+  });
+
+  it("passes on what ended a wait for the person's click or Escape in a view with the wait's number, skipping one that isn't whole, and starts and ends a wait through the bridge", () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const heard: string[] = [];
+    const input = { module: "browser", view: "3", kind: "Dismissed", dismissal: { watch: 2, reason: "Escape" } };
+
+    service.onWebViewInput(t => heard.push(`${t.kind} ${t.dismissal?.watch ?? String.empty} ${t.dismissal?.reason ?? String.empty}`));
+    bridge.publishWebViewInput(input);
+    for (const dismissal of [undefined, null, {}, { watch: 2 }, { watch: "2", reason: "Click" }, { watch: 2, reason: "Key" }])
+      bridge.publishWebViewInput({ ...input, dismissal });
+    bridge.publishWebViewInput({ ...input, kind: "Press" });
+    service.watchWebViewDismissal("browser", "3", 2);
+    service.watchWebViewDismissal("browser", "3", null);
+
+    expect(heard).toEqual(["Dismissed 2 Escape", "Press  "]);
+    expect(bridge.webViewCalls).toEqual(["dismissal browser 3 2", "dismissal browser 3 null"]);
   });
 
   it("reads whether the window is in full screen, counting anything but a yes as no, and passes on each yes or no it reports", async () => {
