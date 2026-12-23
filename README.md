@@ -367,10 +367,10 @@ The time is the highest of the latest Linux and macOS runs of these files alone,
 | File | Time | Why |
 |---|---|---|
 | `tests/services/client/runtime-launcher.test.ts` | 47.6 s | 68 tests, many starting a real runtime process and stopping it, some two of them for a takeover or a handover; one waits past the launch timeout for an older runtime to stop, and three wait out a 1 s limit. |
-| `tests/services/process/process-supervisor.test.ts` | 44.4 s | 59 tests start and end real programs and real pseudo-terminals. |
-| `tests/services/process/posix-process-ender.test.ts` | 27.4 s | 36 tests start and end real programs; one waits out a 1 s grace before the kill. |
+| `tests/services/process/process-supervisor.test.ts` | 44.4 s | 58 tests start and end real programs and real pseudo-terminals. |
+| `tests/services/process/posix-process-ender.test.ts` | 27.4 s | 35 tests start and end real programs; one waits out a 1 s grace before the kill. |
 | `tests/services/runtime-program.test.ts` | 25.9 s | One test waits out the 3 s after which a stopped runtime's process is ended, which proves that default; one lets a module take 3.5 s to stop and then ends by itself within those 3 s. The others wait out a limit of 1 s: one lets a module save for 1.6 s as it stops first, one holds a save's flush for 1.6 s first, and two only wait. |
-| `tests/services/process/windows-process-ender.test.ts` | 19.6 s | 26 tests start and end real programs. |
+| `tests/services/process/windows-process-ender.test.ts` | 19.6 s | 24 tests start and end real programs. |
 | `tests/services/client/hung-runtime-ender.test.ts` | 15.1 s | 7 tests start real runtime processes and end them; one waits out a 3 s stop timeout while a flush that never ends holds the close, and one waits out the client's real 1 s handshake limit twice for a runtime that never answers. |
 | `tests/services/lifetime/runtime-host.test.ts` | 10.7 s | 51 tests start a real runtime host with its database, lock and local socket, and wait for another holder to let go of the data directory. |
 | `tests/services/ownership/ownership-lock.test.ts` | 10.0 s | Real processes load, then race together for the data directory's lock, and one owner is killed so the lock passes on. |
@@ -382,7 +382,7 @@ The time is the highest of the latest Linux and macOS runs of these files alone,
 | `tests/fixtures/rename-retry.fixture.test.ts` | 4.1 s | One test retries a held rename 40 times, 50 ms apart, as the runtime does. |
 | `tests/services/modules/module-host.test.ts` | 4.0 s | 47 tests activate modules, most on a fresh SQLite database; one ends real programs that ignore the first signal, after the grace. |
 | `tests/models/process-ending.test.ts` | 3.3 s | Real programs whose group outlasts them, ended by a signal and, past the grace, a kill. |
-| `tests/services/process/process-record-store.test.ts` | 3.2 s | Real programs run until the store has renewed when it last saw each. |
+| `tests/services/process/process-record-store.test.ts` | 3.9 s | Real programs run until the store has renewed when it last saw each, and while its saves are held or fail. |
 | `tests/services/environment/login-shell-environment.test.ts` | 2.7 s | Real login shells read profiles under a real file-system watch; one waits out a 1.5 s limit for a shell that never answers. |
 | `tests/models/watched-pseudo-terminal-handle.test.ts` | 2.7 s | Each test waits out a real 200 ms report window. |
 | `tests/services/tools/tool-registry.test.ts` | 2.6 s | 81 tests, many waiting out a real 50 ms end grace or a call's deadline. |
@@ -446,6 +446,7 @@ Each such parameter defaults to the real value or operation, and no production c
 - `NpmCommand.installAsync`'s `pause`, in `src/noldova.desktop.build/src/services/toolchain/npm-command.ts`: how long a package install waits before it runs npm again, 5 seconds; nothing outside the install decides it, so the tests pass 0 to reach the second attempt and its failures without sleeping.
 - `UpdateBarrierWatch`'s `now` and `schedule`, in `src/noldova.desktop.electron/src/services/update-barrier-watch.ts`: the clock and the timer of the barrier checks a main process runs again by itself after its runtime is lost, 0.1 s doubling to 0.8 s, for 5 s at most; nothing outside the watch decides when a check runs again, so the tests pass a fake clock to reach each delay, the limit and the 5 s deadline without waiting them out.
 - `BackgroundSaves`' `busyTimeout`, in `src/noldova.desktop.runtime/src/services/database/background-saves.ts`: how long its thread waits for another connection before it leaves the log as it is, 1 second; when the thread asks for the lock is its own moment, so the tests shorten it to reach that answer without waiting a second each time, and lengthen it where another connection writes all the time.
+- `ShellLog`'s `pauseMilliseconds`, in `src/noldova.desktop.runtime/src/services/database/shell-log.ts`: how long its thread waits before it tries again to copy what a reader kept in the log, 1 second; nothing outside the thread decides it, so the test of a reader that ends shortens it to reach the later copies without waiting a second for each.
 - `ThirdPartyPackage.prepareAsync`'s `download`: the `fetch` it downloads with; no server's answer can be timed to fail only once the attempt's limit has passed, so the test of a body cut by that limit passes a `fetch` whose body fails when the limit aborts it, rather than racing a real server against the limit, and the test of an answer that never starts passes the real `fetch` with the attempt's signal on its first attempt only, so the attempt meant to pass never races the test's short limit.
 - `RuntimeProgram.runAsync`'s `limit`, in `src/noldova.desktop.runtime/src/services/runtime-program.ts`: how long a stopped runtime's process may still run, 3 seconds; nothing outside the runtime decides it, so the tests of what a held process does pass 1 second, one test of the entry script waits out the 3 seconds, and the test of the order of the guard's line and the kill passes `ExitGuard.start` 1 ms.
 

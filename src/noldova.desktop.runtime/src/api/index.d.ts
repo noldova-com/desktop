@@ -2257,6 +2257,75 @@ export declare class ShellDatabase extends MigratedDatabase {
    * ```
    */
   public static openAsync(lock: OwnershipLock, migrations: readonly Migration[], moment?: Date, diagnostics?: Writable, progress?: StartProgress): Promise<ShellDatabase>;
+
+  private constructor();
+
+  /**
+   * Saves changes on a thread of the runtime's, so the calling thread never waits for another connection or the disk.
+   * The programs' records and window state are saved this way.
+   *
+   * @example
+   * ```ts
+   * import type { ShellDatabase } from "@noldova/desktop.runtime";
+   *
+   * export function start(database: ShellDatabase): void {
+   *   database.shellSaves.start();
+   * }
+   * ```
+   */
+  public get shellSaves(): IShellSaves;
+
+  /**
+   * Runs a statement as {@link MigratedDatabase.run} does, its commit flushed to disk before it returns, and counts it
+   * for the thread that copies the write-ahead log into the file.
+   *
+   * @param statement The SQL statement, with `?` placeholders.
+   * @param values The placeholders' values, in order.
+   * @returns How many rows changed and the last inserted row id.
+   * @throws Error synchronously when the statement fails, the database is closed, or the first write's flush fails; the
+   *   statement then changed nothing.
+   * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
+   * @example
+   * ```ts
+   * import type { ShellDatabase } from "@noldova/desktop.runtime";
+   *
+   * export function forget(database: ShellDatabase): number {
+   *   return Number(database.run("DELETE FROM window_states WHERE device = ?", "device-1").changes);
+   * }
+   * ```
+   */
+  public override run(statement: string, ...values: SQLInputValue[]): StatementResultingChanges;
+}
+
+/**
+ * One statement that changes the shell's database, for {@link IShellSaves.saveAsync}.
+ */
+export declare class ShellChange {
+  /**
+   * The SQL statement, with `?` placeholders.
+   */
+  public readonly statement: string;
+
+  /**
+   * The placeholders' values, in order.
+   */
+  public readonly values: readonly SQLInputValue[];
+
+  /**
+   * Creates a change.
+   *
+   * @param statement The SQL statement, with `?` placeholders.
+   * @param values The placeholders' values, in order.
+   * @example
+   * ```ts
+   * import { ShellChange } from "@noldova/desktop.runtime";
+   *
+   * export function forget(device: string): ShellChange {
+   *   return new ShellChange("DELETE FROM window_states WHERE device = ?", device);
+   * }
+   * ```
+   */
+  public constructor(statement: string, ...values: readonly SQLInputValue[]);
 }
 
 /**
@@ -8619,6 +8688,105 @@ export interface IRuntimePart {
    * ```
    */
   deactivateAsync(): Promise<void>;
+}
+
+/**
+ * Saves changes of the shell's database on two threads of the runtime's, each with its own connection. One writes the
+ * changes without flushing them; the other flushes the write-ahead log and copies it into the file, so a disk that
+ * hangs holds neither the calling thread nor, but for the first write of a log that starts over, the next change.
+ */
+export interface IShellSaves {
+  /**
+   * Whether {@link IShellSaves.endAsync} was called and the last change was written or given up; every later change is
+   * then refused.
+   */
+  readonly hasEnded: boolean;
+
+  /**
+   * Starts the thread that writes, and stops the database's own connection from copying the log into the file; the
+   * other thread starts with the first change that needs it. {@link IShellSaves.saveAsync} calls it too. Calling it
+   * again does nothing. When the thread that writes can't start, the first change tries again and answers why. When the
+   * thread that flushes can't start or ends by a failure, the diagnostics say why and the database's own connection
+   * copies the log again.
+   *
+   * @throws Error synchronously when the database is closed.
+   * @example
+   * ```ts
+   * import type { IShellSaves } from "@noldova/desktop.runtime";
+   *
+   * export function start(saves: IShellSaves): void {
+   *   saves.start();
+   * }
+   * ```
+   */
+  start(): void;
+
+  /**
+   * Writes changes in one transaction, after the changes given before; a lasting one goes ahead of those that aren't.
+   * A change that fails leaves nothing behind and doesn't stop the ones after it.
+   *
+   * @param changes The changes, in order.
+   * @param isLasting Whether the changes matter after a power loss, so the log is flushed after them; a power loss
+   * before that flush undoes them, whole. A program's record matters only until the system restarts.
+   * @returns A promise of null once the changes are written, or of why they aren't. It never rejects.
+   * @example
+   * ```ts
+   * import { type IShellSaves, ShellChange } from "@noldova/desktop.runtime";
+   *
+   * export async function forgetAsync(saves: IShellSaves, device: string): Promise<boolean> {
+   *   return await saves.saveAsync([new ShellChange("DELETE FROM window_states WHERE device = ?", device)], true) === null;
+   * }
+   * ```
+   */
+  saveAsync(changes: readonly ShellChange[], isLasting: boolean): Promise<string | null>;
+
+  /**
+   * Waits until no change waits to be written.
+   *
+   * @returns A promise that resolves once each change was written or failed.
+   * @example
+   * ```ts
+   * import type { IShellSaves } from "@noldova/desktop.runtime";
+   *
+   * export function waitAsync(saves: IShellSaves): Promise<void> {
+   *   return saves.settledAsync();
+   * }
+   * ```
+   */
+  settledAsync(): Promise<void>;
+
+  /**
+   * Waits as {@link IShellSaves.settledAsync} does, as the runtime stops: from now on the first lasting change that
+   * fails gives up every change after it, so their waits don't add up.
+   *
+   * @returns A promise that resolves once each change was written, failed or was given up.
+   * @example
+   * ```ts
+   * import type { IShellSaves } from "@noldova/desktop.runtime";
+   *
+   * export function finishAsync(saves: IShellSaves): Promise<void> {
+   *   return saves.finishAsync();
+   * }
+   * ```
+   */
+  finishAsync(): Promise<void>;
+
+  /**
+   * Finishes the changes as {@link IShellSaves.finishAsync} does, flushes the log and ends both threads. Close the
+   * database only after it, so the database's own connection is the last one.
+   *
+   * @returns A promise that resolves once both threads have ended; it waits without a limit for a disk that hangs.
+   * @example
+   * ```ts
+   * import type { ShellDatabase } from "@noldova/desktop.runtime";
+   *
+   * export async function closeAsync(database: ShellDatabase): Promise<void> {
+   *   await database.shellSaves.endAsync();
+   *   database.close();
+   * }
+   * ```
+   */
+  endAsync(): Promise<void>;
 }
 
 /**
@@ -16432,7 +16600,9 @@ export declare class ProcessClock {
  * program leads its own process group. Each program's record in the shell's
  * database lets the next runtime end what a crashed one left running; while
  * the program runs, the record's time it was last seen running is renewed at
- * the settings' interval.
+ * the settings' interval. The records are saved through
+ * {@link ShellDatabase.shellSaves}, so a start or an end never waits for them;
+ * a record that couldn't be saved is written again at the next renewal.
  */
 export declare class ProcessSupervisor {
   /**
@@ -16812,6 +16982,23 @@ export declare class ProcessSupervisor {
    * ```
    */
   public stopAllAsync(endsLasting?: boolean): Promise<void>;
+
+  /**
+   * Tries once more to save the records that still wait, as the runtime
+   * stops; a removed record counts too.
+   *
+   * @returns A promise that resolves once no record is being saved.
+   * @example
+   * ```ts
+   * import type { ProcessSupervisor } from "@noldova/desktop.runtime";
+   *
+   * export async function stopAsync(processes: ProcessSupervisor): Promise<void> {
+   *   await processes.stopAllAsync();
+   *   await processes.saveRecordsAsync();
+   * }
+   * ```
+   */
+  public saveRecordsAsync(): Promise<void>;
 
   /**
    * Kills what the recorded programs of an earlier runtime left running and

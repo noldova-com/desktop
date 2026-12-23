@@ -172,6 +172,8 @@ export class Resources {
   public static readonly flushWithoutWaitingStatement: string = "PRAGMA wal_checkpoint(PASSIVE)";
   public static readonly fullFlushStatement: string = "PRAGMA checkpoint_fullfsync = ON";
   public static readonly plainFlushStatement: string = "PRAGMA checkpoint_fullfsync = OFF";
+  public static readonly readFullFlushStatement: string = "PRAGMA checkpoint_fullfsync";
+  public static readonly fullFlushColumn: string = "checkpoint_fullfsync";
   public static readonly keepLogStatement: string = "PRAGMA wal_autocheckpoint = 0";
   public static readonly emptyLogAtTimesStatement: string = "PRAGMA wal_autocheckpoint = 1000";
   public static readonly fullLogFlushStatement: string = "PRAGMA fullfsync = ON";
@@ -396,25 +398,76 @@ export class Resources {
     "  });",
     "}"
   ].join("\n");
-  public static readonly windowStateWriterScript: string = [
+  public static readonly shellWriterScript: string = [
     "const { DatabaseSync } = require('node:sqlite');",
     "const { parentPort, workerData } = require('node:worker_threads');",
     "let database = null;",
-    "parentPort.on('message', write => {",
-    "  if (write === null) {",
-    "    database?.close();",
+    "const close = () => {",
+    "  const open = database;",
+    "  database = null;",
+    "  open?.close();",
+    "};",
+    "const save = changes => {",
+    "  if (database === null) {",
+    "    database = new DatabaseSync(workerData.file, { timeout: workerData.timeout });",
+    "    for (const setting of workerData.settings)",
+    "      database.exec(setting);",
+    "  }",
+    "  database.exec(workerData.begin);",
+    "  for (const change of changes)",
+    "    database.prepare(change.statement).run(...change.values);",
+    "  database.exec(workerData.commit);",
+    "};",
+    "parentPort.on('message', changes => {",
+    "  if (changes === null) {",
+    "    close();",
     "    parentPort.close();",
     "    return;",
     "  }",
-    "  if (database === null) {",
-    "    database = new DatabaseSync(workerData.file, { timeout: workerData.timeout });",
-    "    database.exec(workerData.synchronous);",
+    "  let failure = null;",
+    "  try {",
+    "    save(changes);",
+    "  } catch (error) {",
+    "    failure = error.message;",
+    "    close();",
     "  }",
-    "  database.prepare(write.statement).run(...write.values);",
-    "  parentPort.postMessage(null);",
+    "  parentPort.postMessage(failure);",
     "});"
   ].join("\n");
-  public static readonly windowStateWriterEnded: string = "the thread that saves window state ended before it saved this";
+  public static readonly shellWriterEnded: string = "the thread that writes the shell's database ended before it saved this";
+  public static readonly shellLogScript: string = [
+    "const { closeSync, fdatasyncSync, openSync } = require('node:fs');",
+    "const { DatabaseSync } = require('node:sqlite');",
+    "const { parentPort, workerData } = require('node:worker_threads');",
+    "let database = null;",
+    "let log = null;",
+    "process.on('exit', () => {",
+    "  if (log !== null)",
+    "    closeSync(log);",
+    "  database?.close();",
+    "});",
+    "database = new DatabaseSync(new URL(workerData.location));",
+    "for (const setting of workerData.settings)",
+    "  database.exec(setting);",
+    "database.prepare(workerData.version).get();",
+    "log = openSync(workerData.log, 'r+');",
+    "const copy = () => {",
+    "  const row = database.prepare(workerData.copy).get();",
+    "  return row.log === row.checkpointed;",
+    "};",
+    "const flush = () => {",
+    "  fdatasyncSync(log);",
+    "  return true;",
+    "};",
+    "parentPort.on('message', step => {",
+    "  if (step === null)",
+    "    parentPort.close();",
+    "  else",
+    "    parentPort.postMessage(step === workerData.flushStep ? flush() : copy());",
+    "});"
+  ].join("\n");
+  public static readonly shellLogWriteLimit: number = 250;
+  public static readonly shellLogPause: number = 1_000;
   public static readonly errorCodeField: "errcode" = "errcode";
   public static readonly busyErrorCode: number = 5;
   public static readonly sqliteErrorCode: string = "ERR_SQLITE_ERROR";
@@ -1205,9 +1258,10 @@ export class Resources {
   public static readonly createOwnedProcessesStatement: string =
     "CREATE TABLE owned_processes (id INTEGER PRIMARY KEY, module TEXT NOT NULL, process_id INTEGER NOT NULL, program TEXT NOT NULL, executable TEXT NOT NULL, " +
     "boot TEXT NOT NULL, requested INTEGER NOT NULL, started INTEGER NOT NULL, seen INTEGER NOT NULL, clock_offset INTEGER NOT NULL) STRICT";
-  public static readonly insertOwnedProcessStatement: string =
-    "INSERT INTO owned_processes (module, process_id, program, executable, boot, requested, started, seen, clock_offset) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
-  public static readonly updateOwnedProcessSeenStatement: string = "UPDATE owned_processes SET seen = ?, clock_offset = ? WHERE id = ?";
+  public static readonly writeOwnedProcessStatement: string =
+    "INSERT INTO owned_processes (id, module, process_id, program, executable, boot, requested, started, seen, clock_offset) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+    "ON CONFLICT (id) DO UPDATE SET seen = excluded.seen, clock_offset = excluded.clock_offset";
+  public static readonly readLastOwnedProcessStatement: string = "SELECT max(id) AS id FROM owned_processes";
   public static readonly deleteOwnedProcessStatement: string = "DELETE FROM owned_processes WHERE id = ?";
   public static readonly readOwnedProcessesStatement: string =
     "SELECT id, module, process_id, program, executable, boot, requested, started, seen, clock_offset FROM owned_processes ORDER BY id";
@@ -2465,6 +2519,14 @@ export class Resources {
 
   public static formatBackgroundSavesEnded(file: string, reason: string): string {
     return `The thread that saves the database ${file} in the background ended, so the saves that waited for it failed, and until the next start each save waits for the disk itself: ${reason}\n`;
+  }
+
+  public static formatShellLogEnded(file: string, reason: string): string {
+    return `The thread that flushes the log of the database ${file} ended, so until the next start the runtime's own saves flush the log and copy it into the file: ${reason}\n`;
+  }
+
+  public static formatProcessRecordsNotSaved(reason: string): string {
+    return `The runtime could not save the records of its programs, so it keeps them and tries again; if it ends abruptly before that, the next start may leave programs running: ${reason}\n`;
   }
 
   public static formatSaveNotFlushed(file: string, reason: string): string {

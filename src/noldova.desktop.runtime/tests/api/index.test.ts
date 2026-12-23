@@ -205,6 +205,7 @@ export class RuntimeApiTests {
       "RuntimeServer",
       "SecretInput",
       "ServerSettings",
+      "ShellChange",
       "ServiceAccessException",
       "ServiceMissingException",
       "ServiceNotAllowedException",

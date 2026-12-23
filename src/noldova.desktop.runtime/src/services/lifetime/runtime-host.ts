@@ -130,7 +130,6 @@ import { WindowStateForgetMethod } from "../window-state/window-state-forget-met
 import { WindowStateReadMethod } from "../window-state/window-state-read-method.js";
 import { WindowStateStore } from "../window-state/window-state-store.js";
 import { WindowStateWriteMethod } from "../window-state/window-state-write-method.js";
-import { WindowStateWriter } from "../window-state/window-state-writer.js";
 import { WorkMethod } from "../work/work-method.js";
 import { WorkTracker } from "../work/work-tracker.js";
 import { AppImageCopyCleanup } from "./app-image-copy-cleanup.js";
@@ -619,7 +618,8 @@ export class RuntimeHost implements IIdleParticipant {
   }
 
   private registerShellFacilities(database: ShellDatabase): SettingsService {
-    const store = new WindowStateStore(database, new WindowStateWriter(this.lock.dataDirectory.shellDatabase), this.log.diagnostics);
+    database.shellSaves.start();
+    const store = new WindowStateStore(database, this.log.diagnostics);
     this.windowStates = store;
     const settings = new SettingsService(database, [...ShellSettings.definitionsFor(this.platform), ...this.modules.settingDefinitions.map(t => ProductInfo.current.withAppDefault(t))], this.log.diagnostics);
     KeyBindingMoves.move(settings, this.declarations);
@@ -689,6 +689,8 @@ export class RuntimeHost implements IIdleParticipant {
     await steps.runAsync(() => this.processes?.stopAllAsync(endsLasting));
     await steps.runAsync(() => Object.isNull(this.discovery) ? null : this.publisher.withdrawAsync(this.discovery));
     await steps.runAsync(() => this.windowStates?.[Symbol.asyncDispose]());
+    await steps.runAsync(() => this.processes?.saveRecordsAsync());
+    await steps.runAsync(() => this.database?.shellSaves.endAsync());
     await steps.runAsync(() => this.database?.close());
     await steps.runAsync(() => RuntimeHost.closeAsync(this.log, this.copyRecord));
     await steps.runAsync(() => this.lock.release());
