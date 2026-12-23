@@ -339,6 +339,7 @@ SQLite holds every durable record.
   A clone that passes gets its record, loses the `-unchecked` file and only then lets the older backups go.
   The record is of exactly the file that was checked: when another file has taken its name meanwhile, neither result counts, the `-unchecked` file and every older backup stay, and the next start checks again.
   The end of a check, with its record and the removal of older backups, takes turns with switching modules on and off, since a migration needs the same guard of the `backups` folder.
+  So does every other removal while the app runs: of a copy after its seven days, and of a daily backup that is unfinished or replaced.
   Only a clone with the name of a migration's backup waits for that check; `DatabaseBackup.createAsync` checks a clone with any other name before it publishes it.
   When the check finds damage, the database itself was damaged before the migration: the clone stays with a `<name>-unreported` file in place of `-unchecked`, the older backups stay too, the module keeps running, and nothing is restored by itself.
   The runtime then posts `desktop.databaseDamaged`, an error that says which database is damaged and where its last checked backup is, of a migration, an update or a day, and writes the same with SQLite's first findings to its log.
