@@ -57,7 +57,7 @@ export class WindowComponent {
   private readonly origin: Signal<ElementRef<HTMLElement> | undefined> = viewChild(CdkOverlayOrigin, { read: ElementRef });
   private readonly coverSizeValue: WritableSignal<CoverSize> = signal(CoverSize.none);
   private coverReference: OverlayRef | null = null;
-  private openedFocus: Element | null = null;
+  private openedFocus: HTMLElement | null = null;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly startup: StartupService = inject(StartupService);
@@ -78,7 +78,7 @@ export class WindowComponent {
     destroyed.onDestroy(inject(LinkService).listen());
     destroyed.onDestroy(inject(FontWarmUpService).listen());
     const opened = inject(Dialog).afterOpened.subscribe(() => {
-      this.openedFocus = document.activeElement;
+      this.openedFocus = this.reconnectingButtons.find(t => t === document.activeElement) ?? null;
     });
     destroyed.onDestroy(() => opened.unsubscribe());
     const observer = new ResizeObserver(entries => {
@@ -111,12 +111,16 @@ export class WindowComponent {
     this.cover.detach();
   }
 
+  private get reconnectingButtons(): readonly HTMLElement[] {
+    return [...document.querySelectorAll<HTMLElement>(Resources.reconnectingButtonSelector)];
+  }
+
   private keepCardFocus(): void {
     const focused = document.activeElement === document.body ? this.openedFocus : document.activeElement;
     this.openedFocus = null;
-    const index = [...document.querySelectorAll<HTMLElement>(Resources.reconnectingButtonSelector)].findIndex(t => t === focused);
+    const index = this.reconnectingButtons.findIndex(t => t === focused);
     if (index >= 0)
-      afterNextRender(() => [...document.querySelectorAll<HTMLElement>(Resources.reconnectingButtonSelector)].at(index)?.focus({ preventScroll: true }), { injector: this.injector });
+      afterNextRender(() => this.reconnectingButtons.at(index)?.focus({ preventScroll: true }), { injector: this.injector });
   }
 
   private async closeAsync(requestId: string, kind: string): Promise<void> {
