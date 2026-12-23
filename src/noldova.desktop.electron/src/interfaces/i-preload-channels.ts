@@ -16,6 +16,7 @@ export interface IPreloadChannels {
   readonly chooseFolder: string;
   readonly closeAnswer: string;
   readonly closeHold: string;
+  readonly setUnsavedText: string;
   readonly closeRequest: string;
   readonly commandWaiting: string;
   readonly copyDetails: string;

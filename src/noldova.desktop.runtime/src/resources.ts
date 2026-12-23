@@ -2293,6 +2293,10 @@ export class Resources {
     return `${productName} stayed open: a document it asked before quitting was kept open.`;
   }
 
+  public static formatQuitKeptForUnsavedText(productName: string): string {
+    return `${productName} stayed open: a window that had not finished saving was kept open.`;
+  }
+
   public static formatQuitSaveFailed(productName: string): string {
     return `${productName} stayed open: a window could not save.`;
   }

@@ -8,7 +8,7 @@ LICENSE file in the root directory of this source tree.
 
 <h1 class="nol-notes-note-title" [attr.data-fixture-content]="'notes-note-' + instance()">{{ title() }}</h1>
 <input class="nol-notes-note-tag" type="text" aria-label="Tag" value="draft">
-<textarea class="nol-notes-note-summary" aria-label="Summary"></textarea>
+<textarea class="nol-notes-note-summary" aria-label="Summary" #summary (input)="editSummary(summary.value)"></textarea>
 <p class="nol-notes-note-wrapping" [attr.data-fixture-content]="'notes-wrapping-' + instance()">{{ wrapping() }}</p>
 <button type="button" [attr.data-fixture-content]="'notes-wrap-note-' + instance()" (click)="wrapNote()">Wrap this note</button>
 <button type="button" [attr.data-fixture-content]="'notes-reset-note-' + instance()" (click)="resetNote()">Reset this note</button>

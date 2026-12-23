@@ -185,6 +185,7 @@ export { FilePathChoice } from "../models/file-path-choice.js";
 export { IssuedFiles } from "../models/issued-files.js";
 export { OfferedFile } from "../models/offered-file.js";
 export { QuitQuestion } from "../models/quit-question.js";
+export { QuitRefusal } from "../models/quit-refusal.js";
 export { StartedProgram } from "../models/started-program.js";
 export { TaskbarIdentity } from "../models/taskbar-identity.js";
 export { UpdateReadyRecord } from "../models/update-ready-record.js";

@@ -93,6 +93,8 @@ export class QuitRelay {
       return new Failure(FailureCode.Cancelled, Resources.formatQuitKept(productName));
     if (answer === QuitAnswer.KeptOpen)
       return new Failure(FailureCode.Cancelled, Resources.formatQuitKeptByDocument(productName));
+    if (answer === QuitAnswer.KeptUnsavedText)
+      return new Failure(FailureCode.Cancelled, Resources.formatQuitKeptForUnsavedText(productName));
     return new Failure(FailureCode.Conflict, Resources.formatQuitSaveFailed(productName));
   }
 
