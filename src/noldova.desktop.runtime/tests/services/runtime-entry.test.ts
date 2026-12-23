@@ -10,10 +10,11 @@ import { spawn } from "node:child_process";
 import { EventEmitter, once } from "node:events";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { PassThrough, Writable } from "node:stream";
+import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DiscoveryReader, type IPosixProcessAddon, NativeAddon, OwnershipLock, PosixResponsibilityApi, RuntimeEntry } from "@noldova/desktop.runtime";
+import { type DataDirectory, DiscoveryReader, type IPosixProcessAddon, NativeAddon, OwnershipLock, PosixResponsibilityApi, RuntimeEntry } from "@noldova/desktop.runtime";
 
 import { AddonModuleFixture } from "../fixtures/addon-module.fixture.js";
 import { CoverageEnvironmentFixture } from "../fixtures/coverage-environment.fixture.js";
@@ -24,6 +25,7 @@ import { UpdateBarrierFixture } from "../fixtures/update-barrier.fixture.js";
 
 @TestClass
 export class RuntimeEntryTests {
+  private static readonly TAKEOVER_LIMIT: number = 5_000;
   private static readonly USAGE: string = "Usage: runtime-entry --data-dir <absolute path> [--idle-grace <milliseconds>] [--launch-timeout <milliseconds>] [--start-log <start log name>] [--installation-dir <folder>]";
 
   @TestMethod
@@ -41,9 +43,11 @@ export class RuntimeEntryTests {
     return RuntimeEntryTests.runAsync(async (fixture, signals, error) => {
       using lock = OwnershipLock.acquire(fixture.dataDirectory);
 
-      const code = await RuntimeEntry.runAsync(["--data-dir", fixture.dataDirectory.root], process.platform, process.env, signals, error);
+      const [code, attempts] = await RuntimeEntryTests.passTakeoverAfterASecondAttemptAsync(
+        () => RuntimeEntry.runAsync(["--data-dir", fixture.dataDirectory.root], process.platform, process.env, signals, error));
 
       Assert.areEqual(3, code);
+      Assert.areEqual(2, attempts);
       Assert.areEqual(String.empty, RuntimeEntryTests.read(error));
       Assert.isTrue(lock.isHeld);
     });
@@ -366,5 +370,23 @@ export class RuntimeEntryTests {
   private static async runAsync(test: (fixture: RuntimeHostFixture, signals: EventEmitter, error: PassThrough) => Promise<void>): Promise<void> {
     await using fixture = await RuntimeHostFixture.createAsync();
     await test(fixture, new EventEmitter(), new PassThrough({ encoding: "utf8" }));
+  }
+
+  private static async passTakeoverAfterASecondAttemptAsync(run: () => Promise<number>): Promise<[number, number]> {
+    const now = Date.now;
+    const acquire = OwnershipLock.acquire;
+    let attempts = 0;
+    const clock = mock.method(Date, "now", () => now() + (attempts > 1 ? RuntimeEntryTests.TAKEOVER_LIMIT : 0));
+    const lock = mock.method(OwnershipLock, "acquire", (directory: DataDirectory) => {
+      attempts++;
+      return acquire.call(OwnershipLock, directory);
+    });
+    try {
+      return [await run(), attempts];
+    }
+    finally {
+      lock.mock.restore();
+      clock.mock.restore();
+    }
   }
 }
