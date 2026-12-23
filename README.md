@@ -394,11 +394,13 @@ The time is the highest of the latest Linux and macOS runs of these files alone,
 | `tests/services/process/child-process-starter.test.ts` | 2.1 s | Real programs started through the native addon. |
 | `tests/services/lifetime/update-preparation.test.ts` | 1.5 s | Each test starts a real runtime host and local socket, some a real program that holds the update. |
 
-This Electron test file, under `src/noldova.desktop.electron`, takes over a second on Linux for the reason given, and the maintainers accept it; its time is the latest Linux x64 CI run's.
+These Electron test files, under `src/noldova.desktop.electron`, take over a second on Linux or macOS, each for the reason given, and the maintainers accept them.
+The first one's time is the latest Linux x64 CI run's, and the second one's a run of the download tests alone on macOS arm64.
 
 | File | Time | Why |
 |---|---|---|
 | `tests/services/feed-session.test.ts` | 4.6 s | One test starts a real Electron main process, which fetches a local feed 20 times through a real session, so it shows the guard sees each response's status before Electron's fetch rejects it. |
+| `tests/services/web-view-download-registry.test.ts` | 1.2 s | 37 tests write, move and remove real files, most after the main process has started over a fake Electron, 40 to 90 ms each; on Windows they take 0.7 s. |
 
 ### Fixed pauses
 
