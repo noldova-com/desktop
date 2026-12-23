@@ -24,6 +24,7 @@ export class FakePermissionsContext extends Fake<IPermissionsContext> implements
   public readonly registerAnswerer: IPermissionsContext["registerAnswerer"] = (...args) => new Registration(this.track("registerAnswerer", args));
   public readonly listRemembered: IPermissionsContext["listRemembered"] = (...args) => this.ask("listRemembered", args, this.answers.listRemembered);
   public readonly revoke: IPermissionsContext["revoke"] = (...args) => this.ask("revoke", args, this.answers.revoke);
+  public readonly savedAsync: IPermissionsContext["savedAsync"] = (...args) => this.respondAsync("savedAsync", args, this.answers.savedAsync);
   public readonly onRevoked: IPermissionsContext["onRevoked"] = listener => new Registration(this.listen("onRevoked", [listener], this.revoked, listener));
 
   public constructor(log: IModuleLog = new FakeModuleLog()) {

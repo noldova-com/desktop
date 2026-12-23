@@ -22,8 +22,9 @@ import {
   UpdateProcess, WebViewBlockedPorts
 } from "@noldova/desktop.protocol";
 import {
-  AppImageCopyRecord, DataDirectory, DataDirectoryOwnedException, DeclarationsUnreadableException, Endpoint, IdleMonitor, Migration, ModuleDatabase,
-  OwnershipLock, ProcessPresence, RuntimeBuild, RuntimeEntry, RuntimeHost, RuntimeLog, RuntimeOptions, ServerSettings, ShellDatabase, ShellMigrations
+  AppImageCopyRecord, ChangesNotSavedException, DataDirectory, DataDirectoryOwnedException, DeclarationsUnreadableException, Endpoint, IdleMonitor, type IPermissionRequest, Migration,
+  ModuleDatabase, OwnershipLock, PermissionDecision, PermissionOption, type PermissionOutcome, ProcessPresence, RuntimeBuild, RuntimeEntry, RuntimeHost, RuntimeLog, RuntimeOptions,
+  ServerSettings, ShellDatabase, ShellMigrations, ToolDescriptor, ToolRisk, ToolSession
 } from "@noldova/desktop.runtime";
 
 import { ProductInfo } from "../../../src/models/product-info.js";
@@ -36,8 +37,11 @@ import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.
 import { EventAndResponseFixture } from "../../fixtures/event-and-response.fixture.js";
 import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
 import { HeldBackupCheckFixture } from "../../fixtures/held-backup-check.fixture.js";
+import { HeldWriterFixture } from "../../fixtures/held-writer.fixture.js";
 import { IdleParticipantFixture } from "../../fixtures/idle-participant.fixture.js";
+import { ModuleLogFixture } from "../../fixtures/module-log.fixture.js";
 import { ModuleSourceFixture } from "../../fixtures/module-source.fixture.js";
+import { PermissionAnswererFixture } from "../../fixtures/permission-answerer.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { RawConnectionFixture } from "../../fixtures/raw-connection.fixture.js";
@@ -55,6 +59,22 @@ export class RuntimeHostTests {
   private static readonly LAUNCH_PAST_TEST_LIMIT: number = 3_600_000;
   private static readonly SIX_DAYS: string = "20260902\n20260903\n20260904\n20260905\n20260906\n20260907\n";
   private static readonly OTHER: BuildIdentity = new BuildIdentity(RuntimeBuild.identity.productVersion, BuildIdentity.supportedProtocolVersion, "other-build");
+  private static readonly DELETE: ToolDescriptor = new ToolDescriptor({
+    name: "notes_delete",
+    description: "Deletes a note.",
+    inputSchema: { type: "object" },
+    risk: { default: ToolRisk.Medium, maximum: ToolRisk.Medium },
+    deadline: { default: 2_000, maximum: 5_000 },
+    isResumable: true
+  }, ["notes_delete"]);
+  private static readonly REQUEST: IPermissionRequest = {
+    action: "notes.deleteItem",
+    title: "Delete the note Plans",
+    details: [],
+    risk: ToolRisk.Medium,
+    options: [PermissionOption.AllowOnce, PermissionOption.DenyAlways]
+  };
+
   @TestMethod
   public publishesItselfAndStopsOnRequest(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
@@ -271,6 +291,53 @@ export class RuntimeHostTests {
       await last.backupChecks;
       Assert.areEqual(0, last.notifications.list.notifications.length);
       Assert.areEqual("older,clone,damaged", await RuntimeHostTests.describeBackupsAsync(folder, older));
+    });
+  }
+
+  @TestMethod
+  public tellsOfAPermissionChangeItCouldNotSaveUntilItIsSavedAndTriesOneStillOwedAsItStops(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      using held = new HeldWriterFixture();
+      const host = await fixture.startAsync();
+      const permissions = host.modules.tools.permissions;
+      mock.method(permissions, "requirePermissionsModule", () => undefined);
+      permissions.registerAnswerer("notes", new PermissionAnswererFixture(() => Promise.resolve(PermissionDecision.DeniedAlways)), new ModuleLogFixture());
+      const denyAsync = (scope: string, subject: string | undefined): Promise<PermissionOutcome> => permissions.requestAsync("notes", RuntimeHostTests.DELETE, new ModuleLogFixture(),
+        new ToolSession("session-1", scope, {}, host.modules.tools), { ...RuntimeHostTests.REQUEST, subject }, new AbortController().signal);
+      const describe = (): string => host.notifications.list.notifications.map(t => `${t.post.kind.text} ${t.post.severity} ${String(t.isRead)} ${String(t.post.text?.split(". ")[0])}`).join("|");
+      held.fail();
+
+      const first = await denyAsync("one", "Plans\u202E");
+      await Assert.throwsAsync(() => permissions.savedAsync("notes"), ChangesNotSavedException);
+      const owed = describe();
+      host.notifications.markAllRead();
+      for (const subject of ["b", undefined, "d".repeat(61)]) {
+        await denyAsync("one", subject);
+        await Assert.throwsAsync(() => permissions.savedAsync("notes"), ChangesNotSavedException);
+      }
+      const all = describe();
+      host.notifications.markAllRead();
+      held.fail(3, 1);
+      await Assert.throwsAsync(() => permissions.savedAsync("notes"), ChangesNotSavedException);
+      const fewer = describe();
+      held.recover();
+      await permissions.savedAsync("notes");
+      const saved = describe();
+      held.fail(1);
+      await denyAsync("two", "last");
+      host.requestStop("test");
+      await host.waitForStopAsync();
+
+      Assert.areEqual(PermissionDecision.DeniedAlways, first.decision);
+      const notice = "desktop.permissionNotSaved Error";
+      const others = "notes: delete item (b); notes: delete item";
+      Assert.areEqual(`${notice} false Removed or denied now, but may be allowed again after a restart: notes: delete item (Plans\\u{202E})`, owed);
+      Assert.areEqual(`${notice} false Removed or denied now, but may be allowed again after a restart: notes: delete item (Plans\\u{202E}); ${others}; 1 more`, all);
+      Assert.areEqual(`${notice} true Removed or denied now, but may be allowed again after a restart: ${others}; notes: delete item (${"d".repeat(60)}\u2026)`, fewer);
+      Assert.areEqual(String.empty, saved);
+      using database = new DatabaseSync(fixture.dataDirectory.shellDatabase, { readOnly: true });
+      Assert.areEqual("one DeniedAlways,one DeniedAlways,one DeniedAlways,one DeniedAlways,two DeniedAlways",
+        database.prepare("SELECT scope, decision FROM remembered_permissions ORDER BY scope").all().map(t => `${String(t["scope"])} ${String(t["decision"])}`).join(","));
     });
   }
 

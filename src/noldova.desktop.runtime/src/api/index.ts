@@ -14,6 +14,7 @@ export { LeftProgramEnd } from "../enums/left-program-end.js";
 export { PermissionDecision } from "../enums/permission-decision.js";
 export { PermissionDetailKind } from "../enums/permission-detail-kind.js";
 export { PermissionOption } from "../enums/permission-option.js";
+export { ShellSaveKind } from "../enums/shell-save-kind.js";
 export { ToolAbortReason } from "../enums/tool-abort-reason.js";
 export { ToolContentKind } from "../enums/tool-content-kind.js";
 export { ToolFailureCode } from "../enums/tool-failure-code.js";
@@ -36,6 +37,7 @@ export { BatchArgumentRefusedException } from "../exceptions/batch-argument-refu
 export { BatchSystemRootMissingException } from "../exceptions/batch-system-root-missing.exception.js";
 export { BuildMismatchException } from "../exceptions/build-mismatch.exception.js";
 export { CallUnansweredException } from "../exceptions/call-unanswered.exception.js";
+export { ChangesNotSavedException } from "../exceptions/changes-not-saved.exception.js";
 export { CommandFailedException } from "../exceptions/command-failed.exception.js";
 export { CommandRegisteredException } from "../exceptions/command-registered.exception.js";
 export { ConnectionClosedException } from "../exceptions/connection-closed.exception.js";

@@ -29,6 +29,6 @@ export class KeyBindingMoves {
       isMoved ||= bindings.has(command);
     }
     if (isMoved)
-      settings.write(new SettingValue(key, Object.fromEntries(bindings)));
+      void settings.write(new SettingValue(key, Object.fromEntries(bindings)));
   }
 }

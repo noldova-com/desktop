@@ -22,6 +22,7 @@ export class FakePermissionsContextTests {
     registerAnswerer: ["registered", t => t.registerAnswerer(new PermissionAnswererFixture())],
     listRemembered: ["answered", t => t.listRemembered()],
     revoke: ["answered", t => t.revoke("permission-1")],
+    savedAsync: ["answered", t => t.savedAsync()],
     onRevoked: ["registered", t => t.onRevoked(() => undefined)]
   };
 
