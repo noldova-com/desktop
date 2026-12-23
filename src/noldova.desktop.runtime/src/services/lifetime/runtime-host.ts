@@ -58,6 +58,9 @@ import { BackupDays } from "../database/backup-days.js";
 import { BackupRetention } from "../database/backup-retention.js";
 import { DailyBackups } from "../database/daily-backups.js";
 import { DatabaseRestore } from "../database/database-restore.js";
+import { RestoreDatabaseMethod } from "../database/restore-database-method.js";
+import { RestoreFailureText } from "../database/restore-failure-text.js";
+import { RestoreRequest } from "../database/restore-request.js";
 import { ShellDatabase } from "../database/shell-database.js";
 import { ShellMigrations } from "../database/shell-migrations.js";
 import type { UncheckedBackup } from "../database/unchecked-backup.js";
@@ -614,7 +617,8 @@ export class RuntimeHost implements IIdleParticipant {
       if (t.post.kind.text === ShellNotifications.databaseDamaged.text)
         checks.settle(t.post.key);
     });
-    this.modules.restoreDatabasesWith((t, u) => this.restoreDatabaseAsync(t, u, checks));
+    this.modules.restoreDatabasesWith((t, u) => this.restoreDatabaseAsync(t, u, checks), t => this.findRestorableAsync(t));
+    this.methods.register(ShellMethods.restoreDatabase, new RestoreDatabaseMethod(this.work, (t, u) => this.prepareRestoreAsync(t, u), t => this.requestStop(t)));
     await processes.cleanUpAsync();
     await this.modules.activateAsync(settings, processes, this.timeline);
     await processes.endLastingExceptAsync(this.modules.activeModuleIds);
@@ -623,8 +627,33 @@ export class RuntimeHost implements IIdleParticipant {
 
   private async restoreDatabaseAsync(moduleId: string, migrations: readonly Migration[], checks: BackupChecks): Promise<void> {
     const directory = this.lock.dataDirectory;
-    await new DatabaseRestore(directory.locateModuleDatabase(moduleId), moduleId, directory.backupsFolder, new FileRenamer(),
+    const failure = await new DatabaseRestore(directory.locateModuleDatabase(moduleId), moduleId, directory.backupsFolder, new FileRenamer(),
       t => checks.checkCopyAsync(t, checks.signal), checks.signal, this.log.diagnostics).runAsync(migrations);
+    if (!Object.isNull(failure))
+      this.notifications.post(new NotificationPost(ShellNotifications.databaseNotRestored, moduleId, Resources.formatDatabaseNotRestoredTitle(this.nameOf(moduleId)),
+        RestoreFailureText.of(failure), NotificationSeverity.Error, null, [], null));
+  }
+
+  private async findRestorableAsync(moduleId: string): Promise<string | null> {
+    const folder = this.lock.dataDirectory.backupsFolder;
+    try {
+      return (await BackupRetention.listOwnCheckedAsync(folder, moduleId)).at(0)?.moment.toISOString() ?? null;
+    }
+    catch (error) {
+      this.log.diagnostics.write(Resources.formatBackupsNotListed(folder, String(error)));
+      return null;
+    }
+  }
+
+  private async prepareRestoreAsync(moduleId: string, madeAt: Date): Promise<boolean> {
+    if (!this.modules.restorableModuleIds.has(moduleId))
+      return false;
+    const directory = this.lock.dataDirectory;
+    const backup = (await BackupRetention.listOwnCheckedAsync(directory.backupsFolder, moduleId)).find(t => t.moment.getTime() === madeAt.getTime());
+    if (Object.isUndefined(backup))
+      return false;
+    await new RestoreRequest(backup.name, Resources.formatTimestamp(new Date())).writeAsync(directory.locateModuleDatabase(moduleId));
+    return true;
   }
 
   private registerShellFacilities(database: ShellDatabase): SettingsService {

@@ -16,7 +16,8 @@ import type { ModuleDeclaration } from "../../models/module-declaration.js";
 import { Resources } from "../../resources.js";
 
 export class NotificationPolicy {
-  private static readonly COMMANDLESS_KINDS: readonly QualifiedName[] = [ShellNotifications.saveFailed, ShellNotifications.saveUnfinished, ShellNotifications.databaseDamaged];
+  private static readonly COMMANDLESS_KINDS: readonly QualifiedName[] = [ShellNotifications.saveFailed, ShellNotifications.saveUnfinished, ShellNotifications.databaseDamaged,
+    ShellNotifications.databaseNotRestored];
 
   private readonly declarations: readonly ModuleDeclaration[];
   private readonly isActive: (moduleId: string) => boolean;

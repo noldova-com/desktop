@@ -6822,6 +6822,12 @@ export declare class ShellNotifications {
   public static readonly databaseDamaged: QualifiedName;
 
   /**
+   * `desktop.databaseNotRestored`: a restore a person asked for failed and left the module's database as it was, keyed
+   * by the module; an error that says why.
+   */
+  public static readonly databaseNotRestored: QualifiedName;
+
+  /**
    * Every kind above, in this order.
    *
    * @example

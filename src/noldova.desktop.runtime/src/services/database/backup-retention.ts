@@ -34,9 +34,13 @@ export class BackupRetention {
   }
 
   public static async findNewestAsync(folder: string, owner: string): Promise<string | null> {
-    const series = [`${owner}${Resources.backupInfix}`, Resources.formatUpdateBackupSeries(owner), Resources.formatDailyBackupSeries(owner)];
-    const newest = (await BackupRetention.listCheckedAsync(folder, series)).at(0);
+    const newest = (await BackupRetention.listOwnCheckedAsync(folder, owner)).at(0);
     return Object.isUndefined(newest) ? null : path.join(folder, newest.name);
+  }
+
+  public static listOwnCheckedAsync(folder: string, owner: string): Promise<readonly BackupFileName[]> {
+    return BackupRetention.listCheckedAsync(
+      folder, [`${owner}${Resources.backupInfix}`, Resources.formatUpdateBackupSeries(owner), Resources.formatDailyBackupSeries(owner)]);
   }
 
   public static async listCheckedAsync(folder: string, series: readonly string[]): Promise<readonly BackupFileName[]> {

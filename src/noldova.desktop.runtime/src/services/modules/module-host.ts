@@ -93,6 +93,8 @@ export class ModuleHost {
   private readonly modulesChanged: EventChannel;
   private readonly switchedListeners: Set<() => void> = new Set();
   private restoreDatabaseAsync: (moduleId: string, migrations: readonly Migration[]) => Promise<void> = () => Promise.resolve();
+  private findRestorableAsync: (moduleId: string) => Promise<string | null> = () => Promise.resolve(null);
+  private readonly settling: Set<string> = new Set();
   private switchListener: Disposable | null = null;
   private switchingValue: Promise<void> = Promise.resolve();
 
@@ -184,8 +186,15 @@ export class ModuleHost {
     return this.switchingValue;
   }
 
-  public restoreDatabasesWith(restoreDatabaseAsync: (moduleId: string, migrations: readonly Migration[]) => Promise<void>): void {
+  public get restorableModuleIds(): ReadonlySet<string> {
+    return new Set(this.settling);
+  }
+
+  public restoreDatabasesWith(
+    restoreDatabaseAsync: (moduleId: string, migrations: readonly Migration[]) => Promise<void>,
+    findRestorableAsync: (moduleId: string) => Promise<string | null>): void {
     this.restoreDatabaseAsync = restoreDatabaseAsync;
+    this.findRestorableAsync = findRestorableAsync;
   }
 
   public onSwitched(listener: () => void): Registration {
@@ -379,6 +388,8 @@ export class ModuleHost {
     }
 
     let database: ModuleDatabase | undefined;
+    if (!Object.isUndefined(part.migrations) && part.settlesRestore === true)
+      this.settling.add(declaration.id);
     if (!Object.isUndefined(part.migrations))
       try {
         await this.restoreDatabaseAsync(declaration.id, part.migrations);
@@ -390,7 +401,7 @@ export class ModuleHost {
           throw error;
         const cause = ModuleHost.causeOfDatabase(error);
         this.writeDiagnostic(declaration, cause, error);
-        return ModuleHost.describe(declaration, ModuleState.Failed, cause);
+        return await this.describeFailureAsync(declaration, cause, error instanceof DatabaseDamagedException || error instanceof RestoreUnfinishedException);
       }
 
     const context = new ModuleContext(
@@ -406,10 +417,16 @@ export class ModuleHost {
       database?.close();
       const cause = this.causeOfActivation(declaration, error);
       this.writeDiagnostic(declaration, cause, error);
-      return ModuleHost.describe(declaration, ModuleState.Failed, cause);
+      return await this.describeFailureAsync(declaration, cause,
+        !Object.isNull(DatabaseDamage.findIn(error, this.dataDirectory.locateModuleDatabase(declaration.id))));
     }
     this.activations.push(new ModuleActivation(declaration, context, part, processes, database));
     return ModuleHost.describe(declaration, ModuleState.Active, null);
+  }
+
+  private async describeFailureAsync(declaration: ModuleDeclaration, cause: string, isDamaged: boolean): Promise<ModuleStatus> {
+    const restorableFrom = isDamaged && this.settling.has(declaration.id) ? await this.findRestorableAsync(declaration.id) : null;
+    return ModuleHost.describe(declaration, ModuleState.Failed, cause, null, restorableFrom);
   }
 
   private explainUnavailable(declaration: ModuleDeclaration, dependency: string): string | null {
@@ -442,10 +459,11 @@ export class ModuleHost {
     return error instanceof UnknownSchemaException ? Resources.moduleDatabaseUnknown : Resources.moduleDatabaseFailed;
   }
 
-  private static describe(declaration: ModuleDeclaration, state: ModuleState, cause: string | null, blockedBy: string | null = null): ModuleStatus {
+  private static describe(declaration: ModuleDeclaration, state: ModuleState, cause: string | null, blockedBy: string | null = null,
+    restorableFrom: string | null = null): ModuleStatus {
     return new ModuleStatus(
       declaration.id, declaration.version, declaration.displayName, declaration.description, declaration.dependencies, declaration.contributions, state, cause, blockedBy,
-      declaration.optionalDependencies, state === ModuleState.Unavailable ? null : declaration.switchSetting);
+      declaration.optionalDependencies, state === ModuleState.Unavailable ? null : declaration.switchSetting, restorableFrom);
   }
 
   private writeDiagnostic(declaration: ModuleDeclaration, cause: string, error: unknown): void {

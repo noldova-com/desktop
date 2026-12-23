@@ -1018,6 +1018,7 @@ export class Resources {
   public static readonly copyEndSignal: NodeJS.Signals = "SIGTERM";
   public static readonly stoppedByIdle: string = "idle";
   public static readonly stoppedByRequest: string = "request";
+  public static readonly stoppedByRestore: string = "restore";
   public static readonly stoppedBySignal: string = "signal";
   public static readonly stoppedByUnreached: string = "unreached";
   public static readonly portParameterName: string = "port";
@@ -1094,6 +1095,11 @@ export class Resources {
   public static readonly deadlineExceeded: string = "The request did not finish within its time limit.";
   public static readonly cancelled: string = "The request was cancelled.";
   public static readonly workInProgress: string = "Work is in progress; stopping now would interrupt it.";
+  public static readonly restoreNotFromWindow: string = "Only a window of the app asks for a restore.";
+  public static readonly restoreBackupDamaged: string = "The backup is damaged too. The database is as it was.";
+  public static readonly restoreBackupUnknown: string = "The backup is from another version of the app. The database is as it was.";
+  public static readonly restoreFailed: string = "The backup couldn't be put in its place. The database is as it was, and the log says why.";
+  public static readonly nothingToRestore: string = "That backup can't be restored any more.";
   public static readonly updateNotPreparing: string = "The runtime is not preparing for an update.";
   public static readonly barrierUnwatchable: string = "The runtime could not watch its installation's folder for the end of the update.";
   public static readonly barrierUncheckable: string = "The runtime could not check whether the update has ended, so it ended the wait for it.";
@@ -2615,6 +2621,10 @@ export class Resources {
 
   public static formatBackupsNotListed(folder: string, reason: string): string {
     return `The runtime could not look for a checked backup in ${folder}: ${reason}\n`;
+  }
+
+  public static formatDatabaseNotRestoredTitle(name: string): string {
+    return `${name}'s backup wasn't restored`;
   }
 
   public static formatDatabaseDamagedText(checked: string | null): string {

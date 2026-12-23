@@ -385,6 +385,27 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
+  public tellsWhyARestoreFailedAndOpensTheModuleWithTheDatabaseItHad(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDailyPart())]);
+      (await ModuleDatabase.openAsync(directory, "notes", [new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"])])).close();
+      await new RestoreRequest("notes-daily-20261001T080000Z.sqlite", "20261002T080000Z").writeAsync(directory.locateModuleDatabase("notes"));
+
+      const host = await fixture.startAsync(30_000, declarations);
+      const state = host.modules.report.modules.map(t => t.state).join();
+      const post = host.notifications.list.notifications[0]?.post;
+      host.requestStop("test");
+      await host.waitForStopAsync();
+
+      Assert.areEqual(ModuleState.Active, state);
+      Assert.areEqual("desktop.databaseNotRestored|notes|notes's backup wasn't restored|Error", [post?.kind.text, post?.key, post?.title, post?.severity].join("|"));
+      Assert.areEqual("The backup couldn't be put in its place. The database is as it was, and the log says why.", String(post?.text));
+      Assert.isFalse(existsSync(`${directory.locateModuleDatabase("notes")}-restore`));
+    });
+  }
+
+  @TestMethod
   public keepsAModuleClosedWhileItsRestoreIsNotFinished(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const database = fixture.dataDirectory.locateModuleDatabase("notes");

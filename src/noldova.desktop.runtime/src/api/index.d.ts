@@ -15177,6 +15177,12 @@ export declare class ModuleHost {
   public get failedModuleIds(): ReadonlySet<string>;
 
   /**
+   * The ids of the modules whose runtime part settles a restore of its database, as {@link IRuntimePart.settlesRestore}
+   * says, also of those that failed.
+   */
+  public get restorableModuleIds(): ReadonlySet<string>;
+
+  /**
    * The ids of the active modules whose own database is open; a module
    * without migrations has none.
    */
@@ -15225,19 +15231,24 @@ export declare class ModuleHost {
 
   /**
    * Sets what runs before a module's database opens, at the start and whenever the module is turned on: the runtime
-   * finishes a restore a person asked for there.
+   * finishes a restore a person asked for there. Also sets what finds the backup a damaged database can be restored
+   * from, for the status of a module that failed for it.
    *
    * @param restoreDatabaseAsync Called with the module's id and its migrations; an error keeps the module from starting.
+   * @param findRestorableAsync Called with the id of a module whose part settles a restore; returns when its newest
+   * checked backup was made, as an ISO 8601 date and time, or null without one.
    * @example
    * ```ts
    * import type { Migration, ModuleHost } from "@noldova/desktop.runtime";
    *
    * export function restoreFirst(host: ModuleHost, restoreAsync: (moduleId: string, migrations: readonly Migration[]) => Promise<void>): void {
-   *   host.restoreDatabasesWith(restoreAsync);
+   *   host.restoreDatabasesWith(restoreAsync, () => Promise.resolve(null));
    * }
    * ```
    */
-  public restoreDatabasesWith(restoreDatabaseAsync: (moduleId: string, migrations: readonly Migration[]) => Promise<void>): void;
+  public restoreDatabasesWith(
+    restoreDatabaseAsync: (moduleId: string, migrations: readonly Migration[]) => Promise<void>,
+    findRestorableAsync: (moduleId: string) => Promise<string | null>): void;
 
   /**
    * Runs work that no switch of a module may meet, such as the removal of
