@@ -17273,8 +17273,10 @@ export declare class ProcessSupervisor {
 
   /**
    * Ends every lasting pseudo-terminal the terminal host holds for a module,
-   * such as once the module is switched off. It starts no terminal host, and
-   * the runtime's log says when the terminal host can't be reached.
+   * such as once the module is switched off. One that can't be ended doesn't
+   * keep the others from ending. It starts no terminal host, and the
+   * runtime's log says when the terminal host can't be reached, and which
+   * pseudo-terminal couldn't be ended.
    *
    * @param moduleId The module.
    * @returns A promise that resolves once the terminal host has let them go.
@@ -17292,8 +17294,9 @@ export declare class ProcessSupervisor {
   /**
    * Ends the lasting pseudo-terminals of every module the set does not name,
    * such as modules that are off or no longer installed when the runtime
-   * starts. It starts no terminal host, and the runtime's log says when the
-   * terminal host can't be reached.
+   * starts. One that can't be ended doesn't keep the others from ending. It
+   * starts no terminal host, and the runtime's log says when the terminal
+   * host can't be reached, and which pseudo-terminal couldn't be ended.
    *
    * @param moduleIds The modules whose lasting pseudo-terminals stay.
    * @returns A promise that resolves once the terminal host has let the

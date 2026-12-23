@@ -17,6 +17,7 @@ import { HeldTerminalMethods } from "../../../src/models/held-terminal-methods.j
 import { HeldTerminalName } from "../../../src/models/held-terminal-name.js";
 import { HeldTerminalStart } from "../../../src/models/held-terminal-start.js";
 import { LibraryCopy } from "../../../src/models/library-copy.js";
+import { ProcessSettings } from "../../../src/models/process-settings.js";
 import { RequestContext } from "../../../src/models/request-context.js";
 import { MethodRegistry } from "../../../src/services/registry/method-registry.js";
 import { HeldTerminalEnder } from "../../../src/services/terminal-host/held-terminal-ender.js";
@@ -28,6 +29,7 @@ import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
 @TestClass
 export class HeldTerminalProgramsTests {
+  private static readonly LIMITS: ProcessSettings = new ProcessSettings(300, 2_000);
   private static readonly NAME: HeldTerminalName = new HeldTerminalName("notes", "shell-1");
   private static readonly OUTLIVE: string = `
     process.on("SIGHUP", () => undefined);
@@ -46,7 +48,7 @@ export class HeldTerminalProgramsTests {
     await writeFile(path.join(folder.path, "launcher.cjs"), HeldTerminalProgramsTests.LAUNCHER);
     const diagnostics = new TextOutputFixture();
     const terminals = new HeldTerminals({ acquireAsync: () => Promise.resolve(new LibraryCopy(folder.path, pty)), releaseAsync: () => Promise.resolve() },
-      process.platform, () => true, () => undefined, HeldTerminalEnder.create(process.platform, ProcessSupervisorFixture.LIMITS, diagnostics));
+      process.platform, () => true, () => undefined, HeldTerminalEnder.create(process.platform, HeldTerminalProgramsTests.LIMITS, diagnostics));
     const registry = new MethodRegistry();
     terminals.register(registry);
     const environment = Object.fromEntries(Object.entries(process.env).flatMap(([t, u]) => Object.isUndefined(u) ? [] : [[t, u]]));

@@ -342,7 +342,9 @@ A runtime part starts a program only through its context, and the runtime, not t
   The terminal host ends that program as the runtime ends any pseudo-terminal's, by the same rules and within the same grace period, so a program the shell started that ignores the hangup doesn't outlive the terminal.
   When the shell has exited by itself, what it left on the terminal ends as after any pseudo-terminal's exit: at once after an exit with an error, and only when the terminal is forgotten or the app quits after a clean one.
   What had to be ended by force, and why an end failed, is in the terminal host's log.
-  A program that couldn't be ended keeps its terminal held, and the call that asked for its end is rejected.
+  When forgetting or `stopAsync` can't end the program, its terminal stays held and the call is rejected.
+  When the runtime ends a module's terminals, one whose program couldn't be ended also stays held, the others still end, and the runtime's log names it.
+  When the app quits or updates, the terminal host lets every terminal go and stops, and only its log tells of a program that couldn't be ended.
   Listing, attaching and forgetting never start a terminal host: with none running, a module holds none.
   When the runtime stops, it lets go of its lasting pseudo-terminals and they keep running, except that quitting the whole app ends them all and stops the terminal host, unless the device setting `desktop.keepTerminalsOnQuit` keeps them, and an update always does, whatever the setting, since the terminal host runs the installed program.
   The app's own Quit, from its menu, its tray or its last window, and `noldova-desktop quit` both quit the whole app: the main process's stop request carries `quitsAll`, and the runtime ends the terminals at the stop that request starts; a main process that connects again before the runtime stops cancels it, so a later restart keeps them.

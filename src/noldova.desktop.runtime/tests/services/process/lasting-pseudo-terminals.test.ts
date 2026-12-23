@@ -291,6 +291,28 @@ export class LastingPseudoTerminalsTests {
   }
 
   @TestMethod
+  public async goesOnEndingLastingPseudoTerminalsPastOneThatCouldNotBeEnded(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using host = await HeldTerminalLinkFixture.createAsync();
+    const processes = LastingPseudoTerminalsTests.create(settings, host);
+    const failing = await HeldTerminalLinkFixture.writeLibraryAsync(host.folder,
+      "if (kills === 1) throw new Error(\"The program could not be ended.\"); ended({ exitCode: 0 });", "failing-pty");
+
+    await processes.startPseudoTerminalAsync("notes", LastingPseudoTerminalsTests.request(host, "shell-1", failing));
+    await processes.startPseudoTerminalAsync("notes", LastingPseudoTerminalsTests.request(host, "shell-2"));
+    await processes.startPseudoTerminalAsync("tasks", LastingPseudoTerminalsTests.request(host, "shell-1"));
+    await processes.endLastingExceptAsync(new Set());
+    const left = await processes.listLastingPseudoTerminalsAsync("notes");
+    const counts = await LastingPseudoTerminalsTests.countAsync(processes);
+    await processes.stopAllAsync();
+
+    Assert.areEqual("shell-1", left.map(t => t.key).join(", "));
+    Assert.areEqual("notes 1, tasks 0, mail 0", counts);
+    Assert.areEqual(1, settings.diagnostics.text.split("The lasting pseudo-terminals could not be ended:").length - 1);
+    Assert.isTrue(settings.diagnostics.text.includes("The pseudo-terminal shell-1 could not be ended"), settings.diagnostics.text);
+  }
+
+  @TestMethod
   public async endsEveryLastingPseudoTerminalAndTheTerminalHostWhenItStopsToEndThem(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using host = await HeldTerminalLinkFixture.createAsync();
