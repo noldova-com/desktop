@@ -9892,9 +9892,10 @@ export declare class RuntimeStartup {
   public actAsync(action: unknown): Promise<boolean>;
 
   /**
-   * Closes the connection as {@link close} does, so the runtime ending it isn't followed by a new one, then waits for
-   * the runtime to give up the data directory and ends it and the processes it started when it doesn't, as
+   * Waits for the runtime to give up the data directory and ends it and the processes it started when it doesn't, as
    * `IRuntimeLauncher.endUnstoppedAsync` does; the main process calls it as it quits, after the runtime was asked to stop.
+   * The connection stays open meanwhile, so the runtime can still answer the settings it saves before it ends, and is then
+   * closed as {@link close} does. No new connection follows when the runtime ends it.
    *
    * @returns A promise of whether a runtime was ended.
    * @throws The rejections of `IRuntimeLauncher.endUnstoppedAsync`.

@@ -513,25 +513,42 @@ describe("ModulesComponent", () => {
 
   for (const mode of AppearanceFixture.modes)
     for (const theme of AppearanceFixture.themes)
-      it(`stands the current row and the hovered row after it the row gap apart, the tabs' gap until the kit names one, in the ${theme.id} theme in ${mode} mode`, async () => {
+      it(`stands the current row and the hovered row after it the kit's row gap apart, with the kit's row corners, in the ${theme.id} theme in ${mode} mode`, async () => {
         const host = await renderAsync(mode);
         AppearanceFixture.apply(theme, mode);
         const [current, next] = [row("clock"), row("notes")];
         await userEvent.hover(next);
         const gap = (): number => next.getBoundingClientRect().top - current.getBoundingClientRect().bottom;
-        const tabs = host.appendChild(document.createElement("div"));
-        tabs.style.width = "calc(2 * var(--nol-tab-inset))";
-        const tabGap = tabs.getBoundingClientRect().width;
-        tabs.remove();
         const kept = gap();
+        const kitGap = AppearanceFixture.measureLook("row-gap");
         host.style.setProperty("--nol-row-gap", "0.5rem");
         const named = gap();
 
         expect([getComputedStyle(current).backgroundColor, getComputedStyle(next).backgroundColor])
           .toEqual([AppearanceFixture.readColor(theme, mode, "selected"), AppearanceFixture.readColor(theme, mode, "hover")]);
-        AppearanceFixture.expectPixels(kept, tabGap);
+        AppearanceFixture.expectPixels(kept, kitGap);
         AppearanceFixture.expectPixels(named, AppearanceFixture.toPixels(0.5));
+        AppearanceFixture.expectLook(getComputedStyle(next).borderTopLeftRadius, theme, "row-radius", "border-top-left-radius");
       });
+
+  for (const theme of AppearanceFixture.themes)
+    it(`gives a module's programs and contributions the kit's row height and row gap, the first contribution one gap below its header, in the ${theme.id} theme`, async () => {
+      programs.set([1, 2].map(t => new ProgramStatus("clock", `/usr/bin/program-${t}`, t, new Date(), false)));
+      const host = await renderAsync();
+      AppearanceFixture.apply(theme, ThemeMode.Light);
+      click(group("commands"));
+      const boxes = (selector: string): readonly DOMRect[] => DomFixture.all(host, selector).map(t => t.getBoundingClientRect());
+      const header = DomFixture.one(host, ".nol-modules-group[data-kind='commands']").getBoundingClientRect();
+      const [height, gap] = [AppearanceFixture.measureLook("row-height"), AppearanceFixture.measureLook("row-gap")];
+      const lists = [boxes(".nol-modules-program"), boxes(".nol-modules-contributions[data-kind='commands'] .nol-modules-contribution")];
+
+      expect(lists.map(t => t.length)).toEqual([2, 2]);
+      for (const [first, second] of lists) {
+        AppearanceFixture.expectPixels(DomFixture.present(first).height, height);
+        AppearanceFixture.expectPixels(DomFixture.present(second).top - DomFixture.present(first).bottom, gap);
+      }
+      AppearanceFixture.expectPixels(DomFixture.present(lists[1]?.[0]).top - header.bottom, gap);
+    });
 
   it("follows the component table for the list, rows, states and links in both modes", async () => {
     for (const mode of AppearanceFixture.modes) {

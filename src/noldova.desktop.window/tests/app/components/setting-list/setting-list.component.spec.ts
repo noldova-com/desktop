@@ -236,20 +236,31 @@ describe("SettingListComponent", () => {
 
   for (const mode of AppearanceFixture.modes)
     for (const theme of AppearanceFixture.themes) {
-      it(`lines each item's text from the list's start with Remove at its end, at least a field high, in the ${theme.id} theme in ${mode} mode`, () => {
+      it(`lines each item's text from the list's start with Remove at its end, a kit row high and one row gap apart, a wrapped one keeping its buttons on its first line, in the ${theme.id} theme in ${mode} mode`, () => {
         const list = render(["*.log", "a much longer pattern that wraps"], null, theme, mode);
-        list.style.width = "16rem";
+        list.style.width = "12rem";
         const host = list.getBoundingClientRect();
-        const height = AppearanceFixture.measureLook("field-height");
+        const height = AppearanceFixture.measureLook("row-height");
         const measured = DomFixture.all(list, ".nol-setting-list-line").map(line => {
           const box = line.getBoundingClientRect();
           const text = DomFixture.one(line, ".nol-setting-list-text").getBoundingClientRect();
           const remove = DomFixture.one(line, ".nol-setting-list-remove").getBoundingClientRect();
           return [Math.round(text.left - host.left), Math.round(host.right - remove.right), Math.round(box.height) >= Math.round(height), text.right <= remove.left];
         });
+        const lines = DomFixture.all(list, ".nol-setting-list-line").map(t => t.getBoundingClientRect());
+        const [single, wrapped] = [DomFixture.present(lines[0]), DomFixture.present(lines[1])];
+        const offsets = [".nol-setting-list-edit", ".nol-setting-list-remove"].map(t => DomFixture.all(list, t).map((button, index) => {
+          const box = button.getBoundingClientRect();
+          return box.top + box.height / 2 - DomFixture.present(lines[index]).top;
+        }));
         const add = DomFixture.one(list, ".nol-setting-list-add").getBoundingClientRect();
 
         expect(measured).toEqual([[0, 0, true, true], [0, 0, true, true]]);
+        AppearanceFixture.expectPixels(single.height, height);
+        AppearanceFixture.expectPixels(wrapped.top - single.bottom, AppearanceFixture.measureLook("row-gap"));
+        expect(wrapped.height).toBeGreaterThan(single.height + 1);
+        for (const offset of offsets.flat())
+          AppearanceFixture.expectPixels(offset, height / 2);
         expect([Math.round(add.left - host.left), list.scrollWidth <= list.clientWidth]).toEqual([0, true]);
       });
 

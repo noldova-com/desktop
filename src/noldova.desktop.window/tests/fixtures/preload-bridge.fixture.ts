@@ -607,6 +607,10 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     this.webViewCalls.push(`press ${moduleId} ${view} ${JSON.stringify(press)}`);
   }
 
+  public watchWebViewDismissal(moduleId: string, view: string, watch: number | null): void {
+    this.webViewCalls.push(`dismissal ${moduleId} ${view} ${String(watch)}`);
+  }
+
   public logModule(moduleId: string, message: string): void {
     this.logged.push(`${moduleId}: ${message}`);
   }

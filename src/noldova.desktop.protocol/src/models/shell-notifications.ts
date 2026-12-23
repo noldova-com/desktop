@@ -17,6 +17,7 @@ export class ShellNotifications {
   public static readonly databaseDamaged: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.databaseDamagedMember);
   public static readonly databaseNotRestored: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.databaseNotRestoredMember);
   public static readonly permissionNotSaved: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.permissionNotSavedMember);
+  public static readonly settingNotSaved: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.settingNotSavedMember);
   public static readonly all: readonly QualifiedName[] = [ShellNotifications.saveFailed, ShellNotifications.saveUnfinished, ShellNotifications.updateReady, ShellNotifications.support,
-    ShellNotifications.databaseDamaged, ShellNotifications.databaseNotRestored, ShellNotifications.permissionNotSaved];
+    ShellNotifications.databaseDamaged, ShellNotifications.databaseNotRestored, ShellNotifications.permissionNotSaved, ShellNotifications.settingNotSaved];
 }

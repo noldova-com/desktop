@@ -4,6 +4,41 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.70
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.110 and `@angular/cdk` to 22.3.5 with this version: `@noldova/desktop.window` peers on the kit at 0.0.110 or later, below 0.1.0 (#1086, #1127).
+
+A module must act only in this case:
+- Code with its own implementation of one of these interfaces, such as a test's stand-in, adds the new member:
+  - `watchDismissal` in `IWebViewHandle` (#1122)
+  - `readSubsystem` in `IWindowsProcessApi` (#1123)
+
+**Settings**
+
+- The last change of a setting is no longer lost when the person quits, or closes the window, right after changing it several times or dragging a slider (#1126, #1124).
+  The closing window sends the last change of each setting, and the runtime saves what it received before it ends.
+- When a setting can't be saved, the person gets an error that names it, `desktop.settingNotSaved`, which goes away once a later change of it is saved (#1126).
+  When that happens as the app quits, only the log names the setting (#1129).
+
+**Web views**
+
+- A module can close a list it has open over or beside a page when the person clicks or presses Escape in that page, with `handle.watchDismissal(listener)` (#1122, #1117).
+  It waits for the next one only, and the page gets the click but not the Escape.
+
+**Terminals**
+
+- On Windows, stopping a terminal leaves the apps opened straight from its shell running, such as an editor, and doesn't wait for them (#1123, #1111).
+  An app that attached itself to the terminal's console still ends with it, as `RUNTIME.md` says.
+
+**Runtime**
+
+- A runtime that is stopped just before its start ends removes its discovery file, and starts no backup work any more (#1126, #1136).
+
+**The window**
+
+- The settings' lists, a module's page, the search field in the title row and the search's filter pills use the kit's row and button sizes (#1086, #1078).
+
 ## 0.0.69
 
 An app must act on one point:

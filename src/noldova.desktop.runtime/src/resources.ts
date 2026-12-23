@@ -1543,6 +1543,7 @@ export class Resources {
   public static readonly readProcessPathFunction: "readProcessPath" = "readProcessPath";
   public static readonly readEnvironmentFunction: "readEnvironment" = "readEnvironment";
   public static readonly readConsoleHostFunction: "readConsoleHost" = "readConsoleHost";
+  public static readonly readSubsystemFunction: "readSubsystem" = "readSubsystem";
   public static readonly readCurrentFolderFunction: "readCurrentFolder" = "readCurrentFolder";
   public static readonly readDriveTargetFunction: "readDriveTarget" = "readDriveTarget";
   public static readonly readVolumeFunction: "readVolume" = "readVolume";
@@ -1615,6 +1616,7 @@ export class Resources {
     Resources.openProcessFunction,
     Resources.readCreationTimeFunction,
     Resources.readConsoleHostFunction,
+    Resources.readSubsystemFunction,
     Resources.readImagePathFunction,
     Resources.terminateProcessFunction,
     Resources.hasExitedFunction,
@@ -1639,6 +1641,7 @@ export class Resources {
   public static readonly processSettleMilliseconds: number = 500;
   public static readonly processPollMilliseconds: number = 50;
   public static readonly windowsStartMargin: number = 50;
+  public static readonly windowsConsoleSubsystem: number = 3;
   public static readonly posixStartMargin: number = 1_000;
   public static readonly clockStepTolerance: number = 1_500;
   public static readonly bootIdFile: string = "/proc/sys/kernel/random/boot_id";
@@ -1793,6 +1796,10 @@ export class Resources {
   public static readonly permissionsOwedTitle: string = "Couldn't save a permission change";
   public static readonly permissionsOwedKey: string = "owed";
   public static readonly maximumOwedPermissionsNamed: number = 3;
+  public static readonly settingUnsavedTitle: string = "Couldn't save a setting";
+  public static readonly settingsUnsavedTitle: string = "Couldn't save some settings";
+  public static readonly settingsUnsavedKey: string = "unsaved";
+  public static readonly maximumUnsavedSettingsNamed: number = 3;
   public static readonly maximumOwedSubjectLength: number = 60;
   public static readonly unshownCharacterPattern: RegExp = /[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
   public static readonly actionWordPattern: RegExp = /(?=[A-Z])/u;
@@ -1958,6 +1965,10 @@ export class Resources {
 
   public static formatHeldTerminalNotFound(key: string): string {
     return `No pseudo-terminal with the key ${key} is held.`;
+  }
+
+  public static formatHeldTerminalNotEnded(key: string): string {
+    return `The pseudo-terminal ${key} could not be ended, so its program may still run.`;
   }
 
   public static formatHeldTerminalNotStarted(reason: string): string {
@@ -2814,6 +2825,17 @@ export class Resources {
     const more = names.length - Resources.maximumOwedPermissionsNamed;
     const named = [...names.slice(0, Resources.maximumOwedPermissionsNamed), ...more > 0 ? [`${more} more`] : []].join("; ");
     return `Removed or denied now, but may be allowed again after a restart: ${named}. Saving is tried again every few seconds.`;
+  }
+
+  public static formatUnsavedSetting(title: string, page: string): string {
+    return `${title} (${page})`;
+  }
+
+  public static formatSettingsUnsavedText(names: readonly string[]): string {
+    const more = names.length - Resources.maximumUnsavedSettingsNamed;
+    const named = more > 0 ? [...names.slice(0, Resources.maximumUnsavedSettingsNamed), `${more} more`] : names;
+    const last = named.slice(-2).join(" and ");
+    return `Back to the last saved value: ${[...named.slice(0, -2), last].join(", ")}.`;
   }
 
   public static formatDatabaseDamagedTitle(name: string): string {

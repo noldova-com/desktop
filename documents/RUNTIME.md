@@ -304,12 +304,17 @@ A runtime part starts a program only through its context, and the runtime, not t
   It lists them without starting a program, from `/proc` on Linux and through its POSIX addon on macOS.
   A job that leaves the terminal's session, as `setsid` makes it, is found only while the program is its parent: once that parent has exited, nothing the platform shows ties the job to the terminal, so it keeps running.
   On Windows the program's job holds only the program: what the program starts leaves the job at once, so an app launched from the terminal, such as an editor that `code .` opens, outlives the terminal, the runtime's stop and a crash, as it does on macOS and Linux and from Windows' own terminals.
-  Closing the pseudo console still ends the console programs attached to it, as a hangup does, and the runtime ends what it finds through the program's running descendants; an app whose launcher has exited is found through nothing, so it keeps running.
+  Closing the pseudo console still ends the console programs attached to it, as a hangup does, and the runtime ends the terminal's program and the console programs it finds through them that are attached to that console or still starting.
   A program that is still starting as the pseudo console closes can miss that end, and the nested shell that started it has ended by then, so nothing in the list ties it to the terminal.
   So before the close the runtime asks Windows which process hosts the shell's console, and after it, while that same process still runs, it also ends the programs whose console it hosts: they get the rest of the grace period first, and one is killed only when its start is still the listed one, so a reused process id is never killed.
   The console's host runs on while a program is still on its way to the console, so the stop also waits for the host to end, within the same grace period.
-  A windowed app, a window that `start` opened and a program with a hidden console or none have another host or none, so the console never makes them the terminal's.
-  What the program itself started is still found as its child, a windowed app included, and is ended after the grace period; an app that a nested shell or another program launched before it exited keeps running.
+  An app with a window of its own that isn't attached to the terminal's console keeps running, with what it started, also when it was opened straight from the terminal's program, and the stop doesn't wait for it.
+  A windowed app can attach itself to that console, as an Electron app does when it's started by its program file, unless `ELECTRON_NO_ATTACH_CONSOLE` is set; closing the pseudo console then ends it like a console program.
+  Two facts from Windows tell it apart, never a name: which process hosts a program's console, and whether the program was built as a console or a windowed program.
+  So a windowed app that stays off the console keeps running, and so does a console program in a window that `start` opened, one that let go of the console, and one started with a hidden window, as Node's `windowsHide` starts it, since that gives it a hidden console of its own.
+  A console program that is still starting has no console yet: the stop waits for it within the same grace period, 3 seconds at most, and ends it when it still has none by then.
+  Windows itself breaks off the start of a program when the shell that starts it ends at that moment, so a window that was only just opening can go with the terminal.
+  When Windows doesn't tell how a program was built, as for one that has just ended, it counts as an app and keeps running, because ending an app can lose unsaved work.
   A shell that exits by itself isn't asked, since its console's host can't be told for certain any more.
   After a crash the system closes the program's own job, which ends the program, and the closing pseudo console ends the console programs attached to it; what the program started without the pseudo console, a windowed or detached app or a program given a hidden console of its own, as Node's `windowsHide` gives one, keeps running.
   Once the program exits, the runtime closes its pseudo console on Windows and stops node-pty's output worker.
@@ -336,6 +341,12 @@ A runtime part starts a program only through its context, and the runtime, not t
   A later attach takes the terminal over, and the earlier one's `detached` resolves, also when the later attach comes from another runtime, as two can be connected to the terminal host while one restarts: the terminal host tells the earlier runtime with `terminals.detached`.
   While nothing is attached, the program keeps running and its output is kept; on Windows the terminal host then answers the pseudo console's cursor-position and device-attribute queries, as a terminal would, so the program isn't held.
   `forgetPseudoTerminalAsync`, and `stopAsync` on a lasting pseudo-terminal, end its program, when it still runs, and drop it; a key the module doesn't hold rejects with `PseudoTerminalNotFoundException`.
+  The terminal host ends that program as the runtime ends any pseudo-terminal's, by the same rules and within the same grace period, so a program the shell started that ignores the hangup doesn't outlive the terminal.
+  When the shell has exited by itself, what it left on the terminal ends as after any pseudo-terminal's exit: at once after an exit with an error, and only when the terminal is forgotten or the app quits after a clean one.
+  What had to be ended by force, and why an end failed, is in the terminal host's log.
+  When forgetting or `stopAsync` can't end the program, its terminal stays held and the call is rejected.
+  When the runtime ends a module's terminals, one whose program couldn't be ended also stays held, the others still end, and the runtime's log names it.
+  When the app quits or updates, the terminal host lets every terminal go and stops, and only its log tells of a program that couldn't be ended.
   Listing, attaching and forgetting never start a terminal host: with none running, a module holds none.
   When the runtime stops, it lets go of its lasting pseudo-terminals and they keep running, except that quitting the whole app ends them all and stops the terminal host, unless the device setting `desktop.keepTerminalsOnQuit` keeps them, and an update always does, whatever the setting, since the terminal host runs the installed program.
   The app's own Quit, from its menu, its tray or its last window, and `noldova-desktop quit` both quit the whole app: the main process's stop request carries `quitsAll`, and the runtime ends the terminals at the stop that request starts; a main process that connects again before the runtime stops cancels it, so a later restart keeps them.
@@ -419,6 +430,7 @@ SQLite holds every durable record.
   The runtime reads each of these tables once, as it starts, and answers reads from memory; a table it can't read then is logged and read again when it is asked for, so it fails only its own requests.
   What a person or a module chose to keep, a setting, a secret or a remembered permission, is flushed by its own commit (FULL, with the drive's own cache on macOS), and is answered as saved only after that; a window's state and a recent command are answered at once.
   A setting is in effect at once, before it is saved; one that can't be saved goes back to the last saved value, its listeners hear that value, the request fails as `Internal`, and the runtime logs it.
+  When a client asked for the change, the runtime also posts `desktop.settingNotSaved`, one error that names every such setting and goes away once a later change of each is saved.
   A secret reads as its last saved value until the new one is on the disk, and a save or removal that fails says so.
   Remembered permissions follow [PERMISSIONS.md](PERMISSIONS.md#remembered-answers).
   The thread writes a revoked or denied permission first, then the programs' records, then everything else in the order the runtime got it, so two changes of the same thing are saved in the order they were made.
@@ -434,6 +446,11 @@ SQLite holds every durable record.
   The log can't start over while another connection reads in an open transaction, such as a backup, so it grows by what is written meanwhile; a connection that is only open doesn't hold it back.
   When the second thread fails or can't start, also as the runtime stops, the runtime logs why, and until the next start its own connection copies the log again and window state reaches the disk with the next save of a setting or that copy.
   When the runtime stops, it ends the programs, tries the permission changes it still owes once more, and waits for them, for every other change and, last, for one more try at the records it still owes; once a change other than a record fails there, it gives up what is left, so the waits don't add up, except that revoked and denied permissions already waiting are still tried unless the one that failed was one of them.
+  A change of a setting that a client sent before the stop is saved and answered before the runtime closes the connections, and the main process keeps its own open until the runtime has ended or the stop timeout has passed.
+  The rule that a failed change gives up what is left then holds from there on, and the permission changes it still owes are tried once more before those settings that wait.
+  When the runtime keeps running for another client, the main process closes its connection once those changes are answered, or after 5 seconds.
+  When such a change can't be saved as the app quits, the notification comes too late to be read: the window is closing, and it isn't kept for the next start, which shows the last saved value.
+  Only the log names the setting then, unless the runtime keeps running for another client, whose next window still shows the notification.
   Both threads then end, the second after a last flush, and the runtime's own connection closes last.
   A power loss while a database opens can roll back a migration, which the next start backs up for and applies again.
   A new database's file and log are flushed right after it opens, and the open doesn't wait for that flush: a thread of the runtime's runs a `FULL` checkpoint through its own connection, which flushes the log, moves it into the file and flushes the file.

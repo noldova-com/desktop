@@ -96,8 +96,12 @@ export class QuitControl {
     const failure = response.failure;
     if (failure?.code === FailureCode.Conflict && policy === StopPolicy.IfIdle)
       return true;
-    if (failure?.code === FailureCode.Disconnected || (Object.isUndefined(failure) && !Object.isNullOrUndefined(response.payload)))
+    if (failure?.code === FailureCode.Disconnected)
       return false;
+    if (Object.isUndefined(failure) && !Object.isNullOrUndefined(response.payload)) {
+      await this.parts.runtime.settingsAnsweredAsync(Resources.settingAnswerTimeout);
+      return false;
+    }
     if (!Object.isUndefined(failure))
       this.log(Resources.formatRuntimeNotStopped(failure.message));
     await this.parts.startup.endUnstoppedAsync().catch((error: unknown) => this.log(Resources.formatRuntimeNotEnded(String(error))));

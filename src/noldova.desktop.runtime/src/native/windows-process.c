@@ -48,6 +48,7 @@
 #define PROCESS_LIST_ATTEMPTS 8
 #define CONSOLE_HOST_INFORMATION ((PROCESSINFOCLASS)49)
 #define CONSOLE_HOST_FLAGS ((ULONG_PTR)3)
+#define IMAGE_INFORMATION ((PROCESSINFOCLASS)37)
 #define LIST_TOO_SMALL ((NTSTATUS)0xC0000004L)
 
 #if !defined(_WIN64)
@@ -72,6 +73,24 @@ typedef struct {
   HANDLE process_id;
   HANDLE parent_id;
 } listed_process;
+
+typedef struct {
+  PVOID entry;
+  ULONG zero_bits;
+  SIZE_T stack_reserve;
+  SIZE_T stack_commit;
+  ULONG subsystem;
+  ULONG subsystem_version;
+  ULONG system_version;
+  USHORT characteristics;
+  USHORT dll_characteristics;
+  USHORT machine;
+  BYTE contains_code;
+  BYTE flags;
+  ULONG loader_flags;
+  ULONG file_size;
+  ULONG checksum;
+} image_information;
 
 typedef struct {
   USHORT Length;
@@ -298,6 +317,18 @@ static napi_value read_console_host(napi_env env, napi_callback_info info) {
   if (query == NULL || query(handle, CONSOLE_HOST_INFORMATION, &host, sizeof(host), NULL) < 0 || (host & ~CONSOLE_HOST_FLAGS) == 0)
     return to_null(env);
   return napi_create_uint32(env, (uint32_t)(host & ~CONSOLE_HOST_FLAGS), &result) == napi_ok ? result : fail(env);
+}
+
+static napi_value read_subsystem(napi_env env, napi_callback_info info) {
+  HANDLE handle;
+  image_information image = { 0 };
+  napi_value result;
+  query_information_process query = (query_information_process)(void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationProcess");
+  if (!read_handle(env, info, &handle))
+    return NULL;
+  if (query == NULL || query(handle, IMAGE_INFORMATION, &image, sizeof(image), NULL) < 0)
+    return to_null(env);
+  return napi_create_uint32(env, image.subsystem, &result) == napi_ok ? result : fail(env);
 }
 
 static TOKEN_USER *read_token_user(HANDLE process) {
@@ -920,6 +951,7 @@ NAPI_MODULE_INIT() {
     { "openProcess", NULL, open_process, NULL, NULL, NULL, napi_enumerable, NULL },
     { "readCreationTime", NULL, read_creation_time, NULL, NULL, NULL, napi_enumerable, NULL },
     { "readConsoleHost", NULL, read_console_host, NULL, NULL, NULL, napi_enumerable, NULL },
+    { "readSubsystem", NULL, read_subsystem, NULL, NULL, NULL, napi_enumerable, NULL },
     { "readImagePath", NULL, read_image_path, NULL, NULL, NULL, napi_enumerable, NULL },
     { "isSameUser", NULL, is_same_user, NULL, NULL, NULL, napi_enumerable, NULL },
     { "isElevated", NULL, is_elevated, NULL, NULL, NULL, napi_enumerable, NULL },

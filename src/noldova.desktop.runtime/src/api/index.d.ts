@@ -7761,6 +7761,24 @@ export interface IWindowsProcessApi {
   readConsoleHost(handle: bigint): number | null;
 
   /**
+   * Reads which subsystem a process's program was built for, as `NtQueryInformationProcess` tells it: 2 for a windowed program, 3 for a console program.
+   *
+   * Windows doesn't document this value.
+   *
+   * @param handle A handle from {@link IWindowsProcessApi.openProcess}.
+   * @returns The subsystem's number, or `null` when it could not be read.
+   * @example
+   * ```ts
+   * import type { IWindowsProcessApi } from "@noldova/desktop.runtime";
+   *
+   * export function isWindowed(api: IWindowsProcessApi, handle: bigint): boolean {
+   *   return api.readSubsystem(handle) === 2;
+   * }
+   * ```
+   */
+  readSubsystem(handle: bigint): number | null;
+
+  /**
    * Reads the full path of the executable a process runs, as `QueryFullProcessImageNameW` does.
    *
    * @param handle A handle from {@link IWindowsProcessApi.openProcess}.
@@ -8620,6 +8638,22 @@ export declare class WindowsProcessApi implements IWindowsProcessApi {
    * ```
    */
   public readConsoleHost(handle: bigint): number | null;
+
+  /**
+   * Reads which subsystem a process's program was built for; see {@link IWindowsProcessApi.readSubsystem}.
+   *
+   * @param handle The process's handle.
+   * @returns The subsystem's number, or `null` when it cannot be read.
+   * @example
+   * ```ts
+   * import type { WindowsProcessApi } from "@noldova/desktop.runtime";
+   *
+   * export function readSubsystem(api: WindowsProcessApi, handle: bigint): number | null {
+   *   return api.readSubsystem(handle);
+   * }
+   * ```
+   */
+  public readSubsystem(handle: bigint): number | null;
 
   /**
    * Reads the executable a process runs; see {@link IWindowsProcessApi.readImagePath}.
@@ -14092,6 +14126,11 @@ export declare class RuntimeServer implements IEventSink {
   public get sessionCount(): number;
 
   /**
+   * Whether a request that sets or resets a setting is still unanswered, since its answer waits for the save.
+   */
+  public get isChangingSettings(): boolean;
+
+  /**
    * The authenticated connections of the runtime's build, in the order they connected.
    */
   public get clients(): readonly ConnectedClient[];
@@ -14278,6 +14317,23 @@ export declare class RuntimeServer implements IEventSink {
    * ```
    */
   public closeWindow(context: RequestContext, window: number, windowKey?: string | null, isForgotten?: boolean): void;
+
+  /**
+   * Waits until every request that sets or resets a setting and is unanswered now is answered; one that comes meanwhile
+   * isn't waited for. The runtime calls it as it stops, before {@link closeAsync}.
+   *
+   * @returns A promise that settles once they are answered.
+   * @example
+   * ```ts
+   * import type { RuntimeServer } from "@noldova/desktop.runtime";
+   *
+   * export async function shutDownAsync(server: RuntimeServer): Promise<void> {
+   *   await server.settingsAnsweredAsync();
+   *   await server.closeAsync();
+   * }
+   * ```
+   */
+  public settingsAnsweredAsync(): Promise<void>;
 
   /**
    * Stops accepting connections, ends the open ones and removes the socket file.
@@ -17362,8 +17418,10 @@ export declare class ProcessSupervisor {
 
   /**
    * Ends every lasting pseudo-terminal the terminal host holds for a module,
-   * such as once the module is switched off. It starts no terminal host, and
-   * the runtime's log says when the terminal host can't be reached.
+   * such as once the module is switched off. One that can't be ended doesn't
+   * keep the others from ending. It starts no terminal host, and the
+   * runtime's log says when the terminal host can't be reached, and which
+   * pseudo-terminal couldn't be ended.
    *
    * @param moduleId The module.
    * @returns A promise that resolves once the terminal host has let them go.
@@ -17381,8 +17439,9 @@ export declare class ProcessSupervisor {
   /**
    * Ends the lasting pseudo-terminals of every module the set does not name,
    * such as modules that are off or no longer installed when the runtime
-   * starts. It starts no terminal host, and the runtime's log says when the
-   * terminal host can't be reached.
+   * starts. One that can't be ended doesn't keep the others from ending. It
+   * starts no terminal host, and the runtime's log says when the terminal
+   * host can't be reached, and which pseudo-terminal couldn't be ended.
    *
    * @param moduleIds The modules whose lasting pseudo-terminals stay.
    * @returns A promise that resolves once the terminal host has let the

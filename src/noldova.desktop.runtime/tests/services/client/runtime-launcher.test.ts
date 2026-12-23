@@ -178,10 +178,10 @@ export class RuntimeLauncherTests {
     const response = await client.stopAsync(StopPolicy.IfIdle);
 
     Assert.isNull(client.handover);
-    Assert.isFalse(response.hasFailed);
+    Assert.isFalse(response.hasFailed, "the runtime accepts the stop");
     Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId), "the runtime process exits");
-    Assert.isFalse(OwnershipLock.isOwned(launch.dataDirectory));
-    Assert.isFalse(existsSync(launch.dataDirectory.discoveryFile));
+    Assert.isFalse(OwnershipLock.isOwned(launch.dataDirectory), "the stopped runtime releases its data directory");
+    Assert.isFalse(existsSync(launch.dataDirectory.discoveryFile), "the stopped runtime leaves no discovery file");
     Assert.areEqual("runtime.errors.log,runtime.log", (await readdir(launch.dataDirectory.logsFolder)).sort().join(","), "the start log is kept as the runtime's errors once attached");
   }
 

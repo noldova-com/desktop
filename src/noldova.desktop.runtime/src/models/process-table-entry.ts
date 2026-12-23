@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { Resources } from "../resources.js";
+
 export class ProcessTableEntry {
   public readonly processId: number;
   public readonly parentId: number;
@@ -16,9 +18,10 @@ export class ProcessTableEntry {
   public readonly executable: string | null;
   public readonly terminal: number;
   public readonly isZombie: boolean;
+  public readonly subsystem: number | null;
 
   public constructor(processId: number, parentId: number, groupId: number | null, started: number, earliest: number, latest: number, executable: string | null,
-    terminal: number = 0, isZombie: boolean = false) {
+    terminal: number = 0, isZombie: boolean = false, subsystem: number | null = null) {
     this.processId = processId;
     this.parentId = parentId;
     this.groupId = groupId;
@@ -28,5 +31,10 @@ export class ProcessTableEntry {
     this.executable = executable;
     this.terminal = terminal;
     this.isZombie = isZombie;
+    this.subsystem = subsystem;
+  }
+
+  public get isReachingItsConsole(): boolean {
+    return this.subsystem === Resources.windowsConsoleSubsystem && this.terminal === this.parentId;
   }
 }

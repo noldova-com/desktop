@@ -22,6 +22,7 @@ import type { ProcessSettings } from "../../models/process-settings.js";
 import { ProcessTable } from "../../models/process-table.js";
 import type { ProcessTableEntry } from "../../models/process-table-entry.js";
 import type { RunningProcess } from "../../models/running-process.js";
+import { TerminalPrograms } from "../../models/terminal-programs.js";
 import type { ProcessClock } from "./process-clock.js";
 import { ProcessSignals } from "./process-signals.js";
 import { WindowsProcessJob } from "./windows-process-job.js";
@@ -32,7 +33,7 @@ export class WindowsProcessEnder implements IProcessEnder {
   private readonly adopted: Map<number, WindowsProcessJob> = new Map();
   private readonly unadopted: Map<number, unknown> = new Map();
   private readonly jobs: Map<ProcessRecord, WindowsProcessJob> = new Map();
-  private readonly consoleHosts: Map<ProcessRecord, ProcessTableEntry> = new Map();
+  private readonly terminals: Map<ProcessRecord, TerminalPrograms> = new Map();
   private readonly reader: IProcessTableReader;
   private readonly killer: WindowsProcessKiller;
   private readonly settings: ProcessSettings;
@@ -73,7 +74,7 @@ export class WindowsProcessEnder implements IProcessEnder {
 
   public async stopAsync(running: readonly RunningProcess[], kept: readonly KeptProgram[]): Promise<readonly ProcessEnding[]> {
     for (const item of running) {
-      this.noteConsoleHost(item.record);
+      this.noteTerminal(item.record);
       item.beginEnd();
     }
     try {
@@ -84,12 +85,12 @@ export class WindowsProcessEnder implements IProcessEnder {
       let table = new ProcessTable([]);
       await ProcessSignals.waitAsync(async () => {
         table = await this.reader.readAsync();
-        return isSpent || this.clock.now() >= deadline || exits.every(([record, exited]) => !this.hasConsole(table, record) && this.addMembers(table, record, this.findTree(table, record, exited)).length === 0);
+        return isSpent || this.clock.now() >= deadline || exits.every(([record, exited]) => !this.terminals.get(record)?.hasConsole(table) && this.addMembers(table, record, this.findTree(table, record, exited)).length === 0);
       }, bound - Date.now());
       return await this.killTreesAsync([
         ...exits.map(([record, exited]) => [record, this.addMembers(table, record, this.findTree(table, record, exited)), []] as const),
         ...kept.map(t => [t.record, this.addMembers(table, t.record, t.members.filter(u => table.includes(u))), []] as const)
-      ], table);
+      ]);
     }
     finally {
       for (const record of [...running, ...kept].map(t => t.record))
@@ -172,25 +173,20 @@ export class WindowsProcessEnder implements IProcessEnder {
 
   private addMembers(table: ProcessTable, record: ProcessRecord, tree: readonly ProcessTableEntry[]): readonly ProcessTableEntry[] {
     const members = this.listMembers(record);
-    const host = this.consoleHosts.get(record);
-    const attached = Object.isUndefined(host) ? [] : table.findAttached(host);
+    const attached = this.terminals.get(record)?.findAttached(table) ?? [];
     return [...tree, ...table.entries.filter(t => (members.includes(t.processId) || attached.includes(t)) && !tree.some(u => u.processId === t.processId))];
   }
 
-  private findLate(first: ProcessKilling, record: ProcessRecord, tree: readonly ProcessTableEntry[], until: number, listed: ProcessTable | null): readonly ProcessTableEntry[] {
-    const late = first.table.findLateChildren(tree.filter(t => !first.replaced.includes(t.processId)), until);
-    return Object.isNull(listed) || !this.consoleHosts.has(record) ? late : late.filter(t => !listed.holds(t));
+  private findLate(first: ProcessKilling, record: ProcessRecord, tree: readonly ProcessTableEntry[], until: number): readonly ProcessTableEntry[] {
+    return first.table.findLateChildren(tree.filter(t => !first.replaced.includes(t.processId)), until, this.terminals.get(record)?.createFilter(first.table));
   }
 
-  private hasConsole(table: ProcessTable, record: ProcessRecord): boolean {
-    const host = this.consoleHosts.get(record);
-    return !Object.isUndefined(host) && table.holds(host);
-  }
-
-  private noteConsoleHost(record: ProcessRecord): void {
-    const host = this.jobs.get(record)?.findConsoleHost() ?? null;
-    if (!Object.isNull(host) && record.isAfterRequest(host))
-      this.consoleHosts.set(record, host);
+  private noteTerminal(record: ProcessRecord): void {
+    const job = this.jobs.get(record);
+    if (Object.isUndefined(job) || !job.isTerminal)
+      return;
+    const host = job.findConsoleHost();
+    this.terminals.set(record, new TerminalPrograms(!Object.isNull(host) && record.isAfterRequest(host) ? host : null));
   }
 
   private forget(processId: number): void {
@@ -201,21 +197,22 @@ export class WindowsProcessEnder implements IProcessEnder {
   private close(record: ProcessRecord): void {
     this.jobs.get(record)?.close();
     this.jobs.delete(record);
-    this.consoleHosts.delete(record);
+    this.terminals.delete(record);
   }
 
   private findTree(table: ProcessTable, record: ProcessRecord, exited: number | undefined): readonly ProcessTableEntry[] {
     const leader = Object.isUndefined(exited) ? table.findLeader(record) : undefined;
-    return Object.isUndefined(leader) ? table.findOrphans(record, exited ?? this.clock.now()) : table.findTree(leader);
+    const takes = this.terminals.get(record)?.createFilter(table);
+    return Object.isUndefined(leader) ? table.findOrphans(record, exited ?? this.clock.now(), undefined, takes) : table.findTree(leader, takes);
   }
 
-  private async killTreesAsync(trees: readonly (readonly [ProcessRecord, readonly ProcessTableEntry[], readonly number[]])[], listed: ProcessTable | null = null): Promise<readonly ProcessEnding[]> {
+  private async killTreesAsync(trees: readonly (readonly [ProcessRecord, readonly ProcessTableEntry[], readonly number[]])[]): Promise<readonly ProcessEnding[]> {
     const targets = trees.flatMap(([, t]) => t);
     if (targets.length === 0)
       return trees.map(([record, , left]) => new ProcessEnding(record, [], [], left));
     const first = await this.killer.killAsync(targets, this.settings.endMilliseconds, true);
     const until = this.clock.now();
-    const grown = trees.map(([record, tree, left]) => [record, tree, this.findLate(first, record, tree, until, listed), left] as const);
+    const grown = trees.map(([record, tree, left]) => [record, tree, this.findLate(first, record, tree, until), left] as const);
     const late = grown.flatMap(([, , t]) => t);
     const second = late.length === 0 ? undefined : await this.killer.killAsync(late, this.settings.endMilliseconds, false);
     const killed = [...first.killed, ...second?.killed ?? []];

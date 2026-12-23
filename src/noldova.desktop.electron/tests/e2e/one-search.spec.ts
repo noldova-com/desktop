@@ -373,7 +373,7 @@ test.describe("search", () => {
     const window = mainProcess.window;
     await expect(window.locator("nol-tab[data-tab-key=\"document/notes.note/1\"]")).toBeVisible();
 
-    for (const [width, height, name] of [[1920, 1080, "tall"], [900, 460, "short"]] as const) {
+    for (const [width, height, name] of [[1920, 1080, "tall"], [900, 420, "short"]] as const) {
       await mainProcess.useViewportAsync(width, height);
       await CommandSearchFixture.searchAsync(window, String());
       await expect(options(window).first()).toBeVisible();

@@ -327,6 +327,7 @@ export class Resources {
   public static readonly databaseDamagedMember: string = "databaseDamaged";
   public static readonly databaseNotRestoredMember: string = "databaseNotRestored";
   public static readonly permissionNotSavedMember: string = "permissionNotSaved";
+  public static readonly settingNotSavedMember: string = "settingNotSaved";
   public static readonly optionsField: string = "options";
   public static readonly dynamicField: string = "dynamic";
   public static readonly minimumField: string = "minimum";

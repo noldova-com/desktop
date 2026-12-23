@@ -200,6 +200,27 @@ export declare enum TopBarSide {
 }
 
 /**
+ * What ended a wait for the person's next click or Escape in a view's page.
+ */
+export declare enum WebViewDismissal {
+  /**
+   * The person pressed a mouse button or touched the page, which got the press
+   * too.
+   */
+  Click = "Click",
+
+  /**
+   * The person pressed Escape in the page, which didn't get it.
+   */
+  Escape = "Escape",
+
+  /**
+   * The view shows another document.
+   */
+  Navigation = "Navigation"
+}
+
+/**
  * The base of every exception the window throws or rejects with, such as the
  * one {@link IWindowPartContext} gives when a part reads another module's
  * setting, so a part catches the window's failures apart from its own.
@@ -1665,6 +1686,31 @@ export interface IWebViewHandle {
    * ```
    */
   subscribe(listener: (event: WebViewEvent) => void): () => void;
+
+  /**
+   * Waits for the person's next click or Escape in the view's page, such as to
+   * close a list the part has open over or beside the view while the page keeps
+   * the focus. The page gets the click, but not the Escape. The wait ends with
+   * the first of them, or once the view shows another document, so each later
+   * Escape is the page's again; it also ends once the view closes, without a
+   * call. Escape first leaves a page's full screen, and a click or key the
+   * runtime part sends to the page counts for neither.
+   *
+   * @param listener Is called at most once, with what ended the wait.
+   * @returns The release, for when the part closes its list itself.
+   * @example
+   * ```ts
+   * import { type IWebViewHandle, WebViewDismissal } from "@noldova/desktop.window";
+   *
+   * export function closeWithPage(view: IWebViewHandle, close: () => void): () => void {
+   *   return view.watchDismissal(t => {
+   *     if (t !== WebViewDismissal.Navigation)
+   *       close();
+   *   });
+   * }
+   * ```
+   */
+  watchDismissal(listener: (reason: WebViewDismissal) => void): () => void;
 
   /**
    * Ends the view and its pending calls; nothing happens once it is closed.
