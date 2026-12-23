@@ -319,10 +319,17 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
 - `dailyBackup.repairWith(repair)` lets a module bring back what its database lost while SQLite's check still passes.
   `repair.script` is JavaScript source that opens the new backup (`process.argv[1]`) and the older one (`process.argv[2]`) only to read and writes one line for each piece the new one lacks, with the row and its content or a digest of it, or nothing.
   `repair.repairAsync(backup, missing, signal)` writes that back after each daily backup, until a later one has everything; only then does the older backup go.
+  Give it on every start: once a module has given one, no older backup goes without a comparison, so after three more days no new backup is made.
+  A module that never gave one keeps only its newest daily backup, and nothing is promised about data its database lost before.
   Look again before writing: the module may have changed or deleted the data since the backup was made.
+  The older backup may have the schema from before a migration, so the script reads both schemas and compares only what both have, and `repairAsync` writes old rows as the new schema wants them.
+  A script that fails on it leaves the older backup kept without an `id`, so the person can't let it go, until a later version of the script can read it.
 - The status's `held` lists the older backups that are kept because the database lacks something they have, with each one's time and size.
-  Ask the person before `dailyBackup.letGoAsync(ids)` deletes them, and name the date of each: it deletes only those whose `id` it gets, and none whose loss has grown since.
+  Ask the person before `dailyBackup.letGoAsync(ids)` deletes them, and name the date of each: it deletes only those whose `id` it gets, and none whose loss has changed since.
+  One that couldn't be read or compared has no `id` and says why in `problem`: show the person its `file` in its folder instead.
+  After a start the list is empty until the runtime has read the backups again; `onChanged` tells when.
 - The status's `stoppedSince` says since when no newer daily backup can be made because three older ones are kept: tell the person once for each such time, and offer the kept ones.
+  It is `null` again after a start until the next try, so keep the time you told the person of, and take it back once a newer backup was made.
 - A runtime part that can handle a restored database sets `settlesRestore`; without it Desktop never offers the person a restore.
   When its database's `restoredFrom` isn't `null`, the database is a backup from that time: the part settles what can't be true any more, such as work that ran or was planned since, and calls `settleRestored()` in the same transaction, so a crash between them settles all of it again.
 

@@ -150,7 +150,7 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     trash: IModuleTrash = new TrashCenter(),
     updates: AppUpdates = new AppUpdates(diagnostics),
     openDailyBackup: (moduleId: string) => IModuleDailyBackup & Disposable =
-    t => new ModuleDailyBackup(t, dataDirectory.backupsFolder, diagnostics, () => undefined, () => Promise.resolve(null))) {
+    t => new ModuleDailyBackup(t, dataDirectory.backupsFolder, diagnostics, () => undefined, () => null)) {
     this.declaration = declaration;
     this.dependencyStates = dependencyStates;
     this.moduleDatabase = database;

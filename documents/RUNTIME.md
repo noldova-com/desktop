@@ -482,31 +482,34 @@ SQLite holds every durable record.
   The runtime looks at that before the full check too, so a copy that couldn't go, such as one whose data directory was moved to another computer, starts no check.
   The runtime's log then names the copy, its size and the number of days; when the copy can't be removed, the next good start tries again.
   A failure, even in releasing the guard, is written to the log and never fails the start.
-- A module can ask for a daily backup of its database, which the runtime makes while the module leaves it on, as `<owner>-daily-<timestamp>.sqlite` in the `backups` folder.
+- A module can ask for a daily backup of its database, which the runtime makes while the module leaves it on, as `<owner>-daily-<number>-<timestamp>.sqlite` in the `backups` folder.
+  The number is one higher than the highest in the folder, and says which backup is the newest, whatever the clock did.
   It is made soon after a start, or while the app runs, once no daily backup that passed its check is less than 24 hours from now by the computer's clock, so a clock set back or ahead makes at most one too many; the runtime looks every 15 minutes.
   It is always SQLite's online copy, never a clone, since a copy that shares its blocks with the database is lost with them.
   The copy reads in one transaction, so it holds the database as it was when the copy began while the app goes on writing, and the write-ahead log grows meanwhile.
   The copy is flushed to the drive, and then the full integrity check runs on it, in a process of its own and one at a time with the other checks.
-  Only a copy that passes, and that nothing changed since the check began, gets its name and its record; once both are flushed too, the other daily backups go, whatever date they have, unless one is held.
-  A daily backup without a record is one that a quit or a crash left unfinished: the next try removes it before it looks for room.
+  Only a copy that passes, and that nothing changed since the check began, gets its name and its record; both are flushed before any other daily backup goes.
   A daily backup never pushes out a migration's or an update's copy, nor they a daily one, and the seven days above never remove it.
-  A module can have each new daily backup compared with the older one, for a loss SQLite's check doesn't see: its script runs in a process of its own on both files, and what it writes goes to the module, which brings the missing data back into the running database.
-  Each day judges anew, before the new copy gets its name: every older daily backup first passes the full check itself and is then compared with the copy.
-  One of which nothing is missing goes; one of which something is missing, or that couldn't be checked or compared, is held.
-  Nothing is judged and nothing goes on a day when the drive is full or the new copy fails its check.
-  A held backup gets a `-held` file, written in one step and flushed before the new copy gets its name: digests of its content and of each missing piece, never the values.
-  Only then is the new copy published, and only after that do the others go, so a crash at any moment leaves too many files, never too few; the next run removes an unfinished copy whose name is exactly one the runtime gives.
-  A loss is the set of its missing pieces, whatever their order: of two backups with the same loss, the other goes only when the held one passed its full check in the same run.
+  A module can have each new daily backup compared with the older ones, for a loss SQLite's check doesn't see: its script runs in a process of its own on both files, and what it writes goes to the module, which brings the missing data back into the running database.
+  A new backup is protected when the module gives a script, or when any daily backup of the module in the folder is protected already, so protection never ends by itself.
+  The name of one that isn't protected says so, as `<owner>-daily-<number>-unprotected-<timestamp>.sqlite`; every other name counts as protected, also one without a number, which counts as older than every numbered one.
+  As long as every daily backup of a module is unprotected and it gives no script, each new one simply replaces the others: nothing is promised about data that such a module's database lost.
+  Otherwise the runtime judges every daily backup anew before the new copy gets its name, and notes nothing about the result: each older one passes the full check itself and is then compared with the copy.
+  Then it decides one at a time, the oldest first, against those that still stay: a backup isn't needed when each piece the copy lacks of it is in another protected one that stays, so of equal ones the newest stays.
+  A backup that couldn't be read or compared stays, and never counts as having a piece.
+  Before any goes, the backups that stay in its place are flushed; it goes only when it, the newest backup and those still are the files that were checked, by device, inode, size and times, and when no restore protects it.
+  A try that fails because the drive is full or the new copy fails its check judges nothing and lets nothing go.
+  A crash at any moment leaves too many files, never too few; the next run removes an unfinished copy whose name is exactly one the runtime gives.
   The missing pieces go to the module after each daily backup, and what it answers decides nothing: only the next day's comparison does.
-  After a restore of a held backup, the next daily backup has everything it has, so it is no longer held.
-  Nothing else deletes a held backup, not a cleanup, a lack of space or a module that no longer compares.
-  When the person lets one go, the runtime compares its content and its newest known loss with what the person was shown: it goes when the content is the same and the loss the same or smaller, and stays, shown with its new loss, when the loss has grown.
-  A `-let-go` file beside it, with both digests, finishes that after a crash, and means nothing for another backup that gets the same name.
+  A new copy is published only when at most three others are needed, because each is a full copy of the database on the person's drive.
+  That is never a reason to delete one: when more are needed, the new copy is thrown away, all of them stay, and the module can read since when; the next day tries again, or sooner once the person let one go or removed it.
+  So a protected module that stops giving a script has no new daily backup after three more days.
+  A minute after a start, or later once nothing runs, the runtime reads the daily backups the same way when there is more than one, compared with the newest healthy one, so the module can read which are kept.
+  It reads one file at a time, stops when the app quits, and begins again after a daily backup that has become due, which waits for no more than the file being read; until it's done, nothing can be let go.
+  Judging, publishing, deleting and letting go take turns, so no two of them see each other's half-done work.
+  When the person lets one go, the runtime reads and compares it again: it goes only when its content and its loss, the set of its missing pieces whatever their order, are exactly what the person was shown.
+  A `-let-go` file beside it, with digests of both and never the values, finishes that after a crash, and means nothing for any other content or loss.
   A backup a restore protects stays then, and is no longer shown.
-  At most three are held, because each is a full copy of the database on the person's drive.
-  When a fourth would be needed, the new copy is thrown away and the last daily backup stays; the module can read since when, and how many are held, and the next day tries again.
-  A new copy that lacks nothing the last one has replaces it also while three are held.
-  Backups a restore protects count too, so there can be more than three.
   Each try to delete a backup first looks whether a restore protects it, and a restore looks that the backup is still there once it protects it.
   Before the copy, the drive needs room for the database and its log plus a tenth and 100 MB, on every system; between its steps, for what is left to copy plus 100 MB.
   When there is less, the copy stops, the older backup stays, the module can read why, and the next try comes an hour later, as after any other failure.

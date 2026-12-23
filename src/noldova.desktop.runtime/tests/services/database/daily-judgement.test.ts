@@ -7,8 +7,9 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { readdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { mock } from "node:test";
 
 import "@noldova/context.core";
@@ -17,10 +18,9 @@ import type { DailyBackupStatus } from "@noldova/desktop.runtime";
 
 import { BackupChecks } from "../../../src/services/database/backup-checks.js";
 import { BackupGuard } from "../../../src/services/database/backup-guard.js";
-import { BackupHold } from "../../../src/services/database/backup-hold.js";
 import { BackupRetention } from "../../../src/services/database/backup-retention.js";
+import { DailySeries } from "../../../src/services/database/daily-series.js";
 import type { ModuleDailyBackup } from "../../../src/services/database/module-daily-backup.js";
-import { FilePresence } from "../../../src/services/files/file-presence.js";
 import { OneStepFile } from "../../../src/services/files/one-step-file.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { DailyRunFixture } from "../../fixtures/daily-run.fixture.js";
@@ -57,7 +57,7 @@ export class DailyJudgementTests {
     const second = await run.runAsync("20261003");
     starting.mock.restore();
 
-    Assert.areEqual(`${DailyRunFixture.nameOf("20261001")} lost`, asked.join());
+    Assert.areEqual(`${path.basename(run.locate("20261001"))} lost`, asked.join());
     Assert.areEqual("20261001,20261002", early);
     Assert.areEqual(DailyJudgementTests.KEPT, first.problem);
     Assert.areEqual("2026-10-01T08:00:00.000Z", first.held.map(t => t.madeAt).join());
@@ -68,22 +68,35 @@ export class DailyJudgementTests {
   }
 
   @TestMethod
-  public async neverDeletesANewerBackupThatGotTheNameOfOneLetGo(): Promise<void> {
+  public async keepsABackupFromBeforeAMigrationUntilTheScriptReadsBothSchemas(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const run = await DailyRunFixture.createAsync(folder.path, "a");
-    await run.writeAsync("20261001", "a,first");
-    const shown = await run.runAsync("20261002");
-    const former = await readFile(`${run.locate("20261001")}-held`, "utf8");
-    await letGoAsync(run, shown);
-    await rm(run.locate("20261002"));
-    await run.writeAsync("20261001", "a,second");
-    await writeFile(`${run.locate("20261001")}-let-go`, `${former.split("\n").slice(0, 2).join(" ")}\n`);
+    await run.writeAsync("20261001", "a,lost");
+    migrate(run);
+    const asked: string[] = [];
+    const repairAsync = (_backup: string, missing: string): Promise<void> => {
+      asked.push(missing);
+      run.change(missing, []);
+      return Promise.resolve();
+    };
+    const starting = mock.method(run.checker, "startAsync", settings.processes.startAsync.bind(settings.processes));
 
-    const status = await run.runAsync("20261002");
+    run.repair = { script: DailyJudgementTests.SCRIPT.replace("SELECT name FROM", "SELECT name, note FROM"), repairAsync };
+    const first = await run.runAsync("20261002");
+    const kept = await run.listAsync();
+    const isAsked = asked.length > 0;
+    run.repair = { script: DailyJudgementTests.SCRIPT, repairAsync };
+    const second = await run.runAsync("20261003");
+    const third = await run.runAsync("20261004");
+    starting.mock.restore();
 
-    Assert.areEqual("20261001,20261002", await run.listAsync());
-    Assert.areEqual(1, status.held.length);
-    Assert.areEqual("a,second", QuickBackupCheckFixture.readNames(run.locate("20261001")).join());
+    Assert.areEqual("20261001,20261002", kept);
+    Assert.areEqual("null This older backup couldn't be compared with the newest one.", first.held.map(t => `${String(t.id)} ${String(t.problem)}`).join());
+    Assert.isFalse(isAsked);
+    Assert.areEqual("lost", asked.join());
+    Assert.areEqual("false null", second.held.map(t => `${String(Object.isNull(t.id))} ${String(t.problem)}`).join());
+    Assert.areEqual("0 20261004", `${third.held.length} ${await run.listAsync()}`);
   }
 
   @TestMethod
@@ -93,20 +106,18 @@ export class DailyJudgementTests {
     await run.writeAsync("20261001", "a", true);
     const steps: string[] = [];
     run.checker.onStart = (what, file) => {
-      steps.push(`${what} ${path.basename(file).slice(12, 20)}`);
+      steps.push(`${what} ${file === run.locate("20261001") ? "older" : "copy"}`);
       return what === "compare" ? String.empty : null;
     };
 
     const status = await run.runAsync("20261002");
 
-    Assert.areEqual("check 20261002,check 20261001,digest 20261001", steps.join());
+    Assert.areEqual("check copy,check older", steps.join());
     Assert.areEqual("20261001,20261002", await run.listAsync());
     Assert.areEqual(DailyJudgementTests.NOT_COMPARED, status.problem);
-    Assert.isTrue(run.output.text.startsWith(`The older daily backup ${run.locate("20261001")} is damaged, so it stays and is not used for a repair: `), run.output.text);
-    const said = run.output.text;
-    run.checker.onStart = () => null;
-    await run.runAsync("20261003");
-    Assert.areEqual(said, run.output.text);
+    const file = run.locate("20261001");
+    Assert.isTrue(run.output.text.startsWith(`The older daily backup ${file} is damaged, so it stays and is not used for a repair: `), run.output.text);
+    Assert.areEqual(`null This older backup is damaged. ${file}`, status.held.map(t => `${String(t.id)} ${String(t.problem)} ${t.file}`).join());
   }
 
   @TestMethod
@@ -143,9 +154,16 @@ export class DailyJudgementTests {
       asked.push(missing);
       return Promise.resolve();
     });
-    const entries: ModuleDailyBackup[] = [];
-    const first = await run.runAsync("20261002", entries);
-    const isDue = await entries[0]?.isDueAsync(new Date("2026-10-02T10:00:00Z"));
+    const due: boolean[] = [];
+    const first = await run.useAsync(new Date("2026-10-02T08:00:00Z"), async entry => {
+      const status = await entry.readStatusAsync();
+      due.push(await entry.isDueAsync(new Date("2026-10-02T10:00:00Z")));
+      const file = run.locate("20260928");
+      await rename(file, `${file}.moved`);
+      due.push(await entry.isDueAsync(new Date("2026-10-02T10:00:00Z")));
+      await rename(`${file}.moved`, file);
+      return status;
+    });
     const second = await run.runAsync("20261003");
     const during = await run.listAsync();
     run.change("lost0,new", []);
@@ -156,9 +174,8 @@ export class DailyJudgementTests {
     for (const status of [first, second])
       Assert.areEqual(`3 older backups are kept, so no new one is made.|2026-10-01T08:00:00.000Z|3|${run.locate("20261001")}`,
         [status.problem, status.stoppedSince, status.held.length, status.file].join("|"));
-    Assert.isFalse(existsSync(`${run.locate("20261001")}-held`));
     Assert.areEqual("lost0,lost1,lost2,new,lost0,lost1,lost2,new,lost1,lost2", asked.join());
-    Assert.areEqual("false", String(isDue));
+    Assert.areEqual("false,true", due.join());
     Assert.areEqual("20260929,20260930,20261004", await run.listAsync());
     Assert.areEqual(`${DailyJudgementTests.KEPT}|null|2`, [third.problem, String(third.stoppedSince), third.held.length].join("|"));
   }
@@ -192,49 +209,83 @@ export class DailyJudgementTests {
   }
 
   @TestMethod
-  public async countsBackupsARestoreProtectsAndNamesHowManyThereAre(): Promise<void> {
+  public async countsNoBackupThatOnlyARestoreKeeps(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const run = await DailyRunFixture.createAsync(folder.path, "a");
     await holdThreeAsync(run);
-    for (const day of ["20260926", "20260927"]) {
-      await run.writeAsync(day, `a,only${day}`);
-      await run.protectAsync(day);
-      await writeFile(`${run.locate(day)}-held`, String.empty);
-    }
     await run.writeAsync("20261001", "a");
+    await run.protectAsync(run.locate("20261001"));
 
-    const covered = await run.runAsync("20261002");
-    run.change(String.empty, ["a"]);
-    const full = await run.runAsync("20261003");
+    const status = await run.runAsync("20261002");
 
-    Assert.areEqual(`5|null`, [covered.held.length, String(covered.stoppedSince)].join("|"));
-    Assert.areEqual("5 older backups are kept, so no new one is made.", full.problem);
-    Assert.areEqual("20260926,20260927,20260928,20260929,20260930,20261002", await run.listAsync());
+    Assert.areEqual("3|null", [status.held.length, String(status.stoppedSince)].join("|"));
+    Assert.areEqual("20260928,20260929,20260930,20261001,20261002", await run.listAsync());
   }
 
   @TestMethod
-  @TestData("sound", "20260928,20261002")
+  public async makesThreeMoreBackupsWithoutAComparisonAndGoesOnOnceThereIsOneAgain(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const run = await DailyRunFixture.createAsync(folder.path, "a");
+    await run.runAsync("20261001");
+    run.repair = null;
+    const made: string[] = [];
+
+    for (const day of ["20261002", "20261003", "20261004", "20261005"])
+      made.push(`${String((await run.runAsync(day)).stoppedSince)} ${run.listFiles().length}`);
+    const status = await run.runAsync("20261005");
+    run.repair = QuickBackupCheckFixture.createRepair();
+    const again = await run.runAsync("20261006");
+
+    Assert.areEqual("null 2,null 3,null 4,2026-10-04T08:00:00.000Z 4", made.join());
+    Assert.areEqual("This older backup couldn't be compared with the newest one.", [...new Set(status.held.map(t => t.problem))].join());
+    Assert.areEqual("20261006|0", [await run.listAsync(), again.held.length].join("|"));
+  }
+
+  @TestMethod
+  public async simplyReplacesABackupOnlyWhileNoneOfTheModuleIsProtected(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const run = await DailyRunFixture.createAsync(folder.path, "a");
+    await run.writeAsync("20260930", "a,x", false, false);
+    await run.writeAsync("20261001", "a,x", false, false);
+    run.repair = null;
+    const names: string[] = [];
+
+    await run.withEntryAsync(() => Promise.resolve());
+    names.push(run.listFiles().join());
+    await run.runAsync("20261002");
+    names.push(run.listFiles().join());
+    run.repair = QuickBackupCheckFixture.createRepair();
+    run.change("x", ["a"]);
+    await run.runAsync("20261003");
+    names.push(run.listFiles().join());
+    run.repair = null;
+    await run.runAsync("20261004");
+    names.push(run.listFiles().join());
+
+    const stamps = ["1002", "1003", "1004"].map(t => `2026${t}T080000Z.sqlite`);
+    Assert.areEqual([
+      "notes-daily-2-unprotected-20261001T080000Z.sqlite",
+      `notes-daily-3-unprotected-${String(stamps[0])}`,
+      `notes-daily-3-unprotected-${String(stamps[0])},notes-daily-4-${String(stamps[1])}`,
+      `notes-daily-3-unprotected-${String(stamps[0])},notes-daily-4-${String(stamps[1])},notes-daily-5-${String(stamps[2])}`
+    ].join("|"), names.join("|"));
+  }
+
+  @TestMethod
+  @TestData("sound", "20261001,20261002")
   @TestData("damaged", "20260928,20261001,20261002")
-  @TestData("gone meanwhile", "20261001,20261002")
+  @TestData("gone meanwhile", "20260928,20261002")
   public async holdsOneBackupForALossWhileTheOtherOneIs(how: string, left: string): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const run = await DailyRunFixture.createAsync(folder.path, "a");
     await run.writeAsync("20260928", "a,x,y", how === "damaged");
-    await writeFile(`${run.locate("20260928")}-held`, String.empty);
     await run.writeAsync("20261001", "a,y,x");
-    let hasGone = false;
-    const { existsAsync } = FilePresence;
-    const presence = mock.method(FilePresence, "existsAsync", async (file: string): Promise<boolean> => {
-      if (how === "gone meanwhile" && !hasGone && file === run.locate("20260928") && run.checker.started.length > 5) {
-        hasGone = true;
-        for (const suffix of [String.empty, "-held", "-record"])
-          await rm(`${file}${suffix}`);
-      }
-      return existsAsync(file);
-    });
+    run.checker.beforeStartAsync = async () => {
+      if (how === "gone meanwhile" && run.checker.started.length === 1)
+        await rm(run.locate("20261001"));
+    };
 
     const status = await run.runAsync("20261002");
-    presence.mock.restore();
 
     Assert.areEqual(left, await run.listAsync(), how);
     Assert.areEqual(how === "damaged" ? 2 : 1, status.held.length);
@@ -242,9 +293,9 @@ export class DailyJudgementTests {
 
   @TestMethod
   @TestData("the same", String.empty, String.empty, true)
-  @TestData("smaller", "y", String.empty, true)
+  @TestData("smaller", "y", String.empty, false)
   @TestData("grown", String.empty, "a", false)
-  @TestData("another", "x,y", "a", false)
+  @TestData("another", "x", "a", false)
   @TestData("unknown", "fail", String.empty, false)
   public async letsABackupGoForTheLossThatWasShownWhenItIsNow(what: string, back: string, removed: string, isExpected: boolean): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
@@ -259,13 +310,56 @@ export class DailyJudgementTests {
 
     const isGone = await letGoAsync(run, shown);
     const left = await run.listAsync();
-    const isGoneNow = await letGoAsync(run, later);
+    run.checker.onStart = () => null;
+    const isGoneNow = await letGoAsync(run, back === "fail" ? shown : later);
 
     Assert.areEqual(isExpected, isGone, what);
     Assert.areEqual(isExpected, !left.includes("20261001"), what);
     Assert.isTrue(isGoneNow);
     Assert.isFalse((await run.listAsync()).includes("20261001"));
     Assert.isFalse((await readdir(run.directory.backupsFolder)).some(t => t.endsWith("-let-go")));
+  }
+
+  @TestMethod
+  @TestData("the backup is written to", false)
+  @TestData("the folder is gone", true)
+  public async looksAgainInTheMomentABackupIsLetGoWhen(what: string, isExpected: boolean): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const run = await DailyRunFixture.createAsync(folder.path, "a");
+    await run.writeAsync("20261001", "a,x");
+    const shown = await run.runAsync("20261002");
+
+    const isGone = await run.withEntryAsync(async entry => {
+      if (isExpected)
+        await rm(run.directory.backupsFolder, { recursive: true });
+      else
+        await run.writeAsync("20261001", "y");
+      return entry.letGoAsync(shown.held.map(t => String(t.id)));
+    });
+
+    Assert.areEqual(isExpected, isGone, what);
+    if (!isExpected)
+      Assert.areEqual("20261001,20261002", await run.listAsync());
+  }
+
+  @TestMethod
+  public async stopsReadingTheFolderWithoutAWordOnceItIsTurnedOff(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const run = await DailyRunFixture.createAsync(folder.path, "a");
+    await run.writeAsync("20261001", "a");
+    await run.writeAsync("20261002", "a");
+    run.onStarted = (_daily, entry) => {
+      run.checker.beforeStartAsync = () => {
+        entry.turn(false);
+        return Promise.resolve();
+      };
+    };
+
+    await run.withEntryAsync(t => t.readStatusAsync());
+
+    Assert.areEqual("20261001,20261002", await run.listAsync());
+    Assert.isFalse(run.checker.started.includes("compare"));
+    Assert.areEqual(String.empty, run.output.text);
   }
 
   @TestMethod
@@ -279,7 +373,7 @@ export class DailyJudgementTests {
 
     const results = await run.withEntryAsync(entry => {
       entry.onChanged(() => changes++);
-      return Promise.all(status.held.slice(0, 2).map(t => entry.letGoAsync([t.id])));
+      return Promise.all(status.held.slice(0, 2).map(t => entry.letGoAsync([String(t.id)])));
     });
 
     Assert.areEqual("true,true", results.join());
@@ -300,7 +394,7 @@ export class DailyJudgementTests {
     if (what === "its content changed")
       await run.writeAsync("20261001", "a,x,y");
     if (what === "a restore protects it")
-      await run.protectAsync("20261001");
+      await run.protectAsync(run.locate("20261001"));
 
     await run.runAsync("20261002");
     const files = await run.listAsync();
@@ -315,7 +409,7 @@ export class DailyJudgementTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const run = await DailyRunFixture.createAsync(folder.path, "a");
     await run.writeAsync("20261001", "a,x");
-    await run.protectAsync("20261001");
+    await run.protectAsync(run.locate("20261001"));
     let asked = 0;
     run.repair = QuickBackupCheckFixture.createRepair(() => {
       asked++;
@@ -329,29 +423,28 @@ export class DailyJudgementTests {
     const grown = await run.runAsync("20261004");
 
     Assert.isTrue(isGone);
-    Assert.areEqual("0,2", [same.held.length, grown.held.length].join());
-    Assert.areEqual(3, asked);
+    Assert.areEqual("0,1", [same.held.length, grown.held.length].join());
+    Assert.areEqual(2, asked);
     Assert.isTrue(existsSync(run.locate("20261001")));
   }
 
   @TestMethod
   @TestData("the drive is full")
   @TestData("the new copy fails its check")
-  public async judgesNothingOnADayWhen(what: string): Promise<void> {
+  public async judgesNothingInATryWhen(what: string): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const run = await DailyRunFixture.createAsync(folder.path, "a");
-    await run.writeAsync("20260930", "a,x");
-    await run.writeAsync("20261001", "a,y");
-    await writeFile(`${run.locate("20260930")}-held`, "as it was");
-    const before = (await readdir(run.directory.backupsFolder)).join();
+    await run.writeAsync("20260930", "a");
+    await run.writeAsync("20261001", "a");
     run.checker.onStart = t => t === "check" ? "row 1 missing" : null;
     using _space = new FolderSpaceFixture(() => what === "the drive is full" ? 0 : 1e15);
+    const seen: string[] = [];
+    run.onStarted = (_daily, entry) => entry.onChanged(() => seen.push(`${run.listFiles().length} ${run.checker.started.join()}`));
 
     await run.runAsync("20261002");
 
-    Assert.areEqual(before, (await readdir(run.directory.backupsFolder)).filter(t => t !== ".backup-guard").join(), what);
-    Assert.areEqual("as it was", await readFile(`${run.locate("20260930")}-held`, "utf8"));
-    Assert.areEqual(what === "the drive is full" ? String.empty : "check", run.checker.started.join());
+    Assert.areEqual(what === "the drive is full" ? "2 " : "2 check", seen[0]);
+    Assert.areEqual("20260930,20261001", await run.listAsync());
     Assert.areEqual(what === "the drive is full" ? 0 : 1, run.damaged.length);
   }
 
@@ -366,28 +459,6 @@ export class DailyJudgementTests {
     await run.runAsync("20261002");
 
     Assert.areEqual([...theirs].sort().join(), (await readdir(run.directory.backupsFolder)).filter(t => t.includes(".tmp")).sort().join());
-  }
-
-  @TestMethod
-  @TestData("whole")
-  @TestData("damaged")
-  public async keepsAHeldBackupWhenTheModuleNoLongerComparesAndItsMarkIs(mark: string): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
-    const run = await DailyRunFixture.createAsync(folder.path, "a");
-    await run.writeAsync("20261001", "a,x");
-    await run.runAsync("20261002");
-    const written = await readFile(`${run.locate("20261001")}-held`, "utf8");
-    if (mark === "damaged")
-      await writeFile(`${run.locate("20261001")}-held`, written.slice(0, 80));
-    run.repair = null;
-
-    const status = await run.runAsync("20261003");
-    const kept = await readFile(`${run.locate("20261001")}-held`, "utf8");
-
-    Assert.areEqual("20261001,20261003", await run.listAsync());
-    Assert.areEqual(mark === "whole" ? DailyJudgementTests.KEPT : DailyJudgementTests.NOT_COMPARED, status.problem);
-    Assert.areEqual(mark === "whole" ? written : `${String(written.split("\n")[0])}\nunknown\n`, kept);
-    Assert.isTrue(await letGoAsync(run, status));
   }
 
   @TestMethod
@@ -409,51 +480,126 @@ export class DailyJudgementTests {
   }
 
   @TestMethod
-  public async letsABackupGoThatCannotBeReadWhole(): Promise<void> {
+  @TestData("check", "This older backup couldn't be read this time.")
+  @TestData("digest", "This older backup couldn't be read this time.")
+  @TestData("compare", "This older backup couldn't be compared with the newest one.")
+  public async keepsABackupItCannotReadUntilItCan(step: string, problem: string): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const run = await DailyRunFixture.createAsync(folder.path, "a");
-    await run.writeAsync("20261001", "a,x");
-    run.checker.onStart = (what, file) => what === "digest" || (what === "check" && file === run.locate("20261001")) ? "fail" : null;
+    await run.writeAsync("20261001", "a");
+    run.checker.onStart = (what, file) => what === step && file === run.locate("20261001") ? "fail" : null;
 
     const status = await run.runAsync("20261002");
-    const isGone = await letGoAsync(run, status);
+    const kept = await run.listAsync();
+    run.checker.onStart = () => null;
+    const again = await run.withEntryAsync(t => t.readStatusAsync());
 
     Assert.areEqual(DailyJudgementTests.NOT_COMPARED, status.problem);
-    Assert.isTrue(isGone);
-    Assert.areEqual("20261002", await run.listAsync());
-    Assert.isTrue(run.output.text.includes(`The daily backup ${run.locate("20261001")} could not be read whole: Fixture ended\n`), run.output.text);
+    Assert.areEqual(`null ${problem}`, status.held.map(t => `${String(t.id)} ${String(t.problem)}`).join());
+    Assert.areEqual("20261001,20261002", kept);
+    Assert.areEqual("0 20261002", `${again.held.length} ${await run.listAsync()}`);
   }
 
   @TestMethod
   public async saysThatABackupItCannotDeleteIsStillThereAndTriesAgain(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const run = await DailyRunFixture.createAsync(folder.path, "a");
-    await mkdir(run.locate("20261001"));
-    await writeFile(`${run.locate("20261001")}-held`, String.empty);
-    run.checker.onStart = t => t === "digest" ? "fail" : null;
+    await run.writeAsync("20261001", "a,x");
+    const shown = await run.runAsync("20261002");
+    const removing = mock.method(BackupRetention, "removeDailyAsync", () => Promise.resolve());
 
+    const isGone = await letGoAsync(run, shown);
+    removing.mock.restore();
+    const left = await run.listAsync();
     const status = await run.withEntryAsync(t => t.readStatusAsync());
-    const isGone = await letGoAsync(run, status);
 
-    Assert.areEqual(1, status.held.length);
     Assert.isFalse(isGone);
-    Assert.isTrue(existsSync(`${run.locate("20261001")}-let-go`));
-    Assert.areEqual(0, (await run.withEntryAsync(t => t.readStatusAsync())).held.length);
+    Assert.areEqual("20261001,20261002", left);
+    Assert.areEqual("0 20261002", `${status.held.length} ${await run.listAsync()}`);
+    Assert.isFalse((await readdir(run.directory.backupsFolder)).some(t => t.endsWith("-let-go")));
   }
 
   @TestMethod
-  public async letsNothingGoBeforeTheRuntimeCanReadItAndIgnoresWhatIsNoLongerThere(): Promise<void> {
+  public async letsNothingGoWhileTheRuntimeHasNotReadItAndIgnoresWhatIsNoLongerThere(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const run = await DailyRunFixture.createAsync(folder.path, "a");
     await run.writeAsync("20261001", "a,x");
     const entries: ModuleDailyBackup[] = [];
-    const status = await run.runAsync("20261002", entries);
+    const ids = (await run.runAsync("20261002", entries)).held.map(t => String(t.id));
+    const early: (boolean | undefined)[] = [await entries[0]?.letGoAsync(ids)];
+    run.onStarted = (_daily, entry) => {
+      run.checker.beforeStartAsync = async () => {
+        if (early.length === 1)
+          early.push(await entry.letGoAsync(ids));
+      };
+    };
 
-    const isGone = await entries[0]?.letGoAsync(status.held.map(t => t.id));
-    const isUnknownGone = await entries[0]?.letGoAsync(["0 1"]);
+    const isUnknownGone = await run.withEntryAsync(t => t.letGoAsync(["0 1"]));
 
-    Assert.areEqual("false,true", [isGone, isUnknownGone].join());
+    Assert.areEqual("false,false,true", [...early, isUnknownGone].join());
     Assert.areEqual("20261001,20261002", await run.listAsync());
+  }
+
+  @TestMethod
+  public async letsNothingGoWhileNoBackupIsHealthy(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const run = await DailyRunFixture.createAsync(folder.path, "a");
+    await run.writeAsync("20261001", "a,x");
+    const shown = await run.runAsync("20261002");
+
+    const isGone = await run.withEntryAsync(entry => {
+      run.checker.onStart = t => t === "check" ? "fail" : null;
+      return entry.letGoAsync(shown.held.map(t => String(t.id)));
+    });
+
+    Assert.isFalse(isGone);
+    Assert.areEqual("20261001,20261002", await run.listAsync());
+  }
+
+  @TestMethod
+  public async stopsReadingTheFolderForACopyThatHasBecomeDue(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const run = await DailyRunFixture.createAsync(folder.path, "a");
+    await run.writeAsync("20261001", "a,x");
+    await run.runAsync("20261002");
+    const steps: string[] = [];
+    run.onStarted = daily => {
+      run.checker.beforeStartAsync = () => {
+        if (steps.push("read") !== 1)
+          return Promise.resolve();
+        run.moment = new Date("2026-10-03T08:00:00Z");
+        daily.judge();
+        return Promise.resolve();
+      };
+    };
+
+    const status = await run.withEntryAsync(t => t.readStatusAsync());
+
+    Assert.areEqual("20261001,20261003", await run.listAsync());
+    Assert.areEqual(1, status.held.length);
+    Assert.areEqual(String.empty, run.output.text.split("\n").filter(t => t.includes("could not")).join());
+  }
+
+  @TestMethod
+  public async readsTheFolderOnlyOnceTheAppIsIdleAndWritesDownWhyItCouldNot(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const run = await DailyRunFixture.createAsync(folder.path, "a");
+    await run.writeAsync("20261001", "a,x");
+    await run.writeAsync("20261002", "a");
+    run.isIdle = false;
+    const counts: number[] = [];
+
+    const busy = await run.withEntryAsync(t => t.readStatusAsync());
+    counts.push(run.checker.started.length);
+    run.isIdle = true;
+    const reading = mock.method(DailySeries, "readAsync", () => Promise.reject(new TypeError("Fixture could not list")));
+    const failed = await run.withEntryAsync(t => t.readStatusAsync());
+    reading.mock.restore();
+    const status = await run.withEntryAsync(t => t.readStatusAsync());
+
+    Assert.areEqual("0,0,1,0", [busy.held.length, failed.held.length, status.held.length, ...counts].join());
+    const said = "The runtime could not look through the daily backups of notes, so all of them stay: TypeError: Fixture could not list\n";
+    Assert.isTrue(run.output.text.startsWith(said), run.output.text);
   }
 
   @TestMethod
@@ -536,73 +682,50 @@ export class DailyJudgementTests {
     await run.writeAsync("20261001", "a,private-value");
     run.repair = QuickBackupCheckFixture.createRepair((_backup, missing) => Promise.reject(new Error(`Fixture failed on ${missing}`)));
 
-    await run.runAsync("20261002");
-    const mark = await readFile(`${run.locate("20261001")}-held`, "utf8");
+    const status = await run.runAsync("20261002");
+    const { replaceAsync } = OneStepFile;
+    const marks: string[] = [];
+    const marking = mock.method(OneStepFile, "replaceAsync", (file: string, text: string): Promise<void> => {
+      marks.push(text);
+      return replaceAsync(file, text);
+    });
+    await letGoAsync(run, status);
+    marking.mock.restore();
 
     Assert.isTrue(run.output.text.includes("could not bring back from the daily backup"), run.output.text);
-    Assert.isFalse(`${run.output.text}${mark}`.includes("private-value"));
+    Assert.areEqual(1, marks.length);
+    Assert.isFalse(`${run.output.text}${marks.join()}`.includes("private-value"));
   }
 
   @TestMethod
-  public async leavesEverythingWhenItCannotProtectAHeldBackup(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
-    const run = await DailyRunFixture.createAsync(folder.path, "a");
-    await run.writeAsync("20260930", "a");
-    await run.writeAsync("20261001", "a,x");
-    const { replaceAsync } = OneStepFile;
-    const failing = mock.method(OneStepFile, "replaceAsync", (file: string, text: string): Promise<void> =>
-      file.endsWith("-held") ? Promise.reject(new Error("The drive refused.")) : replaceAsync(file, text));
-
-    const status = await run.runAsync("20261002");
-    failing.mock.restore();
-
-    Assert.areEqual("20260930,20261001", await run.listAsync());
-    Assert.areEqual("The backup couldn't be made.", status.problem);
-    Assert.areEqual(run.locate("20261001"), status.file);
-  }
-
-  @TestMethod
-  public async neverWritesOverAHeldBackupOfTheSameSecond(): Promise<void> {
+  public async neverWritesOverABackupOfTheSameSecond(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const run = await DailyRunFixture.createAsync(folder.path, "a");
     await run.writeAsync("20261002", "a,x");
-    await writeFile(`${run.locate("20261002")}-held`, String.empty);
     await rm(`${run.locate("20261002")}-record`);
 
     await run.runAsync("20261002");
 
+    Assert.areEqual("notes-daily-1-20261002T080000Z.sqlite,notes-daily-2-20261002T080000Z.sqlite", run.listFiles().join());
     Assert.areEqual("a,x", QuickBackupCheckFixture.readNames(run.locate("20261002")).join());
-    Assert.isTrue(run.output.text.includes("A kept daily backup already has the name "), run.output.text);
   }
+}
 
-  @TestMethod
-  public async leavesOutAHeldBackupThatGoesWhileItReads(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
-    const run = await DailyRunFixture.createAsync(folder.path, "a");
-    await run.writeAsync("20261001", "a,x");
-    await writeFile(`${run.locate("20261001")}-held`, String.empty);
-    const { unlessMissingAsync } = FilePresence;
-    let reads = 0;
-    const presence = mock.method(FilePresence, "unlessMissingAsync", (read: Promise<unknown>) => {
-      reads++;
-      return reads === 3 ? Promise.resolve(null) : unlessMissingAsync(read);
-    });
-
-    const holds = await BackupHold.listAsync(run.directory.backupsFolder, "notes-daily-");
-    presence.mock.restore();
-
-    Assert.areEqual(0, holds.length);
-    Assert.areEqual(3, reads);
+function migrate(run: DailyRunFixture): void {
+  const database = new DatabaseSync(run.directory.locateModuleDatabase("notes"));
+  try {
+    database.exec("ALTER TABLE items ADD COLUMN note TEXT");
+  }
+  finally {
+    database.close();
   }
 }
 
 async function holdThreeAsync(run: DailyRunFixture): Promise<void> {
-  for (const [index, day] of ["20260928", "20260929", "20260930"].entries()) {
+  for (const [index, day] of ["20260928", "20260929", "20260930"].entries())
     await run.writeAsync(day, `a,lost${index}`);
-    await writeFile(`${run.locate(day)}-held`, String.empty);
-  }
 }
 
 function letGoAsync(run: DailyRunFixture, shown: DailyBackupStatus): Promise<boolean> {
-  return run.withEntryAsync(t => t.letGoAsync(shown.held.map(u => u.id)));
+  return run.withEntryAsync(t => t.letGoAsync(shown.held.map(u => u.id).filter(u => !Object.isNull(u))));
 }

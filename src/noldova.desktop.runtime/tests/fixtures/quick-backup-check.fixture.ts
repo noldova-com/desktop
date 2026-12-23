@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { Readable } from "node:stream";
 
+import "@noldova/context.core";
 import { type IDailyBackupRepair, ProcessExit, type ProcessRequest } from "@noldova/desktop.runtime";
 
 import type { IBackupCheck } from "../../src/interfaces/i-backup-check.js";
@@ -19,15 +20,25 @@ import { Resources } from "../../src/resources.js";
 
 export class QuickBackupCheckFixture implements IBackupCheckStarter {
   public static readonly COMPARISON: string = "compare";
+  private static readonly names: Map<string, readonly string[]> = new Map();
+  private static readonly problems: Map<string, string> = new Map();
 
   public readonly started: string[] = [];
   public onStart: (what: string, file: string) => string | null = () => null;
+  public beforeStartAsync: () => Promise<void> = () => Promise.resolve();
 
   public static createRepair(repairAsync: IDailyBackupRepair["repairAsync"] = () => Promise.resolve()): IDailyBackupRepair {
     return { script: QuickBackupCheckFixture.COMPARISON, repairAsync };
   }
 
   public static readNames(file: string): readonly string[] {
+    const key = QuickBackupCheckFixture.digest(file);
+    const names = QuickBackupCheckFixture.names.get(key) ?? QuickBackupCheckFixture.queryNames(file);
+    QuickBackupCheckFixture.names.set(key, names);
+    return names;
+  }
+
+  private static queryNames(file: string): readonly string[] {
     const database = new DatabaseSync(file, { readOnly: true });
     try {
       return database.prepare("SELECT name FROM items ORDER BY name").all().map(t => String(t["name"]));
@@ -37,7 +48,8 @@ export class QuickBackupCheckFixture implements IBackupCheckStarter {
     }
   }
 
-  public startAsync(_moduleId: string, request: ProcessRequest): Promise<IBackupCheck> {
+  public async startAsync(_moduleId: string, request: ProcessRequest): Promise<IBackupCheck> {
+    await this.beforeStartAsync();
     const [, script, first, second] = request.arguments;
     const what = script === QuickBackupCheckFixture.COMPARISON ? "compare" : script === Resources.backupCheckScript ? "check" : "digest";
     const file = String(second ?? first);
@@ -54,13 +66,33 @@ export class QuickBackupCheckFixture implements IBackupCheckStarter {
     });
   }
 
+  public static isSound(file: string): boolean {
+    try {
+      return QuickBackupCheckFixture.answer("check", String.empty, file) === Resources.integrityOk;
+    }
+    catch {
+      return false;
+    }
+  }
+
   private static answer(what: string, copy: string, file: string): string {
     if (what === "digest")
-      return createHash("sha256").update(readFileSync(file)).digest("hex");
+      return QuickBackupCheckFixture.digest(file);
     if (what === "compare") {
       const present = QuickBackupCheckFixture.readNames(copy);
       return QuickBackupCheckFixture.readNames(file).filter(t => !present.includes(t)).join("\n");
     }
+    const key = QuickBackupCheckFixture.digest(file);
+    const problem = QuickBackupCheckFixture.problems.get(key) ?? QuickBackupCheckFixture.check(file);
+    QuickBackupCheckFixture.problems.set(key, problem);
+    return problem;
+  }
+
+  private static digest(file: string): string {
+    return createHash("sha256").update(readFileSync(file)).digest("hex");
+  }
+
+  private static check(file: string): string {
     const database = new DatabaseSync(file, { readOnly: true });
     try {
       return database.prepare("PRAGMA integrity_check").all().map(t => String(t["integrity_check"])).join("\n");

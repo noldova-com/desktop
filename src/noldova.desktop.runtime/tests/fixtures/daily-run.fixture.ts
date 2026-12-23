@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { readdirSync } from "node:fs";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -22,11 +23,15 @@ import { QuickBackupCheckFixture } from "./quick-backup-check.fixture.js";
 import { TextOutputFixture } from "./text-output.fixture.js";
 
 export class DailyRunFixture {
+  private readonly names: Map<string, string> = new Map();
+
   public readonly directory: DataDirectory;
   public readonly output: TextOutputFixture = new TextOutputFixture();
   public readonly checker: QuickBackupCheckFixture = new QuickBackupCheckFixture();
   public readonly damaged: string[] = [];
   public repair: IDailyBackupRepair | null = QuickBackupCheckFixture.createRepair();
+  public moment: Date = new Date(0);
+  public isIdle: boolean = true;
   public onStarted: (daily: DailyBackups, entry: ModuleDailyBackup, checks: BackupChecks) => void = () => {};
 
   private constructor(directory: DataDirectory) {
@@ -45,19 +50,20 @@ export class DailyRunFixture {
     return new DailyRunFixture(new DataDirectory(root));
   }
 
-  public static nameOf(day: string): string {
-    return `notes-daily-${day}T080000Z.sqlite`;
-  }
-
   public locate(day: string): string {
-    return path.join(this.directory.backupsFolder, DailyRunFixture.nameOf(day));
+    const found = this.listFiles().find(t => t.endsWith(`-${day}T080000Z.sqlite`));
+    const name = found ?? this.names.get(day) ?? this.nameNext(day, true);
+    this.names.set(day, name);
+    return path.join(this.directory.backupsFolder, name);
   }
 
   public change(added: string, removed: readonly string[]): void {
     DailyRunFixture.changeFile(this.directory.locateModuleDatabase("notes"), added, removed);
   }
 
-  public async writeAsync(day: string, names: string, isDamaged: boolean = false): Promise<void> {
+  public async writeAsync(day: string, names: string, isDamaged: boolean = false, isProtected: boolean = true): Promise<void> {
+    if (!this.names.has(day))
+      this.names.set(day, this.nameNext(day, isProtected));
     const file = this.locate(day);
     DailyRunFixture.changeFile(file, names, []);
     if (isDamaged)
@@ -67,39 +73,83 @@ export class DailyRunFixture {
   }
 
   public async runAsync(day: string, entries: ModuleDailyBackup[] = []): Promise<DailyBackupStatus> {
-    const moment = `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6, 8)}T08:00:00Z`;
-    const daily = new DailyBackups(this.directory, this.output, (_owner, _file, problem) => this.damaged.push(problem), () => new Date(moment));
+    return this.useAsync(DailyRunFixture.momentOf(day), entry => {
+      entries.push(entry);
+      return entry.readStatusAsync();
+    });
+  }
+
+  public withEntryAsync<T>(actionAsync: (entry: ModuleDailyBackup) => Promise<T>): Promise<T> {
+    return this.useAsync(this.newestMoment, actionAsync);
+  }
+
+  public async useAsync<T>(moment: Date, actionAsync: (entry: ModuleDailyBackup, moveAsync: (moment: Date) => Promise<void>) => Promise<T>): Promise<T> {
+    this.moment = moment;
+    const daily = new DailyBackups(this.directory, this.output, (_owner, _file, problem) => this.damaged.push(problem), () => this.moment,
+      () => this.isIdle);
     const checks = new BackupChecks(this.directory.backupsFolder, this.checker, this.output, () => undefined, () => Promise.resolve());
     const entry = daily.open("notes");
-    entries.push(entry);
     if (!Object.isNull(this.repair))
       entry.repairWith(this.repair);
     entry.turn(true);
     this.onStarted(daily, entry, checks);
     daily.start(checks);
-    await checks.running;
-    const status = await entry.readStatusAsync();
-    daily.end();
-    return status;
-  }
-
-  public async withEntryAsync<T>(actionAsync: (entry: ModuleDailyBackup) => Promise<T>): Promise<T> {
-    const daily = new DailyBackups(this.directory, this.output, (_owner, _file, problem) => this.damaged.push(problem));
-    daily.start(new BackupChecks(this.directory.backupsFolder, this.checker, this.output, () => undefined, () => Promise.resolve()));
     try {
-      return await actionAsync(daily.open("notes"));
+      await DailyRunFixture.settleAsync(checks);
+      daily.judge();
+      await DailyRunFixture.settleAsync(checks);
+      return await actionAsync(entry, async next => {
+        this.moment = next;
+        daily.judge();
+        await DailyRunFixture.settleAsync(checks);
+      });
     }
     finally {
+      await DailyRunFixture.settleAsync(checks);
       daily.end();
     }
   }
 
-  public async listAsync(): Promise<string> {
-    return (await readdir(this.directory.backupsFolder)).filter(t => t.endsWith(".sqlite")).map(t => t.slice(12, 20)).sort().join();
+  public get newestMoment(): Date {
+    return DailyRunFixture.momentOf(this.listDays().at(-1) ?? "20260901");
   }
 
-  public async protectAsync(day: string): Promise<void> {
-    await writeFile(`${this.locate(day)}-restored`, "20261001T090000Z\n");
+  public listAsync(): Promise<string> {
+    return Promise.resolve(this.listDays().sort().join());
+  }
+
+  public async protectAsync(file: string): Promise<void> {
+    await writeFile(`${file}-restored`, "20261001T090000Z\n");
+  }
+
+  public listFiles(): readonly string[] {
+    const names = readdirSync(this.directory.backupsFolder).filter(t => t.endsWith(".sqlite"));
+    return names.sort((a, b) => DailyRunFixture.positionOf(a) - DailyRunFixture.positionOf(b));
+  }
+
+  private listDays(): string[] {
+    return this.listFiles().map(t => t.slice(-"20261001T080000Z.sqlite".length).slice(0, 8));
+  }
+
+  private nameNext(day: string, isProtected: boolean): string {
+    const position = Math.max(0, ...this.listFiles().map(t => DailyRunFixture.positionOf(t))) + 1;
+    return `notes-daily-${position}-${isProtected ? String.empty : "unprotected-"}${day}T080000Z.sqlite`;
+  }
+
+  private static async settleAsync(checks: BackupChecks): Promise<void> {
+    let settled: Promise<void> | null = null;
+    while (settled !== checks.running) {
+      settled = checks.running;
+      await settled;
+    }
+  }
+
+  private static momentOf(day: string): Date {
+    return new Date(`${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6, 8)}T08:00:00Z`);
+  }
+
+  private static positionOf(name: string): number {
+    return Number(/^notes-daily-(\d+)-/u.exec(name)?.[1] ?? 0);
   }
 
   private static changeFile(file: string, added: string, removed: readonly string[]): void {
@@ -107,7 +157,7 @@ export class DailyRunFixture {
     try {
       database.exec("PRAGMA synchronous = OFF; CREATE TABLE IF NOT EXISTS items (name TEXT)");
       for (const name of added.split(",").filter(t => t.length > 0))
-        database.prepare("INSERT INTO items VALUES (?)").run(name);
+        database.prepare("INSERT INTO items (name) VALUES (?)").run(name);
       for (const name of removed)
         database.prepare("DELETE FROM items WHERE name = ?").run(name);
     }

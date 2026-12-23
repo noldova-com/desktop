@@ -32,6 +32,7 @@ import { BackupChecks } from "../../../src/services/database/backup-checks.js";
 import { BackupRecord } from "../../../src/services/database/backup-record.js";
 import { BackupRetention } from "../../../src/services/database/backup-retention.js";
 import { DailyBackups } from "../../../src/services/database/daily-backups.js";
+import { DatabaseBackup } from "../../../src/services/database/database-backup.js";
 import { DatabaseRestore } from "../../../src/services/database/database-restore.js";
 import { RestoreRequest } from "../../../src/services/database/restore-request.js";
 import { RestoreSource } from "../../../src/services/database/restore-source.js";
@@ -524,11 +525,12 @@ export class RuntimeHostTests {
       const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDailyPart())]);
       await mkdir(directory.backupsFolder, { recursive: true });
       const copy = await RuntimeHostTests.writeCountedCopyAsync(directory, "notes");
+      await writeFile(path.join(directory.backupsFolder, "notes-daily-1-unprotected-20261001T080000Z.sqlite"), "older");
       const seen: string[] = [];
       let isTurn = false;
       const { runBetweenSwitchesAsync } = ModuleHost.prototype;
-      const removeUnfinishedAsync = BackupRetention.removeUnfinishedAsync.bind(BackupRetention);
-      const removeCoveredAsync = BackupRetention.removeCoveredAsync.bind(BackupRetention);
+      const removeDailyAsync = BackupRetention.removeDailyAsync.bind(BackupRetention);
+      const removeLeftoversAsync = DatabaseBackup.removeLeftoversAsync.bind(DatabaseBackup);
       const removeUnneededAsync = BackupRetention.removeUnneededAsync.bind(BackupRetention);
       const mocks = [
         mock.method(ModuleHost.prototype, "runBetweenSwitchesAsync", function(this: ModuleHost, action: () => Promise<void>): Promise<void> {
@@ -538,13 +540,14 @@ export class RuntimeHostTests {
             isTurn = false;
           });
         }),
-        mock.method(BackupRetention, "removeUnfinishedAsync", (folder: string, series: string, diagnostics: Writable) => {
-          seen.push(`unfinished ${String(isTurn)}`);
-          return removeUnfinishedAsync(folder, series, diagnostics);
+        mock.method(DatabaseBackup, "removeLeftoversAsync", (folder: string, diagnostics: Writable) => {
+          if (isTurn)
+            seen.push("unfinished true");
+          return removeLeftoversAsync(folder, diagnostics);
         }),
-        mock.method(BackupRetention, "removeCoveredAsync", (folder: string, files: readonly string[], diagnostics: Writable) => {
+        mock.method(BackupRetention, "removeDailyAsync", (file: string, diagnostics: Writable) => {
           seen.push(`older ${String(isTurn)}`);
-          return removeCoveredAsync(folder, files, diagnostics);
+          return removeDailyAsync(file, diagnostics);
         }),
         mock.method(BackupRetention, "removeUnneededAsync", (file: string, days: number, diagnostics: Writable) => {
           seen.push(`unneeded ${String(isTurn)}`);
@@ -566,6 +569,41 @@ export class RuntimeHostTests {
 
       Assert.areEqual("unfinished true,older true,unneeded true", seen.join());
       Assert.isFalse(existsSync(copy));
+    });
+  }
+
+  @TestMethod
+  public readsTheOlderDailyBackupsOnceItHasStartedAndNothingRuns(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDailyPart())]);
+      const first = await fixture.startAsync(30_000, declarations);
+      await first.backupChecks;
+      first.requestStop("test");
+      await first.waitForStopAsync();
+      const older = path.join(directory.backupsFolder, "notes-daily-0-unprotected-20261001T080000Z.sqlite");
+      await copyFile(directory.locateModuleDatabase("notes"), older);
+      const removed = Promise.withResolvers<string>();
+      const removing = mock.method(BackupRetention, "removeDailyAsync", (file: string) => {
+        removed.resolve(file);
+        return Promise.resolve();
+      });
+      const { start } = DailyBackups.prototype;
+      const starting = mock.method(DailyBackups.prototype, "start", function(this: DailyBackups, checks: BackupChecks): void {
+        start.call(this, checks);
+        this.judge();
+      });
+      try {
+        const host = await fixture.startAsync(30_000, declarations);
+
+        Assert.areEqual(older, await removed.promise);
+        host.requestStop("test");
+        await host.waitForStopAsync();
+      }
+      finally {
+        starting.mock.restore();
+        removing.mock.restore();
+      }
     });
   }
 

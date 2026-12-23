@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { readFile } from "node:fs/promises";
 import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
@@ -14,113 +15,151 @@ import type { IDailyBackupRepair } from "../../interfaces/i-daily-backup-repair.
 import { DailyLoss } from "../../models/daily-loss.js";
 import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
+import { OneStepFile } from "../files/one-step-file.js";
 import type { BackupChecks } from "./backup-checks.js";
-import { BackupHold } from "./backup-hold.js";
-import { BackupRetention } from "./backup-retention.js";
+import type { BackupFileName } from "./backup-file-name.js";
+import { DailyReading } from "./daily-reading.js";
+import { DailyRemoval } from "./daily-removal.js";
+import { DailySeries } from "./daily-series.js";
+import { DailyVerdict } from "./daily-verdict.js";
 import { JudgedBackup } from "./judged-backup.js";
-import type { ModuleDailyBackup } from "./module-daily-backup.js";
+import { KnownFile } from "./known-file.js";
 
 export class DailyJudgement {
-  private readonly entry: ModuleDailyBackup;
   private readonly folder: string;
-  private readonly series: string;
+  private readonly owner: string;
   private readonly repair: IDailyBackupRepair | null;
   private readonly checks: BackupChecks;
   private readonly signal: AbortSignal;
   private readonly diagnostics: Writable;
-  private kept: readonly JudgedBackup[] = [];
-  private covered: readonly string[] = [];
-  private fullCountValue: number | null = null;
+  private readonly pauseAsync: () => Promise<void>;
+  private readonly readings: Map<string, DailyReading> = new Map();
+  private repairable: readonly JudgedBackup[] = [];
 
-  public constructor(entry: ModuleDailyBackup, folder: string, checks: BackupChecks, signal: AbortSignal, diagnostics: Writable) {
-    this.entry = entry;
+  public constructor(folder: string, owner: string, repair: IDailyBackupRepair | null, checks: BackupChecks, signal: AbortSignal, diagnostics: Writable,
+    pauseAsync: () => Promise<void> = () => Promise.resolve()) {
     this.folder = folder;
-    this.series = Resources.formatDailyBackupSeries(entry.owner);
-    this.repair = entry.repair;
+    this.owner = owner;
+    this.repair = repair;
     this.checks = checks;
     this.signal = signal;
     this.diagnostics = diagnostics;
+    this.pauseAsync = pauseAsync;
   }
 
-  public get fullCount(): number | null {
-    return this.fullCountValue;
+  public async judgeCopyAsync(copy: string): Promise<DailyVerdict> {
+    const series = await this.readSeriesAsync();
+    const verdict = await this.judgeAsync(series, series.names, copy, true);
+    this.repairable = verdict.staying;
+    return verdict;
   }
 
-  public async judgeAsync(copy: string): Promise<boolean> {
-    const holds = await BackupHold.listAsync(this.folder, this.series);
-    const older = await BackupRetention.listRecordedAsync(this.folder, this.series);
-    const judged: JudgedBackup[] = [];
-    for (const hold of holds)
-      if (!Object.isNull(this.repair) || !hold.isWhole)
-        judged.push(await this.compareAsync(copy, hold.file, hold));
-    for (const file of older.filter(t => !holds.some(u => u.file === t)))
-      judged.push(await this.compareAsync(copy, file, null));
-    await this.entry.takeTurnAsync(() => this.holdAsync(judged));
-    return Object.isNull(this.fullCountValue);
+  public async locateNextAsync(stamp: string): Promise<string> {
+    return (await this.readSeriesAsync()).locateNext(stamp, !Object.isNull(this.repair));
   }
 
-  public removeCoveredAsync(): Promise<void> {
-    return this.checks.runInTurnAsync(() => this.entry.takeTurnAsync(() => BackupRetention.removeCoveredAsync(this.folder, this.covered, this.diagnostics)));
+  public async judgeFolderAsync(): Promise<DailyVerdict> {
+    const series = await this.readSeriesAsync();
+    if (series.names.length < 2)
+      return DailyVerdict.decide([]);
+    const newest = await this.findHealthyAsync(series);
+    const older = series.names.filter(t => t.name !== newest?.name.name);
+    const verdict = await this.judgeAsync(series, older, newest?.known.file ?? null, newest?.name.isProtected === true);
+    if (!Object.isNull(newest))
+      await this.removeInTurnAsync(verdict.removals, newest.known);
+    return verdict;
+  }
+
+  public async letGoAsync(wanted: readonly JudgedBackup[]): Promise<readonly JudgedBackup[]> {
+    const series = await this.readSeriesAsync();
+    const newest = await this.findHealthyAsync(series);
+    if (Object.isNull(newest))
+      return [];
+    const released: JudgedBackup[] = [];
+    for (const backup of wanted.filter(t => t.name.name !== newest.name.name)) {
+      const current = await this.judgeOneAsync(series, backup.name, newest.known.file, newest.name.isProtected);
+      if (Object.isNull(current) || current.id !== backup.id)
+        continue;
+      await OneStepFile.replaceAsync(`${backup.known.file}${Resources.letGoSuffix}`, `${current.id}${Resources.lineSeparator}`);
+      released.push(current);
+    }
+    await this.removeAsync(released.map(t => new DailyRemoval(t.known, [])), newest.known);
+    return released;
+  }
+
+  public removeInTurnAsync(removals: readonly DailyRemoval[], baseline: KnownFile): Promise<void> {
+    return this.checks.runInTurnAsync(() => this.removeAsync(removals, baseline));
   }
 
   public async repairAsync(): Promise<void> {
-    for (const backup of this.kept)
-      if (!Object.isNull(this.repair) && !Object.isNull(backup.loss) && !backup.isLetGo)
-        await this.repairFromAsync(this.repair, backup.file, backup.loss);
+    for (const backup of this.repairable)
+      if (!Object.isNull(this.repair) && !Object.isNull(backup.loss))
+        await this.repairFromAsync(this.repair, backup.known.file, backup.loss);
   }
 
-  private async compareAsync(copy: string, file: string, hold: BackupHold | null): Promise<JudgedBackup> {
-    if (Object.isNull(this.repair) && Object.isNull(hold))
-      return new JudgedBackup(file, hold, true, Resources.heldUnreadable, null);
-    const isSound = await this.isSoundAsync(file, hold);
-    const missing = isSound && !Object.isNull(this.repair) ? await this.checks.compareAsync(this.repair.script, copy, file, this.signal) : null;
+  private removeAsync(removals: readonly DailyRemoval[], baseline: KnownFile): Promise<void> {
+    return DailyRemoval.runAsync(this.folder, Resources.formatDailyBackupSeries(this.owner), removals, baseline, this.diagnostics);
+  }
+
+  private async judgeAsync(series: DailySeries, names: readonly BackupFileName[], baseline: string | null, isProtected: boolean): Promise<DailyVerdict> {
+    const judged: JudgedBackup[] = [];
+    for (const name of names) {
+      const backup = await this.judgeOneAsync(series, name, baseline, isProtected);
+      if (!Object.isNull(backup))
+        judged.push(backup);
+    }
+    const verdict = DailyVerdict.decide(judged);
+    for (const backup of verdict.staying.filter(t => !Object.isNull(t.loss)))
+      this.diagnostics.write(Resources.formatDailyBackupHeld(backup.known.file));
+    return verdict;
+  }
+
+  private async judgeOneAsync(series: DailySeries, name: BackupFileName, baseline: string | null,
+    isProtected: boolean): Promise<JudgedBackup | null> {
+    const file = series.locate(name);
+    if (Object.isNull(this.repair) || (name.isProtected && !isProtected)) {
+      const known = await KnownFile.readAsync(file);
+      if (Object.isNull(known))
+        return null;
+      const isPromised = series.isProtected || Object.isNull(baseline);
+      return isPromised ? JudgedBackup.ofUnread(name, known, Resources.heldNotCompared) : JudgedBackup.ofReplaced(name, known);
+    }
+    const reading = await this.readAsync(series, name);
+    if (Object.isNull(reading))
+      return null;
+    if (Object.isNull(reading.content) || Object.isNull(baseline))
+      return JudgedBackup.ofUnread(name, reading.known, reading.problem);
+    const missing = await this.checks.compareAsync(this.repair.script, baseline, file, this.signal);
     this.signal.throwIfAborted();
-    if (missing === String.empty)
-      return new JudgedBackup(file, hold, true, Resources.heldUnreadable, null);
-    const content = await this.checks.digestAsync(file, this.signal) ?? Resources.heldUnreadable;
+    if (Object.isNull(missing))
+      return JudgedBackup.ofUnread(name, reading.known, Resources.heldNotCompared);
+    const letGo = await FilePresence.unlessMissingAsync(readFile(`${file}${Resources.letGoSuffix}`, Resources.utf8Encoding));
+    return JudgedBackup.ofCompared(name, reading.known, reading.content, new DailyLoss(missing), letGo?.trimEnd() ?? null);
+  }
+
+  private async findHealthyAsync(series: DailySeries): Promise<DailyReading | null> {
+    for (const name of series.names.toReversed()) {
+      const reading = await this.readAsync(series, name);
+      if (!Object.isNull(reading) && !Object.isNull(reading.content))
+        return reading;
+    }
+    return null;
+  }
+
+  private async readAsync(series: DailySeries, name: BackupFileName): Promise<DailyReading | null> {
+    const known = this.readings.get(name.name);
+    if (!Object.isUndefined(known))
+      return known;
+    await this.pauseAsync();
     this.signal.throwIfAborted();
-    return new JudgedBackup(file, hold, false, content, Object.isNull(missing) ? null : new DailyLoss(missing));
+    const reading = await DailyReading.readAsync(name, series.locate(name), this.checks, this.signal, this.diagnostics);
+    if (!Object.isNull(reading))
+      this.readings.set(name.name, reading);
+    return reading;
   }
 
-  private async holdAsync(judged: readonly JudgedBackup[]): Promise<void> {
-    const kept: JudgedBackup[] = [];
-    const covered: string[] = [];
-    for (const backup of judged) {
-      if (!await FilePresence.existsAsync(backup.file))
-        continue;
-      const loss = backup.loss?.id;
-      if (backup.isCovered || (!Object.isUndefined(loss) && kept.some(t => t.loss?.id === loss)))
-        covered.push(backup.file);
-      else
-        kept.push(backup);
-    }
-    const count = kept.filter(t => !t.isLetGo).length;
-    const isFull = count > Resources.heldBackupLimit && kept.some(t => Object.isNull(t.hold));
-    const last = isFull ? judged.at(-1) : null;
-    for (const backup of (isFull ? judged : kept).filter(t => t !== last && (kept.includes(t) || Object.isNull(t.hold))))
-      await this.holdOneAsync(backup);
-    this.kept = kept;
-    this.covered = covered;
-    this.fullCountValue = isFull ? count - 1 : null;
-  }
-
-  private async holdOneAsync(backup: JudgedBackup): Promise<void> {
-    await BackupHold.writeAsync(backup.file, backup.hold, backup.content, backup.loss);
-    if (!Object.isNull(backup.loss) && backup.hold?.loss !== backup.loss.id)
-      this.diagnostics.write(Resources.formatDailyBackupHeld(backup.file));
-  }
-
-  private async isSoundAsync(file: string, hold: BackupHold | null): Promise<boolean> {
-    try {
-      const problem = await this.checks.checkCopyAsync(file, this.signal);
-      if (!Object.isNull(problem) && hold?.isCompared !== false)
-        this.diagnostics.write(Resources.formatHeldBackupDamaged(file, problem));
-      return Object.isNull(problem);
-    }
-    catch {
-      this.signal.throwIfAborted();
-      return false;
-    }
+  private readSeriesAsync(): Promise<DailySeries> {
+    return DailySeries.readAsync(this.folder, this.owner);
   }
 
   private async repairFromAsync(repair: IDailyBackupRepair, file: string, loss: DailyLoss): Promise<void> {

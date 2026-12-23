@@ -1388,20 +1388,22 @@ export declare class DailyBackupStatus {
 
   /**
    * What the person should know about the daily backup, in words for them: why the last try since the runtime started made none, or why older
-   * backups are kept, which a restart doesn't forget. It is `null` when there is nothing to say.
+   * backups are kept. It is `null` when there is nothing to say.
    */
   public readonly problem: string | null;
 
   /**
    * The older backups that are kept because the database lacks something they have, or because they couldn't be compared, the oldest first.
    * Each new daily backup is compared with them anew, and one goes once a new backup has everything it has, or with
-   * {@link IModuleDailyBackup.letGoAsync}.
+   * {@link IModuleDailyBackup.letGoAsync}. After a start the list is empty until the runtime has read the backups again, and
+   * {@link IModuleDailyBackup.onChanged} tells when it has.
    */
   public readonly held: readonly HeldBackup[];
 
   /**
    * When the last daily backup was made, as an ISO 8601 time, while no newer one can be made because too many older ones are kept, or `null`.
-   * It stays the same from day to day, so a module can tell the person once.
+   * It stays the same from day to day, so a module can tell the person once; after a start it is `null` until the next try, so the module keeps
+   * the last time it told of.
    */
   public readonly stoppedSince: string | null;
 
@@ -1431,9 +1433,9 @@ export declare class DailyBackupStatus {
 export declare class HeldBackup {
   /**
    * What the person is shown: this backup's content and what the database lacks of it, as digests, which {@link IModuleDailyBackup.letGoAsync}
-   * takes.
+   * takes. It is `null` for a backup that couldn't be read or compared, which can't be let go.
    */
-  public readonly id: string;
+  public readonly id: string | null;
 
   /**
    * When the backup was made, as an ISO 8601 time.
@@ -1446,19 +1448,31 @@ export declare class HeldBackup {
   public readonly size: number;
 
   /**
+   * The backup's absolute path, so the person can be shown it in its folder.
+   */
+  public readonly file: string;
+
+  /**
+   * Why the backup couldn't be read or compared, in words for the person, or `null` for one that has something the database lacks.
+   */
+  public readonly problem: string | null;
+
+  /**
    * Describes a kept backup.
    *
-   * @param id What {@link IModuleDailyBackup.letGoAsync} takes for it.
+   * @param id What {@link IModuleDailyBackup.letGoAsync} takes for it, or `null` when it can't be let go.
    * @param madeAt When it was made, as an ISO 8601 time.
    * @param size Its size in bytes.
+   * @param file Its absolute path.
+   * @param problem Why it couldn't be read or compared; `null` unless given.
    * @example
    * ```ts
    * import { HeldBackup } from "@noldova/desktop.runtime";
    *
-   * export const held: HeldBackup = new HeldBackup("content loss", "2026-10-01T08:00:00.000Z", 4096);
+   * export const held: HeldBackup = new HeldBackup("content loss", "2026-10-01T08:00:00.000Z", 4096, "/data/backups/notes-daily-1-20261001T080000Z.sqlite");
    * ```
    */
-  public constructor(id: string, madeAt: string, size: number);
+  public constructor(id: string | null, madeAt: string, size: number, file: string, problem?: string | null);
 }
 
 /**
@@ -8992,14 +9006,15 @@ export interface IDailyBackupRepair {
    * `process.argv[1]` and the older one's in `process.argv[2]`, and writes what the new one lacks to standard output, or nothing when it lacks
    * nothing: one line for each missing piece, naming the row and its content or a digest of it, never a count, since the runtime tells by the
    * lines, in any order, whether two losses are the same. It opens both files only to read, and an exit code other than zero counts as not
-   * compared.
+   * compared. The older backup may have the schema from before a migration, so the script reads both schemas and compares only what both have:
+   * a backup it fails on is kept and can't be let go.
    */
   readonly script: string;
 
   /**
    * Writes what is missing back into the module's database, which the module may have changed since the new backup was made.
    *
-   * @param backup The older backup's path, to open only to read.
+   * @param backup The older backup's path, to open only to read. It may have the schema from before a migration.
    * @param missing What the script wrote.
    * @param signal Aborted when the daily backup is turned off or the runtime stops.
    * @returns A promise that resolves when it is done. Neither that nor a rejection decides anything: the older backup goes once a later daily
@@ -9031,8 +9046,9 @@ export interface IModuleDailyBackup {
   turn(isOn: boolean): void;
 
   /**
-   * Has each new daily backup compared with the older one before the older one goes, so the module can bring back what its database lost. It
-   * holds until the part deactivates, and a second call takes the first one's place.
+   * Has each new daily backup compared with the older ones before one of them goes, so the module can bring back what its database lost. It
+   * holds until the part deactivates, and a second call takes the first one's place. Once a module has given a comparison, its daily backups
+   * stay protected: without one, no older backup goes any more.
    *
    * @param repair What finds the loss and what brings it back.
    * @example
@@ -9063,25 +9079,26 @@ export interface IModuleDailyBackup {
   readStatusAsync(): Promise<DailyBackupStatus>;
 
   /**
-   * Deletes kept backups, once the person was asked and agreed. It deletes one only when its content is what the person was shown and the
-   * database lacks no more of it now, so one that is kept only after the question, or for more than was shown, stays and is listed as it is
-   * now. A backup the database was restored from is no longer listed then, but stays until the restored database has proven itself.
+   * Deletes kept backups, once the person was asked and agreed. It reads and compares each again, and deletes one only when its content and what
+   * the newest backup lacks of it are exactly what the person was shown; any other stays and is listed as it is now. A backup the database was restored from is no longer listed then, but stays until the restored database has proven itself.
    *
    * @param ids The {@link HeldBackup.id} of each backup the question named.
-   * @returns A promise of whether all of them are gone, which is `false` when one couldn't be deleted or lacks more now.
+   * @returns A promise of whether all of them are gone, which is `false` when one couldn't be deleted, has changed or is kept for another loss
+   * now, and until the runtime has read the backups after a start.
    * @example
    * ```ts
    * import type { DailyBackupStatus, IRuntimePartContext } from "@noldova/desktop.runtime";
    *
    * export function letGoAsync(context: IRuntimePartContext, asked: DailyBackupStatus): Promise<boolean> {
-   *   return context.dailyBackup.letGoAsync(asked.held.map(t => t.id));
+   *   return context.dailyBackup.letGoAsync(asked.held.map(t => t.id).filter(t => t !== null));
    * }
    * ```
    */
   letGoAsync(ids: readonly string[]): Promise<boolean>;
 
   /**
-   * Listens for the end of each try, whether it made a backup or not, and for kept backups that were let go. It stops when the part deactivates.
+   * Listens for the end of each try, whether it made a backup or not, for kept backups that were let go, and for the end of the reading after a
+   * start. It stops when the part deactivates.
    *
    * @param listener Called after each of them.
    * @returns What stops the listener when called.

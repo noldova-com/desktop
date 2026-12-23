@@ -61,7 +61,6 @@ export class ModuleActivationTests {
     const digest = "0".repeat(64);
     await mkdir(backupsFolder);
     await writeFile(backup, "backup");
-    await writeFile(`${backup}-held`, `${digest}\nunknown\n`);
     const notes = new RuntimePartFixture("notes", [], undefined, null, [new Migration("create-notes", ["CREATE TABLE notes (title TEXT NOT NULL) STRICT"])]);
     const host = ModuleHostFixture.create([ModuleHostFixture.declare("notes", [], "notes-runtime")],
       new Map<string, IRuntimePart>([["notes-runtime", notes]]), new MethodRegistry(), new TextOutputFixture(), folder.path);

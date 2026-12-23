@@ -206,7 +206,7 @@ export class Resources {
   public static readonly damagedPlace: string = "damaged";
   public static readonly foundPlace: string = "found";
   public static readonly restoreRequestPattern: RegExp = new RegExp([
-    /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily)-\d{8}T\d{6}Z\.sqlite)\n(\d{8}T\d{6}Z)\n([A-Za-z]+)\n/u,
+    /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily(?:-\d+(?:-unprotected)?)?)-\d{8}T\d{6}Z\.sqlite)\n(\d{8}T\d{6}Z)\n([A-Za-z]+)\n/u,
     /((?:\d+ \d+)?)\n((?:\d+ \d+ \d+|-)?)\n((?:(?:\d+ \d+ \d+|-)?\|){3}(?:\d+ \d+ \d+|-)?)\n((?:damaged-\d+)?)\n/u,
     /((?:found-\d+:(?:live|copy|(?:damaged|found)-\d+)(?:,(?:damaged|found)-\d+)*:(?:(?:\d+ \d+ \d+|-)?\|){3}(?:\d+ \d+ \d+|-)?\n)*)$/u
   ].map(t => t.source).join(String.empty), "u");
@@ -234,10 +234,10 @@ export class Resources {
   public static readonly recordSeparator: string = " ";
   public static readonly recordPattern: RegExp = /^\d+(?: \d+){4}$/u;
   public static readonly backupSideSuffixes: readonly string[] =
-    ["-wal", "-shm", "-journal", "-record", "-source", "-unchecked", "-unreported", "-damaged", "-days", "-covered", "-held", "-let-go", "-restored"];
+    ["-wal", "-shm", "-journal", "-record", "-source", "-unchecked", "-unreported", "-damaged", "-days", "-covered", "-let-go", "-restored"];
   public static readonly restoredSuffix: string = "-restored";
   public static readonly restoreSourcePattern: RegExp =
-    /^(([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-(?:before-(?:migration-\d+|update)|daily)-(\d{8}T\d{6}Z)\.sqlite)-restored$/u;
+    /^(([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-(?:before-(?:migration-\d+|update)|daily(?:-\d+(?:-unprotected)?)?)-(\d{8}T\d{6}Z)\.sqlite)-restored$/u;
   public static readonly restoredDaysPattern: RegExp = /^\d{8}T\d{6}Z\n(?:\d{8}\n)*$/u;
   public static readonly backupSpaceMargin: number = 1.1;
   public static readonly minimumMigrationSpaceBytes: number = 100_000_000;
@@ -598,28 +598,30 @@ export class Resources {
   public static readonly backupInfix: string = "-before-migration-";
   public static readonly updateBackupInfix: string = "-before-update-";
   public static readonly dailyBackupInfix: string = "-daily-";
+  public static readonly unprotectedMark: string = "unprotected-";
+  public static readonly dailyTailPattern: RegExp = /^(?:(\d+)-(unprotected-)?)?(\d{8}T\d{6}Z)\.sqlite$/u;
+  public static readonly dailyJudgementPause: number = 60_000;
   public static readonly dailyBackupPeriod: number = 86_400_000;
   public static readonly dailyBackupRetryPause: number = 3_600_000;
   public static readonly dailyBackupCheckInterval: number = 900_000;
   public static readonly dailyBackupSpaceReserve: number = 104_857_600;
-  public static readonly heldSuffix: string = "-held";
   public static readonly letGoSuffix: string = "-let-go";
-  public static readonly heldPattern: RegExp = /^(?:[0-9a-f]{64}|unreadable)\n(?:unknown|[0-9a-f]{64}(?: [0-9a-f]{64})*)\n(?:[0-9a-f]{64}\n)*$/u;
-  public static readonly heldUnreadable: string = "unreadable";
-  public static readonly heldUnknownLoss: string = "unknown";
   public static readonly heldDigestAlgorithm: string = "sha256";
   public static readonly heldBackupLimit: number = 3;
   public static readonly dailyBackupOlderHeld: string = "Some saved data is missing, so an older backup that has it is kept.";
   public static readonly dailyBackupNotCompared: string = "The last backup couldn't be compared with an older one, so both are kept.";
+  public static readonly heldDamaged: string = "This older backup is damaged.";
+  public static readonly heldNotRead: string = "This older backup couldn't be read this time.";
+  public static readonly heldNotCompared: string = "This older backup couldn't be compared with the newest one.";
   public static readonly dailyBackupFailed: string = "The backup couldn't be made.";
   public static readonly dailyBackupDatabaseDamaged: string = "The database is damaged.";
   public static readonly pageSizeStatement: string = "PRAGMA page_size";
   public static readonly pageSizeColumn: string = "page_size";
   public static readonly backupExtension: string = ".sqlite";
   public static readonly backupGuardFileName: string = ".backup-guard";
-  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record(?:\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)?|-source|-unchecked|-unreported|-damaged|-days|-covered|-(?:held|let-go|restored)(?:\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)?|-clone)?$/u;
-  public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-(?:before-(?:migration|update)|daily)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
-  public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-(?:[2-9]|[1-9]\d+)|update)|daily)-(\d{8}T\d{6}Z)\.sqlite(?:\.tmp(?:-journal|-wal|-shm|-clone)?|-(?:record|held|let-go|restored)\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)$/u;
+  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily(?:-\d+(?:-unprotected)?)?)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record(?:\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)?|-source|-unchecked|-unreported|-damaged|-days|-covered|-(?:let-go|restored)(?:\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)?|-clone)?$/u;
+  public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-before-(?:migration|update)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
+  public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-(?:[2-9]|[1-9]\d+)|update)|daily(?:-\d+(?:-unprotected)?)?)-(\d{8}T\d{6}Z)\.sqlite(?:\.tmp(?:-journal|-wal|-shm|-clone)?|-(?:record|let-go|restored)\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)$/u;
   public static readonly timestampPattern: RegExp = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/u;
   public static readonly timestampReplacement: string = "$1-$2-$3T$4:$5:$6Z";
   public static readonly uncheckedBackupPattern: RegExp = /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-before-migration-\d+-\d{8}T\d{6}Z\.sqlite$/u;
@@ -1237,7 +1239,7 @@ export class Resources {
   public static readonly mixedPartPattern: RegExp = /^(?=.*[0-9])(?=.*[a-z])(?=.*[A-Z])/;
   public static readonly tokenTextPattern: RegExp = /^[A-Za-z0-9+=]+$/;
   public static readonly identifierPattern: RegExp = /^[A-Z][a-z]{2,}(?:[A-Z][a-z]{2,})+$/;
-  public static readonly backupValuePattern: RegExp = /^[a-z][a-z0-9-]{0,30}-(?:before-(?:migration-\d{1,6}|update)|daily)-\d{8}T\d{6}Z$/;
+  public static readonly backupValuePattern: RegExp = /^[a-z][a-z0-9-]{0,30}-(?:before-(?:migration-\d{1,6}|update)|daily(?:-\d{1,9}(?:-unprotected)?)?)-\d{8}T\d{6}Z$/;
   public static readonly tokenPartAverageLength: number = 12;
   public static readonly urlCredentialsPattern: RegExp = /(?<=[A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\s/?#]+@/g;
   public static get urlCredentialsReplacement(): string {
@@ -2082,8 +2084,13 @@ export class Resources {
     return `${owner}${Resources.updateBackupInfix}`;
   }
 
-  public static formatDailyBackupName(owner: string, timestamp: string): string {
-    return `${Resources.formatDailyBackupSeries(owner)}${timestamp}${Resources.backupExtension}`;
+  public static formatDailyBackupName(owner: string, position: number, isProtected: boolean, timestamp: string): string {
+    const mark = isProtected ? String.empty : Resources.unprotectedMark;
+    return `${Resources.formatDailyBackupSeries(owner)}${position}-${mark}${timestamp}${Resources.backupExtension}`;
+  }
+
+  public static formatDailyCopyName(owner: string, timestamp: string): string {
+    return `${Resources.formatDailyBackupSeries(owner)}${timestamp}${Resources.backupExtension}${Resources.temporarySuffix}`;
   }
 
   public static formatDailyBackupSeries(owner: string): string {
@@ -2122,16 +2129,12 @@ export class Resources {
     return `${count} older backups are kept, so no new one is made.`;
   }
 
-  public static formatHeld(content: string, losses: readonly string[], pieces: readonly string[]): string {
-    return [content, losses.join(Resources.recordSeparator), ...pieces].map(t => `${t}${Resources.lineSeparator}`).join(String.empty);
-  }
-
   public static formatHeldId(content: string, loss: string): string {
     return `${content}${Resources.recordSeparator}${loss}`;
   }
 
-  public static formatDailyBackupNameTaken(file: string): string {
-    return `A kept daily backup already has the name ${file}.`;
+  public static formatDailyBackupsNotJudged(owner: string, reason: string): string {
+    return `The runtime could not look through the daily backups of ${owner}, so all of them stay: ${reason}\n`;
   }
 
   public static formatDailyBackupChanged(file: string): string {

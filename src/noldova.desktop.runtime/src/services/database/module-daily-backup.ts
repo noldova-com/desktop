@@ -19,14 +19,16 @@ import { HeldBackup } from "../../models/held-backup.js";
 import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
 import type { BackupFileName } from "./backup-file-name.js";
-import { BackupHold } from "./backup-hold.js";
 import { BackupRetention } from "./backup-retention.js";
+import { BackupTurns } from "./backup-turns.js";
+import type { DailyJudgement } from "./daily-judgement.js";
+import type { JudgedBackup } from "./judged-backup.js";
 
 export class ModuleDailyBackup implements IModuleDailyBackup, Disposable {
   private readonly folder: string;
   private readonly diagnostics: Writable;
   private readonly wake: (entry: ModuleDailyBackup) => void;
-  private readonly readDigestAsync: (file: string) => Promise<string | null>;
+  private readonly createJudgement: (entry: ModuleDailyBackup) => DailyJudgement | null;
   private readonly listeners: Set<() => void> = new Set();
   private stopping: AbortController = new AbortController();
   private triedAt: Date | null = null;
@@ -35,18 +37,20 @@ export class ModuleDailyBackup implements IModuleDailyBackup, Disposable {
   private isDamaged: boolean = false;
   private repairValue: IDailyBackupRepair | null = null;
   private isStopped: boolean = false;
-  private hasFinishedLettingGo: boolean = false;
-  private turns: Promise<void> = Promise.resolve();
+  private kept: readonly JudgedBackup[] = [];
+  private hasJudgedValue: boolean = false;
 
   public readonly owner: string;
+  public readonly turns: BackupTurns;
 
   public constructor(owner: string, folder: string, diagnostics: Writable, wake: (entry: ModuleDailyBackup) => void,
-    readDigestAsync: (file: string) => Promise<string | null>) {
+    createJudgement: (entry: ModuleDailyBackup) => DailyJudgement | null, turns: BackupTurns = new BackupTurns()) {
     this.owner = owner;
+    this.turns = turns;
     this.folder = folder;
     this.diagnostics = diagnostics;
     this.wake = wake;
-    this.readDigestAsync = readDigestAsync;
+    this.createJudgement = createJudgement;
     this.stopping.abort();
   }
 
@@ -60,6 +64,10 @@ export class ModuleDailyBackup implements IModuleDailyBackup, Disposable {
 
   public get signal(): AbortSignal {
     return this.stopping.signal;
+  }
+
+  public get hasJudged(): boolean {
+    return this.hasJudgedValue;
   }
 
   public turn(isOn: boolean): void {
@@ -79,45 +87,36 @@ export class ModuleDailyBackup implements IModuleDailyBackup, Disposable {
   }
 
   public async readStatusAsync(): Promise<DailyBackupStatus> {
-    const holds = await this.listHoldsAsync();
-    const shown = holds.filter(t => !t.isLetGo);
-    const held = shown.map(t => new HeldBackup(t.id, t.madeAt, t.size));
-    const problem = this.problem ?? BackupHold.describeProblem(shown);
-    const newest = (await this.listCurrentAsync(holds)).at(0) ?? (await this.listCurrentAsync([])).at(0);
-    const file = Object.isUndefined(newest) ? null : path.join(this.folder, newest.name);
+    const kept = await this.listKeptAsync();
+    const held = kept.map(t => new HeldBackup(t.id, t.name.moment.toISOString(), Number(t.known.status.size), t.known.file, t.problem));
+    const problem = this.problem ?? ModuleDailyBackup.describe(kept);
+    const newest = await this.findNewestAsync();
+    const file = Object.isNull(newest) ? null : path.join(this.folder, newest.name);
     const status = Object.isNull(file) ? null : await FilePresence.unlessMissingAsync(lstat(file));
-    if (Object.isUndefined(newest) || Object.isNull(status))
+    if (Object.isNull(newest) || Object.isNull(status))
       return new DailyBackupStatus(null, null, null, problem, held);
     const madeAt = newest.moment.toISOString();
     return new DailyBackupStatus(file, madeAt, status.size, problem, held, this.isStopped ? madeAt : null);
   }
 
   public async letGoAsync(ids: readonly string[]): Promise<boolean> {
-    let isGone = true;
-    await this.takeTurnAsync(async () => {
-      for (const hold of (await this.listHoldsAsync()).filter(t => ids.some(u => t.isSameFileAs(u))))
-        isGone = ids.some(t => hold.isMeantBy(t)) && await this.removeAsync(hold, () => hold.letGoAsync()) && isGone;
+    const judgement = this.createJudgement(this);
+    if (Object.isNull(judgement) || !this.hasJudgedValue)
+      return false;
+    let isGone = false;
+    await this.turns.takeAsync(async () => {
+      const wanted = this.kept.filter(t => ids.some(u => u === t.id));
+      const released = wanted.length === 0 ? [] : await judgement.letGoAsync(wanted);
+      this.kept = this.kept.filter(t => !released.some(u => u.name.name === t.name.name));
+      const unknown = ids.filter(t => !wanted.some(u => u.id === t));
+      const isKept = (await this.listKeptAsync()).some(t => ModuleDailyBackup.isPossiblyAny(t, ids, unknown));
+      isGone = !isKept && !await ModuleDailyBackup.isAnyLeftAsync(released);
+      this.hasJudgedValue = isGone;
     });
     this.triedAt = null;
     this.tell();
     this.wake(this);
     return isGone;
-  }
-
-  public async finishLettingGoAsync(): Promise<void> {
-    if (this.hasFinishedLettingGo)
-      return;
-    this.hasFinishedLettingGo = true;
-    await this.takeTurnAsync(async () => {
-      for (const hold of (await this.listHoldsAsync()).filter(t => t.isLetGo))
-        await this.removeAsync(hold, () => Promise.resolve());
-    });
-  }
-
-  public async takeTurnAsync(actionAsync: () => Promise<void>): Promise<void> {
-    const turn = this.turns.then(() => actionAsync());
-    this.turns = turn.catch(() => {});
-    await turn;
   }
 
   public onChanged(listener: () => void): () => void {
@@ -129,38 +128,38 @@ export class ModuleDailyBackup implements IModuleDailyBackup, Disposable {
   }
 
   public async isDueAsync(moment: Date): Promise<boolean> {
-    if (!this.isOn || this.isDamaged || (!Object.isNull(this.triedAt) && ModuleDailyBackup.isWithin(this.triedAt, moment, this.pause)))
+    if (!this.isOn || this.isDamaged)
       return false;
-    const made = await this.listCurrentAsync(await this.listHoldsAsync());
-    return !made.some(t => ModuleDailyBackup.isWithin(t.moment, moment, Resources.dailyBackupPeriod));
+    const isPaused = !Object.isNull(this.triedAt) && ModuleDailyBackup.isWithin(this.triedAt, moment, this.pause);
+    if (isPaused && !(this.isStopped && (await this.listKeptAsync()).length < this.kept.length))
+      return false;
+    const newest = await this.findNewestAsync();
+    return Object.isNull(newest) || !ModuleDailyBackup.isWithin(newest.moment, moment, Resources.dailyBackupPeriod);
   }
 
-  public settle(moment: Date, problem: string | null, isDamaged: boolean = false, pause: number = Resources.dailyBackupRetryPause): void {
+  public keep(kept: readonly JudgedBackup[]): void {
+    this.kept = kept;
+    this.hasJudgedValue = true;
+  }
+
+  public settle(moment: Date, problem: string | null, isDamaged: boolean = false): void {
     this.triedAt = moment;
     this.problem = problem;
     this.isDamaged = isDamaged;
-    this.pause = pause;
+    this.pause = Resources.dailyBackupRetryPause;
     this.isStopped = false;
-    this.hasFinishedLettingGo = false;
     this.tell();
   }
 
-  public stop(moment: Date, heldCount: number): void {
+  public stop(moment: Date): void {
     this.triedAt = moment;
-    this.problem = Resources.formatDailyBackupsHeldFull(heldCount);
+    this.problem = Resources.formatDailyBackupsHeldFull(this.kept.length);
     this.pause = Resources.dailyBackupPeriod;
     this.isStopped = true;
-    this.hasFinishedLettingGo = false;
     this.tell();
   }
 
-  public [Symbol.dispose](): void {
-    this.turn(false);
-    this.listeners.clear();
-    this.repairValue = null;
-  }
-
-  private tell(): void {
+  public tell(): void {
     for (const listener of this.listeners)
       try {
         listener();
@@ -170,20 +169,42 @@ export class ModuleDailyBackup implements IModuleDailyBackup, Disposable {
       }
   }
 
-  private listHoldsAsync(): Promise<readonly BackupHold[]> {
-    return BackupHold.listAsync(this.folder, Resources.formatDailyBackupSeries(this.owner));
+  public [Symbol.dispose](): void {
+    this.turn(false);
+    this.listeners.clear();
+    this.repairValue = null;
   }
 
-  private async listCurrentAsync(holds: readonly BackupHold[]): Promise<readonly BackupFileName[]> {
-    const checked = await BackupRetention.listCheckedAsync(this.folder, [Resources.formatDailyBackupSeries(this.owner)]);
-    return checked.filter(t => !holds.some(u => u.file === path.join(this.folder, t.name)));
+  private async listKeptAsync(): Promise<readonly JudgedBackup[]> {
+    const kept: JudgedBackup[] = [];
+    for (const backup of this.kept)
+      if (await FilePresence.existsAsync(backup.known.file))
+        kept.push(backup);
+    return kept;
   }
 
-  private async removeAsync(hold: BackupHold, noteAsync: () => Promise<void>): Promise<boolean> {
-    if ((await this.readDigestAsync(hold.file) ?? Resources.heldUnreadable) !== hold.content)
-      return false;
-    await noteAsync();
-    return BackupRetention.removeHeldAsync(hold.file, this.diagnostics);
+  private async findNewestAsync(): Promise<BackupFileName | null> {
+    return (await BackupRetention.listCheckedAsync(this.folder, [Resources.formatDailyBackupSeries(this.owner)])).at(0) ?? null;
+  }
+
+  private static isPossiblyAny(backup: JudgedBackup, ids: readonly string[], unknown: readonly string[]): boolean {
+    if (Object.isNull(backup.content))
+      return unknown.length > 0;
+    const content = Resources.formatHeldId(backup.content, String.empty);
+    return ids.some(t => t.startsWith(content));
+  }
+
+  private static async isAnyLeftAsync(released: readonly JudgedBackup[]): Promise<boolean> {
+    for (const backup of released)
+      if (await FilePresence.existsAsync(backup.known.file) && !await FilePresence.existsAsync(`${backup.known.file}${Resources.restoredSuffix}`))
+        return true;
+    return false;
+  }
+
+  private static describe(kept: readonly JudgedBackup[]): string | null {
+    if (kept.some(t => !Object.isNull(t.problem)))
+      return Resources.dailyBackupNotCompared;
+    return kept.length > 0 ? Resources.dailyBackupOlderHeld : null;
   }
 
   private static isWithin(earlier: Date, moment: Date, period: number): boolean {
