@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
-import { WebViewAction, type WebViewDeclaration, type WebViewEvent, WebViewEventKind, WebViewFailure, WebViewFailureKind, type WebViewInfo, WebViewNavigation, type WebViewPrivacy } from "@noldova/desktop.protocol";
+import { WebViewAction, type WebViewDeclaration, type WebViewDownloadPermit, type WebViewEvent, WebViewEventKind, WebViewFailure, WebViewFailureKind, type WebViewInfo, WebViewNavigation, type WebViewPrivacy } from "@noldova/desktop.protocol";
 
 import { ModuleDeactivatedException } from "../../exceptions/module-deactivated.exception.js";
 import { WebViewFailureException } from "../../exceptions/web-view-failure.exception.js";
@@ -72,6 +72,11 @@ export class ModuleWebViews implements IRuntimeWebViews {
   public async leaveFullScreenAsync(id: string): Promise<void> {
     this.requireActive();
     await this.center.commandAsync(this.moduleId, WebViewAction.LeaveFullScreen, id);
+  }
+
+  public async setDownloadsAsync(id: string, permit: WebViewDownloadPermit): Promise<void> {
+    this.requireActive();
+    await this.center.commandAsync(this.moduleId, WebViewAction.SetDownloads, id, permit);
   }
 
   public filter(filter: IWebViewFilter): () => void {

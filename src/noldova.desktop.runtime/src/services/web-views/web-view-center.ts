@@ -221,9 +221,12 @@ export class WebViewCenter implements IPortBlocker {
     this.calls.clear();
     for (const call of calls)
       call.wait.reject(new WebViewFailureException(new WebViewFailure(WebViewFailureKind.Unavailable)));
-    for (const [moduleId, entry] of [...this.modules])
+    for (const [moduleId, entry] of [...this.modules]) {
       for (const id of [...entry.views.keys()])
         this.deliver(new WebViewEvent(moduleId, id, WebViewEventKind.Closed));
+      for (const id of [...entry.downloading])
+        this.deliver(new WebViewEvent(moduleId, id, WebViewEventKind.DownloadsRunning, { [Resources.webViewRunningField]: 0 }));
+    }
   }
 
   private refresh(moduleId: string): void {
@@ -255,6 +258,8 @@ export class WebViewCenter implements IPortBlocker {
         event.view, event.module, WebViewPane.fromJson(event.details[Resources.webViewPaneField]), String(event.details[Resources.webViewProfileKeyField])));
     if (event.kind === WebViewEventKind.Closed)
       entry.views.delete(event.view);
+    if (event.kind === WebViewEventKind.DownloadsRunning)
+      WebViewCenter.noteDownloads(entry, event);
     for (const listener of [...entry.listeners])
       try {
         listener(event);
@@ -262,5 +267,12 @@ export class WebViewCenter implements IPortBlocker {
       catch (error) {
         this.diagnostics.write(Resources.formatWebViewEventNotHeard(event.module, String(error)));
       }
+  }
+
+  private static noteDownloads(entry: WebViewModule, event: WebViewEvent): void {
+    if (event.details[Resources.webViewRunningField] === 0)
+      entry.downloading.delete(event.view);
+    else
+      entry.downloading.add(event.view);
   }
 }

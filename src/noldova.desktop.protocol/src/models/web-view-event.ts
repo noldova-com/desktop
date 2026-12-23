@@ -62,6 +62,7 @@ export class WebViewEvent {
     [WebViewEventKind.Controlled]: new Map([[Resources.isControlledField, WebViewEvent.FLAG]]),
     [WebViewEventKind.FullScreen]: new Map([[Resources.isFullScreenField, WebViewEvent.FLAG], [Resources.originField, WebViewEvent.TEXT_OR_NULL]]),
     [WebViewEventKind.Download]: new Map([[Resources.downloadField, WebViewEvent.OBJECT]]),
+    [WebViewEventKind.DownloadsRunning]: new Map([[Resources.runningField, WebViewEvent.COUNT]]),
     [WebViewEventKind.ContextMenu]: new Map([[Resources.menuField, WebViewEvent.OBJECT]])
   };
 

@@ -45,6 +45,10 @@ export class WebViewDownloadFolder {
     return this.isOwn && lstatSync(join(this.path, name), { throwIfNoEntry: false })?.isFile() === true;
   }
 
+  public holdsOnly(name: string): boolean {
+    return this.isOwn && readdirSync(this.path, { withFileTypes: true }).every(t => t.name === name && t.isFile());
+  }
+
   public throwIfReplaced(): void {
     if (!this.isOwn)
       throw new WebViewDownloadFolderReplacedException(this.path);

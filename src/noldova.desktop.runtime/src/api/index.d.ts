@@ -23,7 +23,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AppShortcut, AppShortcutList, AppWindow, AppWindowList, BuildIdentity, CommandInfo, CommandList, Event, Failure, FailureCode, FileGrant, KeyChord, MainWindow, ModuleStatus, ModuleStatusList, Notification, NotificationList, NotificationPost, PreShellData, ProgramStatus, ProgramStatusList, QualifiedName, Response,
   RunningWork, RuntimeHandover, SettingChange, SettingDefinition, SettingEntry, SettingKey, SettingScope, SettingValue, SettingsSnapshot, StopPolicy, UpdateProcess, WaitingItem, WebViewAction,
-  WebViewAnswered, WebViewBlockedPorts, WebViewCutAddress, WebViewDeclaration, WebViewDocument, WebViewEvent, WebViewEvents, WebViewFailure, WebViewInfo, WebViewInjection, WebViewNavigation, WebViewPrivacy, WebViewRequest, WebViewVerdict, WorkKind, WorkReport
+  WebViewAnswered, WebViewBlockedPorts, WebViewCutAddress, WebViewDeclaration, WebViewDocument, WebViewDownloadPermit, WebViewEvent, WebViewEvents, WebViewFailure, WebViewInfo, WebViewInjection, WebViewNavigation, WebViewPrivacy, WebViewRequest, WebViewVerdict, WorkKind, WorkReport
 } from "@noldova/desktop.protocol";
 
 /**
@@ -9735,7 +9735,7 @@ export interface IModuleLog {
  * nothing, a work item is already cancelled and isn't reported, and
  * `tools.openSession`, `startProcessAsync`, `startPseudoTerminalAsync`, the web
  * views' `navigateAsync`, `actAsync`, `setAllowedOriginsAsync`,
- * `setControlledAsync`, `leaveFullScreenAsync`, `setFilteredAsync`,
+ * `setControlledAsync`, `leaveFullScreenAsync`, `setDownloadsAsync`, `setFilteredAsync`,
  * `setPrivacyAsync`, `clearSiteDataAsync`, `findStoredSitesAsync` and `clearProfileAsync`, and their relay's `sendAsync`
  * throw {@link ModuleDeactivatedException} and send nothing. So the part's next
  * activation registers the same names again.
@@ -19682,6 +19682,22 @@ export interface IRuntimeWebViews {
    * deactivated, and nothing is sent.
    */
   leaveFullScreenAsync(id: string): Promise<void>;
+
+  /**
+   * Says whether a view may download files, beside the choice of the window part that opened it: the stricter of the two
+   * holds. `Refuse` starts none and cancels one that waits for the person. `Wait` lets none start without the person, not
+   * even for a press, until the view's next document, from which on it is `Allow`. Downloads that already run go on.
+   * A view opened with `downloadsNeedPermit` refuses all until its first call, and again once the runtime is gone.
+   *
+   * @param id The view's id.
+   * @param permit What the view may do from now on.
+   * @returns A promise that settles once it holds.
+   * @throws {WebViewFailureException} The promise rejects when the main
+   * process refuses or fails the call, or can't be reached.
+   * @throws {ModuleDeactivatedException} The promise rejects once the part has
+   * deactivated, and nothing is sent.
+   */
+  setDownloadsAsync(id: string, permit: WebViewDownloadPermit): Promise<void>;
 
   /**
    * Sets the privacy settings of one of the module's profiles, in place of any it had, for its open views and those that open

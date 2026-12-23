@@ -1,0 +1,147 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { WebViewDownloadPermit, WebViewDownloadRules, WebViewDownloads } from "@noldova/desktop.protocol";
+
+import { WebViewNavigationPolicy } from "../../src/models/web-view-navigation-policy.js";
+import { WebViewAskedLoad } from "../../src/services/web-view-asked-load.js";
+import { WebViewDownloadGate } from "../../src/services/web-view-download-gate.js";
+import { FakeWebView } from "../fixtures/fake-web-view.fixture.js";
+
+@TestClass
+export class WebViewDownloadGateTests {
+  private static readonly FILE: string = "https://example.com/report.pdf";
+  private static readonly OTHER: string = "https://example.com/other.pdf";
+
+  private time: number = 0;
+  private dropped: number = 0;
+
+  @TestMethod
+  public refusesEachDownloadUntilItIsOpened(): void {
+    Assert.areEqual("Refuse", new WebViewDownloadGate(() => 0).take(WebViewDownloadGateTests.FILE));
+  }
+
+  @TestMethod
+  public makesADownloadWithoutAPressWaitWithoutCountingItWhereTheModuleAskedForThat(): void {
+    const gate = this.open(true);
+
+    const unpressed = this.take(gate, 5);
+    this.time = 1000;
+    gate.notePress();
+    const pressed = this.take(gate, 4);
+    gate.open(new WebViewDownloadRules(WebViewDownloads.ToDownloads), () => undefined);
+    this.time = 9000;
+    const counted = this.take(gate, 4);
+
+    Assert.areEqual("Wait,Wait,Wait,Wait,Wait", unpressed);
+    Assert.areEqual("Start,Start,Start,Wait", pressed);
+    Assert.areEqual("Start,Start,Start,Refuse", counted);
+  }
+
+  @TestMethod
+  public startsOneFileOfAnAddressThePersonOpened(): void {
+    const gate = this.open(true);
+
+    gate.expect(WebViewDownloadGateTests.load());
+    const other = gate.take(WebViewDownloadGateTests.OTHER);
+    const asked = this.take(gate, 2);
+    gate.expect(WebViewDownloadGateTests.load());
+    gate.noteDocument(WebViewDownloadGateTests.OTHER);
+    const afterAnOlderPage = gate.take(WebViewDownloadGateTests.FILE);
+    this.time = 1000;
+    gate.expect(WebViewDownloadGateTests.load());
+    gate.noteDocument(WebViewDownloadGateTests.FILE);
+    const afterItsPage = gate.take(WebViewDownloadGateTests.FILE);
+    gate.expect(WebViewDownloadGateTests.load());
+    gate.noteFailure(WebViewDownloadGateTests.FILE);
+    const afterItsFailure = gate.take(WebViewDownloadGateTests.FILE);
+    gate.expect(WebViewDownloadGateTests.load());
+    gate.noteCrash();
+    const afterACrash = gate.take(WebViewDownloadGateTests.FILE);
+
+    Assert.areEqual("Wait|Start,Wait|Start|Wait|Wait|Wait", [other, asked, afterAnOlderPage, afterItsPage, afterItsFailure, afterACrash].join("|"));
+  }
+
+  @TestMethod
+  public letsTheStricterOfTheChoiceAndThePermitHold(): void {
+    const gate = this.open(false, true);
+    gate.notePress();
+    const takeOnce = (): string => {
+      this.time += 200;
+      return gate.take(WebViewDownloadGateTests.FILE);
+    };
+
+    const undecided = takeOnce();
+    gate.setPermit(WebViewDownloadPermit.Allow);
+    const allowed = takeOnce();
+    gate.setPermit(WebViewDownloadPermit.Wait);
+    const held = takeOnce();
+    gate.noteDocument(WebViewDownloadGateTests.OTHER);
+    const onTheNextPage = takeOnce();
+    gate.choose(WebViewDownloads.Refuse);
+    const refused = takeOnce();
+    gate.choose(WebViewDownloads.Ask);
+    const chosen = takeOnce();
+    gate.setPermit(WebViewDownloadPermit.Refuse);
+    gate.noteDocument(WebViewDownloadGateTests.OTHER);
+    const forbidden = takeOnce();
+
+    Assert.areEqual("Refuse,Start,Wait,Start,Refuse,Start,Refuse", [undecided, allowed, held, onTheNextPage, refused, chosen, forbidden].join(","));
+    Assert.areEqual(WebViewDownloads.Ask, gate.choice);
+  }
+
+  @TestMethod
+  public forgetsThePermitOnlyWhereTheRuntimePartDecidesToo(): void {
+    const [needing, free] = [this.open(false, true), this.open(false)];
+    for (const gate of [needing, free]) {
+      gate.setPermit(WebViewDownloadPermit.Allow);
+      gate.forgetPermit();
+    }
+
+    Assert.areEqual("Refuse,Start", [needing, free].map(t => t.take(WebViewDownloadGateTests.FILE)).join(","));
+  }
+
+  @TestMethod
+  public dropsAWaitingDownloadWhenItsPageIsLeftOrEitherSideRefuses(): void {
+    const gate = this.open(true);
+    const steps = [
+      (): void => gate.noteDocument(WebViewDownloadGateTests.OTHER),
+      (): void => gate.noteCrash(),
+      (): void => gate.choose(WebViewDownloads.ToDownloads),
+      (): void => gate.choose(WebViewDownloads.Refuse),
+      (): void => gate.setPermit(WebViewDownloadPermit.Wait),
+      (): void => gate.setPermit(WebViewDownloadPermit.Refuse)
+    ];
+
+    const counts = steps.map(t => {
+      const before = this.dropped;
+      t();
+      return this.dropped - before;
+    });
+
+    Assert.areEqual("1,1,0,1,0,1", counts.join(","));
+  }
+
+  private open(waits: boolean, needsPermit: boolean = false): WebViewDownloadGate {
+    const gate = new WebViewDownloadGate(() => this.time);
+    gate.open(new WebViewDownloadRules(WebViewDownloads.ToDownloads, waits, needsPermit), () => {
+      this.dropped += 1;
+    });
+    return gate;
+  }
+
+  private take(gate: WebViewDownloadGate, count: number): string {
+    return Array.from({ length: count }, () => gate.take(WebViewDownloadGateTests.FILE)).join(",");
+  }
+
+  private static load(): WebViewAskedLoad {
+    return new WebViewAskedLoad(new FakeWebView(7, 3, "persist:browser.workspace-1").contents, WebViewDownloadGateTests.FILE, new WebViewNavigationPolicy([]), 1);
+  }
+}

@@ -38,6 +38,10 @@ export class PagesWindowPart implements IWindowPart {
       context.openDocument("pages.page", "asking", "Asking page");
       return null;
     }));
+    context.registerCommand(new CommandContribution("pages.openWaiting", "Open the waiting page", null, null, async () => {
+      context.openDocument("pages.page", "waiting", "Waiting page");
+      return null;
+    }));
     context.registerCommand(new CommandContribution("pages.openKeeping", "Open the keeping page", null, null, async () => {
       context.openDocument("pages.page", "keeping", "Keeping page");
       return null;

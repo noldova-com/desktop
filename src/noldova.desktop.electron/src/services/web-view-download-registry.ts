@@ -6,16 +6,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { WebViewDownloadAction, WebViewDownloads, WebViewDownloadState, WebViewEvent, WebViewEventKind } from "@noldova/desktop.protocol";
+import { type WebViewDownload, WebViewDownloadAction, WebViewDownloadFailure, WebViewDownloads, WebViewDownloadState, WebViewEvent, WebViewEventKind } from "@noldova/desktop.protocol";
 
 import type { IWebViewDownloadFiles } from "../interfaces/i-web-view-download-files.js";
 import type { IWebViewDownloadItem } from "../interfaces/i-web-view-download-item.js";
 import { WebViewDownloadEntry } from "../models/web-view-download-entry.js";
 import { WebViewDownloadName } from "../models/web-view-download-name.js";
+import { WebViewDownloadPlace } from "../models/web-view-download-place.js";
 import { Resources } from "../resources.js";
 import type { OpenWindow } from "./open-window.js";
 import type { ShellOpener } from "./shell-opener.js";
@@ -30,16 +31,19 @@ export class WebViewDownloadRegistry {
   private readonly readDownloadsFolder: () => string;
   private readonly now: () => number;
   private readonly waitAsync: (milliseconds: number) => Promise<void>;
+  private readonly askPathAsync: (windowId: number, defaultPath: string) => Promise<string | null>;
   private readonly send: (windowId: number, event: WebViewEvent) => void;
+  private readonly tellRuntime: (event: WebViewEvent) => void;
   private readonly log: (text: string) => void;
   private readonly entries: Map<string, WebViewDownloadEntry> = new Map();
   private readonly stores: Set<WebViewDownloadStore> = new Set();
+  private readonly running: Map<string, WebViewEvent> = new Map();
   private lastId: number = 0;
 
   public constructor(opener: ShellOpener, mark: WebViewDownloadMark, files: IWebViewDownloadFiles,
     findWindow: (windowId: number) => OpenWindow | null, readDownloadsFolder: () => string, now: () => number,
-    waitAsync: (milliseconds: number) => Promise<void>,
-    send: (windowId: number, event: WebViewEvent) => void, log: (text: string) => void) {
+    waitAsync: (milliseconds: number) => Promise<void>, askPathAsync: (windowId: number, defaultPath: string) => Promise<string | null>,
+    send: (windowId: number, event: WebViewEvent) => void, tellRuntime: (event: WebViewEvent) => void, log: (text: string) => void) {
     this.opener = opener;
     this.mark = mark;
     this.files = files;
@@ -47,29 +51,34 @@ export class WebViewDownloadRegistry {
     this.readDownloadsFolder = readDownloadsFolder;
     this.now = now;
     this.waitAsync = waitAsync;
+    this.askPathAsync = askPathAsync;
     this.send = send;
+    this.tellRuntime = tellRuntime;
     this.log = log;
   }
 
-  public start(windowId: number, module: string, view: string, item: IWebViewDownloadItem, downloads: WebViewDownloads): boolean {
+  public start(windowId: number, module: string, view: string, item: IWebViewDownloadItem, downloads: WebViewDownloads,
+    isWaiting: boolean = false): boolean {
     const name = WebViewDownloadName.of(item.getFilename());
     const folder = this.findFolder();
-    if (downloads === WebViewDownloads.Refuse)
+    const asks = downloads === WebViewDownloads.Ask;
+    if (isWaiting ? this.hasWaiting(view) : asks && this.isAsking(view))
       return false;
-    if (downloads === WebViewDownloads.Ask && this.isAsking(view))
-      return false;
-    const store = downloads === WebViewDownloads.ToDownloads && !Object.isNull(folder) ? this.createStore(folder, name) : null;
-    if (downloads === WebViewDownloads.ToDownloads && Object.isNull(store))
+    const isStored = isWaiting || !asks;
+    const store = isStored && !Object.isNull(folder) ? this.createStore(folder, name, isWaiting) : null;
+    if (isStored && Object.isNull(store))
       return false;
     if (!Object.isNull(store))
       item.setSavePath(store.path);
     else
       item.setSaveDialogOptions({ defaultPath: Object.isNull(folder) ? name.text : join(folder, name.text) });
     this.lastId += 1;
-    const entry = new WebViewDownloadEntry(String(this.lastId), windowId, module, view, item, store);
+    const entry = new WebViewDownloadEntry(String(this.lastId), windowId, module, view, item, store, asks, isWaiting);
     this.entries.set(entry.id, entry);
-    item.on(Resources.downloadUpdatedEvent, () => this.report(entry));
+    item.on(Resources.downloadUpdatedEvent, () => void this.followAsync(entry));
     item.once(Resources.downloadDoneEvent, () => void this.endAsync(entry));
+    if (isWaiting)
+      item.pause();
     this.report(entry);
     return true;
   }
@@ -78,20 +87,31 @@ export class WebViewDownloadRegistry {
     return [...this.entries.values()].filter(t => t.windowId === windowId && t.module === module).map(t => t.download.toJson());
   }
 
+  public listRunning(module: string): readonly WebViewEvent[] {
+    return [...this.running.values()].filter(t => t.module === module);
+  }
+
   public async actAsync(windowId: number, module: unknown, id: unknown, action: unknown): Promise<boolean> {
     const entry = [...this.entries.values()].find(t => t.windowId === windowId && t.module === module && t.id === id);
-    if (Object.isUndefined(entry) || (entry.isEnded && entry.download.isActive))
+    if (Object.isUndefined(entry))
       return false;
     const { state, path, canResume, isActive } = entry.download;
-    if (action === WebViewDownloadAction.Pause && state === WebViewDownloadState.Progressing)
+    const isWaiting = state === WebViewDownloadState.Waiting;
+    if (entry.isEnded && isActive && !isWaiting)
+      return false;
+    if (action === WebViewDownloadAction.Allow && isWaiting)
+      this.allow(entry);
+    else if (action === WebViewDownloadAction.Remove && !isActive)
+      this.entries.delete(entry.id);
+    else if (action === WebViewDownloadAction.Pause && state === WebViewDownloadState.Progressing)
       entry.item.pause();
     else if (action === WebViewDownloadAction.Resume && state === WebViewDownloadState.Paused && canResume)
       entry.item.resume();
     else if (action === WebViewDownloadAction.Cancel && isActive)
-      entry.item.cancel();
+      entry.cancel();
     else if (action === WebViewDownloadAction.Open && state === WebViewDownloadState.Completed)
       return Object.isNull(await this.opener.openFileAsync(this.findWindow(windowId), path));
-    else if (action === WebViewDownloadAction.ShowInFolder && state === WebViewDownloadState.Completed)
+    else if (action === WebViewDownloadAction.ShowInFolder && WebViewDownloadRegistry.isShown(entry.download))
       return Object.isNull(await this.opener.showInFolderAsync(this.findWindow(windowId), path));
     else
       return false;
@@ -103,13 +123,19 @@ export class WebViewDownloadRegistry {
     for (const entry of [...this.entries.values()].filter(t => t.windowId === windowId)) {
       this.entries.delete(entry.id);
       entry.store?.abandon();
-      WebViewDownloadRegistry.cancel(entry);
+      entry.cancel();
+      this.count(entry);
     }
   }
 
+  public cancelWaiting(view: string): void {
+    for (const entry of [...this.entries.values()].filter(t => t.view === view && t.download.state === WebViewDownloadState.Waiting))
+      entry.cancel();
+  }
+
   public cancelAll(): void {
-    for (const entry of this.entries.values())
-      WebViewDownloadRegistry.cancel(entry);
+    for (const entry of [...this.entries.values()])
+      entry.cancel();
   }
 
   public release(): void {
@@ -125,36 +151,105 @@ export class WebViewDownloadRegistry {
     this.stores.clear();
   }
 
+  private async followAsync(entry: WebViewDownloadEntry): Promise<void> {
+    const download = entry.download;
+    const isStopped = !Object.isNull(download.failure);
+    entry.isDiskFull &&= isStopped;
+    this.report(entry);
+    if (!isStopped)
+      return;
+    entry.interruptions += 1;
+    const interruption = entry.interruptions;
+    const isDiskFull = await this.isDiskFullAsync(entry, download);
+    if (entry.interruptions !== interruption || entry.isEnded || Object.isNull(entry.download.failure))
+      return;
+    entry.isDiskFull = isDiskFull;
+    this.report(entry);
+  }
+
   private async endAsync(entry: WebViewDownloadEntry): Promise<void> {
     const finished = entry.finish();
     if (finished.isActive)
-      entry.settle(finished, await this.saveAsync(entry.store, finished.path));
+      await this.settleAsync(entry, finished);
+    else if (finished.state === WebViewDownloadState.Failed) {
+      const isDiskFull = await this.isDiskFullAsync(entry, finished);
+      if (entry.download.isActive)
+        entry.settleFailed(finished, isDiskFull);
+    }
     this.report(entry);
     const store = entry.store;
     if (!Object.isNull(store))
       await this.removeAsync(store);
   }
 
-  private async saveAsync(store: WebViewDownloadStore | null, asked: string | null): Promise<string | null> {
+  private async settleAsync(entry: WebViewDownloadEntry, finished: WebViewDownload): Promise<void> {
+    const place = await entry.placed;
+    const store = entry.store;
+    if (Object.isNull(place))
+      return entry.settleCancelled(finished);
     if (Object.isNull(store)) {
-      if (!Object.isNull(asked))
-        await this.markAsync(asked);
-      return asked;
+      if (!Object.isNull(finished.path))
+        await this.markAsync(finished.path, null);
+      return entry.settle(finished, finished.path, false);
     }
     try {
-      return await store.publishAsync(path => this.markAsync(path));
+      entry.settle(finished, await store.publishAsync((path, source) => this.markAsync(path, source), place.chosen), false);
     }
     catch (error) {
       this.log(Resources.formatWebViewDownloadNotSaved(String(error)));
       if (!Object.isNull(store.keptPath))
         this.log(Resources.formatWebViewDownloadKept(store.keptPath));
-      return null;
+      entry.settle(finished, null, error instanceof Error && "code" in error && error.code === Resources.fullDiskErrorCode);
     }
   }
 
-  private async markAsync(path: string): Promise<void> {
+  private allow(entry: WebViewDownloadEntry): void {
+    entry.allow();
+    if (!entry.isEnded)
+      entry.item.resume();
+    if (entry.asks)
+      void this.askAsync(entry);
+    else
+      entry.put(new WebViewDownloadPlace(null));
+    this.count(entry);
+  }
+
+  private async askAsync(entry: WebViewDownloadEntry): Promise<void> {
+    const folder = this.findFolder();
+    const name = entry.download.name;
+    entry.isAsking = true;
+    const chosen = await this.askPathAsync(entry.windowId, Object.isNull(folder) ? name : join(folder, name)).catch((error: unknown) => {
+      this.log(Resources.formatWebViewDownloadNotAsked(String(error)));
+      return null;
+    });
+    entry.isAsking = false;
+    if (Object.isNull(chosen))
+      entry.cancel();
+    else
+      entry.put(new WebViewDownloadPlace(chosen));
+  }
+
+  private async isDiskFullAsync(entry: WebViewDownloadEntry, failed: WebViewDownload): Promise<boolean> {
+    const path = entry.store?.path ?? failed.path;
+    if (Object.isNull(path))
+      return false;
+    try {
+      const { bavail, bsize } = await this.files.statfs(dirname(path));
+      const written = await this.files.stat(path).then(t => t.size, () => 0);
+      const received = Math.max(failed.received, written);
+      const room = bavail * bsize - (received - written);
+      return room < Math.max(failed.total - received, Resources.webViewDownloadRoomFloor);
+    }
+    catch {
+      return false;
+    }
+  }
+
+  private async markAsync(path: string, source: string | null): Promise<void> {
     if (this.mark.isNeeded)
       await this.mark.writeAsync(path);
+    else if (!Object.isNull(source))
+      await this.mark.carryAsync(source, path);
   }
 
   private async removeAsync(store: WebViewDownloadStore): Promise<void> {
@@ -167,9 +262,9 @@ export class WebViewDownloadRegistry {
     }
   }
 
-  private createStore(folder: string, name: WebViewDownloadName): WebViewDownloadStore | null {
+  private createStore(folder: string, name: WebViewDownloadName, isHeld: boolean): WebViewDownloadStore | null {
     try {
-      const store = WebViewDownloadStore.create(folder, name, this.files, this.waitAsync);
+      const store = WebViewDownloadStore.create(folder, name, this.files, this.waitAsync, isHeld);
       this.stores.add(store);
       return store;
     }
@@ -180,18 +275,39 @@ export class WebViewDownloadRegistry {
   }
 
   private isAsking(view: string): boolean {
-    return [...this.entries.values()].map(t => t.download).some(t => t.view === view && t.isActive && Object.isNull(t.path));
+    return [...this.entries.values()].some(t => t.view === view && (t.isAsking || (Object.isNull(t.store) && t.download.isActive && Object.isNull(t.download.path))));
+  }
+
+  private hasWaiting(view: string): boolean {
+    return [...this.entries.values()].some(t => t.view === view && t.download.state === WebViewDownloadState.Waiting);
+  }
+
+  private count(entry: WebViewDownloadEntry): void {
+    const { module, view } = entry;
+    const running = [...this.entries.values()].map(t => t.download).filter(t => t.view === view && t.isActive && t.state !== WebViewDownloadState.Waiting).length;
+    const known = this.running.get(view)?.details[Resources.runningField] ?? 0;
+    if (running === known)
+      return;
+    const event = new WebViewEvent(module, view, WebViewEventKind.DownloadsRunning, { [Resources.runningField]: running });
+    if (running === 0)
+      this.running.delete(view);
+    else
+      this.running.set(view, event);
+    this.tellRuntime(event);
   }
 
   private report(entry: WebViewDownloadEntry): void {
+    this.count(entry);
     const download = entry.download;
     const now = this.now();
     const wait = entry.sentAt + Resources.webViewDownloadProgressInterval - now;
-    if (download.state === entry.sentState && download.state !== WebViewDownloadState.Progressing)
+    const isSame = download.state === entry.sentState && download.failure === entry.sentFailure;
+    if (isSame && download.state !== WebViewDownloadState.Progressing)
       return;
-    if (download.state === entry.sentState && wait > 0)
+    if (isSame && wait > 0)
       return this.reportLater(entry, wait);
     entry.sentState = download.state;
+    entry.sentFailure = download.failure;
     entry.sentAt = now;
     this.send(entry.windowId, new WebViewEvent(entry.module, entry.view, WebViewEventKind.Download, { [Resources.downloadField]: download.toJson() }));
   }
@@ -217,8 +333,7 @@ export class WebViewDownloadRegistry {
     }
   }
 
-  private static cancel(entry: WebViewDownloadEntry): void {
-    if (!entry.isEnded)
-      entry.item.cancel();
+  private static isShown(download: WebViewDownload): boolean {
+    return download.state === WebViewDownloadState.Completed || download.failure === WebViewDownloadFailure.Kept;
   }
 }

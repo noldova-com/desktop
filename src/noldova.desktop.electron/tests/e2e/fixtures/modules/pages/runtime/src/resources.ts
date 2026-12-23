@@ -77,5 +77,9 @@ export class Resources {
   public static readonly noElementMessage: string = "The page has no element with that id.";
   public static readonly nativeKeyCodeField: string = "nativeKeyCode";
   public static readonly dataField: string = "data";
+  public static readonly permitMethod: string = "pages.permit";
+  public static readonly permitField: string = "permit";
+  public static readonly runningMethod: string = "pages.running";
+  public static readonly runningField: string = "running";
   public static readonly noViewMessage: string = "The pages fixture has no web view at that place in its list.";
 }

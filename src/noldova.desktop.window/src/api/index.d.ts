@@ -1203,6 +1203,15 @@ export interface IWebViewNavigateOptions {
    * person or an agent asks for; `false` by default.
    */
   readonly isOpening?: boolean;
+
+  /**
+   * Whether the person asked for this address, by typing or choosing it or
+   * pressing a link that opens it here, so that a file it leads to, through
+   * redirects too, counts as pressed for: one file, until the view goes
+   * elsewhere. Never set it for an address that a page, a script or an agent
+   * chose; `false` by default.
+   */
+  readonly countsAsPress?: boolean;
 }
 
 /**
@@ -1468,6 +1477,27 @@ export interface IWebViewHandle {
    * ```
    */
   leaveFullScreenAsync(): Promise<void>;
+
+  /**
+   * Changes what the host does with the files the view's page downloads, from
+   * the next one on. {@link WebViewDownloads.Refuse} also cancels one that waits
+   * for the person; those that run go on. Where the runtime part decides too,
+   * the stricter of the two holds.
+   *
+   * @param choice What the host does with them.
+   * @returns A promise that settles once it holds; it rejects once the view is
+   * closed.
+   * @example
+   * ```ts
+   * import { WebViewDownloads } from "@noldova/desktop.protocol";
+   * import type { IWebViewHandle } from "@noldova/desktop.window";
+   *
+   * export function askWhereToSaveAsync(view: IWebViewHandle): Promise<void> {
+   *   return view.setDownloadsAsync(WebViewDownloads.Ask);
+   * }
+   * ```
+   */
+  setDownloadsAsync(choice: WebViewDownloads): Promise<void>;
 
   /**
    * Reads the view's zoom, which it keeps across its navigations and shares
@@ -4359,8 +4389,26 @@ export interface IWebViewOpenOptions {
   /**
    * What the host does with the files the view's page downloads;
    * {@link WebViewDownloads.Refuse} when left out.
+   * {@link IWebViewHandle.setDownloadsAsync} changes it later.
    */
   readonly downloads?: WebViewDownloads;
+
+  /**
+   * Whether a download the person didn't press for waits, as
+   * `WebViewDownloadState.Waiting`, until {@link IWindowWebViews.allowDownloadAsync}
+   * lets it start. One waits per view, and the view's next page cancels it.
+   * While one waits, its file has no name a person could take for it. `false`
+   * when left out: the page may then start three without a press.
+   */
+  readonly downloadsWait?: boolean;
+
+  /**
+   * Whether the module's runtime part decides over the view's downloads too,
+   * with `IRuntimeWebViews.setDownloadsAsync`: until its first call, and again
+   * once the runtime is gone, the view downloads nothing. `false` when left
+   * out.
+   */
+  readonly downloadsNeedPermit?: boolean;
 
   /**
    * The key of the session the host keeps for the view across restarts: its
@@ -4450,6 +4498,25 @@ export interface IWindowWebViews {
   downloadsAsync(): Promise<readonly WebViewDownload[]>;
 
   /**
+   * Lets a download that waits for the person start, and asks where to save it
+   * first when the view's choice is {@link WebViewDownloads.Ask}. Call it only
+   * when the person said so.
+   *
+   * @param id The download's id.
+   * @returns A promise of whether it was let start, as it isn't when it doesn't
+   * wait, or the id isn't one of the module's downloads in this window.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function allow(context: IWindowPartContext, id: string): Promise<boolean> {
+   *   return context.webViews.allowDownloadAsync(id);
+   * }
+   * ```
+   */
+  allowDownloadAsync(id: string): Promise<boolean>;
+
+  /**
    * Pauses a download that is progressing.
    *
    * @param id The download's id.
@@ -4520,7 +4587,8 @@ export interface IWindowWebViews {
   openDownloadAsync(id: string): Promise<boolean>;
 
   /**
-   * Shows a completed download selected in the system's file manager.
+   * Shows a completed download selected in the system's file manager, or one
+   * that failed but whose file was kept, `WebViewDownloadFailure.Kept`.
    *
    * @param id The download's id.
    * @returns A promise of whether the host shown it, as it didn't when it isn't completed or the file is gone,
@@ -4535,6 +4603,24 @@ export interface IWindowWebViews {
    * ```
    */
   showDownloadAsync(id: string): Promise<boolean>;
+
+  /**
+   * Takes an ended download out of the module's list. Its file stays.
+   *
+   * @param id The download's id.
+   * @returns A promise of whether it was taken out, as it isn't while it waits,
+   * runs or is paused, or the id isn't one of the module's downloads in this
+   * window.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function remove(context: IWindowPartContext, id: string): Promise<boolean> {
+   *   return context.webViews.removeDownloadAsync(id);
+   * }
+   * ```
+   */
+  removeDownloadAsync(id: string): Promise<boolean>;
 }
 
 /**

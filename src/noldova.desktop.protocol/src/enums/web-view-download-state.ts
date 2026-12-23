@@ -7,6 +7,7 @@
  */
 
 export enum WebViewDownloadState {
+  Waiting = "Waiting",
   Progressing = "Progressing",
   Paused = "Paused",
   Completed = "Completed",
