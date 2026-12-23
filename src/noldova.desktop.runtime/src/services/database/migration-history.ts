@@ -17,14 +17,18 @@ import { Resources } from "../../resources.js";
 
 export class MigrationHistory {
   public static prepare(connection: DatabaseSync, name: string, migrations: readonly Migration[]): readonly string[] {
-    const tables = connection.prepare(Resources.readTablesStatement).all().map(t => t[Resources.nameColumn]);
-    if (!tables.includes(Resources.historyTableName)) {
-      if (tables.length > 0)
-        throw new UnknownSchemaException(UnknownSchemaFailure.TablesWithoutHistory, name);
-      connection.exec(Resources.createHistoryStatement);
-      return [];
-    }
+    const applied = MigrationHistory.read(connection, name, migrations);
+    if (!Object.isNull(applied))
+      return applied;
+    if (MigrationHistory.listTables(connection).length > 0)
+      throw new UnknownSchemaException(UnknownSchemaFailure.TablesWithoutHistory, name);
+    connection.exec(Resources.createHistoryStatement);
+    return [];
+  }
 
+  public static read(connection: DatabaseSync, name: string, migrations: readonly Migration[]): readonly string[] | null {
+    if (!MigrationHistory.listTables(connection).includes(Resources.historyTableName))
+      return null;
     const history = connection.prepare(Resources.readHistoryStatement).all();
     if (history.length > migrations.length)
       throw new UnknownSchemaException(UnknownSchemaFailure.HistoryNewer, name);
@@ -32,5 +36,9 @@ export class MigrationHistory {
     if (!history.every((t, index) => t[Resources.positionColumn] === index + 1 && t[Resources.idColumn] === known[index]))
       throw new UnknownSchemaException(UnknownSchemaFailure.HistoryNotRecognized, name);
     return known.slice(0, history.length);
+  }
+
+  private static listTables(connection: DatabaseSync): readonly unknown[] {
+    return connection.prepare(Resources.readTablesStatement).all().map(t => t[Resources.nameColumn]);
   }
 }

@@ -611,6 +611,20 @@ describe("SettingRowComponent", () => {
     expect([noted, described()]).toEqual([[description, "Shows as 13:05"], [description, "Shows as 13:05", "Enter a whole number from 12 to 18."]]);
   });
 
+  it("describes a checkbox by its note, also when the note comes, changes or goes later", () => {
+    const row = render(SettingsFixture.define("notes.daily", "Daily backup", "Back up every day.", SettingType.boolean(), false, "Notes", "Backups"), false);
+    const box = DomFixture.oneOf(row, "input[type=checkbox]", HTMLInputElement);
+    const described: (string | null)[] = [];
+    for (const note of [null, "Last backup: 8:45 PM", "Last backup: 9:05 PM", null]) {
+      fixture.componentRef.setInput("note", note);
+      fixture.detectChanges();
+      const id = box.getAttribute("aria-describedby");
+      described.push(id === null ? null : String(document.getElementById(id)?.textContent));
+    }
+
+    expect(described).toEqual([null, "Last backup: 8:45 PM", "Last backup: 9:05 PM", null]);
+  });
+
   it("shows the note it is given about the spelling languages, under the languages offered or alone", () => {
     const row = render(SettingsFixture.spellCheckLanguages);
 

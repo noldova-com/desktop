@@ -6,11 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, type Signal, computed, inject } from "@angular/core";
+import { Component, inject } from "@angular/core";
 
-import "@noldova/context.core";
 import { ButtonComponent, ButtonVariant, DialogComponent } from "@noldova/ui.components.angular";
 
+import type { RestoreQuestion } from "../../models/restore-question.js";
 import { DatabaseRestoreService } from "../../services/database-restore.service.js";
 import { TimeFormatService } from "../../services/time-format.service.js";
 import { Resources } from "../../../resources.js";
@@ -27,10 +27,10 @@ export class RestoreDialogComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly restores: DatabaseRestoreService = inject(DatabaseRestoreService);
-  protected readonly text: Signal<string> = computed(() => {
-    const question = this.restores.question();
-    return Object.isNull(question) ? String.empty : Resources.formatRestoreText(question.displayName, this.times.dateTime(question.backupMadeAt));
-  });
+
+  protected describe(question: RestoreQuestion): string {
+    return Resources.formatRestoreText(question.displayName, this.times.dateTime(question.backupMadeAt));
+  }
 
   protected restore(): void {
     void this.restores.restoreAsync();

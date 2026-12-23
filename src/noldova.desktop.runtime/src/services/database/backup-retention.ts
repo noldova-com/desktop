@@ -88,7 +88,7 @@ export class BackupRetention {
     }
     try {
       const status = await BackupRetention.findOwnAsync(file);
-      if (Object.isNull(status))
+      if (Object.isNull(status) || await FilePresence.existsAsync(`${file}${Resources.restoredSuffix}`))
         return;
       await BackupRetention.removeAsync(file, [String.empty, ...Resources.backupSideSuffixes], diagnostics);
       if (!await FilePresence.existsAsync(file))
@@ -153,7 +153,7 @@ export class BackupRetention {
     const verified: BackupFileName[] = [];
     for (const name of names) {
       const parsed = BackupFileName.parse(name, series);
-      if (Object.isNull(parsed) || parsed.stamp > through || names.includes(`${name}${Resources.unreportedSuffix}`))
+      if (Object.isNull(parsed) || parsed.stamp > through || [Resources.unreportedSuffix, Resources.restoredSuffix].some(t => names.includes(`${name}${t}`)))
         continue;
       const file = path.join(folder, name);
       const status = await lstat(file, { bigint: true });

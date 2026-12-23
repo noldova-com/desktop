@@ -14,6 +14,7 @@ import type { Writable } from "node:stream";
 import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 
+import { RestoreState } from "../../enums/restore-state.js";
 import { BackupVerificationException } from "../../exceptions/backup-verification.exception.js";
 import { RestoreUnfinishedException } from "../../exceptions/restore-unfinished.exception.js";
 import type { Migration } from "../../models/migration.js";
@@ -26,6 +27,7 @@ import { BackupSpace } from "./backup-space.js";
 import { DatabaseIo } from "./database-io.js";
 import { MigrationHistory } from "./migration-history.js";
 import { RestoreRequest } from "./restore-request.js";
+import { RestoreSources } from "./restore-sources.js";
 
 export class DatabaseRestore {
   private readonly file: string;
@@ -35,11 +37,13 @@ export class DatabaseRestore {
   private readonly checkAsync: (file: string) => Promise<string | null>;
   private readonly signal: AbortSignal;
   private readonly diagnostics: Writable;
+  private readonly flushFolderAsync: (folder: string) => Promise<void>;
   private readonly folder: string;
   private readonly restoring: string;
+  private isCopySound: boolean = false;
 
   public constructor(file: string, owner: string, backupsFolder: string, renamer: FileRenamer, checkAsync: (file: string) => Promise<string | null>,
-    signal: AbortSignal, diagnostics: Writable) {
+    signal: AbortSignal, diagnostics: Writable, flushFolderAsync: (folder: string) => Promise<void> = t => FileFlush.flushFolderAsync(t)) {
     this.file = file;
     this.owner = owner;
     this.backupsFolder = backupsFolder;
@@ -47,39 +51,60 @@ export class DatabaseRestore {
     this.checkAsync = checkAsync;
     this.signal = signal;
     this.diagnostics = diagnostics;
+    this.flushFolderAsync = flushFolderAsync;
     this.folder = path.dirname(file);
     this.restoring = `${file}${Resources.restoringSuffix}`;
   }
 
   public async runAsync(migrations: readonly Migration[]): Promise<unknown> {
-    const request = await RestoreRequest.readAsync(this.file);
+    let request = await RestoreRequest.readAsync(this.file);
     if (Object.isNull(request))
       return null;
-    const aside = Resources.formatDamagedFolderName(this.file, request.stamp);
+    let failure: unknown = request.state === RestoreState.Returning ? new RestoreUnfinishedException(this.file) : null;
     try {
-      if (await FilePresence.existsAsync(this.restoring))
-        await this.requireSoundAsync(this.restoring);
-      else if (!await this.isDoneAsync(aside))
-        await this.stageAsync(request, migrations);
-      if (await FilePresence.existsAsync(this.restoring))
-        await this.exchangeAsync(aside);
+      while (request.state !== RestoreState.Done && request.state !== RestoreState.Returning)
+        request = await this.advanceAsync(request, migrations);
     }
     catch (error) {
-      if (this.signal.aborted)
+      if (this.signal.aborted || error instanceof RestoreUnfinishedException)
         throw new RestoreUnfinishedException(this.file, new ExceptionOptions(error));
-      await this.putBackAsync(aside, error);
-      await rm(this.restoring, { force: true });
-      await RestoreRequest.removeAsync(this.file);
-      this.diagnostics.write(Resources.formatDatabaseNotRestored(this.file, request.backup, String(error)));
-      return error;
+      failure = error;
+      request = await this.turnBackAsync(request, error);
     }
-    await RestoreRequest.removeAsync(this.file);
-    this.diagnostics.write(Resources.formatDatabaseRestored(this.file, request.backup, aside));
-    return null;
+    if (request.state === RestoreState.Returning)
+      request = await this.putBackAsync(request, failure);
+    if (!Object.isNull(failure))
+      this.diagnostics.write(Resources.formatDatabaseNotRestored(this.file, request.backup, String(failure)));
+    await this.cleanUpAsync();
+    return failure;
   }
 
-  private async isDoneAsync(aside: string): Promise<boolean> {
-    return await FilePresence.existsAsync(this.file) && await FilePresence.existsAsync(path.join(aside, path.basename(this.file)));
+  private async advanceAsync(request: RestoreRequest, migrations: readonly Migration[]): Promise<RestoreRequest> {
+    if (request.state === RestoreState.Asked) {
+      await FilePresence.unlessMissingAsync(rmdir(this.locateFolder(request)));
+      await this.stageAsync(request, migrations);
+      return await this.enterAsync(request, RestoreState.Moving);
+    }
+    if (request.state === RestoreState.Moving) {
+      await this.requireCopyAsync(this.restoring, request, migrations);
+      await this.moveAsideAsync(request);
+      return await this.enterAsync(request, RestoreState.Placing);
+    }
+    await this.placeAsync(request, migrations);
+    const done = await this.enterAsync(request, RestoreState.Done);
+    this.diagnostics.write(Resources.formatDatabaseRestored(this.file, request.backup, this.locateFolder(request)));
+    return done;
+  }
+
+  private async enterAsync(request: RestoreRequest, state: RestoreState): Promise<RestoreRequest> {
+    const next = request.withState(state);
+    try {
+      await next.writeAsync(this.file, this.renamer, this.flushFolderAsync);
+    }
+    catch (error) {
+      throw new RestoreUnfinishedException(this.file, new ExceptionOptions(error));
+    }
+    return next;
   }
 
   private async stageAsync(request: RestoreRequest, migrations: readonly Migration[]): Promise<void> {
@@ -89,10 +114,11 @@ export class DatabaseRestore {
     try {
       await this.copyAsync(backup, temporary);
       DatabaseIo.run(temporary, () => this.mark(temporary, request.madeAt, migrations));
-      await this.requireSoundAsync(temporary);
+      await this.requireCopyAsync(temporary, request, migrations);
       await FileFlush.flushAsync(temporary);
+      await RestoreSources.markAsync(backup, request.stamp);
       await this.renamer.renameAsync(temporary, this.restoring);
-      await FileFlush.flushFolderAsync(this.folder);
+      await this.flushFolderAsync(this.folder);
     }
     finally {
       for (const suffix of Resources.databaseFileSuffixes)
@@ -100,10 +126,18 @@ export class DatabaseRestore {
     }
   }
 
-  private async requireSoundAsync(file: string): Promise<void> {
+  private async requireCopyAsync(file: string, request: RestoreRequest, migrations: readonly Migration[]): Promise<void> {
+    if (this.isCopySound)
+      return;
+    const madeAt = DatabaseIo.run(file, () => this.readMark(file, migrations));
+    if (madeAt !== request.madeAt.toISOString()) {
+      const options = new ExceptionOptions(Resources.restoredCopyUnknown);
+      throw file === this.file ? new RestoreUnfinishedException(file, options) : new BackupVerificationException(options);
+    }
     const problem = await this.checkAsync(file);
     if (!Object.isNull(problem))
       throw new BackupVerificationException(new ExceptionOptions(problem));
+    this.isCopySound = true;
   }
 
   private async copyAsync(backup: string, temporary: string): Promise<void> {
@@ -120,8 +154,8 @@ export class DatabaseRestore {
   private mark(file: string, madeAt: Date, migrations: readonly Migration[]): void {
     const connection = new DatabaseSync(file);
     try {
+      this.requireHistory(connection, migrations);
       connection.exec(Resources.rollbackJournalStatement);
-      MigrationHistory.prepare(connection, Resources.formatModuleDatabaseName(this.owner), migrations);
       connection.exec(Resources.createRestoredStatement);
       connection.exec(Resources.clearRestoredStatement);
       connection.prepare(Resources.insertRestoredStatement).run(madeAt.toISOString());
@@ -131,41 +165,114 @@ export class DatabaseRestore {
     }
   }
 
-  private async exchangeAsync(aside: string): Promise<void> {
-    await mkdir(aside, { recursive: true, mode: Resources.privateFolderMode });
-    for (const suffix of Resources.databaseFileSuffixes)
-      await this.moveAsync(`${this.file}${suffix}`, this.locateAside(aside, suffix));
-    await FileFlush.flushFolderAsync(aside);
-    await FileFlush.flushFolderAsync(this.folder);
-    await this.renamer.renameAsync(this.restoring, this.file);
-    await FileFlush.flushFolderAsync(this.folder);
+  private readMark(file: string, migrations: readonly Migration[]): unknown {
+    const connection = new DatabaseSync(file, { readOnly: true });
+    try {
+      this.requireHistory(connection, migrations);
+      return Object.isUndefined(connection.prepare(Resources.findRestoredStatement).get())
+        ? null
+        : connection.prepare(Resources.readRestoredStatement).get()?.[Resources.backupMadeAtColumn];
+    }
+    finally {
+      connection.close();
+    }
   }
 
-  private async putBackAsync(aside: string, cause: unknown): Promise<void> {
+  private requireHistory(connection: DatabaseSync, migrations: readonly Migration[]): void {
+    const applied = MigrationHistory.read(connection, Resources.formatModuleDatabaseName(this.owner), migrations);
+    if (Object.isNull(applied) || (applied.length === 0 && migrations.length > 0))
+      throw new BackupVerificationException(new ExceptionOptions(Resources.restoredCopyEmpty));
+  }
+
+  private async moveAsideAsync(request: RestoreRequest): Promise<void> {
+    const aside = this.locateFolder(request);
+    await mkdir(aside, { recursive: true, mode: Resources.privateFolderMode });
+    for (const suffix of Resources.databaseFileSuffixes)
+      await this.moveAsync(`${this.file}${suffix}`, this.locateAside(request, suffix));
+    await this.flushFolderAsync(aside);
+    await this.flushFolderAsync(this.folder);
+  }
+
+  private async placeAsync(request: RestoreRequest, migrations: readonly Migration[]): Promise<void> {
+    for (const suffix of Resources.databaseFileSuffixes.filter(t => t.length > 0))
+      await this.requireFreeAsync(`${this.file}${suffix}`);
+    const isStaged = await FilePresence.existsAsync(this.restoring);
+    await this.requireCopyAsync(isStaged ? this.restoring : this.file, request, migrations);
+    if (isStaged)
+      await this.moveAsync(this.restoring, this.file);
+    await this.flushFolderAsync(this.folder);
+  }
+
+  private async turnBackAsync(request: RestoreRequest, cause: unknown): Promise<RestoreRequest> {
     try {
-      for (const suffix of [...Resources.databaseFileSuffixes].reverse())
-        await this.moveAsync(this.locateAside(aside, suffix), `${this.file}${suffix}`);
-      if ((await FilePresence.unlessMissingAsync(readdir(aside)))?.length === 0)
-        await rmdir(aside);
-      await FileFlush.flushFolderAsync(this.folder);
+      if (request.state === RestoreState.Asked) {
+        await this.requireDatabaseAsync();
+        return await this.enterAsync(request, RestoreState.Done);
+      }
+      if (request.state === RestoreState.Placing && !await FilePresence.existsAsync(this.restoring)) {
+        await this.moveAsync(this.file, this.restoring);
+        await this.flushFolderAsync(this.folder);
+      }
+      return await this.enterAsync(request, RestoreState.Returning);
     }
     catch (error) {
-      this.diagnostics.write(Resources.formatDatabaseNotPutBack(this.file, aside, String(error)));
-      throw new RestoreUnfinishedException(this.file, new ExceptionOptions(cause));
+      throw this.stay(request, error, cause);
     }
-    if (!await FilePresence.existsAsync(this.file))
-      throw new RestoreUnfinishedException(this.file, new ExceptionOptions(cause));
+  }
+
+  private async putBackAsync(request: RestoreRequest, cause: unknown): Promise<RestoreRequest> {
+    try {
+      for (const suffix of [...Resources.databaseFileSuffixes].reverse())
+        await this.moveAsync(this.locateAside(request, suffix), `${this.file}${suffix}`);
+      if ((await FilePresence.unlessMissingAsync(readdir(this.locateFolder(request))))?.length === 0)
+        await rmdir(this.locateFolder(request));
+      await this.requireDatabaseAsync();
+      await this.flushFolderAsync(this.folder);
+      return await this.enterAsync(request, RestoreState.Done);
+    }
+    catch (error) {
+      throw this.stay(request, error, cause);
+    }
+  }
+
+  private stay(request: RestoreRequest, error: unknown, cause: unknown): RestoreUnfinishedException {
+    this.diagnostics.write(Resources.formatDatabaseNotPutBack(this.file, this.locateFolder(request), String(error)));
+    return new RestoreUnfinishedException(this.file, new ExceptionOptions(cause));
+  }
+
+  private async cleanUpAsync(): Promise<void> {
+    try {
+      await rm(this.restoring, { force: true });
+      await RestoreRequest.removeAsync(this.file);
+      await this.flushFolderAsync(this.folder);
+    }
+    catch (error) {
+      this.diagnostics.write(Resources.formatRestoreNotCleanedUp(this.file, String(error)));
+    }
   }
 
   private async moveAsync(from: string, to: string): Promise<void> {
     if (!await FilePresence.existsAsync(from))
       return;
-    if (await FilePresence.existsAsync(to))
-      throw new RestoreUnfinishedException(this.file);
+    await this.requireFreeAsync(to);
     await this.renamer.renameAsync(from, to);
   }
 
-  private locateAside(aside: string, suffix: string): string {
-    return path.join(aside, `${path.basename(this.file)}${suffix}`);
+  private async requireFreeAsync(file: string): Promise<void> {
+    if (await FilePresence.existsAsync(file))
+      throw new RestoreUnfinishedException(this.file, new ExceptionOptions(Resources.formatRestoreBlocked(file)));
+  }
+
+  private async requireDatabaseAsync(): Promise<void> {
+    if (!await FilePresence.existsAsync(this.file))
+      throw new RestoreUnfinishedException(this.file, new ExceptionOptions(Resources.restoreWithoutDatabase));
+  }
+
+  private locateFolder(request: RestoreRequest): string {
+    return Resources.formatDamagedFolderName(this.file, request.stamp);
+  }
+
+  private locateAside(request: RestoreRequest, suffix: string): string {
+    return path.join(this.locateFolder(request), `${path.basename(this.file)}${suffix}`);
   }
 }

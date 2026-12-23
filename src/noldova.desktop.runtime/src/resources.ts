@@ -191,7 +191,7 @@ export class Resources {
   public static readonly restoreRequestSuffix: string = "-restore";
   public static readonly restoringSuffix: string = "-restoring";
   public static readonly restoreRequestPattern: RegExp =
-    /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily)-\d{8}T\d{6}Z\.sqlite)\n(\d{8}T\d{6}Z)\n$/u;
+    /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily)-\d{8}T\d{6}Z\.sqlite)\n(\d{8}T\d{6}Z)\n([A-Za-z]+)\n$/u;
   public static readonly backupStampPattern: RegExp = /-(\d{8}T\d{6}Z)\.sqlite$/u;
   public static readonly existingWriteFlag: string = "r+";
   public static readonly createRestoredStatement: string = "CREATE TABLE IF NOT EXISTS desktop_restored (backup_made_at TEXT NOT NULL) STRICT";
@@ -214,7 +214,12 @@ export class Resources {
   public static readonly backupGoodDays: number = 7;
   public static readonly recordSeparator: string = " ";
   public static readonly recordPattern: RegExp = /^\d+(?: \d+){4}$/u;
-  public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record", "-source", "-unchecked", "-unreported", "-damaged", "-days", "-covered"];
+  public static readonly backupSideSuffixes: readonly string[] =
+    ["-wal", "-shm", "-journal", "-record", "-source", "-unchecked", "-unreported", "-damaged", "-days", "-covered", "-restored"];
+  public static readonly restoredSuffix: string = "-restored";
+  public static readonly restoreSourcePattern: RegExp =
+    /^(([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-(?:before-(?:migration-\d+|update)|daily)-(\d{8}T\d{6}Z)\.sqlite)-restored$/u;
+  public static readonly restoredDaysPattern: RegExp = /^\d{8}T\d{6}Z\n(?:\d{8}\n)*$/u;
   public static readonly backupSpaceMargin: number = 1.1;
   public static readonly minimumMigrationSpaceBytes: number = 100_000_000;
   public static readonly windowsTemporaryVariables: readonly string[] = ["TMP", "TEMP", "USERPROFILE"];
@@ -229,7 +234,7 @@ export class Resources {
   public static readonly unmeasuredStepLimit: number = 900_000;
   public static readonly startProgressWaitPattern: RegExp = /^\d+ \d+ (\d+)(?: migrate)?$/u;
   public static readonly startProgressAnnouncementPattern: RegExp = /^([1-9]\d{0,8}) \d+ (\d+)(?: migrate)?$/u;
-  public static readonly startActivityPattern: RegExp = /^([1-9]\d{0,8}) \d+(?: \d+)? (migrate)$/u;
+  public static readonly startActivityPattern: RegExp = /^([1-9]\d{0,8}) \d+(?: \d+)? (migrate|restore)$/u;
   public static readonly permitSuffixPattern: RegExp = /^\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\.quit)?$/u;
   public static readonly backupActivityPattern: RegExp = /^([1-9]\d{0,8}) \d+ (copy|verify) ([0-9a-f-]{36})$/u;
   public static readonly quitSuffix: string = ".quit";
@@ -237,9 +242,11 @@ export class Resources {
   public static readonly copyActivity: string = "copy";
   public static readonly verifyActivity: string = "verify";
   public static readonly migrateActivity: string = "migrate";
+  public static readonly restoreActivity: string = "restore";
   public static readonly copyingDatabase: string = "Copying your data";
   public static readonly checkingBackup: string = "Checking the copy of your data";
   public static readonly migratingDatabase: string = "Updating your data";
+  public static readonly restoringBackup: string = "Restoring your backup";
   public static readonly historyTableName: string = "migration_history";
   public static readonly createHistoryStatement: string = "CREATE TABLE migration_history (position INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE) STRICT";
   public static readonly readHistoryStatement: string = "SELECT position, id FROM migration_history ORDER BY position";
@@ -524,7 +531,7 @@ export class Resources {
   public static readonly pageSizeColumn: string = "page_size";
   public static readonly backupExtension: string = ".sqlite";
   public static readonly backupGuardFileName: string = ".backup-guard";
-  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-unchecked|-unreported|-damaged|-days|-covered|-clone)?$/u;
+  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-unchecked|-unreported|-damaged|-days|-covered|-restored|-clone)?$/u;
   public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-(?:before-(?:migration|update)|daily)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
   public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-(?:[2-9]|[1-9]\d+)|update)|daily)-(\d{8}T\d{6}Z)\.sqlite\.tmp(?:-journal|-wal|-shm|-clone)?$/u;
   public static readonly timestampPattern: RegExp = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/u;
@@ -650,6 +657,10 @@ export class Resources {
   public static readonly noCheckedBackup: string = "There is no older backup that passed its check.";
   public static readonly checkedBackupReady: string = "A backup that passed its check is ready.";
   public static readonly restoreUnfinished: string = "Restoring its backup didn't finish.";
+  public static readonly restoreUnsettled: string = "This version of the module can't finish restoring its backup.";
+  public static readonly restoredCopyUnknown: string = "The copy isn't the one this restore made.";
+  public static readonly restoredCopyEmpty: string = "The backup holds no database of this module.";
+  public static readonly restoreWithoutDatabase: string = "There is no database to go back to.";
   public static readonly backupUnverified: string = "The database backup did not pass its integrity check.";
   public static readonly shellDatabaseName: string = "shell database";
   public static readonly moduleDatabaseExtension: string = ".sqlite";
@@ -2474,8 +2485,20 @@ export class Resources {
     return `${file}${Resources.damagedFolderInfix}${timestamp}`;
   }
 
-  public static formatRestoreRequest(backup: string, timestamp: string): string {
-    return `${backup}\n${timestamp}\n`;
+  public static formatRestoreRequest(backup: string, timestamp: string, state: string): string {
+    return `${backup}\n${timestamp}\n${state}\n`;
+  }
+
+  public static formatRestoreBlocked(file: string): string {
+    return `${file} is there already.`;
+  }
+
+  public static formatRestoreNotCleanedUp(file: string, reason: string): string {
+    return `The runtime could not remove what a restore of ${file} left beside it, so the next start tries again: ${reason}\n`;
+  }
+
+  public static formatRestoreRequestNotFlushed(file: string, reason: string): string {
+    return `The runtime could not flush the restore request of ${file} to the drive: ${reason}\n`;
   }
 
   public static formatDatabaseRestored(file: string, backup: string, folder: string): string {

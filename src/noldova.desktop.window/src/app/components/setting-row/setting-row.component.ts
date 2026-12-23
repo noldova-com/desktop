@@ -15,14 +15,15 @@ import type { JsonValue } from "@noldova/context.json";
 import { type SettingDefinition, SettingKind, type SettingOption } from "@noldova/desktop.protocol";
 
 import { Resources } from "../../../resources.js";
+import { DescribedCheckboxDirective } from "../../directives/described-checkbox.directive.js";
 import { TextEntry } from "../../models/text-entry.js";
 import { HighlightedTextComponent } from "../highlighted-text/highlighted-text.component.js";
 import { SettingListComponent } from "../setting-list/setting-list.component.js";
 
 @Component({
   selector: "nol-setting-row",
-  imports: [ButtonComponent, CheckboxComponent, ChoicePillsComponent, FieldMessageComponent, HighlightedTextComponent, SelectComponent, SettingListComponent, SliderComponent, TextFieldComponent,
-    TooltipDirective],
+  imports: [ButtonComponent, CheckboxComponent, ChoicePillsComponent, DescribedCheckboxDirective, FieldMessageComponent, HighlightedTextComponent,
+    SelectComponent, SettingListComponent, SliderComponent, TextFieldComponent, TooltipDirective],
   templateUrl: "./setting-row.component.html",
   styleUrl: "./setting-row.component.css",
   host: {

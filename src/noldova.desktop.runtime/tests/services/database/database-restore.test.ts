@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -73,58 +73,199 @@ export class DatabaseRestoreTests {
   @TestData(4, false)
   @TestData(5, true)
   @TestData(5, false)
-  public async finishesAtTheNextStartWhenTheAppEndsAroundAnyMove(move: number, isMoved: boolean): Promise<void> {
+  @TestData(6, true)
+  @TestData(6, false)
+  @TestData(7, true)
+  @TestData(7, false)
+  @TestData(8, true)
+  @TestData(8, false)
+  public async finishesAtTheNextStartWhenTheAppEndsAroundAnyStep(step: number, isTaken: boolean): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = await DatabaseRestoreTests.prepareAsync(folder.path);
     await DatabaseRestoreTests.requestAsync(directory);
-    const ending = new AbortController();
-    let moves = 0;
-    const renamer = new FileRenamer(async (from, to) => {
-      if (++moves !== move)
-        return rename(from, to);
-      if (isMoved)
-        await rename(from, to);
-      ending.abort();
-      throw new Error("The app ended.");
-    });
 
-    const first = DatabaseRestoreTests.create(directory, settings, renamer, ending.signal).runAsync(DatabaseRestoreTests.MIGRATIONS);
-    await Assert.throwsAsync(() => first, RestoreUnfinishedException);
+    await DatabaseRestoreTests.endAtAsync(directory, settings, step, isTaken);
     const failure = await DatabaseRestoreTests.create(directory, settings).runAsync(DatabaseRestoreTests.MIGRATIONS);
 
     Assert.isNull(failure);
-    Assert.areEqual(DatabaseRestoreTests.RESTORED, await DatabaseRestoreTests.listAsync(directory));
-    Assert.areEqual("kept from 2026-10-01T08:00:00.000Z", DatabaseRestoreTests.describe(directory));
-    Assert.areEqual("damaged", await readFile(path.join(DatabaseRestoreTests.locateAside(directory), "notes.sqlite"), "utf8"));
+    Assert.areEqual("restored", await DatabaseRestoreTests.describeWholeAsync(directory));
   }
 
   @TestMethod
   @TestData(1)
+  @TestData(2)
+  @TestData(3)
   @TestData(4)
-  public async checksTheCopyAgainAtTheNextStartAndPutsTheDatabaseBackWhenItFails(moves: number): Promise<void> {
+  @TestData(5)
+  @TestData(6)
+  @TestData(7)
+  public async checksTheCopyAgainAtTheNextStartAndPutsTheDatabaseBackWhenItFails(step: number): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = await DatabaseRestoreTests.prepareAsync(folder.path);
     await DatabaseRestoreTests.requestAsync(directory);
-    const ending = new AbortController();
-    let done = 0;
-    const renamer = new FileRenamer(async (from, to) => {
-      if (++done > moves)
-        throw new Error("The app ended.");
-      await rename(from, to);
-      if (done === moves)
-        ending.abort();
-    });
 
-    const first = DatabaseRestoreTests.create(directory, settings, renamer, ending.signal).runAsync(DatabaseRestoreTests.MIGRATIONS);
-    await Assert.throwsAsync(() => first, RestoreUnfinishedException);
+    await DatabaseRestoreTests.endAtAsync(directory, settings, step, true);
     const failure = await DatabaseRestoreTests.create(directory, settings, new FileRenamer(), new AbortController().signal, "row 1 missing")
       .runAsync(DatabaseRestoreTests.MIGRATIONS);
 
     Assert.isTrue(failure instanceof BackupVerificationException, String(failure));
-    Assert.areEqual(DatabaseRestoreTests.UNTOUCHED, await DatabaseRestoreTests.listAsync(directory));
-    Assert.areEqual("damaged", await readFile(directory.locateModuleDatabase("notes"), "utf8"));
+    Assert.areEqual("untouched", await DatabaseRestoreTests.describeWholeAsync(directory));
+  }
+
+  @TestMethod
+  @TestData(1, "untouched")
+  @TestData(2, "closed, then restored")
+  @TestData(3, "untouched")
+  @TestData(4, "untouched")
+  @TestData(5, "untouched")
+  @TestData(6, "closed, then restored")
+  @TestData(7, "untouched")
+  @TestData(8, "closed, then restored")
+  public async endsWithOneWholeDatabaseWhenAnyStepFails(step: number, expected: string): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DatabaseRestoreTests.prepareAsync(folder.path);
+    await DatabaseRestoreTests.requestAsync(directory);
+    let steps = 0;
+    const renamer = new FileRenamer((from, to) => ++steps === step ? Promise.reject(new Error("The step failed.")) : rename(from, to));
+
+    const found = await DatabaseRestoreTests.runTwiceAsync(directory, settings, DatabaseRestoreTests.create(directory, settings, renamer));
+
+    Assert.areEqual(expected, found);
+  }
+
+  @TestMethod
+  @TestData(1, "untouched")
+  @TestData(2, "closed, then restored")
+  @TestData(3, "untouched")
+  @TestData(4, "untouched")
+  @TestData(5, "closed, then restored")
+  @TestData(6, "untouched")
+  @TestData(7, "closed, then restored")
+  @TestData(8, "restored")
+  public async endsWithOneWholeDatabaseWhenAFlushFails(flush: number, expected: string): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DatabaseRestoreTests.prepareAsync(folder.path);
+    await DatabaseRestoreTests.requestAsync(directory);
+    let flushes = 0;
+    const restore = DatabaseRestoreTests.create(directory, settings, new FileRenamer(), new AbortController().signal, null,
+      () => ++flushes === flush ? Promise.reject(new Error("The drive refused.")) : Promise.resolve());
+
+    const found = await DatabaseRestoreTests.runTwiceAsync(directory, settings, restore);
+
+    Assert.areEqual(expected, found);
+  }
+
+  @TestMethod
+  @TestData(1, "closed, then untouched")
+  @TestData(2, "closed, then restored")
+  @TestData(3, "closed, then untouched")
+  @TestData(4, "closed, then untouched")
+  @TestData(5, "closed, then restored")
+  @TestData(6, "closed, then restored")
+  @TestData(7, "closed, then restored")
+  public async endsWithOneWholeDatabaseWhenTheDriveRefusesEveryFlushFromOneOn(flush: number, expected: string): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DatabaseRestoreTests.prepareAsync(folder.path);
+    await DatabaseRestoreTests.requestAsync(directory);
+    let flushes = 0;
+    const restore = DatabaseRestoreTests.create(directory, settings, new FileRenamer(), new AbortController().signal, null,
+      () => ++flushes >= flush ? Promise.reject(new Error("The drive refused.")) : Promise.resolve());
+
+    const found = await DatabaseRestoreTests.runTwiceAsync(directory, settings, restore);
+
+    Assert.areEqual(expected, found);
+  }
+
+  @TestMethod
+  @TestData(8, false, "restored")
+  @TestData(8, true, "untouched")
+  @TestData(9, false, "untouched")
+  @TestData(9, true, "untouched")
+  @TestData(10, false, "untouched")
+  @TestData(10, true, "untouched")
+  @TestData(11, false, "untouched")
+  @TestData(11, true, "untouched")
+  @TestData(12, false, "untouched")
+  @TestData(12, true, "untouched")
+  public async goesOnPuttingTheDatabaseBackWhenTheAppEndsMeanwhile(step: number, isTaken: boolean, expected: string): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DatabaseRestoreTests.prepareAsync(folder.path);
+    await DatabaseRestoreTests.requestAsync(directory);
+
+    await DatabaseRestoreTests.endAtAsync(directory, settings, step, isTaken, 7);
+    const failure = await DatabaseRestoreTests.create(directory, settings).runAsync(DatabaseRestoreTests.MIGRATIONS);
+
+    Assert.areEqual(expected, await DatabaseRestoreTests.describeWholeAsync(directory));
+    Assert.areEqual(expected === "untouched" && !(step === 12 && isTaken), failure instanceof RestoreUnfinishedException);
+  }
+
+  @TestMethod
+  public async putsTheDatabaseBackThoughAnotherProgramLeftAFileInItsFolder(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DatabaseRestoreTests.prepareAsync(folder.path);
+    await DatabaseRestoreTests.requestAsync(directory);
+    const aside = DatabaseRestoreTests.locateAside(directory);
+
+    await DatabaseRestoreTests.endAtAsync(directory, settings, 6, true);
+    await writeFile(path.join(aside, "view.settings"), "columns");
+    const failure = await DatabaseRestoreTests.create(directory, settings, new FileRenamer(), new AbortController().signal, "row 1 missing")
+      .runAsync(DatabaseRestoreTests.MIGRATIONS);
+
+    Assert.isTrue(failure instanceof BackupVerificationException, String(failure));
+    Assert.areEqual("view.settings", (await readdir(aside)).join());
+    Assert.areEqual("damaged log", await DatabaseRestoreTests.readPairAsync(path.dirname(aside)));
+  }
+
+  @TestMethod
+  @TestData("", "damaged")
+  @TestData("-wal", "log of another program")
+  public async leavesAFileItDidNotMakeAtTheDatabasesPlaceAndStaysClosed(suffix: string, content: string): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DatabaseRestoreTests.prepareAsync(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    await DatabaseRestoreTests.requestAsync(directory);
+    await DatabaseRestoreTests.endAtAsync(directory, settings, 7, true);
+    if (suffix.length > 0)
+      await writeFile(`${file}${suffix}`, content);
+    else {
+      await rm(file);
+      await copyFile(path.join(directory.backupsFolder, DatabaseRestoreTests.BACKUP), file);
+    }
+    const before = await readFile(`${file}${suffix}`);
+
+    await Assert.throwsAsync(() => DatabaseRestoreTests.create(directory, settings).runAsync(DatabaseRestoreTests.MIGRATIONS), RestoreUnfinishedException);
+
+    Assert.isTrue(before.equals(await readFile(`${file}${suffix}`)));
+    Assert.areEqual("damaged log", await DatabaseRestoreTests.readPairAsync(DatabaseRestoreTests.locateAside(directory)));
+  }
+
+  @TestMethod
+  @TestData("empty")
+  @TestData("without its mark")
+  public async neverUsesACopyLeftByAnEarlierStartThatIsNotTheOneItMade(kind: string): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DatabaseRestoreTests.prepareAsync(folder.path);
+    const restoring = `${directory.locateModuleDatabase("notes")}-restoring`;
+    await DatabaseRestoreTests.requestAsync(directory);
+    await DatabaseRestoreTests.endAtAsync(directory, settings, 2, true);
+    if (kind === "empty")
+      await writeFile(restoring, String.empty);
+    else
+      await copyFile(path.join(directory.backupsFolder, DatabaseRestoreTests.BACKUP), restoring);
+
+    const failure = await DatabaseRestoreTests.create(directory, settings).runAsync(DatabaseRestoreTests.MIGRATIONS);
+
+    Assert.isTrue(failure instanceof BackupVerificationException, String(failure));
+    Assert.areEqual("untouched", await DatabaseRestoreTests.describeWholeAsync(directory));
   }
 
   @TestMethod
@@ -147,7 +288,7 @@ export class DatabaseRestoreTests {
   }
 
   @TestMethod
-  public async keepsTheRequestWhenTheDatabaseCannotBePutBackAndFinishesAtTheNextStart(): Promise<void> {
+  public async keepsTheRequestWhenTheDatabaseCannotBePutBackAndPutsItBackAtTheNextStart(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = await DatabaseRestoreTests.prepareAsync(folder.path);
@@ -160,13 +301,15 @@ export class DatabaseRestoreTests {
     const failure = await DatabaseRestoreTests.create(directory, settings).runAsync(DatabaseRestoreTests.MIGRATIONS);
 
     Assert.isTrue(text.startsWith("The runtime could not put "), text);
-    Assert.isNull(failure);
-    Assert.areEqual(DatabaseRestoreTests.RESTORED, await DatabaseRestoreTests.listAsync(directory));
+    Assert.isTrue(failure instanceof RestoreUnfinishedException, String(failure));
+    Assert.areEqual("untouched", await DatabaseRestoreTests.describeWholeAsync(directory));
   }
 
   @TestMethod
   @TestData("the copy fails its check")
   @TestData("the backup is gone")
+  @TestData("the backup is empty")
+  @TestData("the backup has no migrations")
   @TestData("a newer version made the backup")
   public async leavesTheDatabaseAsItIsWhenTheBackupCannotBeUsed(why: string): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
@@ -175,13 +318,17 @@ export class DatabaseRestoreTests {
     await DatabaseRestoreTests.requestAsync(directory);
     if (why === "the backup is gone")
       await rm(path.join(directory.backupsFolder, DatabaseRestoreTests.BACKUP));
+    if (why === "the backup is empty")
+      await writeFile(path.join(directory.backupsFolder, DatabaseRestoreTests.BACKUP), String.empty);
+    if (why === "the backup has no migrations")
+      DatabaseRestoreTests.runOn(path.join(directory.backupsFolder, DatabaseRestoreTests.BACKUP), "DELETE FROM migration_history");
     const migrations = why === "a newer version made the backup" ? [] : DatabaseRestoreTests.MIGRATIONS;
 
     const failure = await DatabaseRestoreTests.create(directory, settings, new FileRenamer(), new AbortController().signal,
       why === "the copy fails its check" ? "row 1 missing" : null).runAsync(migrations);
 
     Assert.isTrue(failure instanceof Error, why);
-    Assert.areEqual(DatabaseRestoreTests.UNTOUCHED, await DatabaseRestoreTests.listAsync(directory));
+    Assert.areEqual("untouched", await DatabaseRestoreTests.describeWholeAsync(directory));
   }
 
   @TestMethod
@@ -208,15 +355,18 @@ export class DatabaseRestoreTests {
     await mkdir(DatabaseRestoreTests.locateAside(directory));
     await writeFile(path.join(DatabaseRestoreTests.locateAside(directory), "notes.sqlite-wal"), "earlier");
 
-    await Assert.throwsAsync(() => DatabaseRestoreTests.create(directory, settings).runAsync(DatabaseRestoreTests.MIGRATIONS), RestoreUnfinishedException);
+    const failure = await DatabaseRestoreTests.create(directory, settings).runAsync(DatabaseRestoreTests.MIGRATIONS);
 
+    Assert.isTrue(failure instanceof Error);
+    Assert.areEqual("damaged log", await DatabaseRestoreTests.readPairAsync(path.dirname(directory.locateModuleDatabase("notes"))));
     Assert.areEqual("earlier", await readFile(path.join(DatabaseRestoreTests.locateAside(directory), "notes.sqlite-wal"), "utf8"));
   }
 
   @TestMethod
   @TestData("")
   @TestData("notes-daily-20261001T080000Z.sqlite\n")
-  @TestData("../notes-daily-20261001T080000Z.sqlite\n20261002T080000Z\n")
+  @TestData("notes-daily-20261001T080000Z.sqlite\n20261002T080000Z\nnowhere\n")
+  @TestData("../notes-daily-20261001T080000Z.sqlite\n20261002T080000Z\nAsked\n")
   public async keepsTheModuleClosedOverARequestItCannotReadUntilANewOneIsMade(text: string): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
@@ -234,9 +384,67 @@ export class DatabaseRestoreTests {
   }
 
   private static create(directory: DataDirectory, settings: SettingsFixture, renamer: FileRenamer = new FileRenamer(),
-    signal: AbortSignal = new AbortController().signal, problem: string | null = null): DatabaseRestore {
+    signal: AbortSignal = new AbortController().signal, problem: string | null = null,
+    flushFolderAsync?: (folder: string) => Promise<void>): DatabaseRestore {
     return new DatabaseRestore(directory.locateModuleDatabase("notes"), "notes", directory.backupsFolder, renamer, () => Promise.resolve(problem), signal,
-      settings.diagnostics);
+      settings.diagnostics, flushFolderAsync);
+  }
+
+  private static async endAtAsync(directory: DataDirectory, settings: SettingsFixture, step: number, isTaken: boolean, failing: number = 0): Promise<void> {
+    const ending = new AbortController();
+    let steps = 0;
+    const renamer = new FileRenamer(async (from, to) => {
+      steps++;
+      if (steps === failing)
+        throw new Error("The step failed.");
+      if (steps < step)
+        return rename(from, to);
+      if (steps === step && isTaken)
+        await rename(from, to);
+      ending.abort();
+      throw new Error("The app ended.");
+    });
+    await Assert.throwsAsync(
+      () => DatabaseRestoreTests.create(directory, settings, renamer, ending.signal).runAsync(DatabaseRestoreTests.MIGRATIONS), RestoreUnfinishedException);
+  }
+
+  private static async runTwiceAsync(directory: DataDirectory, settings: SettingsFixture, restore: DatabaseRestore): Promise<string> {
+    let first = String.empty;
+    try {
+      await restore.runAsync(DatabaseRestoreTests.MIGRATIONS);
+    }
+    catch (error) {
+      if (!(error instanceof RestoreUnfinishedException))
+        throw error;
+      first = "closed, then ";
+      await DatabaseRestoreTests.create(directory, settings).runAsync(DatabaseRestoreTests.MIGRATIONS);
+    }
+    return `${first}${await DatabaseRestoreTests.describeWholeAsync(directory)}`;
+  }
+
+  private static async describeWholeAsync(directory: DataDirectory): Promise<string> {
+    const list = await DatabaseRestoreTests.listAsync(directory);
+    const isRestored = list === DatabaseRestoreTests.RESTORED;
+    if (!isRestored && list !== DatabaseRestoreTests.UNTOUCHED)
+      return list;
+    const folder = isRestored ? DatabaseRestoreTests.locateAside(directory) : path.dirname(directory.locateModuleDatabase("notes"));
+    const old = await DatabaseRestoreTests.readPairAsync(folder);
+    if (old !== "damaged log")
+      return old;
+    if (!isRestored)
+      return "untouched";
+    const live = DatabaseRestoreTests.describe(directory);
+    return live === "kept from 2026-10-01T08:00:00.000Z" ? "restored" : live;
+  }
+
+  private static async readPairAsync(folder: string): Promise<string> {
+    return `${await readFile(path.join(folder, "notes.sqlite"), "utf8")} ${await readFile(path.join(folder, "notes.sqlite-wal"), "utf8")}`;
+  }
+
+  private static runOn(file: string, statement: string): void {
+    const database = new DatabaseSync(file);
+    database.exec(statement);
+    database.close();
   }
 
   private static requestAsync(directory: DataDirectory): Promise<void> {

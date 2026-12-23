@@ -20,7 +20,7 @@ LICENSE file in the root directory of this source tree.
     </h2>
     <p class="nol-module-failure-card-cause">{{ failure().cause }}</p>
     @if (failure().restorableFrom; as madeAt) {
-      <nol-module-restore [moduleId]="failure().moduleId" [backupMadeAt]="madeAt" />
+      <nol-module-restore class="nol-module-failure-card-actions" [moduleId]="failure().moduleId" [backupMadeAt]="madeAt" />
     }
   }
 </nol-card>

@@ -47,6 +47,7 @@ import {
   RuntimeLauncher,
   ShellDatabase,
   ShellMigrations,
+  StartProgress,
   StopRefusedException,
   StopTimedOutException,
   UpdateBarrierStatus,
@@ -70,6 +71,7 @@ import { RuntimeLaunchFixture } from "../../fixtures/runtime-launch.fixture.js";
 import { RuntimeServerFixture } from "../../fixtures/runtime-server.fixture.js";
 import { ScriptedStarterFixture } from "../../fixtures/scripted-starter.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
+import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 import { UpdateBarrierFixture } from "../../fixtures/update-barrier.fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
 import { WatchPatchFixture } from "../../fixtures/watch-patch.fixture.js";
@@ -947,6 +949,33 @@ export class RuntimeLauncherTests {
     await fake.publishAsync();
     (await connecting).close();
     Assert.areEqual(0, starter.processIds.length);
+  }
+
+  @TestMethod
+  public async waitsPastItsLimitForARestoreAndNamesIt(): Promise<void> {
+    await using fake = await FakeRuntimeFixture.ownAsync();
+    await mkdir(fake.dataDirectory.logsFolder, { recursive: true });
+    const progress = new StartProgress(fake.dataDirectory.startProgressFile, new TextOutputFixture(), 20);
+    const restored = Promise.withResolvers<void>();
+    const restoring = progress.reportWhileAsync("restore", () => restored.promise);
+    const starter = new RejoiningStarterFixture(fake);
+    const launcher = UpdateBarrierFixture.createLauncher(fake.createSettings(100, 1_000), RuntimeServerFixture.IDENTITY, starter);
+    const texts: string[] = [];
+    const listener = Object.assign(new ClientListenerFixture(), {
+      onStartProgress: (text: string, elapsed: string) => {
+        texts.push(text);
+        if (elapsed.startsWith("3 "))
+          restored.resolve();
+      }
+    });
+
+    const connecting = launcher.attachAsync("main", listener);
+    await Promise.race([restoring, connecting]);
+    await fake.publishAsync();
+    (await connecting).close();
+
+    Assert.areEqual("Restoring your backup", [...new Set(texts)].filter(t => t.length > 0).join());
+    Assert.areEqual(0, starter.starts);
   }
 
   @TestMethod

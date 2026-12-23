@@ -10,7 +10,7 @@ import type { DialogRef } from "@angular/cdk/dialog";
 import { ErrorHandler, Injectable, type Signal, type WritableSignal, inject, signal } from "@angular/core";
 
 import "@noldova/context.core";
-import { FailureCode, RestoreDatabaseRequest, RunningWork, ShellMethods, StopPolicy } from "@noldova/desktop.protocol";
+import { FailureCode, RestoreDatabaseRequest, RunningWork, ShellMethods } from "@noldova/desktop.protocol";
 import { DialogService } from "@noldova/ui.components.angular";
 
 import { RestoreDialogComponent } from "../components/restore-dialog/restore-dialog.component.js";
@@ -41,9 +41,8 @@ export class DatabaseRestoreService {
   }
 
   public cancel(): void {
-    this.dialog?.close();
-    this.dialog = null;
-    this.questionValue.set(null);
+    if (!this.isAskingValue())
+      this.close();
   }
 
   public async restoreAsync(): Promise<void> {
@@ -52,22 +51,28 @@ export class DatabaseRestoreService {
       return;
     this.isAskingValue.set(true);
     try {
-      const policy = question.work.length > 0 ? StopPolicy.StopWork : StopPolicy.IfIdle;
-      await this.bridge.requestAsync(ShellMethods.restoreDatabase.text, new RestoreDatabaseRequest(question.moduleId, question.backupMadeAt, policy).toJson());
-      this.cancel();
+      const request = new RestoreDatabaseRequest(question.moduleId, question.backupMadeAt, question.work);
+      await this.bridge.requestAsync(ShellMethods.restoreDatabase.text, request.toJson());
+      this.close();
     }
     catch (error) {
       const work = DatabaseRestoreService.workOf(error);
       if (work.length > 0)
-        this.questionValue.update(t => t === question ? question.withWork(work) : t);
+        this.questionValue.set(question.withWork(work));
       else {
-        this.cancel();
+        this.close();
         this.errors.handleError(error);
       }
     }
     finally {
       this.isAskingValue.set(false);
     }
+  }
+
+  private close(): void {
+    this.dialog?.close();
+    this.dialog = null;
+    this.questionValue.set(null);
   }
 
   private static workOf(error: unknown): readonly string[] {
