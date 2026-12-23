@@ -367,10 +367,10 @@ The time is the highest of the latest Linux and macOS runs of these files alone,
 | File | Time | Why |
 |---|---|---|
 | `tests/services/client/runtime-launcher.test.ts` | 47.6 s | 68 tests, many starting a real runtime process and stopping it, some two of them for a takeover or a handover; one waits past the launch timeout for an older runtime to stop, and three wait out a 1 s limit. |
-| `tests/services/process/process-supervisor.test.ts` | 44.4 s | 55 tests start and end real programs and real pseudo-terminals. |
+| `tests/services/process/process-supervisor.test.ts` | 44.4 s | 58 tests start and end real programs and real pseudo-terminals. |
 | `tests/services/process/posix-process-ender.test.ts` | 27.4 s | 35 tests start and end real programs; one waits out a 1 s grace before the kill. |
 | `tests/services/runtime-program.test.ts` | 25.9 s | One test waits out the 3 s after which a stopped runtime's process is ended, which proves that default; one lets a module take 3.5 s to stop and then ends by itself within those 3 s. The others wait out a limit of 1 s: one lets a module save for 1.6 s as it stops first, one holds a save's flush for 1.6 s first, and two only wait. |
-| `tests/services/process/windows-process-ender.test.ts` | 19.6 s | 23 tests start and end real programs. |
+| `tests/services/process/windows-process-ender.test.ts` | 19.6 s | 24 tests start and end real programs. |
 | `tests/services/client/hung-runtime-ender.test.ts` | 15.1 s | 7 tests start real runtime processes and end them; one waits out a 3 s stop timeout while a flush that never ends holds the close, and one waits out the client's real 1 s handshake limit twice for a runtime that never answers. |
 | `tests/services/lifetime/runtime-host.test.ts` | 10.7 s | 51 tests start a real runtime host with its database, lock and local socket, and wait for another holder to let go of the data directory. |
 | `tests/services/ownership/ownership-lock.test.ts` | 10.0 s | Real processes load, then race together for the data directory's lock, and one owner is killed so the lock passes on. |
@@ -382,7 +382,7 @@ The time is the highest of the latest Linux and macOS runs of these files alone,
 | `tests/fixtures/rename-retry.fixture.test.ts` | 4.1 s | One test retries a held rename 40 times, 50 ms apart, as the runtime does. |
 | `tests/services/modules/module-host.test.ts` | 4.0 s | 47 tests activate modules, most on a fresh SQLite database; one ends real programs that ignore the first signal, after the grace. |
 | `tests/models/process-ending.test.ts` | 3.3 s | Real programs whose group outlasts them, ended by a signal and, past the grace, a kill. |
-| `tests/services/process/process-record-store.test.ts` | 3.2 s | Real programs run until the store has renewed when it last saw each, and while its saves are held or fail. |
+| `tests/services/process/process-record-store.test.ts` | 3.9 s | Real programs run until the store has renewed when it last saw each, and while its saves are held or fail. |
 | `tests/services/environment/login-shell-environment.test.ts` | 2.7 s | Real login shells read profiles under a real file-system watch; one waits out a 1.5 s limit for a shell that never answers. |
 | `tests/models/watched-pseudo-terminal-handle.test.ts` | 2.7 s | Each test waits out a real 200 ms report window. |
 | `tests/services/tools/tool-registry.test.ts` | 2.6 s | 81 tests, many waiting out a real 50 ms end grace or a call's deadline. |
