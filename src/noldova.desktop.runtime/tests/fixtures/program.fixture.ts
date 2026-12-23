@@ -19,6 +19,7 @@ import "@noldova/context.core";
 import { type OwnedProcess, ProcessRequest } from "@noldova/desktop.runtime";
 
 import { ProgramEndFixture } from "./program-end.fixture.js";
+import { ReportingProgramFixture } from "./reporting-program.fixture.js";
 import { WaitFixture } from "./wait.fixture.js";
 
 export class ProgramFixture {
@@ -62,10 +63,17 @@ export class ProgramFixture {
 
   public static async readLineAsync(owned: OwnedProcess): Promise<string> {
     owned.output.setEncoding("utf8");
+    let errors = String.empty;
+    owned.errors.setEncoding("utf8").on("data", (t: string) => errors += t);
+    const ended = once(owned.output, "end").then(() => null);
     let text = String.empty;
     while (!text.includes("\n")) {
-      const [chunk]: unknown[] = await once(owned.output, "data");
-      text += String(chunk);
+      const chunk = await Promise.race([once(owned.output, "data").then(t => String(t[0])), ended]);
+      if (Object.isNull(chunk)) {
+        const exit = await owned.exited;
+        throw new Error(`The program ended before it printed a line: ${ReportingProgramFixture.formatEnd(exit.code, exit.signal, errors)}`);
+      }
+      text += chunk;
     }
     return text.slice(0, text.indexOf("\n")).trim();
   }

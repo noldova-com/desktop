@@ -18,6 +18,7 @@ import { AddonUnexpectedValueException, WindowsProcessApi } from "@noldova/deskt
 import { AddonModuleFixture } from "../../fixtures/addon-module.fixture.js";
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
+import { ReportingProgramFixture } from "../../fixtures/reporting-program.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
 
@@ -130,7 +131,7 @@ export class WindowsProcessApiTests {
   @PlatformFixture.windowsOnly()
   public async holdsWhatAProcessInAJobStartsAfterItsParentExitsAndEndsItWhenTheJobCloses(): Promise<void> {
     const api = WindowsProcessApi.create();
-    const parent = spawn(process.execPath, ["-e", WindowsProcessApiTests.PARENT], { stdio: ["pipe", "pipe", "ignore"] });
+    const parent = spawn(process.execPath, ["-e", WindowsProcessApiTests.PARENT], { stdio: ["pipe", "pipe", "pipe"] });
     const job = api.createJob(true);
     let child = 0;
     try {
@@ -138,10 +139,11 @@ export class WindowsProcessApiTests {
       const handle = WindowsProcessApiTests.expectHandle(api.openProcess(parent.pid ?? 0, 0x0100 | 0x0001 | 0x100000));
       Assert.areEqual(0, api.assignProcessToJob(job, handle));
       api.closeHandle(handle);
-      const output = once(parent.stdout, "data");
+      const exited = once(parent, "exit");
+      const program = ReportingProgramFixture.followAsync(parent);
       parent.stdin.end("start\n");
-      child = Number(String((await output)[0]).trim());
-      await once(parent, "exit");
+      child = Number((await program).output);
+      await exited;
 
       Assert.isTrue(api.listJobProcesses(job).includes(child), api.listJobProcesses(job).join(","));
       Assert.isTrue(WindowsProcessApiTests.isRunning(child), "The process ended with its parent.");
@@ -156,7 +158,7 @@ export class WindowsProcessApiTests {
   @PlatformFixture.windowsOnly()
   public async letsWhatAProcessStartsLeaveAJobThatHoldsNoDescendantsAndOutliveItsClose(): Promise<void> {
     const api = WindowsProcessApi.create();
-    const parent = spawn(process.execPath, ["-e", WindowsProcessApiTests.STAYING_PARENT], { stdio: ["pipe", "pipe", "ignore"] });
+    const parent = spawn(process.execPath, ["-e", WindowsProcessApiTests.STAYING_PARENT], { stdio: ["pipe", "pipe", "pipe"] });
     const job = api.createJob(false);
     let child = 0;
     try {
@@ -164,10 +166,10 @@ export class WindowsProcessApiTests {
       const handle = WindowsProcessApiTests.expectHandle(api.openProcess(parent.pid ?? 0, 0x0100 | 0x0001 | 0x100000));
       Assert.areEqual(0, api.assignProcessToJob(job, handle));
       api.closeHandle(handle);
-      const output = once(parent.stdout, "data");
-      parent.stdin.end("start\n");
-      child = Number(String((await output)[0]).trim());
       const exited = once(parent, "exit");
+      const program = ReportingProgramFixture.followAsync(parent);
+      parent.stdin.end("start\n");
+      child = Number((await program).output);
 
       Assert.areEqual(String(parent.pid), api.listJobProcesses(job).join(","));
       api.closeHandle(job);

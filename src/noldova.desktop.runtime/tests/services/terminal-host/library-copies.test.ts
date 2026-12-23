@@ -7,7 +7,6 @@
  */
 
 import { spawn } from "node:child_process";
-import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { chmod, mkdir, readdir, readFile, stat, symlink, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -21,6 +20,7 @@ import { PseudoTerminalLibraryException } from "../../../src/exceptions/pseudo-t
 import { LibraryCopies } from "../../../src/services/terminal-host/library-copies.js";
 import { HeldRemovalFixture } from "../../fixtures/held-removal.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
+import { ReportingProgramFixture } from "../../fixtures/reporting-program.fixture.js";
 import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
 
 @TestClass
@@ -259,15 +259,8 @@ export class LibraryCopiesTests {
       await chmod(path.dirname(folder), 0o500);
       return { [Symbol.asyncDispose]: () => chmod(path.dirname(folder), 0o700) };
     }
-    const child = spawn(process.execPath, ["-e", "process.stdout.write(\"held\"); setInterval(() => undefined, 1000)"], { cwd: folder, stdio: ["ignore", "pipe", "ignore"] });
-    await once(child.stdout, "data");
-    return {
-      [Symbol.asyncDispose]: async () => {
-        const exited = once(child, "exit");
-        child.kill();
-        await exited;
-      }
-    };
+    return ReportingProgramFixture.followAsync(
+      spawn(process.execPath, ["-e", "process.stdout.write(\"held\"); setInterval(() => undefined, 1000)"], { cwd: folder, stdio: ["ignore", "pipe", "pipe"] }));
   }
 
   private static async refuseThroughLinkAsync(copies: LibraryCopies, entry: string, link: string, target: string): Promise<string> {
