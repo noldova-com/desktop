@@ -3095,21 +3095,27 @@ export declare class FileIdentity {
 }
 
 /**
- * Tells when a small folder's entries change, without ever holding the process:
- * a folder watch on Windows and Linux, and on macOS, where closing a folder
- * watch waits for the system's answer, a comparison of the entries every 100 ms.
- * Follow only one small folder this way, for as long as its changes matter.
+ * Tells when a small folder's entries change: a folder watch on Windows and
+ * Linux, and on macOS, where closing a folder watch waits for the system's
+ * answer, a comparison of the entries every 100 ms. The comparisons read the
+ * folder asynchronously and never two at once, so a slow disk delays a change's
+ * notice and not the process; only the first read, as the following starts, is
+ * synchronous. Follow only one small local folder this way, for as long as its
+ * changes matter.
  */
 export declare class FolderChanges implements Disposable {
   private constructor();
 
   /**
    * Follows the folder's own entries, not those of the folders in it, until
-   * the result is disposed; it doesn't keep the process running.
+   * the result is disposed; its watch or timer doesn't keep the process
+   * running.
    *
    * @param folder The folder to follow, which must exist.
    * @param onChange Called after an entry was added, removed, replaced or
-   * written; several changes close together can come as one call.
+   * written; several changes close together can come as one call. On macOS it
+   * tells what differs between two comparisons, so a file made and removed
+   * between them isn't seen. It isn't called once the following has ended.
    * @param onFail Called once when the folder can't be followed any longer,
    * which ends the following.
    * @param platform The platform it runs on, as `process.platform` names it.

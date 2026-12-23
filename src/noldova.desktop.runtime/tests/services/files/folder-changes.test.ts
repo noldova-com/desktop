@@ -6,15 +6,19 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { rmSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { mock } from "node:test";
 import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
 import { FolderChanges } from "../../../src/services/files/folder-changes.js";
+import { FolderStamp } from "../../../src/services/files/folder-stamp.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
+import { FolderReadsFixture } from "../../fixtures/folder-reads.fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
 import { WatchPatchFixture } from "../../fixtures/watch-patch.fixture.js";
 
@@ -74,6 +78,74 @@ export class FolderChangesTests {
     Assert.isTrue(isRemovalTold);
     Assert.isTrue(isReturnTold);
     Assert.areEqual(String.empty, this.failures.join("|"));
+  }
+
+  @TestMethod
+  public async goesOnWhenTheFolderIsRemovedJustBeforeItsFirstReadOnMacOS(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const target = path.join(folder.path, "installation");
+    await mkdir(target);
+    using reads = new FolderReadsFixture(target);
+    reads.onFirstRead = () => rmSync(target, { recursive: true });
+    using _changes = this.follow(target, FolderChangesTests.MAC);
+
+    await mkdir(target);
+    const isReturnTold = await WaitFixture.untilAsync(() => this.changes === 1, FolderChangesTests.LIMIT);
+
+    Assert.isTrue(isReturnTold);
+    Assert.areEqual(String.empty, this.failures.join("|"));
+  }
+
+  @TestMethod
+  public async readsNeverTwiceAtOnceOnMacOSAndTellsNothingOnceEnded(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using reads = new FolderReadsFixture(folder.path);
+    mock.timers.enable({ apis: ["setInterval"] });
+    try {
+      const counts: number[] = [];
+      reads.hold();
+      const changes = this.follow(folder.path, FolderChangesTests.MAC);
+
+      mock.timers.tick(500);
+      counts.push(reads.count);
+      await writeFile(path.join(folder.path, "barrier.json"), "{}");
+      reads.release();
+      const isTold = await WaitFixture.untilAsync(() => this.changes === 1, FolderChangesTests.LIMIT);
+      reads.hold();
+      mock.timers.tick(100);
+      counts.push(reads.count);
+      await writeFile(path.join(folder.path, "late.json"), "{}");
+      changes[Symbol.dispose]();
+      reads.release();
+      await FolderStamp.readAsync(folder.path);
+      await setImmediate();
+      mock.timers.tick(500);
+      counts.push(reads.count);
+
+      Assert.isTrue(isTold);
+      Assert.areEqual("1 2 3", counts.join(" "), "the third read is the test's own");
+      Assert.areEqual(1, this.changes);
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  public async stampsAFolderAlikeWhetherItWaitsForTheReadOrNot(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    await mkdir(path.join(folder.path, "data"));
+    for (const name of ["b.json", "a.json"])
+      await writeFile(path.join(folder.path, name), name);
+
+    using reads = new FolderReadsFixture(folder.path);
+    reads.unreadable = path.join(folder.path, "b.json");
+
+    const stamps = [FolderStamp.read(folder.path), await FolderStamp.readAsync(folder.path)];
+
+    Assert.areEqual(String(stamps[0]), String(stamps[1]));
+    Assert.isTrue(String(stamps[0]).includes("b.json Error: EPERM"), String(stamps[0]));
+    Assert.areEqual("a.json,b.json,data", String(stamps[0]).split("\n").map(t => t.split(" ")[0]).join(","));
   }
 
   @TestMethod

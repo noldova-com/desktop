@@ -15,6 +15,7 @@ export class FolderWatchFixture implements Disposable {
   private readonly changes: (() => void)[] = [];
   private readonly failures: ((error: unknown) => void)[] = [];
 
+  public readonly platforms: string[] = [];
   public closed: number = 0;
 
   public constructor(folder: string) {
@@ -23,6 +24,7 @@ export class FolderWatchFixture implements Disposable {
       const followed = follow(target, onChange, onFail, platform);
       if (target !== folder)
         return followed;
+      this.platforms.push(platform);
       this.changes.push(onChange);
       this.failures.push(onFail);
       return {

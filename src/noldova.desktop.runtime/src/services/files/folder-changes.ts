@@ -20,6 +20,8 @@ export class FolderChanges implements Disposable {
   private watcher: FSWatcher | null = null;
   private check: NodeJS.Timeout | undefined;
   private stamp: string | null = null;
+  private isReading: boolean = false;
+  private hasEnded: boolean = false;
 
   private constructor(folder: string, onChange: () => void, onFail: (error: unknown) => void) {
     this.folder = folder;
@@ -37,6 +39,7 @@ export class FolderChanges implements Disposable {
   }
 
   public [Symbol.dispose](): void {
+    this.hasEnded = true;
     clearInterval(this.check);
     this.watcher?.close();
     this.watcher = null;
@@ -50,25 +53,32 @@ export class FolderChanges implements Disposable {
   private startChecks(): void {
     statSync(this.folder);
     this.stamp = FolderStamp.read(this.folder);
-    this.check = setInterval(() => this.compare(), Resources.folderCheckInterval).unref();
+    this.check = setInterval(() => void this.compareAsync(), Resources.folderCheckInterval).unref();
   }
 
-  private compare(): void {
-    let stamp: string | null;
+  private async compareAsync(): Promise<void> {
+    if (this.isReading)
+      return;
+    this.isReading = true;
     try {
-      stamp = FolderStamp.read(this.folder);
+      const stamp = await FolderStamp.readAsync(this.folder);
+      if (this.hasEnded || stamp === this.stamp)
+        return;
+      this.stamp = stamp;
     }
     catch (error) {
       this.fail(error);
       return;
     }
-    if (stamp === this.stamp)
-      return;
-    this.stamp = stamp;
+    finally {
+      this.isReading = false;
+    }
     this.onChange();
   }
 
   private fail(error: unknown): void {
+    if (this.hasEnded)
+      return;
     this[Symbol.dispose]();
     this.onFail(error);
   }

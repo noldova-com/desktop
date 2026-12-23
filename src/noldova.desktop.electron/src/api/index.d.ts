@@ -9360,21 +9360,21 @@ export declare class UpdateBarrierWatch {
    * @param isConnected Whether the main process has a runtime connection, which tells it about an update itself.
    * @param onChange Called on each change in the folder, before the barrier is read, as {@link RuntimeStartup.barrierChanged} takes it.
    * @param log Writes a line to the main process's log, such as a folder that can't be watched.
-   * @param platform The platform it runs on, as `process.platform` names it.
    * @param now The time in milliseconds, which bounds how long the watch checks again by itself; `Date.now` by default.
    * @param schedule Runs a check again after a delay in milliseconds and returns what cancels it; a timer that doesn't keep
    * the process running by default.
+   * @param platform The platform it runs on; `process.platform` by default.
    * @example
    * ```ts
    * import { type IUpdateHost, type RuntimeStartup, UpdateBarrierWatch } from "@noldova/desktop.electron";
    *
    * export function watch(updates: IUpdateHost, folder: string, isConnected: () => boolean, startup: RuntimeStartup): UpdateBarrierWatch {
-   *   return new UpdateBarrierWatch(updates, folder, isConnected, () => startup.barrierChanged(), console.error, process.platform);
+   *   return new UpdateBarrierWatch(updates, folder, isConnected, () => startup.barrierChanged(), console.error);
    * }
    * ```
    */
   public constructor(updates: Pick<IUpdateHost, "processId" | "readBarrierAsync" | "hasUpdateEndedAsync" | "quit">, folder: string, isConnected: () => boolean,
-    onChange: () => void, log: (text: string) => void, platform: string, now?: () => number, schedule?: (wait: number, run: () => void) => () => void);
+    onChange: () => void, log: (text: string) => void, now?: () => number, schedule?: (wait: number, run: () => void) => () => void, platform?: string);
 
   /**
    * Checks the barrier once and, while the main process has no runtime connection, follows the installation's folder and checks

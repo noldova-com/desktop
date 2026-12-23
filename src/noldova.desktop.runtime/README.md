@@ -73,7 +73,7 @@ These stay synchronous, each for its reason:
 - `ProductInfo.current` and `ProcessClock.create` read one small file once, as the runtime starts and before it serves anyone.
 - `AppImageKeepalive` reads `/proc` entries, which the Linux kernel answers from memory without the disk.
 - `FolderWatch` (`services/files/folder-watch.ts`) finds the nearest folder that exists with `existsSync` as it opens and inside its watch's change handler, so it moves its watch down before a later change in the new folder can pass unseen; the launcher uses it while it waits for a runtime, and it serves no client.
-- `FolderChanges` (`services/files/folder-changes.ts`) compares the entries of the one small folder it follows every 100 ms on macOS; the runtime follows its installation's folder only while an update is prepared, when it refuses new work anyway.
+- `FolderChanges` (`services/files/folder-changes.ts`) reads the one small folder it follows once as it starts, so nothing that changes right after goes unseen, and its comparisons on macOS read asynchronously; the runtime follows its installation's folder only while an update is prepared.
 
 ## 6. Private members it reads
 

@@ -20,9 +20,9 @@ export class UpdateBarrierWatch {
   private readonly isConnected: () => boolean;
   private readonly onChange: () => void;
   private readonly log: (text: string) => void;
-  private readonly platform: string;
   private readonly now: () => number;
   private readonly schedule: (wait: number, run: () => void) => () => void;
+  private readonly platform: string;
   private changes: Disposable | null = null;
   private isStarted: boolean = false;
   private hasFailed: boolean = false;
@@ -36,16 +36,16 @@ export class UpdateBarrierWatch {
   private firstFailure: number = 0;
 
   public constructor(updates: Pick<IUpdateHost, "processId" | "readBarrierAsync" | "hasUpdateEndedAsync" | "quit">, folder: string, isConnected: () => boolean,
-    onChange: () => void, log: (text: string) => void, platform: string, now: () => number = Date.now,
-    schedule: (wait: number, run: () => void) => () => void = UpdateBridge.schedule) {
+    onChange: () => void, log: (text: string) => void, now: () => number = Date.now,
+    schedule: (wait: number, run: () => void) => () => void = UpdateBridge.schedule, platform: string = process.platform) {
     this.updates = updates;
     this.folder = folder;
     this.isConnected = isConnected;
     this.onChange = onChange;
     this.log = log;
-    this.platform = platform;
     this.now = now;
     this.schedule = schedule;
+    this.platform = platform;
   }
 
   public start(): void {

@@ -41,7 +41,7 @@ test.describe("quitting on macOS while the system doesn't answer a closed folder
   test("quits all the same", async ({ mainProcess }) => {
     await expect(mainProcess.window.locator("nol-tab[data-tab-key=\"document/notes.note/2\"]")).toBeVisible();
     await mainProcess.application.evaluate(() => {
-      const watcher = process.getBuiltinModule("node:fs").watch(process.getBuiltinModule("node:os").tmpdir(), { persistent: false });
+      const watcher = process.getBuiltinModule("node:fs").watch(process.execPath, { persistent: false });
       watcher.close();
       Object.assign(Object.getPrototypeOf(watcher), {
         close: () => {
