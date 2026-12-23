@@ -672,6 +672,7 @@ export class Resources {
   public static readonly dynamicMenuGroupKind: string = "dynamic menu group";
   public static readonly menuPlaceKind: string = "menu place";
   public static readonly dynamicSettingKind: string = "dynamic choice setting";
+  public static readonly settingKind: string = "setting";
   public static readonly checkedSettingKind: string = "checked text or list setting";
   public static readonly topBarActionKind: string = "top bar action";
   public static readonly notificationKind: string = "notification kind";

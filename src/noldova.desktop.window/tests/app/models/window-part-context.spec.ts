@@ -1469,6 +1469,19 @@ describe("WindowPartContext", () => {
     expect(host.checks.size).toBe(0);
   });
 
+  it("sets and removes the line of its own declared settings only, and removes what it set when withdrawn", () => {
+    context.setSettingNote("notes.sync", "Last synced at noon.");
+    context.setSettingNote("notes.sync", null);
+    context.setSettingNote("notes.sync", "Last synced at one.");
+
+    expect(() => context.setSettingNote("tasks.sync", null)).toThrowError(WindowPartAccessException);
+    expect(() => context.setSettingNote("notes.other", null)).toThrowError("The module notes does not declare the setting notes.other.");
+    context.withdraw();
+    context.withdraw();
+    expect(host.calls.filter(t => t.startsWith("note "))).toEqual(["note notes.sync Last synced at noon.", "note notes.sync none", "note notes.sync Last synced at one.",
+      "note notes.sync none"]);
+  });
+
   it("sets and clears a badge on its own declared views only, and clears what it set when withdrawn", () => {
     context.setViewBadge("notes.list", new ViewBadge(3, "3 unread"));
     context.setViewBadge("notes.list", null);
@@ -1672,6 +1685,7 @@ describe("WindowPartContext", () => {
     ["provideMenuCount", t => t.provideMenuCount("notes.recentMenu", () => null), () => host.countProviders.size],
     ["provideSettingOptions", t => t.provideSettingOptions("notes.model", () => []), () => host.optionProviders.size],
     ["provideSettingCheck", t => t.provideSettingCheck("notes.sites", () => null), () => host.checks.size],
+    ["setSettingNote", t => t.setSettingNote("notes.sync", "Last synced at noon."), () => 0],
     ["setViewBadge", t => t.setViewBadge("notes.list", new ViewBadge(3, "3 unread")), () => 0],
     ["markWorking", t => t.markWorking("notes.note", "1"), () => 0],
     ["markWaiting", t => t.markWaiting("notes.note", "1"), () => 0],

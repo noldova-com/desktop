@@ -81,6 +81,7 @@ export interface IWindowPartContext {
   provideSettingOptions(setting: string, provider: (values: JsonObject) => readonly SettingOption[] | null): () => void;
   refreshSettingOptions(setting: string): void;
   provideSettingCheck(setting: string, check: (value: string) => string | null): () => void;
+  setSettingNote?(setting: string, note: string | null): void;
   setViewBadge(view: string, badge: ViewBadge | null): void;
   markWorking(name: string, instance?: string): () => void;
   markWaiting(name: string, instance?: string): () => void;

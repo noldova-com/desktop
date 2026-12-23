@@ -84,6 +84,7 @@ import { LiveViewService } from "../../../src/app/services/live-view.service";
 import { MenuService } from "../../../src/app/services/menu.service";
 import { ModuleStatusService } from "../../../src/app/services/module-status.service";
 import { SettingCheckService } from "../../../src/app/services/setting-check.service";
+import { SettingNoteService } from "../../../src/app/services/setting-note.service";
 import { SettingOptionsService } from "../../../src/app/services/setting-options.service";
 import { TabLabelService } from "../../../src/app/services/tab-label.service";
 import { CloseCheckService } from "../../../src/app/services/close-check.service";
@@ -3215,6 +3216,17 @@ describe("WindowPartHostService", () => {
     expect(host.provideSettingCheck("notes.sites", check)).toBe(stop);
     expect(isChecked).toHaveBeenCalledWith("notes.sites");
     expect(provide).toHaveBeenCalledWith("notes.sites", check);
+  });
+
+  it("asks the setting note service whether a setting is declared and passes on its line", () => {
+    const { host } = start([], []);
+    const notes = TestBed.inject(SettingNoteService);
+    const isSetting = vi.spyOn(notes, "isSetting").mockReturnValue(true);
+
+    expect(host.declaresSetting("notes.sync")).toBe(true);
+    host.setSettingNote("notes.sync", "Last synced at noon.");
+    expect(isSetting).toHaveBeenCalledWith("notes.sync");
+    expect(notes.read("notes.sync")).toBe("Last synced at noon.");
   });
 
   it("does nothing before the runtime is ready", async () => {

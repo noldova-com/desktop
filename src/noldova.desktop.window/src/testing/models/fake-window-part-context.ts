@@ -53,6 +53,7 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
   public readonly provideSettingOptions: IWindowPartContext["provideSettingOptions"] = (...args) => this.track("provideSettingOptions", args);
   public readonly refreshSettingOptions: IWindowPartContext["refreshSettingOptions"] = (...args) => this.tell("refreshSettingOptions", args, this.answers.refreshSettingOptions);
   public readonly provideSettingCheck: IWindowPartContext["provideSettingCheck"] = (...args) => this.track("provideSettingCheck", args);
+  public readonly setSettingNote: Required<IWindowPartContext>["setSettingNote"] = (...args) => this.tell("setSettingNote", args, this.answers.setSettingNote);
   public readonly setViewBadge: IWindowPartContext["setViewBadge"] = (...args) => this.tell("setViewBadge", args, this.answers.setViewBadge);
   public readonly markWorking: IWindowPartContext["markWorking"] = (...args) => this.track("markWorking", args);
   public readonly markWaiting: IWindowPartContext["markWaiting"] = (...args) => this.track("markWaiting", args);

@@ -259,6 +259,8 @@ describe("TabContentComponent", () => {
     refreshSettingOptions: () => undefined,
     declaresCheckedSetting: () => false,
     provideSettingCheck: () => () => undefined,
+    declaresSetting: () => false,
+    setSettingNote: () => undefined,
     setViewBadge: () => undefined,
     refresh: () => undefined
   });

@@ -82,6 +82,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public isDownloadActed: boolean = true;
   public readonly dynamicSettings: Set<string> = new Set(["notes.model"]);
   public readonly optionProviders: Map<string, (values: JsonObject) => readonly SettingOption[] | null> = new Map();
+  public readonly settings: Set<string> = new Set(["notes.sync"]);
   public readonly checkedSettings: Set<string> = new Set(["notes.sites"]);
   public readonly checks: Map<string, (value: string) => string | null> = new Map();
   public readonly viewListeners: Set<FakeNamedListener<(instance: string) => void>> = new Set();
@@ -450,6 +451,14 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public changeSetting(change: SettingChange): void {
     for (const listener of this.settingListeners)
       listener(change);
+  }
+
+  public declaresSetting(setting: string): boolean {
+    return this.settings.has(setting);
+  }
+
+  public setSettingNote(setting: string, note: string | null): void {
+    this.calls.push(`note ${setting} ${note ?? "none"}`);
   }
 
   public setViewBadge(view: string, badge: ViewBadge | null): void {

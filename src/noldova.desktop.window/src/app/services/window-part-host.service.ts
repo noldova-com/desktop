@@ -97,6 +97,7 @@ import { MenuService } from "./menu.service.js";
 import { ModuleStatusService } from "./module-status.service.js";
 import { OpenPathService } from "./open-path.service.js";
 import { SettingCheckService } from "./setting-check.service.js";
+import { SettingNoteService } from "./setting-note.service.js";
 import { SettingOptionsService } from "./setting-options.service.js";
 import { SettingsService } from "./settings.service.js";
 import { TabLabelService } from "./tab-label.service.js";
@@ -134,6 +135,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly settings: SettingsService = inject(SettingsService);
   private readonly settingOptions: SettingOptionsService = inject(SettingOptionsService);
   private readonly settingChecks: SettingCheckService = inject(SettingCheckService);
+  private readonly settingNotes: SettingNoteService = inject(SettingNoteService);
   private readonly viewDialogs: ViewDialogService = inject(ViewDialogService);
   private readonly webViews: WebViewService = inject(WebViewService);
   private readonly instances: ViewInstancesService = inject(ViewInstancesService);
@@ -524,6 +526,14 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public provideSettingCheck(setting: string, check: (value: string) => string | null): () => void {
     return this.settingChecks.provide(setting, check);
+  }
+
+  public declaresSetting(setting: string): boolean {
+    return this.settingNotes.isSetting(setting);
+  }
+
+  public setSettingNote(setting: string, note: string | null): void {
+    this.settingNotes.set(setting, note);
   }
 
   public findPlaceholderName(): string | null {

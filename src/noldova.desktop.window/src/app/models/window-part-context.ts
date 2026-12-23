@@ -105,6 +105,7 @@ export class WindowPartContext implements IWindowPartContext {
   private readonly dependencyListeners: Set<(moduleId: string, isActive: boolean) => void> = new Set();
   private readonly activeDependencies: Set<string> = new Set();
   private readonly badgedViews: Set<string> = new Set();
+  private readonly notedSettings: Set<string> = new Set();
   private readonly workingTabs: Map<string, Set<object>> = new Map();
   private readonly waitingTabs: Map<string, Set<object>> = new Map();
   private readonly notedTabs: Map<string, Map<object, string>> = new Map();
@@ -421,6 +422,21 @@ export class WindowPartContext implements IWindowPartContext {
       });
       return this.keep(stop);
     }));
+  }
+
+  public setSettingNote(setting: string, note: string | null): void {
+    return untracked(() => {
+      this.requireOwn(setting);
+      if (!this.host.declaresSetting(setting))
+        throw new ContributionNotDeclaredException(this.moduleId, setting, Resources.settingKind);
+      if (this.isWithdrawn)
+        return;
+      if (Object.isNull(note))
+        this.notedSettings.delete(setting);
+      else
+        this.notedSettings.add(setting);
+      this.host.setSettingNote(setting, note);
+    });
   }
 
   public setViewBadge(view: string, badge: ViewBadge | null): void {
@@ -999,6 +1015,9 @@ export class WindowPartContext implements IWindowPartContext {
       for (const view of [...this.badgedViews])
         this.host.setViewBadge(view, null);
       this.badgedViews.clear();
+      for (const setting of [...this.notedSettings])
+        this.host.setSettingNote(setting, null);
+      this.notedSettings.clear();
       for (const [key, marks] of this.workingTabs) {
         marks.clear();
         this.host.setTabWorking(key, false);
