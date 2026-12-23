@@ -158,8 +158,10 @@ export class WebViewDownloadRegistry {
     this.report(entry);
     if (!isStopped)
       return;
+    entry.interruptions += 1;
+    const interruption = entry.interruptions;
     const isDiskFull = await this.isDiskFullAsync(entry, download);
-    if (entry.isEnded || Object.isNull(entry.download.failure))
+    if (entry.interruptions !== interruption || entry.isEnded || Object.isNull(entry.download.failure))
       return;
     entry.isDiskFull = isDiskFull;
     this.report(entry);

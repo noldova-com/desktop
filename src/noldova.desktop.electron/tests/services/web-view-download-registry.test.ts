@@ -671,6 +671,32 @@ export class WebViewDownloadRegistryTests {
   }
 
   @TestMethod
+  public async keepsTheReasonOfTheLatestInterruptionWhenAnEarlierOnesDiskReadingEndsLast(): Promise<void> {
+    const roomy = Object.assign(await statfs(tmpdir()), { bavail: 4096, bsize: 1024 });
+    const full = Object.assign(await statfs(tmpdir()), { bavail: 0, bsize: 1024 });
+    const [first, second] = [Promise.withResolvers<typeof roomy>(), Promise.withResolvers<typeof roomy>()];
+    const readings = [first.promise, second.promise];
+    await WebViewDownloadRegistryTests.withFilesAsync({ stat: () => Promise.reject(new Error("ENOENT")),
+      statfs: () => readings.shift() ?? Promise.reject(new Error("A third reading.")) }, async downloads => {
+      const item = new FakeWebViewDownloadItem();
+      downloads.start(item);
+      item.interrupt();
+      await downloads.actAsync("1", WebViewDownloadAction.Resume);
+      item.receive(10);
+      item.interrupt();
+
+      second.resolve(full);
+      await setImmediate();
+      const latest = downloads.find("1")["failure"];
+      first.resolve(roomy);
+      await setImmediate();
+
+      Assert.areEqual("DiskFull,DiskFull", [latest, downloads.find("1")["failure"]].join(","));
+      Assert.areEqual(0, readings.length);
+    });
+  }
+
+  @TestMethod
   public async keepsAnInterruptedDownloadCancelledWhenItIsCancelledBeforeItsDiskIsRead(): Promise<void> {
     const status = await statfs(tmpdir());
     const asked = Promise.withResolvers<typeof status>();

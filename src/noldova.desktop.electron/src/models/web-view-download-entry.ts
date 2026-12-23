@@ -35,6 +35,7 @@ export class WebViewDownloadEntry {
   public isReportWaiting: boolean = false;
   public isAsking: boolean = false;
   public isDiskFull: boolean = false;
+  public interruptions: number = 0;
 
   public constructor(id: string, windowId: number, module: string, view: string, item: IWebViewDownloadItem, store: WebViewDownloadStore | null,
     asks: boolean, isWaiting: boolean) {
