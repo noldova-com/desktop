@@ -217,7 +217,7 @@ export class UpdateRestartTests {
     const runtime = spawn(process.execPath, ["-e", "setInterval(() => undefined, 1000)"], { stdio: "ignore" });
     try {
       Assert.isDefined(runtime.pid);
-      await UpdateRestartTests.restartToUpdateAsync("linux", handoff, async (electron, mainProcess, _installation, launcher) => {
+      await UpdateRestartTests.restartToUpdateAsync("linux", handoff, async (electron, mainProcess, installation, launcher) => {
         const [own] = launcher.listeners;
         target.onCall = () => {
           if (target.calls.at(-1) === "desktop.update")
@@ -227,6 +227,7 @@ export class UpdateRestartTests {
             own?.onDisconnected(null);
           }
         };
+        UpdateRestartTests.releaseOnceSeen(installation);
         const window = MainProcessStartFixture.firstWindow(electron);
         const trusted = MainProcessStartFixture.trustedEvent("linux");
         await Condition.waitAsync(() => window.webContents.sent.some(t => t[0] === "desktop:updateSaveRequest"));
@@ -238,6 +239,9 @@ export class UpdateRestartTests {
         Assert.areEqual("The update's installer couldn't be held unchanged for its start (Windows error 32).", JsonReader.fromValue(electron.ipcMain.invoke("desktop:readUpdate", trusted)).readNullableString("reason"),
           JSON.stringify({ sent: window.webContents.sent.filter(t => !String(t[0]).includes("theme")).map(t => [t[0], t[1]]), calls: target.calls, launcher: launcher.calls, update: electron.ipcMain.invoke("desktop:readUpdate", trusted), log: mainProcess.errors }));
         Assert.areEqual(JSON.stringify(["The update failed: The update's installer couldn't be held unchanged for its start (Windows error 32)."]), JSON.stringify(MainProcessStartFixture.readErrors(mainProcess, "The update failed")));
+        const reasonAt = window.webContents.sent.findIndex(t => t[0] === "desktop:updateState" && !Object.isNull(JsonReader.fromValue(t[1]).readNullableString("reason")));
+        const readyAt = window.webContents.sent.findLastIndex(t => t[0] === "desktop:startupState" && JsonReader.fromValue(t[1]).readString("kind") === "Ready");
+        Assert.isTrue(reasonAt >= 0 && reasonAt < readyAt, `The window was ready before it had the reason: ${reasonAt}, ${readyAt}.`);
         Assert.isFalse(electron.app.calls.includes("exit 0"));
       }, target, true, runtime.pid);
     }
@@ -536,6 +540,23 @@ export class UpdateRestartTests {
         await rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 25 });
       }
     });
+  }
+
+  private static releaseOnceSeen(installation: Installation): void {
+    const release = installation.releaseAsync.bind(installation);
+    const hasEnded = installation.hasEndedAsync.bind(installation);
+    const seen = Promise.withResolvers<void>();
+    installation.hasEndedAsync = async () => {
+      const isEnded = await hasEnded();
+      if (isEnded)
+        seen.resolve();
+      return isEnded;
+    };
+    installation.releaseAsync = async () => {
+      await release();
+      await seen.promise;
+      await setImmediate();
+    };
   }
 
   private static keptFile(mainProcess: FakeMainProcessEnvironment): string {
