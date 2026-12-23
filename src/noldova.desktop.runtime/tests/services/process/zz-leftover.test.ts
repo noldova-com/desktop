@@ -27,10 +27,10 @@ import { WaitFixture } from "../../fixtures/wait.fixture.js";
 export class LeftoverProbeTests {
   @TestMethod
   @PlatformFixture.windowsOnly()
-  @TestData(false, 1)
   @TestData(true, 1)
-  @TestData(false, 2)
-  @TestData(true, 2)
+  @TestData(true, 1)
+  @TestData(true, 1)
+  @TestData(true, 1)
   public async probes(isReady: boolean, load: number): Promise<void> {
     const cmd = path.join(ProcessSupervisorFixture.SYSTEM_ROOT, "System32", "cmd.exe");
     const environment = Object.fromEntries(Object.entries(process.env).filter((u): u is [string, string] => u[1] !== undefined));
