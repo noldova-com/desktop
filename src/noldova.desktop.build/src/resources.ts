@@ -103,6 +103,7 @@ export class Resources {
     ["desktop.viewToolbars", ["desktop.view"]],
     ["desktop.layout", ["desktop.view"]],
     ["desktop.support", ["desktop.help"]],
+    ["desktop.about", ["desktop.help"]],
     ["desktop.settings", ["desktop.app"]],
     ["desktop.commandLine", ["desktop.app"]],
     ["desktop.tabArrange", ["desktop.tab"]],

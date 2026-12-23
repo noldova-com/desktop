@@ -274,6 +274,8 @@ export class Resources {
   public static readonly settingsTitle: string = "Settings";
   public static readonly settingsReason: string = "Settings opens once the window has started";
   public static readonly settingsGlyph: IconName = "settings";
+  public static readonly openAboutCommand: string = "desktop.openAbout";
+  public static readonly openAboutGlyph: IconName = "info";
   public static readonly installCommandCommand: string = "desktop.installCommand";
   public static readonly installCommandTitle: string = "Install command in PATH";
   public static readonly installCommandGlyph: IconName = "terminal";
@@ -968,6 +970,8 @@ export class Resources {
   public static readonly commandLineGroup: string = "desktop.commandLine";
   public static readonly updatesGroup: string = "desktop.updates";
   public static readonly supportGroup: string = "desktop.support";
+  public static readonly aboutGroup: string = "desktop.about";
+  public static readonly lastMenuGroups: readonly string[] = [Resources.aboutGroup];
   public static readonly windowPartMenusToken: string = "The build's module menus";
   public static readonly productAboutToken: string = "The app's About details";
   public static readonly productTitleBarToken: string = "The app's name and icon in the title bar";
@@ -1324,6 +1328,10 @@ export class Resources {
   public static readonly webpExtendedWidthOffset: number = 24;
   public static readonly webpExtendedHeightOffset: number = 27;
   public static readonly uint16Range: number = 0x10000;
+
+  public static formatAboutTitle(app: string): string {
+    return `About ${app}`;
+  }
 
   public static formatPathOpenerWithdrawn(path: string): string {
     return `Its window part withdrew its opener while the window took the path the app was launched with, so ${path} didn't open.`;
