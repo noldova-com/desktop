@@ -1455,6 +1455,7 @@ export class Resources {
   public static readonly clockTicksFunction: "clockTicks" = "clockTicks";
   public static readonly windowsAddonFile: string = "windows-process.node";
   public static readonly listProcessesFunction: "listProcesses" = "listProcesses";
+  public static readonly listProcessTimesFunction: "listProcessTimes" = "listProcessTimes";
   public static readonly openProcessFunction: "openProcess" = "openProcess";
   public static readonly readCreationTimeFunction: "readCreationTime" = "readCreationTime";
   public static readonly readImagePathFunction: "readImagePath" = "readImagePath";
@@ -1501,7 +1502,7 @@ export class Resources {
   ];
   public static readonly windowsReadAccess: number = 0x0400 | 0x0010;
   public static readonly windowsFolderFunctions: readonly (keyof IWindowsFolderAddon)[] = [
-    Resources.listProcessesFunction,
+    Resources.listProcessTimesFunction,
     Resources.openProcessFunction,
     Resources.readCreationTimeFunction,
     Resources.readImagePathFunction,
@@ -1510,6 +1511,7 @@ export class Resources {
     Resources.closeHandleFunction
   ];
   public static readonly windowsDriveFunctions: readonly (keyof IWindowsDriveAddon)[] = [Resources.readDriveTargetFunction];
+  public static readonly windowsProcessTimeRowLength: number = 3;
   public static readonly windowsFolderAccess: number = 0x0400 | 0x0010 | 0x100000;
   public static readonly commandPromptFolders: readonly string[] = [Resources.systemFolderName, "SysWOW64"];
   public static readonly windowsDrivePattern: RegExp = /^[A-Za-z]:$/u;

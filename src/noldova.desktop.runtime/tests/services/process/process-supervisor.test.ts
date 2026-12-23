@@ -1001,6 +1001,7 @@ export class NodePtyTerminalsTests {
       await NodePtyTerminalsTests.reachesFolderAsync(terminal, output, "cd \\", path.parse(folder.path).root);
       await NodePtyTerminalsTests.reachesFolderAsync(terminal, output, "exit", path.join(inner, "deep"));
       await NodePtyTerminalsTests.reachesFolderAsync(terminal, output, `"${process.execPath}" "${ProgramFixture.file}" ${ProgramFixture.WAIT}`, null);
+      Assert.isTrue(await WaitFixture.untilAsync(() => output().includes(ProgramFixture.READY), ProgramFixture.LAUNCH_MILLISECONDS), `The terminal printed: ${JSON.stringify(output())}`);
     }
     finally {
       await terminal.stopAsync();

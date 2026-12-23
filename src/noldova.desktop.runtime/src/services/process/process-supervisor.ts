@@ -128,8 +128,8 @@ export class ProcessSupervisor {
     const foregroundGroups = new ForegroundProcessGroupReader(platform);
     this.readForegroundGroupAsync = (t, u) => foregroundGroups.readAsync(t, u);
     this.readForegroundAsync = (t, u) => foregroundGroups.readProcessAsync(t, u);
-    const folders = CommandPromptFolderReader.create(environment);
-    this.readFolderAsync = async (t, u) => platform === Resources.windowsPlatform ? folders.readAsync(t, u) : null;
+    const folders = CommandPromptFolderReader.create(platform, environment);
+    this.readFolderAsync = (t, u) => folders.readAsync(t, u);
     this.lasting = Object.isNull(terminalHost) ? null : new HeldTerminalLink(terminalHost, diagnostics);
   }
 

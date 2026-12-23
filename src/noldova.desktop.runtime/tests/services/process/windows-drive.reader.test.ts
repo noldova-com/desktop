@@ -42,6 +42,12 @@ export class WindowsDriveReaderTests {
   }
 
   @TestMethod
+  @PlatformFixture.posixOnly()
+  public knowsNoDriveOnMacosAndLinux(): void {
+    Assert.isNull(WindowsDriveReader.create().readTarget("C:"));
+  }
+
+  @TestMethod
   @PlatformFixture.windowsOnly()
   public readsTheSystemDriveAsALocalVolumeOnWindows(): void {
     const target = WindowsDriveReader.create().readTarget((process.env["SystemDrive"] ?? "C:").toUpperCase());

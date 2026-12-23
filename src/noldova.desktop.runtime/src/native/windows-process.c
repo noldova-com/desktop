@@ -43,12 +43,33 @@
 #define PARAMETERS32_FOLDER_OFFSET 0x24
 #define FOLDER_LENGTH 4096
 #define DRIVE_TARGET_LENGTH 32768
+#define PROCESS_LIST_SIZE (1024 * 1024)
+#define PROCESS_LIST_MARGIN (64 * 1024)
+#define PROCESS_LIST_ATTEMPTS 8
+#define LIST_TOO_SMALL ((NTSTATUS)0xC0000004L)
 
 #if !defined(_WIN64)
 #error "The Windows process addon reads another process's environment only in 64-bit builds."
 #endif
 
 typedef NTSTATUS (NTAPI *query_information_process)(HANDLE, PROCESSINFOCLASS, PVOID, ULONG, PULONG);
+typedef NTSTATUS (NTAPI *query_system_information)(SYSTEM_INFORMATION_CLASS, PVOID, ULONG, PULONG);
+
+typedef struct {
+  ULONG next_offset;
+  ULONG thread_count;
+  LARGE_INTEGER private_size;
+  ULONG fault_count;
+  ULONG thread_peak;
+  ULONGLONG cycles;
+  LARGE_INTEGER created;
+  LARGE_INTEGER user_time;
+  LARGE_INTEGER kernel_time;
+  UNICODE_STRING name;
+  LONG priority;
+  HANDLE process_id;
+  HANDLE parent_id;
+} listed_process;
 
 typedef struct {
   USHORT Length;
@@ -170,6 +191,67 @@ static napi_value list_processes(napi_env env, napi_callback_info info) {
   error = GetLastError();
   CloseHandle(snapshot);
   return error == ERROR_NO_MORE_FILES ? list : fail_windows(env, "Process32NextW", error);
+}
+
+static BYTE *read_process_list(void) {
+  ULONG size = PROCESS_LIST_SIZE;
+  int attempt;
+  query_system_information query = (query_system_information)(void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQuerySystemInformation");
+  for (attempt = 0; query != NULL && attempt < PROCESS_LIST_ATTEMPTS; attempt++) {
+    ULONG needed = 0;
+    NTSTATUS status;
+    BYTE *list = (BYTE *)malloc(size);
+    if (list == NULL)
+      return NULL;
+    status = query(SystemProcessInformation, list, size, &needed);
+    if (status >= 0)
+      return list;
+    free(list);
+    if (status != LIST_TOO_SMALL)
+      return NULL;
+    size = (needed > size ? needed : size) + PROCESS_LIST_MARGIN;
+  }
+  return NULL;
+}
+
+static bool append_process_time(napi_env env, napi_value list, uint32_t index, const listed_process *entry) {
+  napi_value row;
+  napi_value process_id;
+  napi_value parent_id;
+  napi_value created;
+  return napi_create_array_with_length(env, 3, &row) == napi_ok
+    && napi_create_uint32(env, (uint32_t)(uintptr_t)entry->process_id, &process_id) == napi_ok
+    && napi_create_uint32(env, (uint32_t)(uintptr_t)entry->parent_id, &parent_id) == napi_ok
+    && napi_create_bigint_uint64(env, (uint64_t)entry->created.QuadPart, &created) == napi_ok
+    && napi_set_element(env, row, 0, process_id) == napi_ok
+    && napi_set_element(env, row, 1, parent_id) == napi_ok
+    && napi_set_element(env, row, 2, created) == napi_ok
+    && napi_set_element(env, list, index, row) == napi_ok;
+}
+
+static napi_value list_process_times(napi_env env, napi_callback_info info) {
+  napi_value result;
+  uint32_t index = 0;
+  const listed_process *entry;
+  BYTE *list;
+  (void)info;
+  if (napi_create_array(env, &result) != napi_ok)
+    return fail(env);
+  list = read_process_list();
+  if (list == NULL) {
+    napi_throw_error(env, NULL, "The Windows process addon could not list the processes with their start times.");
+    return NULL;
+  }
+  for (entry = (const listed_process *)list; ; entry = (const listed_process *)((const BYTE *)entry + entry->next_offset)) {
+    if (!append_process_time(env, result, index++, entry)) {
+      free(list);
+      return fail(env);
+    }
+    if (entry->next_offset == 0)
+      break;
+  }
+  free(list);
+  return result;
 }
 
 static napi_value open_process(napi_env env, napi_callback_info info) {
@@ -820,6 +902,7 @@ static napi_value verify_signature(napi_env env, napi_callback_info info) {
 NAPI_MODULE_INIT() {
   napi_property_descriptor functions[] = {
     { "listProcesses", NULL, list_processes, NULL, NULL, NULL, napi_enumerable, NULL },
+    { "listProcessTimes", NULL, list_process_times, NULL, NULL, NULL, napi_enumerable, NULL },
     { "openProcess", NULL, open_process, NULL, NULL, NULL, napi_enumerable, NULL },
     { "readCreationTime", NULL, read_creation_time, NULL, NULL, NULL, napi_enumerable, NULL },
     { "readImagePath", NULL, read_image_path, NULL, NULL, NULL, napi_enumerable, NULL },

@@ -7,7 +7,7 @@
  */
 
 export interface IWindowsFolderAddon {
-  listProcesses(): unknown;
+  listProcessTimes(): unknown;
   openProcess(processId: number, access: number): unknown;
   readCreationTime(handle: bigint): unknown;
   readImagePath(handle: bigint): unknown;
