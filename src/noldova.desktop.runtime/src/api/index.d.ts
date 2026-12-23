@@ -1402,6 +1402,7 @@ export declare class DailyBackupStatus {
 
   /**
    * When the last daily backup was made, as an ISO 8601 time, while no newer one can be made because too many older ones are kept, or `null`.
+   * It is the newest one that passed its check, or the newest one there when none did.
    * It stays the same from day to day, so a module can tell the person once; after a start it is `null` until the next try, so the module keeps
    * the last time it told of.
    */

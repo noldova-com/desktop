@@ -502,7 +502,7 @@ SQLite holds every durable record.
   A crash at any moment leaves too many files, never too few; the next run removes an unfinished copy whose name is exactly one the runtime gives.
   The missing pieces go to the module after each daily backup, and what it answers decides nothing: only the next day's comparison does.
   A new copy is published only when at most three others are needed, because each is a full copy of the database on the person's drive.
-  That is never a reason to delete one: when more are needed, the new copy is thrown away, all of them stay, and the module can read since when; the next day tries again, or sooner once the person let one go or removed it.
+  That is never a reason to delete one: when more are needed, the new copy is thrown away, all of them stay, and the module can read since when, also after the folder was moved to another drive or computer, where no record fits its file any more; the next day tries again, or sooner once the person let one go or removed it.
   So a protected module that stops giving a script has no new daily backup after three more days.
   A minute after a start, or later once nothing runs, the runtime reads the daily backups the same way when there is more than one, compared with the newest healthy one, so the module can read which are kept.
   It reads one file at a time, stops when the app quits, and begins again after a daily backup that has become due, which waits for no more than the file being read; until it's done, nothing can be let go.

@@ -159,7 +159,7 @@ export class DailyBackups {
     if (verdict.staying.length > Resources.heldBackupLimit) {
       await copy.endAsync();
       entry.keep((await judgement.judgeFolderAsync()).staying);
-      entry.stop(moment);
+      entry.stop(moment, await judgement.findNewestAsync());
       return;
     }
     const published = await copy.publishAsync(await judgement.locateNextAsync(copy.stamp));

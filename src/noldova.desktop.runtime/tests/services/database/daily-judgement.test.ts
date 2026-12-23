@@ -183,6 +183,23 @@ export class DailyJudgementTests {
   }
 
   @TestMethod
+  @TestData("the newest passes its check", false, "2026-10-01T08:00:00.000Z 2026-10-01T08:00:00.000Z 3")
+  @TestData("none passes its check", true, "null 2026-10-01T08:00:00.000Z 4")
+  public async tellsSinceWhenNoBackupIsMadeAlsoWithoutARecordThatFits(name: string, isDamaged: boolean, expected: string): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const run = await DailyRunFixture.createAsync(folder.path, "a");
+    for (const [i, day] of ["20260928", "20260929", "20260930", "20261001"].entries()) {
+      await run.writeAsync(day, `a,lost${i}`, isDamaged);
+      await rm(`${run.locate(day)}-record`);
+    }
+
+    const status = await run.runAsync("20261002");
+
+    Assert.areEqual(expected, [String(status.madeAt), String(status.stoppedSince), status.held.length].join(" "), name);
+    Assert.areEqual("20260928,20260929,20260930,20261001", await run.listAsync());
+  }
+
+  @TestMethod
   public async holdsABackupThatOnlyTheCopyItThrowsAwayCovers(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const run = await DailyRunFixture.createAsync(folder.path, "a,b");

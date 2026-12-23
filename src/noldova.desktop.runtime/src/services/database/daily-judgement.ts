@@ -59,6 +59,10 @@ export class DailyJudgement {
     return (await this.readSeriesAsync()).locateNext(stamp, !Object.isNull(this.repair));
   }
 
+  public async findNewestAsync(): Promise<BackupFileName | null> {
+    return (await this.findHealthyAsync(await this.readSeriesAsync()))?.name ?? null;
+  }
+
   public async judgeFolderAsync(): Promise<DailyVerdict> {
     const series = await this.readSeriesAsync();
     if (series.names.length < 2)
@@ -116,12 +120,9 @@ export class DailyJudgement {
   }
 
   private async judgeOneAsync(series: DailySeries, name: BackupFileName, baseline: DailyBaseline): Promise<JudgedBackup | null> {
-    if (baseline.isBefore(name)) {
-      const unread = await this.readAsync(series, name);
-      return Object.isNull(unread) ? null : JudgedBackup.ofUnread(name, unread.known, unread.problem);
-    }
     const file = series.locate(name);
-    if (Object.isNull(this.repair) || (name.isProtected && !baseline.isProtected)) {
+    const isNewer = baseline.isBefore(name);
+    if (!isNewer && (Object.isNull(this.repair) || (name.isProtected && !baseline.isProtected))) {
       const known = await KnownFile.readAsync(file);
       if (Object.isNull(known))
         return null;
@@ -131,7 +132,7 @@ export class DailyJudgement {
     const reading = await this.readAsync(series, name);
     if (Object.isNull(reading))
       return null;
-    if (Object.isNull(reading.content) || Object.isNull(baseline.file))
+    if (isNewer || Object.isNull(this.repair) || Object.isNull(reading.content) || Object.isNull(baseline.file))
       return JudgedBackup.ofUnread(name, reading.known, reading.problem);
     const missing = await this.checks.compareAsync(this.repair.script, baseline.file, file, this.signal);
     this.signal.throwIfAborted();

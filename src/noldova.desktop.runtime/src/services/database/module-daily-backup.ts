@@ -37,6 +37,7 @@ export class ModuleDailyBackup implements IModuleDailyBackup, Disposable {
   private isDamaged: boolean = false;
   private repairValue: IDailyBackupRepair | null = null;
   private isStopped: boolean = false;
+  private passed: BackupFileName | null = null;
   private kept: readonly JudgedBackup[] = [];
   private hasJudgedValue: boolean = false;
 
@@ -90,13 +91,14 @@ export class ModuleDailyBackup implements IModuleDailyBackup, Disposable {
     const kept = await this.listKeptAsync();
     const held = kept.map(t => new HeldBackup(t.id, t.name.moment.toISOString(), Number(t.known.status.size), t.known.file, t.problem));
     const problem = this.problem ?? ModuleDailyBackup.describe(kept);
-    const newest = await this.findNewestAsync();
+    const newest = await this.findNewestAsync() ?? this.passed;
+    const last = newest ?? this.kept.at(-1)?.name ?? null;
+    const stoppedSince = this.isStopped && !Object.isNull(last) ? last.moment.toISOString() : null;
     const file = Object.isNull(newest) ? null : path.join(this.folder, newest.name);
     const status = Object.isNull(file) ? null : await FilePresence.unlessMissingAsync(lstat(file));
     if (Object.isNull(newest) || Object.isNull(status))
-      return new DailyBackupStatus(null, null, null, problem, held);
-    const madeAt = newest.moment.toISOString();
-    return new DailyBackupStatus(file, madeAt, status.size, problem, held, this.isStopped ? madeAt : null);
+      return new DailyBackupStatus(null, null, null, problem, held, stoppedSince);
+    return new DailyBackupStatus(file, newest.moment.toISOString(), status.size, problem, held, stoppedSince);
   }
 
   public async letGoAsync(ids: readonly string[]): Promise<boolean> {
@@ -148,14 +150,16 @@ export class ModuleDailyBackup implements IModuleDailyBackup, Disposable {
     this.isDamaged = isDamaged;
     this.pause = Resources.dailyBackupRetryPause;
     this.isStopped = false;
+    this.passed = null;
     this.tell();
   }
 
-  public stop(moment: Date): void {
+  public stop(moment: Date, passed: BackupFileName | null): void {
     this.triedAt = moment;
     this.problem = Resources.formatDailyBackupsHeldFull(this.kept.length);
     this.pause = Resources.dailyBackupPeriod;
     this.isStopped = true;
+    this.passed = passed;
     this.tell();
   }
 
