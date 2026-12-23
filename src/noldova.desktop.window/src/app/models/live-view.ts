@@ -57,9 +57,7 @@ export class LiveView {
   }
 
   public leave(): void {
-    if (this.isConcealedValue)
-      this.keepMoved();
-    else
+    if (!this.isConcealedValue)
       this.keepPlace();
     this.uncover();
     this.element.remove();
@@ -108,9 +106,12 @@ export class LiveView {
 
   public readScrollOffsets(): void {
     this.cancelRead();
-    if (this.element.isConnected)
+    if (this.element.isConnected) {
       for (const element of this.scrolled)
         this.offsets.set(element, ScrollOffset.of(element));
+      if (this.isConcealedValue)
+        this.keepMoved();
+    }
     this.scrolled.clear();
   }
 

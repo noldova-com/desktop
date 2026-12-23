@@ -296,7 +296,7 @@ describe("LiveView", () => {
     expect([element.scrollTop, list.scrollTop]).toEqual([80, 0]);
   });
 
-  it("keeps the focus it had when it was concealed and the place it has when it leaves, and comes into its next slot in sight", () => {
+  it("keeps the focus it had when it was concealed and the place its content had before the layout changed, and comes into its next slot in sight", () => {
     const field = DomFixture.oneOf(element, "textarea", HTMLTextAreaElement);
     view.enter(first);
     field.focus();
@@ -306,6 +306,7 @@ describe("LiveView", () => {
     scroll(element, 10);
     vi.runAllTimers();
 
+    view.readScrollOffsets();
     view.leave();
     const left = [view.slot, view.isConcealed, element.isConnected, element.inert, element.hasAttribute("aria-hidden"),
       element.classList.contains("nol-tab-content-concealed")];
@@ -327,12 +328,28 @@ describe("LiveView", () => {
     document.body.append(first);
     list.scrollTop = 240;
 
+    view.readScrollOffsets();
     view.leave();
     view.enter(second);
     view.place();
     view.restore();
 
     expect([element.scrollTop, list.scrollTop]).toEqual([80, 240]);
+  });
+
+  it("keeps the place it had before its slot got narrower in the render that conceals it and takes it out", () => {
+    view.enter(first);
+    scroll(element, 80);
+    view.readScrollOffsets();
+    element.scrollTop = 138;
+    view.conceal();
+
+    view.leave();
+    view.enter(second);
+    view.place();
+    view.restore();
+
+    expect(element.scrollTop).toBe(80);
   });
 
   it("leaves the place its content moves to once it has its place back in its next slot", () => {
