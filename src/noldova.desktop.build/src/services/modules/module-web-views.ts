@@ -44,7 +44,15 @@ export class ModuleWebViews {
     const newWindows = top.has(Resources.newWindowsField) ? top.get(Resources.newWindowsField) : false;
     if (!Object.isBoolean(newWindows))
       throw fail(Resources.webViewNewWindowsNotBoolean);
-    const windows = newWindows ? { newWindows } : {};
+    const popUps = top.has(Resources.popUpsField) ? top.get(Resources.popUpsField) : false;
+    if (!Object.isBoolean(popUps))
+      throw fail(Resources.webViewPopUpsNotBoolean);
+    const windows = {
+      ...newWindows ? { newWindows } : {},
+      ...popUps ? { popUps } : {},
+      ...top.has(Resources.filterField) ? { filter: ModuleWebViews.readSwitches(top.get(Resources.filterField), Resources.webViewFilterFields, Resources.webViewFilterInvalid, fail) } : {},
+      ...top.has(Resources.webViewPrivacyField) ? { privacy: ModuleWebViews.readPrivacy(top.get(Resources.webViewPrivacyField), fail) } : {}
+    };
     if (![Resources.keysField, Resources.loadingKeysField, Resources.watchedKeysField].some(t => top.has(t)))
       return { methods, events, ...windows };
     const keys = ModuleWebViews.readKeys(top, Resources.keysField, fail);
@@ -61,6 +69,21 @@ export class ModuleWebViews {
         throw fail(Resources.formatWebViewKeyRepeated(platform));
     }
     return { methods, events, keys, ...windows, ...loadingKeys.length > 0 ? { loadingKeys } : {}, ...watchedKeys.length > 0 ? { watchedKeys } : {} };
+  }
+
+  private static readSwitches(value: unknown, fields: readonly string[], problem: string, fail: (problem: string) => BuildException): Readonly<Record<string, unknown>> {
+    const record = ModuleWebViews.readRecord(value, fields, fail, problem);
+    const values = [...record.values()];
+    if (!values.every(t => Object.isBoolean(t)) || !values.includes(true))
+      throw fail(problem);
+    return Object.fromEntries(record);
+  }
+
+  private static readPrivacy(value: unknown, fail: (problem: string) => BuildException): Readonly<Record<string, unknown>> {
+    const privacy = ModuleWebViews.readSwitches(value, Resources.webViewPrivacyFields, Resources.webViewPrivacyInvalid, fail);
+    if (privacy[Resources.scriptField] === true && privacy[Resources.webViewSettingsField] !== true)
+      throw fail(Resources.webViewPrivacyInvalid);
+    return privacy;
   }
 
   private static readKeys(top: ReadonlyMap<string, unknown>, field: string, fail: (problem: string) => BuildException): readonly IWebViewKeyJson[] {

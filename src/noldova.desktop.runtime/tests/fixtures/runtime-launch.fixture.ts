@@ -26,11 +26,12 @@ export class RuntimeLaunchFixture implements AsyncDisposable {
   private readonly root: string;
 
   public readonly dataDirectory: DataDirectory;
-  public readonly starter: RecordingStarterFixture = new RecordingStarterFixture();
+  public readonly starter: RecordingStarterFixture;
 
   private constructor(root: string) {
     this.root = root;
     this.dataDirectory = new DataDirectory(path.join(root, "data"));
+    this.starter = new RecordingStarterFixture(this.dataDirectory);
   }
 
   public static async createAsync(): Promise<RuntimeLaunchFixture> {

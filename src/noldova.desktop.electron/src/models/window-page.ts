@@ -8,6 +8,7 @@
 
 export class WindowPage {
   private readonly controller: AbortController = new AbortController();
+  private readonly requests: Map<unknown, AbortController> = new Map();
 
   public readonly id: string | null;
   public readonly serial: number;
@@ -19,6 +20,22 @@ export class WindowPage {
 
   public get signal(): AbortSignal {
     return this.controller.signal;
+  }
+
+  public startRequest(id: unknown): AbortSignal {
+    if (!Number.isSafeInteger(id))
+      return this.signal;
+    const request = new AbortController();
+    this.requests.set(id, request);
+    return AbortSignal.any([this.signal, request.signal]);
+  }
+
+  public cancelRequest(id: unknown): void {
+    this.requests.get(id)?.abort();
+  }
+
+  public endRequest(id: unknown): void {
+    this.requests.delete(id);
   }
 
   public end(): void {

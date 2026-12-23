@@ -66,7 +66,12 @@ export class WebViewOriginCheck {
     return origin === text && (!isWildcard || isIP(WebViewOriginCheck.plainHost(url.hostname)) === 0);
   }
 
-  public allowsRequest(url: string, allowed: readonly string[]): boolean {
+  public static isSiteOrigin(text: string): boolean {
+    const url = text.length > Resources.webViewAddressLimit ? null : URL.parse(text);
+    return !Object.isNull(url) && Resources.webViewSchemes.includes(url.protocol) && url.origin === text;
+  }
+
+  public allowsRequest(url: string, allowed: readonly string[], allowPublicSockets: boolean = false): boolean {
     const parsed = url.length > Resources.webViewAddressLimit ? null : URL.parse(url);
     if (Object.isNull(parsed))
       return false;
@@ -86,16 +91,18 @@ export class WebViewOriginCheck {
     const origin = WebViewOriginCheck.originOf(parsed);
     if (kind === WebAddressKind.Loopback || kind === WebAddressKind.Private)
       return allowed.includes(origin);
-    return Object.isUndefined(socketScheme) || WebViewOriginCheck.matches(origin, allowed);
+    return Object.isUndefined(socketScheme) || WebViewOriginCheck.matches(origin, allowed)
+      || (allowPublicSockets && !Resources.plainProtocols.includes(parsed.protocol) && !this.localOrigins.has(origin));
   }
 
-  public allowsNavigation(url: string, allowed: readonly string[], isFrame: boolean): boolean {
+  public allowsNavigation(url: string, allowed: readonly string[], isFrame: boolean, allowPublicNavigation: boolean = false): boolean {
     if (url === Resources.blankPage || (isFrame && url === Resources.sourceDocument))
       return true;
     const parsed = URL.parse(url);
     if (Object.isNull(parsed) || !Resources.webViewSchemes.includes(parsed.protocol))
       return false;
-    return this.allowsRequest(url, allowed) && WebViewOriginCheck.matches(parsed.origin, allowed);
+    return this.allowsRequest(url, allowed) && (WebViewOriginCheck.matches(parsed.origin, allowed)
+      || (allowPublicNavigation && !this.localOrigins.has(parsed.origin)));
   }
 
   public allowsConnection(url: string, allowed: readonly string[], address: string | null): boolean {

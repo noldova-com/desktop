@@ -34,4 +34,27 @@ describe("ScrollOffset", () => {
     expect(lost).toEqual([0, 0]);
     expect([root.scrollTop, root.scrollLeft]).toEqual([40, 30]);
   });
+
+  it("is lost once an element scrolled down, sideways or both stands at its start on both axes, and never when it was noted at its start", () => {
+    const isLostAt = (top: number, left: number): boolean => {
+      root.scrollTop = top;
+      root.scrollLeft = left;
+      return [down, sideways, both].every(t => t.isLost);
+    };
+    const down = new ScrollOffset(root, 40, 0);
+    const sideways = new ScrollOffset(root, 0, 30);
+    const both = new ScrollOffset(root, 40, 30);
+
+    expect([isLostAt(0, 0), isLostAt(10, 0), isLostAt(0, 10)]).toEqual([true, false, false]);
+    expect(new ScrollOffset(root, 0, 0).isLost).toBe(false);
+  });
+
+  it("is current only while its element stands at it on both axes", () => {
+    root.scrollTop = 40;
+    root.scrollLeft = 30;
+
+    const current = [new ScrollOffset(root, 40, 30), new ScrollOffset(root, 41, 30), new ScrollOffset(root, 40, 31)].map(t => t.isCurrent);
+
+    expect(current).toEqual([true, false, false]);
+  });
 });

@@ -27,6 +27,7 @@ import { DocumentTab } from "../../../../src/app/models/layout/document-tab";
 import type { GroupFrame } from "../../../../src/app/models/layout/group-frame";
 import { Layout } from "../../../../src/app/models/layout/layout";
 import type { Tab } from "../../../../src/app/models/layout/tab";
+import { SplitDropTarget } from "../../../../src/app/models/layout/split-drop-target";
 import { TabDropTarget } from "../../../../src/app/models/layout/tab-drop-target";
 import { ViewRegistry } from "../../../../src/app/models/layout/view-registry";
 import { ViewType } from "../../../../src/app/models/layout/view-type";
@@ -38,7 +39,8 @@ import { TabRenameService } from "../../../../src/app/services/tab-rename.servic
 import { TabDragService } from "../../../../src/app/services/tab-drag.service";
 import { TabStripService } from "../../../../src/app/services/tab-strip.service";
 import { WindowTranslucencyService } from "../../../../src/app/services/window-translucency.service";
-import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+import { AppearanceFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
+import { AllTabsFixture } from "../../../fixtures/all-tabs.fixture";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
 import { LayoutFixture } from "../../../fixtures/layout.fixture";
 import { LayoutServiceFixture } from "../../../fixtures/layout-service.fixture";
@@ -485,6 +487,207 @@ describe("TabGroupComponent", () => {
     expect(cut?.getBoundingClientRect().top).toBeGreaterThan(target.getBoundingClientRect().bottom);
   });
 
+  it("shows the tooltip a document gives while its title fits and reads it after the tab's name, through a new title and a new tooltip, until it is removed", async () => {
+    await renderAsync();
+    const labels = TestBed.inject(TabLabelService);
+    const plan = tabOf(LayoutFixture.plan.key);
+    const titled = plan.getAttribute("aria-label");
+    labels.setLook(LayoutFixture.plan, DocumentLook.none.updated({ tooltip: "Garden, Spring, Plan" }));
+    update();
+    await expect.element(plan).toHaveAccessibleDescription("Garden, Spring, Plan");
+    await TooltipFixture.expectTooltipAsync(plan, "Garden, Spring, Plan");
+
+    labels.setTitle(LayoutFixture.plan, "Beds");
+    update();
+    await TooltipFixture.expectTooltipAsync(plan, "Garden, Spring, Plan");
+    const renamed = plan.getAttribute("aria-label");
+    await expect.element(plan).toHaveAccessibleDescription("Garden, Spring, Plan");
+    labels.setLook(LayoutFixture.plan, labels.lookOf(LayoutFixture.plan).updated({ tooltip: "Garden, Summer, Beds" }));
+    update();
+    await TooltipFixture.expectTooltipAsync(plan, "Garden, Summer, Beds");
+    labels.setLook(LayoutFixture.plan, labels.lookOf(LayoutFixture.plan).updated({ tooltip: null }));
+    update();
+
+    await expect.element(plan).not.toHaveAccessibleDescription();
+    expect([titled, renamed]).toEqual([LayoutFixture.plan.instance, "Beds"]);
+  });
+
+  it("closes the shown tooltip of a document when the document removes it over a title that fits", async () => {
+    await renderAsync();
+    const labels = TestBed.inject(TabLabelService);
+    labels.setLook(LayoutFixture.plan, DocumentLook.none.updated({ tooltip: "Garden, Spring, Plan" }));
+    update();
+
+    await TooltipFixture.shieldAsync(async () => {
+      tabOf(LayoutFixture.plan.key).dispatchEvent(new PointerEvent("pointerenter"));
+      await vi.waitFor(() => expect(TooltipFixture.find("Garden, Spring, Plan")).toBeDefined());
+      labels.setLook(LayoutFixture.plan, labels.lookOf(LayoutFixture.plan).updated({ tooltip: null }));
+      update();
+      await vi.waitFor(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).toBeNull());
+    });
+  });
+
+  it("shows the tooltip a document gives when the keyboard reaches its tab", async () => {
+    await renderAsync();
+    layout.activate(LayoutFixture.plan);
+    TestBed.inject(TabLabelService).setLook(LayoutFixture.plan, DocumentLook.none.updated({ tooltip: "Garden, Spring, Plan" }));
+    update();
+    const plan = tabOf(LayoutFixture.plan.key);
+    const before = document.createElement("button");
+    plan.before(before);
+    before.focus();
+
+    await userEvent.keyboard("{Tab}");
+
+    expect(document.activeElement).toBe(plan);
+    await vi.waitFor(() => expect(TooltipFixture.find("Garden, Spring, Plan")).toBeDefined());
+    before.remove();
+  });
+
+  it("shows a noted tab's dot in the list of all tabs in its glyph's place, with the note in the row's name, until the tab waits or the note is cleared", async () => {
+    const many = Array.from({ length: 12 }, (_, index) => new DocumentTab("notes.note", `note ${index}`));
+    const noted = DomFixture.present(many[1]);
+    const plain = DomFixture.present(many[2]);
+    const labels = TestBed.inject(TabLabelService);
+    labels.setNote(noted.key, "for you, no rush");
+    await renderAsync(many.reduce((current, t) => current.openDocument(t), Layout.createDefault(registry)), 60);
+    update();
+    await fixture.whenStable();
+    update();
+    const list = new AllTabsFixture(fixture);
+    await list.openByKeyAsync();
+    const boxOf = (tab: Tab, selector: string): readonly number[] => {
+      const row = list.row(tab).getBoundingClientRect();
+      const box = find(list.row(tab), selector).getBoundingClientRect();
+      return [box.left - row.left, box.top - row.top, box.width, box.height];
+    };
+
+    const dot = boxOf(noted, ".nol-tab-group-overflow-dot");
+    const icon = boxOf(plain, ".nol-menu-item-icon");
+    const heights = [noted, plain].map(t => list.row(t).getBoundingClientRect().height);
+    const labelPlaces = [noted, plain].map(t => boxOf(t, ".nol-menu-item-label").slice(0, 2));
+    const names = [noted, plain].map(t => list.row(t).getAttribute("aria-label"));
+    labels.setWaiting(noted.key, true);
+    update();
+    const waiting = [DomFixture.maybe(list.row(noted), ".nol-tab-group-overflow-dot"), list.row(noted).getAttribute("aria-label")];
+    labels.setWaiting(noted.key, false);
+    labels.setNote(noted.key, null);
+    update();
+
+    expect([dot, heights[0], labelPlaces[0]]).toEqual([icon, heights[1], labelPlaces[1]]);
+    expect(names).toEqual([`${noted.instance}, for you, no rush`, null]);
+    expect([waiting, DomFixture.maybe(list.row(noted), ".nol-tab-group-overflow-dot"), list.row(noted).getAttribute("aria-label")]).toEqual([[null, null], null, null]);
+  });
+
+  it("shows in the list of all tabs the dot each tab shows, green, yellow or blue, pulsing or still, and says the same, and no dot where the tab shows none", async () => {
+    const dotted = new ViewRegistry(registry.views, ["notes.note", "desktop.settings"], new Map(), new Set(), new Map(), new Set(), new Set(["notes.note"]));
+    const many = Array.from({ length: 12 }, (_, index) => new DocumentTab("notes.note", `note ${index}`));
+    const green = DomFixture.present(many[1]);
+    const yellow = DomFixture.present(many[2]);
+    const blue = DomFixture.present(many[3]);
+    const both = DomFixture.present(many[4]);
+    const spinning = new DocumentTab("desktop.settings");
+    const shown = [green, yellow, blue, both, DomFixture.present(many[5]), spinning];
+    const labels = TestBed.inject(TabLabelService);
+    for (const working of [green, both, spinning])
+      labels.setWorking(working.key, true);
+    labels.setWaiting(yellow.key, true);
+    for (const noted of [yellow, blue, both])
+      labels.setNote(noted.key, "for you, no rush");
+    await renderAsync(many.reduce((current, t) => current.openDocument(t), Layout.createDefault(dotted)).openDocument(spinning), 60, dotted);
+    update();
+    await fixture.whenStable();
+    update();
+    const list = new AllTabsFixture(fixture);
+    await list.openByKeyAsync();
+    const colorOf = (token: string): string => {
+      const probe = document.createElement("span");
+      probe.style.color = `var(${token})`;
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    };
+    const lookOf = (row: HTMLElement, selector: string): string => {
+      const dot = DomFixture.maybe(row, selector);
+      return Object.isNull(dot) ? "none" : `${getComputedStyle(dot).color} ${getComputedStyle(dot, "::before").animationName}`;
+    };
+    const sayOf = (element: HTMLElement): string | null => element.getAttribute("aria-label")?.replace(/^[^,]*(, )?/, String.empty) ?? null;
+
+    const rows = shown.map(t => list.row(t));
+    const tabs = shown.map(t => tabOf(t.key));
+
+    expect(rows.map(t => lookOf(t, ".nol-tab-group-overflow-dot"))).toEqual([`${colorOf("--nol-status-ok")} nol-motion-pulse`, `${colorOf("--nol-warning")} none`,
+      `${colorOf("--nol-accent")} none`, `${colorOf("--nol-accent")} nol-motion-pulse`, "none", "none"]);
+    expect(tabs.map(t => lookOf(t, ".nol-tab-work-dot"))).toEqual(rows.map(t => lookOf(t, ".nol-tab-group-overflow-dot")));
+    expect(rows.map(sayOf)).toEqual([null, "waiting for your answer", "for you, no rush", "for you, no rush", null, null]);
+    expect(rows.map(t => t.getAttribute("aria-busy"))).toEqual(["true", null, null, "true", null, null]);
+  });
+
+  it("draws the dot in the list of all tabs at the size the theme gives the tab's own dot", async () => {
+    const many = Array.from({ length: 12 }, (_, index) => new DocumentTab("notes.note", `note ${index}`));
+    const noted = DomFixture.present(many[1]);
+    TestBed.inject(TabLabelService).setNote(noted.key, "for you, no rush");
+    document.documentElement.style.setProperty("--nol-tab-dot", "0.625rem");
+    try {
+      await renderAsync(many.reduce((current, t) => current.openDocument(t), Layout.createDefault(registry)), 60);
+      update();
+      await fixture.whenStable();
+      update();
+      const list = new AllTabsFixture(fixture);
+      await list.openByKeyAsync();
+      const sizeOf = (element: HTMLElement, selector: string): readonly string[] => {
+        const look = getComputedStyle(find(element, selector), "::before");
+        return [look.width, look.height, look.borderTopWidth];
+      };
+
+      const row = sizeOf(list.row(noted), ".nol-tab-group-overflow-dot");
+      const tab = sizeOf(tabOf(noted.key), ".nol-tab-work-dot");
+
+      expect(row).toEqual(["10px", "10px", "5px"]);
+      expect(tab).toEqual(row);
+    }
+    finally {
+      document.documentElement.style.removeProperty("--nol-tab-dot");
+    }
+  });
+
+  it("shows the tooltip a document gives in place of its cut title in the list of all tabs, under the pointer and for the keys", async () => {
+    const many = Array.from({ length: 12 }, (_, index) => new DocumentTab("notes.note", `note ${index}`));
+    const named = DomFixture.present(many[1]);
+    const title = "Notes on every bed of the garden, from spring to winter ".repeat(6).trim();
+    await renderAsync(many.reduce((current, t) => current.openDocument(t), Layout.createDefault(registry)), 60);
+    const labels = TestBed.inject(TabLabelService);
+    labels.setTitle(named, title);
+    labels.setLook(named, DocumentLook.none.updated({ tooltip: "Garden, Notes" }));
+    update();
+    await fixture.whenStable();
+    update();
+    const list = new AllTabsFixture(fixture);
+
+    await list.openByKeyAsync();
+    const label = find(list.row(named), ".nol-menu-item-label");
+    AppearanceFixture.expectTruncates(label);
+    await PointerFixture.hoverAsync(label);
+    await vi.waitFor(() => expect(TooltipFixture.find("Garden, Notes")).toBeDefined());
+    const hovered = TooltipFixture.find(title);
+
+    await list.closeByKeyAsync();
+    const park = await AppearanceFixture.parkPointerAsync();
+    try {
+      await list.openByKeyAsync();
+      expect(TooltipFixture.find("Garden, Notes")).toBeUndefined();
+      await list.moveToAsync(named);
+
+      expect(document.activeElement).toBe(list.row(named));
+      await vi.waitFor(() => expect(TooltipFixture.find("Garden, Notes")).toBeDefined());
+      expect([hovered, TooltipFixture.find(title)]).toEqual([undefined, undefined]);
+    }
+    finally {
+      park.remove();
+    }
+  });
+
   for (const theme of AppearanceFixture.themes)
     for (const mode of AppearanceFixture.modes)
       for (const forcedColors of ["none", "active"])
@@ -616,13 +819,23 @@ describe("TabGroupComponent", () => {
       AppearanceFixture.expectTruncates(find(target, ".nol-tab-label"));
     });
 
+  it("reads both that a tab is a preview and the tooltip its document gives", async () => {
+    await renderAsync(Layout.createDefault(registry).openDocument(new DocumentTab("notes.note", "beds"), true));
+    const beds = new DocumentTab("notes.note", "beds");
+    TestBed.inject(TabLabelService).setLook(beds, DocumentLook.none.updated({ tooltip: "Garden, Beds" }));
+    update();
+
+    await expect.element(tabOf(beds.key)).toHaveAccessibleDescription(expect.stringContaining("Garden, Beds"));
+    await expect.element(tabOf(beds.key)).toHaveAccessibleDescription(expect.stringContaining("Preview"));
+  });
+
   it("shows a preview in italics with its description and keeps it on a double-click", async () => {
     await renderAsync(prepared.openDocument(LayoutFixture.settings, true));
     const preview = tabs(0)[2];
 
     expect(preview?.classList.contains("nol-tab-preview")).toBe(true);
-    expect(preview?.getAttribute("aria-description")).toBe("Preview");
-    expect(tab(0, 0).hasAttribute("aria-description")).toBe(false);
+    await expect.element(DomFixture.present(preview)).toHaveAccessibleDescription("Preview");
+    await expect.element(tab(0, 0)).not.toHaveAccessibleDescription();
     preview?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     update();
 
@@ -875,6 +1088,45 @@ describe("TabGroupComponent", () => {
       .toEqual([true, null, false, true]);
     expect([other.querySelector(".nol-tab-work-dot"), !Object.isNull(other.querySelector(".nol-tab-leading-spinner"))]).toEqual([null, true]);
     expect([view.querySelector(".nol-tab-work-dot"), !Object.isNull(view.querySelector(".nol-tab-action .nol-tab-spinner"))]).toEqual([null, true]);
+  });
+
+  it("shows a noted tab's blue dot where the work dot stands, still or pulsing with its work, behind waiting, and in the group it moves to", async () => {
+    const dotted = new ViewRegistry(registry.views, ["notes.note"], new Map(), new Set(), new Map(), new Set(), new Set(["notes.note"]));
+    const labels = TestBed.inject(TabLabelService);
+    labels.setWorking(LayoutFixture.plan.key, true);
+    await renderAsync(Layout.createDefault(dotted).openDocument(LayoutFixture.plan).openDocument(LayoutFixture.todo), 160, dotted);
+    const placeOf = (tabElement: HTMLElement): readonly number[] => {
+      const dot = find(tabElement, ".nol-tab-leading.nol-tab-work-dot").getBoundingClientRect();
+      const box = tabElement.getBoundingClientRect();
+      return [dot.left - box.left, dot.top - box.top, dot.width, dot.height];
+    };
+    const lookOf = (tabElement: HTMLElement): readonly unknown[] => {
+      const dot = find(tabElement, ".nol-tab-leading.nol-tab-work-dot");
+      return [["waiting", "noted", "still"].filter(t => dot.classList.contains(`nol-tab-work-dot-${t}`)), tabElement.getAttribute("aria-busy"),
+        tabElement.getAttribute("aria-label")?.replace(/^[^,]*, /, String.empty)];
+    };
+    const green = placeOf(tabOf(LayoutFixture.plan.key));
+
+    labels.setNote(LayoutFixture.plan.key, "for you, no rush");
+    labels.setNote(LayoutFixture.todo.key, "for you, no rush");
+    update();
+    const working = lookOf(tabOf(LayoutFixture.plan.key));
+    const still = lookOf(tabOf(LayoutFixture.todo.key));
+    const places = [placeOf(tabOf(LayoutFixture.plan.key)), placeOf(tabOf(LayoutFixture.todo.key))];
+    labels.setWaiting(LayoutFixture.todo.key, true);
+    update();
+    const waiting = lookOf(tabOf(LayoutFixture.todo.key));
+    labels.setWaiting(LayoutFixture.todo.key, false);
+    layout.place(LayoutFixture.todo, new SplitDropTarget(layout.layout().documents.id, PanelEdge.Right));
+    update();
+    await fixture.whenStable();
+    const isAlone = Object.isNull(DomFixture.present(tabOf(LayoutFixture.todo.key).closest("nol-tab-group")).querySelector(`[data-tab-key="${LayoutFixture.plan.key}"]`));
+
+    expect([working, still, waiting]).toEqual([
+      [["noted"], "true", "for you, no rush"], [["noted", "still"], null, "for you, no rush"], [["waiting", "still"], null, "waiting for your answer"]
+    ]);
+    expect(places).toEqual([green, green]);
+    expect([isAlone, lookOf(tabOf(LayoutFixture.todo.key))]).toEqual([true, still]);
   });
 
   it("shows a tab whose waiting mark is cleared as it was, working again where it still works", async () => {
@@ -1270,10 +1522,12 @@ describe("TabGroupComponent", () => {
     const overflow = DomFixture.oneOf(group(0), ".nol-tab-group-overflow", HTMLButtonElement);
     expect(overflow.getAttribute("aria-label")).toBe("Show all tabs");
     await TooltipFixture.expectTooltipAsync(overflow, "Show all tabs");
+    TestBed.inject(TabLabelService).setLook(DomFixture.present(many[1]), DocumentLook.none.updated({ tooltip: "Garden, Notes" }));
     overflow.click();
     update();
     await fixture.whenStable();
     const choices = [...document.querySelectorAll<HTMLButtonElement>(".cdk-overlay-container .nol-tab-group-overflow-tab")];
+    await TooltipFixture.expectTooltipAsync(DomFixture.present(choices[1]), "Garden, Notes");
     const list = document.querySelector<HTMLElement>(".cdk-overlay-container .nol-tab-group-overflow-menu");
     expect(choices.map(t => t.querySelector(".nol-menu-item-label")?.textContent)).toEqual(many.map(t => t.instance));
     expect(choices.map(t => t.getAttribute("aria-current"))).toEqual(many.map((_, index) => index === many.length - 1 ? "true" : null));

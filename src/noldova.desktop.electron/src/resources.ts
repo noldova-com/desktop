@@ -9,9 +9,10 @@
 import type { RmOptions } from "node:fs";
 
 import "@noldova/context.core";
-import { ShellClients, ShellMethods } from "@noldova/desktop.protocol";
+import type { JsonObject } from "@noldova/context.json";
+import { ShellClients, ShellMethods, WebViewResourceType, type WorkCount } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
-import type { KeyboardInputEvent, MouseInputEvent } from "electron";
+import type { KeyboardInputEvent, MouseInputEvent, WebPreferences } from "electron";
 
 import { CommandLineResources } from "./command-line.resources.js";
 import { MainProcessFailureKind } from "./enums/main-process-failure-kind.js";
@@ -43,6 +44,7 @@ export class Resources {
   public static readonly closeRequestChannel: string = "desktop:closeRequest";
   public static readonly closeAnswerChannel: string = "desktop:closeAnswer";
   public static readonly closeHoldChannel: string = "desktop:closeHold";
+  public static readonly setUnsavedTextChannel: string = "desktop:setUnsavedText";
   public static readonly updateSaveRequestChannel: string = "desktop:updateSaveRequest";
   public static readonly updateSaveAnswerChannel: string = "desktop:updateSaveAnswer";
   public static readonly startupStateChannel: string = "desktop:startupState";
@@ -51,6 +53,7 @@ export class Resources {
   public static readonly readLayoutChannel: string = "desktop:readLayout";
   public static readonly writeLayoutChannel: string = "desktop:writeLayout";
   public static readonly requestChannel: string = "desktop:request";
+  public static readonly cancelRequestChannel: string = "desktop:cancelRequest";
   public static readonly pageChannel: string = "desktop:page";
   public static readonly runtimeEventChannel: string = "desktop:runtimeEvent";
   public static readonly readBuildChannel: string = "desktop:readBuild";
@@ -79,6 +82,7 @@ export class Resources {
   public static readonly webViewNavigateChannel: string = "desktop:webViewNavigate";
   public static readonly webViewActChannel: string = "desktop:webViewAct";
   public static readonly webViewCloseChannel: string = "desktop:webViewClose";
+  public static readonly webViewPanesChannel: string = "desktop:webViewPanes";
   public static readonly webViewKeepChannel: string = "desktop:webViewKeep";
   public static readonly fileOriginStorageChannel: string = "desktop:fileOriginStorage";
   public static readonly fileOriginStorageFile: string = "./file-origin-storage.js";
@@ -100,6 +104,7 @@ export class Resources {
   public static readonly webViewZoomChannel: string = "desktop:webViewZoom";
   public static readonly webViewDownloadsChannel: string = "desktop:webViewDownloads";
   public static readonly webViewDownloadActChannel: string = "desktop:webViewDownloadAct";
+  public static readonly webViewMenuActChannel: string = "desktop:webViewMenuAct";
   public static readonly webViewFindChannel: string = "desktop:webViewFind";
   public static readonly webViewZoomMode: string = "isolated";
   public static readonly webViewZoomMinimum: number = 0.25;
@@ -116,10 +121,16 @@ export class Resources {
   public static readonly clearSelection: "clearSelection" = "clearSelection";
   public static readonly foundInPageEvent: "found-in-page" = "found-in-page";
   public static readonly zoomChangedEvent: "zoom-changed" = "zoom-changed";
+  public static readonly consoleMessageEvent: "console-message" = "console-message";
   public static readonly pageFaviconUpdatedEvent: "page-favicon-updated" = "page-favicon-updated";
   public static readonly imageField: string = "image";
   public static readonly factorField: string = "factor";
   public static readonly isControlledField: string = "isControlled";
+  public static readonly isFullScreenField: string = "isFullScreen";
+  public static readonly fullScreenPermission: string = "fullscreen";
+  public static readonly enterHtmlFullScreenEvent: "enter-html-full-screen" = "enter-html-full-screen";
+  public static readonly leaveHtmlFullScreenEvent: "leave-html-full-screen" = "leave-html-full-screen";
+  public static readonly escapeKey: string = "Escape";
   public static readonly matchesField: string = "matches";
   public static readonly activeField: string = "active";
   public static readonly textField: string = "text";
@@ -228,6 +239,8 @@ export class Resources {
   public static readonly readUpdateChannel: string = "desktop:readUpdate";
   public static readonly updateActionChannel: string = "desktop:updateAction";
   public static readonly notificationOpenedChannel: string = "desktop:notificationOpened";
+  public static readonly commandWaitingChannel: string = "desktop:commandWaiting";
+  public static readonly fileDialogOpenedChannel: string = "desktop:fileDialogOpened";
   public static readonly quitQuestionChannel: string = "desktop:quitQuestion";
   public static readonly readTrayAvailableChannel: string = "desktop:readTrayAvailable";
   public static readonly trayAvailableChannel: string = "desktop:trayAvailable";
@@ -236,6 +249,7 @@ export class Resources {
   public static readonly readMaximizedChannel: string = "desktop:readMaximized";
   public static readonly maximizedChannel: string = "desktop:maximized";
   public static readonly windowActionChannel: string = "desktop:windowAction";
+  public static readonly takeCommandChannel: string = "desktop:takeCommand";
   public static readonly takeOpenPathChannel: string = "desktop:takeOpenPath";
   public static readonly quitAnswerChannel: string = "desktop:quitAnswer";
   public static readonly moduleLogChannel: string = "desktop:moduleLog";
@@ -269,6 +283,7 @@ export class Resources {
   public static readonly webViewTrailingDotPattern: RegExp = /\.$/u;
   public static readonly webViewZoneSeparator: string = "%";
   public static readonly blankPage: string = "about:blank";
+  public static readonly processStartPage: string = "http://start.invalid/";
   public static readonly webViewMarker: string = "noldovaView=view:";
   public static readonly sourceDocument: string = "about:srcdoc";
   public static readonly sourceDocumentPath: string = "srcdoc";
@@ -293,13 +308,17 @@ export class Resources {
   public static readonly executionContextIdField: string = "executionContextId";
   public static readonly contextIdField: string = "contextId";
   public static readonly expressionField: string = "expression";
+  public static readonly silentField: string = "silent";
+  public static readonly targetInfoField: string = "targetInfo";
+  public static readonly waitingForDebuggerField: string = "waitingForDebugger";
   public static readonly awaitPromiseField: string = "awaitPromise";
   public static readonly returnByValueField: string = "returnByValue";
   public static readonly resultField: string = "result";
   public static readonly valueField: string = "value";
   public static readonly takeAccessKeyExpression: string = "globalThis.noldovaTakeAccessKey?.() ?? null";
   public static readonly frameNavigatedEvent: string = "Page.frameNavigated";
-  public static readonly navigationStartEvents: readonly string[] = ["Page.frameRequestedNavigation", "Page.frameStartedNavigating"];
+  public static readonly navigationRequestEvent: string = "Page.frameRequestedNavigation";
+  public static readonly navigationStartEvents: readonly string[] = [Resources.navigationRequestEvent, "Page.frameStartedNavigating"];
   public static readonly interceptFileChooserMethod: string = "Page.setInterceptFileChooserDialog";
   public static readonly addScriptMethod: string = "Page.addScriptToEvaluateOnNewDocument";
   public static readonly sourceField: string = "source";
@@ -352,6 +371,8 @@ export class Resources {
   public static readonly codeField: string = "code";
   public static readonly modifiersField: string = "modifiers";
   public static readonly originField: string = "origin";
+  public static readonly isPopUpField: string = "isPopUp";
+  public static readonly originsField: string = "origins";
   public static readonly dispositionField: string = "disposition";
   public static readonly refusedPageLimit: number = 64;
   public static readonly refusedPageNameLimit: number = 64;
@@ -373,14 +394,43 @@ export class Resources {
   public static readonly layoutViewportField: string = "cssLayoutViewport";
   public static readonly pageXField: string = "pageX";
   public static readonly pageYField: string = "pageY";
+  public static readonly clientWidthField: string = "clientWidth";
+  public static readonly clientHeightField: string = "clientHeight";
   public static readonly scrollBackWorld: number = 1998;
+  public static readonly sizeWaitScript: string = "new Promise(resolve => { const settle = () => { if (innerWidth === 0 || innerHeight === 0) return; "
+    + "removeEventListener('resize', settle, true); resolve(); }; addEventListener('resize', settle, true); settle(); })";
+  public static readonly fullScreenWorld: number = 1996;
+  public static readonly fullScreenEntryTimeout: number = 1000;
+  public static readonly fullScreenEntryScript: string = "new Promise(resolve => { const look = () => { if (document.fullscreenElement === null) return; "
+    + "removeEventListener('fullscreenchange', look, true); removeEventListener('resize', look, true); resolve(true); }; "
+    + "addEventListener('fullscreenchange', look, true); addEventListener('resize', look, true); look(); })";
   public static readonly isDownField: string = "isDown";
   public static readonly blurEvent: "blur" = "blur";
   public static readonly editableFocusScript: string = "(() => { const element = document.activeElement; "
     + "if (element === null || !document.hasFocus()) return false; if (element.isContentEditable || element instanceof HTMLTextAreaElement "
     + "|| element instanceof HTMLSelectElement) return true; return element instanceof HTMLInputElement && !['button', 'checkbox', 'color', 'file', "
     + "'hidden', 'image', 'radio', 'range', 'reset', 'submit'].includes(element.type); })()";
+  public static readonly menuFocusTimeout: number = 1000;
   public static readonly webViewScrollReadTimeout: number = 500;
+  public static readonly webViewSessionKeyPattern: RegExp = /^[A-Za-z0-9_-]{1,64}$/;
+  public static readonly webViewSessionsFolder: string = "noldova-web-view-sessions";
+  public static readonly webViewSessionExtension: string = ".session";
+  public static readonly webViewSessionSeparator: string = "-";
+  public static readonly webViewSessionDigest: string = "sha256";
+  public static readonly webViewSessionDigestLength: number = 32;
+  public static readonly webViewSessionEntryLimit: number = 50;
+  public static readonly webViewSessionByteLimit: number = 1024 * 1024;
+  public static readonly webViewSessionLimit: number = 200;
+  public static readonly webViewSessionSaveInterval: number = 2000;
+  public static readonly webViewSessionsFolderRemoval: RmOptions = { recursive: true, force: true, maxRetries: 10, retryDelay: 50 };
+  public static readonly sessionDataPath: "sessionData" = "sessionData";
+  public static readonly partitionsFolder: string = "Partitions";
+  public static readonly entriesField: string = "entries";
+  public static readonly indexField: string = "index";
+  public static readonly scrollField: string = "scroll";
+  public static readonly pageStateField: string = "pageState";
+  public static readonly webViewSessionsUnprotected: string =
+    "This system protects no secrets, so no web view's session is kept for the next start.";
   public static readonly webViewScrollUnread: string = "its restored page did not answer where it was scrolled";
   public static readonly webViewScrollUnbound: string = "its page was replaced or closed while it loaded";
   public static readonly webViewScrollNavigated: string = "a navigation came while its page loaded";
@@ -388,7 +438,7 @@ export class Resources {
   public static readonly webViewScrollRedirected: string = "its page went to another address while it loaded";
   public static readonly pointerMoveTypes: readonly string[] = ["mouseMove", "mouseEnter", "mouseLeave"];
   public static readonly autoRepeatField: string = "autoRepeat";
-  public static readonly keyDownType: string = "keyDown";
+  public static readonly keyDownType: "keyDown" = "keyDown";
   public static readonly rawKeyDownType: string = "rawKeyDown";
   public static readonly charType: string = "char";
   public static readonly keyUpType: string = "keyUp";
@@ -404,15 +454,64 @@ export class Resources {
   public static readonly webViewKeyUnreadable: string = "The key event names no key, or a type the page's input doesn't take.";
   public static readonly mainFrameResource: string = "mainFrame";
   public static readonly subFrameResource: string = "subFrame";
+  public static readonly xhrResource: string = "xhr";
   public static readonly serviceWorkerHeader: string = "Service-Worker";
   public static readonly serviceWorkerScript: string = "script";
   public static readonly nullOrigin: string = "null";
+  public static readonly webSocketResource: string = "webSocket";
+  public static readonly pingToHeader: string = "ping-to";
+  public static readonly cookieHeader: string = "cookie";
+  public static readonly refererHeader: string = "referer";
+  public static readonly globalPrivacyControlHeader: string = "Sec-GPC";
+  public static readonly globalPrivacyControlOn: string = "1";
+  public static readonly globalPrivacyControlScript: string =
+    "Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', { get: () => true, configurable: true, enumerable: true })";
+  public static readonly frameTarget: string = "iframe";
+  public static readonly workerTarget: string = "worker";
+  public static readonly plainProtocols: readonly string[] = ["http:", "ws:"];
+  public static readonly secureScheme: string = "https:";
+  public static readonly siteDataTypes: readonly ("cookies" | "localStorage" | "indexedDB" | "cache" | "serviceWorkers" | "fileSystems" | "webSQL")[] =
+    ["cookies", "localStorage", "indexedDB", "cache", "serviceWorkers", "fileSystems", "webSQL"];
+  public static readonly emptyPage: string = "data:text/html,";
+  public static readonly storageReaderClosedMessage: string = "The storage reader is closed.";
+  public static readonly dottedHostPattern: RegExp = /\.(?::\d+)?\/?$/;
+  public static readonly leadingDotPattern: RegExp = /^\./;
+  public static readonly storedSiteMilliseconds: number = 5_000;
+  public static readonly getUsageMethod: string = "Storage.getUsageAndQuota";
+  public static readonly usageField: string = "usage";
+  public static readonly getStorageItemsMethod: string = "DOMStorage.getDOMStorageItems";
+  public static readonly requestDatabaseNamesMethod: string = "IndexedDB.requestDatabaseNames";
+  public static readonly databaseNamesField: string = "databaseNames";
+  public static readonly privacyField: string = "privacy";
+  public static readonly webViewPrivacyTimeout: number = 2_000;
+  public static readonly webViewScriptTimeout: number = 500;
+  public static readonly webViewPrintTimeout: number = 2_000;
+  public static readonly contentPolicyHeader: string = "content-security-policy";
+  public static readonly noDialogsPolicy: string = "sandbox allow-downloads allow-forms allow-orientation-lock allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation allow-top-navigation-to-custom-protocols";
+  public static readonly webViewEngineLate: string = "the engine did not answer in time";
+  public static readonly printWrapperName: string = "wrapper";
+  public static readonly printRuleName: string = "rule";
+  public static readonly networkDomain: string = "Network";
+  public static readonly networkDomainPrefix: string = "Network.";
+  public static readonly networkEnableMethod: string = "Network.enable";
+  public static readonly networkDisableMethod: string = "Network.disable";
+  public static readonly quietNetworkBuffers: JsonObject = { maxTotalBufferSize: 0, maxResourceBufferSize: 0, maxPostDataSize: 0 };
+  public static readonly setCookieControlsMethod: string = "Network.setCookieControls";
+  public static readonly setAutoAttachMethod: string = "Target.setAutoAttach";
+  public static readonly attachedToTargetEvent: string = "Target.attachedToTarget";
+  public static readonly detachedFromTargetEvent: string = "Target.detachedFromTarget";
+  public static readonly sessionIdField: string = "sessionId";
+  public static readonly runIfWaitingMethod: string = "Runtime.runIfWaitingForDebugger";
+  public static readonly disableScriptsMethod: string = "Emulation.setScriptExecutionDisabled";
+  public static readonly goneFrameErrors: readonly string[] = ["Session with given id not found", "target closed", "No target available", "Inspected target navigated or closed"];
   public static readonly willFrameNavigateEvent: "will-frame-navigate" = "will-frame-navigate";
   public static readonly didStopLoadingEvent: "did-stop-loading" = "did-stop-loading";
   public static readonly domReadyEvent: "dom-ready" = "dom-ready";
   public static readonly didNavigateEvent: "did-navigate" = "did-navigate";
+  public static readonly didFrameNavigateEvent: "did-frame-navigate" = "did-frame-navigate";
   public static readonly didNavigateInPageEvent: "did-navigate-in-page" = "did-navigate-in-page";
   public static readonly pageTitleUpdatedEvent: "page-title-updated" = "page-title-updated";
+  public static readonly willPreventUnloadEvent: "will-prevent-unload" = "will-prevent-unload";
   public static readonly didFailLoadEvent: "did-fail-load" = "did-fail-load";
   public static readonly certificateErrorEvent: "certificate-error" = "certificate-error";
   public static readonly selectClientCertificateEvent: "select-client-certificate" = "select-client-certificate";
@@ -431,13 +530,37 @@ export class Resources {
   public static readonly webViewDownloadInterrupted: string = "The download was interrupted.";
   public static readonly webViewDownloadNotSaved: string = "The download couldn't be saved in the downloads folder.";
   public static readonly webViewDownloadFolderPrefix: string = ".download-";
-  public static readonly webViewDownloadFolderRemoval: RmOptions = { recursive: true, force: true, maxRetries: 10, retryDelay: 50 };
+  public static readonly webViewDownloadFileRemoval: RmOptions = { force: true };
+  public static readonly webViewDownloadMoveAttempts: number = 40;
+  public static readonly webViewDownloadMoveDelay: number = 50;
   public static readonly webViewDownloadProgressInterval: number = 250;
   public static readonly detachEvent: "detach" = "detach";
   public static readonly webViewReplyNotObject: string = "The engine's reply is not an object.";
   public static readonly focusEmulationRefused: string = "The host owns focus emulation, so a module may not send Emulation.setFocusEmulationEnabled.";
   public static readonly webViewLost: string = "A web view lost its defaults, so it was closed.";
   public static readonly webViewBatchLimit: number = 64;
+  public static readonly webViewBlockingRequestTimeout: number = 1_000;
+  public static readonly webViewCommitTimeout: number = 10_000;
+  public static readonly statusesWithoutPage: readonly number[] = [204, 205];
+  public static readonly abortedRequestError: string = "net::ERR_ABORTED";
+  public static readonly blockedRequestError: string = "net::ERR_BLOCKED_BY_CLIENT";
+  public static readonly webViewFilterTimeout: number = 500;
+  public static readonly maximumFilterBatch: number = 64;
+  public static readonly maximumFilterBatchLength: number = 262_144;
+  public static readonly webViewInjectTimeout: number = 1_500;
+  public static readonly redirectStatuses: readonly number[] = [301, 302, 303, 307, 308];
+  public static readonly userCssOrigin: "user" = "user";
+  public static readonly removeScriptMethod: string = "Page.removeScriptToEvaluateOnNewDocument";
+  public static readonly exceptionDetailsField: string = "exceptionDetails";
+  public static readonly workerScriptFailed: string = "the profile's script failed in a worker";
+  public static readonly scriptNotFound: string = "Script not found";
+  public static readonly scriptUnidentified: string = "the engine gave it no identifier";
+  public static readonly identifierField: string = "identifier";
+  public static readonly webViewResourceTypes: ReadonlyMap<string, WebViewResourceType> = new Map([
+    ["subFrame", WebViewResourceType.SubFrame], ["stylesheet", WebViewResourceType.Stylesheet], ["script", WebViewResourceType.Script], ["image", WebViewResourceType.Image],
+    ["font", WebViewResourceType.Font], ["object", WebViewResourceType.Object], ["xhr", WebViewResourceType.Xhr], ["ping", WebViewResourceType.Ping],
+    ["cspReport", WebViewResourceType.CspReport], ["media", WebViewResourceType.Media], ["webSocket", WebViewResourceType.WebSocket]
+  ]);
   public static readonly addressField: string = "address";
   public static readonly descriptionField: string = "description";
   public static readonly isLoadingField: string = "isLoading";
@@ -460,6 +583,9 @@ export class Resources {
   public static readonly profileKeyField: string = "profileKey";
   public static readonly viewField: string = "view";
   public static readonly downloadField: string = "download";
+  public static readonly menuField: string = "menu";
+  public static readonly webViewMenuTextLimit: number = 16_384;
+  public static readonly mediaWorld: string = "noldova.media";
   public static readonly moduleField: string = "module";
   public static readonly partitionField: string = "partition";
   public static readonly keysField: string = "keys";
@@ -469,6 +595,9 @@ export class Resources {
   public static readonly newWindowRequest: string = "newWindow";
   public static readonly personInputTypes: readonly string[] = ["rawKeyDown", "keyDown", "mouseDown", "touchStart"];
   public static readonly personPressTypes: readonly string[] = ["mouseDown", "touchStart"];
+  public static readonly touchStartType: string = "touchStart";
+  public static readonly touchEndType: string = "touchEnd";
+  public static readonly tapBreakTypes: readonly string[] = ["touchCancel", "gestureScrollBegin", "gesturePinchBegin"];
   public static readonly everyFrameMouseTypes: readonly string[] = ["mouseDown", "mouseUp"];
   public static readonly everyFrameKeyTypes: readonly string[] = ["rawKeyDown", "keyDown", "keyUp"];
   public static readonly buttonField: string = "button";
@@ -486,11 +615,19 @@ export class Resources {
   public static readonly inputEndKind: string = "End";
   public static readonly inputPressKind: string = "Press";
   public static readonly inputRefocusKind: string = "Refocus";
+  public static readonly inputTopEdgeKind: string = "TopEdge";
+  public static readonly fullScreenTopEdge: number = 4;
+  public static readonly refreshZoomStep: number = 1.001;
+  public static readonly windowReturnMilliseconds: number = 2000;
   public static readonly recentInputMilliseconds: number = 5000;
   public static readonly fromPressField: string = "fromPress";
   public static readonly fromLinkField: string = "fromLink";
+  public static readonly linkBinding: string = "noldovaNoteLink";
+  public static readonly addBindingMethod: string = "Runtime.addBinding";
+  public static readonly bindingCalledEvent: string = "Runtime.bindingCalled";
+  public static readonly executionContextNameField: string = "executionContextName";
   public static readonly linkRecordWorld: string = "noldova.linkRecord";
-  public static readonly linkRecordScript: string = `(() => { if (globalThis.noldovaTakeLink !== undefined) return; const keep = ${JSON.stringify(Resources.nonActivatingKeys)}; const span = ${Resources.recentInputMilliseconds}; let record = null; let relayedUntil = -Infinity; let isKeyRelayed = false; const note = event => { const link = event.target instanceof Element ? event.target.closest("a[href], area[href]") : null; record = link === null || (event.detail === 0 && isKeyRelayed) ? null : { event, address: link.href }; }; const mark = event => { if (event.isTrusted) isKeyRelayed = event.timeStamp <= relayedUntil; }; addEventListener("pointerdown", event => { if (event.isTrusted) { record = null; isKeyRelayed = false; } }, true); addEventListener("keydown", event => { mark(event); if (event.isTrusted && !keep.includes(event.key)) record = null; }, true); addEventListener("keypress", mark, true); addEventListener("keyup", mark, true); addEventListener("click", event => { if (event.isTrusted) note(event); }, true); addEventListener("auxclick", event => { if (event.isTrusted && event.button === 1) note(event); }, true); globalThis.noldovaForgetLink = () => { record = null; }; globalThis.noldovaExpectKeys = () => { record = null; relayedUntil = performance.now() + span; }; globalThis.noldovaTakeLink = address => { const isLink = record !== null && !record.event.defaultPrevented && record.address === address; if (isLink) record = null; return isLink; }; })()`;
+  public static readonly linkRecordScript: string = `(() => { if (globalThis.noldovaTakeLink !== undefined) return; const keep = ${JSON.stringify(Resources.nonActivatingKeys)}; const span = ${Resources.recentInputMilliseconds}; let record = null; let relayedUntil = -Infinity; let isKeyRelayed = false; const note = event => { const link = event.target instanceof Element ? event.target.closest("a[href], area[href]") : null; record = link === null || (event.detail === 0 && isKeyRelayed) ? null : { event, link, address: link.href }; }; const mark = event => { if (event.isTrusted) isKeyRelayed = event.timeStamp <= relayedUntil; }; addEventListener("pointerdown", event => { if (event.isTrusted) { record = null; isKeyRelayed = false; } }, true); addEventListener("keydown", event => { mark(event); if (event.isTrusted && !keep.includes(event.key)) record = null; }, true); addEventListener("keypress", mark, true); addEventListener("keyup", mark, true); addEventListener("click", event => { if (event.isTrusted) note(event); }, true); addEventListener("auxclick", event => { if (event.isTrusted && event.button === 1) note(event); }, true); globalThis.noldovaForgetLink = () => { record = null; }; globalThis.noldovaExpectKeys = () => { record = null; relayedUntil = performance.now() + span; }; const matches = address => record !== null && !record.event.defaultPrevented && record.address === address; globalThis.navigation?.addEventListener("navigate", e => { if (!e.isTrusted) return; const pressed = e.userInitiated && matches(e.destination.url) && record.link === e.sourceElement; if (pressed || !e.destination.sameDocument) globalThis.${Resources.linkBinding}?.(pressed ? record.address : ""); }); globalThis.noldovaTakeLink = address => { const isLink = matches(address); if (isLink) record = null; return isLink; }; })()`;
   public static readonly expectKeysScript: string = "globalThis.noldovaExpectKeys?.()";
   public static readonly forgetLinkScript: string = "globalThis.noldovaForgetLink?.()";
   public static readonly downloadRequestLimit: number = 5;
@@ -498,6 +635,10 @@ export class Resources {
   public static readonly unpressedDownloadLimit: number = 3;
   public static readonly pressedDownloadLimit: number = 3;
   public static readonly newWindowRequestLimit: number = 5;
+  public static readonly newWindowDisposition: string = "new-window";
+  public static readonly featureSeparator: string = ",";
+  public static readonly featureValueSeparator: string = "=";
+  public static readonly noOpenerFeatures: readonly string[] = ["noopener", "noreferrer"];
   public static readonly newWindowRequestMilliseconds: number = 1000;
   public static readonly refusalMilliseconds: number = 1000;
   public static readonly permissionRequest: string = "permission";
@@ -505,6 +646,9 @@ export class Resources {
   public static readonly authenticationRequest: string = "authentication";
   public static readonly certificateRequest: string = "certificate";
   public static readonly nestedViewRequest: string = "nestedView";
+  public static readonly printRequest: string = "print";
+  public static readonly printWorld: string = "noldova.prints";
+  public static readonly printRefusedText: string = "The print dialog stays closed: an agent controls this page, or this frame is from another site and nobody has pressed anything in it.";
   public static readonly addressParameter: string = "address";
   public static readonly linkRefused: string = "A link was not opened: only well-formed http, https and mailto links without credentials open.";
   public static readonly nullCharacter: string = "\u0000";
@@ -520,6 +664,12 @@ export class Resources {
   public static readonly openedFileLinkElsewhere: string = "a link in the path leads to a network or device path, which is never opened.";
   public static readonly openedFileKindRefused: string = "only documents and text files open, such as .pdf, .docx, .txt or .md; any other file, a program or a script included, never opens.";
   public static readonly openedFileExecutable: string = "the file is marked executable, so it never opens.";
+  public static readonly openedFileProgram: string = "the file holds a program or a script, so it never opens.";
+  public static readonly openedFileChanged: string = "the file changed while it was checked, so it doesn't open; ask again once it is saved.";
+  public static readonly posixAddonFile: string = "posix-process.node";
+  public static readonly storesNoPermissionsFunction: "storesNoPermissions" = "storesNoPermissions";
+  public static readonly programMarks: readonly string[] = ["2321", "4d5a", "7f454c46", "feedface", "cefaedfe", "feedfacf", "cffaedfe", "cafebabe", "bebafeca", "cafebabf", "bfbafeca"];
+  public static readonly programMarkLength: number = 4;
   public static readonly openedFileFailed: string = "the system couldn't open the file.";
   public static readonly openedFileExtensions: ReadonlySet<string> = new Set([
     ".pdf", ".docx", ".xlsx", ".pptx", ".rtf", ".odt", ".ods", ".odp",
@@ -698,6 +848,7 @@ export class Resources {
   public static readonly deviceFileName: string = "device.json";
   public static readonly deviceIdField: string = "id";
   public static readonly createOnlyFlag: string = "wx";
+  public static readonly readWriteFlag: string = "r+";
   public static readonly textEncoding: BufferEncoding = "utf8";
   public static readonly appearanceFile: string = "appearance.json";
   public static readonly deviceStateFile: string = "device-state.json";
@@ -731,6 +882,10 @@ export class Resources {
   public static readonly wordField: string = "word";
   public static readonly suggestionsField: string = "suggestions";
   public static readonly keyboardMenuSource: string = "keyboard";
+  public static readonly mouseMenuSource: string = "mouse";
+  public static readonly passwordControl: string = "input-password";
+  public static readonly maskedTextPattern: RegExp = /^[\u2022\u25E6\u25A0]+$/u;
+  public static readonly mouseDownType: string = "mouseDown";
   public static readonly spellingTextLimit: number = 100;
   public static readonly languageTagPattern: RegExp = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/;
   public static readonly dictionaryFilePattern: RegExp = /^[A-Za-z0-9-]+\.bdic$/;
@@ -811,6 +966,7 @@ export class Resources {
   public static readonly ozonePlatformSwitch: string = "ozone-platform";
   public static readonly waylandPlatform: string = "wayland";
   public static readonly globalShortcutsPortalFeature: string = "GlobalShortcutsPortalPreferredTrigger";
+  public static readonly partitionConnectionsFeature: string = "PartitionConnectionsByNetworkIsolationKey";
   public static readonly disableBlinkFeaturesSwitch: string = "disable-blink-features";
   public static readonly webBluetoothFeature: string = "WebBluetooth";
   public static readonly windowsIcon: string = "icon-dark.ico";
@@ -824,7 +980,7 @@ export class Resources {
   public static readonly trayWindowsExtension: string = ".ico";
   public static readonly trayMacSuffix: string = "Template.png";
   public static readonly trayLinuxExtension: string = ".png";
-  public static readonly trayWorkRows: number = 5;
+  public static readonly trayWaitingRows: number = 5;
   public static readonly trayNotificationRows: number = 3;
   public static readonly trayWorkItem: string = "work";
   public static readonly trayNotificationsItem: string = "notifications";
@@ -840,11 +996,14 @@ export class Resources {
   ].map(t => ProductTrayItem.fromJson(t));
   public static readonly trayLabelLimit: number = 60;
   public static readonly trayEllipsis: string = "…";
-  public static readonly noWorkLabel: string = "No work running";
   public static readonly turnOnDoNotDisturbLabel: string = "Turn on Do not disturb";
   public static readonly turnOffDoNotDisturbLabel: string = "Turn off Do not disturb";
   public static readonly stopAgentsLabel: string = "Stop agents";
   public static readonly resumeAgentsLabel: string = "Resume agents";
+  public static readonly agentsStoppedTitle: string = "Agents are stopped";
+  public static readonly stopSourceTray: string = "Stop agents in the tray";
+  public static readonly stopSourceCommand: string = "a command in the app";
+  public static readonly heldKeyMilliseconds: number = 1_200;
   public static readonly stopKeyRefusedTitle: string = "The stop key works only in the app";
   public static readonly preloadFileName: string = "preload.cjs";
   public static readonly preloadArgument: string = "--desktop-preload=";
@@ -853,17 +1012,21 @@ export class Resources {
     addToDictionary: Resources.addToDictionaryChannel,
     appShortcuts: Resources.appShortcutsChannel,
     appearance: Resources.appearanceChannel,
+    cancelRequest: Resources.cancelRequestChannel,
     chooseFilePath: Resources.chooseFilePathChannel,
     chooseFiles: Resources.chooseFilesChannel,
     chooseFolder: Resources.chooseFolderChannel,
     closeAnswer: Resources.closeAnswerChannel,
     closeHold: Resources.closeHoldChannel,
+    setUnsavedText: Resources.setUnsavedTextChannel,
     closeRequest: Resources.closeRequestChannel,
+    commandWaiting: Resources.commandWaitingChannel,
     copyDetails: Resources.copyDetailsChannel,
     copyImage: Resources.copyImageChannel,
     copyText: Resources.copyTextChannel,
     edit: Resources.editChannel,
     fieldMenu: Resources.fieldMenuChannel,
+    fileDialogOpened: Resources.fileDialogOpenedChannel,
     fileOriginStorage: Resources.fileOriginStorageChannel,
     windowStorageKept: Resources.windowStorageKeptChannel,
     fullScreen: Resources.fullScreenChannel,
@@ -900,6 +1063,7 @@ export class Resources {
     startupAction: Resources.startupActionChannel,
     startupPhase: Resources.startupPhaseChannel,
     startupState: Resources.startupStateChannel,
+    takeCommand: Resources.takeCommandChannel,
     takeOpenPath: Resources.takeOpenPathChannel,
     trayAvailable: Resources.trayAvailableChannel,
     updateAction: Resources.updateActionChannel,
@@ -909,6 +1073,7 @@ export class Resources {
     webViewAct: Resources.webViewActChannel,
     webViewAttach: Resources.webViewAttachChannel,
     webViewClose: Resources.webViewCloseChannel,
+    webViewPanes: Resources.webViewPanesChannel,
     webViewDownloadAct: Resources.webViewDownloadActChannel,
     webViewDownloads: Resources.webViewDownloadsChannel,
     webViewKeep: Resources.webViewKeepChannel,
@@ -916,6 +1081,7 @@ export class Resources {
     webViewEvent: Resources.webViewEventChannel,
     webViewFind: Resources.webViewFindChannel,
     webViewFocusRelease: Resources.webViewFocusReleaseChannel,
+    webViewMenuAct: Resources.webViewMenuActChannel,
     webViewPress: Resources.webViewPressChannel,
     webViewInput: Resources.webViewInputChannel,
     webViewNavigate: Resources.webViewNavigateChannel,
@@ -945,6 +1111,39 @@ export class Resources {
   public static readonly windowVibrancy: "under-window" = "under-window";
   public static readonly clearBackground: string = "#00000000";
   public static readonly denyWindowOpen: "deny" = "deny";
+  public static readonly allowWindowOpen: "allow" = "allow";
+  public static readonly popUpPreferences: Readonly<WebPreferences> = {
+    sandbox: true,
+    contextIsolation: true,
+    nodeIntegration: false,
+    nodeIntegrationInSubFrames: false,
+    nodeIntegrationInWorker: false,
+    webviewTag: false,
+    devTools: false,
+    spellcheck: false,
+    webSecurity: true,
+    allowRunningInsecureContent: false,
+    navigateOnDragDrop: false,
+    safeDialogs: true,
+    experimentalFeatures: false
+  };
+  public static readonly popUpAddressLimit: number = 1_000;
+  public static readonly popUpAddressTextLimit: number = 256 * 1024;
+  public static readonly popUpEventTextLimit: number = 64 * 1024;
+  public static readonly windowOpenEvent: string = "Page.windowOpen";
+  public static readonly ownNavigationEvents: readonly string[] = [...Resources.navigationStartEvents, Resources.frameNavigatedEvent, "Page.navigatedWithinDocument"];
+  public static readonly urlField: string = "url";
+  public static readonly addressEndPattern: RegExp = /[\s"'`<>(){}[\]|\\,;:?#&]/u;
+  public static readonly addressPathPattern: RegExp = /https?:\/\/[^\s/?#"'`<>\\]+[/?#]/iu;
+  public static readonly addressStartPattern: RegExp = /https?:\/\//gu;
+  public static readonly addressPattern: RegExp = /https?:\/\/[^\s"'`<>\\]+/giu;
+  public static readonly addressDetailPattern: RegExp = /[?#]/u;
+  public static readonly popUpWidth: number = 500;
+  public static readonly popUpHeight: number = 640;
+  public static readonly popUpMinimumSize: number = 320;
+  public static readonly popUpMaximumWidth: number = 1200;
+  public static readonly popUpMaximumHeight: number = 900;
+  public static readonly popUpUnknownOrigin: string = "Unknown site";
   public static readonly trafficLightPosition: Readonly<{ x: number; y: number }> = { x: 12, y: 9 };
   public static readonly willNavigateEvent: "will-navigate" = "will-navigate";
   public static readonly willRedirectEvent: "will-redirect" = "will-redirect";
@@ -977,7 +1176,9 @@ export class Resources {
   public static readonly willQuitEvent: "will-quit" = "will-quit";
   public static readonly beforeQuitEvent: "before-quit" = "before-quit";
   public static readonly resizeEvent: "resize" = "resize";
+  public static readonly resizedEvent: "resized" = "resized";
   public static readonly moveEvent: "move" = "move";
+  public static readonly movedEvent: "moved" = "moved";
   public static readonly willMoveEvent: "will-move" = "will-move";
   public static readonly willResizeEvent: "will-resize" = "will-resize";
   public static readonly maximizeEvent: "maximize" = "maximize";
@@ -1015,12 +1216,43 @@ export class Resources {
   public static readonly occupiedExitCode: string = "(3)";
   public static readonly missingErrorCode: string = "ENOENT";
   public static readonly existingErrorCode: string = "EEXIST";
+  public static readonly filledFolderErrorCodes: readonly string[] = ["ENOTEMPTY", "EEXIST"];
   public static readonly errorCodeField: "code" = "code";
+  public static readonly busyFileErrorCodes: readonly string[] = ["EPERM", "EACCES", "EBUSY"];
   public static readonly deniedErrorCodes: readonly string[] = ["EACCES", "EPERM"];
+  public static readonly trashNotKept: string = "its drive's Recycle Bin may not keep it, so Windows would delete it";
+  public static readonly systemRootVariable: string = "SystemRoot";
+  public static readonly defaultSystemRoot: string = "C:\\Windows";
+  public static readonly systemProgramsFolder: string = "System32";
+  public static readonly volumeProgram: string = "mountvol.exe";
+  public static readonly volumeNameOption: string = "/L";
+  public static readonly volumeIdPattern: RegExp = /\{[0-9a-f-]+\}/iu;
+  public static readonly registryProgram: string = "reg.exe";
+  public static readonly registryQuery: string = "query";
+  public static readonly registrySubkeysOption: string = "/s";
+  public static readonly registryKeyMissingExitCode: number = 1;
+  public static readonly registryKeyStartPattern: RegExp = /(?=^HKEY_)/mu;
+  public static readonly lineEndPattern: RegExp = /\r?\n/u;
+  public static readonly recycleBinKey: string = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket";
+  public static readonly recycleBinPolicyKeys: readonly string[] = ["HKCU", "HKLM"].map(t => `${t}\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer`);
+  public static readonly recycleBinPolicyPattern: RegExp = /\b(?:RecycleBinSize|NoRecycleFiles)\b/iu;
+  public static readonly powerShellProgram: string = "WindowsPowerShell\\v1.0\\powershell.exe";
+  public static readonly powerShellOptions: readonly string[] = ["-NoProfile", "-NonInteractive", "-Command"];
+  public static readonly fixedDriveKind: string = "Fixed";
+  public static readonly recycleBinSizePattern: RegExp = /MaxCapacity\s+REG_DWORD\s+(0x[0-9a-f]+)/iu;
+  public static readonly recycleBinKeepsPattern: RegExp = /NukeOnDelete\s+REG_DWORD\s+0x0\b/iu;
+  public static readonly recycleBinSpareDivisor: number = 10;
+  public static readonly recycleBinSmallestShare: number = 0.05;
+  public static readonly bytesPerMebibyte: number = 1_048_576;
+  public static readonly trashFailureWithoutCode: string = "the system gave no error code";
   public static readonly missingFolderCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
   public static readonly unreadablePathCodes: readonly string[] = ["ENOENT", "ENOTDIR", "ELOOP", "EINVAL", "EACCES", "EPERM"];
   public static readonly windowStoppedDetail: string = "Reload it to continue. Your layout comes back from the last save.";
   public static readonly windowStoppedAgainDetail: string = "It stopped again right after it was reloaded. The log folder has what it recorded.";
+  public static readonly savingUnfinished: string = "This window hasn’t finished saving.";
+  public static readonly unsavedTextWarning: string = "Closing now may lose unsaved text.";
+  public static readonly keepOpenButton: string = "Keep open";
+  public static readonly closeAnywayButton: string = "Close anyway";
   public static readonly windowNotRespondingDetail: string = "You can wait for it or reload it.";
   public static readonly reloadButton: string = "Reload";
   public static readonly quitButton: string = "Quit";
@@ -1468,6 +1700,83 @@ export class Resources {
     return `Open ${Resources.applicationName} again in a moment. If this keeps happening, its log has the reason.`;
   }
 
+  public static formatMediaScript(x: number, y: number, action: string): string {
+    return `(() => {
+  const find = (root, x, y) => {
+    for (const element of root.elementsFromPoint(x, y)) {
+      if (element.getRootNode() !== root)
+        continue;
+      if (element.localName === "video" || element.localName === "audio")
+        return element;
+      const box = element.getBoundingClientRect();
+      const page = element.localName === "iframe" ? element.contentDocument : null;
+      const inner = element.shadowRoot ? find(element.shadowRoot, x, y)
+        : page ? find(page, x - box.left - element.clientLeft, y - box.top - element.clientTop) : null;
+      if (inner)
+        return inner;
+    }
+    return null;
+  };
+  const media = find(document, ${x}, ${y});
+  if (media === null)
+    return false;
+  switch (${JSON.stringify(action)}) {
+    case "PlayMedia": media.play().catch(() => undefined); return true;
+    case "PauseMedia": media.pause(); return true;
+    case "MuteMedia": media.muted = true; return true;
+    case "UnmuteMedia": media.muted = false; return true;
+    case "LoopMedia": media.loop = true; return true;
+    case "StopLoopingMedia": media.loop = false; return true;
+    case "ShowMediaControls": media.controls = true; return true;
+    case "HideMediaControls": media.controls = false; return true;
+  }
+  return false;
+})()`;
+  }
+
+  public static formatMenuFieldScript(menu: number, control: string, until: number): string {
+    return `(() => {
+  const field = document.activeElement;
+  const control = ${JSON.stringify(control)};
+  const isRich = control === "none" && document.designMode !== "on" && field instanceof HTMLElement && field !== document.documentElement
+    && field.isContentEditable && !field.parentElement?.isContentEditable;
+  const isOwn = control === "text-area" ? field instanceof HTMLTextAreaElement : control.startsWith("input-") ? field instanceof HTMLInputElement : isRich;
+  const kept = isOwn && Date.now() <= ${until} ? new WeakRef(field) : null;
+  Object.defineProperty(globalThis, Symbol.for("noldova.menu"), { configurable: true, value: { menu: ${menu}, field: kept, type: field?.type } });
+})()`;
+  }
+
+  public static formatMenuFocusScript(menu: number, isEditable: boolean, until: number): string {
+    return `(() => {
+  if (Date.now() > ${until})
+    return false;
+  const isControl = element => element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
+  const readSelection = field => {
+    const selection = getSelection();
+    return isControl(field) ? [field.selectionStart, field.selectionEnd]
+      : [selection?.anchorNode, selection?.anchorOffset, selection?.focusNode, selection?.focusOffset];
+  };
+  if (!${isEditable}) {
+    const active = document.activeElement;
+    if (isControl(active) || active?.isContentEditable)
+      return false;
+    focus();
+    return true;
+  }
+  const kept = globalThis[Symbol.for("noldova.menu")];
+  const field = kept?.menu === ${menu} ? kept.field?.deref() : undefined;
+  if (field === undefined || !field.isConnected || field.ownerDocument !== document)
+    return false;
+  if (isControl(field) ? field.disabled || field.readOnly || field.type !== kept.type : !field.isContentEditable)
+    return false;
+  const before = readSelection(field);
+  if (!isControl(field) && !(field.contains(before[0] ?? null) && field.contains(before[2] ?? null) && before[0]))
+    return false;
+  field.focus({ preventScroll: true });
+  return document.activeElement === field && readSelection(field).every((part, index) => part === before[index]);
+})()`;
+  }
+
   public static formatScrollBackScript(x: number, y: number): string {
     return `scrollTo(${x}, ${y})`;
   }
@@ -1532,12 +1841,48 @@ export class Resources {
     return `This main process could not be recorded in its installation, so an update may not wait for it: ${message}`;
   }
 
+  public static formatWebViewStopFailed(view: string, reason: string): string {
+    return `Web view ${view} returned to its site list, but its load could not be stopped: ${reason}`;
+  }
+
   public static formatWebViewCommandFailed(module: string, action: string, reason: string): string {
     return `The ${module} module's web view command ${action} failed, so it was answered as unavailable: ${reason}`;
   }
 
+  public static formatWebViewFilterNotAnswered(method: string, reason: string): string {
+    return `The runtime didn't answer ${method}, so a web view loads without its module's filter until it does: ${reason}`;
+  }
+
+  public static formatWebViewScriptNotSet(view: string, reason: string): string {
+    return `Web view ${view} loads a page without its module's script: ${reason}`;
+  }
+
+  public static formatWebViewScriptNotRemoved(view: string, reason: string): string {
+    return `Web view ${view} keeps a script its next page has no use for, and tries to remove it again then: ${reason}`;
+  }
+
+  public static formatWebViewInjectionNotRead(view: string, reason: string): string {
+    return `Web view ${view} loads a page without its module's injection: ${reason}`;
+  }
+
+  public static formatInjectedScript(origin: string, script: string): string {
+    return `if (self.origin === ${JSON.stringify(origin)}) (() => {\n${script}\n})();`;
+  }
+
   public static formatWebViewCommandInvalid(reason: string): string {
     return `The runtime sent a web view command that is not valid, so it was not answered: ${reason}`;
+  }
+
+  public static formatTrashCommandInvalid(reason: string): string {
+    return `The runtime sent a trash command that is not valid, so it was not answered: ${reason}`;
+  }
+
+  public static formatDriveKindCommand(drive: string): string {
+    return `[IO.DriveInfo]::new('${drive}').DriveType`;
+  }
+
+  public static formatTrashRefused(reason: string): string {
+    return `An item was not moved to the trash: ${reason}`;
   }
 
   public static formatSecretCommandInvalid(reason: string): string {
@@ -1588,12 +1933,36 @@ export class Resources {
     return `The modules' web view declarations could not be read, so no web view opens: ${reason}`;
   }
 
-  public static formatWebViewPageWithoutView(contentsId: number, address: string): string {
-    return `A page load was refused because its web contents ${contentsId} belong to no web view Noldova Desktop opened: ${address}`;
+  public static formatWebViewPageWithoutView(contentsId: number, origin: string): string {
+    return `A page load was refused because its web contents ${contentsId} belong to no web view Noldova Desktop opened: ${origin}`;
   }
 
   public static formatWebViewNotKept(module: string, view: string, message: string): string {
     return `Web view ${view} of ${module} could not keep its history, so its page will not be restored once it moves and loads its address again: ${message}`;
+  }
+
+  public static formatWebViewSessionUnread(module: string, error: string): string {
+    return `A web view session of ${module} could not be read, so it was dropped: ${error}`;
+  }
+
+  public static formatWebViewSessionCut(module: string, limit: number): string {
+    return `A web view session of ${module} is over ${limit} bytes, so only its current page's address, title and scroll position were kept.`;
+  }
+
+  public static formatWebViewSessionFailed(owner: string, error: string): string {
+    return `A web view session of ${owner} could not be written or dropped: ${error}`;
+  }
+
+  public static formatWebViewSessionNotRead(module: string, view: string, error: string): string {
+    return `Web view ${view} of ${module} could not read its history to keep its session, so a restart brings back what was saved before: ${error}`;
+  }
+
+  public static formatWebViewSessionRefused(module: string, view: string): string {
+    return `Web view ${view} of ${module} did not restore its kept session, as its page is not one the view may open now.`;
+  }
+
+  public static formatWebViewSessionNotRestored(module: string, view: string, error: string): string {
+    return `Web view ${view} of ${module} could not restore its history, so it loads its last address instead: ${error}`;
   }
 
   public static formatWebViewScrollNotKept(module: string, view: string): string {
@@ -1634,6 +2003,22 @@ export class Resources {
 
   public static formatWebViewDownloadNotSaved(error: string): string {
     return `A web view's download could not be saved in the Downloads folder: ${error}`;
+  }
+
+  public static formatFolderIdentity(device: bigint, inode: bigint, created: bigint): string {
+    return `${device}:${inode}:${created}`;
+  }
+
+  public static formatWebViewDownloadFolderReplaced(folder: string): string {
+    return `Another folder is in the place of the download's own: ${folder}`;
+  }
+
+  public static formatWebViewDownloadKept(path: string): string {
+    return `The web view's download is kept at ${path}`;
+  }
+
+  public static formatWebViewDownloadNotSavedButKept(path: string): string {
+    return `${Resources.webViewDownloadNotSaved} It's kept at ${path}`;
   }
 
   public static formatWebViewDownloadFolderLeft(error: string): string {
@@ -1895,8 +2280,14 @@ export class Resources {
     return `Quit ${Resources.applicationName}`;
   }
 
-  public static formatMoreWork(count: number): string {
-    return `and ${count} more`;
+  public static formatMoreWaiting(count: number): string {
+    return `and ${count} more waiting`;
+  }
+
+  public static formatRunningWork(work: readonly WorkCount[]): string {
+    const parts = work.map(t => `${t.count} ${t.count === 1 ? t.kind.one : t.kind.many}`);
+    const last = parts.slice(-1).join(String.empty);
+    return `${parts.length === 1 ? last : `${parts.slice(0, -1).join(", ")} and ${last}`} running`;
   }
 
   public static formatRestartToUpdateLabel(version: string): string {
@@ -1934,6 +2325,22 @@ export class Resources {
 
   public static formatStopKeyNoticeFailed(reason: string): string {
     return `The operating system did not show the notice that the stop key works only in the app: ${reason}`;
+  }
+
+  public static formatAgentsStopped(source: string): string {
+    return `Agents were stopped by ${source}.`;
+  }
+
+  public static formatStopSourceKey(key: string): string {
+    return `the stop key ${key}`;
+  }
+
+  public static formatAgentsStoppedBody(key: string): string {
+    return `${key} stops every agent. To let them go on, choose Resume in ${Resources.applicationName}.`;
+  }
+
+  public static formatAgentsStoppedNoticeFailed(reason: string): string {
+    return `The operating system did not show the notice that agents are stopped: ${reason}`;
   }
 
   public static formatAgentCommandFailed(command: string, reason: string): string {
@@ -2278,6 +2685,174 @@ export class Resources {
     return `${time} ${text}${Resources.logLineSeparator}`;
   }
 
+  public static createCookieControls(isBlocking: boolean): JsonObject {
+    return { enableThirdPartyCookieRestriction: isBlocking, disableThirdPartyCookieMetadata: isBlocking, disableThirdPartyCookieHeuristics: isBlocking };
+  }
+
+  public static formatPrintWrapScript(key: string): string {
+    return `(() => {
+  if ("noldovaPrints" in globalThis)
+    return;
+  const key = ${JSON.stringify(key)};
+  const { Event, MouseEvent, String } = globalThis;
+  const { apply, defineProperty } = Reflect;
+  const { addEventListener, dispatchEvent, removeEventListener } = EventTarget.prototype;
+  const { toLowerCase } = String.prototype;
+  const { get: readState } = Reflect.getOwnPropertyDescriptor(Document.prototype, "readyState");
+  const { execCommand: run } = Document.prototype;
+  const show = globalThis.print;
+  const port = document.createElement("i");
+  const offer = () => {
+    if (!apply(dispatchEvent, document, [new MouseEvent(key, { relatedTarget: port, cancelable: true })]))
+      apply(removeEventListener, document, [key + ".ask", offer]);
+  };
+  const isAllowed = () => !apply(dispatchEvent, port, [new Event(key, { cancelable: true })]);
+  const ask = () => {
+    if (isAllowed())
+      apply(show, globalThis, []);
+  };
+  let isWaiting = false;
+  defineProperty(globalThis, "noldovaPrints", { value: true });
+  apply(addEventListener, document, [key + ".ask", offer]);
+  offer();
+  const { print, execCommand } = {
+    print() {
+      if (apply(readState, document, []) === "complete")
+        ask();
+      else if (!isWaiting) {
+        isWaiting = true;
+        apply(addEventListener, globalThis, ["load", ask, { once: true }]);
+      }
+    },
+    execCommand(command, ...rest) {
+      const name = String(command);
+      return apply(toLowerCase, name, []) === "print" && !isAllowed() ? false : apply(run, this, [name, ...rest]);
+    }
+  };
+  defineProperty(globalThis, "print", { value: print, writable: true, enumerable: true, configurable: true });
+  defineProperty(Document.prototype, "execCommand", { value: execCommand, writable: true, enumerable: true, configurable: true });
+})()`;
+  }
+
+  public static formatPrintJudgeScript(key: string, isControlled: boolean, host: string | null, suffix: string | null): string {
+    return `(() => {
+  const isKnown = Object.hasOwn(globalThis, "noldovaPrintRule");
+  globalThis.noldovaPrintRule = ${JSON.stringify({ isControlled, host, suffix })};
+  if (isKnown)
+    return;
+  const key = ${JSON.stringify(key)};
+  const needsPress = ({ host, suffix }) => {
+    const own = URL.parse(origin)?.hostname ?? "";
+    return host !== null && own !== host && (suffix === null || !("." + own).endsWith(suffix));
+  };
+  const judge = event => {
+    const rule = globalThis.noldovaPrintRule;
+    if (!rule.isControlled && (!needsPress(rule) || navigator.userActivation.hasBeenActive))
+      event.preventDefault();
+    else
+      console.warn(${JSON.stringify(Resources.printRefusedText)});
+  };
+  const { addEventListener, dispatchEvent } = EventTarget.prototype;
+  addEventListener.call(document, key, event => {
+    event.preventDefault();
+    event.relatedTarget.addEventListener(key, judge);
+  }, { once: true });
+  dispatchEvent.call(document, new Event(key + ".ask"));
+})()`;
+  }
+
+  public static formatWebViewPrintsNotHeld(view: string, reason: string): string {
+    return `Web view ${view} has a page without its print rule: ${reason}`;
+  }
+
+  public static formatWebViewPrintsLate(asks: readonly string[]): string {
+    return `${Resources.webViewEngineLate}: ${asks.join(", ")}`;
+  }
+
+  public static formatWebViewPrintAsk(name: string, session: string | null, milliseconds: number): string {
+    return `the ${Object.isNull(session) ? "page" : "frame"}'s ${name}, asked ${milliseconds} ms ago`;
+  }
+
+  public static formatWebViewPrintAnswered(view: string, name: string, session: string | null, milliseconds: number): string {
+    return `Web view ${view} got the engine's late answer for the ${Object.isNull(session) ? "page" : "frame"}'s print ${name} after ${milliseconds} ms`;
+  }
+
+  public static formatWebViewPrintGone(view: string, name: string, session: string | null, milliseconds: number, reason: string): string {
+    return `Web view ${view} lost the ${Object.isNull(session) ? "page" : "frame"}'s session ${milliseconds} ms after it asked for its print ${name}: ${reason}`;
+  }
+
+  public static formatWebViewPageWithoutDialogs(view: string): string {
+    return `Web view ${view} loads a page that opens no dialogs until it is loaded again: the engine has not confirmed the print rule`;
+  }
+
+  public static formatWebViewFrameWithoutScripts(view: string): string {
+    return `Web view ${view} loads a frame without its scripts: the engine has not confirmed the print rule`;
+  }
+
+  public static formatWebViewFrameWithoutRule(view: string): string {
+    return `Web view ${view} loads a frame with its scripts but without its print rule: the engine has not confirmed it`;
+  }
+
+  public static formatPopUpName(view: string): string {
+    return `${view}'s pop-up`;
+  }
+
+  public static formatWebViewPopUpOpened(view: string): string {
+    return `Web view ${view} opened a pop-up for a page's popup request on the person's press`;
+  }
+
+  public static formatWebViewPopUpPageRefused(view: string): string {
+    return `Web view ${view} refused a page its view's allowed sites leave out`;
+  }
+
+  public static formatWebViewPopUpNotStarted(view: string, reason: string): string {
+    return `Web view ${view} closed before loading anything: its settings could not be set: ${reason}`;
+  }
+
+  public static formatWebViewFrameNotStarted(view: string, reason: string): string {
+    return `Web view ${view} loads a frame without its settings: ${reason}`;
+  }
+
+  public static createAttachment(reachesWorkers: boolean): JsonObject {
+    return { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [Resources.frameTarget, ...reachesWorkers ? [Resources.workerTarget] : []].map(type => ({ type })) };
+  }
+
+  public static formatPrivacyScript(script: string, page: string): string {
+    return `((pageOrigin) => {\n${script}\n})(${JSON.stringify(page)});`;
+  }
+
+  public static formatPagePrivacyCheck(page: string): string {
+    return `if ([${JSON.stringify(page)}, "null"].includes([self.location.origin, ...self.location.ancestorOrigins].at(-1))) `;
+  }
+
+  public static formatPagePrivacyScript(script: string, page: string): string {
+    return `${Resources.formatPagePrivacyCheck(page)}${Resources.formatPrivacyScript(script, page)}`;
+  }
+
+  public static formatPageSignalScript(page: string): string {
+    return `${Resources.formatPagePrivacyCheck(page)}${Resources.globalPrivacyControlScript}`;
+  }
+
+  public static formatOriginReferrer(origin: string): string {
+    return `${origin}/`;
+  }
+
+  public static formatWebViewPrivacyNotApplied(view: string, reason: string): string {
+    return `Web view ${view} loads a page without its profile's privacy settings: ${reason}`;
+  }
+
+  public static formatWebViewLoadDropped(view: string): string {
+    return `Web view ${view} loads its newest address once more, since the engine dropped that load when an older page showed.`;
+  }
+
+  public static formatWebViewSessionRenewed(view: string): string {
+    return `Web view ${view} starts its debugger session again, since the engine may still run a script its next page has no use for.`;
+  }
+
+  public static formatPartitionUnread(reason: string): string {
+    return `The module declarations could not be read before the engine started, so it runs without partitioned connections: ${reason}`;
+  }
+
   public static formatFeatureList(features: string, feature: string): string {
     return `${features},${feature}`;
   }
@@ -2494,6 +3069,14 @@ export class Resources {
 
   public static formatIpv4(first: number, second: number, third: number, fourth: number): string {
     return `${first}.${second}.${third}.${fourth}`;
+  }
+
+  public static formatSitePage(origin: string): string {
+    return `${origin}/`;
+  }
+
+  public static formatHostPage(host: string): string {
+    return `http://${host}/`;
   }
 
   public static formatSubdomainSuffix(hostname: string): string {

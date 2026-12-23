@@ -38,6 +38,7 @@ const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartC
   registerStatusBarItem: FakeMember.answered(t => t.registerStatusBarItem(new StatusBarItemContribution("notes.count", StatusBarSide.Left, new StatusBarItemState("2 notes")))),
   registerTopBarAction: FakeMember.answered(t => t.registerTopBarAction(new TopBarActionContribution("notes.print", new TopBarActionState("print", "Print", "notes.print")))),
   registerSave: FakeMember.tracked(t => t.registerSave(() => Promise.resolve())),
+  registerUnsavedText: FakeMember.tracked(t => t.registerUnsavedText()),
   registerCloseCheck: FakeMember.tracked(t => t.registerCloseCheck("notes.note", () => Promise.resolve(true))),
   registerSelectionSource: FakeMember.tracked(t => t.registerSelectionSource(document.createElement("div"), { hasSelection: () => false, readSelection: () => String.empty })),
   provideUndo: FakeMember.tracked(t => t.provideUndo({ canUndo: () => false, undoAsync: () => Promise.resolve() })),
@@ -50,6 +51,7 @@ const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartC
   setViewBadge: FakeMember.told(t => t.setViewBadge("notes.list", null)),
   markWorking: FakeMember.tracked(t => t.markWorking("notes.sync")),
   markWaiting: FakeMember.tracked(t => t.markWaiting("notes.sync")),
+  markNote: FakeMember.tracked(t => t.markNote("notes.sync", "for you, no rush")),
   isAllowed: FakeMember.answered(t => t.isAllowed("notes.read")),
   runCommandAsync: FakeMember.answered(t => t.runCommandAsync("notes.newNote")),
   findWindowCommand: FakeMember.answered(t => t.findWindowCommand(new KeyboardEvent("keydown", { key: "n" }))),
@@ -210,6 +212,14 @@ describe("FakeWindowPartContext", () => {
     void context.secrets.isSetAsync("token");
 
     expect([context.secrets.callsOf("isSetAsync"), context.calls.length, context.webViews.calls.length]).toEqual([[["token"]], 0, 0]);
+  });
+
+  it("gives the answer to requestAsync the caller's signal", async () => {
+    const context = new FakeWindowPartContext();
+    const signal = AbortSignal.abort();
+    context.answer("requestAsync", (_method, _parameters, given) => Promise.resolve(given === signal));
+
+    await expect(context.requestAsync("git.status", null, signal)).resolves.toBe(true);
   });
 
   it("calls the answer to openBelowWindowRowAsync with the caller's type arguments", async () => {

@@ -7,7 +7,7 @@
  */
 
 import { existsSync, rmSync, writeFileSync } from "node:fs";
-import { mkdir, readFile, readlink, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, readlink, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -19,6 +19,8 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
 import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
+import { PackageContents } from "../../../src/models/packaging/package-contents.js";
+import { PackedModule } from "../../../src/models/packaging/packed-module.js";
 import { PackageReport } from "../../../src/models/packaging/package-report.js";
 import { ProcessResult } from "../../../src/models/processes/process-result.js";
 import { Resources } from "../../../src/resources.js";
@@ -254,9 +256,13 @@ export class PackageSmokeTests {
       Resources.formatOutputLine(Resources.packagedModulesNone),
       Resources.formatOutputLine(Resources.formatWindowShown(SmokeRunnerFixture.PRODUCT_NAME)),
       Resources.formatSmokeStatusReported(SmokeRunnerFixture.SLUG, Resources.smokeMomentPowerShell, "1.2.3", result.data),
+      Resources.formatOutputLine(Resources.formatShortcutRestored(PackageSmokeTests.shortcutIn(parent.path))),
       Resources.smokeMainQuit,
       Resources.smokeRuntimeStopped,
+      Resources.formatOutputLine(Resources.formatShortcutRemoved(PackageSmokeTests.shortcutIn(parent.path))),
+      Resources.formatOutputLine(Resources.formatShortcutUpdated(PackageSmokeTests.shortcutIn(parent.path))),
       Resources.formatSmokePathHolds(Resources.smokePathHoldsAgainIntro, bin),
+      Resources.formatOutputLine(Resources.formatOtherShortcutsKept([PackageSmokeTests.shortcutIn(parent.path)])),
       Resources.smokeUninstalled
     ].join(String.empty), PackageSmokeTests.withoutTimes(result.output));
     Assert.isTrue(result.output.includes(` s: ${path.join(installed, `${SmokeRunnerFixture.PRODUCT_NAME}.exe`)}\n`), result.output);
@@ -286,6 +292,80 @@ export class PackageSmokeTests {
     Assert.areEqual(1, changed.exitCode);
     Assert.isTrue(changed.output.endsWith(Resources.formatOutputLine(Resources.formatSmokePathChanged(`${SmokeRunnerFixture.PATH};${bin}`, SmokeRunnerFixture.PATH))),
       changed.output);
+  }
+
+  @TestMethod
+  public async refusesAWindowsAppWhoseFirstNotificationBringsNoShortcutBackAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createAppAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const silent = new SmokeRunnerFixture();
+    silent.restoresShortcut = false;
+    const open = new SmokeRunnerFixture();
+    open.closeAnswer = "False";
+    const ended = new SmokeRunnerFixture();
+    ended.endsWithWindow = true;
+    const smokeAsync = (runner: SmokeRunnerFixture): Promise<{ readonly exitCode: number; readonly output: string }> => PausedClockFixture.withoutPausesAsync(
+      () => PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner, [], PackageSmokeTests.windowsEnvironment(parent.path)), Resources.smokePollInterval);
+
+    const late = await smokeAsync(silent);
+    const refused = await smokeAsync(open);
+    const gone = await smokeAsync(ended);
+
+    const intro = `The app didn't put ${PackageSmokeTests.shortcutIn(parent.path)} back with its first notification, after its window closed: `;
+    Assert.areEqual(1, late.exitCode);
+    Assert.isTrue(late.output.includes(`${intro}none came within 60 seconds\n`), late.output);
+    Assert.areEqual(1, refused.exitCode);
+    Assert.isTrue(refused.output.includes(`${intro}its window wasn't closed, as powershell.exe exited with 0: False`), refused.output);
+    Assert.areEqual(1, gone.exitCode);
+    Assert.isTrue(gone.output.includes(`${intro}the main process ended with the window: ${Resources.formatProcessExited(0)}\n`), gone.output);
+  }
+
+  @TestMethod
+  public async updatesAWindowsAppThatNamesAFolderInPlaceAndLeavesAShortcutOfItsNameToAnotherProgramAsync(): Promise<void> {
+    await using app = await InstalledAppFixture.createAsync({ installFolder: "Sample Makers" });
+    await app.writeAppFileAsync("_build/package/electron-builder.json", JSON.stringify({ asarUnpack: [] }));
+    await app.writeAppFileAsync("_build/package/electron/ffmpeg.dll", "library");
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const runner = new SmokeRunnerFixture();
+    runner.installFolder = "Sample Makers";
+
+    const result = await PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner, [], PackageSmokeTests.windowsEnvironment(parent.path));
+
+    Assert.areEqual(0, result.exitCode, result.output);
+    Assert.isTrue(result.output.includes(Resources.formatOutputLine(Resources.formatShortcutUpdated(PackageSmokeTests.shortcutIn(parent.path)))), result.output);
+    const shortcut = PackageSmokeTests.shortcutIn(parent.path);
+    const earlier = path.join(path.dirname(shortcut), "Sample Makers", path.basename(shortcut));
+    Assert.isTrue(result.output.includes(Resources.formatOutputLine(Resources.formatOtherShortcutsKept([shortcut, earlier]))), result.output);
+    Assert.areEqual(1, runner.environments.filter(t => t["NOLDOVA_DESKTOP_SHORTCUT_HELD"] === shortcut).length);
+    Assert.areEqual([shortcut, earlier].join(), runner.environments.filter(t => t["NOLDOVA_DESKTOP_SHORTCUT_TARGET"] === "\\\\offline.invalid\\apps\\Sample App.exe")
+      .map(t => t["NOLDOVA_DESKTOP_SHORTCUT_CREATED"]).join());
+    Assert.areEqual(String.empty, (await readdir(path.dirname(PackageSmokeTests.shortcutIn(parent.path)))).join());
+  }
+
+  @TestMethod
+  public async refusesAnUninstallThatLeavesTheStartMenuShortcutAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createAppAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const runner = new SmokeRunnerFixture();
+    runner.uninstallKeepsShortcut = true;
+
+    const result = await PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner, [], PackageSmokeTests.windowsEnvironment(parent.path));
+
+    Assert.areEqual(1, result.exitCode);
+    Assert.isTrue(result.output.endsWith(Resources.formatOutputLine(`The Start menu still has ${PackageSmokeTests.shortcutIn(parent.path)} after the uninstall.`)), result.output);
+  }
+
+  @TestMethod
+  public async refusesAnUpdateThatTakesTheEntryOfAnotherProgramAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createAppAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const runner = new SmokeRunnerFixture();
+    runner.updateTakesOthers = true;
+
+    const result = await PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner, [], PackageSmokeTests.windowsEnvironment(parent.path));
+
+    Assert.areEqual(1, result.exitCode);
+    Assert.isTrue(result.output.endsWith(Resources.formatOutputLine(Resources.formatOtherShortcutsTaken([PackageSmokeTests.shortcutIn(parent.path)]))), result.output);
   }
 
   @TestMethod
@@ -614,6 +694,30 @@ export class PackageSmokeTests {
   }
 
   @TestMethod
+  public async checksAPackageAgainstTheContentsItIsGivenRatherThanTheAppsSourceAsync(): Promise<void> {
+    await using app = await InstalledAppFixture.createAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const manifest = await readFile(path.join(app.path, "package.json"), "utf8");
+    await app.writeAppFileAsync("package.json", manifest.replace("\"version\":\"1.2.3\"", "\"version\":\"0.9.0\""));
+    const contents = new PackageContents("1.2.3", [], [new PackedModule("notes", null, [], null)]);
+    const outputs: string[] = [];
+    const exitCodes: number[] = [];
+
+    for (const modules of [[{ id: "notes", state: "Active", cause: null }], []]) {
+      const runner = new SmokeRunnerFixture();
+      runner.modules = modules;
+      const output = new PassThrough();
+      const chunks: string[] = [];
+      output.on("data", (t: Buffer) => chunks.push(t.toString()));
+      exitCodes.push(await new PackageSmoke(app.path, "darwin", "x64", runner, new RecordingTemporaryFolderFixture(parent.path), "/proc", {}, output, contents).runAsync([]));
+      outputs.push(chunks.join(String.empty));
+    }
+
+    Assert.areEqual("0,1", exitCodes.join(), outputs.join("\n"));
+    Assert.isTrue(outputs[1]?.includes(Resources.formatPackagedModuleMissing("notes")) === true, outputs[1]);
+  }
+
+  @TestMethod
   public async checksALastingPseudoTerminalOutlivesItsRuntimeWhenThePackageCarriesTheClockAsync(): Promise<void> {
     await using app = await PackageSmokeTests.createLastingAppAsync(["clock"]);
     await using parent = await PackageSmokeTests.createParentAsync();
@@ -924,6 +1028,8 @@ export class PackageSmokeTests {
     const file = path.join(app.path, "_build", "package", "out", "Sample App-1.2.3-linux-x64.deb");
     Assert.areEqual(0, result.exitCode, result.output);
     Assert.areEqual([
+      Resources.formatOutputLine(Resources.formatDebianFieldsChecked("Keeps samples", "MIT")),
+      Resources.formatOutputLine(Resources.debianDependenciesInstalled),
       Resources.formatOutputLine([
         Resources.formatDebianSandboxHelperChecked(`${runner.debianFolder}/chrome-sandbox`, "0:755", true),
         Resources.formatDebianUpdateInstallerChecked(`${runner.debianFolder}/resources/linux-update-install`, "0:755"),
@@ -1736,7 +1842,11 @@ export class PackageSmokeTests {
   }
 
   private static windowsEnvironment(parent: string): NodeJS.ProcessEnv {
-    return { LOCALAPPDATA: path.join(parent, "local"), SystemRoot: "C:\\Windows", PATH: "/usr/bin" };
+    return { LOCALAPPDATA: path.join(parent, "local"), APPDATA: path.join(parent, "roaming"), SystemRoot: "C:\\Windows", PATH: "/usr/bin" };
+  }
+
+  private static shortcutIn(parent: string): string {
+    return path.join(parent, "roaming", "Microsoft", "Windows", "Start Menu", "Programs", `${SmokeRunnerFixture.PRODUCT_NAME}.lnk`);
   }
 
   private static withoutTimes(output: string): string {

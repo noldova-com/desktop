@@ -12,7 +12,10 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
 - The runtime takes ownership before it opens a database, activates a module, cleans up programs or publishes its endpoint, and gives it up last, after closing its databases and its log.
 - Each step of the runtime's stop runs even when one before it failed, so a failed step never keeps a part from stopping or a database from closing; the runtime logs each failure and exits with its failure code.
 - Once the runtime has stopped, with its parts' stops finished and its databases and log closed, its process ends by itself as soon as nothing is open in it.
-  When something a part or a library left, such as a timer, still keeps it running 3 seconds later, the runtime writes the kinds of what is open, as Node's `process.getActiveResourcesInfo()` names them, to its standard error and ends its process with the exit code the stop decided, so a leftover never holds up an update, which waits for the process to end.
+  When something a part or a library left, such as a timer, still keeps it running 3 seconds later, the runtime writes the exit code the stop decided and the kinds of what is open, as Node's `process.getActiveResourcesInfo()` names them, to its standard error, and then kills its own process, so a leftover never holds up an update, which waits for the process to end.
+  It doesn't call `process.exit()`, which waits for good for a file read that never comes back, such as one on a network drive that stopped answering; Node.js doesn't even list a stuck `readFile`.
+  That can't cut a save in a database: the 3 seconds begin only after every part has stopped and every database has closed.
+  A file write that a part starts and doesn't wait for in its own stop can be cut, so a part waits for its writes.
 - Ownership is an exclusive transaction that the runtime's process holds in an ownership database of its own; nobody deletes that file to break a live lock.
 - A starting runtime that finds the directory owned leaves it to an owner that has published its endpoint, and waits up to five seconds for one that hasn't, which is starting or stopping.
 - A runtime started with `--settings-from <data directory>` that finds its own data directory empty copies every setting value and scope parent from that directory's shell database into its new database, and nothing else: no layout, window states, keys, permissions, secrets or module databases.
@@ -76,9 +79,13 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
 - Each page a window loads names itself to the main process with an id of its own before any of its requests, and its requests carry that id.
   When the next page names itself, or the page's renderer goes, the main process cancels the old page's requests still running, so their signals abort, including one the old page sent after the load started; a later request from the old page is answered `Cancelled` at once.
   A navigation the window prevents loads no page, so it cancels nothing.
+- Each request also carries a number its page gives it, so a window part cancels one request alone by aborting the signal it gave `requestAsync`.
+  The window rejects that request at once with `Cancelled` and drops a later answer, and the main process aborts the request's signal, so the runtime cancels the handler; a signal that aborted before the call sends nothing.
+  The main process takes a cancel only from the window's current page and for that page's own request, and forgets a request's number once it is answered.
 - The main process also gives each page a serial of its own and sends it with the page's requests as `page`, which a part's handler reads beside the window; the runtime ends a page's file grants by it, as [File grants](#file-grants) says.
 - A module's web view calls go to the main process as `desktop.webViewCommand`, sent only on its connection; the main process answers each with `desktop.webViewAnswered`, sends its views' events with `desktop.webViewEvents`, and the runtime takes both only from that connection, as [WEB-VIEWS.md](WEB-VIEWS.md#the-runtimes-controls) says.
 - A module's secret calls go to the main process as `desktop.secretCommand`, sent only on its connection, and the main process answers each with `desktop.secretAnswered`, which the runtime takes only from that connection, as [Secrets](#secrets) says.
+- A module's trash calls go to the main process as `desktop.trashCommand`, sent only on its connection, and the main process answers each with `desktop.trashAnswered`, which the runtime takes only from that connection, as [The system's trash](#the-systems-trash) says.
 - The main process sends the whole list of the app's windows with `desktop.appWindowsChanged`, and of its shortcuts with `desktop.appShortcutsChanged`, as it connects and whenever one changes; the runtime takes both only from the main process, gives them to each runtime part's `appWindows` and `shortcuts`, and empties them when that connection closes, as [MODULES.md](MODULES.md#the-apps-own-windows-and-keys) says.
 - The main process reports its main window, the first of its windows still open, with `desktop.mainWindowChanged`, a `MainWindow` of its `title`, whether it `isVisible` and whether its page `isPainted`, as it connects and whenever any of them changes, a page that paints after its window was shown unpainted included, and an empty title that isn't visible once no window is open; the runtime takes it only from the main process, forgets it when that connection closes, and answers it to any client with `desktop.mainWindow`, or null before one is reported.
 - `desktop.agentControl` answers an `AgentControlState`, whether agent control is stopped and whether any agent session is open, and `desktop.agentControlChanged` carries it on each change, as [TOOLS.md](TOOLS.md#events) says.
@@ -147,11 +154,26 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   Once its first client has connected, it stops when it has had no connection and no work for its idle grace, 30 seconds unless its launcher gives another.
   Until then the idle grace doesn't count, so a first connect that comes late on a busy machine still reaches it; a runtime that no client reaches within its launcher's launch timeout of publishing its discovery file, 20 seconds by default, stops instead, writes why to its standard error and exits with code 1.
 - A launcher waits 20 seconds for a runtime it can attach to, and up to 60 while the data directory is owned, so a busy machine isn't reported as a failed start; a runtime that exits first is reported at once, with the reason from its start log.
-  While the runtime backs up and migrates databases before it publishes its discovery file, it writes its process id and a count of its steps to `logs/start-progress.txt`, at most once a second: after each 1,024 pages a backup copies and after each migration it applies; it removes the file once it has published its discovery file or stopped.
-  Before a step that reports nothing until it ends, a backup's integrity check and each migration, it writes at once, with 900,000 after the count: the milliseconds, 15 minutes, the launcher then waits for the next change instead of 60 seconds, so a slow check or one large migration isn't taken for a hung start, while one that hangs is still ended within that bound.
+  During startup the runtime writes its process id, a count and the current operation to `logs/start-progress.txt`, and removes the file after publishing discovery or stopping.
+  It renames the file before deleting it: Windows refuses to open a file that is being deleted, and the launcher would take that for a failure.
+  The launcher checks at least once a second.
+  A copy reports each 1,024 pages, writing at most once a second except when the operation changes.
+  A separate worker runs the full SQLite integrity check on the read-only temporary online copy; a clone is checked after the start instead.
+  The launcher waits without a deadline while the runtime owns the directory, its process is alive and the check has its own permission file beside the progress file.
+  The worker must return a single `ok` and exit successfully.
+  An error, a bad result or an exit without a result leaves the copy unpublished.
+  A second launcher waits for the same runtime.
+  A single permission file covers the copy and its verification, so quitting can withdraw permission even when the operation changes.
+  Quitting renames that file.
+  The runtime checks for cancellation between copy steps and before verification.
+  A check already running can finish.
+  The runtime discards a cancelled copy and stops before applying the pending migrations.
+  A later start can try again.
+  Before each migration the runtime writes 900,000 after the count, giving that step 15 minutes to finish.
   The step's end is written at once too, so a quick migration doesn't leave the longer wait standing for a stall after it.
   A launcher that comes while such a step runs, such as a second client, waits the rest of its announced wait, counted from when the file was written, as long as the data directory is owned and the process the file names still runs; a file an exited runtime left, or one whose process the launcher may not signal, gets only the 60 seconds.
   A file dated in the future, as after the clock was set back, counts as written now, so that wait never passes the announced one.
+  A runtime removes leftover backup permissions, including cancelled ones, when it takes ownership.
   A runtime removes the file an earlier start left as soon as it owns the directory and has opened its log, and the launcher then goes back to the 60 seconds, so another runtime's step never holds it.
   A progress file the launcher can't read, such as one locked or replaced by a folder, counts as no progress, and the 60 seconds stand; the launcher writes why to its log once per wait.
   A missing file is the usual case and isn't logged.
@@ -173,6 +195,12 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   A launcher that reaches the runtime it started, by its process id, renames that start log to `logs/runtime.errors.log`, after the earlier one's last 1 MiB is written, redacted, to `logs/runtime.previous.errors.log`, so what the runtime writes there later, such as the failure it ends with, is still there after it ends; the runtime keeps writing to the renamed file.
   When the earlier one can't move aside, the start log stays under its own name, and the next runtime's start removes it.
   A launcher that reaches another runtime, or none, removes its start log, as it does after it reports why the runtime exited.
+  Before starting a process, the launcher writes its process id to `logs/start-<id>.log.waiting` and removes that record when it finishes connecting or gives up.
+  When another runtime opens its log, it leaves a start log alone while the recorded launcher is running, so a waiting launch can take over if the first runtime exits before publishing discovery.
+  It removes a record left by an exited launcher even if the start log is gone, but leaves an empty record without a log alone because the launcher may still be writing its process id.
+  A runtime started with a named log checks that the file still exists as soon as it takes ownership, before opening the database or publishing discovery.
+  If the log is gone, it releases ownership and exits with the same code as a runtime that lost the race for the directory.
+  This keeps a competing launch from starting after the runtime both clients joined has quit.
 - A launcher taking over waits for the older runtime to stop for as long as that stop may take: 18 seconds for its programs, which end together, when the grace and each wait take as long as they may, plus 10 for the rest of its stop; then it waits its 20 seconds again for the runtime it starts.
 
 ## Programs modules start
@@ -294,22 +322,61 @@ SQLite holds every durable record.
 - Records name a place on disk by an identity their owner defines, mapped to a path on each device, so moving the data directory keeps them; a missing path is reported, never treated as empty.
 - Leaving a module out of a build keeps its database and files; deleting them needs the person's own request.
 - Migrations are ordered, explicit and transactional.
-  Before changing a database, the runtime checks that its migration history is one it knows, and backs the database up, verified, to the data directory's `backups` folder.
+  Before changing a database, the runtime checks that its migration history is one it knows, and backs the database up to the data directory's `backups` folder.
+  An online copy passes SQLite's full integrity check before the migration; a clone is checked after the start, so neither the migration nor the start waits for it.
   A migration always makes its own copy, even after an update.
   It reserves the SQLite writer before the copy, reads the committed data through a separate read-only connection and holds the writer through the first pending migration.
-  Before every copy, a migration's or an update's, the runtime checks the free space of the `backups` folder's drive: when it holds less than the database and its write-ahead log, plus a tenth, it copies nothing and fails with `BackupSpaceException`, whose message names the space needed and the space free, and leaves the database as it was; a migration then never runs, so the module fails to start until there is room, and an update stops before it installs.
+  A migration first moves the write-ahead log into the database file and then, with the writer reserved, clones the file on macOS where the file system can, as APFS does, so the copy takes no time and no space until either file changes.
+  The runtime's own addon clones with `clonefile`, which takes paths, so the copy never opens the database's file outside SQLite: on Linux and macOS, closing any descriptor of a file drops all of the process's locks on it, SQLite's included.
+  Node.js's own copy opens the file, so Linux, where a clone needs it open too, keeps the online backup, as Windows does.
+  The clone is made in a folder only the owner can open, `<name>.tmp-clone`, gets the owner-only mode there and only then gets its name in the `backups` folder, since a clone starts with the mode of the database, which keeps its own mode.
+  The next start removes what an interrupted backup left, and only that: files with exactly the names the runtime gives its own backups, `<name>.tmp` with its `-journal`, `-wal` and `-shm`, and in `<name>.tmp-clone` the one file `<name>.tmp`, then that folder when nothing else is in it.
+  A name whose date or time doesn't exist, such as February 30, isn't one of them.
+  Every other file and folder in `backups` stays, and the removal follows no link.
+  Where the clone fails for any reason, or the log couldn't be emptied, a drive too full for it included, the migration copies the database with SQLite's online backup, as an update always does.
+  A clone gets its name in `backups` with an empty `<name>-unchecked` file beside it and no record, so until it passes its check it never counts as the one to keep and every older backup stays.
+  Once the runtime has started, and after a module is switched on, it runs the same full integrity check on each such clone, one at a time and the newest first, in a Node.js process of its own, since nothing can stop a check inside the runtime's process before it ends and a quit would wait for it.
+  A clone that passes gets its record, loses the `-unchecked` file and only then lets the older backups go.
+  The record is of exactly the file that was checked: when another file has taken its name meanwhile, neither result counts, the `-unchecked` file and every older backup stay, and the next start checks again.
+  The end of a check, with its record and the removal of older backups, takes turns with switching modules on and off, since a migration needs the same guard of the `backups` folder.
+  Only a clone with the name of a migration's backup waits for that check; `DatabaseBackup.createAsync` checks a clone with any other name before it publishes it.
+  When the check finds damage, the database itself was damaged before the migration: the clone stays with a `<name>-unreported` file in place of `-unchecked`, the older backups stay too, the module keeps running, and nothing is restored by itself.
+  The runtime then posts `desktop.databaseDamaged`, an error that says which database is damaged and where its last checked backup is, of a migration or an update, and writes the same with SQLite's first findings to its log.
+  Each start posts it again, without a new check, until the person has read, dismissed or cleared it in a window, since a runtime that only the command line uses stops with nobody having seen it; then `<name>-unreported` becomes `<name>-damaged`, and it isn't posted again.
+  Until then no removal of older backups touches the clone or its `<name>-unreported` file, however many later backups passed their check, so the person always hears of it.
+  Once it is `<name>-damaged`, a later backup that passes its check replaces it like any older backup.
+  A runtime that stops ends the check at once, and the next start checks the clone from the beginning, as it does when the check couldn't read the clone or the clone changed meanwhile; the log says why.
+  A clone that fails with an error other than a file system's refusal is also written to the runtime's log.
+  The online backup reads through a connection of its own in one read transaction, so it copies the database as it was when the copy started: without it, SQLite starts over whenever another connection saves, and may never finish.
+  It waits a second for another connection that locked the database against reading and then fails with `DatabaseBusyException`, since Node.js retries a locked database without end.
+  Before every online backup, a migration's or an update's, the runtime checks the free space of the `backups` folder's drive: when it holds less than the database and its write-ahead log, plus a tenth, it copies nothing and fails with `BackupSpaceException`, whose message names the space needed and the space free, and leaves the database as it was; a migration then never runs, so the module fails to start until there is room, and an update stops before it installs.
   A migration that runs out of disk space is rolled back and fails with `MigrationSpaceException`, and the next start runs it again.
   The runtime closes the database before it measures the free space, since the failed migration's write-ahead log fills the drive until then.
-  Its message asks for the same space as a copy needs, and at least 100 MB more than is free, since SQLite doesn't say how much was missing; when the next start has to copy the database again to the same drive, it asks for that copy's space too.
+  Its message asks for the same space as a copy needs, and at least 100 MB more than is free, since SQLite doesn't say how much was missing; when the next start has to copy the database again to the same drive, it asks for that copy's space too, even where that copy will be a clone and take none.
   SQLite sorts in the system's temporary folder while it builds an index, so when that folder is on another drive and the database's drive had at least 100 MB left, the message names the temporary folder's drive.
   Both messages are the failed module's cause, so the person sees how much space to free and where; the migration's id goes to the log.
   Opening a database first removes the files a backup interrupted by a crash left there, unless a backup still running, in this or another process, holds the folder's guard.
   That removal is best effort: when the guard or a file can't be used, it leaves the files, writes what it left to the runtime's log, and the database opens.
   An unknown or newer schema is refused, never reset, and its module fails with its database untouched.
   Opening a database never waits for a flush to disk, so a busy disk can't hold the runtime's start: SQLite creates a new database without flushing (`synchronous` at OFF) and migrates an existing one flushing only at checkpoints (NORMAL).
-  Once a database is open, every commit is flushed before it returns (FULL).
-  The one exception is `runUnflushed`, for a record that only matters within the system's current boot: its commit doesn't wait for the disk (NORMAL), and the write-ahead log keeps it through a crash of the runtime, though not always through a crash or power loss of the system, after which the next start drops such records anyway.
+  Once a database is open, every commit is flushed before it returns (FULL), unless its module saves in the background.
+  The other exception is `runUnflushed`, for a record that only matters within the system's current boot: its commit doesn't wait for the disk (NORMAL), and the write-ahead log keeps it through a crash of the runtime, though not always through a crash or power loss of the system, after which the next start drops such records anyway.
   Each program's record is written that way, so starting and ending a program never waits for the disk.
+  A module whose saves must not hold the runtime while the disk stalls calls `backgroundSaves.start()` on its database.
+  A commit then only writes the log (NORMAL), and a thread of the runtime's, with its own connection, flushes it; one flush covers every save made before it.
+  `savedAsync` resolves only after a flush that began after the save was written has succeeded; anything else, such as a thread that failed, rejects it.
+  A change may be shown as saved, or start something outside the database, only after `savedAsync`; a power loss undoes a save that never waited for it, whole.
+  It doesn't cover a `runUnflushed` made while no thread saves in the background, which asks for no flush at all.
+  When the log reaches about 4 MB, that thread flushes it, moves it into the file, flushes the file and empties the log (a `TRUNCATE` checkpoint), then writes and flushes the new log's first record itself, since SQLite flushes a new log's header in the connection that writes first.
+  `readyAsync` holds new saves back from before that copy until the new log has begun; the runtime keeps running meanwhile.
+  That first record writes the file's `user_version` again with its own value, read inside the same write transaction, so a version another connection writes meanwhile is kept.
+  When another connection writes or reads for longer than a second just then, the thread leaves the log as it is and tries again after a later save.
+  When one takes the write lock of the emptied log before that first record, new saves wait until it lets go, as their own writes would, and the thread then writes the record.
+  Three connections of the runtime's can be open to such a database at once: the module's own, this thread's, and, just after the opening, the one that flushes a new file or a log left behind; a backup or another program can add its own.
+  When the thread fails, the waiting saves reject, the runtime logs why, and each later save waits for the disk itself until the next start; the first `savedAsync` after it empties the log with a `TRUNCATE` checkpoint, and rejects until one has succeeded.
+  A close waits, without a limit, for the step the thread is at, since the thread must not write once the close has returned and another process may own the database, and then flushes the log itself; when that flush fails, the waiting saves reject and the runtime logs it.
+  When a disk holds that step for good, the app ends the runtime's process after its stop limit, which ends the thread and frees the database together.
+  On macOS the thread asks the drive to empty its cache, which SQLite doesn't do for a commit, so `savedAsync` takes longer there than a commit does otherwise.
   Every database opens with `secure_delete` on, so SQLite overwrites a deleted row's bytes with zeros, and with incremental `auto_vacuum`, so the pages a delete frees can go back to the file system.
   A file in another `auto_vacuum` mode, such as one an earlier version created, is converted once as it opens, after its migrations, with `VACUUM` outside any transaction, which rewrites the whole file, then a `TRUNCATE` checkpoint, so the log doesn't keep a copy of it; a file already in that mode opens without it.
   When the conversion fails, for example for want of disk space for its temporary copy or because another connection kept the file past the wait, the runtime writes why to its diagnostics and opens the file in its old mode, where `reclaimSpaceAsync` can't shrink it, and the next open tries again.
@@ -321,21 +388,39 @@ SQLite holds every durable record.
   The thread writes in the order the runtime got them, and the runtime waits for every write before it stops.
   A write it can't save is logged, with the window, and the window opens next time as it was last saved; that write's failure ends the thread with the writes queued behind it, and the next write starts a new one.
   A power loss while a database opens can roll back a migration, which the next start backs up for and applies again.
-  A new database's file and log are flushed off the event loop right after it opens, and the open doesn't wait for that flush.
-  The new database's first statement waits for its file's flush if that flush hasn't ended, whichever of `run`, `read` and `readAll` runs it, so no commit is on disk before the file it belongs to, even one through `read` such as `INSERT ... RETURNING`; only that first statement can wait, and a power loss before it can lose only the new database, which was empty.
+  A new database's file and log are flushed right after it opens, and the open doesn't wait for that flush: a thread of the runtime's runs a `FULL` checkpoint through its own connection, which flushes the log, moves it into the file and flushes the file.
+  SQLite moves none of the log into the file while it creates the database, since it doesn't flush then, and a checkpoint that finds the whole log moved flushes nothing.
+  A new database that closes before that flush, because its creation failed or before its first statement, is flushed by the close, which moves the log into the file.
+  A close first ends the flush in the background: one that hasn't started never opens the file, and one that waits for another connection stops waiting, so once the close has returned, nothing of the runtime's uses the file or makes a log beside it, and its folder can be removed.
+  A step that the disk is still busy with can't be interrupted, so the close waits up to 5 seconds for it and then goes on: the thread finishes on its own, or ends with the runtime and leaves the log for the next open.
+  When another connection keeps that close from moving the whole log, the log stays beside the file, as it also does after a crash, and the next open flushes it, in the background or before its first statement.
+  That statement doesn't wait for a connection that still holds the log off, and isn't refused: each later statement outside a transaction tries again until the flush is done, and until then a power loss can still damage a database whose creation was never flushed.
+  The flush in the background of a log that was left is a `PASSIVE` checkpoint, which never waits for another connection and never holds a writer back.
+  On macOS both checkpoints also empty the drive's own cache (`checkpoint_fullfsync`), which SQLite doesn't ask for by itself.
+  Nothing in the runtime opens a database's file outside SQLite while one of its connections to it is open, not even to flush it: on Linux and macOS, closing any descriptor of a file drops all of the process's locks on it, SQLite's included, and another program that then closes the database can delete the log the runtime still writes to.
+  If that flush hasn't ended, the new database's first statement or transaction runs the same checkpoint itself first, waiting up to 30 seconds for one that another connection runs, whichever of `run`, `read`, `readAll` and `transaction` it goes through, so no commit is on disk before the file it belongs to, even one through `read` such as `INSERT ... RETURNING`; only that first statement can wait, and a power loss before it can lose only the new database, which was empty.
   A missing or empty database file with no log beside it is created where it is.
   A file that holds only zero bytes, up to 64 KiB, as such a power loss can leave it, moves with its log to `<file>-unreadable-<timestamp>` beside it, and the database is created anew, unless SQLite reads it with its log as a database: then it opens with its data where it is.
   An empty or missing file with a log beside it moves aside with that log the same way, since SQLite would delete the log of an empty file.
   A damaged file that holds data stays an error.
 - When SQLite fails to read or write a database's files, its "disk I/O error", the shell's and modules' databases, the ownership lock, the backup guard and the copy a migration's or an update's backup writes throw `DatabaseIoException`, which names the file and SQLite's extended code, such as 266 (`SQLITE_IOERR_READ`), so a failure names what failed.
-  It keeps the SQLite error as its cause, with that error's `code`, `errcode` and `errstr`; every other SQLite failure is thrown as SQLite threw it.
+  It keeps the SQLite error as its cause, with that error's `code`, `errcode` and `errstr`; every other SQLite failure is thrown as SQLite threw it, except damage in a module's database or in the backup guard.
+- When SQLite finds a module's database damaged, its codes 11 (`SQLITE_CORRUPT`) and 26 (`SQLITE_NOTADB`) with their extended codes, the database throws `DatabaseDamagedException`, while it opens and on every later read, write and transaction.
+  Its message is one sentence for the person, such as "Notes's database is damaged.", so a module can show it as it is; it keeps the same fields and SQLite's error as its cause.
+  The background saves' thread and flushes report it the same way: a save the thread failed for is refused with a `SaveNotFlushedException` that has it as its cause.
+  A module that can't start for it, from opening its database or from its activation, shows that sentence as its cause.
+  The first time a module's database shows damage after the runtime started, the runtime posts `desktop.databaseDamaged`, also when the module can't start for it or catches the error itself, and writes the file, SQLite's text and the last checked backup to its log.
+  When it can't look for that backup, it writes why, and the notice says nothing about one.
+  Later damage in the same database posts and writes nothing more until the runtime starts again.
+  The shell's own database throws SQLite's error as it is.
+  A damaged `.backup-guard` file isn't damage of a database: the guard throws a `RuntimeException` that names its file, with SQLite's error as its cause, so a module with a pending migration keeps its general cause.
 - Installing an update first backs up the shell database and each module's database of every data directory the installation has used, verified, to the same `backups` folder, as `<owner>-before-update-<timestamp>.sqlite`, where the owner is `desktop` or the module's id.
   It reads each database read-only once its runtime has exited, so an update that changes no schema still leaves a copy to go back to.
   A module's database is the one its id names, so a folder in `modules` whose name is no module's id, such as `desktop`, is skipped and said so in the log.
   The update backup stays available independently of any later migration backup.
   If the drive cannot hold the migration copy, the migration stops before changing the schema.
 - The runtime rotates migration and update backups separately for each database owner, so an update never pushes out the backup taken before a migration.
-  Once a migration publishes its new verified copy, it tries to remove only older attempts for that owner at the same migration position.
+  Once a migration publishes a verified online copy, or a clone has passed its check, the runtime tries to remove only older attempts for that owner at the same migration position.
   If one migration commits and the next fails, a retry keeps the copy from before the first migration until the runtime trims backups after startup.
   A failed copy leaves the previous backup in place.
   The runtime also checks all backups after its modules have activated and it has published its discovery.
@@ -350,8 +435,26 @@ SQLite holds every durable record.
   Only regular files count, so a folder or a link with a backup's name is never removed and never takes the place of a real backup.
   Backups dated ahead by a clock set wrong stay.
   If an older backup is busy, removal retries up to 40 attempts, 50 ms apart.
-  That removal is best effort: a backup's own file goes first and its `-wal`, `-shm`, `-journal`, `-record` and `-source` files only after it, so a backup in use keeps every file and is tried again at a later start.
+  That removal is best effort: a backup's own file goes first and its `-wal`, `-shm`, `-journal`, `-record`, `-source`, `-unchecked`, `-unreported`, `-damaged` and `-days` files only after it, so a backup in use keeps every file and is tried again at a later start.
   Such side files whose backup is gone are removed at a later start, and publishing a backup first removes any its name's earlier backup left.
+- The copy made before a migration goes once the app has started well with the changed database on seven different days after the day of the copy, and the current database then passes a full check.
+  A process of its own makes that check while the app runs, one at a time with those of the clones, and the copy goes only right after it passes.
+  A check that finds damage keeps the copy, tells the person as any damage does, and starts the days again, so the copy stays until a later check passes.
+  A check that can't run or doesn't finish keeps the copy and the days, and the next good start tries again.
+  The check reads the database in one transaction, so its write-ahead log can't start over meanwhile and may grow.
+  The copy an update made isn't part of this: it stays until the next update's copy replaces it.
+  A start counts for the shell's database once the runtime has published its discovery, and for a module's once the module has also opened its database and activated.
+  Days are counted by start, so two starts on one day count once, and an app left running for weeks counts only the days it started and keeps its copy longer.
+  They are dates in UTC, not the time that has passed: a clock set a month ahead adds one day.
+  The runtime lists them in a `<name>-days` file beside the copy, one date a line; a list it can't read counts as empty.
+  Each start takes the lists away before it opens any database and writes them back once it has counted, so a start that fails or never gets that far leaves none, and the days count again from there.
+  They also count again when the module fails to start or to turn on, when its database shows damage, and when a check finds it or a clone of it damaged.
+  While a module is off, blocked, unavailable or no longer in the build, its database isn't opened, so its copy and its list stay as they are; so they do while a clone of its database waits for its check.
+  While a clone of its database is marked `-unreported` or `-damaged`, nothing is counted and every copy of it stays.
+  Another migration before the seven days are over makes a copy with a count of its own, and the older copy goes as described above.
+  Only a regular file with exactly the name of a migration's backup and a record that matches it goes, with its side files and while the runtime holds the folder's guard alone; a copy that has a second name in the file system stays.
+  The runtime looks at that before the full check too, so a copy that couldn't go, such as one whose data directory was moved to another computer, starts no check.
+  The runtime's log then names the copy, its size and the number of days; when the copy can't be removed, the next good start tries again.
   A failure, even in releasing the guard, is written to the log and never fails the start.
 - Related writes and their change records commit together in one database.
 
@@ -382,6 +485,7 @@ SQLite holds every durable record.
   The user name goes wherever it stands as a word, even where it is also an ordinary word, since privacy comes before the log's reading, and without a Windows profile folder's suffix, such as `.CORP`; a user name shorter than three characters or a generic one, such as `runner`, stays, since ordinary text could hold it.
   Only names the app writes itself keep it, each where it stands as a whole word: the product's name, in the runtime's and the main process's logs, the kept standard error, the launcher's exit reason and copied details, and the company's package scopes, `@noldova-com` and `@noldova`, wherever they stand, as in a kept stack.
   A long value written as words that each start with a capital, such as the class name `WindowPartActivationFailedException`, is not opaque and stays.
+  So does the name of a backup, such as `notes-before-migration-2-20261001T080910Z.sqlite`, so the log can say which one it means.
   On an account named after one of the product's words, those keep the word as written, while that word elsewhere, a longer name holding the product's name, such as `Acme2` beside `Acme`, and a path under the home folder still go.
   An account named exactly as the product keeps its name wherever the product's own spelling stands, since the two can't be told apart there.
   Modules log through Noldova Desktop under their id, without secrets and without personal or project data they don't need.
@@ -444,10 +548,42 @@ A module keeps its tokens, keys and passwords in this machine's secret store, as
 - A command the main process can't read is logged without its value and left unanswered.
   A value never appears in the log, a failure's message, a notification or settings, and a model that refuses a value leaves it out of its message.
 
+## The system's trash
+
+A runtime part moves its module's own files to the system's trash through its context's `trash`, as [MODULES.md](MODULES.md#the-systems-trash) says.
+
+- The runtime takes a folder and a name, and refuses with `InvalidParams` a name that isn't a single name, a folder that is itself a link or no folder, and one whose real path is outside the module's own data folder and work folder; a folder that isn't there is `NotFound`.
+  A single name isn't empty, `.` or `..` and holds no slash or null character, and on Windows no backslash or colon and no dot or space at its end.
+- It asks the main process through `desktop.trashCommand`, a `TrashCommand` with a call number, the folder's real path and the name, since only the main process reaches the system's trash.
+- The main process checks both again just before it moves anything: the name as above, and that the folder is an absolute path, on Windows on a drive, whose real path is still the same and which is still a folder, so a folder swapped for a link since the runtime's check is refused.
+  It reads the item without following a link, an `.asar` archive as the file it is, and gives its path to Electron's `shell.trashItem`.
+- On Windows it first checks that the drive's Recycle Bin keeps the item, since Windows deletes a file for good, without an error, when the bin doesn't take it.
+  The item is refused when:
+  - it is a file that wouldn't leave a tenth of the bin free, whose size is the one in the person's settings, or 5% of the drive while the bin has no setting yet;
+  - the bin is set to delete files at once, or a policy sets its size or turns it off;
+  - it lies on a volume mounted in a folder, or on a drive that isn't fixed and has no bin setting;
+  - one of these can't be read.
+
+  Windows itself refuses a folder larger than the bin.
+  The bin's settings are read first, and the folder and the item last, right before the move.
+  What stays is that moment: a file that grows past the free tenth in it, or a bin the person makes smaller or turns off after its settings were read, isn't noticed, and Windows may then delete the item for good.
+  So a module moves only what nothing writes to any more.
+- It answers with a `TrashAnswered` of the same call, holding no failure when the item moved, or:
+  - `Missing`, when the item or its folder isn't there, which the part gets as `NotFound`;
+  - `Unsafe`, when a check fails, which the part gets as `InvalidParams`;
+  - `Refused`, when the item can't be read or the system doesn't take it, which the part gets as `Unavailable`; the main process logs the reason or the system's error code, never the item's path, and deletes nothing instead.
+- While no main process is connected, a call fails as `Unavailable`, saying to open the app.
+  When the main process goes while a call waits, the call fails as `Unavailable` too, and the item may have moved, so a part looks at the folder again.
+- Only the runtime that asked gets the answer: when another has started since, the answer isn't sent to it.
+- A command the main process can't read is logged and left unanswered.
+
 ## Work and quitting
 
 - A runtime part reports the work it has in progress through its context, and ends it when the work is done; stopping the work aborts it.
 - The runtime lists the work with `desktop.work` and announces each change with an event of the same name.
+  Once a module names the kind of its work, the answer also holds `counts`, how many pieces of each kind run, and once something waits for the person, `waiting`, its titles and commands; a reader of neither works as before.
+- A runtime part reports what waits for the person through its context's `reportWaiting` and takes it back by disposing the handle; what still waits goes when the part deactivates.
+  Its command is the module's own or a dependency's, and what waits doesn't keep the runtime from stopping while idle.
 - A runtime part asks to keep the computer awake through its context's `keepAwake`, with a reason, and ends the ask by disposing it; asks still open end when the part deactivates.
   The runtime lists the open asks' reasons with `desktop.awake` and announces each change with an event of the same name; an ask is not work, so it never holds a quit or a stop.
   The main process holds Electron's `powerSaveBlocker` with `prevent-app-suspension` while any ask is open, reading the asks when it connects to a runtime and following each change, and stops it the moment the last ask ends, the runtime disconnects or the app quits.

@@ -15,7 +15,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { QualifiedName, Request, ShellMethods, WindowStateKey, WindowStateWrite } from "@noldova/desktop.protocol";
 import { RuntimeBuild } from "@noldova/desktop.runtime";
 
-import { HeldOpenFixture } from "../../fixtures/held-open.fixture.js";
+import { HeldFlushFixture } from "../../fixtures/held-flush.fixture.js";
 import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
 
 @TestClass
@@ -24,7 +24,7 @@ export class MoveAsideMethodTests {
   public refusesUntilDataFromBeforeTheShellIsMovedAside(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const root = fixture.dataDirectory.root;
-      using held = new HeldOpenFixture(path.join(root, "desktop.sqlite"));
+      using held = new HeldFlushFixture(path.join(root, "desktop.sqlite"));
       await mkdir(root, { recursive: true });
       await writeFile(path.join(root, "noldova-desktop.db"), "old data");
       await fixture.startAsync();
@@ -56,7 +56,6 @@ export class MoveAsideMethodTests {
       Assert.isFalse((await admitted.readResponseAsync()).hasFailed);
       admitted.sendMessages(new Request("main:7", ShellMethods.readWindowBounds, key.toJson()));
       Assert.areEqual("{\"value\":{\"width\":900,\"height\":600}}", JSON.stringify((await admitted.readResponseAsync()).payload));
-      Assert.areEqual(path.join(root, "desktop.sqlite"), held.held.join(","));
       Assert.isTrue(existsSync(path.join(root, "desktop.sqlite")));
       Assert.isFalse(existsSync(path.join(root, "noldova-desktop.db")));
       const moved = (await readdir(fixture.root)).filter(t => t.startsWith("data-before-shell-"));

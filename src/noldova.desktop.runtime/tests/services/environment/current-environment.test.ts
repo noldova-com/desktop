@@ -51,7 +51,8 @@ export class CurrentEnvironmentTests {
   }
 
   @TestMethod
-  public async readsWindowsThroughWindowsPowerShellAndGivesTheInheritedVariablesWhenItCannotBeFound(): Promise<void> {
+  @PlatformFixture.posixOnly()
+  public async givesTheInheritedVariablesAndSaysWhyWhenWindowsAddonIsMissing(): Promise<void> {
     const diagnostics = new TextOutputFixture();
     const environment = CurrentEnvironment.create("win32", { Path: "C:\\Windows", TEMP: undefined }, diagnostics);
 
@@ -59,7 +60,20 @@ export class CurrentEnvironmentTests {
     environment.end();
 
     Assert.areEqual(JSON.stringify({ Path: "C:\\Windows" }), JSON.stringify(read));
-    Assert.isTrue(diagnostics.text.endsWith("SystemRoot is not set, so Windows PowerShell can't be found.\n"));
+    Assert.isTrue(diagnostics.text.includes("windows-process.node"), diagnostics.text);
+  }
+
+  @TestMethod
+  @PlatformFixture.windowsOnly()
+  public async readsWindowsSavedVariablesThroughTheRealAddon(): Promise<void> {
+    const diagnostics = new TextOutputFixture();
+    const environment = CurrentEnvironment.create("win32", { SystemRoot: "C:\\Windows" }, diagnostics);
+
+    const read = await environment.readAsync();
+    environment.end();
+
+    Assert.isTrue(Object.keys(read).some(t => t.toUpperCase() === "PATH"));
+    Assert.areEqual(String.empty, diagnostics.text);
   }
 
   @TestMethod

@@ -12,16 +12,20 @@ import type { Writable } from "node:stream";
 import "@noldova/context.core";
 import { ModuleState, ModuleStatus, ModuleStatusList, QualifiedName, type SettingDefinition, SettingKey, ShellEvents } from "@noldova/desktop.protocol";
 
+import type { IModuleTrash } from "../../interfaces/i-module-trash.js";
 import type { IRuntimePart } from "../../interfaces/i-runtime-part.js";
 import type { IRuntimePartLoader } from "../../interfaces/i-runtime-part-loader.js";
 import type { ISecretBackend } from "../../interfaces/i-secret-backend.js";
+import { StartupCancelledException } from "../../exceptions/startup-cancelled.exception.js";
 import { BackupSpaceException } from "../../exceptions/backup-space.exception.js";
+import { DatabaseDamagedException } from "../../exceptions/database-damaged.exception.js";
 import { MigrationSpaceException } from "../../exceptions/migration-space.exception.js";
 import { ModuleActivationException } from "../../exceptions/module-activation.exception.js";
 import { UnknownSchemaException } from "../../exceptions/unknown-schema.exception.js";
 import type { EventChannel } from "../../models/event-channel.js";
 import { ModuleActivation } from "../../models/module-activation.js";
 import type { ModuleDeclaration } from "../../models/module-declaration.js";
+import { Registration } from "../../models/registration.js";
 import { Resources } from "../../resources.js";
 import { AppSurface } from "../app-surface/app-surface.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
@@ -29,12 +33,14 @@ import type { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
 import { ClientClosures } from "../endpoint/client-closures.js";
 import { WindowKeys } from "../endpoint/window-keys.js";
 import { FileGrantTable } from "../files/file-grant-table.js";
+import { AppUpdates } from "../lifetime/app-updates.js";
 import { StartProgress } from "../lifetime/start-progress.js";
 import type { NotificationCenter } from "../notifications/notification-center.js";
 import { NotificationPolicy } from "../notifications/notification-policy.js";
 import { PermissionCenter } from "../permissions/permission-center.js";
 import type { ProcessSupervisor } from "../process/process-supervisor.js";
 import type { CommandRegistry } from "../registry/command-registry.js";
+import { DatabaseDamage } from "../database/database-damage.js";
 import { ModuleDatabase } from "../database/module-database.js";
 import type { EventRegistry } from "../registry/event-registry.js";
 import type { MethodRegistry } from "../registry/method-registry.js";
@@ -43,6 +49,7 @@ import { MachineSecretBackend } from "../secrets/machine-secret-backend.js";
 import type { SettingsService } from "../settings/settings.service.js";
 import { ToolRegistry } from "../tools/tool-registry.js";
 import { ToolSchemaValidator } from "../tools/tool-schema.validator.js";
+import { TrashCenter } from "../trash/trash-center.js";
 import { WebViewCenter } from "../web-views/web-view-center.js";
 import { WorkTracker } from "../work/work-tracker.js";
 import { ErrorText } from "../diagnostics/error-text.js";
@@ -67,7 +74,10 @@ export class ModuleHost {
   private readonly webViews: WebViewCenter;
   private readonly grants: FileGrantTable;
   private readonly secrets: ISecretBackend;
+  private readonly trash: IModuleTrash;
+  private readonly onDatabaseDamaged: (moduleId: string, damage: DatabaseDamagedException) => void;
   private readonly appSurface: AppSurface;
+  private readonly updates: AppUpdates;
   private readonly unavailable: ReadonlySet<string>;
   private readonly platformName: string;
   private readonly noldovaDesktop: string | null;
@@ -77,6 +87,7 @@ export class ModuleHost {
   private readonly progress: StartProgress;
   private readonly dependencyStates: DependencyStates = new DependencyStates(t => this.statuses.get(t));
   private readonly modulesChanged: EventChannel;
+  private readonly switchedListeners: Set<() => void> = new Set();
   private switchListener: Disposable | null = null;
   private switchingValue: Promise<void> = Promise.resolve();
 
@@ -105,7 +116,10 @@ export class ModuleHost {
     noldovaDesktop: string | null = null,
     windowKeys: WindowKeys = new WindowKeys(closures, diagnostics),
     awake: WorkTracker = new WorkTracker(() => undefined),
-    progress: StartProgress = StartProgress.none) {
+    progress: StartProgress = StartProgress.none,
+    trash: IModuleTrash = new TrashCenter(),
+    onDatabaseDamaged: (moduleId: string, damage: DatabaseDamagedException) => void = () => undefined,
+    updates: AppUpdates = new AppUpdates(diagnostics)) {
     this.declarations = declarations;
     this.noldovaDesktop = noldovaDesktop;
     this.progress = progress;
@@ -125,7 +139,10 @@ export class ModuleHost {
     this.webViews = webViews;
     this.grants = grants;
     this.secrets = secrets;
+    this.trash = trash;
+    this.onDatabaseDamaged = onDatabaseDamaged;
     this.appSurface = appSurface;
+    this.updates = updates;
     this.unavailable = new Set(declarations.filter(t => !t.runsOn(platform)).map(t => t.id));
     this.platformName = Resources.platformDisplayNames.get(Resources.modulePlatforms.get(platform) ?? platform) ?? Resources.otherPlatformName;
     this.tools = new ToolRegistry(randomUUID, new ToolSchemaValidator(), permissions);
@@ -144,12 +161,32 @@ export class ModuleHost {
     return new Set([...this.statuses.values()].filter(t => t.state === ModuleState.Active).map(t => t.id));
   }
 
+  public get failedModuleIds(): ReadonlySet<string> {
+    return new Set([...this.statuses.values()].filter(t => t.state === ModuleState.Failed).map(t => t.id));
+  }
+
+  public get openedDatabaseIds(): ReadonlySet<string> {
+    return new Set(this.activations.filter(t => !Object.isUndefined(t.database)).map(t => t.declaration.id));
+  }
+
   public get backups(): readonly string[] {
     return [...this.madeBackups];
   }
 
   public get switching(): Promise<void> {
     return this.switchingValue;
+  }
+
+  public onSwitched(listener: () => void): Registration {
+    const entry = (): void => listener();
+    this.switchedListeners.add(entry);
+    return new Registration(() => this.switchedListeners.delete(entry));
+  }
+
+  public runBetweenSwitchesAsync(action: () => Promise<void>): Promise<void> {
+    const done = this.switchingValue.then(action);
+    this.switchingValue = done.catch(() => undefined);
+    return done;
   }
 
   public async activateAsync(settings: SettingsService, processes: ProcessSupervisor, timeline: StartupTimeline = StartupTimeline.off): Promise<void> {
@@ -231,6 +268,8 @@ export class ModuleHost {
       this.writeDiagnostic(declaration, Resources.moduleSwitchFailed, error);
     }
     this.modulesChanged.publish(this.report.toJson());
+    for (const listener of this.switchedListeners)
+      listener();
   }
 
   private async turnOffAsync(declaration: ModuleDeclaration): Promise<void> {
@@ -331,9 +370,12 @@ export class ModuleHost {
     let database: ModuleDatabase | undefined;
     if (!Object.isUndefined(part.migrations))
       try {
-        database = await ModuleDatabase.openAsync(this.dataDirectory, declaration.id, part.migrations, new Date(), this.diagnostics, this.madeBackups, this.progress);
+        database = await ModuleDatabase.openAsync(this.dataDirectory, declaration.id, part.migrations, new Date(), this.diagnostics, this.madeBackups, this.progress,
+          declaration.displayName, t => this.onDatabaseDamaged(declaration.id, t));
       }
       catch (error) {
+        if (error instanceof StartupCancelledException)
+          throw error;
         const cause = ModuleHost.causeOfDatabase(error);
         this.writeDiagnostic(declaration, cause, error);
         return ModuleHost.describe(declaration, ModuleState.Failed, cause);
@@ -342,7 +384,7 @@ export class ModuleHost {
     const context = new ModuleContext(
       declaration, this.dataDirectory, this.methods, this.events, this.commands, this.notifications, this.notificationPolicy, this.services, this.tools,
       settings, this.work, processes, this.diagnostics, this.redactor, database, this.closures, this.webViews, this.grants, this.dependencyStates, this.secrets,
-      this.appSurface, this.windowKeys, this.awake);
+      this.appSurface, this.windowKeys, this.awake, this.trash, this.updates);
     try {
       await part.activateAsync(context);
     }
@@ -350,8 +392,7 @@ export class ModuleHost {
       await processes.stopOwnedByAsync(declaration.id);
       context[Symbol.dispose]();
       database?.close();
-      const message: unknown = error instanceof ModuleActivationException ? error.message : null;
-      const cause = Object.isString(message) && !String.isNullOrWhitespace(message) ? message : Resources.moduleActivationFailed;
+      const cause = this.causeOfActivation(declaration, error);
       this.writeDiagnostic(declaration, cause, error);
       return ModuleHost.describe(declaration, ModuleState.Failed, cause);
     }
@@ -374,8 +415,16 @@ export class ModuleHost {
     return !Object.isNull(declaration.switchSetting) && settings.read(new SettingKey(QualifiedName.parse(declaration.switchSetting))) === false;
   }
 
+  private causeOfActivation(declaration: ModuleDeclaration, error: unknown): string {
+    const damage = DatabaseDamage.findIn(error, this.dataDirectory.locateModuleDatabase(declaration.id));
+    if (!Object.isNull(damage))
+      return damage.message;
+    const message: unknown = error instanceof ModuleActivationException ? error.message : null;
+    return Object.isString(message) && !String.isNullOrWhitespace(message) ? message : Resources.moduleActivationFailed;
+  }
+
   private static causeOfDatabase(error: unknown): string {
-    if (error instanceof BackupSpaceException || error instanceof MigrationSpaceException)
+    if (error instanceof DatabaseDamagedException || error instanceof BackupSpaceException || error instanceof MigrationSpaceException)
       return error.message;
     return error instanceof UnknownSchemaException ? Resources.moduleDatabaseUnknown : Resources.moduleDatabaseFailed;
   }

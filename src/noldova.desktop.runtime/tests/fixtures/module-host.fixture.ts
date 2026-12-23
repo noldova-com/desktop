@@ -11,7 +11,7 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import {
-  CommandRegistry, DataDirectory, DiagnosticRedactor, EventRegistry, type IRuntimePart, MethodRegistry, ModuleDeclaration, ModuleHost, NotificationCenter, WorkTracker
+  CommandRegistry, type DatabaseDamagedException, DataDirectory, DiagnosticRedactor, EventRegistry, type IRuntimePart, MethodRegistry, ModuleDeclaration, ModuleHost, NotificationCenter, StartProgress, WorkTracker
 } from "@noldova/desktop.runtime";
 
 import { EventSinkFixture } from "./event-sink.fixture.js";
@@ -32,7 +32,9 @@ export class ModuleHostFixture {
     work: WorkTracker = new WorkTracker(() => undefined),
     events: EventSinkFixture = new EventSinkFixture(),
     platform: string = process.platform,
-    noldovaDesktop: string | null = null): ModuleHost {
+    noldovaDesktop: string | null = null,
+    progress: StartProgress = StartProgress.none,
+    onDatabaseDamaged?: (moduleId: string, damage: DatabaseDamagedException) => void): ModuleHost {
     return new ModuleHost(
       declarations,
       new DataDirectory(root),
@@ -46,6 +48,6 @@ export class ModuleHostFixture {
       new DiagnosticRedactor(path.resolve("home", "person")),
       undefined, undefined, undefined, undefined, undefined, undefined,
       platform,
-      noldovaDesktop);
+      noldovaDesktop, undefined, undefined, progress, undefined, onDatabaseDamaged);
   }
 }

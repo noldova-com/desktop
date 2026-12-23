@@ -13,13 +13,15 @@ import { JsonReader, type JsonObject } from "@noldova/context.json";
 import { Resources } from "../resources.js";
 import type { IKeyStroke } from "../interfaces/i-key-stroke.js";
 import { WireContract } from "../services/wire-contract.js";
+import { WebViewFilterDeclaration } from "./web-view-filter-declaration.js";
 import { WebViewKey } from "./web-view-key.js";
 import { WebViewMethod } from "./web-view-method.js";
+import { WebViewPrivacyDeclaration } from "./web-view-privacy-declaration.js";
 import { WebViewWatchedKey } from "./web-view-watched-key.js";
 
 export class WebViewDeclaration {
   private static readonly FIELDS: readonly string[] = [Resources.methodsField, Resources.eventsField, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField,
-    Resources.watchedKeysField];
+    Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField, Resources.popUpsField];
 
   public readonly methods: readonly WebViewMethod[];
   public readonly events: readonly string[];
@@ -27,9 +29,13 @@ export class WebViewDeclaration {
   public readonly newWindows: boolean;
   public readonly loadingKeys: readonly WebViewKey[];
   public readonly watchedKeys: readonly WebViewWatchedKey[];
+  public readonly filter: WebViewFilterDeclaration | null;
+  public readonly privacy: WebViewPrivacyDeclaration | null;
+  public readonly popUps: boolean;
 
   public constructor(methods: readonly WebViewMethod[] = [], events: readonly string[] = [], keys: readonly WebViewKey[] = [], newWindows: boolean = false,
-    loadingKeys: readonly WebViewKey[] = [], watchedKeys: readonly WebViewWatchedKey[] = []) {
+    loadingKeys: readonly WebViewKey[] = [], watchedKeys: readonly WebViewWatchedKey[] = [],
+    filter: WebViewFilterDeclaration | null = null, privacy: WebViewPrivacyDeclaration | null = null, popUps: boolean = false) {
     if (new Set(methods.map(t => t.name)).size !== methods.length)
       throw new ArgumentException(Resources.webViewNamesRepeated, Resources.methodsField);
     if (events.some(t => !Resources.webViewMethodPattern.test(t)))
@@ -49,6 +55,9 @@ export class WebViewDeclaration {
     this.newWindows = newWindows;
     this.loadingKeys = [...loadingKeys];
     this.watchedKeys = [...watchedKeys];
+    this.filter = filter;
+    this.privacy = privacy;
+    this.popUps = popUps;
   }
 
   public static fromJson(value: unknown, path?: string): WebViewDeclaration {
@@ -60,7 +69,10 @@ export class WebViewDeclaration {
       reader.hasField(Resources.keysField) ? reader.readObjectArray(Resources.keysField).map(t => WebViewKey.fromJson(t.toJson(), t.path)) : [],
       reader.hasField(Resources.newWindowsField) ? reader.readBoolean(Resources.newWindowsField) : false,
       reader.hasField(Resources.loadingKeysField) ? reader.readObjectArray(Resources.loadingKeysField).map(t => WebViewKey.fromJson(t.toJson(), t.path, true)) : [],
-      reader.hasField(Resources.watchedKeysField) ? reader.readObjectArray(Resources.watchedKeysField).map(t => WebViewWatchedKey.fromJson(t.toJson(), t.path)) : []));
+      reader.hasField(Resources.watchedKeysField) ? reader.readObjectArray(Resources.watchedKeysField).map(t => WebViewWatchedKey.fromJson(t.toJson(), t.path)) : [],
+      reader.hasField(Resources.filterField) ? WebViewFilterDeclaration.fromJson(reader.readValue(Resources.filterField), Resources.formatFieldPath(reader.path, Resources.filterField)) : null,
+      reader.hasField(Resources.webViewPrivacyField) ? WebViewPrivacyDeclaration.fromJson(reader.readValue(Resources.webViewPrivacyField), Resources.formatFieldPath(reader.path, Resources.webViewPrivacyField)) : null,
+      reader.hasField(Resources.popUpsField) ? reader.readBoolean(Resources.popUpsField) : false));
   }
 
   public allows(method: string, parameters: unknown): boolean {
@@ -87,7 +99,10 @@ export class WebViewDeclaration {
       [Resources.keysField]: this.keys.map(t => t.toJson()),
       ...this.newWindows ? { [Resources.newWindowsField]: true } : {},
       ...this.loadingKeys.length > 0 ? { [Resources.loadingKeysField]: this.loadingKeys.map(t => t.toJson()) } : {},
-      ...this.watchedKeys.length > 0 ? { [Resources.watchedKeysField]: this.watchedKeys.map(t => t.toJson()) } : {}
+      ...this.watchedKeys.length > 0 ? { [Resources.watchedKeysField]: this.watchedKeys.map(t => t.toJson()) } : {},
+      ...Object.isNull(this.filter) ? {} : { [Resources.filterField]: this.filter.toJson() },
+      ...Object.isNull(this.privacy) ? {} : { [Resources.webViewPrivacyField]: this.privacy.toJson() },
+      ...this.popUps ? { [Resources.popUpsField]: true } : {}
     };
   }
 

@@ -30,6 +30,7 @@ import { PackagedWindow } from "../packaging/packaged-window.ts";
 import { PackagedSandbox } from "../packaging/packaged-sandbox.ts";
 import { PackagedPublisherCheck } from "../packaging/packaged-publisher-check.ts";
 import { PackagedUnpackedFiles } from "../packaging/packaged-unpacked-files.ts";
+import { DebianFields } from "../packaging/debian-fields.ts";
 import { DebianInstall } from "../packaging/debian-install.ts";
 import type { ISystemInstall } from "../../interfaces/i-system-install.ts";
 import { MacInstall } from "../packaging/mac-install.ts";
@@ -40,6 +41,9 @@ import { SmokeCopyEnding } from "../packaging/smoke-copy-ending.ts";
 import { SandboxValidator } from "../desktop/sandbox.validator.ts";
 import { UserNamespaces } from "../desktop/user-namespaces.ts";
 import { ModuleCatalog } from "../modules/module-catalog.ts";
+import type { PackageContents } from "../../models/packaging/package-contents.ts";
+import type { PackedModule } from "../../models/packaging/packed-module.ts";
+import { PackageMetadata } from "../../models/packaging/package-metadata.ts";
 import { PackageReport } from "../../models/packaging/package-report.ts";
 import { PackageTarget } from "../../models/packaging/package-target.ts";
 import { UserPath } from "../packaging/user-path.ts";
@@ -60,6 +64,7 @@ export class PackageSmoke {
   private readonly processes: string;
   private readonly environment: NodeJS.ProcessEnv;
   private readonly output: Writable;
+  private readonly contents: PackageContents | null;
   private readonly copyEnding: SmokeCopyEnding;
   private slug: string = String.empty;
   private folder: string | null = null;
@@ -71,7 +76,8 @@ export class PackageSmoke {
   private isMacInstaller: boolean = false;
   private system: ISystemInstall | null = null;
 
-  public constructor(root: string, platform: string, architecture: string, runner: ProcessRunner, temporaryFolder: TemporaryFolder, processes: string, environment: NodeJS.ProcessEnv, output: Writable) {
+  public constructor(root: string, platform: string, architecture: string, runner: ProcessRunner, temporaryFolder: TemporaryFolder, processes: string, environment: NodeJS.ProcessEnv, output: Writable,
+    contents: PackageContents | null = null) {
     this.root = root;
     this.platform = platform;
     this.architecture = architecture;
@@ -80,6 +86,7 @@ export class PackageSmoke {
     this.processes = processes;
     this.environment = environment;
     this.output = output;
+    this.contents = contents;
     this.copyEnding = new SmokeCopyEnding(output, PackageSmoke.readTailAsync);
   }
 
@@ -160,7 +167,7 @@ export class PackageSmoke {
       throw new BuildException(Resources.smokeDebianNotLinux);
     const publisher = this.environment[Resources.windowsPublisherVariable] ?? String.empty;
     delete this.environment[Resources.windowsPublisherVariable];
-    const manifest = await RootManifest.readAsync(this.root);
+    const version = this.contents?.version ?? (await RootManifest.readAsync(this.root)).productVersion;
     const product = await ProductIdentity.readAsync(this.root);
     const target = running.withInstallFolder(product.installFolder);
     if (this.isMacInstaller && (target.platform !== Resources.macosTarget || !target.isFoldered))
@@ -174,8 +181,8 @@ export class PackageSmoke {
       this.output.write(Resources.formatOutputLine(await installer.removeWindowsLeftoverAsync(product, folder, userPath) ?? Resources.smokeNothingLeft));
     const pathBefore = target.platform === Resources.windowsTarget ? await userPath.readAsync() : null;
     const started = Date.now();
-    const installed = this.isDebian ? await this.installDebianAsync(target, product, manifest.productVersion, folder)
-      : this.isMacInstaller ? await this.installMacAsync(target, product, manifest.productVersion, folder) : await installer.installAsync(target, product, manifest.productVersion, folder);
+    const installed = this.isDebian ? await this.installDebianAsync(target, product, version, folder)
+      : this.isMacInstaller ? await this.installMacAsync(target, product, version, folder) : await installer.installAsync(target, product, version, folder);
     this.output.write(Resources.formatSmokeInstalled((Date.now() - started) / Resources.millisecondsPerSecond, installed.mainProcess));
     if (!Object.isNull(this.system))
       this.output.write(Resources.formatOutputLine(await this.system.verifyAsync()));
@@ -183,7 +190,8 @@ export class PackageSmoke {
       this.output.write(Resources.formatOutputLine(await PackagedArchitecture.verifyAsync(path.resolve(installed.program, ...Resources.macBundleFromProgram), target.architecture, target.platform)));
     await this.checkCookieEncryptionAsync(target, installed);
     this.output.write(Resources.formatOutputLine(await PackagedPublisherCheck.verifyAsync(path.join(installed.resources, Resources.packagedArchiveFile), publisher.length === 0 ? null : publisher)));
-    this.output.write(Resources.formatOutputLine(await PackagedUnpackedFiles.verifyAsync(installed.resources, new PackageLayout(this.root).configuration)));
+    this.output.write(Resources.formatOutputLine(await (Object.isNull(this.contents) ? PackagedUnpackedFiles.verifyAsync(installed.resources, new PackageLayout(this.root).configuration)
+      : PackagedUnpackedFiles.verifyListAsync(installed.resources, this.contents.unpackedFiles))));
     if (!Object.isNull(installed.command))
       await this.requireOnPathAsync(userPath, installed.command, Resources.smokePathHoldsIntro);
     const data = path.join(folder, Resources.smokeDataFolder);
@@ -198,9 +206,9 @@ export class PackageSmoke {
     let copy: ISmokeCopy | null = null;
     try {
       const answer = await this.waitForRuntimeAsync(installed, data, folder, mainProcess, logs);
-      this.checkStarted(answer, manifest.productVersion, data, Resources.smokeMomentAfterStart);
+      this.checkStarted(answer, version, data, Resources.smokeMomentAfterStart);
       const fixtures = (await PackageReport.readAsync(new PackageLayout(this.root).report))?.fixtures ?? [];
-      const declared = await new ModuleCatalog(this.root).listBuildAsync(false, [], fixtures);
+      const declared: readonly PackedModule[] = this.contents?.modules ?? await new ModuleCatalog(this.root).listBuildAsync(false, [], fixtures);
       this.output.write(Resources.formatOutputLine(PackagedModules.verify(SmokeAnswer.read(answer, t => t.toJson()), declared, target.platform)));
       this.output.write(Resources.formatOutputLine(await PackagedWindow.waitAsync({
         limit: Resources.smokeStartLimit,
@@ -214,10 +222,10 @@ export class PackageSmoke {
         this.output.write(Resources.formatOutputLine(await new PackagedSandbox(this.processes, timers.setTimeout).verifyAsync(mainProcess.id, isSandboxed)));
       if (target.platform === Resources.linuxTarget)
         await (Object.isNull(this.system)
-          ? this.checkWindowlessCommandAsync(installed.mainProcess, [Resources.commandLineOption], Resources.smokeMomentAppImageCommandLine, manifest.productVersion, data, folder)
-          : this.checkWindowlessCommandAsync(path.posix.join(Resources.linuxCommandFolder, product.slug), [], Resources.smokeMomentDebianCommand, manifest.productVersion, data, folder));
+          ? this.checkWindowlessCommandAsync(installed.mainProcess, [Resources.commandLineOption], Resources.smokeMomentAppImageCommandLine, version, data, folder)
+          : this.checkWindowlessCommandAsync(path.posix.join(Resources.linuxCommandFolder, product.slug), [], Resources.smokeMomentDebianCommand, version, data, folder));
       if (!Object.isNull(installed.command))
-        await this.checkPowerShellAsync(installed.command, manifest.productVersion, data, folder);
+        await this.checkPowerShellAsync(installed.command, version, data, folder);
       if (fixtures.includes(Resources.smokeLastingFixture))
         this.output.write(Resources.formatOutputLine(await PackagedLastingTerminal.verifyAsync({
           polls: Resources.smokeLastingPolls,
@@ -235,12 +243,16 @@ export class PackageSmoke {
       this.track(runtime);
       if (target.platform === Resources.linuxTarget && Object.isNull(this.system)) {
         copy = await this.requireCopyAsync(data, runtime, mainProcess, logs);
-        await this.replaceAppImageAsync(installed, manifest.productVersion, data, folder, runtime);
+        await this.replaceAppImageAsync(installed, version, data, folder, runtime);
       }
       if (target.platform === Resources.macosTarget) {
-        await this.checkLinkedCommandAsync(path.join(installed.resources, Resources.commandFolder, product.slug), manifest.productVersion, data, folder);
+        await this.checkLinkedCommandAsync(path.join(installed.resources, Resources.commandFolder, product.slug), version, data, folder);
         await this.captureScreenAsync(target, folder);
       }
+
+      if (!Object.isNull(installed.command))
+        this.output.write(Resources.formatOutputLine(await installer.createStartMenuEntry(product, product.installFolder, folder)
+          .requireRestoredAsync(installed.program, mainProcess, timers.setTimeout, () => PackageSmoke.readTailAsync(logs))));
 
       await this.quitAsync(installed, data, folder);
       if (!await mainProcess.waitAsync(Resources.smokeQuitLimit))
@@ -284,9 +296,19 @@ export class PackageSmoke {
     }
     if (Object.isNull(installed.command))
       return;
-    await installer.installAsync(target, product, manifest.productVersion, folder);
+    const entry = installer.createStartMenuEntry(product, product.installFolder, folder);
+    const updateAsync = (): Promise<void> => installer.updateWindowsAsync(target, product, version, folder);
+    await installer.uninstallWindowsOnceAsync(product, folder);
+    this.output.write(Resources.formatOutputLine(entry.requireGone()));
+    await updateAsync();
+    this.output.write(Resources.formatOutputLine(await entry.requireUpdateAsync(installed.program, updateAsync,
+      t => installer.updateWindowsWhileHeldAsync(target, product, version, folder, t))));
     await this.requireOnPathAsync(userPath, installed.command, Resources.smokePathHoldsAgainIntro);
-    await installer.uninstallWindowsAsync(target, product, manifest.productVersion, folder);
+    const elsewhere = path.win32.join(Resources.smokeOfflineFolder, path.basename(installed.program));
+    this.output.write(Resources.formatOutputLine(await entry.requireOthersKeptAsync(elsewhere, async () => {
+      await updateAsync();
+      await installer.uninstallWindowsAsync(target, product, version, folder);
+    })));
     const pathAfter = await userPath.readAsync();
     if (pathAfter !== pathBefore)
       throw new BuildException(Resources.formatSmokePathChanged(pathAfter, pathBefore));
@@ -418,7 +440,8 @@ export class PackageSmoke {
 
   private async installDebianAsync(target: PackageTarget, product: ProductIdentity, version: string, folder: string): Promise<InstalledPackage> {
     const file = path.join(new PackageLayout(this.root).output, target.formatFileName(product.name, version, Resources.debianPackageTarget));
-    this.system = await DebianInstall.installAsync(this.runner, file, product.slug, product.installFolder, folder, product.applicationId, product.isManyWindows);
+    this.output.write(Resources.formatOutputLine(await new DebianFields(this.runner, file, folder).verifyAsync((await PackageMetadata.readAsync(this.root)).license)));
+    this.system = await DebianInstall.installAsync(this.runner, file, product.slug, product.installFolder, folder, product.applicationId, product.isManyWindows, this.output);
     return this.system.installed;
   }
 

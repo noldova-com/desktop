@@ -6,8 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { closeSync, fsyncSync, openSync } from "node:fs";
-import { mkdir, open, readFile, rename, stat } from "node:fs/promises";
+import { mkdir, readFile, rename, stat } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync, type SQLInputValue, type SQLOutputValue, type StatementResultingChanges } from "node:sqlite";
 import type { Writable } from "node:stream";
@@ -19,12 +18,15 @@ import { UnknownSchemaFailure } from "../../enums/unknown-schema-failure.js";
 import { DatabaseBusyException } from "../../exceptions/database-busy.exception.js";
 import { MigrationException } from "../../exceptions/migration.exception.js";
 import { UnknownSchemaException } from "../../exceptions/unknown-schema.exception.js";
+import type { IBackgroundSaves } from "../../interfaces/i-background-saves.js";
 import type { Migration } from "../../models/migration.js";
 import { NewFileFlush } from "../../models/new-file-flush.js";
 import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
+import { BackgroundSaves } from "./background-saves.js";
 import { BackupSpace } from "./backup-space.js";
 import { DatabaseBackup } from "./database-backup.js";
+import { DatabaseFlush } from "./database-flush.js";
 import { StartProgress } from "../lifetime/start-progress.js";
 import { DatabaseIo } from "./database-io.js";
 import { MigrationSpace } from "./migration-space.js";
@@ -36,21 +38,29 @@ export class MigratedDatabase implements Disposable {
   private readonly connection: DatabaseSync;
   private readonly flush: NewFileFlush | null;
   private readonly file: string;
+  private readonly describe: (error: unknown) => unknown;
+  private readonly saves: BackgroundSaves;
 
   public readonly appliedMigrations: readonly string[];
   public readonly backup: string | null;
 
-  protected constructor(connection: DatabaseSync, appliedMigrations: readonly string[]) {
+  protected constructor(connection: DatabaseSync, appliedMigrations: readonly string[], describe: (error: unknown) => unknown = t => t) {
     this.connection = connection;
+    this.describe = describe;
     this.appliedMigrations = [...appliedMigrations];
     const backup = MigratedDatabase.backups.get(connection);
     this.backup = Object.isUndefined(backup) ? null : backup;
     this.flush = MigratedDatabase.flushes.get(connection) ?? null;
     this.file = connection.location() ?? Resources.memoryDatabaseLocation;
+    this.saves = new BackgroundSaves(connection, this.file, () => this.flushNewFile(), describe);
+  }
+
+  public get backgroundSaves(): IBackgroundSaves {
+    return this.saves;
   }
 
   public read(statement: string, ...values: SQLInputValue[]): Record<string, SQLOutputValue> | undefined {
-    return DatabaseIo.run(this.file, () => {
+    return this.execute(() => {
       const prepared = this.connection.prepare(statement);
       this.flushNewFile();
       return prepared.get(...values);
@@ -58,7 +68,7 @@ export class MigratedDatabase implements Disposable {
   }
 
   public readAll(statement: string, ...values: SQLInputValue[]): Record<string, SQLOutputValue>[] {
-    return DatabaseIo.run(this.file, () => {
+    return this.execute(() => {
       const prepared = this.connection.prepare(statement);
       this.flushNewFile();
       return prepared.all(...values);
@@ -66,7 +76,7 @@ export class MigratedDatabase implements Disposable {
   }
 
   public run(statement: string, ...values: SQLInputValue[]): StatementResultingChanges {
-    return DatabaseIo.run(this.file, () => {
+    return this.execute(() => {
       const prepared = this.connection.prepare(statement);
       this.flushNewFile();
       return prepared.run(...values);
@@ -74,7 +84,7 @@ export class MigratedDatabase implements Disposable {
   }
 
   public runUnflushed(statement: string, ...values: SQLInputValue[]): StatementResultingChanges {
-    return DatabaseIo.run(this.file, () => {
+    return this.execute(() => {
       const prepared = this.connection.prepare(statement);
       this.flushNewFile();
       if (this.connection.isTransaction)
@@ -84,13 +94,14 @@ export class MigratedDatabase implements Disposable {
         return prepared.run(...values);
       }
       finally {
-        this.connection.exec(Resources.openSynchronousStatement);
+        this.connection.exec(this.saves.synchronousStatement);
       }
     });
   }
 
   public transaction<T>(action: () => T & ([T] extends [PromiseLike<unknown>] ? never : unknown)): T {
-    return DatabaseIo.run(this.file, () => {
+    return this.execute(() => {
+      this.flushNewFile();
       this.connection.exec(Resources.beginMigrationStatement);
       let result: T;
       try {
@@ -128,8 +139,11 @@ export class MigratedDatabase implements Disposable {
   }
 
   public close(): void {
-    if (this.connection.isOpen)
-      this.connection.close();
+    if (!this.connection.isOpen)
+      return;
+    this.flush?.background.stop();
+    this.saves.stop();
+    MigratedDatabase.closeConnection(this.connection, !Object.isNull(this.flush) && !this.flush.isFileFlushed);
   }
 
   public [Symbol.dispose](): void {
@@ -147,6 +161,7 @@ export class MigratedDatabase implements Disposable {
     made: string[],
     progress: StartProgress = StartProgress.none): Promise<[DatabaseSync, readonly string[]]> {
     await DatabaseBackup.removeLeftoversAsync(backupsFolder, diagnostics);
+    const hasLog = await MigratedDatabase.measureAsync(`${file}${Resources.writeAheadLogSuffix}`) > 0;
     const isNew = await MigratedDatabase.prepareFileAsync(file, moment, diagnostics);
     const connection = DatabaseIo.run(file, () => new DatabaseSync(file, { timeout: Resources.databaseBusyTimeout }));
     let appliedCount = 0;
@@ -156,10 +171,13 @@ export class MigratedDatabase implements Disposable {
       if (isNew)
         connection.exec(Resources.incrementalAutoVacuumStatement);
       connection.exec(Resources.writeAheadLogStatement);
+      if (isNew)
+        connection.exec(Resources.keepLogStatement);
       const applied = MigratedDatabase.prepareHistory(connection, name, migrations);
       const pending = migrations.slice(applied.length);
       appliedCount = applied.length;
       if (applied.length > 0 && pending.length > 0) {
+        MigratedDatabase.emptyLog(connection);
         connection.exec(Resources.beginMigrationStatement);
         const position = applied.length + 1;
         const backup = Resources.formatBackupName(backupOwner, position, Resources.formatTimestamp(moment));
@@ -167,7 +185,7 @@ export class MigratedDatabase implements Disposable {
         const reader = new DatabaseSync(file, { readOnly: true });
         let created: string;
         try {
-          created = await DatabaseBackup.createAsync(reader, backupsFolder, backup, Resources.backupGuardWaitMilliseconds, series, diagnostics, progress);
+          created = await DatabaseBackup.createAsync(reader, backupsFolder, backup, Resources.backupGuardWaitMilliseconds, series, diagnostics, progress, true);
         }
         finally {
           reader.close();
@@ -176,15 +194,17 @@ export class MigratedDatabase implements Disposable {
         made.push(created);
       }
       for (const migration of pending) {
-        progress.reportUnmeasured();
-        MigratedDatabase.apply(connection, name, migration, appliedCount + 1);
+        progress.reportUnmeasured(Resources.migrateActivity);
+        MigratedDatabase.apply(connection, name, migration, appliedCount + 1, isNew);
         appliedCount++;
         progress.report();
       }
-      MigratedDatabase.useIncrementalVacuum(connection, file, diagnostics);
+      MigratedDatabase.useIncrementalVacuum(connection, file, diagnostics, isNew);
       connection.exec(Resources.openSynchronousStatement);
-      if (isNew) {
-        const flush = new NewFileFlush(file);
+      if (isNew)
+        connection.exec(Resources.emptyLogAtTimesStatement);
+      if (isNew || hasLog) {
+        const flush = new NewFileFlush(file, isNew, new DatabaseFlush(isNew ? Resources.databaseBusyTimeout : 0));
         MigratedDatabase.flushes.set(connection, flush);
         setImmediate(() => void MigratedDatabase.flushAsync(connection, flush, diagnostics));
       }
@@ -192,7 +212,7 @@ export class MigratedDatabase implements Disposable {
     }
     catch (error) {
       if (!(error instanceof MigrationException) || !MigratedDatabase.hasCode(error.cause, Resources.fullErrorCode)) {
-        connection.close();
+        MigratedDatabase.closeConnection(connection, isNew || hasLog);
         throw DatabaseIo.describe(error, file);
       }
       let leftBytes: number;
@@ -200,13 +220,40 @@ export class MigratedDatabase implements Disposable {
         leftBytes = await BackupSpace.measureFreeAsync(path.dirname(file));
       }
       finally {
-        connection.close();
+        MigratedDatabase.closeConnection(connection, isNew || hasLog);
       }
       throw await MigrationSpace.describeAsync(error, file, leftBytes, appliedCount > 0 ? backupsFolder : null);
     }
   }
 
-  private static useIncrementalVacuum(connection: DatabaseSync, file: string, diagnostics: Writable): void {
+  private static closeConnection(connection: DatabaseSync, isUnflushed: boolean): void {
+    try {
+      if (isUnflushed) {
+        connection.exec(Resources.fullFlushStatement);
+        connection.exec(Resources.openSynchronousStatement);
+        connection.exec(Resources.formatBusyTimeout(0));
+        connection.prepare(Resources.flushDatabaseStatement).get();
+      }
+    }
+    catch (error) {
+      SystemErrorCode.expect(error, Resources.sqliteErrorCode);
+    }
+    finally {
+      connection.close();
+    }
+  }
+
+  private static emptyLog(connection: DatabaseSync): void {
+    try {
+      connection.prepare(Resources.truncateLogStatement).get();
+    }
+    catch (error) {
+      if (!MigratedDatabase.hasCode(error, Resources.fullErrorCode))
+        throw error;
+    }
+  }
+
+  private static useIncrementalVacuum(connection: DatabaseSync, file: string, diagnostics: Writable, isNew: boolean): void {
     if (connection.prepare(Resources.readAutoVacuumStatement).get()?.[Resources.autoVacuumColumn] === Resources.incrementalAutoVacuum)
       return;
     try {
@@ -217,7 +264,8 @@ export class MigratedDatabase implements Disposable {
       diagnostics.write(Resources.formatAutoVacuumNotConverted(file, String(error)));
       return;
     }
-    connection.prepare(Resources.truncateLogStatement).get();
+    if (!isNew)
+      connection.prepare(Resources.truncateLogStatement).get();
   }
 
   private static hasCode(error: unknown, code: number): boolean {
@@ -269,39 +317,38 @@ export class MigratedDatabase implements Disposable {
   }
 
   private static async flushAsync(connection: DatabaseSync, flush: NewFileFlush, diagnostics: Writable): Promise<void> {
+    if (flush.isFileFlushed || !connection.isOpen)
+      return;
     try {
-      await MigratedDatabase.syncAsync(flush.file);
+      await flush.background.runAsync(flush.file, flush.isNew ? Resources.flushDatabaseStatement : Resources.flushWithoutWaitingStatement);
       flush.isFileFlushed = true;
-      if (connection.isOpen)
-        await MigratedDatabase.syncAsync(`${flush.file}${Resources.writeAheadLogSuffix}`);
     }
     catch (error) {
-      if (connection.isOpen)
+      if (connection.isOpen && !flush.isFileFlushed && (flush.isNew || !(error instanceof DatabaseBusyException)))
         diagnostics.write(Resources.formatNewDatabaseNotFlushed(flush.file, String(error)));
     }
   }
 
-  private static async syncAsync(file: string): Promise<void> {
-    const handle = await open(file, Resources.flushFileMode);
+  private execute<T>(action: () => T): T {
     try {
-      await handle.sync();
+      return DatabaseIo.run(this.file, action);
     }
-    finally {
-      await handle.close();
+    catch (error) {
+      throw this.describe(error);
     }
   }
 
   private flushNewFile(): void {
-    if (Object.isNull(this.flush) || this.flush.isFileFlushed)
+    if (Object.isNull(this.flush) || this.flush.isFileFlushed || this.connection.isTransaction)
       return;
-    const descriptor = openSync(this.flush.file, Resources.flushFileMode);
     try {
-      fsyncSync(descriptor);
+      new DatabaseFlush(this.flush.isNew ? Resources.databaseBusyTimeout : 0).run(this.connection, this.file);
+      this.flush.isFileFlushed = true;
     }
-    finally {
-      closeSync(descriptor);
+    catch (error) {
+      if (this.flush.isNew || !(error instanceof DatabaseBusyException))
+        throw error;
     }
-    this.flush.isFileFlushed = true;
   }
 
   private static prepareHistory(connection: DatabaseSync, name: string, migrations: readonly Migration[]): readonly string[] {
@@ -322,13 +369,15 @@ export class MigratedDatabase implements Disposable {
     return known.slice(0, history.length);
   }
 
-  private static apply(connection: DatabaseSync, name: string, migration: Migration, position: number): void {
+  private static apply(connection: DatabaseSync, name: string, migration: Migration, position: number, isNew: boolean): void {
     if (!connection.isTransaction)
       connection.exec(Resources.beginMigrationStatement);
     try {
       for (const statement of migration.statements)
         connection.exec(statement);
       connection.prepare(Resources.insertHistoryStatement).run(position, migration.id);
+      if (isNew)
+        connection.exec(Resources.keepLogStatement);
       connection.exec(Resources.commitStatement);
     }
     catch (error) {

@@ -6,12 +6,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { readdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { PreShellData } from "@noldova/desktop.protocol";
-import { PreShellDataFoundException, RuntimeBuild } from "@noldova/desktop.runtime";
+import { PreShellData, WebViewPane } from "@noldova/desktop.protocol";
+import { FolderCreation, PreShellDataFoundException, RuntimeBuild } from "@noldova/desktop.runtime";
 
 import type { IIpcEvent } from "../../src/interfaces/i-ipc-event.js";
+import { WebViewSessionKey } from "../../src/models/web-view-session-key.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
 import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
@@ -148,6 +152,32 @@ export class IpcRouterTests {
 
     Assert.areEqual(JSON.stringify([null, 1]), JSON.stringify([trusted.returnValue,
       MainProcessStartFixture.readErrors(process, "The window's localStorage under file:// couldn't be read, so its keys stay there for the next start: Error: No window").length]));
+  }
+
+  @TestMethod
+  public async dropsTheKeptWebViewSessionsOfPanesItsOwnWindowNoLongerHasOpen(): Promise<void> {
+    const profiles = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const electron = new FakeElectron();
+      electron.app.sessionData = profiles;
+      await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), electron);
+      const sessions = join(profiles, "Partitions", "browser.main", "noldova-web-view-sessions");
+      await FolderCreation.createAsync(sessions);
+      const open = { name: "browser.page", instance: "open" };
+      const kept = new WebViewSessionKey("main", WebViewPane.fromJson(open), "tab-1").fileName;
+      const closed = new WebViewSessionKey("main", WebViewPane.fromJson({ name: "browser.page", instance: "closed" }), "tab-1").fileName;
+      for (const file of [kept, closed])
+        await writeFile(join(sessions, file), String.empty);
+
+      electron.ipcMain.send("desktop:webViewPanes", { sender: { id: 1 }, senderFrame: null }, []);
+      electron.ipcMain.send("desktop:webViewPanes", MainProcessStartFixture.trustedEvent("linux"), [open]);
+      await Condition.waitAsync(async () => (await readdir(sessions)).length < 2);
+
+      Assert.areEqual(kept, (await readdir(sessions)).join(","));
+    }
+    finally {
+      await rm(profiles, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
   }
 
   @TestMethod

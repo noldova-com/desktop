@@ -131,6 +131,7 @@ The [architecture](../../documents/RUNTIME.md#work-and-quitting) owns that quit.
 - **Staying open.**
   When the person keeps Noldova Desktop Sample open, it prints `Noldova Desktop Sample stayed open: it was kept open while work was in progress.` and exits with code 6, its JSON code `Cancelled`.
   When the person keeps a document open that asked whether it may close, it prints `Noldova Desktop Sample stayed open: a document it asked before quitting was kept open.` and exits with code 6, its JSON code `Cancelled`; nothing saved.
+  When a window with unsaved text doesn't answer in time and the person keeps it open, it prints `Noldova Desktop Sample stayed open: a window that had not finished saving was kept open.` and exits with code 6, its JSON code `Cancelled`.
   When a window could not save, it prints `Noldova Desktop Sample stayed open: a window could not save.` and exits with code 1, its JSON code `Conflict`.
 - **No answer.**
   When the main process's connection ends before it quit, as when the main process crashes, or the runtime stops for another reason first, `quit` cannot tell whether Noldova Desktop Sample quit.

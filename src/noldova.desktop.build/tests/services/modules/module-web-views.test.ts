@@ -43,7 +43,7 @@ export class ModuleWebViewsTests {
   @TestData("[{\"name\":\"back\",\"keys\":[\"F6\"],\"macKeys\":[\"Mod+BracketLeft\"]}]", "back.macKeys Mod+BracketLeft", "macOS")
   @TestData("[{\"name\":\"hide\",\"keys\":[\"Mod+H\"]}]", "hide.keys Mod+H", "macOS")
   @TestData("[{\"name\":\"next\",\"keys\":[\"Ctrl+Tab\"]}]", "next.keys Ctrl+Tab", "Windows and Linux")
-  @TestData("[{\"name\":\"stop\",\"keys\":[\"Mod+Shift+Period\"]}]", "stop.keys Mod+Shift+Period", "Windows and Linux")
+  @TestData("[{\"name\":\"stop\",\"keys\":[\"Ctrl+Shift+Period\"]}]", "stop.keys Ctrl+Shift+Period", "Windows and Linux")
   @TestData("[{\"name\":\"copy\",\"keys\":[\"Ctrl+C\"]}]", "copy.keys Ctrl+C", "Windows and Linux")
   @TestData("[{\"name\":\"close\",\"keys\":[\"Alt+F4\"]}]", "close.keys Alt+F4", "Windows and Linux")
   @TestData("[{\"name\":\"type\",\"keys\":[\"Shift+R\"]}]", "type.keys Shift+R", "Windows and Linux")
@@ -99,7 +99,7 @@ export class ModuleWebViewsTests {
   @TestMethod
   @TestData("Enter", "Windows and Linux")
   @TestData("Mod+Escape", "Windows and Linux")
-  @TestData("Mod+Shift+Period", "Windows and Linux")
+  @TestData("Ctrl+Shift+Period", "Windows and Linux")
   public refusesALoadingKeyThatIsTypingOtherThanEscapeOrHeld(key: string, platform: string): Promise<void> {
     return ModuleWebViewsTests.assertOutputAsync({ loadingKeys: [{ name: "stop", keys: [key] }] },
       `${ModuleWebViewsTests.FILE}gives stop.keys ${key}, which cannot be declared on ${platform}: ${ModuleWebViewsTests.REFUSED}`);
@@ -168,6 +168,46 @@ export class ModuleWebViewsTests {
   }
 
   @TestMethod
+  public async keepsPopUpsOnlyWhenTheModuleAllowsThem(): Promise<void> {
+    await using allowing = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ popUps: true }) });
+    await using refusing = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ popUps: false }) });
+
+    const read = [await ModuleWebViews.readAsync(allowing.path, ModuleWebViewsTests.FOLDER), await ModuleWebViews.readAsync(refusing.path, ModuleWebViewsTests.FOLDER)];
+
+    Assert.areEqual(JSON.stringify([{ methods: [], events: [], popUps: true }, { methods: [], events: [] }]), JSON.stringify(read));
+  }
+
+  @TestMethod
+  @TestData("\"yes\"")
+  @TestData("1")
+  @TestData("null")
+  public refusesPopUpsThatAreNotTrueOrFalse(value: string): Promise<void> {
+    return ModuleWebViewsTests.assertOutputAsync({ popUps: JSON.parse(value) }, `${ModuleWebViewsTests.FILE}must say popUps as true or false.\n`);
+  }
+
+  @TestMethod
+  @TestData({ requests: true })
+  @TestData({ requests: false, inject: true })
+  @TestData({ pages: true })
+  public async keepsTheFilterTheModuleDeclares(filter: Readonly<Record<string, boolean>>): Promise<void> {
+    await using tree = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ filter }) });
+
+    const read = await ModuleWebViews.readAsync(tree.path, ModuleWebViewsTests.FOLDER);
+
+    Assert.areEqual(JSON.stringify({ methods: [], events: [], filter }), JSON.stringify(read));
+  }
+
+  @TestMethod
+  @TestData("true")
+  @TestData("{}")
+  @TestData("{\"requests\":false}")
+  @TestData("{\"requests\":true,\"inject\":1}")
+  @TestData("{\"block\":true}")
+  public refusesAFilterThatDoesNothingOrIsNotTrueOrFalse(filter: string): Promise<void> {
+    return ModuleWebViewsTests.assertOutputAsync({ filter: JSON.parse(filter) }, `${ModuleWebViewsTests.FILE}must give filter requests, inject or pages, each as true or false, at least one of them true.\n`);
+  }
+
+  @TestMethod
   @TestData("methods")
   @TestData("events")
   @TestData("keys")
@@ -179,8 +219,28 @@ export class ModuleWebViewsTests {
   }
 
   @TestMethod
+  public async keepsThePrivacyTheModuleDeclares(): Promise<void> {
+    const privacy = { settings: true, partitionConnections: true, script: true, siteUse: true };
+    await using tree = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ privacy }) });
+
+    const read = await ModuleWebViews.readAsync(tree.path, ModuleWebViewsTests.FOLDER);
+
+    Assert.areEqual(JSON.stringify({ methods: [], events: [], privacy }), JSON.stringify(read));
+  }
+
+  @TestMethod
+  @TestData("{}")
+  @TestData("{\"settings\":\"yes\"}")
+  @TestData("{\"settings\":true,\"cookies\":false}")
+  @TestData("{\"partitionConnections\":true,\"script\":true}")
+  public refusesPrivacyThatAsksForNothingOrIsNotTrueOrFalse(privacy: string): Promise<void> {
+    return ModuleWebViewsTests.assertOutputAsync({ privacy: JSON.parse(privacy) },
+      `${ModuleWebViewsTests.FILE}must give privacy settings, partitionConnections, siteUse or script, each as true or false, at least one of them true, and script only with settings.\n`);
+  }
+
+  @TestMethod
   public refusesAnUnknownField(): Promise<void> {
-    return ModuleWebViewsTests.assertOutputAsync({ popups: true }, `${ModuleWebViewsTests.FILE}must be an object with optional methods, events, keys, newWindows, loadingKeys and watchedKeys.\n`);
+    return ModuleWebViewsTests.assertOutputAsync({ popups: true }, `${ModuleWebViewsTests.FILE}must be an object with optional methods, events, keys, newWindows, loadingKeys, watchedKeys, filter, privacy and popUps.\n`);
   }
 
   @TestMethod

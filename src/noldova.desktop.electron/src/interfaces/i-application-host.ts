@@ -25,7 +25,7 @@ export interface IApplicationHost {
   setDesktopName(name: string): void;
   setUserTasks(tasks: Task[]): boolean;
   setPath(name: "userData", path: string): void;
-  getPath(name: "downloads"): string;
+  getPath(name: "downloads" | "sessionData"): string;
   requestSingleInstanceLock(additionalData?: JsonObject): boolean;
   releaseSingleInstanceLock(): void;
   getPreferredSystemLanguages(): string[];

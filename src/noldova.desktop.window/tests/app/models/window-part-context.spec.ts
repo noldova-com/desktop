@@ -473,14 +473,15 @@ describe("WindowPartContext", () => {
   });
 
   it("gives the host the look a document opens or updates with, and refuses a look its tab can't show", () => {
-    context.openDocument("notes.note", "1", "Note 1", { image: "data:image/png;base64,AA==", imageGlyph: "public" });
+    context.openDocument("notes.note", "1", "Note 1", { image: "data:image/png;base64,AA==", imageGlyph: "public", tooltip: "Note 1, in Garden" });
     context.updateDocument("notes.note", "1", { title: "Note one" });
     context.updateDocument("notes.note", "1", { status: { glyph: "error", description: "Gone" } });
 
     expect(() => context.openDocument("notes.note", "2", "Note 2", { image: "https://example.com/a.png" })).toThrowError(ArgumentException);
     expect(() => context.updateDocument("notes.note", "1", { imageGlyph: " " })).toThrowError(ArgumentException);
+    expect(() => context.updateDocument("notes.note", "1", { tooltip: " " })).toThrowError(ArgumentException);
     expect(host.looks.map(t => t.call)).toEqual(["open notes notes.note 1", "update notes.note 1"]);
-    expect(host.looks[0]?.change).toEqual({ image: "data:image/png;base64,AA==", imageGlyph: "public" });
+    expect(host.looks[0]?.change).toEqual({ image: "data:image/png;base64,AA==", imageGlyph: "public", tooltip: "Note 1, in Garden" });
     expect(host.looks[1]?.change).toEqual({ status: { glyph: "error", description: "Gone" } });
     expect(host.calls.filter(t => t.startsWith("open"))).toEqual(["open notes notes.note 1 Note 1"]);
   });
@@ -1151,7 +1152,7 @@ describe("WindowPartContext", () => {
   it("opens web views for its own views and documents through the host, refuses another module's or an undeclared pane, and closes the ones it holds when withdrawn", async () => {
     const list = await context.webViews.openAsync(new WebViewPane(QualifiedName.parse("notes.list")), "workspace-1");
     await context.webViews.openAsync(new WebViewPane(QualifiedName.parse("notes.note"), "plan"), "workspace-2",
-      { name: "Notes' browser", downloads: WebViewDownloads.ToDownloads });
+      { name: "Notes' browser", downloads: WebViewDownloads.ToDownloads, sessionKey: "tab-1" });
     list.close();
     await context.webViews.openAsync(new WebViewPane(QualifiedName.parse("notes.list")), "workspace-3");
     const foreign = await context.webViews.openAsync(new WebViewPane(QualifiedName.parse("tasks.list")), "workspace-1").catch((error: unknown) => error);
@@ -1160,11 +1161,11 @@ describe("WindowPartContext", () => {
 
     expect(host.calls.filter(t => t.startsWith("openWebView"))).toEqual([
       `openWebView notes ${new ViewTab("notes.list").key} workspace-1`,
-      `openWebView notes ${new DocumentTab("notes.note", "plan").key} workspace-2 as Notes' browser downloads ToDownloads`,
+      `openWebView notes ${new DocumentTab("notes.note", "plan").key} workspace-2 as Notes' browser downloads ToDownloads session tab-1`,
       `openWebView notes ${new ViewTab("notes.list").key} workspace-3`
     ]);
     expect([foreign, undeclared].map(t => t instanceof WindowPartAccessException)).toEqual([true, true]);
-    expect(host.webViews.map(t => t.calls.join(","))).toEqual(["close", "close", "close"]);
+    expect(host.webViews.map(t => t.calls.join(","))).toEqual(["close", "withdraw", "withdraw"]);
   });
 
   it("closes a web view that opens after it was withdrawn, and rejects the open", async () => {
@@ -1173,7 +1174,7 @@ describe("WindowPartContext", () => {
     const error = await opening.catch((reason: unknown) => reason);
 
     expect(error).toBeInstanceOf(WebViewClosedException);
-    expect(host.webViews.map(t => t.calls.join(","))).toEqual(["close"]);
+    expect(host.webViews.map(t => t.calls.join(","))).toEqual(["withdraw"]);
   });
 
   it("asks for a folder through the host, from the starting folder given or where the system starts it", async () => {
@@ -1310,6 +1311,23 @@ describe("WindowPartContext", () => {
     await expect(context.requestAsync("clock.time", null)).rejects.toThrowError(WindowPartAccessException);
     await expect(context.requestAsync("desktop.stop", null)).rejects.toThrowError(WindowPartAccessException);
     expect(host.calls).toEqual(["request notes.read", "request tasks.list"]);
+  });
+
+  it("gives the host a request's signal", async () => {
+    const signal = new AbortController().signal;
+
+    await context.requestAsync("notes.read", null, signal);
+    await context.requestAsync("notes.read", null);
+
+    expect(host.requestSignals).toEqual([signal, undefined]);
+    expect(host.requestSignals[0]).toBe(signal);
+  });
+
+  it("gives a part the host's own promise of a request, so a signal that aborts before the part has the answer still cancels it", () => {
+    const request = Promise.resolve<JsonValue>(null);
+    vi.spyOn(host, "requestAsync").mockReturnValue(request);
+
+    expect(context.requestAsync("notes.read", null)).toBe(request);
   });
 
   it("sends its own module's secrets to Noldova Desktop's methods, which its requests may not call, and refuses a dependency's", async () => {
@@ -1512,6 +1530,30 @@ describe("WindowPartContext", () => {
     ]);
   });
 
+  it("notes its own declared views' and documents' tabs with the latest note still set, and clears them when withdrawn", () => {
+    const first = context.markNote("notes.note", "for you, no rush", "1");
+    const second = context.markNote("notes.note", "two for you", "1");
+    const third = context.markNote("notes.note", "three for you", "1");
+    second();
+    third();
+    third();
+    first();
+    const before = [...host.calls];
+    const late = context.markNote("notes.list", "for you, no rush");
+    context.withdraw();
+    late();
+
+    expect(() => context.markNote("tasks.list", "for you")).toThrowError(WindowPartAccessException);
+    expect(() => context.markNote("notes.outline", "for you")).toThrowError("The module notes does not declare the view or document notes.outline.");
+    expect(() => context.markNote("notes.note", "for you", String.empty)).toThrowError(ArgumentException);
+    expect(() => context.markNote("notes.note", " ", "1")).toThrowError(ArgumentException);
+    expect(before).toEqual([
+      "note document/notes.note/1 for you, no rush", "note document/notes.note/1 two for you", "note document/notes.note/1 three for you",
+      "note document/notes.note/1 three for you", "note document/notes.note/1 for you, no rush", "note document/notes.note/1 none"
+    ]);
+    expect(host.calls.slice(before.length)).toEqual(["note view/notes.list for you, no rush", "note view/notes.list none", "refresh"]);
+  });
+
   it("keeps one instance's waiting mark when another instance of the same document clears its own", () => {
     const first = context.markWaiting("notes.note", "1");
     const second = context.markWaiting("notes.note", "2");
@@ -1537,6 +1579,7 @@ describe("WindowPartContext", () => {
   });
 
   it.each<[string, (part: WindowPartContext) => () => void]>([
+    ["registerUnsavedText", t => t.registerUnsavedText()],
     ["registerCloseCheck", t => t.registerCloseCheck("notes.note", () => Promise.resolve(true))],
     ["registerSelectionSource", t => t.registerSelectionSource(document.createElement("div"), { hasSelection: () => true, readSelection: () => "total 8" })],
     ["provideUndo", t => t.provideUndo({ canUndo: () => true, undoAsync: () => Promise.resolve() })],
@@ -1621,6 +1664,7 @@ describe("WindowPartContext", () => {
     ["registerTopBarAction", t => t.registerTopBarAction(new TopBarActionContribution("notes.compose", new TopBarActionState("note_add", "New note", "notes.newNote"))),
       t => t.topBarActions.length],
     ["registerSave", t => t.registerSave(() => Promise.resolve()), t => t.saves.length],
+    ["registerUnsavedText", t => t.registerUnsavedText(), () => host.calls.length],
     ["registerCloseCheck", t => t.registerCloseCheck("notes.note", () => Promise.resolve(true)), () => host.closeChecks.size],
     ["registerSelectionSource", t => t.registerSelectionSource(document.createElement("div"), { hasSelection: () => true, readSelection: () => "total 8" }),
       () => host.selectionSources.size],
@@ -1633,6 +1677,7 @@ describe("WindowPartContext", () => {
     ["setViewBadge", t => t.setViewBadge("notes.list", new ViewBadge(3, "3 unread")), () => 0],
     ["markWorking", t => t.markWorking("notes.note", "1"), () => 0],
     ["markWaiting", t => t.markWaiting("notes.note", "1"), () => 0],
+    ["markNote", t => t.markNote("notes.note", "for you, no rush", "1"), () => 0],
     ["onViewClosed", t => t.onViewClosed("notes.list", () => undefined), () => host.viewListeners.size],
     ["onPlaceShown", t => t.onPlaceShown("notes.list", () => undefined), () => host.placeListeners.size],
     ["onDocumentClosed", t => t.onDocumentClosed("notes.note", () => undefined), () => host.documentListeners.size],

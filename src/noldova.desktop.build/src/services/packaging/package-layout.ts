@@ -75,6 +75,10 @@ export class PackageLayout {
     return path.join(this.folder, Resources.packageReportFile);
   }
 
+  public get contents(): string {
+    return path.join(this.folder, Resources.packageContentsFile);
+  }
+
   public get updateSignatures(): string {
     return path.join(this.folder, Resources.packageUpdateSignaturesFile);
   }

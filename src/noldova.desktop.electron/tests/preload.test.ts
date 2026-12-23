@@ -20,11 +20,11 @@ export class PreloadTests {
     const api = FakePreloadElectron.load(new PreloadSettings({ background: "#181818" }, true, "window-5d1f0c2e", true, true, true).toArgument()).api("desktop");
 
     Assert.areEqual([
-      "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
-      "readLayout", "writeLayout", "request", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
-      "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onQuitQuestion",
-      "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "attachWebView",
-      "navigateWebView", "actOnWebView", "zoomWebView", "findInWebView", "closeWebView", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput",
+      "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "setUnsavedText", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
+      "readLayout", "writeLayout", "request", "cancelRequest", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
+      "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onCommandWaiting", "onFileDialogOpened", "onQuitQuestion",
+      "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "attachWebView",
+      "navigateWebView", "actOnWebView", "actOnWebViewMenu", "zoomWebView", "findInWebView", "closeWebView", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput",
       "releaseWebViewFocus", "pressWebView", "logModule", "logError", "writeStartupPhase"
     ].join(","), Object.keys(api).join(","));
     Assert.areEqual(process.platform, api["platform"]);
@@ -180,7 +180,8 @@ export class PreloadTests {
     PreloadTests.invoke(api["keepAppearance"], "preferences");
     PreloadTests.invoke(api["keepSpelling"], true, ["en-US"]);
     PreloadTests.invoke(api["setMenuBar"], "menus");
-    PreloadTests.invoke(api["closeWebView"], "browser", "1");
+    PreloadTests.invoke(api["closeWebView"], "browser", "1", true);
+    PreloadTests.invoke(api["keepWebViewPanes"], [{ name: "browser.pane" }]);
     PreloadTests.invoke(api["setWebViewShortcuts"], ["Mod+K"]);
     PreloadTests.invoke(api["setAppShortcuts"], "shortcuts");
     PreloadTests.invoke(api["answerWebViewShortcut"], 3, false);
@@ -196,7 +197,8 @@ export class PreloadTests {
       ["desktop:keepAppearance", "preferences"],
       ["desktop:spelling", true, ["en-US"]],
       ["desktop:menuBar", "menus"],
-      ["desktop:webViewClose", "browser", "1"],
+      ["desktop:webViewClose", "browser", "1", true],
+      ["desktop:webViewPanes", [{ name: "browser.pane" }]],
       ["desktop:webViewShortcuts", ["Mod+K"]],
       ["desktop:appShortcuts", "shortcuts"],
       ["desktop:webViewShortcutAnswer", 3, false],
@@ -226,13 +228,22 @@ export class PreloadTests {
     const second = FakePreloadElectron.load();
     const page = first.waited[0]?.[1];
 
-    await PreloadTests.invoke(first.api("desktop")["request"], "notes.open", null);
-    await PreloadTests.invoke(first.api("desktop")["request"], "notes.close", null);
+    await PreloadTests.invoke(first.api("desktop")["request"], "notes.open", null, 1);
+    await PreloadTests.invoke(first.api("desktop")["request"], "notes.close", null, 2);
 
     Assert.areEqual(JSON.stringify([["desktop:page", page]]), JSON.stringify(first.waited));
     Assert.isTrue(Object.isString(page) && page.length > 0);
     Assert.areNotEqual(page, second.waited[0]?.[1]);
-    Assert.areEqual(JSON.stringify([["desktop:request", "notes.open", null, page], ["desktop:request", "notes.close", null, page]]), JSON.stringify(first.invoked));
+    Assert.areEqual(JSON.stringify([["desktop:request", "notes.open", null, page, 1], ["desktop:request", "notes.close", null, page, 2]]), JSON.stringify(first.invoked));
+  }
+
+  @TestMethod
+  public cancelsARequestByItsNumberAndItsPagesName(): void {
+    const electron = FakePreloadElectron.load();
+
+    PreloadTests.invoke(electron.api("desktop")["cancelRequest"], 4);
+
+    Assert.areEqual(JSON.stringify([["desktop:cancelRequest", electron.waited[0]?.[1], 4]]), JSON.stringify(electron.sent.slice(1)));
   }
 
   @TestMethod
@@ -243,12 +254,13 @@ export class PreloadTests {
     const replies = await Promise.all([
       PreloadTests.invoke(api["answerClose"], "request", true),
       PreloadTests.invoke(api["holdClose"], "request"),
+      PreloadTests.invoke(api["setUnsavedText"], true),
       PreloadTests.invoke(api["answerUpdateSave"], "request", ["Notes couldn't save"]),
       PreloadTests.invoke(api["readStartup"]),
       PreloadTests.invoke(api["actOnStartup"], "retry"),
       PreloadTests.invoke(api["readLayout"]),
       PreloadTests.invoke(api["writeLayout"], "layout"),
-      PreloadTests.invoke(api["request"], "notes.open", "payload"),
+      PreloadTests.invoke(api["request"], "notes.open", "payload", 3),
       PreloadTests.invoke(api["readBuild"]),
       PreloadTests.invoke(api["copyText"], "text"),
       PreloadTests.invoke(api["copyImage"], "bytes"),
@@ -274,13 +286,15 @@ export class PreloadTests {
       PreloadTests.invoke(api["readFullScreen"]),
       PreloadTests.invoke(api["readMaximized"]),
       PreloadTests.invoke(api["actOnWindow"], "Minimize"),
+      PreloadTests.invoke(api["takeCommand"]),
       PreloadTests.invoke(api["takeOpenPath"], true),
-      PreloadTests.invoke(api["openWebView"], "browser", "pane", "workspace-1", "Web browser", "Ask"),
+      PreloadTests.invoke(api["openWebView"], "browser", "pane", "workspace-1", "Web browser", "Ask", "tab-1", true),
       PreloadTests.invoke(api["listWebViewDownloads"], "browser"),
       PreloadTests.invoke(api["actOnWebViewDownload"], "browser", "1", "Pause"),
       PreloadTests.invoke(api["attachWebView"], "browser", "1", 7),
-      PreloadTests.invoke(api["navigateWebView"], "browser", "1", "https://example.com/"),
+      PreloadTests.invoke(api["navigateWebView"], "browser", "1", "https://example.com/", true),
       PreloadTests.invoke(api["actOnWebView"], "browser", "1", "back"),
+      PreloadTests.invoke(api["actOnWebViewMenu"], "browser", "1", "ReplaceMisspelling", "world"),
       PreloadTests.invoke(api["zoomWebView"], "browser", "1", "in"),
       PreloadTests.invoke(api["findInWebView"], "browser", "1", "next")
     ]);
@@ -288,12 +302,13 @@ export class PreloadTests {
     Assert.areEqual(JSON.stringify([
       ["desktop:closeAnswer", "request", true],
       ["desktop:closeHold", "request"],
+      ["desktop:setUnsavedText", true],
       ["desktop:updateSaveAnswer", "request", ["Notes couldn't save"]],
       ["desktop:readStartup"],
       ["desktop:startupAction", "retry"],
       ["desktop:readLayout"],
       ["desktop:writeLayout", "layout"],
-      ["desktop:request", "notes.open", "payload", electron.waited[0]?.[1]],
+      ["desktop:request", "notes.open", "payload", electron.waited[0]?.[1], 3],
       ["desktop:readBuild"],
       ["desktop:copyText", "text"],
       ["desktop:copyImage", "bytes"],
@@ -319,13 +334,15 @@ export class PreloadTests {
       ["desktop:readFullScreen"],
       ["desktop:readMaximized"],
       ["desktop:windowAction", "Minimize"],
+      ["desktop:takeCommand"],
       ["desktop:takeOpenPath", true],
-      ["desktop:webViewOpen", "browser", "pane", "workspace-1", "Web browser", "Ask"],
+      ["desktop:webViewOpen", "browser", "pane", "workspace-1", "Web browser", "Ask", "tab-1", true],
       ["desktop:webViewDownloads", "browser"],
       ["desktop:webViewDownloadAct", "browser", "1", "Pause"],
       ["desktop:webViewAttach", "browser", "1", 7],
-      ["desktop:webViewNavigate", "browser", "1", "https://example.com/"],
+      ["desktop:webViewNavigate", "browser", "1", "https://example.com/", true],
       ["desktop:webViewAct", "browser", "1", "back"],
+      ["desktop:webViewMenuAct", "browser", "1", "ReplaceMisspelling", "world"],
       ["desktop:webViewZoom", "browser", "1", "in"],
       ["desktop:webViewFind", "browser", "1", "next"]
     ]), JSON.stringify(electron.invoked));
@@ -392,6 +409,8 @@ export class PreloadTests {
   @TestData("onMenuCommand", "desktop:menuCommand", 1)
   @TestData("onFieldMenu", "desktop:fieldMenu", 1)
   @TestData("onNotificationOpened", "desktop:notificationOpened", 1)
+  @TestData("onCommandWaiting", "desktop:commandWaiting", 0)
+  @TestData("onFileDialogOpened", "desktop:fileDialogOpened", 0)
   @TestData("onQuitQuestion", "desktop:quitQuestion", 1)
   @TestData("onUpdate", "desktop:updateState", 1)
   @TestData("onTrayAvailable", "desktop:trayAvailable", 1)

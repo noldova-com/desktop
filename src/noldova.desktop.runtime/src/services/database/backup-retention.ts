@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { BigIntStats } from "node:fs";
 import { lstat, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import type { Writable } from "node:stream";
@@ -30,6 +31,42 @@ export class BackupRetention {
     const name = BackupFileName.parse(path.basename(file), series);
     if (!Object.isNull(name))
       await BackupRetention.removeOlderAsync(path.dirname(file), () => [series], [file], name.stamp, diagnostics);
+  }
+
+  public static async findNewestAsync(folder: string, owner: string): Promise<string | null> {
+    const found: BackupFileName[] = [];
+    for (const name of await FilePresence.unlessMissingAsync(readdir(folder)) ?? []) {
+      const parsed = BackupFileName.parse(name, `${owner}${Resources.backupInfix}`) ?? BackupFileName.parse(name, Resources.formatUpdateBackupSeries(owner));
+      if (!Object.isNull(parsed) && await BackupRetention.isVerifiedAsync(path.join(folder, name)))
+        found.push(parsed);
+    }
+    const newest = found.sort((a, b) => b.compare(a)).at(0);
+    return Object.isUndefined(newest) ? null : path.join(folder, newest.name);
+  }
+
+  public static async findOwnAsync(file: string): Promise<BigIntStats | null> {
+    const status = await lstat(file, { bigint: true });
+    return status.isFile() && status.nlink <= 1n && await BackupRecord.matchesAsync(file, status) ? status : null;
+  }
+
+  public static async removeUnneededAsync(file: string, days: number, diagnostics: Writable): Promise<void> {
+    const folder = path.dirname(file);
+    const guard = await BackupGuard.holdAloneAsync(folder);
+    if (Object.isNull(guard)) {
+      diagnostics.write(Resources.formatOlderBackupsBusy(folder));
+      return;
+    }
+    try {
+      const status = await BackupRetention.findOwnAsync(file);
+      if (Object.isNull(status))
+        return;
+      await BackupRetention.removeAsync(file, [String.empty, ...Resources.backupSideSuffixes], diagnostics);
+      if (!await FilePresence.existsAsync(file))
+        diagnostics.write(Resources.formatUnneededBackupRemoved(file, Number(status.size), days));
+    }
+    finally {
+      guard.release();
+    }
   }
 
   private static async removeOlderAsync(
@@ -85,7 +122,7 @@ export class BackupRetention {
     const verified: BackupFileName[] = [];
     for (const name of names) {
       const parsed = BackupFileName.parse(name, series);
-      if (Object.isNull(parsed) || parsed.stamp > through)
+      if (Object.isNull(parsed) || parsed.stamp > through || names.includes(`${name}${Resources.unreportedSuffix}`))
         continue;
       const file = path.join(folder, name);
       const status = await lstat(file, { bigint: true });
@@ -104,6 +141,11 @@ export class BackupRetention {
       t.endsWith(u) && !names.includes(t.slice(0, -u.length)) && !Object.isNull(BackupFileName.parse(t.slice(0, -u.length), series))));
     for (const orphan of orphans)
       await BackupRetention.removeAsync(path.join(folder, orphan), [String.empty], diagnostics);
+  }
+
+  private static async isVerifiedAsync(file: string): Promise<boolean> {
+    const status = await lstat(file, { bigint: true });
+    return status.isFile() && await BackupRecord.matchesAsync(file, status);
   }
 
   private static async removeAsync(file: string, suffixes: readonly string[], diagnostics: Writable): Promise<void> {

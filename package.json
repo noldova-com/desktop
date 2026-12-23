@@ -1,6 +1,7 @@
 {
   "name": "@noldova/desktop",
-  "version": "0.0.55",
+  "version": "0.0.67",
+  "description": "A sample app that shows what Noldova Desktop offers to its modules",
   "desktop": {
     "protocolVersion": 1,
     "modules": [],
@@ -23,6 +24,9 @@
       "titleBarName": "Noldova Desktop Sample",
       "titleBarIcon": "assets/icons/icon-dark-512.png",
       "manyWindows": true
+    },
+    "packaging": {
+      "description": "Noldova Desktop is a platform for desktop apps made of modules. This sample app shows its windows, panels, terminals, notifications and settings, and tests the platform's own packages."
     },
     "supportedTargets": [],
     "signedPlatforms": [
@@ -66,14 +70,15 @@
     "@noldova/context.processes": "0.0.20",
     "@noldova/context.text": "0.0.20",
     "electron-updater": "6.8.9",
-    "node-pty": "1.2.0-beta.15"
+    "node-pty": "1.2.0-beta.15",
+    "tldts": "7.6.8"
   },
   "devDependencies": {
     "@noldova/context.testing": "0.0.20",
     "@playwright/test": "1.65.1",
     "@types/node": "26.6.6",
     "@types/semver": "7.8.0",
-    "electron": "44.9.1",
+    "electron": "44.13.3",
     "electron-builder": "26.16.1",
     "resedit": "3.1.0",
     "typescript": "6.0.3"
@@ -81,6 +86,14 @@
   "overrides": {
     "electron": {
       "@types/node": "26.6.6"
+    },
+    "tar": "8.0.2",
+    "minimatch@>=7.0.0 <11.0.10": "11.0.10",
+    "electron-updater": {
+      "semver": "7.8.6"
+    },
+    "app-builder-lib": {
+      "semver@7": "7.8.6"
     }
   },
   "allowScripts": {

@@ -1,0 +1,482 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { setImmediate as yieldTurn } from "node:timers/promises";
+import { runInNewContext } from "node:vm";
+
+import "@noldova/context.core";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+
+import { Resources } from "../../src/resources.js";
+import { WebViewPrintGuard } from "../../src/services/web-view-print-guard.js";
+import { FakeClock } from "../fixtures/fake-clock.fixture.js";
+import { FakePrintDocument } from "../fixtures/fake-print-document.fixture.js";
+import { FakePrintPress } from "../fixtures/fake-print-press.fixture.js";
+import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
+
+@TestClass
+export class WebViewPrintGuardTests {
+  private static readonly ADD: string = "Page.addScriptToEvaluateOnNewDocument";
+  private static readonly REMOVE: string = "Page.removeScriptToEvaluateOnNewDocument";
+  private static readonly LIMIT: number = 2000;
+  private static readonly LATE: string = "Web view 1 has a page without its print rule: the engine did not answer in time";
+
+  private readonly clock: FakeClock = new FakeClock();
+  private readonly logs: string[] = [];
+  private readonly guard: WebViewPrintGuard = new WebViewPrintGuard("1", "key-1", (t, signal) => this.clock.waitAsync(t, signal), t => this.logs.push(t));
+  private readonly guest: FakeWebViewContents = new FakeWebViewContents(5);
+  private added: number = 0;
+
+  public constructor() {
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => {
+      this.added += 1;
+      return Promise.resolve({ identifier: String(this.added) });
+    });
+  }
+
+  @TestMethod
+  public async addsItsTwoScriptsToThePageAndOnlyTheJudgeInAWorldOfItsOwn(): Promise<void> {
+    this.guard.start(this.guest);
+    await yieldTurn();
+
+    Assert.areEqual("null runImmediately,noldova.prints runImmediately", this.guest.debugger.sent
+      .map(t => `${String(Reflect.get(t.params, "worldName") ?? null)} ${Reflect.get(t.params, "runImmediately") === true ? "runImmediately" : String.empty}`).join(","));
+    Assert.isTrue(this.guest.debugger.sent.every(t => String(Reflect.get(t.params, "source")).includes("\"key-1\"")));
+    Assert.areEqual(String.empty, this.logs.join("|"));
+    Assert.areEqual(0, this.clock.pending);
+  }
+
+  @TestMethod
+  public async tellsThePageAndEachFrameThatAnAgentTookItAndRemovesTheirEarlierJudges(): Promise<void> {
+    this.guard.start(this.guest);
+    this.guard.startFrame(this.guest, "frame-1", "https://www.example.com/a");
+    this.guard.startFrame(this.guest, "frame-2", "http://10.0.0.1/");
+    this.guard.endFrame("frame-2");
+    await yieldTurn();
+    const before = this.rules();
+    this.guest.debugger.sent.length = 0;
+    this.guest.debugger.framed.length = 0;
+
+    const isHeld = await this.guard.setControlledAsync(true);
+
+    Assert.isTrue(isHeld);
+    const rule = (isControlled: boolean, host: string | null, suffix: string | null): string => JSON.stringify({ isControlled, host, suffix });
+    Assert.areEqual([rule(false, null, null), rule(false, "www.example.com", ".example.com"), rule(false, "10.0.0.1", null)].join("|"), before);
+    Assert.areEqual([rule(true, null, null), rule(true, "www.example.com", ".example.com")].join("|"), this.rules());
+    Assert.areEqual("2,4", this.guest.debugger.sent.filter(t => t.method === WebViewPrintGuardTests.REMOVE).map(t => String(Reflect.get(t.params, "identifier"))).join(","));
+    Assert.areEqual(`frame-1 ${WebViewPrintGuardTests.ADD},frame-1 ${WebViewPrintGuardTests.REMOVE}`, this.guest.debugger.framed.join(","));
+  }
+
+  @TestMethod
+  public async givesAPageAttachedLaterTheRuleThatHoldsAndLeavesAnotherPagesFramesAlone(): Promise<void> {
+    await this.guard.setControlledAsync(true);
+    const before = this.guest.debugger.sent.length;
+
+    this.guard.start(this.guest);
+    this.guard.startFrame(new FakeWebViewContents(6), "frame-1", "https://example.com/");
+    await yieldTurn();
+    const started = this.rules();
+    this.guard.reset();
+    await this.guard.setControlledAsync(false);
+
+    Assert.areEqual(0, before);
+    Assert.areEqual(JSON.stringify({ isControlled: true, host: null, suffix: null }), started);
+    Assert.areEqual(started, this.rules());
+  }
+
+  @TestMethod
+  public async givesNoAgentThePageWhenTheEngineRefusesTheNewJudgeAndKeepsTheEarlierOneUntilTheNextIsIn(): Promise<void> {
+    this.guard.start(this.guest);
+    await yieldTurn();
+    const answer = this.guest.debugger.replies.get(WebViewPrintGuardTests.ADD);
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => Promise.reject(new Error("refused")));
+    const isRefusedHeld = await this.guard.setControlledAsync(true);
+    const asked = this.rules().split("|").slice(-2).join("|");
+    const kept = this.guest.debugger.methods().filter(t => t === WebViewPrintGuardTests.REMOVE).length;
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => answer?.({}) ?? Promise.resolve({}));
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.REMOVE, () => Promise.reject(new Error("not removed")));
+
+    const isHeld = await this.guard.setControlledAsync(true);
+    await yieldTurn();
+
+    Assert.areEqual("false,true", [isRefusedHeld, isHeld].join(","));
+    Assert.areEqual([true, false].map(isControlled => JSON.stringify({ isControlled, host: null, suffix: null })).join("|"), asked);
+    Assert.areEqual(0, kept);
+    Assert.areEqual(JSON.stringify({ method: WebViewPrintGuardTests.REMOVE, params: { identifier: "2" } }), JSON.stringify(this.guest.debugger.sent.at(-1)));
+    Assert.areEqual([WebViewPrintGuardTests.reason("refused"), WebViewPrintGuardTests.reason("refused"), WebViewPrintGuardTests.reason("not removed")].join("|"), this.logs.join("|"));
+  }
+
+  @TestMethod
+  public async givesNoAgentAPageThatDoesntAnswerWithinItsLimitAndSaysNothingOfAFrameThatHasGone(): Promise<void> {
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => new Promise(() => undefined));
+    this.guard.start(this.guest);
+    const page = this.guard.setControlledAsync(true);
+    this.clock.advance(WebViewPrintGuardTests.LIMIT);
+    const isHeld = await page;
+    const late = this.logs.splice(0).join("|");
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => Promise.reject(new Error("Session with given id not found.")));
+
+    this.guard.startFrame(this.guest, "frame-1", "https://example.com/");
+    await yieldTurn();
+
+    Assert.isFalse(isHeld);
+    Assert.areEqual(`${WebViewPrintGuardTests.LATE}: the page's wrapper, asked N ms ago, the page's rule, asked N ms ago, the page's rule, asked N ms ago`, WebViewPrintGuardTests.withoutTimes(late));
+    Assert.areEqual(String.empty, this.logs.join("|"));
+  }
+
+  @TestMethod
+  @TestData("refused", false)
+  @TestData("Session with given id not found.", true)
+  public async givesAnAgentThePageOnlyWhenEveryFrameThatIsStillThereTookTheRule(failure: string, isGiven: boolean): Promise<void> {
+    this.guard.start(this.guest);
+    this.guard.startFrame(this.guest, "frame-1", "https://example.com/");
+    await yieldTurn();
+    const answer = this.guest.debugger.replies.get(WebViewPrintGuardTests.ADD);
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, params => String(Reflect.get(params, "source")).includes("\"host\":null")
+      ? answer?.(params) ?? Promise.resolve({}) : Promise.reject(new Error(failure)));
+
+    const isHeld = await this.guard.setControlledAsync(true);
+    await yieldTurn();
+
+    Assert.areEqual(isGiven, isHeld);
+    Assert.areEqual(isGiven, this.rules().split("|").at(-1)?.includes("\"isControlled\":true"));
+  }
+
+  @TestMethod
+  public async givesAnAgentThePageWhenAFrameAttachesWhileTheCallWaitsAndLeavesThatFrameToItsOwnRule(): Promise<void> {
+    this.guard.start(this.guest);
+    await yieldTurn();
+    const held = Promise.withResolvers<unknown>();
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => held.promise);
+
+    const asked = this.guard.setControlledAsync(true);
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => Promise.reject(new Error("refused")));
+    this.guard.startFrame(this.guest, "frame-1", "https://ads.test/");
+    held.resolve({ identifier: "9" });
+    const isHeld = await asked;
+
+    Assert.isTrue(isHeld);
+    Assert.isTrue(this.guard.isAgents);
+    Assert.isFalse(await this.guard.isInPlaceAsync(this.guest, "frame-1"));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async givesAnAgentAPageThatWaitsForItsNextPageAndOwesItTheRuleUntilTheEngineTakesIt(isLeavingFirst: boolean): Promise<void> {
+    const added = Promise.withResolvers<unknown>();
+    this.guard.start(this.guest);
+    await yieldTurn();
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => added.promise);
+
+    if (isLeavingFirst)
+      this.guard.noteLeave(7);
+    const asked = this.guard.setControlledAsync(true);
+    if (!isLeavingFirst)
+      this.guard.noteLeave(7);
+    const isHeld = await asked;
+    const isAgainHeld = await this.guard.setControlledAsync(true);
+    const before = this.guard.isOwed;
+    added.resolve({ identifier: "9" });
+    await yieldTurn();
+
+    Assert.areEqual("true,true,true,false", [isHeld, isAgainHeld, before, this.guard.isOwed].join(","));
+    Assert.isTrue(await this.guard.coversNextPageAsync(this.guest));
+    Assert.areEqual(String.empty, this.logs.join("|"));
+    Assert.areEqual(0, this.clock.pending);
+  }
+
+  @TestMethod
+  public async saysAtOnceThatTheNextPageLacksTheRuleOwedByATakeAskedJustBeforeThePageLeft(): Promise<void> {
+    this.guard.start(this.guest);
+    await yieldTurn();
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => new Promise(() => undefined));
+
+    const asked = this.guard.setControlledAsync(true);
+    await yieldTurn();
+    this.guard.noteLeave(7);
+    const isHeld = await asked;
+    this.guard.endLeave(7);
+    const waits = this.clock.pending;
+    const covers = await this.guard.coversNextPageAsync(this.guest);
+
+    Assert.areEqual("true,false", [isHeld, covers].join(","));
+    Assert.areEqual(waits, this.clock.pending);
+    Assert.areEqual(String.empty, this.logs.join("|"));
+  }
+
+  @TestMethod
+  public async saysAtOnceThatTheNextPageLacksARuleAskedForWhileItLoadedUnlessThePageKeepsAStricterOne(): Promise<void> {
+    this.guard.start(this.guest);
+    await yieldTurn();
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => new Promise(() => undefined));
+    this.guard.noteLeave(7);
+
+    await this.guard.setControlledAsync(true);
+    this.guard.endLeave(7);
+    const isTaken = await this.guard.coversNextPageAsync(this.guest);
+    this.guard.noteLeave(8);
+    await this.guard.setControlledAsync(false);
+    const isLetGo = await this.guard.coversNextPageAsync(this.guest);
+
+    Assert.areEqual("false,true,false", [isTaken, isLetGo, this.guard.isOwed].join(","));
+    Assert.isFalse(await this.guard.coversNextPageAsync(new FakeWebViewContents(99)));
+    Assert.areEqual(String.empty, this.logs.join("|"));
+  }
+
+  @TestMethod
+  @TestData(7, false)
+  @TestData(null, false)
+  @TestData(6, true)
+  public async waitsForTheRuleAgainOnceThePagesOwnRequestHasItsAnswer(ended: number | null, isGiven: boolean): Promise<void> {
+    this.guard.start(this.guest);
+    await yieldTurn();
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => new Promise(() => undefined));
+    this.guard.noteLeave(7);
+    this.guard.endLeave(ended);
+
+    const asked = this.guard.setControlledAsync(true);
+    await yieldTurn();
+    this.clock.advance(WebViewPrintGuardTests.LIMIT);
+
+    Assert.areEqual(isGiven, await asked);
+    Assert.areEqual(isGiven, this.guard.isOwed);
+  }
+
+  @TestMethod
+  public async givesNoAgentAPageWhoseSessionEndsWhileItWaitsAndStartsTheNextOneAsThePersons(): Promise<void> {
+    this.guard.start(this.guest);
+
+    const asked = this.guard.setControlledAsync(true);
+    this.guard.reset();
+    const isHeld = await asked;
+    this.guard.start(this.guest);
+    await yieldTurn();
+
+    Assert.isFalse(isHeld);
+    Assert.areEqual(JSON.stringify({ isControlled: false, host: null, suffix: null }), this.rules().split("|").at(-1));
+  }
+
+  @TestMethod
+  public async waitsForNoAnswerForAPageItDoesntHold(): Promise<void> {
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => new Promise(() => undefined));
+    this.guard.start(this.guest);
+
+    await this.guard.settleAsync(new FakeWebViewContents(99));
+
+    Assert.areEqual(0, this.clock.waits.length);
+    Assert.areEqual(String.empty, this.logs.join("|"));
+  }
+
+  @TestMethod
+  public async isInPlaceOnlyOnceTheEngineTookBothScriptsAndWaitsForItNoLongerThanOnce(): Promise<void> {
+    const answers: PromiseWithResolvers<unknown>[] = [];
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => {
+      const answer = Promise.withResolvers<unknown>();
+      answers.push(answer);
+      return answer.promise;
+    });
+    const unknown = await this.guard.isInPlaceAsync(this.guest);
+    this.guard.start(this.guest);
+
+    const asked = this.guard.isInPlaceAsync(this.guest);
+    this.clock.advance(WebViewPrintGuardTests.LIMIT);
+    const late = await asked;
+    const again = await this.guard.isInPlaceAsync(this.guest);
+    const waits = this.clock.waits.length;
+    answers[1]?.resolve({ identifier: "2" });
+    await yieldTurn();
+    const half = await this.guard.isInPlaceAsync(this.guest);
+    answers[0]?.resolve({ identifier: "1" });
+    await yieldTurn();
+
+    Assert.areEqual("false,false,false,false", [unknown, late, again, half].join(","));
+    Assert.areEqual(1, waits);
+    Assert.isTrue(await this.guard.isInPlaceAsync(this.guest));
+    Assert.isFalse(await this.guard.isInPlaceAsync(new FakeWebViewContents(99)));
+  }
+
+  @TestMethod
+  @TestData(0, "wrapper")
+  @TestData(1, "rule")
+  public async namesTheAnswerOfAFrameThatIsMissingAndSaysWhenItComesAfterAll(missing: number, name: string): Promise<void> {
+    this.guard.start(this.guest);
+    const answer = Promise.withResolvers<unknown>();
+    let count = 0;
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => {
+      count += 1;
+      return count - 1 === missing ? answer.promise : Promise.resolve({ identifier: "9" });
+    });
+    this.guard.startFrame(this.guest, "frame-1", "https://example.com/");
+    await yieldTurn();
+
+    const asked = this.guard.isInPlaceAsync(this.guest, "frame-1");
+    this.clock.advance(WebViewPrintGuardTests.LIMIT);
+    await asked;
+    const late = this.logs.splice(0).join("|");
+    answer.resolve({ identifier: "10" });
+    await yieldTurn();
+
+    Assert.areEqual(`${WebViewPrintGuardTests.LATE}: the frame's ${name}, asked N ms ago`, WebViewPrintGuardTests.withoutTimes(late));
+    Assert.areEqual(`Web view 1 got the engine's late answer for the frame's print ${name} after N ms`, WebViewPrintGuardTests.withoutTimes(this.logs.join("|")));
+  }
+
+  @TestMethod
+  @TestData(null, "page")
+  @TestData("frame-1", "frame")
+  public async saysThatTheSessionHasGoneWhenALateAnswerSaysSo(session: string | null, owner: string): Promise<void> {
+    if (!Object.isNull(session)) {
+      this.guard.start(this.guest);
+      await yieldTurn();
+    }
+    const answer = Promise.withResolvers<unknown>();
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => answer.promise);
+    if (Object.isNull(session))
+      this.guard.start(this.guest);
+    else
+      this.guard.startFrame(this.guest, session, "https://example.com/");
+
+    const asked = this.guard.isInPlaceAsync(this.guest, session);
+    this.clock.advance(WebViewPrintGuardTests.LIMIT);
+    await asked;
+    this.logs.length = 0;
+    answer.reject(new Error("Session with given id not found."));
+    await yieldTurn();
+
+    Assert.areEqual(["wrapper", "rule"].map(t => `Web view 1 lost the ${owner}'s session N ms after it asked for its print ${t}: Error: Session with given id not found.`).join("|"),
+      WebViewPrintGuardTests.withoutTimes(this.logs.join("|")));
+  }
+
+  @TestMethod
+  @TestData(0)
+  @TestData(1)
+  public async isNotInPlaceWhenTheEngineRefusesEitherScript(refused: number): Promise<void> {
+    let count = 0;
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => {
+      count += 1;
+      return count - 1 === refused ? Promise.reject(new Error("refused")) : Promise.resolve({});
+    });
+    this.guard.start(this.guest);
+
+    Assert.isFalse(await this.guard.isInPlaceAsync(this.guest));
+    Assert.areEqual(WebViewPrintGuardTests.reason("refused"), this.logs.join("|"));
+  }
+
+  @TestMethod
+  public async isInPlaceAgainOnlyWithTheNewestJudgeWhenAnEarlierOneIsAnsweredLater(): Promise<void> {
+    this.guard.start(this.guest);
+    await yieldTurn();
+    const answer = Promise.withResolvers<unknown>();
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => answer.promise);
+
+    const first = this.guard.setControlledAsync(true);
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => Promise.reject(new Error("refused")));
+    const second = this.guard.setControlledAsync(false);
+    answer.resolve({ identifier: "3" });
+    await Promise.all([first, second]);
+
+    Assert.isFalse(await this.guard.isInPlaceAsync(this.guest));
+  }
+
+  @TestMethod
+  @TestData(false, "content-security-policy")
+  @TestData(true, "Content-Security-Policy")
+  public takesOnlyThePagesDialogsAndKeepsItsHeaders(hasPolicy: boolean, name: string): void {
+    const headers: Record<string, string[]> = hasPolicy ? { "Content-Security-Policy": ["img-src 'self'"], Age: ["1"] } : { Age: ["1"] };
+
+    const changed = WebViewPrintGuard.withoutDialogs(headers);
+
+    const added = changed[name]?.at(-1) ?? String.empty;
+    Assert.isTrue(added.startsWith("sandbox ") && added.includes("allow-scripts") && added.includes("allow-same-origin") && !added.includes("allow-modals"));
+    Assert.areEqual(JSON.stringify({ ...headers, [name]: [...headers[name] ?? [], added] }), JSON.stringify(changed));
+  }
+
+  @TestMethod
+  public letsThePagePrintOnlyOnceTheHostsJudgeAnswersAndAgainAfterTheScriptsRunASecondTime(): void {
+    const document = new FakePrintDocument();
+    let shown = 0;
+    const page: Record<string, unknown> = {
+      document, Document: FakePrintDocument, EventTarget, Event, MouseEvent: FakePrintPress, URL, origin: "https://example.com",
+      navigator: { userActivation: { hasBeenActive: false } }, console, print: () => {
+        shown += 1;
+      }
+    };
+    const execCommand = Object.getOwnPropertyDescriptor(FakePrintDocument.prototype, "execCommand");
+    try {
+      runInNewContext(Resources.formatPrintWrapScript("key-1"), page);
+      runInNewContext("print()", page);
+      const isRun = document.execCommand("print");
+      const before = shown;
+      runInNewContext("const { MouseEvent: Press } = globalThis; var learned = []; globalThis.MouseEvent = class extends Press { constructor(...values) { super(...values); learned.push(values[0]); } }", page);
+      runInNewContext(Resources.formatPrintJudgeScript("key-1", false, null, null), page);
+      runInNewContext("print()", page);
+      runInNewContext(Resources.formatPrintWrapScript("key-1"), page);
+      runInNewContext(Resources.formatPrintJudgeScript("key-1", false, null, null), page);
+      runInNewContext("print()", page);
+      runInNewContext(Resources.formatPrintJudgeScript("key-1", true, null, null), page);
+      runInNewContext("var ports = []; document.addEventListener('key-1', t => ports.push(t)); document.dispatchEvent(new Event('key-1.ask')); print()", page);
+
+      Assert.areEqual("0 0", runInNewContext("`${learned.length} ${ports.length}`", page));
+      Assert.isFalse(isRun);
+      Assert.areEqual(0, before);
+      Assert.areEqual(2, shown);
+      Assert.isFalse(document.execCommand("print"));
+      Assert.isTrue(document.execCommand("copy"));
+      Assert.areEqual("copy", document.commands.join(","));
+    }
+    finally {
+      Object.defineProperty(FakePrintDocument.prototype, "execCommand", execCommand ?? {});
+    }
+  }
+
+  @TestMethod
+  public async removesNothingWhenTheEngineGaveTheEarlierJudgeNoName(): Promise<void> {
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => Promise.resolve({}));
+    this.guard.start(this.guest);
+
+    await this.guard.setControlledAsync(true);
+
+    Assert.areEqual(3, this.guest.debugger.sent.length);
+    Assert.areEqual(String.empty, this.logs.join("|"));
+  }
+
+  @TestMethod
+  @TestData("https://www.example.com", false, false, false)
+  @TestData("https://other.example.com", false, false, false)
+  @TestData("https://notexample.com", false, false, true)
+  @TestData("https://example.com.ads.test", false, false, true)
+  @TestData("null", false, false, true)
+  @TestData("https://ads.test", true, false, false)
+  @TestData("https://www.example.com", true, true, true)
+  public refusesAFrameOfAnotherSiteWithoutAPressInItAndEveryFrameOfAControlledPage(origin: string, isPressed: boolean, isControlled: boolean, isRefused: boolean): void {
+    const document = new EventTarget();
+    const port = new EventTarget();
+    const texts: unknown[] = [];
+    document.addEventListener("key-1.ask", () => document.dispatchEvent(Object.assign(new Event("key-1"), { relatedTarget: port })));
+
+    runInNewContext(Resources.formatPrintJudgeScript("key-1", isControlled, "www.example.com", ".example.com"),
+      { document, origin, navigator: { userActivation: { hasBeenActive: isPressed } }, console: { warn: (t: unknown) => texts.push(t) }, EventTarget, Event, URL });
+    const isAllowed = !port.dispatchEvent(new Event("key-1", { cancelable: true }));
+
+    Assert.areEqual(isRefused, !isAllowed);
+    Assert.areEqual(isRefused ? Resources.printRefusedText : String.empty, texts.join("|"));
+  }
+
+  private rules(): string {
+    return this.guest.debugger.sent.map(t => /noldovaPrintRule = (?<rule>.+);/u.exec(String(Reflect.get(t.params, "source")))?.groups?.["rule"] ?? String.empty)
+      .filter(t => t.length > 0).join("|");
+  }
+
+  private static withoutTimes(text: string): string {
+    return text.replaceAll(/\d+ ms/gu, "N ms");
+  }
+
+  private static reason(text: string): string {
+    return `Web view 1 has a page without its print rule: Error: ${text}`;
+  }
+}

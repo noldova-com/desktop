@@ -199,6 +199,8 @@ export class MainProcessTests {
     Assert.areEqual(1, MainProcessStartFixture.closeRequests(window).length);
     Assert.areEqual("Ask,Save", kinds.join(","));
     Assert.isFalse(window.isGone);
+    Assert.isFalse(electron.ipcMain.invoke("desktop:setUnsavedText", { ...MainProcessStartFixture.trustedEvent("linux"), senderFrame: null }, true) === true);
+    Assert.isTrue(electron.ipcMain.invoke("desktop:setUnsavedText", MainProcessStartFixture.trustedEvent("linux"), true) === true);
     Assert.isFalse(electron.ipcMain.invoke("desktop:closeHold", { ...MainProcessStartFixture.trustedEvent("linux"), senderFrame: null }, request) === true);
     Assert.isTrue(electron.ipcMain.invoke("desktop:closeHold", MainProcessStartFixture.trustedEvent("linux"), request) === true);
     Assert.isTrue(electron.ipcMain.invoke("desktop:closeAnswer", MainProcessStartFixture.trustedEvent("linux"), request, true) === true);
@@ -275,6 +277,72 @@ export class MainProcessTests {
     Assert.areEqual(JSON.stringify([MainProcessTests.IF_IDLE]), JSON.stringify(MainProcessTests.stops(connection)));
     Assert.isFalse(connection.calls.includes("desktop.quitAnswered"));
     Assert.isFalse(window.webContents.sent.some(t => t[1] === "desktop.quitting"));
+  }
+
+  @TestMethod
+  public async tellsTheRuntimeWhetherADocumentOrUnsavedTextKeptItOpenInEitherPhase(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const launcher = new FakeRuntimeLauncher(connection);
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", launcher);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    MainProcessTests.paint(electron, "linux", window);
+    const requestsOf = (kind: string): unknown[] => window.webContents.sent.filter(t => t[0] === "desktop:closeRequest" && t[2] === kind).map(t => t[1]);
+    const answersOf = (): unknown[] => connection.payloads.filter((_t, u) => connection.calls[u] === "desktop.quitAnswered");
+    electron.ipcMain.invoke("desktop:setUnsavedText", event, true);
+    electron.answersCloseAsks = false;
+
+    launcher.listener?.onEvent(new Event(ShellEvents.quitting, null));
+    await Condition.waitAsync(() => requestsOf("Ask").length === 1);
+    electron.ipcMain.invoke("desktop:closeAnswer", event, requestsOf("Ask")[0], false);
+    await Condition.waitAsync(() => answersOf().length === 1);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      for (const kind of ["Ask", "Save"]) {
+        const answered = answersOf().length;
+        const asked = requestsOf(kind).length;
+        electron.answersCloseAsks = kind === "Save";
+        launcher.listener?.onEvent(new Event(ShellEvents.quitting, null));
+        await Condition.waitAsync(() => requestsOf(kind).length > asked);
+        mock.timers.tick(5_000);
+        electron.dialog.pendingBoxes.at(-1)?.({ response: 0, checkboxChecked: false });
+        await Condition.waitAsync(() => answersOf().length > answered);
+      }
+    }
+    finally {
+      mock.timers.reset();
+    }
+
+    Assert.areEqual("[{\"answer\":\"KeptOpen\"},{\"answer\":\"KeptUnsavedText\"},{\"answer\":\"KeptUnsavedText\"}]", JSON.stringify(answersOf()));
+    Assert.areEqual(2, electron.dialog.boxes.length);
+    Assert.isFalse(window.isGone);
+    window.destroy();
+  }
+
+  @TestMethod
+  public async quitsWhenThePageSavesItsTextWhileTheQuestionIsOpen(): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(new FakeRuntimeConnection()));
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    MainProcessTests.paint(electron, "linux", window);
+    electron.ipcMain.invoke("desktop:setUnsavedText", event, true);
+    electron.answersCloseAsks = false;
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      electron.app.quit();
+      await Condition.waitAsync(() => window.webContents.sent.some(t => t[0] === "desktop:closeRequest"));
+      mock.timers.tick(5_000);
+      await Condition.waitAsync(() => electron.dialog.boxes.length === 1);
+      electron.ipcMain.invoke("desktop:setUnsavedText", event, false);
+      await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 1);
+      await Condition.waitAsync(() => electron.app.calls.includes("quit"));
+    }
+    finally {
+      mock.timers.reset();
+    }
+
+    Assert.areEqual(1, electron.dialog.boxes.length);
+    Assert.isTrue(electron.dialog.boxes[0]?.options.signal?.aborted === true);
   }
 
   @TestMethod
@@ -485,6 +553,32 @@ export class MainProcessTests {
 
     Assert.areEqual(2, fixture.electron.windows.length);
     Assert.areEqual(false, fixture.electron.windows[1]?.isGone);
+  }
+
+  @TestMethod
+  public async showsItsWindowAgainOnWaylandForTheTrayAndAnotherStartButNotForANotificationOfTheSystem(): Promise<void> {
+    const fixture = new TrayFixture("linux");
+    const { electron } = fixture;
+    electron.app.switches.set("ozone-platform", "wayland");
+    await fixture.startAsync();
+    await fixture.process.programs.answerAsync("(<true>,)\n");
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "linux", window);
+    await MainProcessTests.requestAsync(electron, MainProcessStartFixture.trustedEvent("linux"), "desktop.notifications", {});
+    fixture.send("notifications", { notifications: [MainProcessTests.wireNotification(1, "Alarm")], quietDevices: [], mutedModules: [], sequence: 1 });
+    window.isMinimizedNow = true;
+    const calls: string[] = [];
+    const clicks = [() => electron.notifications.created[0]?.click(), () => fixture.click("Alarm"), () => fixture.click("Open Noldova Desktop Sample"), () => electron.app.emit("second-instance")];
+
+    for (const click of clicks) {
+      window.calls.splice(0);
+      click();
+      calls.push(window.calls.join(","));
+    }
+
+    Assert.areEqual("restore,focus|restore,show,focus|restore,show,focus|restore,show,focus", calls.join("|"));
+    Assert.areEqual(JSON.stringify([["desktop:notificationOpened", "1"], ["desktop:notificationOpened", "1"]]),
+      JSON.stringify(window.webContents.sent.filter(t => t[0] === "desktop:notificationOpened")));
   }
 
   @TestMethod
@@ -1360,6 +1454,23 @@ export class MainProcessTests {
 
     Assert.areEqual("appendSwitch enable-features WaylandWindowDecorations,UseOzonePlatform,GlobalShortcutsPortalPreferredTrigger",
       electron.app.calls.filter(t => t.startsWith("appendSwitch enable-features")).join(","));
+  }
+
+  @TestMethod
+  public async partitionsTheEnginesConnectionsBeforeReadyOnlyWhenAModuleAsksAndLogsDeclarationsItCantRead(): Promise<void> {
+    const features = async (partitioned: boolean | Error, platform: string, enabled: string = String.empty): Promise<string> => {
+      const electron = new FakeElectron(true, true);
+      electron.app.switches.set("enable-features", enabled);
+      const process = new FakeMainProcessEnvironment(platform);
+      process.partitioned = partitioned;
+      await MainProcessStartFixture.startAsync(electron, process);
+      return `${electron.app.calls.filter(t => t.startsWith("appendSwitch enable-features")).join(",")}|${process.errors.includes("so it runs without partitioned connections: Error: unreadable")}`;
+    };
+
+    Assert.areEqual("appendSwitch enable-features PartitionConnectionsByNetworkIsolationKey|false", await features(true, "win32"));
+    Assert.areEqual("appendSwitch enable-features Own,GlobalShortcutsPortalPreferredTrigger,PartitionConnectionsByNetworkIsolationKey|false",
+      await features(true, "linux", "Own"));
+    Assert.areEqual("|true", await features(new Error("unreadable"), "darwin"));
   }
 
   @TestMethod
@@ -2510,7 +2621,7 @@ export class MainProcessTests {
 
     Assert.areEqual(JSON.stringify([
       { windows: [{ handle: window.id * 1000, processId: 1000 }] },
-      { shortcuts: [{ key: "Mod+Shift+Period", command: "desktop.stopAgentControl", isGlobal: true }, ...MainProcessTests.MAC_KEYS] }
+      { shortcuts: [{ key: "Ctrl+Shift+Period", command: "desktop.stopAgentControl", isGlobal: true }, ...MainProcessTests.MAC_KEYS] }
     ]), JSON.stringify(ready));
     Assert.areEqual(JSON.stringify({ shortcuts: [
       { key: "Ctrl+Alt+F12", command: "desktop.stopAgentControl", isGlobal: true },
@@ -2536,7 +2647,7 @@ export class MainProcessTests {
     Assert.areEqual(JSON.stringify({ windows: [{ handle: hasHandle ? window.id * 1000 : null, processId: 1000 }] }),
       JSON.stringify(MainProcessTests.last(connection, MainProcessTests.WINDOWS)));
     Assert.areEqual(hasHandle ? 1 : 0, window.mediaSourceReads);
-    Assert.areEqual(JSON.stringify({ shortcuts: [{ key: "Mod+Shift+Period", command: "desktop.stopAgentControl", isGlobal: true }] }),
+    Assert.areEqual(JSON.stringify({ shortcuts: [{ key: "Ctrl+Shift+Period", command: "desktop.stopAgentControl", isGlobal: true }] }),
       JSON.stringify(MainProcessTests.last(connection, MainProcessTests.SHORTCUTS)));
   }
 
@@ -2557,7 +2668,7 @@ export class MainProcessTests {
 
     Assert.areEqual(JSON.stringify(MainProcessTests.last(first, MainProcessTests.WINDOWS)), JSON.stringify(MainProcessTests.last(second, MainProcessTests.WINDOWS)));
     Assert.areEqual(JSON.stringify({ shortcuts: [
-      { key: "Mod+Shift+Period", command: "desktop.stopAgentControl", isGlobal: true },
+      { key: "Ctrl+Shift+Period", command: "desktop.stopAgentControl", isGlobal: true },
       { key: "Mod+B", command: "desktop.toggleLeftDock", isGlobal: false }
     ] }), JSON.stringify(MainProcessTests.last(second, MainProcessTests.SHORTCUTS)));
   }

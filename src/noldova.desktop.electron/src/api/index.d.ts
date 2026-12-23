@@ -20,7 +20,7 @@ import { type CancellationToken, type Logger, type ProgressInfo, Provider, type 
 
 import { type ArgumentException, Exception, type ExceptionOptions } from "@noldova/context.exceptions";
 import type { JsonException, JsonObject, JsonValue } from "@noldova/context.json";
-import type { Event, Failure, FileGrant, NotificationBroadcast, QualifiedName, QuitAnswer, Response, RuntimeHandover, StopPolicy, UpdateProcess, WebViewDeclaration, WindowStateKey, WorkReport } from "@noldova/desktop.protocol";
+import type { CommandRun, Event, Failure, FileGrant, NotificationBroadcast, QualifiedName, QuitAnswer, Response, RuntimeHandover, StopPolicy, UpdateProcess, WebViewDeclaration, WindowStateKey, WorkReport } from "@noldova/desktop.protocol";
 import {
   type AttachOptions, type ConnectionException, type DataDirectory, type DiagnosticRedactor, type Installation, type IProcessStarter, type IRuntimeClientListener, type IWindowsProcessApi,
   LaunchException, type LaunchSettings, type ProcessPresence, type ProductTrayItem, type SystemCommand, type UpdateBarrier, type UpdateBarrierStatus
@@ -344,34 +344,34 @@ export interface IQuitHost {
 
   /**
    * Asks the open windows' documents that have a close check whether they may close, one window at a time, stopping
-   * at the first window that keeps a document open; nothing saves.
+   * at the first window that stays open; nothing saves.
    *
-   * @returns A promise of whether every window's documents may close.
+   * @returns A promise of `null` when every window's documents may close, or of the window that stays open and why.
    * @example
    * ```ts
-   * import type { IQuitHost } from "@noldova/desktop.electron";
+   * import type { IQuitHost, QuitRefusal } from "@noldova/desktop.electron";
    *
-   * export function askAsync(host: IQuitHost): Promise<boolean> {
+   * export function askAsync(host: IQuitHost): Promise<QuitRefusal | null> {
    *   return host.askAllAsync();
    * }
    * ```
    */
-  askAllAsync(): Promise<boolean>;
+  askAllAsync(): Promise<QuitRefusal | null>;
 
   /**
    * Asks every open window to save, without asking its documents again.
    *
-   * @returns A promise of whether every window saved; a window whose save failed keeps Noldova Desktop Sample open.
+   * @returns A promise of `null` when every window saved, or of the windows that keep Noldova Desktop Sample open and why.
    * @example
    * ```ts
-   * import type { IQuitHost } from "@noldova/desktop.electron";
+   * import type { IQuitHost, QuitRefusal } from "@noldova/desktop.electron";
    *
-   * export function saveAsync(host: IQuitHost): Promise<boolean> {
+   * export function saveAsync(host: IQuitHost): Promise<QuitRefusal | null> {
    *   return host.saveAllAsync();
    * }
    * ```
    */
-  saveAllAsync(): Promise<boolean>;
+  saveAllAsync(): Promise<QuitRefusal | null>;
 
   /**
    * Asks the runtime to stop unless another client uses it, which keeps it running with its work.
@@ -430,6 +430,38 @@ export interface IQuitHost {
    * ```
    */
   exit(): void;
+}
+
+/**
+ * Why a quit stopped, and the windows whose own answers stopped it.
+ */
+export declare class QuitRefusal {
+  /**
+   * What the main process answers the runtime.
+   */
+  public readonly answer: QuitAnswer;
+
+  /**
+   * The windows that stay open. {@link QuitFlow.canCloseAsync} refuses only their closes made while the quit was asking.
+   */
+  public readonly windows: readonly IQuitPrompt[];
+
+  /**
+   * Creates the refusal.
+   *
+   * @param answer What the main process answers the runtime.
+   * @param windows The windows that stay open.
+   * @example
+   * ```ts
+   * import { type IQuitPrompt, QuitRefusal } from "@noldova/desktop.electron";
+   * import { QuitAnswer } from "@noldova/desktop.protocol";
+   *
+   * export function refuse(prompt: IQuitPrompt): QuitRefusal {
+   *   return new QuitRefusal(QuitAnswer.SaveFailed, [prompt]);
+   * }
+   * ```
+   */
+  public constructor(answer: QuitAnswer, windows: readonly IQuitPrompt[]);
 }
 
 /**
@@ -1810,8 +1842,9 @@ export declare class QuitFlow implements ICloseGuard {
   public get isQuitting(): boolean;
 
   /**
-   * See {@link ICloseGuard.canCloseAsync}. While a quit runs, closing the window that asks its question cancels the
-   * quit; the window is then judged as any other once the quit has ended, and stays open when Noldova Desktop Sample exits.
+   * See {@link ICloseGuard.canCloseAsync}. Closing the window that asks about running work cancels that
+   * question before the close proceeds. A window that refuses
+   * or fails to save during Quit also stays open when it was closed meanwhile; another window's close proceeds.
    *
    * @param prompt The closing window.
    * @returns A promise of whether the window may close.
@@ -1830,7 +1863,8 @@ export declare class QuitFlow implements ICloseGuard {
    * Quits Noldova Desktop Sample, or joins the quit already running.
    *
    * @returns A promise of `null` once Noldova Desktop Sample exits, or of why it stayed open: `Stayed` when the person kept it open,
-   * `KeptOpen` when the person kept open a document that asked whether it may close, `SaveFailed` when a window could not save.
+   * `KeptOpen` when the person kept open a document that asked whether it may close, `KeptUnsavedText` when a window with unsaved text
+   * didn't answer in time and the person kept it open, `SaveFailed` when a window could not save.
    * @example
    * ```ts
    * import type { QuitAnswer } from "@noldova/desktop.protocol";
@@ -1921,6 +1955,12 @@ export interface IMainProcessEnvironment {
    * `realpath`, `rename` and `readdir` from `fs/promises`.
    */
   readonly files: IMainProcessFiles;
+
+  /**
+   * Reads an item before it goes to the system's trash: `lstat`, `realpath` and `statfs` from `fs/promises` of
+   * Electron's `node:original-fs`, which reads an `.asar` archive as the file it is.
+   */
+  readonly diskFiles: IDiskFiles;
 
   /**
    * Identifies processes by process id and start time, for the launch barrier and the update stop.
@@ -2094,6 +2134,22 @@ export interface IMainProcessEnvironment {
    * ```
    */
   isElevated(): boolean;
+
+  /**
+   * Reads whether a module's `webViews.json` asks for partitioned connections, before the engine starts, since the engine takes it
+   * only then.
+   *
+   * @returns Whether one does; it throws when the declarations can't be read, which the main process logs and starts without it.
+   * @example
+   * ```ts
+   * import type { IMainProcessEnvironment } from "@noldova/desktop.electron";
+   *
+   * export function describeConnections(process: IMainProcessEnvironment): string {
+   *   return process.areWebConnectionsPartitioned() ? "partitioned" : "shared";
+   * }
+   * ```
+   */
+  areWebConnectionsPartitioned(): boolean;
 
   /**
    * Reads the `webViews.json` declarations of the app's modules from the runtime's build, so the main process opens web views only for a
@@ -2468,6 +2524,16 @@ export interface IWebViewFrame {
   readonly frameTreeNodeId: number;
 
   /**
+   * The origin of the document the frame shows, `"null"` for an opaque one; left out when the engine gives none.
+   */
+  readonly origin?: string;
+
+  /**
+   * The frame that holds this one, or `null` for the page itself; left out when the engine gives none.
+   */
+  readonly parent?: IWebViewFrame | null;
+
+  /**
    * Runs code in the frame's page, as the host does to send a frame to its refused page.
    *
    * @param code - The code to run.
@@ -2658,7 +2724,7 @@ export interface IApplicationHost {
   /**
    * Reads where a system folder is.
    *
-   * @param name The folder's name; the main process reads only `downloads`, where a module's save dialog starts.
+   * @param name The folder's name; the main process reads `downloads`, where a module's save dialog starts, and `sessionData`, which holds the web views' profiles.
    * @returns The folder's path.
    * @throws When the system has no such folder.
    * @example
@@ -2670,7 +2736,7 @@ export interface IApplicationHost {
    * }
    * ```
    */
-  getPath(name: "downloads"): string;
+  getPath(name: "downloads" | "sessionData"): string;
 
   /**
    * Claims the single-instance lock.
@@ -3477,6 +3543,215 @@ export interface IContextMenuParams {
 }
 
 /**
+ * What the engine can do with the field or selection under a context menu.
+ */
+export interface IWebViewEditFlags {
+  /**
+   * Whether there is an edit to undo.
+   */
+  readonly canUndo: boolean;
+
+  /**
+   * Whether there is an undone edit to redo.
+   */
+  readonly canRedo: boolean;
+
+  /**
+   * Whether the selection can be cut.
+   */
+  readonly canCut: boolean;
+
+  /**
+   * Whether the selection can be copied.
+   */
+  readonly canCopy: boolean;
+
+  /**
+   * Whether the field takes a paste.
+   */
+  readonly canPaste: boolean;
+
+  /**
+   * Whether the selection can be deleted.
+   */
+  readonly canDelete: boolean;
+
+  /**
+   * Whether everything can be selected.
+   */
+  readonly canSelectAll: boolean;
+
+  /**
+   * Whether the field takes styled text.
+   */
+  readonly canEditRichly: boolean;
+}
+
+/**
+ * The state of the video or sound under a context menu.
+ */
+export interface IWebViewMediaFlags {
+  /**
+   * Whether it failed.
+   */
+  readonly inError: boolean;
+
+  /**
+   * Whether it is paused.
+   */
+  readonly isPaused: boolean;
+
+  /**
+   * Whether it is muted.
+   */
+  readonly isMuted: boolean;
+
+  /**
+   * Whether it has sound.
+   */
+  readonly hasAudio: boolean;
+
+  /**
+   * Whether it starts again at its end.
+   */
+  readonly isLooping: boolean;
+
+  /**
+   * Whether it can start again at its end.
+   */
+  readonly canLoop: boolean;
+
+  /**
+   * Whether the engine's controls show.
+   */
+  readonly isControlsVisible: boolean;
+
+  /**
+   * Whether the engine's controls can be shown and hidden.
+   */
+  readonly canToggleControls: boolean;
+}
+
+/**
+ * The frame a menu opened in, as Electron's `WebFrameMain` gives it.
+ * The two ids name the document the frame holds only together, and change when a navigation gives the frame another host.
+ */
+export interface IWebViewMenuFrame {
+  /**
+   * The engine's id of the process that shows the frame.
+   */
+  readonly processId: number;
+
+  /**
+   * The frame's id in that process.
+   */
+  readonly routingId: number;
+
+  /**
+   * Whether the frame has left its page.
+   */
+  readonly detached: boolean;
+
+  /**
+   * The frame around this one, or null for the page's own.
+   */
+  readonly parent: IWebViewMenuFrame | null;
+
+  /**
+   * Tells whether the frame is gone, after which its ids and parent can't be read.
+   *
+   * @returns Whether the frame is gone.
+   * @example
+   * ```ts
+   * import type { IWebViewMenuFrame } from "@noldova/desktop.electron";
+   *
+   * export function isLive(frame: IWebViewMenuFrame): boolean {
+   *   return !frame.isDestroyed() && !frame.detached;
+   * }
+   * ```
+   */
+  isDestroyed(): boolean;
+
+  /**
+   * Runs a script in the frame's page.
+   *
+   * @param code The script.
+   * @returns A promise of the script's value; rejected when the script throws or the frame is gone.
+   */
+  executeJavaScript(code: string): Promise<unknown>;
+}
+
+/**
+ * What Electron reports about a right click or a context menu key in a web view's page.
+ */
+export interface IWebViewMenuParams extends IContextMenuParams {
+  /**
+   * The frame the menu opened in, or null when it has already navigated or gone.
+   */
+  readonly frame: IWebViewMenuFrame | null;
+
+  /**
+   * The page's address.
+   */
+  readonly pageURL: string;
+
+  /**
+   * The address of the frame under the menu, or empty when it is the page itself.
+   */
+  readonly frameURL: string;
+
+  /**
+   * The address of the link under the menu, or empty.
+   */
+  readonly linkURL: string;
+
+  /**
+   * The link's text, or empty.
+   */
+  readonly linkText: string;
+
+  /**
+   * The address of the media under the menu, or empty.
+   */
+  readonly srcURL: string;
+
+  /**
+   * The kind of media under the menu, such as `image`, or `none`.
+   */
+  readonly mediaType: string;
+
+  /**
+   * Whether the menu opened on an image with contents.
+   */
+  readonly hasImageContents: boolean;
+
+  /**
+   * The selected text, or empty.
+   */
+  readonly selectionText: string;
+
+  /**
+   * Whether the menu opened on a field the person can type in.
+   */
+  readonly isEditable: boolean;
+
+  /**
+   * The kind of form control under the menu, such as `input-password`, or `none`.
+   */
+  readonly formControlType: string;
+
+  /**
+   * What can be done with the field or selection.
+   */
+  readonly editFlags: IWebViewEditFlags;
+
+  /**
+   * The state of the video or sound.
+   */
+  readonly mediaFlags: IWebViewMediaFlags;
+}
+
+/**
  * Gives the web views of a window's module panes their profiles and pages, as Electron's sessions and `<webview>` guests provide them.
  */
 export interface IWebViewEngine {
@@ -3649,6 +3924,82 @@ export interface IWindowOpenDetails {
    * Electron always gives it; without it, the request's event carries none.
    */
   readonly disposition?: string;
+
+  /**
+   * The window features the page asked for, such as `popup` or `noopener`, comma separated, as Electron gives them.
+   */
+  readonly features?: string;
+}
+
+/**
+ * A small window the host opened for a page's popup request, which keeps its tie to the page that asked.
+ */
+export interface IPopUpWindow {
+  /**
+   * The pop-up's page.
+   */
+  readonly contents: IWebViewContents;
+
+  /**
+   * The origin of the empty document the pop-up opened with, which is its opener's, or null when it has none of its own.
+   */
+  readonly openerOrigin: string | null;
+
+  /**
+   * Shows the origin of the pop-up's document in its title bar, outside the page's reach.
+   */
+  showOrigin(): void;
+
+  /**
+   * Closes the pop-up.
+   */
+  close(): void;
+
+  /**
+   * Whether the pop-up is closed and gone.
+   */
+  isDestroyed(): boolean;
+
+  /**
+   * Listens for the pop-up to close.
+   *
+   * @param event `closed`.
+   * @param listener Runs once the pop-up is closed.
+   */
+  on(event: "closed", listener: () => void): unknown;
+}
+
+/**
+ * The host's answer to a page's request for a new window: refused, or a pop-up window the host prepares before it loads anything.
+ */
+export declare class WindowOpenAnswer {
+  /**
+   * The answer that refuses the window.
+   */
+  public static readonly denied: WindowOpenAnswer;
+
+  /**
+   * Prepares the pop-up the engine opens, before its page loads anything, or `null` when the window is refused.
+   */
+  public readonly open: ((window: IPopUpWindow) => void) | null;
+
+  /**
+   * Creates the answer.
+   *
+   * @param open Prepares the pop-up, or `null` to refuse the window.
+   * @example
+   * ```ts
+   * import { WindowOpenAnswer, type IPopUpWindow } from "@noldova/desktop.electron";
+   *
+   * export const answer: WindowOpenAnswer = new WindowOpenAnswer((window: IPopUpWindow) => window.showOrigin());
+   * ```
+   */
+  public constructor(open: ((window: IPopUpWindow) => void) | null);
+
+  /**
+   * Whether the engine opens the window.
+   */
+  public get isAllowed(): boolean;
 }
 
 /**
@@ -3664,6 +4015,26 @@ export interface IWebViewInputEvent {
    * A key event's key, as the DOM's `KeyboardEvent.key` names it, such as `a`, `Escape` or `Shift`; other events have none.
    */
   readonly key?: string;
+
+  /**
+   * A mouse event's distance from the top of the screen, in pixels, the same whichever of the page's frames the pointer is over; other events have none.
+   */
+  readonly globalY?: number;
+}
+
+/**
+ * A mouse event on its way to a web view's page, as Electron's `before-mouse-event` reports it.
+ */
+export interface IWebViewPointerEvent extends IWebViewInputEvent {
+  /**
+   * The pointer's horizontal position in the view, in device-independent pixels whatever the page's zoom.
+   */
+  readonly x: number;
+
+  /**
+   * The pointer's vertical position in the view, in device-independent pixels whatever the page's zoom.
+   */
+  readonly y: number;
 }
 
 /**
@@ -3775,6 +4146,31 @@ export interface IWebViewGuest {
 }
 
 /**
+ * The frame that wrote to a web view's console, as Electron's `WebFrameMain` gives it.
+ */
+export interface IWebViewConsoleFrame {
+  /**
+   * The frame's origin, such as `https://example.com`, or `null` as text for one without its own.
+   */
+  readonly origin: string;
+}
+
+/**
+ * A line a web view's page wrote to its console, as Electron's event gives it.
+ */
+export interface IWebViewConsoleMessage {
+  /**
+   * The line's text.
+   */
+  readonly message: string;
+
+  /**
+   * The frame that wrote it, or null when it has gone.
+   */
+  readonly frame: IWebViewConsoleFrame | null;
+}
+
+/**
  * A web view's page, as Electron's `WebContents` provides it.
  */
 export interface IWebViewContents {
@@ -3803,6 +4199,21 @@ export interface IWebViewContents {
    * ```
    */
   loadURL(url: string): Promise<void>;
+
+  /**
+   * Starts the process of a page that has loaded nothing, so the page's debugger answers before its first load.
+   * The page keeps its empty address and gets no history entry, so a kept history can still be restored into it.
+   *
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function prepare(contents: IWebViewContents): void {
+   *   contents.startProcess();
+   * }
+   * ```
+   */
+  startProcess(): void;
 
   /**
    * Reads the page's address.
@@ -3871,6 +4282,38 @@ export interface IWebViewContents {
   readHistoryEntry(offset: number): string | null;
 
   /**
+   * Reads the id that a frame of the page keeps while it exists, which its requests and navigations carry.
+   *
+   * @param processId The id of the frame's process.
+   * @param routingId The frame's id in that process.
+   * @returns The frame's id, or null when the page has no such frame now.
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function isFrameOf(contents: IWebViewContents, processId: number, routingId: number): boolean {
+   *   return contents.readFrameId(processId, routingId) !== null;
+   * }
+   * ```
+   */
+  readFrameId(processId: number, routingId: number): number | null;
+
+  /**
+   * Reads the ids of the frames the page has now, its main frame's among them.
+   *
+   * @returns The ids, each the one `readFrameId` gives for its frame.
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function hasFrame(contents: IWebViewContents, frame: number): boolean {
+   *   return contents.readFrameIds().includes(frame);
+   * }
+   * ```
+   */
+  readFrameIds(): readonly number[];
+
+  /**
    * Reads the page's history with each entry's page state, as Chromium last stored it, for a page that replaces this one to restore.
    *
    * @returns The entries and the current one's index.
@@ -3924,17 +4367,17 @@ export interface IWebViewContents {
   /**
    * Answers the page's requests for a new window.
    *
-   * @param handler Receives each request's address and referrer, and answers it.
+   * @param handler Receives each request's address, referrer, disposition and features, and answers it.
    * @example
    * ```ts
-   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   * import { WindowOpenAnswer, type IWebViewContents } from "@noldova/desktop.electron";
    *
    * export function refuseWindows(contents: IWebViewContents): void {
-   *   contents.setWindowOpenHandler(() => ({ action: "deny" }));
+   *   contents.setWindowOpenHandler(() => WindowOpenAnswer.denied);
    * }
    * ```
    */
-  setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenHandlerResponse): void;
+  setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenAnswer): void;
 
   /**
    * Sets which routes real-time media may take.
@@ -3997,6 +4440,13 @@ export interface IWebViewContents {
   isKeyboardOnHost(): boolean;
 
   /**
+   * Reads the view's frame the keyboard's focus is in, the only one an edit such as `paste` may reach.
+   *
+   * @returns The frame, the page's own or one inside it; `null` while the focus is outside the view.
+   */
+  readFocusedFrame(): IWebViewMenuFrame | null;
+
+  /**
    * Whether the page's focused frame has a text field in focus: an editable element, a text-like input, a text area or a
    * select, so that a watched `Space` types there rather than starting a gesture.
    *
@@ -4011,6 +4461,77 @@ export interface IWebViewContents {
    * @returns A promise that settles once the page has taken the text.
    */
   insertText(text: string): Promise<void>;
+
+  /**
+   * Undoes the last edit of the focused field.
+   */
+  undo(): void;
+
+  /**
+   * Redoes the last edit undone.
+   */
+  redo(): void;
+
+  /**
+   * Cuts the selection of the focused field to the clipboard.
+   */
+  cut(): void;
+
+  /**
+   * Copies the selection to the clipboard.
+   */
+  copy(): void;
+
+  /**
+   * Pastes the clipboard into the focused field.
+   */
+  paste(): void;
+
+  /**
+   * Pastes the clipboard into the focused field as plain text.
+   */
+  pasteAndMatchStyle(): void;
+
+  /**
+   * Deletes the selection of the focused field.
+   */
+  delete(): void;
+
+  /**
+   * Selects everything in the focused field, or in the page.
+   */
+  selectAll(): void;
+
+  /**
+   * Replaces the misspelled word at the caret.
+   *
+   * @param text The replacement.
+   */
+  replaceMisspelling(text: string): void;
+
+  /**
+   * Copies the image at a point of the page to the clipboard.
+   *
+   * @param x The point's horizontal position, as a context menu's parameters give it.
+   * @param y The point's vertical position.
+   */
+  copyImageAt(x: number, y: number): void;
+
+  /**
+   * Opens the developer tools on the element at a point of the page.
+   *
+   * @param x The point's horizontal position, as a context menu's parameters give it.
+   * @param y The point's vertical position.
+   */
+  inspectElement(x: number, y: number): void;
+
+  /**
+   * Adds styles to the page that it can't override or remove, until it navigates.
+   *
+   * @param styles The styles.
+   * @returns A promise that settles once the page has them, and rejects when it can't take them.
+   */
+  insertUserStylesAsync(styles: string): Promise<void>;
 
   /**
    * Runs scripts in an isolated world of the page's main frame, which the page's own scripts can't reach.
@@ -4031,6 +4552,23 @@ export interface IWebViewContents {
   executeJavaScriptInMainFrame(code: string): Promise<unknown>;
 
   /**
+   * Runs a script in the main world of the one frame inside the page's current main frame, at any depth, that has loaded the address.
+   *
+   * @param url The address the frame has loaded.
+   * @param code The script to run.
+   * @returns The script's result in that frame, or `null` when none or more than one of the frames has the address.
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function frameTitleAsync(contents: IWebViewContents, url: string): Promise<unknown> {
+   *   return contents.executeJavaScriptInFrame(url, "document.title");
+   * }
+   * ```
+   */
+  executeJavaScriptInFrame(url: string, code: string): Promise<unknown>;
+
+  /**
    * Runs a script in the isolated world of the page's current main frame that has the name, through the protocol, at once, even while
    * the page still loads. The world with a name is the frame's same world each time, and the page's own scripts can't reach it.
    *
@@ -4039,6 +4577,23 @@ export interface IWebViewContents {
    * @returns A promise that settles with the script's result, by value, once the page's renderer has run it.
    */
   executeJavaScriptInNamedWorld(worldName: string, code: string): Promise<unknown>;
+
+  /**
+   * Listens for the page going full screen, once the main process allowed its request, or leaving it.
+   *
+   * @param event The event's name.
+   * @param listener Runs on each event.
+   * @returns Electron's own return value, which the main process does not use.
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function watchFullScreen(contents: IWebViewContents, entered: () => void): void {
+   *   contents.on("enter-html-full-screen", entered);
+   * }
+   * ```
+   */
+  on(event: "enter-html-full-screen" | "leave-html-full-screen", listener: () => void): unknown;
 
   /**
    * Listens for a frame about to navigate, which the listener may cancel.
@@ -4099,6 +4654,24 @@ export interface IWebViewContents {
   on(event: "before-input-event", listener: (event: IPreventableEvent, input: IWebViewInput) => void): unknown;
 
   /**
+   * Listens for a navigation of the page or one of its frames to another document, once it has happened.
+   *
+   * @param event The event's name.
+   * @param listener Receives the address, the response's code and status, whether the page's own frame navigated, and the ids of the frame's process and of the frame in it.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "did-frame-navigate", listener: (event: unknown, url: string, code: number, status: string, isMainFrame: boolean, processId: number, routingId: number) => void): unknown;
+
+  /**
+   * Listens for a navigation of the page or one of its frames within its document.
+   *
+   * @param event The event's name.
+   * @param listener Receives the address, whether the page's own frame navigated, and the ids of the frame's process and of the frame in it.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "did-navigate-in-page", listener: (event: unknown, url: string, isMainFrame: boolean, processId: number, routingId: number) => void): unknown;
+
+  /**
    * Listens for a change of the page's loading, address or title, or for the contents being destroyed.
    *
    * @param event The event's name.
@@ -4108,13 +4681,30 @@ export interface IWebViewContents {
   on(event: "did-start-loading" | "did-stop-loading" | "dom-ready" | "did-navigate" | "did-navigate-in-page" | "page-title-updated" | "destroyed" | "blur", listener: () => void): unknown;
 
   /**
+   * Listens for a new document in the page's main frame.
+   *
+   * @param event The event's name.
+   * @param listener Called with the event and the address of the new document, which an engine may leave out; the host then reads the page's address.
+   * @returns Whatever the contents returns, such as itself.
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function followPage(contents: IWebViewContents, report: (url: string) => void): void {
+   *   contents.on("did-navigate", (_event, url) => report(url ?? contents.getURL()));
+   * }
+   * ```
+   */
+  on(event: "did-navigate", listener: (event: unknown, url?: string) => void): unknown;
+
+  /**
    * Listens for a load that failed.
    *
    * @param event The event's name.
-   * @param listener Receives the engine's code, its description, the address and whether the page's own frame failed.
+   * @param listener Receives the engine's code, its description, the address, whether the page's own frame failed, and the ids of the frame's process and of the frame in it.
    * @returns Electron's own return value, which the main process does not use.
    */
-  on(event: "did-fail-load", listener: (event: unknown, code: number, description: string, url: string, isMainFrame: boolean) => void): unknown;
+  on(event: "did-fail-load", listener: (event: unknown, code: number, description: string, url: string, isMainFrame: boolean, processId: number, routingId: number) => void): unknown;
 
   /**
    * Listens for the page's renderer process having gone.
@@ -4159,7 +4749,7 @@ export interface IWebViewContents {
    * @param listener Receives Electron's event and the mouse event.
    * @returns Electron's own return value, which the main process does not use.
    */
-  on(event: "before-mouse-event", listener: (event: unknown, input: IWebViewInputEvent) => void): unknown;
+  on(event: "before-mouse-event", listener: (event: unknown, input: IWebViewPointerEvent) => void): unknown;
 
   /**
    * Listens for a site or a proxy asking for credentials, which the listener answers.
@@ -4187,6 +4777,24 @@ export interface IWebViewContents {
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "zoom-changed", listener: (event: unknown, direction: string) => void): unknown;
+
+  /**
+   * Listens for the person asking for a context menu in the page, which the page did not take for a menu of its own.
+   *
+   * @param event The event's name.
+   * @param listener Receives the event and what is under the menu.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "context-menu", listener: (event: unknown, params: IWebViewMenuParams) => void): unknown;
+
+  /**
+   * Listens for lines in the console of the page and its frames, from their own scripts and the host's.
+   *
+   * @param event The event's name.
+   * @param listener Receives each line.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "console-message", listener: (event: IWebViewConsoleMessage) => void): unknown;
 
   /**
    * Listens for the page naming its icons, after a navigation or when it changes them.
@@ -4232,10 +4840,11 @@ export interface IWebViewDebugger {
   detach(): void;
 
   /**
-   * Sends a call to the view's own page, never to a child target's session.
+   * Sends a call to the view's own page, or to one of its frames that runs in its own process.
    *
    * @param method The protocol method, such as `Page.captureScreenshot`.
    * @param params Its parameters.
+   * @param sessionId The frame's session; left out, the call goes to the page. A module's calls never name one.
    * @returns The reply; a refused call rejects with the engine's message.
    * @example
    * ```ts
@@ -4246,7 +4855,7 @@ export interface IWebViewDebugger {
    * }
    * ```
    */
-  sendCommand(method: string, params: object): Promise<unknown>;
+  sendCommand(method: string, params: object, sessionId?: string): Promise<unknown>;
 
   /**
    * Listens for the page's protocol events.
@@ -4383,13 +4992,146 @@ export interface IWebViewDownloadItem {
 }
 
 /**
+ * What becomes of a request before it goes out.
+ */
+export interface IWebViewRequestAnswer {
+  /**
+   * Whether the request is cancelled.
+   */
+  readonly cancel: boolean;
+
+  /**
+   * The address the request goes to instead, as if the server had redirected it there; left out, it goes to its own.
+   */
+  readonly redirectURL?: string;
+}
+
+/**
+ * What becomes of a response before the page reads it.
+ */
+export interface IWebViewResponseAnswer {
+  /**
+   * Whether the response is cancelled.
+   */
+  readonly cancel: boolean;
+
+  /**
+   * All the headers the page gets in place of the server's; left out, it gets the server's.
+   */
+  readonly responseHeaders?: Record<string, string[]>;
+}
+
+/**
+ * What becomes of a request whose headers are known.
+ */
+export interface IWebViewHeadersAnswer {
+  /**
+   * Whether the request is cancelled.
+   */
+  readonly cancel: boolean;
+
+  /**
+   * The headers the request goes out with, in place of its own; left out, its own stay.
+   */
+  readonly requestHeaders?: Record<string, string>;
+}
+
+/**
+ * Which of a page's frames asks for a permission, as Electron describes it.
+ */
+export interface IWebViewPermissionRequest {
+  /**
+   * The address the frame that asks has loaded.
+   */
+  readonly requestingUrl: string;
+
+  /**
+   * Whether the page's own frame asks, rather than one of its frames.
+   */
+  readonly isMainFrame: boolean;
+}
+
+/**
+ * Reads what the sites of a web view profile store, through the engine's developer tools protocol on a page that no window shows.
+ * The page takes a site's address without asking the network for anything and runs no script.
+ */
+export interface IWebViewStorageReader {
+  /**
+   * The id of the page's web contents, or null while none is open. The host lets that page load only the empty document with which it takes a site's address.
+   */
+  readonly contentsId: number | null;
+
+  /**
+   * Reads the hosts that cookies of the session belong to.
+   *
+   * @returns The hosts, one per cookie, as the engine writes a cookie's domain, so with a leading dot when the cookie also goes to the hosts under it.
+   * @example
+   * ```ts
+   * import type { IWebViewStorageReader } from "@noldova/desktop.electron";
+   *
+   * export async function hasCookiesAsync(reader: IWebViewStorageReader): Promise<boolean> {
+   *   return (await reader.readCookieHostsAsync()).length > 0;
+   * }
+   * ```
+   */
+  readCookieHostsAsync(): Promise<readonly string[]>;
+
+  /**
+   * Gives the page the address of a site, so that the engine answers for that site's storage.
+   *
+   * @param origin The site's origin, such as `https://example.com`.
+   * @returns A promise that settles once the page has the address; it rejects when the engine can't load it.
+   * @example
+   * ```ts
+   * import type { IWebViewStorageReader } from "@noldova/desktop.electron";
+   *
+   * export function openAsync(reader: IWebViewStorageReader): Promise<void> {
+   *   return reader.openAsync("https://example.com");
+   * }
+   * ```
+   */
+  openAsync(origin: string): Promise<void>;
+
+  /**
+   * Sends the page a method of the developer tools protocol.
+   *
+   * @param method The method's name.
+   * @param params Its parameters.
+   * @returns The engine's answer; it rejects when the engine refuses the method.
+   * @example
+   * ```ts
+   * import type { IWebViewStorageReader } from "@noldova/desktop.electron";
+   *
+   * export function readUsageAsync(reader: IWebViewStorageReader): Promise<unknown> {
+   *   return reader.sendAsync("Storage.getUsageAndQuota", { origin: "https://example.com" });
+   * }
+   * ```
+   */
+  sendAsync(method: string, params: object): Promise<unknown>;
+
+  /**
+   * Closes the page, if one was opened.
+   *
+   * @example
+   * ```ts
+   * import type { IWebViewStorageReader } from "@noldova/desktop.electron";
+   *
+   * export function finish(reader: IWebViewStorageReader): void {
+   *   reader.close();
+   * }
+   * ```
+   */
+  close(): void;
+}
+
+/**
  * A web view profile's session: the permissions, requests and downloads of its pages, as Electron's `Session` provides them.
  */
-export interface IWebViewSession {
+export interface IWebViewSession extends ISpellCheckHost {
   /**
    * Answers permission requests.
    *
-   * @param handler Receives the page that asks, if any, the permission and the callback that grants or denies it.
+   * @param handler Receives the page that asks, if any, the permission, the callback that grants or denies it, and which of the page's frames asks.
    * @example
    * ```ts
    * import type { IWebViewSession } from "@noldova/desktop.electron";
@@ -4399,7 +5141,8 @@ export interface IWebViewSession {
    * }
    * ```
    */
-  setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void) => void): void;
+  setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void,
+    request: IWebViewPermissionRequest) => void): void;
 
   /**
    * Answers permission checks.
@@ -4425,7 +5168,7 @@ export interface IWebViewSession {
   /**
    * Judges every request of the session before it goes out.
    *
-   * @param listener Receives the request and the callback that lets it go or cancels it.
+   * @param listener Receives the request and the callback that lets it go, sends it to another address or cancels it.
    * @example
    * ```ts
    * import type { IWebViewSession } from "@noldova/desktop.electron";
@@ -4435,21 +5178,21 @@ export interface IWebViewSession {
    * }
    * ```
    */
-  onBeforeRequest(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void;
+  onBeforeRequest(listener: (request: IWebViewRequest, callback: (response: IWebViewRequestAnswer) => void) => void): void;
 
   /**
    * Judges every request of the session once its headers are known.
    *
-   * @param listener Receives the request with its headers and the callback that lets it go or cancels it.
+   * @param listener Receives the request with its headers and the callback that lets it go, with other headers when the answer has them, or cancels it.
    */
-  onBeforeSendHeaders(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void;
+  onBeforeSendHeaders(listener: (request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void): void;
 
   /**
    * Judges every response of the session, a redirect's too, once its headers arrive and before the page reads it.
    *
-   * @param listener Receives the request, with the address the response came from when the engine knows it, and the callback that lets the response through or cancels it.
+   * @param listener Receives the request, with the address the response came from when the engine knows it, and the callback that lets the response through, with other headers when the answer has them, or cancels it.
    */
-  onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void;
+  onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: IWebViewResponseAnswer) => void) => void): void;
 
   /**
    * Listens for a response that redirects a request.
@@ -4457,6 +5200,13 @@ export interface IWebViewSession {
    * @param listener Receives the redirect, with the address the response came from when the engine knows it.
    */
   onBeforeRedirect(listener: (redirect: IWebViewRedirect) => void): void;
+
+  /**
+   * Reports the end of a request after its redirects, including a cancellation or network error.
+   *
+   * @param listener Receives the page's id when known, the request's id and whether it was given up, such as by a page that stopped loading, rather than answered in full or failed, and whether the engine or a request handler blocked it, as the engine does to a page load it drops for an older page. A session that leaves one of the last two out says it wasn't so.
+   */
+  onRequestEnded?(listener: (webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean) => void): void;
 
   /**
    * Listens for a download, which the listener may cancel.
@@ -4543,6 +5293,54 @@ export interface IWebViewSession {
    * ```
    */
   clearStorageDataAsync(): Promise<void>;
+
+  /**
+   * Clears what one site stored: the cookies of the origin's site, and the origin's own storage, cache and service workers.
+   *
+   * @param origin The site's origin, such as `https://example.com`.
+   * @returns A promise that settles once they are cleared.
+   * @throws ProfileNotClearedException asynchronously when the engine can't clear them; the host answers the module's call as `Unavailable`.
+   * @example
+   * ```ts
+   * import type { IWebViewSession } from "@noldova/desktop.electron";
+   *
+   * export function forgetSiteAsync(session: IWebViewSession): Promise<void> {
+   *   return session.clearSiteDataAsync("https://example.com");
+   * }
+   * ```
+   */
+  clearSiteDataAsync(origin: string): Promise<void>;
+
+  /**
+   * Opens a reader of what the sites of the session store, with which the host answers a module's `findStoredSitesAsync`.
+   * A session without it can't tell, and the host answers that question as unavailable.
+   *
+   * @returns The reader, which the host closes once it has its answer.
+   * @example
+   * ```ts
+   * import type { IWebViewSession, IWebViewStorageReader } from "@noldova/desktop.electron";
+   *
+   * export function readStorage(session: IWebViewSession): IWebViewStorageReader | null {
+   *   return session.openStorageReader?.() ?? null;
+   * }
+   * ```
+   */
+  openStorageReader?(): IWebViewStorageReader;
+
+  /**
+   * Reads where the session keeps its data, under which the host keeps the sessions of the profile's web views.
+   *
+   * @returns The folder's path, or null when the session keeps nothing on disk.
+   * @example
+   * ```ts
+   * import type { IWebViewSession } from "@noldova/desktop.electron";
+   *
+   * export function isPersistent(session: IWebViewSession): boolean {
+   *   return session.locateFolder() !== null;
+   * }
+   * ```
+   */
+  locateFolder(): string | null;
 }
 
 /**
@@ -4588,6 +5386,11 @@ export interface IWebViewRequest {
   readonly resourceType: string;
 
   /**
+   * Its method, such as `GET`.
+   */
+  readonly method?: string;
+
+  /**
    * The frame that asked, which for a `subFrame` load is the frame that navigates; `null` once it is gone.
    */
   readonly frame?: IWebViewFrame | null;
@@ -4601,6 +5404,16 @@ export interface IWebViewRequest {
    * The IP address its response came from, once a response has arrived and the engine connected to one.
    */
   readonly ip?: string;
+
+  /**
+   * The response's status, such as `200`; left out before there is one.
+   */
+  readonly statusCode?: number;
+
+  /**
+   * The response's headers, each name with its values; left out before there are any.
+   */
+  readonly responseHeaders?: Readonly<Record<string, string[]>>;
 }
 
 /**
@@ -4806,6 +5619,26 @@ export interface IWindowContents {
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "did-navigate", listener: (event: unknown, url: string) => void): unknown;
+
+  /**
+   * Listens for each key before the window's own page gets it.
+   *
+   * @param event The event's name.
+   * @param listener Receives Electron's event, which keeps the key from the page when prevented, and the key.
+   * @returns Electron's own return value, which the main process does not use.
+   * @example
+   * ```ts
+   * import type { IWindowContents } from "@noldova/desktop.electron";
+   *
+   * export function takeEscape(contents: IWindowContents): void {
+   *   contents.on("before-input-event", (event, input) => {
+   *     if (input.key === "Escape")
+   *       event.preventDefault();
+   *   });
+   * }
+   * ```
+   */
+  on(event: "before-input-event", listener: (event: IPreventableEvent, input: IWebViewInput) => void): unknown;
 
   /**
    * Listens for the page asking for a context menu, which Electron reports only when the page did not cancel the
@@ -5015,6 +5848,20 @@ export interface IWindowContents {
   selectAll(): void;
 
   /**
+   * Gives the window's page the keyboard's focus.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowContents } from "@noldova/desktop.electron";
+   *
+   * export function takeKeys(contents: IWindowContents): void {
+   *   contents.focus();
+   * }
+   * ```
+   */
+  focus(): void;
+
+  /**
    * Replaces the misspelled word around the page's selection, as one step that Undo reverts.
    *
    * @param text The replacement.
@@ -5043,6 +5890,36 @@ export interface IWindowContents {
    * ```
    */
   getOSProcessId(): number;
+
+  /**
+   * Reads the page's zoom.
+   *
+   * @returns The zoom as a factor, 1 for 100%.
+   * @example
+   * ```ts
+   * import type { IWindowContents } from "@noldova/desktop.electron";
+   *
+   * export function percentOf(contents: IWindowContents): number {
+   *   return Math.round(contents.getZoomFactor() * 100);
+   * }
+   * ```
+   */
+  getZoomFactor(): number;
+
+  /**
+   * Sets the page's zoom.
+   *
+   * @param factor The zoom as a factor, 1 for 100%.
+   * @example
+   * ```ts
+   * import type { IWindowContents } from "@noldova/desktop.electron";
+   *
+   * export function reset(contents: IWindowContents): void {
+   *   contents.setZoomFactor(1);
+   * }
+   * ```
+   */
+  setZoomFactor(factor: number): void;
 
   /**
    * Runs code in the page and gives its result, as Electron's `executeJavaScript` does; the main process runs it only in a hidden
@@ -5347,7 +6224,7 @@ export interface IShortcutHost {
    * import type { IShortcutHost } from "@noldova/desktop.electron";
    *
    * export function take(host: IShortcutHost, stop: () => void): boolean {
-   *   return host.register("CommandOrControl+Shift+.", stop);
+   *   return host.register("Control+Shift+.", stop);
    * }
    * ```
    */
@@ -5362,7 +6239,7 @@ export interface IShortcutHost {
    * import type { IShortcutHost } from "@noldova/desktop.electron";
    *
    * export function release(host: IShortcutHost): void {
-   *   host.unregister("CommandOrControl+Shift+.");
+   *   host.unregister("Control+Shift+.");
    * }
    * ```
    */
@@ -5695,6 +6572,21 @@ export interface IMainProcessWindow {
   getNormalBounds(): Rectangle;
 
   /**
+   * The bounds of the window's content, as the window is now.
+   *
+   * @returns The bounds in screen pixels.
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function topOf(window: IMainProcessWindow): number {
+   *   return window.getContentBounds().y;
+   * }
+   * ```
+   */
+  getContentBounds(): Rectangle;
+
+  /**
    * The window's media source id, `window:<id>:<n>`, whose id is its window handle on Windows, its window number on macOS
    * and its X11 window on Linux; the main process reads the app's windows for the runtime from it, except under Wayland.
    *
@@ -5769,6 +6661,36 @@ export interface IMainProcessWindow {
    * ```
    */
   isFullScreen(): boolean;
+
+  /**
+   * Puts the window in full screen or takes it out. On macOS the window gets a space of its own.
+   *
+   * @param isFullScreen Whether the window is in full screen.
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function fill(window: IMainProcessWindow): void {
+   *   window.setFullScreen(true);
+   * }
+   * ```
+   */
+  setFullScreen(isFullScreen: boolean): void;
+
+  /**
+   * Fills the display with the window on macOS without a space of its own, or puts it back; does nothing elsewhere.
+   *
+   * @param isFullScreen Whether the window fills the display.
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function fillInSpace(window: IMainProcessWindow): void {
+   *   window.setSimpleFullScreen(true);
+   * }
+   * ```
+   */
+  setSimpleFullScreen(isFullScreen: boolean): void;
 
   /**
    * Maximizes the window.
@@ -5879,6 +6801,21 @@ export interface IMainProcessWindow {
   isFocused(): boolean;
 
   /**
+   * The windows open over this one, such as a pop-up a page opened.
+   *
+   * @returns The open child windows.
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function isInUse(window: IMainProcessWindow): boolean {
+   *   return window.isFocused() || window.getChildWindows().some(t => t.isFocused());
+   * }
+   * ```
+   */
+  getChildWindows(): readonly Pick<IMainProcessWindow, "isFocused">[];
+
+  /**
    * Shows the window.
    *
    * @example
@@ -5891,6 +6828,20 @@ export interface IMainProcessWindow {
    * ```
    */
   show(): void;
+
+  /**
+   * Hides the window.
+   *
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function conceal(window: IMainProcessWindow): void {
+   *   window.hide();
+   * }
+   * ```
+   */
+  hide(): void;
 
   /**
    * Restores a minimized window.
@@ -5962,6 +6913,15 @@ export interface IMainProcessWindow {
   on(event: "resize", listener: () => void): unknown;
 
   /**
+   * Listens for the end of a resize, which Electron reports on macOS and Windows.
+   *
+   * @param event The event's name.
+   * @param listener Called once the window has been resized.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "resized", listener: () => void): unknown;
+
+  /**
    * Listens for the window having been moved.
    *
    * @param event The event's name.
@@ -5969,6 +6929,15 @@ export interface IMainProcessWindow {
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "move", listener: () => void): unknown;
+
+  /**
+   * Listens for the end of a move, which Electron reports on macOS and Windows.
+   *
+   * @param event The event's name.
+   * @param listener Called once the window has been moved.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "moved", listener: () => void): unknown;
 
   /**
    * Listens for the window being about to move.
@@ -6219,6 +7188,92 @@ export interface IPathCommandFiles {
    * ```
    */
   symlink(target: string, link: string): Promise<void>;
+}
+
+/**
+ * The reads the main process checks an item with before it goes to the system's trash, as Node.js's `fs/promises`
+ * provides them.
+ */
+export interface IDiskFiles {
+  /**
+   * Reads a file's own status, without following it when it is a link.
+   *
+   * @param file The file.
+   * @returns A promise of its status; rejects with code `ENOENT` when it is missing.
+   * @example
+   * ```ts
+   * import type { IDiskFiles } from "@noldova/desktop.electron";
+   *
+   * export async function sizeAsync(files: IDiskFiles, file: string): Promise<number> {
+   *   return (await files.lstat(file)).size;
+   * }
+   * ```
+   */
+  lstat(file: string): Promise<IDiskFileStatus>;
+
+  /**
+   * Finds a file's real path, following every link on the way.
+   *
+   * @param file The file.
+   * @returns A promise of its real path; rejects with code `ENOENT` when it is missing.
+   * @example
+   * ```ts
+   * import type { IDiskFiles } from "@noldova/desktop.electron";
+   *
+   * export function realPathAsync(files: IDiskFiles): Promise<string> {
+   *   return files.realpath("/data/modules/notes");
+   * }
+   * ```
+   */
+  realpath(file: string): Promise<string>;
+
+  /**
+   * Reads the size of the volume a folder is on.
+   *
+   * @param folder The folder.
+   * @returns A promise of the volume's size, in blocks.
+   * @example
+   * ```ts
+   * import type { IDiskFiles } from "@noldova/desktop.electron";
+   *
+   * export async function volumeSizeAsync(files: IDiskFiles): Promise<number> {
+   *   const { bsize, blocks } = await files.statfs("C:\\");
+   *   return bsize * blocks;
+   * }
+   * ```
+   */
+  statfs(folder: string): Promise<IDiskSpace>;
+}
+
+/**
+ * The part of a file's own status the main process reads before the file goes to the system's trash, as Node.js's
+ * `Stats` provides it.
+ */
+export interface IDiskFileStatus extends IShownPathStatus {
+  /**
+   * The file's size in bytes.
+   */
+  readonly size: number;
+
+  /**
+   * The number of the volume the file is on.
+   */
+  readonly dev: number;
+}
+
+/**
+ * The size of a volume, as Node.js's `StatsFs` provides it.
+ */
+export interface IDiskSpace {
+  /**
+   * The size of a block in bytes.
+   */
+  readonly bsize: number;
+
+  /**
+   * How many blocks the volume has.
+   */
+  readonly blocks: number;
 }
 
 /**
@@ -6835,6 +7890,8 @@ export declare class StartupState {
   /**
    * The state while starting or attaching.
    *
+   * @param description The current startup operation, if known.
+   * @param elapsed The time spent on that operation.
    * @returns The state.
    * @example
    * ```ts
@@ -6843,7 +7900,7 @@ export declare class StartupState {
    * export const state: StartupState = StartupState.connecting();
    * ```
    */
-  public static connecting(): StartupState;
+  public static connecting(description?: string, elapsed?: string): StartupState;
 
   /**
    * The state when data from before the shell must be moved aside first.
@@ -7277,8 +8334,8 @@ export declare class CommandLineStart {
 
 /**
  * Asks one window to save before it closes, and decides whether it may close: a window that reports a failed save,
- * or a document it asked that stays open, stays open, while a window that is gone or does not answer in time does
- * not block closing. A window that holds its request is waited for past the timeout.
+ * or a document it asked that stays open, stays open. A timeout permits closing unless the page reported unsaved text.
+ * A window that holds its request is waited for past the timeout.
  */
 export declare class CloseCoordinator {
   /**
@@ -7297,11 +8354,49 @@ export declare class CloseCoordinator {
   public constructor(send: (requestId: string, kind: CloseRequestKind) => boolean, timeout: number);
 
   /**
+   * Whether the newest refusal came from a page with unsaved text that didn't answer in time, not from the page's own answer.
+   */
+  public get isKeptByTimeout(): boolean;
+
+  /**
+   * Provides the native question for a page that reported unsaved text and timed out.
+   * Without a question, or if the question fails, the window stays open.
+   *
+   * @param confirmAsync Asks whether to close anyway. The signal cancels an obsolete question.
+   * @example
+   * ```ts
+   * import type { CloseCoordinator } from "@noldova/desktop.electron";
+   *
+   * export function keepDrafts(coordinator: CloseCoordinator): void {
+   *   coordinator.onUnsavedTextTimeout(() => Promise.resolve(false));
+   * }
+   * ```
+   */
+  public onUnsavedTextTimeout(confirmAsync: (signal: AbortSignal) => Promise<boolean>): void;
+
+  /**
+   * Records whether this page has unsaved text. Releasing the page clears the report.
+   * `false` while the native question is open takes the question away and lets the waiting close go on.
+   *
+   * @param value The flag from the trusted page.
+   * @returns Whether the flag was a boolean.
+   * @example
+   * ```ts
+   * import type { CloseCoordinator } from "@noldova/desktop.electron";
+   *
+   * export function reportDraft(coordinator: CloseCoordinator): boolean {
+   *   return coordinator.setUnsavedText(true);
+   * }
+   * ```
+   */
+  public setUnsavedText(value: unknown): boolean;
+
+  /**
    * Asks the window to save.
    *
    * @param kind What the request asks; `Close` by default.
-   * @returns A promise of `true` when the window may close: it saved, or its documents may close, it is gone or it did
-   * not answer in time; `false` when it reported a failed save or a document kept open.
+   * @returns Whether the window may close. A timeout with unsaved text needs explicit consent,
+   * shared across overlapping requests and the save phases of the same quit.
    * @example
    * ```ts
    * import { CloseCoordinator } from "@noldova/desktop.electron";
@@ -7343,7 +8438,8 @@ export declare class CloseCoordinator {
   public hold(requestId: unknown): boolean;
 
   /**
-   * Lets every waiting request close, held ones too, as when the window is gone or its page went away or reloaded.
+   * Releases requests awaiting the page, including held requests, when the page goes away or reloads.
+   * Clears the unsaved text report and cancels any outstanding native question.
    *
    * @example
    * ```ts
@@ -7499,6 +8595,79 @@ export declare class UpdateSaveCoordinator {
 }
 
 /**
+ * Fills the display with a window while a web view's page is full screen in it, and puts the window back as it was. The
+ * page itself already covers the window then. On macOS the window fills its display in its own space, without opening a
+ * full-screen space. A window the person had already put in full screen stays so.
+ */
+export declare class PageFullScreen {
+  /**
+   * Creates the state of a window with no page full screen.
+   *
+   * @param window The window.
+   * @param bounds Keeps the window's bounds; it keeps saving those from before the page went full screen until it leaves.
+   * @param platform The operating system's name, as Node reports it.
+   * @example
+   * ```ts
+   * import { type IMainProcessWindow, PageFullScreen, type WindowBoundsKeeper } from "@noldova/desktop.electron";
+   *
+   * export function follow(window: IMainProcessWindow, bounds: WindowBoundsKeeper): PageFullScreen {
+   *   return new PageFullScreen(window, bounds, "linux");
+   * }
+   * ```
+   */
+  public constructor(window: IMainProcessWindow, bounds: WindowBoundsKeeper, platform: string);
+
+  /**
+   * Fills the display with the window, unless it is in full screen already; does nothing while a page is full screen.
+   *
+   * @param endPage Ends the page's full screen at once, without waiting for the page.
+   * @example
+   * ```ts
+   * import type { PageFullScreen } from "@noldova/desktop.electron";
+   *
+   * export function enter(full: PageFullScreen, endPage: () => void): void {
+   *   full.enter(endPage);
+   * }
+   * ```
+   */
+  public enter(endPage: () => void): void;
+
+  /**
+   * Puts the window back where {@link PageFullScreen.enter} found it, maximized again when it was; does nothing when it
+   * didn't fill the display. On macOS the system can then maximize the window by itself, when it goes back soon after it filled
+   * the display. That raises "will-resize" and "resized" but no "maximize", unlike the person's own; so the window is put
+   * back once more when it ends up maximized that way. The earlier bounds are saved until the window has settled: when
+   * that has happened, when the person maximizes, moves or resizes the window, or after 2 seconds without any of these.
+   *
+   * @example
+   * ```ts
+   * import type { PageFullScreen } from "@noldova/desktop.electron";
+   *
+   * export function leave(full: PageFullScreen): void {
+   *   full.leave();
+   * }
+   * ```
+   */
+  public leave(): void;
+
+  /**
+   * Ends the full screen of the page that is in it, when one is, as before the window asks the person something. The
+   * window goes back at once, whether or not the page still answers.
+   *
+   * @returns `true` when a page was full screen.
+   * @example
+   * ```ts
+   * import type { PageFullScreen } from "@noldova/desktop.electron";
+   *
+   * export function uncover(full: PageFullScreen): boolean {
+   *   return full.end();
+   * }
+   * ```
+   */
+  public end(): boolean;
+}
+
+/**
  * One open window: it shows once its page has painted and its startup has settled, or unpainted after a limit; asks
  * its guard whether it may close, then its page to save; and keeps its bounds.
  */
@@ -7530,6 +8699,11 @@ export declare class OpenWindow implements IQuitPrompt {
   public readonly bounds: WindowBoundsKeeper;
 
   /**
+   * Fills the display with the window while a web view's page is full screen in it.
+   */
+  public readonly pageFullScreen: PageFullScreen;
+
+  /**
    * Limits how many errors from the window's page reach the main process log: ten a minute, then one notice.
    */
   public readonly errors: WindowErrorLimit;
@@ -7547,8 +8721,8 @@ export declare class OpenWindow implements IQuitPrompt {
    * @param log Records why a window was shown unpainted and saves that failed.
    * @param guard Decides whether the window may close, or quits Noldova Desktop Sample instead.
    * @param platform The operating system's name, as Node reports it.
-   * @param isPlacedByCompositor Whether the system places each window it shows, as a Wayland compositor does, so the
-   * window's bounds keep the saved position rather than the system's; false when left out.
+   * @param isWayland Whether the app runs on Wayland, whose compositor places each window it shows, so the window's bounds
+   * keep the saved position rather than the system's, and `comeForward` shows a window again; false when left out.
    * @param key The key the window's bounds and layout are kept under; `main` when left out.
    * @example
    * ```ts
@@ -7559,8 +8733,7 @@ export declare class OpenWindow implements IQuitPrompt {
    * }
    * ```
    */
-  public constructor(window: IMainProcessWindow, displays: IDisplayHost, log: IMainProcessLog, guard: ICloseGuard, platform: string, isPlacedByCompositor?: boolean,
-    key?: string);
+  public constructor(window: IMainProcessWindow, displays: IDisplayHost, log: IMainProcessLog, guard: ICloseGuard, platform: string, isWayland?: boolean, key?: string);
 
   /**
    * Shows the page the question about work in progress, or takes it away.
@@ -7668,9 +8841,62 @@ export declare class OpenWindow implements IQuitPrompt {
   public takeOpenPath(): string | null;
 
   /**
+   * Keeps a command for the page to run, such as one the person chose in the tray menu, and tells the page so.
+   * A page that still loads takes it once its modules are ready, after the commands given before it.
+   *
+   * @param command The command.
+   *
+   * @example
+   * ```ts
+   * import type { CommandRun } from "@noldova/desktop.protocol";
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function give(open: OpenWindow, command: CommandRun): void {
+   *   open.giveCommand(command);
+   * }
+   * ```
+   */
+  public giveCommand(command: CommandRun): void;
+
+  /**
+   * Tells the window's page that the system's file or folder dialog a window
+   * part asked for opens on this window now, so the next waiting command may
+   * run though the one that asked goes on. A dialog the main process refuses,
+   * such as a second one, is never told.
+   *
+   * @example
+   * ```ts
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function tellOpened(open: OpenWindow): void {
+   *   open.tellFileDialogOpened();
+   * }
+   * ```
+   */
+  public tellFileDialogOpened(): void;
+
+  /**
+   * Gives the page the next command it is to run, once, the oldest first.
+   *
+   * @returns The command, or `null` when the window has none left.
+   *
+   * @example
+   * ```ts
+   * import type { CommandRun } from "@noldova/desktop.protocol";
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function take(open: OpenWindow): CommandRun | null {
+   *   return open.takeCommand();
+   * }
+   * ```
+   */
+  public takeCommand(): CommandRun | null;
+
+  /**
    * Asks the page's documents that have a close check whether they may close, as a quit does before any window saves;
-   * nothing saves. A page that has crashed, or does not answer within five seconds without saying a document is
-   * asking, counts as letting them close; so does one that goes away or reloads while a document asks.
+   * nothing saves. A crashed page counts as allowing close. A document asking holds the request until the
+   * page answers, goes away or reloads. Otherwise a five-second timeout permits closing unless the page
+   * reported unsaved text, in which case the person decides.
    *
    * @returns A promise of whether every document the page asked may close.
    * @example
@@ -7686,8 +8912,8 @@ export declare class OpenWindow implements IQuitPrompt {
 
   /**
    * Asks the page to save, as closing does, then saves the window's bounds. A page that has crashed counts as saved
-   * at once, and so does one that does not answer within five seconds, unless it said a document is asking whether
-   * it may close, when the window waits for its answer until the page answers, goes away or reloads.
+   * at once. A document asking holds the request until the page answers, goes away or reloads. Otherwise a
+   * five-second timeout with unsaved text requires consent to close, shared across the phases of one quit.
    *
    * @param kind `Close`, by default, to ask the documents that have a close check first, or `Save` to only save, when a
    * quit asked them already.
@@ -7779,7 +9005,8 @@ export declare class OpenWindow implements IQuitPrompt {
   /**
    * Brings the window forward, restoring it when minimized. A window not shown yet is left to show once it is
    * painted and settled, so focusing it never shows it early: it shows focused then, maximized when its restored
-   * bounds were.
+   * bounds were. On Wayland the compositor allows it only to a click that gave the app an activation token, such as
+   * one on a system notification; `comeForward` needs none.
    *
    * @example
    * ```ts
@@ -7791,6 +9018,22 @@ export declare class OpenWindow implements IQuitPrompt {
    * ```
    */
   public focus(): void;
+
+  /**
+   * Brings the window forward as `focus` does, for a request that carries no activation token, such as a click in the
+   * tray's menu. On Wayland a window that isn't focused is hidden and shown again, since the compositor refuses to
+   * bring it forward otherwise; it keeps its size, and the compositor places it as it does a new window.
+   *
+   * @example
+   * ```ts
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function openFromTray(open: OpenWindow): void {
+   *   open.comeForward();
+   * }
+   * ```
+   */
+  public comeForward(): void;
 }
 
 /**
@@ -8342,6 +9585,21 @@ export declare class SpellChecker {
   public apply(isChecking: boolean, chosen: readonly string[]): void;
 
   /**
+   * Keeps another session's spell checking on the same settings: it gets them now, once the window has sent them, and at each later change.
+   *
+   * @param host The session to keep, such as a web view's profile.
+   * @example
+   * ```ts
+   * import type { ISpellCheckHost, SpellChecker } from "@noldova/desktop.electron";
+   *
+   * export function checkToo(checker: SpellChecker, profile: ISpellCheckHost): void {
+   *   checker.follow(profile);
+   * }
+   * ```
+   */
+  public follow(host: ISpellCheckHost): void;
+
+  /**
    * Adds a word to the session's dictionary on every platform. On Linux that dictionary is Noldova Desktop Sample's own file in the
    * profile; on Windows and macOS it is the system's user dictionary, which other applications share.
    *
@@ -8720,11 +9978,28 @@ export declare class WebViewOriginCheck {
   public static isEntry(text: string): boolean;
 
   /**
+   * Whether a text is a site's origin as the URL standard writes it: an `http:` or `https:` origin, such as `https://example.com`, whose
+   * parsed origin is the same text, so a malformed IPv6 address or another spelling of a host, such as `https://127.1`, is not one.
+   *
+   * @param text The text.
+   * @returns True when it is a site's origin.
+   * @example
+   * ```ts
+   * import { WebViewOriginCheck } from "@noldova/desktop.electron";
+   *
+   * export const isSiteOrigin: boolean = WebViewOriginCheck.isSiteOrigin("https://example.com");
+   * ```
+   */
+  public static isSiteOrigin(text: string): boolean;
+
+  /**
    * The address checks, for any request of the view's profile: a subresource on a public origin, a `data:` or a `blob:` address passes
    * without an allowed origin.
    *
    * @param url The request's address.
    * @param allowed The view's allowed origins.
+   * @param allowPublicSockets Whether a `wss:` WebSocket to any public origin may also pass, as in a view opened to public pages. A `ws:`
+   * one always needs an allowed origin. The caller must still check resolved addresses.
    * @returns True when the request may go out.
    * @example
    * ```ts
@@ -8733,7 +10008,7 @@ export declare class WebViewOriginCheck {
    * export const isAllowed: boolean = new WebViewOriginCheck().allowsRequest("http://192.168.1.1/a.png", ["https://example.com"]);
    * ```
    */
-  public allowsRequest(url: string, allowed: readonly string[]): boolean;
+  public allowsRequest(url: string, allowed: readonly string[], allowPublicSockets?: boolean): boolean;
 
   /**
    * The address and navigation checks, for a page or a frame that loads an address: only `http:` and `https:` of an allowed origin,
@@ -8742,6 +10017,7 @@ export declare class WebViewOriginCheck {
    * @param url The address it loads.
    * @param allowed The view's allowed origins.
    * @param isFrame Whether a frame, rather than the page, loads it.
+   * @param allowPublicNavigation Whether public HTTP(S) pages and frames may also pass the origin check. The caller must still check resolved addresses.
    * @returns True when it may load.
    * @example
    * ```ts
@@ -8750,7 +10026,7 @@ export declare class WebViewOriginCheck {
    * export const isAllowed: boolean = new WebViewOriginCheck().allowsNavigation("https://a.example.com/", ["https://*.example.com"], false);
    * ```
    */
-  public allowsNavigation(url: string, allowed: readonly string[], isFrame: boolean): boolean;
+  public allowsNavigation(url: string, allowed: readonly string[], isFrame: boolean, allowPublicNavigation?: boolean): boolean;
 
   /**
    * Judges the address a request connected to, or its name resolved to: a public address passes, a loopback or private one only for a
@@ -12615,6 +13891,36 @@ export declare class WindowBoundsKeeper {
    * ```
    */
   public show(): void;
+
+  /**
+   * Keeps the window's current size, place and maximized state for every save until {@link WindowBoundsKeeper.release},
+   * so a window that fills the display for a page reopens as it was before.
+   *
+   * @example
+   * ```ts
+   * import type { WindowBoundsKeeper } from "@noldova/desktop.electron";
+   *
+   * export function beforeFilling(keeper: WindowBoundsKeeper): void {
+   *   keeper.keep();
+   * }
+   * ```
+   */
+  public keep(): void;
+
+  /**
+   * Saves the window's own size, place and maximized state again after {@link WindowBoundsKeeper.keep}. It also saves them
+   * after the usual pause, since a change may have come meanwhile.
+   *
+   * @example
+   * ```ts
+   * import type { WindowBoundsKeeper } from "@noldova/desktop.electron";
+   *
+   * export function afterFilling(keeper: WindowBoundsKeeper): void {
+   *   keeper.release();
+   * }
+   * ```
+   */
+  public release(): void;
 
   /**
    * Saves the window's current bounds at once, cancelling a pending save; does nothing after the window is gone, or

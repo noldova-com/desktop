@@ -32,10 +32,10 @@ import type { IFileChoiceOptions } from "./i-file-choice-options.js";
 import type { IFilePathChoiceOptions } from "./i-file-path-choice-options.js";
 import type { IFolderChoiceOptions } from "./i-folder-choice-options.js";
 import type { IFileGrantOptions } from "./i-file-grant-options.js";
+import type { IOwnedWebView } from "./i-owned-web-view.js";
 import type { ISelectionSource } from "./i-selection-source.js";
 import type { IUndoProvider } from "./i-undo-provider.js";
 import type { IWebViewDownloadsHost } from "./i-web-view-downloads-host.js";
-import type { IWebViewHandle } from "./i-web-view-handle.js";
 import type { IWindowPalette } from "./i-window-palette.js";
 import type { IWindowPartContext } from "./i-window-part-context.js";
 
@@ -48,7 +48,7 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
   readonly isElevated: boolean;
   readonly isWindowTranslucent: Signal<boolean>;
 
-  requestAsync(method: string, payload: JsonValue): Promise<JsonValue>;
+  requestAsync(method: string, payload: JsonValue, signal?: AbortSignal): Promise<JsonValue>;
 
   onEvent(name: string, listener: (payload: JsonValue) => void): () => void;
 
@@ -61,6 +61,8 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
   forgetDocument(moduleId: string, name: string, instance: string): void;
 
   onDocumentClosed(name: string, listener: (instance: string) => void): () => void;
+
+  registerUnsavedText(): () => void;
 
   registerCloseCheck(name: string, check: (instance: string) => Promise<boolean>): () => void;
 
@@ -122,7 +124,7 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
   openFileAsync(path: string): Promise<void>;
 
   openWebViewAsync(context: IWindowPartContext, moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null,
-    downloads: WebViewDownloads): Promise<IWebViewHandle>;
+    downloads: WebViewDownloads, sessionKey: string | null): Promise<IOwnedWebView>;
 
   chooseFolderAsync(options: IFolderChoiceOptions): Promise<string | null>;
 
@@ -183,6 +185,8 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
   setTabWorking(tabKey: string, isWorking: boolean): void;
 
   setTabWaiting(tabKey: string, isWaiting: boolean): void;
+
+  setTabNote(tabKey: string, note: string | null): void;
 
   registerSelectionSource(element: HTMLElement, source: ISelectionSource): () => void;
 

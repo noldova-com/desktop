@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { WebViewAction, WebViewEvent, WebViewEventKind } from "@noldova/desktop.protocol";
+import { WebViewAction, WebViewEvent, WebViewEventKind, WebViewPrivacy, WebViewVerdict } from "@noldova/desktop.protocol";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
 import type { IRuntimeWebViews } from "@noldova/desktop.runtime";
 import { FakeRuntimeWebViews } from "@noldova/desktop.runtime/testing";
@@ -25,6 +25,12 @@ export class FakeRuntimeWebViewsTests {
     actAsync: ["answered", t => t.actAsync(FakeRuntimeWebViewsTests.VIEW, WebViewAction.Back)],
     setAllowedOriginsAsync: ["answered", t => t.setAllowedOriginsAsync(FakeRuntimeWebViewsTests.VIEW, ["https://example.com"])],
     setControlledAsync: ["answered", t => t.setControlledAsync(FakeRuntimeWebViewsTests.VIEW, true)],
+    leaveFullScreenAsync: ["answered", t => t.leaveFullScreenAsync(FakeRuntimeWebViewsTests.VIEW)],
+    filter: ["registered", t => t.filter({ judge: () => WebViewVerdict.Allow })],
+    setFilteredAsync: ["answered", t => t.setFilteredAsync(FakeRuntimeWebViewsTests.VIEW, false)],
+    setPrivacyAsync: ["answered", t => t.setPrivacyAsync("notes.preview", new WebViewPrivacy())],
+    clearSiteDataAsync: ["answered", t => t.clearSiteDataAsync("notes.preview", "https://example.com")],
+    findStoredSitesAsync: ["answered", t => t.findStoredSitesAsync("notes.preview", ["https://example.com"])],
     clearProfileAsync: ["answered", t => t.clearProfileAsync("notes.preview")],
     onViewEvent: ["registered", t => t.onViewEvent(() => undefined)]
   };

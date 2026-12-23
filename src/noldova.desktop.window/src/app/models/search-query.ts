@@ -27,8 +27,9 @@ export class SearchQuery {
 
   public static parse(typed: string): SearchQuery {
     const trimmed = typed.trim();
-    const isCommandsOnly = trimmed.startsWith(Resources.commandsOnlyPrefix);
-    return new SearchQuery(isCommandsOnly ? trimmed.slice(Resources.commandsOnlyPrefix.length).trim() : trimmed, isCommandsOnly);
+    if (trimmed.startsWith(Resources.commandsOnlyPrefix))
+      return new SearchQuery(trimmed.slice(Resources.commandsOnlyPrefix.length).trim(), true);
+    return new SearchQuery(trimmed.length > 0 && typed.startsWith(Resources.preserveSpacesPrefix) ? typed : trimmed, false);
   }
 
   public equals(other: SearchQuery): boolean {

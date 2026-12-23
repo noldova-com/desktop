@@ -13,6 +13,13 @@ export class Resources {
   public static readonly releaseOptionsMethod: string = "notes.releaseOptions";
   public static readonly sharePhotoMethod: string = "notes.sharePhoto";
   public static readonly shareTextMethod: string = "notes.shareText";
+  public static readonly moveToTrashMethod: string = "notes.moveToTrash";
+  public static readonly folderField: string = "folder";
+  public static readonly nameField: string = "name";
+  public static readonly waitForCancelMethod: string = "notes.waitForCancel";
+  public static readonly cancelStartedMethod: string = "notes.cancelStarted";
+  public static readonly cancelledMethod: string = "notes.cancelled";
+  public static readonly abortEvent: string = "abort";
   public static readonly textFile: string = "note.txt";
   public static readonly textMediaType: string = "text/plain";
   public static readonly textLine: string = "A shared note, line ";
@@ -29,6 +36,8 @@ export class Resources {
   public static readonly wideMarker: string = "wide";
   public static readonly undoMarker: string = "undo";
   public static readonly tabRowMarker: string = "tab-row";
+  public static readonly cancelMarker: string = "cancel";
+  public static readonly questionMarker: string = "question";
   public static readonly holdFirstOptionsMarker: string = "hold-first-options";
   public static readonly folderScope: string = "notes.folder";
   public static readonly noteScope: string = "notes.entry";

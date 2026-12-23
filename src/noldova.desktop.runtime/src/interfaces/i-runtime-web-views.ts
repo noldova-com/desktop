@@ -6,8 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { WebViewAction, WebViewEvent, WebViewInfo, WebViewNavigation } from "@noldova/desktop.protocol";
+import type { WebViewAction, WebViewEvent, WebViewInfo, WebViewNavigation, WebViewPrivacy } from "@noldova/desktop.protocol";
 
+import type { IWebViewFilter } from "./i-web-view-filter.js";
 import type { IWebViewRelay } from "./i-web-view-relay.js";
 
 export interface IRuntimeWebViews {
@@ -19,9 +20,21 @@ export interface IRuntimeWebViews {
 
   actAsync(id: string, action: WebViewAction): Promise<WebViewNavigation>;
 
-  setAllowedOriginsAsync(id: string, origins: readonly string[]): Promise<void>;
+  setAllowedOriginsAsync(id: string, origins: readonly string[], allowPublicNavigation?: boolean): Promise<void>;
 
   setControlledAsync(id: string, isControlled: boolean): Promise<void>;
+
+  leaveFullScreenAsync(id: string): Promise<void>;
+
+  filter(filter: IWebViewFilter): () => void;
+
+  setFilteredAsync(id: string, isFiltered: boolean): Promise<void>;
+
+  setPrivacyAsync(profileKey: string, privacy: WebViewPrivacy): Promise<void>;
+
+  clearSiteDataAsync(profileKey: string, origin: string): Promise<void>;
+
+  findStoredSitesAsync(profileKey: string, origins: readonly string[]): Promise<readonly string[]>;
 
   clearProfileAsync(profileKey: string): Promise<void>;
 

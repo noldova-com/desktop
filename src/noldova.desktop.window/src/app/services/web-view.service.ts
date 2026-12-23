@@ -7,12 +7,12 @@
  */
 
 import { DOCUMENT } from "@angular/common";
-import { ApplicationRef, DestroyRef, ErrorHandler, Injectable, Injector, type Type, effect, inject, untracked } from "@angular/core";
+import { ApplicationRef, DestroyRef, ErrorHandler, Injectable, Injector, type Signal, type Type, type WritableSignal, computed, effect, inject, signal, untracked } from "@angular/core";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import {
-  type WebViewAction, WebViewDownload, type WebViewDownloads, type WebViewEvent, WebViewEventKind, type WebViewNavigation, type WebViewPane
+  WebViewAction, WebViewDownload, type WebViewDownloads, type WebViewEvent, WebViewEventKind, type WebViewNavigation, type WebViewPane
 } from "@noldova/desktop.protocol";
 
 import { WebViewInputKind } from "../enums/web-view-input-kind.js";
@@ -22,6 +22,7 @@ import type { IWebViewFound } from "../interfaces/i-web-view-found.js";
 import type { IWebViewGuest } from "../interfaces/i-web-view-guest.js";
 import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import type { IWebViewLayer } from "../interfaces/i-web-view-layer.js";
+import { FullScreenPage } from "../models/full-screen-page.js";
 import type { Layout } from "../models/layout/layout.js";
 import type { Tab } from "../models/layout/tab.js";
 import { WebViewHandle } from "../models/web-view-handle.js";
@@ -50,6 +51,9 @@ export class WebViewService {
   private readonly pressing: Map<number, WebViewHandle> = new Map();
   private shownTabs: ReadonlySet<string> = new Set();
   private isDragging: boolean = false;
+  private readonly fullScreenPageValue: WritableSignal<FullScreenPage | null> = signal(null);
+
+  public readonly fullScreenPage: Signal<FullScreenPage | null> = this.fullScreenPageValue.asReadonly();
 
   public constructor() {
     const commands = inject(CommandService);
@@ -69,9 +73,12 @@ export class WebViewService {
     const release = (event: MouseEvent): void => this.release(event);
     this.document.addEventListener(Resources.mouseDownEvent, start, true);
     this.document.addEventListener(Resources.mouseUpEvent, release, true);
+    const change = (): void => this.applyFullScreen();
+    this.document.addEventListener(Resources.fullScreenChangeEvent, change);
     destroyRef.onDestroy(() => {
       this.document.removeEventListener(Resources.mouseDownEvent, start, true);
       this.document.removeEventListener(Resources.mouseUpEvent, release, true);
+      this.document.removeEventListener(Resources.fullScreenChangeEvent, change);
     });
     effect(() => {
       const keys = commands.shortcuts().viewKeys;
@@ -82,26 +89,35 @@ export class WebViewService {
       const shown = this.liveViews.shownTabs();
       untracked(() => this.follow(layout, shown));
     });
+    const panes = computed(() => this.layout.isLoaded() ? WebViewService.panesOf(this.layout.layout()) : null);
+    const paneKeys = computed(() => JSON.stringify(panes()));
+    effect(() => {
+      paneKeys();
+      const kept = untracked(panes);
+      if (!Object.isNull(kept))
+        this.bridge.keepWebViewPanes(kept);
+    });
     effect(() => {
       const isDragging = !Object.isNull(tabDrag.dragging()) || !Object.isNull(toolbarDrag.dragging());
       untracked(() => this.passThrough(isDragging));
     });
     destroyRef.onDestroy(() => {
       for (const handle of [...this.handles.values()])
-        this.close(handle);
+        this.withdraw(handle);
     });
   }
 
-  public async openAsync(moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null, downloads: WebViewDownloads,
+  public async openAsync(moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null, downloads: WebViewDownloads, sessionKey: string | null,
     injector: Injector): Promise<WebViewHandle> {
     if (!this.layout.layout().isOpen(tab))
       throw new WebViewNotOpenedException();
-    const opened = await this.bridge.openWebViewAsync(moduleId, pane, profileKey, name, downloads);
+    const opened = await this.bridge.openWebViewAsync(moduleId, pane, profileKey, name, downloads, sessionKey);
     if (Object.isNull(opened))
       throw new WebViewNotOpenedException();
     const handle = new WebViewHandle(opened.view, tab, injector, this, this.createFrame(), this.createGuest(opened.partition, opened.view.id));
     handle.frame.append(handle.guest);
     handle.guest.addEventListener(Resources.webViewAttachEvent, () => this.attach(handle));
+    WebViewService.showFromFirstPage(handle.guest);
     handle.guest.addEventListener(Resources.focusInEvent, () => this.noteFocus(handle));
     handle.guest.addEventListener(Resources.mouseDownEvent, event => this.press(handle, event));
     this.handles.set(handle.id, handle);
@@ -156,8 +172,8 @@ export class WebViewService {
     return layer;
   }
 
-  public async navigateAsync(handle: WebViewHandle, url: string): Promise<WebViewNavigation> {
-    return WebViewService.require(handle.isClosed ? null : await this.bridge.navigateWebViewAsync(handle.moduleId, handle.id, url));
+  public async navigateAsync(handle: WebViewHandle, url: string, isOpening: boolean): Promise<WebViewNavigation> {
+    return WebViewService.require(handle.isClosed ? null : await this.bridge.navigateWebViewAsync(handle.moduleId, handle.id, url, isOpening));
   }
 
   public async actAsync(handle: WebViewHandle, action: WebViewAction): Promise<WebViewNavigation> {
@@ -180,9 +196,18 @@ export class WebViewService {
   }
 
   public close(handle: WebViewHandle): void {
+    this.end(handle, false);
+  }
+
+  public withdraw(handle: WebViewHandle): void {
+    this.end(handle, true);
+  }
+
+  private end(handle: WebViewHandle, keepsSession: boolean): void {
     if (!handle.end())
       return;
-    this.bridge.closeWebView(handle.moduleId, handle.id);
+    this.clearFullScreen(handle);
+    this.bridge.closeWebView(handle.moduleId, handle.id, keepsSession);
     this.remove(handle);
   }
 
@@ -202,6 +227,14 @@ export class WebViewService {
     guest.setAttribute(Resources.webViewPopupsAttribute, String.empty);
     guest.setAttribute(Resources.webViewPreferencesAttribute, `${Resources.webViewMarker}${view}`);
     return guest;
+  }
+
+  private static showFromFirstPage(guest: IWebViewGuest): void {
+    guest.addEventListener(Resources.webViewGuestAttachedEvent, () => guest.style.setProperty(Resources.opacityStyle, Resources.unseenOpacity));
+    guest.addEventListener(Resources.webViewLoadCommitEvent, event => {
+      if ("isMainFrame" in event && event.isMainFrame === true && "url" in event && event.url !== Resources.webViewStartAddress && event.url !== String.empty)
+        guest.style.removeProperty(Resources.opacityStyle);
+    });
   }
 
   private keep(test: (handle: WebViewHandle) => boolean): void {
@@ -228,7 +261,7 @@ export class WebViewService {
       return;
     void this.bridge.attachWebViewAsync(handle.moduleId, handle.id, handle.guest.getWebContentsId()).then(isAttached => {
       if (!isAttached)
-        this.close(handle);
+        this.withdraw(handle);
     }).catch((error: unknown) => this.errors.handleError(error));
   }
 
@@ -238,6 +271,8 @@ export class WebViewService {
     const handle = this.handles.get(event.view);
     if (Object.isUndefined(handle) || handle.moduleId !== event.module)
       return;
+    if (event.kind === WebViewEventKind.FullScreen)
+      this.followFullScreen(handle, event);
     try {
       handle.receive(event);
     }
@@ -267,6 +302,10 @@ export class WebViewService {
       return;
     if (input.kind === WebViewInputKind.Refocus) {
       this.refocus(handle);
+      return;
+    }
+    if (input.kind === WebViewInputKind.TopEdge) {
+      this.fullScreenPageValue.update(t => t?.view === handle.id ? new FullScreenPage(t.view, t.site) : t);
       return;
     }
     if (input.kind === WebViewInputKind.Start) {
@@ -367,6 +406,45 @@ export class WebViewService {
     }
   }
 
+  private followFullScreen(handle: WebViewHandle, event: WebViewEvent): void {
+    handle.isFullScreen = event.details[Resources.isFullScreenField] === true;
+    if (handle.isFullScreen && handle.isShown) {
+      for (const other of [...this.handles.values()].filter(t => t !== handle))
+        WebViewService.uncover(other);
+      if (!handle.frame.contains(this.document.fullscreenElement))
+        WebViewService.cover(handle);
+      this.fullScreenPageValue.set(new FullScreenPage(handle.id, FullScreenPage.siteOf(event.details[Resources.webViewOriginField])));
+      this.applyFullScreen();
+    }
+    else
+      this.clearFullScreen(handle);
+    if (!handle.isShown)
+      this.leaveFullScreen(handle);
+  }
+
+  private applyFullScreen(): void {
+    for (const handle of this.handles.values())
+      if (handle.frame.contains(this.document.fullscreenElement) && this.fullScreenPageValue()?.view !== handle.id)
+        handle.guest.style.setProperty(Resources.visibilityProperty, Resources.hiddenVisibility);
+      else
+        handle.guest.style.removeProperty(Resources.visibilityProperty);
+  }
+
+  private clearFullScreen(handle: WebViewHandle): void {
+    if (this.fullScreenPageValue()?.view !== handle.id)
+      return;
+    this.fullScreenPageValue.set(null);
+    this.applyFullScreen();
+    WebViewService.uncover(handle);
+    if (!Object.isNull(this.document.fullscreenElement))
+      void this.document.exitFullscreen().catch(() => undefined);
+  }
+
+  private leaveFullScreen(handle: WebViewHandle): void {
+    if (handle.isFullScreen)
+      void this.bridge.actOnWebViewAsync(handle.moduleId, handle.id, WebViewAction.LeaveFullScreen).catch((error: unknown) => this.errors.handleError(error));
+  }
+
   private control(handle: WebViewHandle, isControlled: boolean): void {
     if (handle.isControlled === isControlled)
       return;
@@ -381,6 +459,8 @@ export class WebViewService {
     if (isShown === handle.isShown)
       return;
     handle.isShown = isShown;
+    if (!isShown)
+      this.leaveFullScreen(handle);
     this.applyVisibility(handle);
     this.applyPointerEvents(handle);
   }
@@ -431,6 +511,25 @@ export class WebViewService {
     const before = from.groupOf(tab);
     const after = to.groupOf(tab);
     return !Object.isNull(before) && !Object.isNull(after) && before.id !== after.id;
+  }
+
+  private static panesOf(layout: Layout): JsonObject[] {
+    return layout.groups.flatMap(t => t.tabs)
+      .sort((first, second) => first.key.localeCompare(second.key))
+      .map(t => ({ [Resources.nameField]: t.name, ...Object.isUndefined(t.instance) ? {} : { [Resources.instanceField]: t.instance } }));
+  }
+
+  private static cover(handle: WebViewHandle): void {
+    handle.frame.popover = Resources.manualPopover;
+    WebViewService.style(handle.frame, Resources.webViewCoverStyle);
+    handle.frame.togglePopover(true);
+  }
+
+  private static uncover(handle: WebViewHandle): void {
+    handle.frame.popover = null;
+    for (const name of Object.keys(Resources.webViewCoverStyle))
+      handle.frame.style.removeProperty(name);
+    WebViewService.style(handle.frame, Resources.webViewFrameStyle);
   }
 
   private static style(element: HTMLElement, properties: Readonly<Record<string, string>>): void {

@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import type { JsonObject } from "@noldova/context.json";
 import { FileGrantsEnded, ShellMethods, WindowAction } from "@noldova/desktop.protocol";
 import { RuntimeBuild } from "@noldova/desktop.runtime";
 
@@ -41,6 +42,7 @@ export class IpcRouter {
     ipc.handle(Resources.readFullScreenChannel, event => this.findTrusted(event)?.window.isFullScreen() ?? null);
     ipc.handle(Resources.readMaximizedChannel, event => this.findTrusted(event)?.window.isMaximized() ?? null);
     ipc.handle(Resources.windowActionChannel, (event, action) => this.actOnWindow(event, action));
+    ipc.handle(Resources.takeCommandChannel, event => this.takeCommand(event));
     ipc.handle(Resources.takeOpenPathChannel, (event, hasOpener) => this.takeOpenPath(event, hasOpener));
     ipc.on(Resources.spellingChannel, (event, isChecking, languages) => owners.controls.keepSpelling(this.findTrusted(event), isChecking, languages));
     ipc.handle(Resources.replaceMisspellingChannel, (event, text) => owners.controls.replaceMisspelling(this.findTrusted(event), text));
@@ -49,6 +51,7 @@ export class IpcRouter {
     ipc.on(Resources.appShortcutsChannel, (event, shortcuts) => this.receiveAppShortcuts(event, shortcuts));
     ipc.handle(Resources.closeAnswerChannel, (event, requestId, isSaved) => this.findTrusted(event)?.coordinator.answer(requestId, isSaved) ?? false);
     ipc.handle(Resources.closeHoldChannel, (event, requestId) => this.findTrusted(event)?.coordinator.hold(requestId) ?? false);
+    ipc.handle(Resources.setUnsavedTextChannel, (event, value) => this.findTrusted(event)?.coordinator.setUnsavedText(value) ?? false);
     ipc.handle(Resources.updateSaveAnswerChannel, (event, requestId, problems) => this.findTrusted(event)?.updateSaves.answer(requestId, problems) ?? false);
     ipc.handle(Resources.quitAnswerChannel, (event, choice) => this.answerQuit(event, choice));
     ipc.on(Resources.moduleLogChannel, (event, moduleId, message) => owners.textLog.writeModuleLog(this.findTrusted(event), moduleId, message));
@@ -60,7 +63,8 @@ export class IpcRouter {
     ipc.on(Resources.fileOriginStorageChannel, event => void this.answerFileOriginStorageAsync(event, owners.fileOriginStorage));
     ipc.on(Resources.windowStorageKeptChannel, event => this.keepWindowStorage(event));
     ipc.on(Resources.pageChannel, (event, page) => this.answerPage(event, page));
-    ipc.handle(Resources.requestChannel, (event, method, payload, page) => owners.requests.requestAsync(event, method, payload, page));
+    ipc.handle(Resources.requestChannel, (event, method, payload, page, id) => owners.requests.requestAsync(event, method, payload, page, id));
+    ipc.on(Resources.cancelRequestChannel, (event, page, id) => owners.requests.cancel(event, page, id));
     ipc.handle(Resources.writeLayoutChannel, (event, layout) => owners.layout.writeAsync(event, layout));
     ipc.handle(Resources.readBuildChannel, event => Object.isNull(this.findTrusted(event)) ? null : RuntimeBuild.identity.toJson());
     ipc.handle(Resources.copyTextChannel, (event, text) => owners.clipboard.copyTextFrom(this.findTrusted(event), text));
@@ -87,17 +91,20 @@ export class IpcRouter {
     const ipc = this.ipc;
     const views = this.owners.webViews;
     const downloads = this.owners.webViewDownloads;
-    ipc.handle(Resources.webViewOpenChannel, (event, module, pane, profileKey, name, downloads) =>
-      this.onWebView(event, null, t => views.openAsync(t, module, pane, profileKey, name, downloads)));
+    ipc.handle(Resources.webViewOpenChannel, (event, module, pane, profileKey, name, downloads, sessionKey, allowInspect) =>
+      this.onWebView(event, null, t => views.openAsync(t, module, pane, profileKey, name, downloads, sessionKey, allowInspect)));
     ipc.handle(Resources.webViewAttachChannel, (event, module, view, contentsId) => this.onWebView(event, null, t => views.attachAsync(t, module, view, contentsId)));
-    ipc.handle(Resources.webViewNavigateChannel, (event, module, view, url) => this.onWebView(event, null, t => views.navigateAsync(t, module, view, url)));
+    ipc.handle(Resources.webViewNavigateChannel, (event, module, view, url, isOpening) => this.onWebView(event, null, t => views.navigateAsync(t, module, view, url, isOpening)));
     ipc.handle(Resources.webViewActChannel, (event, module, view, action) => this.onWebView(event, null, t => views.actAsync(t, module, view, action)));
+    ipc.handle(Resources.webViewMenuActChannel, (event, module, view, action, suggestion) =>
+      this.onWebView(event, false, t => views.actOnMenuAsync(t, module, view, action, suggestion)));
     ipc.handle(Resources.webViewZoomChannel, (event, module, view, change) => this.onWebView(event, null, t => views.zoom(t, module, view, change)));
     ipc.handle(Resources.webViewFindChannel, (event, module, view, request) => this.onWebView(event, null, t => views.findAsync(t, module, view, request)));
     ipc.handle(Resources.webViewDownloadsChannel, (event, module) => this.onWebView(event, null, t => downloads.list(t, module)));
     ipc.handle(Resources.webViewDownloadActChannel, (event, module, id, action) =>
       this.onWebView(event, false, t => downloads.actAsync(t, module, id, action)));
-    ipc.on(Resources.webViewCloseChannel, (event, module, view) => this.onWebView(event, false, t => views.close(t, module, view)));
+    ipc.on(Resources.webViewCloseChannel, (event, module, view, keepsSession) => this.onWebView(event, false, t => views.close(t, module, view, keepsSession)));
+    ipc.on(Resources.webViewPanesChannel, (event, panes) => this.onWebView(event, false, t => views.keepPanes(t, panes)));
     ipc.on(Resources.webViewKeepChannel, (event, kept) => {
       if (Object.isNull(this.findTrusted(event)))
         event.returnValue = false;
@@ -129,6 +136,12 @@ export class IpcRouter {
     if (action !== WindowAction.NewWindow)
       return this.owners.controls.actOnWindow(open, action);
     return !Object.isNull(open) && this.owners.openWindowFrom(open);
+  }
+
+  private takeCommand(event: IIpcEvent): JsonObject | null {
+    const open = this.findTrusted(event);
+    const command = Object.isNull(open) ? null : open.takeCommand();
+    return Object.isNull(command) ? null : command.toJson();
   }
 
   private takeOpenPath(event: IIpcEvent, hasOpener: unknown): string | null {

@@ -8,7 +8,7 @@
 
 import path from "node:path";
 
-import { NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
+import { CommandRun, NotificationPost, NotificationSeverity, QualifiedName, WaitingItem } from "@noldova/desktop.protocol";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
 import { ClientClosure, PermissionRevocation, ProcessRequest, PseudoTerminalRequest, RuntimeCommand } from "@noldova/desktop.runtime";
 import type { IMethodHandler, IRuntimePartContext } from "@noldova/desktop.runtime";
@@ -33,10 +33,13 @@ export class FakeRuntimePartContextTests {
     webViews: ["fake", t => t.webViews],
     files: ["fake", t => t.files],
     secrets: ["fake", t => t.secrets],
+    trash: ["fake", t => t.trash],
     appWindows: ["fake", t => t.appWindows],
     shortcuts: ["fake", t => t.shortcuts],
+    updates: ["fake", t => t.updates],
     getWorkFolderAsync: ["answered", t => t.getWorkFolderAsync()],
     beginWork: ["answered", t => t.beginWork("Saving the notes")],
+    reportWaiting: ["answered", t => t.reportWaiting(new WaitingItem("A note needs a name", new CommandRun(QualifiedName.parse("clock.tick"), null)))],
     keepAwake: ["answered", t => t.keepAwake("Syncing the notes")],
     readEnvironmentAsync: ["answered", t => t.readEnvironmentAsync()],
     startProcessAsync: ["answered", t => t.startProcessAsync(new ProcessRequest("git", ["status"], FakeRuntimePartContextTests.FOLDER))],
@@ -179,9 +182,10 @@ export class FakeRuntimePartContextTests {
       Assert.throws(() => context.tools.stopAll("closing"), UnansweredCallException).member,
       Assert.throws(() => context.permissions.onRevoked(() => undefined), UnansweredCallException).member,
       Assert.throws(() => context.appWindows.onChanged(() => undefined), UnansweredCallException).member,
-      Assert.throws(() => context.shortcuts.onChanged(() => undefined), UnansweredCallException).member
+      Assert.throws(() => context.shortcuts.onChanged(() => undefined), UnansweredCallException).member,
+      Assert.throws(() => context.updates.onChanged(() => undefined), UnansweredCallException).member
     ];
 
-    Assert.areEqual("onDependencyChanged|reset|write|onProtocolEvent|stopAll|onRevoked|onChanged|onChanged", refused.join("|"));
+    Assert.areEqual("onDependencyChanged|reset|write|onProtocolEvent|stopAll|onRevoked|onChanged|onChanged|onChanged", refused.join("|"));
   }
 }

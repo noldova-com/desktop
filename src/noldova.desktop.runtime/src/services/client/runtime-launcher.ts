@@ -7,7 +7,8 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { open, readFile, rename, rm } from "node:fs/promises";
+import { existsSync, renameSync } from "node:fs";
+import { open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 
@@ -41,6 +42,7 @@ import type { LaunchSettings } from "../../models/launch-settings.js";
 import { ProductInfo } from "../../models/product-info.js";
 import type { RuntimeDiscovery } from "../../models/runtime-discovery.js";
 import { StartedRuntime } from "../../models/started-runtime.js";
+import { StartActivity } from "../../models/start-activity.js";
 import { SystemErrorCode } from "../../models/system-error-code.js";
 import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
@@ -124,18 +126,33 @@ export class RuntimeLauncher {
   }
 
   private async connectAsync(clientName: string, listener: IRuntimeClientListener, policy: StopPolicy, options: AttachOptions): Promise<RuntimeClient> {
+    const waiting: string[] = [];
     const watch = FolderWatch.open(this.settings.dataDirectory.discoveryFolder, this.log, Resources.launchCheckInterval, this.settings.platform);
     try {
-      let deadline = Date.now() + this.settings.launchTimeout;
-      let limit = Date.now() + this.settings.launchLimit;
+      const begin = Date.now();
+      let deadline = begin + this.settings.launchTimeout;
+      let limit = begin + this.settings.launchLimit;
       let started: StartedRuntime | null = null;
       this.isProgressFailureLogged = false;
       let progress = await this.readProgressAsync();
       if (!Object.isNull(progress))
         limit = Math.max(limit, this.readAnnouncedEnd(progress) ?? limit);
+      let activity = String.empty;
+      let since = this.progressWritten;
+      let duration = String.empty;
+      let permit: string | null = null;
+      let waited = limit - begin;
+      let joining = false;
       let refusals = 0;
       let isRefusedBefore = false;
       for (;;) {
+        if (joining && !OwnershipLock.isOwned(this.settings.dataDirectory)) {
+          joining = false;
+          deadline = Date.now() + this.settings.launchTimeout;
+          waited = this.settings.launchLimit;
+          limit = Date.now() + waited;
+        }
+        joining ||= Object.isNull(started) && this.readActivity(progress).description !== String.empty;
         const discovery = await DiscoveryReader.readAsync(this.settings.dataDirectory);
         if (!Object.isNull(discovery) && OwnershipLock.isOwned(this.settings.dataDirectory)) {
           const client = await this.tryConnectAsync(discovery, clientName, listener).catch(async (error: unknown) => {
@@ -160,38 +177,63 @@ export class RuntimeLauncher {
             isRefusedBefore ||= client.isRefusedAsMainProcess;
             await this.resolveOtherBuildAsync(client, handover, policy, options.takeOver, watch);
             deadline = Date.now() + this.settings.launchTimeout;
-            limit = Date.now() + this.settings.launchLimit;
+            waited = this.settings.launchLimit;
+            limit = Date.now() + waited;
             continue;
           }
         }
         else if (Object.isNull(started)) {
           if (!options.start)
             throw new NoRuntimeException(this.settings.dataDirectory.root);
-          await this.requireNoUpdateAsync();
-          started = await this.startAsync();
+          if (!joining) {
+            await this.requireNoUpdateAsync();
+            started = await this.startAsync(waiting);
+            continue;
+          }
         }
         else if (!started.isRunning && !OwnershipLock.isOwned(this.settings.dataDirectory))
           throw await this.describeExitAsync(started);
         const reported = await this.readProgressAsync();
-        if (reported !== progress)
-          limit = Date.now() + RuntimeLauncher.readPatience(reported, this.settings.launchLimit);
+        if (reported !== progress) {
+          waited = RuntimeLauncher.readPatience(reported, this.settings.launchLimit);
+          limit = Date.now() + waited;
+        }
         progress = reported;
         const now = Date.now();
-        const timeout = this.readTimeout(now, deadline, limit);
+        const current = this.readActivity(progress);
+        const currentPermit = current.permit;
+        const changed = activity !== current.description || currentPermit !== permit;
+        if (changed) {
+          activity = current.description;
+          permit = currentPermit;
+          since = this.progressWritten;
+        }
+        const elapsed = activity === String.empty ? String.empty : Resources.formatStartDuration(now - since);
+        if (changed || elapsed !== duration) {
+          duration = elapsed;
+          listener.onStartProgress?.(activity, elapsed, Object.isNull(currentPermit) ? undefined : () => this.cancelBackup(currentPermit));
+        }
+        const checking = activity === Resources.checkingBackup && !Object.isNull(permit) && (existsSync(permit) || existsSync(`${permit}${Resources.quitSuffix}`));
+        if (joining && !OwnershipLock.isOwned(this.settings.dataDirectory))
+          continue;
+        const timeout = checking ? null : this.readTimeout(now, deadline, limit, waited);
         if (!Object.isNull(timeout) && timeout instanceof LaunchLimitReachedException && await this.ender.endAsync()) {
           deadline = Date.now() + this.settings.launchTimeout;
-          limit = Date.now() + this.settings.launchLimit;
+          waited = this.settings.launchLimit;
+          limit = Date.now() + waited;
           continue;
         }
         if (!Object.isNull(timeout)) {
           await RuntimeLauncher.forgetAsync(started);
           throw timeout;
         }
-        await watch.waitAsync(Math.min(now < deadline ? deadline : limit, now + this.settings.launchLimit) - Date.now(), () => this.isLost(started));
+        const remaining = (now < deadline ? deadline : limit) - Date.now();
+        await watch.waitAsync(checking ? Resources.startProgressInterval : Math.min(remaining, Resources.startProgressInterval), () => this.isLost(started));
       }
     }
     finally {
       watch[Symbol.dispose]();
+      await Promise.allSettled(waiting.map(t => rm(t, { force: true })));
     }
   }
 
@@ -199,13 +241,13 @@ export class RuntimeLauncher {
     return (Object.isNull(started) || !started.isRunning) && !OwnershipLock.isOwned(this.settings.dataDirectory);
   }
 
-  private readTimeout(now: number, deadline: number, limit: number): LaunchException | null {
+  private readTimeout(now: number, deadline: number, limit: number, waited: number): LaunchException | null {
     if (now < deadline)
       return null;
     const isOwned = OwnershipLock.isOwned(this.settings.dataDirectory);
     if (isOwned && now < limit)
       return null;
-    return isOwned ? new LaunchLimitReachedException(this.settings.launchLimit) : new LaunchTimedOutException();
+    return isOwned ? new LaunchLimitReachedException(waited) : new LaunchTimedOutException();
   }
 
   private async readProgressAsync(): Promise<string | null> {
@@ -226,6 +268,27 @@ export class RuntimeLauncher {
         this.log(Resources.formatStartProgressNotRead(file, String(error)));
       }
       return null;
+    }
+  }
+
+  private readActivity(progress: string | null): StartActivity {
+    const text = progress ?? String.empty;
+    const match = Resources.startActivityPattern.exec(text) ?? Resources.backupActivityPattern.exec(text);
+    if (Object.isNull(match) || !OwnershipLock.isOwned(this.settings.dataDirectory) || !RuntimeLauncher.isRunning(Number(match[1])))
+      return StartActivity.none;
+    if (match[2] === Resources.migrateActivity)
+      return new StartActivity(Resources.migratingDatabase);
+    const description = match[2] === Resources.copyActivity ? Resources.copyingDatabase : Resources.checkingBackup;
+    return new StartActivity(description, `${this.settings.dataDirectory.startProgressFile}.${match[3]}`);
+  }
+
+  private cancelBackup(file: string): void {
+    try {
+      renameSync(file, `${file}${Resources.quitSuffix}`);
+    }
+    catch (error) {
+      if (!SystemErrorCode.isAny(error, Resources.missingPathCodes))
+        this.log(Resources.formatBackupNotCancelled(file, String(error)));
     }
   }
 
@@ -338,7 +401,7 @@ export class RuntimeLauncher {
       throw new UpdateInProgressException(status);
   }
 
-  private async startAsync(): Promise<StartedRuntime> {
+  private async startAsync(waiting: string[]): Promise<StartedRuntime> {
     const directory = this.settings.dataDirectory;
     const unique = randomUUID();
     const startLogName = Resources.formatStartLogName(unique);
@@ -359,6 +422,9 @@ export class RuntimeLauncher {
     const source = this.settings.platform === Resources.linuxPlatform ? AppImageSource.find(this.settings.environment, this.settings.executablePath) : null;
     await FolderCreation.createAsync(directory.logsFolder);
     const startLog = path.join(directory.logsFolder, startLogName);
+    const marker = startLog + Resources.waitingSuffix;
+    waiting.push(marker);
+    await writeFile(marker, String(process.pid), { mode: Resources.privateFileMode });
     const processId = await (Object.isNull(source)
       ? this.starter.startAsync(this.settings.executablePath, launchArguments, this.settings.environment, startLog)
       : new AppImageCopyLaunch(this.starter, PosixProcessApi.create(), this.presence, AppImageKeepalive.open, AppImageExtraction.extractAsync, this.log)

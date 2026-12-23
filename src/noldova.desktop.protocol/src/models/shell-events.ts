@@ -23,6 +23,7 @@ export class ShellEvents {
   public static readonly recentCommandsChanged: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.recentCommandsChangedMember);
   public static readonly webViewCommand: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.webViewCommandMember);
   public static readonly secretCommand: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.secretCommandMember);
+  public static readonly trashCommand: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.trashCommandMember);
   public static readonly agentControlChanged: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.agentControlChangedMember);
   public static readonly webViewBlockedPorts: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.webViewBlockedPortsMember);
 }

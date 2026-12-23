@@ -88,6 +88,15 @@ describe("WebViewHandle", () => {
     expect([inFirst, view.frame.parentElement, second.childElementCount]).toEqual([first, null, 0]);
   });
 
+  it("is no longer full screen once closed", () => {
+    const view = handle();
+    view.isFullScreen = true;
+
+    view.close();
+
+    expect(view.isFullScreen).toBe(false);
+  });
+
   it("is wanted after a show and not after a hide, and ignores both once closed", () => {
     const view = handle();
 
@@ -106,7 +115,8 @@ describe("WebViewHandle", () => {
     bridge.webViewAnswer = { kind: "Started" };
     bridge.webViewZoom = 1.5;
 
-    await Promise.all([view.navigateAsync("https://example.net/"), view.goBackAsync(), view.goForwardAsync(), view.reloadAsync(), view.stopAsync()]);
+    await Promise.all([view.navigateAsync("https://example.net/"), view.goBackAsync(), view.goForwardAsync(), view.reloadAsync(), view.stopAsync(),
+      view.navigateAsync("https://example.net/home", { isOpening: true })]);
     const factors = await Promise.all([view.getZoomAsync(), view.setZoomAsync(1.5), view.zoomInAsync(), view.zoomOutAsync()]);
     await Promise.all([view.findAsync("plan"), view.findAsync("Plan", { matchCase: true }), view.findNextAsync(), view.findPreviousAsync()]);
     view.endFind();
@@ -114,7 +124,7 @@ describe("WebViewHandle", () => {
     expect(factors).toEqual([1.5, 1.5, 1.5, 1.5]);
     expect(bridge.webViewCalls).toEqual([
       "navigate notes 1 https://example.net/", "act notes 1 Back", "act notes 1 Forward", "act notes 1 Reload", "act notes 1 Stop",
-      "zoom notes 1 null", "zoom notes 1 1.5", "zoom notes 1 in", "zoom notes 1 out",
+      "open-navigate notes 1 https://example.net/home", "zoom notes 1 null", "zoom notes 1 1.5", "zoom notes 1 in", "zoom notes 1 out",
       "find notes 1 {\"text\":\"plan\",\"matchCase\":false}", "find notes 1 {\"text\":\"Plan\",\"matchCase\":true}", "find notes 1 \"next\"", "find notes 1 \"previous\"",
       "find notes 1 {\"text\":\"\",\"matchCase\":false}"
     ]);

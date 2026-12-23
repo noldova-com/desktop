@@ -10,7 +10,11 @@ import { spawnSync } from "node:child_process";
 import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
+
 import { FolderCreation } from "../../../src/noldova.desktop.build/src/services/files/folder-creation.ts";
+import { ModuleRangeRegistryFixture } from "./module-range-registry.fixture.ts";
 import { StepRun } from "./step-run.ts";
 import { WorkflowStepFixture } from "./workflow-step.fixture.ts";
 
@@ -20,34 +24,30 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
 
   private static readonly MANIFEST: string = "package.json";
   private static readonly SCRIPT: string = [
-    "import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from \"node:fs\";",
+    "import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from \"node:fs\";",
     "import path from \"node:path\";",
     "const folder = import.meta.dirname;",
     "const registry = JSON.parse(readFileSync(path.join(folder, \"registry.json\"), \"utf8\"));",
     "const [command, ...rest] = process.argv.slice(2);",
-    "const write = (name, version) => {",
-    "  mkdirSync(path.join(\"node_modules\", name), { recursive: true });",
-    "  writeFileSync(path.join(\"node_modules\", name, \"package.json\"), JSON.stringify({ name, version }));",
+    "const write = (name, version, at = \".\") => {",
+    "  mkdirSync(path.join(at, \"node_modules\", name), { recursive: true });",
+    "  writeFileSync(path.join(at, \"node_modules\", name, \"package.json\"), JSON.stringify({ name, version }));",
     "};",
+    "const read = file => JSON.parse(readFileSync(file, \"utf8\"));",
+    "const has = (name, at = \".\") => existsSync(path.join(at, \"node_modules\", name));",
     "if (command === \"view\") {",
     "  const [spec, field] = rest;",
-    "  const at = spec.lastIndexOf(\"@\");",
-    "  if ((registry.failing ?? []).includes(spec)) {",
-    "    process.stderr.write(\"npm error code E500\\n\");",
-    "    process.exit(1);",
-    "  }",
-    "  if (at <= 0 && !(spec in registry.versions)) {",
-    "    process.stdout.write(JSON.stringify({ error: { code: \"E404\", summary: `No match found for ${spec}` } }));",
-    "    process.stderr.write(\"npm error code E404\\n\");",
-    "    process.exit(1);",
-    "  }",
-    "  const value = at > 0 ? (registry.fields[spec] ?? registry.fields[spec.slice(0, at)])?.[field] : registry.versions[spec];",
+    "  const value = registry.fields[spec.slice(0, spec.lastIndexOf(\"@\"))]?.[field];",
     "  process.stdout.write(value === undefined ? \"\" : JSON.stringify(value));",
     "}",
     "if (command === \"install\") {",
     "  const at = path.relative(realpathSync(path.dirname(folder)), realpathSync(process.cwd())).split(path.sep).join(\"/\") || \".\";",
     "  appendFileSync(path.join(folder, \"installs.txt\"), JSON.stringify([at, ...rest]) + \"\\n\");",
     "  const named = rest.filter(t => !t.startsWith(\"--\"));",
+    "  if (named.some(t => registry.failing.includes(t.slice(0, t.lastIndexOf(\"@\"))))) {",
+    "    process.stdout.write(\"npm error code ERESOLVE\\n\");",
+    "    process.exit(1);",
+    "  }",
     "  for (const spec of named)",
     "    write(spec.slice(0, spec.lastIndexOf(\"@\")), spec.slice(spec.lastIndexOf(\"@\") + 1));",
     "  for (const [name, version] of Object.entries(registry.newest))",
@@ -55,6 +55,20 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
     "      write(name, version);",
     "  for (const [name, version] of Object.entries(registry.forced))",
     "    write(name, version);",
+    "  for (const workspace of read(\"package.json\").workspaces ?? []) {",
+    "    const manifest = read(path.join(workspace, \"package.json\"));",
+    "    const pins = { ...manifest.dependencies, ...manifest.devDependencies };",
+    "    for (const [name, version] of Object.entries(registry.newest))",
+    "      if (pins[name] === undefined && has(name, workspace))",
+    "        write(name, version, workspace);",
+    "    for (const name of named.map(t => t.slice(0, t.lastIndexOf(\"@\"))).filter(t => pins[t] === undefined))",
+    "      rmSync(path.join(workspace, \"node_modules\", name), { recursive: true, force: true });",
+    "    for (const [name, version] of Object.entries(pins))",
+    "      if (!has(name) || read(path.join(\"node_modules\", name, \"package.json\")).version !== version)",
+    "        write(name, version, workspace);",
+    "      else",
+    "        rmSync(path.join(workspace, \"node_modules\", name), { recursive: true, force: true });",
+    "  }",
     "}"
   ].join("\n");
 
@@ -82,7 +96,7 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
     this.fake = path.join(folder, "fake-npm");
   }
 
-  public static async createAsync(files: Readonly<Record<string, object>>, registry: object): Promise<ModuleRangeFolderFixture> {
+  public static async createAsync(files: Readonly<Record<string, object>>, registry: ModuleRangeRegistryFixture): Promise<ModuleRangeFolderFixture> {
     const fixture = new ModuleRangeFolderFixture(await FolderCreation.createTemporaryAsync("module-range-"));
     for (const [file, content] of Object.entries(files)) {
       await mkdir(path.dirname(path.join(fixture.folder, file)), { recursive: true });
@@ -95,8 +109,13 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
     await writeFile(path.join(fixture.fake, "npm.mjs"), ModuleRangeFolderFixture.SCRIPT);
     await writeFile(path.join(fixture.fake, "registry.json"), JSON.stringify(registry));
     await writeFile(path.join(fixture.fake, "installs.txt"), "");
+    await writeFile(path.join(fixture.fake, "views.txt"), "");
+    for (const [name, answer] of registry.published)
+      await fixture.writeAnswerAsync("published", name, answer);
+    for (const name of registry.failing)
+      await fixture.writeAnswerAsync("failing", name, "");
     const command = path.join(fixture.fake, "bin", "npm");
-    await writeFile(command, `#!/bin/sh\nexec "${process.execPath}" "${path.join(fixture.fake, "npm.mjs")}" "$@"\n`);
+    await writeFile(command, fixture.formatCommand());
     await chmod(command, 0o755);
     return fixture;
   }
@@ -124,15 +143,57 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
   }
 
   public async readInstallsAsync(): Promise<readonly string[]> {
-    return (await readFile(path.join(this.fake, "installs.txt"), "utf8")).split("\n").filter(t => t.length > 0);
+    return await this.readLinesAsync("installs.txt");
+  }
+
+  public async readViewsAsync(): Promise<readonly string[]> {
+    return await this.readLinesAsync("views.txt");
+  }
+
+  public async readManifestAsync(folder: string): Promise<string> {
+    return await readFile(path.join(this.folder, folder, ModuleRangeFolderFixture.MANIFEST), "utf8");
   }
 
   public async readVersionAsync(name: string, folder: string = "."): Promise<string> {
-    const manifest: unknown = JSON.parse(await readFile(path.join(this.folder, folder, "node_modules", name, ModuleRangeFolderFixture.MANIFEST), "utf8"));
-    return String(Reflect.get(Object(manifest), "version"));
+    const version = JsonReader.parse(await readFile(path.join(this.folder, folder, "node_modules", name, ModuleRangeFolderFixture.MANIFEST), "utf8")).readValue("version");
+    if (!Object.isString(version))
+      throw new Error(`The manifest of ${name} gives no version.`);
+    return version;
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
     await rm(this.folder, { recursive: true, force: true });
+  }
+
+  private formatCommand(): string {
+    return [
+      "#!/bin/sh",
+      `fake="${this.fake}"`,
+      "name=\"${2%@>=0.0.0}\"",
+      "if [ \"$*\" != \"view $name@>=0.0.0 name version dependencies peerDependencies --json\" ]; then",
+      `  exec "${process.execPath}" "$fake/npm.mjs" "$@"`,
+      "fi",
+      "echo \"$2\" >> \"$fake/views.txt\"",
+      "if [ -f \"$fake/failing/$name\" ]; then",
+      "  echo \"npm error code E500\" >&2",
+      "  exit 1",
+      "fi",
+      "if [ ! -f \"$fake/published/$name\" ]; then",
+      "  echo \"npm error code E404\" >&2",
+      "  exit 1",
+      "fi",
+      "while IFS= read -r line; do echo \"$line\"; done < \"$fake/published/$name\"",
+      ""
+    ].join("\n");
+  }
+
+  private async writeAnswerAsync(kind: string, name: string, answer: string): Promise<void> {
+    const file = path.join(this.fake, kind, name);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, `${answer}\n`);
+  }
+
+  private async readLinesAsync(file: string): Promise<readonly string[]> {
+    return (await readFile(path.join(this.fake, file), "utf8")).split("\n").filter(t => t.length > 0);
   }
 }

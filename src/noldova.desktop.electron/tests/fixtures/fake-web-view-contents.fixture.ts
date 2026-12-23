@@ -7,22 +7,24 @@
  */
 
 import "@noldova/context.core";
-import type { WindowOpenHandlerResponse } from "electron";
-import { type IFindInPageOptions, type IIsolatedScript, type IWebViewContents, type IWebViewFrame, type IWebViewKeyEvent, type IWebViewMouseEvent, type IWindowOpenDetails, WebViewHistory } from "@noldova/desktop.electron";
+import { type IFindInPageOptions, type IIsolatedScript, type IWebViewContents, type IWebViewFrame, type IWebViewKeyEvent, type IWebViewMenuFrame, type IWebViewMouseEvent, type IWindowOpenDetails, WebViewHistory, type WindowOpenAnswer } from "@noldova/desktop.electron";
 
 import { FakeFrameNavigation } from "./fake-frame-navigation.fixture.js";
 import { FakePreventableEvent } from "./fake-preventable-event.fixture.js";
 import { FakeWebViewDebugger } from "./fake-web-view-debugger.fixture.js";
+import { FakeWebViewMenuFrame } from "./fake-web-view-menu-frame.fixture.js";
 import { ListenerRegistry } from "./listener-registry.fixture.js";
 
 export class FakeWebViewContents implements IWebViewContents {
   public static readonly MAIN_FRAME: string = "main";
+  public static readonly PROCESS: number = 7;
+  private static readonly FULL_SCREEN_WORLD: number = 1996;
   private static readonly LINK_WORLD: string = "noldova.linkRecord";
   private static readonly MOUSE_TYPES: readonly string[] = ["mouseDown", "mouseUp", "mouseMove", "mouseEnter", "mouseLeave", "contextMenu"];
   private static readonly KEY_TYPES: readonly string[] = ["rawKeyDown", "keyDown", "keyUp"];
 
   private readonly listeners: ListenerRegistry = new ListenerRegistry();
-  private openHandler: ((details: IWindowOpenDetails) => WindowOpenHandlerResponse) | null = null;
+  private openHandler: ((details: IWindowOpenDetails) => WindowOpenAnswer) | null = null;
   private begin: () => void = () => undefined;
   public readonly id: number;
   public readonly debugger: FakeWebViewDebugger = new FakeWebViewDebugger();
@@ -33,11 +35,14 @@ export class FakeWebViewContents implements IWebViewContents {
   public url: string = String.empty;
   public title: string = String.empty;
   public loading: boolean = false;
+  public processStarts: number = 0;
   public destroyed: boolean = false;
+  public frames: readonly number[] = [];
   public history: string[] = [];
   public index: number = -1;
   public rtcPolicy: string | null = null;
   public loadFailure: Error | null = null;
+  public historyFailure: Error | null = null;
   public restoreAnswer: () => Promise<void> = () => Promise.resolve();
   public restoredUrl: string | null = null;
   public findRequest: number = 0;
@@ -45,14 +50,19 @@ export class FakeWebViewContents implements IWebViewContents {
   public readonly inputs: IWebViewKeyEvent[] = [];
   public readonly mouseEvents: IWebViewMouseEvent[] = [];
   public readonly texts: string[] = [];
+  public readonly styles: string[] = [];
+  public stylesFailure: Error | null = null;
   public readonly isolated: string[] = [];
+  public readonly entries: (string | null)[] = [];
   public onInput: (event: IWebViewKeyEvent) => void = () => undefined;
   public onMouseEvent: (event: IWebViewMouseEvent) => void = () => undefined;
   public onText: (text: string) => Promise<void> = () => Promise.resolve();
   public onIsolated: () => Promise<unknown> = () => Promise.resolve(0);
+  public onEntry: () => Promise<unknown> = () => Promise.resolve(true);
   public onEditableFocused: () => Promise<boolean> = () => Promise.resolve(false);
   public readonly links: string[] = [];
   public isKeyboardOnHostValue: boolean = false;
+  public focusedFrame: IWebViewMenuFrame | null = new FakeWebViewMenuFrame();
   public onLink: (code: string) => Promise<unknown> = () => Promise.resolve(false);
 
   public constructor(id: number) {
@@ -63,6 +73,11 @@ export class FakeWebViewContents implements IWebViewContents {
     this.calls.push(`load ${url}`);
     this.begin();
     return Object.isNull(this.loadFailure) ? Promise.resolve() : Promise.reject(this.loadFailure);
+  }
+
+  public startProcess(): void {
+    this.processStarts += 1;
+    this.begin();
   }
 
   public getURL(): string {
@@ -93,7 +108,17 @@ export class FakeWebViewContents implements IWebViewContents {
     return this.history[this.index + offset] ?? null;
   }
 
+  public readFrameId(processId: number, routingId: number): number | null {
+    return processId === FakeWebViewContents.PROCESS ? routingId : null;
+  }
+
+  public readFrameIds(): readonly number[] {
+    return this.frames;
+  }
+
   public readHistory(): WebViewHistory {
+    if (!Object.isNull(this.historyFailure))
+      throw this.historyFailure;
     return new WebViewHistory(this.history.map(t => ({ url: t, title: String.empty, pageState: `state of ${t}` })), this.index);
   }
 
@@ -123,7 +148,7 @@ export class FakeWebViewContents implements IWebViewContents {
     this.calls.push("stop");
   }
 
-  public setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenHandlerResponse): void {
+  public setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenAnswer): void {
     this.openHandler = handler;
   }
 
@@ -164,6 +189,10 @@ export class FakeWebViewContents implements IWebViewContents {
     return this.isKeyboardOnHostValue;
   }
 
+  public readFocusedFrame(): IWebViewMenuFrame | null {
+    return this.focusedFrame;
+  }
+
   public isEditableFocusedAsync(): Promise<boolean> {
     return this.onEditableFocused();
   }
@@ -173,8 +202,61 @@ export class FakeWebViewContents implements IWebViewContents {
     return this.onText(text);
   }
 
+  public undo(): void {
+    this.calls.push("undo");
+  }
+
+  public redo(): void {
+    this.calls.push("redo");
+  }
+
+  public cut(): void {
+    this.calls.push("cut");
+  }
+
+  public copy(): void {
+    this.calls.push("copy");
+  }
+
+  public paste(): void {
+    this.calls.push("paste");
+  }
+
+  public pasteAndMatchStyle(): void {
+    this.calls.push("pasteAndMatchStyle");
+  }
+
+  public delete(): void {
+    this.calls.push("delete");
+  }
+
+  public selectAll(): void {
+    this.calls.push("selectAll");
+  }
+
+  public replaceMisspelling(text: string): void {
+    this.calls.push(`replaceMisspelling ${text}`);
+  }
+
+  public copyImageAt(x: number, y: number): void {
+    this.calls.push(`copyImageAt ${x} ${y}`);
+  }
+
+  public inspectElement(x: number, y: number): void {
+    this.calls.push(`inspectElement ${x} ${y}`);
+  }
+
+  public insertUserStylesAsync(styles: string): Promise<void> {
+    this.styles.push(styles);
+    return Object.isNull(this.stylesFailure) ? Promise.resolve() : Promise.reject(this.stylesFailure);
+  }
+
   public executeJavaScriptInIsolatedWorld(worldId: number, scripts: IIsolatedScript[]): Promise<unknown> {
     this.isolated.push(`${worldId} ${scripts.map(t => t.code).join(";")}`);
+    if (worldId === FakeWebViewContents.FULL_SCREEN_WORLD) {
+      this.entries.push(null);
+      return this.onEntry();
+    }
     return this.onIsolated();
   }
 
@@ -192,9 +274,19 @@ export class FakeWebViewContents implements IWebViewContents {
     return this.onIsolated();
   }
 
+  public executeJavaScriptInFrame(url: string, code: string): Promise<unknown> {
+    this.isolated.push(`${url} ${code}`);
+    this.entries.push(url);
+    return this.onEntry();
+  }
+
   public on(event: string, listener: (...values: never[]) => void): this {
     this.listeners.add(event, listener);
     return this;
+  }
+
+  public heard(): string[] {
+    return this.listeners.names();
   }
 
   public emit(event: string, ...values: unknown[]): void {
@@ -209,8 +301,8 @@ export class FakeWebViewContents implements IWebViewContents {
     this.listeners.emit("input-event", {}, { type, key });
   }
 
-  public mouseInFrame(type: string): void {
-    this.listeners.emit("before-mouse-event", {}, { type });
+  public mouseInFrame(type: string, globalY?: number, y: number = 0): void {
+    this.listeners.emit("before-mouse-event", {}, { type, ...Object.isUndefined(globalY) ? {} : { y, globalY } });
   }
 
   public keyInFrame(type: string, key: string): void {
@@ -230,15 +322,23 @@ export class FakeWebViewContents implements IWebViewContents {
     return navigation.isPrevented;
   }
 
-  public openWindow(url: string, referrer: string = String.empty, disposition: string | null = "foreground-tab"): WindowOpenHandlerResponse | undefined {
-    return this.openHandler?.({ url, referrer: { url: referrer }, ...Object.isNull(disposition) ? {} : { disposition } });
+  public openWindow(url: string, referrer: string = String.empty, disposition: string | null = "foreground-tab", features?: string): WindowOpenAnswer | undefined {
+    return this.openHandler?.({ url, referrer: { url: referrer }, ...Object.isNull(disposition) ? {} : { disposition }, ...Object.isUndefined(features) ? {} : { features } });
   }
 
   public show(url: string, title: string = String.empty): void {
+    this.commit(url, title);
+    this.emit("did-navigate", {}, url);
+  }
+
+  public showError(url: string): void {
+    this.commit(url, url);
+  }
+
+  private commit(url: string, title: string): void {
     this.url = url;
     this.title = title;
     this.history = [...this.history.slice(0, this.index + 1), url];
     this.index = this.history.length - 1;
-    this.emit("did-navigate");
   }
 }

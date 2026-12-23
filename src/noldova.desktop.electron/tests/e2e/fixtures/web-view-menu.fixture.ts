@@ -1,0 +1,303 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { once } from "node:events";
+import { createServer, type Server, type ServerResponse } from "node:http";
+
+import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
+import { type JSHandle, type Page, expect } from "@playwright/test";
+
+import { ElementNotVisibleException } from "../exceptions/element-not-visible.exception.ts";
+import { ServerNotListeningException } from "../exceptions/server-not-listening.exception.ts";
+import { Box } from "./box.ts";
+import { CommandSearchFixture } from "./command-search.fixture.ts";
+import type { MainProcessFixture } from "./main-process.fixture.ts";
+import { PageBridgeFixture } from "./page-bridge.fixture.ts";
+import { SpellingCheckFixture } from "./spelling-check.fixture.ts";
+
+export class WebViewMenuFixture {
+  private static readonly HOST: string = "127.0.0.1";
+  private static readonly HELD_PATH: string = "/held";
+  private static readonly IMAGE: Buffer = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  private static readonly SOUND: Buffer = WebViewMenuFixture.createSound();
+  private static readonly MENUS: string = "<!doctype html><title>Menus</title><body style=\"margin:0\">"
+    + "<a href=\"/next\" style=\"position:absolute;left:0;top:0;width:90px;height:24px;font-size:16px\">Next page</a>"
+    + "<img src=\"/dot.png\" style=\"position:absolute;left:0;top:26px;width:60px;height:50px\">"
+    + "<input id=\"field\" value=\"size\" style=\"position:absolute;left:150px;top:0;width:100px;height:24px;box-sizing:border-box;font-size:14px\">"
+    + "<iframe src=\"/player\" style=\"position:absolute;left:70px;top:26px;width:260px;height:50px;border:0\"></iframe>"
+    + "<iframe id=\"other\" src=\"/empty\" style=\"position:absolute;left:0;top:200px;width:60px;height:40px;border:0\"></iframe>"
+    + "<p id=\"own\" style=\"position:absolute;left:100px;top:0;width:40px;height:24px;margin:0\""
+    + " oncontextmenu=\"event.preventDefault(); globalThis.owned = true\">Own</p></body>";
+  private static readonly PAGES: ReadonlyMap<string, string> = new Map([
+    ["/menus", WebViewMenuFixture.MENUS],
+    ["/player", "<!doctype html><title>Player</title><body style=\"margin:0\">"
+      + "<audio src=\"/tone.wav\" controls preload=\"auto\" style=\"width:250px;height:50px\"></audio></body>"],
+    ["/fields", "<!doctype html><title>Fields</title><body style=\"margin:0;background:white\">"
+      + "<input id=\"plain\" value=\"abcd\" style=\"display:block;width:180px;height:24px;box-sizing:border-box;font-size:14px\">"
+      + "<div id=\"rich\" contenteditable style=\"height:24px;font-size:14px\"><b>abcd</b></div></body>"],
+    ["/mixed", "<!doctype html><title>Mixed</title><body style=\"margin:0;background:white;font-size:14px\">"
+      + "<div id=\"line\" style=\"height:24px\"><input id=\"first\" value=\"zz\" style=\"width:40px;box-sizing:border-box\">"
+      + "<span id=\"words\">words here</span></div>"
+      + "<div id=\"edge\" contenteditable style=\"height:24px\">ab<input id=\"inner\" value=\"zz\" style=\"width:40px;box-sizing:border-box\"></div>"
+      + "<div id=\"shade\" contenteditable style=\"height:24px\"><span id=\"host\"></span>cd</div>"
+      + "<script>document.getElementById(\"host\").attachShadow({ mode: \"open\" }).innerHTML = "
+      + "\"<input value=zz style='width:60px;box-sizing:border-box'>\";</script></body>"],
+    ["/design", "<!doctype html><title>Design</title><script>document.designMode = \"on\";</script>"
+      + "<body style=\"margin:0;background:white;font-size:14px\">abcd</body>"],
+    ["/body", "<!doctype html><title>Body</title><body contenteditable style=\"margin:0;height:70px;background:white;font-size:14px\">abcd</body>"],
+    ["/empty", "<!doctype html><title>Empty</title>"]
+  ]);
+
+  private readonly server: Server;
+  private readonly held: ServerResponse[];
+  private readonly mainProcess: MainProcessFixture;
+  private readonly window: Page;
+  private readonly events: JSHandle<unknown[]>;
+  private readonly view: string;
+  public readonly origin: string;
+  public readonly otherOrigin: string;
+
+  private constructor(server: Server, held: ServerResponse[], mainProcess: MainProcessFixture, events: JSHandle<unknown[]>, view: string, port: number) {
+    this.server = server;
+    this.held = held;
+    this.mainProcess = mainProcess;
+    this.window = mainProcess.window;
+    this.events = events;
+    this.view = view;
+    this.origin = `http://${WebViewMenuFixture.HOST}:${port}`;
+    this.otherOrigin = `http://localhost:${port}`;
+  }
+
+  public static async openAsync(mainProcess: MainProcessFixture): Promise<WebViewMenuFixture> {
+    const window = mainProcess.window;
+    const view = window.locator("[data-fixture-content=pages-view-0]");
+    const held: ServerResponse[] = [];
+    const server = await WebViewMenuFixture.startServerAsync(held);
+    try {
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await window.keyboard.press("Enter");
+      await expect(window.locator("[data-fixture-content=pages-view-1]")).toHaveAttribute("data-view", /./);
+      const id = await view.getAttribute("data-view") ?? String.empty;
+      const menus = new WebViewMenuFixture(server, held, mainProcess, await WebViewMenuFixture.listenAsync(window), id, WebViewMenuFixture.portOf(server));
+      await PageBridgeFixture.payloadAsync(window, "pages.allow", [menus.origin, menus.otherOrigin]);
+      await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${menus.origin}/menus` });
+      await expect(view).toHaveText("Menus");
+      const loaded = "document.querySelector(\"iframe\").contentDocument.querySelector(\"audio\")?.readyState ?? 0";
+      await expect.poll(() => menus.readAsync(loaded)).toBeGreaterThan(0);
+      await menus.waitUntilPlacedAsync();
+      return menus;
+    }
+    catch (error) {
+      await WebViewMenuFixture.stopServerAsync(server);
+      throw error;
+    }
+  }
+
+  public async [Symbol.asyncDispose](): Promise<void> {
+    this.mainProcess.acceptFailures(/^main: ALSA lib /u);
+    this.release();
+    await WebViewMenuFixture.stopServerAsync(this.server);
+  }
+
+  public readAsync(script: string, frame: string | null = null, view: number = 0): Promise<unknown> {
+    return this.mainProcess.application.evaluate(async ({ webContents }, [code, address, index]) => {
+      const guest = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[index];
+      const place = address === null ? guest?.mainFrame : guest?.mainFrame.framesInSubtree.find(t => t.url === address);
+      return place === undefined ? null : await place.executeJavaScript(code) as unknown;
+    }, [script, frame, view] as const);
+  }
+
+  public async keepBusyAsync(frame: string): Promise<void> {
+    await this.mainProcess.application.evaluate(({ webContents }, [address, path]) => {
+      const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      const place = guest?.mainFrame.framesInSubtree.find(t => t.url === address);
+      void place?.executeJavaScript(`{
+        const request = new XMLHttpRequest();
+        request.open("GET", ${JSON.stringify(path)}, false);
+        request.send();
+        globalThis.releasedWith = request.status;
+      }`).catch(() => undefined);
+    }, [frame, WebViewMenuFixture.HELD_PATH] as const);
+    await expect.poll(() => this.held.length).toBe(1);
+  }
+
+  public release(): void {
+    for (const response of this.held.splice(0))
+      response.writeHead(200).end();
+  }
+
+  public readFocusAsync(view: number = 0): Promise<string | null> {
+    return this.mainProcess.application.evaluate(({ webContents }, index) =>
+      webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[index]?.focusedFrame?.url ?? null, view);
+  }
+
+  public async typeAsync(text: string): Promise<void> {
+    await this.mainProcess.application.evaluate(async ({ webContents }, typed) => {
+      await webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0]?.insertText(typed);
+    }, text);
+    expect(await this.readAsync(SpellingCheckFixture.SETTLED)).toBe(true);
+  }
+
+  public pressAsync(x: number, y: number): Promise<void> {
+    return this.mainProcess.application.evaluate(({ webContents }, point) => {
+      const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      for (const type of ["mouseDown", "mouseUp"] as const)
+        first?.sendInputEvent({ type, x: point.x, y: point.y, button: "right", clickCount: 1 });
+    }, { x, y });
+  }
+
+  public async clickAsync(x: number, y: number): Promise<void> {
+    const edge = await this.readEdgeAsync();
+    await this.window.mouse.click(edge.x + x, edge.y + y, { button: "right" });
+  }
+
+  public async readMenusAsync(): Promise<readonly JsonReader[]> {
+    const kept = (await this.events.jsonValue()).map(t => JsonReader.fromValue(t));
+    return kept.filter(t => t.readString("kind") === "ContextMenu").map(t => t.readObject("details").readObject("menu"));
+  }
+
+  public async readRefusedRequestsAsync(): Promise<readonly string[]> {
+    const kept = (await this.events.jsonValue()).map(t => JsonReader.fromValue(t));
+    return kept.filter(t => t.readString("kind") === "RequestRefused").map(t => t.readObject("details")).map(t => `${t.readString("request")} ${t.readString("origin")}`);
+  }
+
+  public async askAsync(x: number, y: number, isMouse: boolean = false): Promise<JsonReader> {
+    const count = (await this.readMenusAsync()).length;
+    await (isMouse ? this.clickAsync(x, y) : this.pressAsync(x, y));
+    await expect.poll(async () => (await this.readMenusAsync()).length).toBe(count + 1);
+    const menu = JsonReader.fromValue((await this.readMenusAsync()).at(-1)?.toJson());
+    const edge = await this.readEdgeAsync();
+    expect(Math.abs(menu.readInteger("x") - edge.x - x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(menu.readInteger("y") - edge.y - y)).toBeLessThanOrEqual(1);
+    return menu;
+  }
+
+  public actAsync(action: string, suggestion?: string): Promise<boolean> {
+    return PageBridgeFixture.evaluateAsync(this.window, (t, [id, name, word]) => t.actOnWebViewMenu("pages", id, name, word),
+      [this.view, action, suggestion] as const);
+  }
+
+  public giveFocusAndActAsync(action: string, suggestion?: string): Promise<boolean> {
+    return PageBridgeFixture.evaluateAsync(this.window, (t, [id, name, word]) => {
+      const [first] = document.querySelectorAll<HTMLElement>("webview");
+      first?.focus();
+      return t.actOnWebViewMenu("pages", id, name, word);
+    }, [this.view, action, suggestion] as const);
+  }
+
+  public zoomAsync(factor: number): Promise<unknown> {
+    return PageBridgeFixture.evaluateAsync(this.window, (t, [id, change]) => t.zoomWebView("pages", id, change), [this.view, factor] as const);
+  }
+
+  public async focusWindowAsync(): Promise<void> {
+    await this.window.evaluate(() => {
+      const kept = document.querySelector<HTMLInputElement>("#window-field");
+      const field = kept ?? document.createElement("input");
+      field.id = "window-field";
+      field.value = "window";
+      document.body.append(field);
+      field.focus();
+      field.select();
+    });
+    await expect.poll(() => this.readFocusAsync()).toBeNull();
+  }
+
+  public readWindowFieldAsync(): Promise<string> {
+    return this.window.locator("#window-field").inputValue();
+  }
+
+  public async addFrameAsync(origin: string, page: string = "/fields"): Promise<string> {
+    const address = `${origin}${page}`;
+    await this.readAsync(`new Promise(resolve => {
+      document.getElementById("added")?.remove();
+      const frame = document.createElement("iframe");
+      frame.id = "added";
+      frame.src = ${JSON.stringify(address)};
+      frame.style = "position:absolute;left:0;top:0;width:140px;height:76px;border:0;z-index:1";
+      frame.onload = () => resolve(true);
+      document.body.append(frame);
+    })`);
+    return address;
+  }
+
+  private async waitUntilPlacedAsync(): Promise<void> {
+    await expect(async () => {
+      await this.askAsync(30, 50);
+    }).toPass({ timeout: 20000 });
+    await this.events.evaluate(events => events.splice(0));
+  }
+
+  private async readEdgeAsync(): Promise<Box> {
+    const box = await this.window.locator("webview").first().boundingBox();
+    if (Object.isNull(box))
+      throw new ElementNotVisibleException();
+    return new Box(box.x, box.y, box.width, box.height);
+  }
+
+  private static listenAsync(window: Page): Promise<JSHandle<unknown[]>> {
+    return window.evaluateHandle(() => {
+      const events: unknown[] = [];
+      globalThis.desktop?.onWebViewEvent(t => {
+        events.push(t);
+      });
+      return events;
+    });
+  }
+
+  private static async startServerAsync(held: ServerResponse[]): Promise<Server> {
+    const server = createServer((request, response) => {
+      const page = WebViewMenuFixture.PAGES.get(request.url ?? String.empty);
+      if (!Object.isUndefined(page))
+        response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(page);
+      else if (request.url === "/dot.png")
+        response.writeHead(200, { "Content-Type": "image/png" }).end(WebViewMenuFixture.IMAGE);
+      else if (request.url === "/tone.wav")
+        response.writeHead(200, { "Content-Type": "audio/wav", "Content-Length": WebViewMenuFixture.SOUND.length }).end(WebViewMenuFixture.SOUND);
+      else if (request.url === WebViewMenuFixture.HELD_PATH)
+        held.push(response);
+      else
+        response.writeHead(404).end();
+    });
+    server.listen(0, WebViewMenuFixture.HOST);
+    await once(server, "listening");
+    return server;
+  }
+
+  private static async stopServerAsync(server: Server): Promise<void> {
+    server.closeAllConnections();
+    server.close();
+    await once(server, "close");
+  }
+
+  private static portOf(server: Server): number {
+    const address = server.address();
+    if (Object.isNull(address) || Object.isString(address))
+      throw new ServerNotListeningException();
+    return address.port;
+  }
+
+  private static createSound(): Buffer {
+    const samples = 8000 * 30;
+    const header = Buffer.alloc(44);
+    header.write("RIFF", 0, "latin1");
+    header.writeUInt32LE(36 + samples, 4);
+    header.write("WAVEfmt ", 8, "latin1");
+    header.writeUInt32LE(16, 16);
+    header.writeUInt16LE(1, 20);
+    header.writeUInt16LE(1, 22);
+    header.writeUInt32LE(8000, 24);
+    header.writeUInt32LE(8000, 28);
+    header.writeUInt16LE(1, 32);
+    header.writeUInt16LE(8, 34);
+    header.write("data", 36, "latin1");
+    header.writeUInt32LE(samples, 40);
+    return Buffer.concat([header, Buffer.alloc(samples, 128)]);
+  }
+}

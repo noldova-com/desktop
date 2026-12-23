@@ -521,6 +521,18 @@ export interface IDocumentOptions {
   readonly marker?: IDocumentMarker;
 
   /**
+   * The tab's tooltip, for a title that doesn't say everything, such as a
+   * short name whose tooltip tells where it belongs. It shows whenever the
+   * pointer or the keyboard focus rests on the tab, and a screen reader reads
+   * it after the tab's name; the tab's row in the list of all tabs does the
+   * same. It stands in place of the title's own tooltip, so let it say the
+   * title too, since a long one is cut. Left out, an open document keeps its
+   * tooltip, and one that isn't open has none: a tab without one shows its
+   * title as the tooltip only while it is cut. It must not be blank.
+   */
+  readonly tooltip?: string;
+
+  /**
    * Ignored: a document tab no longer carries an underline. It goes at the
    * next minor version.
    *
@@ -727,6 +739,12 @@ export interface IDocumentUpdate {
    * removes it.
    */
   readonly marker?: IDocumentMarker | null;
+
+  /**
+   * The new tooltip, as {@link IDocumentOptions.tooltip} describes it; null
+   * removes it.
+   */
+  readonly tooltip?: string | null;
 
   /**
    * Ignored: a document tab no longer carries an underline. It goes at the
@@ -1172,6 +1190,22 @@ export interface IWebViewFindOptions {
 }
 
 /**
+ * What a navigation of {@link IWebViewHandle.navigateAsync} is.
+ */
+export interface IWebViewNavigateOptions {
+  /**
+   * Whether this is the navigation a module makes by itself to fill a view it
+   * just opened, such as with a browser tab's saved address. It restores the
+   * session kept under the view's {@link IWebViewOpenOptions.sessionKey}
+   * instead of loading the address, which loads when there is nothing to
+   * restore. Once the view restored its session or started any navigation, it
+   * changes nothing and answers `Started`. Leave it out for an address a
+   * person or an agent asks for; `false` by default.
+   */
+  readonly isOpening?: boolean;
+}
+
+/**
  * The result of a search in a web view's page.
  */
 export interface IWebViewFound {
@@ -1235,6 +1269,14 @@ export interface IWebViewHandle {
    * closing, the part deactivating, or the main process ending it.
    */
   readonly isClosed: boolean;
+
+  /**
+   * Whether the view's page is full screen, after the person asked for it in
+   * the page, such as with a video's own button. The page then covers the
+   * whole window, the part's own content and Noldova Desktop's included, and
+   * the window fills the display. A `FullScreen` event reports each change.
+   */
+  readonly isFullScreen: boolean;
 
   /**
    * Puts the view in the part's element, which it fills: the window's element
@@ -1319,9 +1361,13 @@ export interface IWebViewHandle {
 
   /**
    * Loads an address in the view, after the origin check on the origins its
-   * runtime part allowed.
+   * runtime part allowed. Without options the address loads, also when the
+   * view restored a kept session before, unless an address asked for after it
+   * has loaded first: the earlier one then loads nothing and answers
+   * `Started`. Only an opening navigation restores a session.
    *
    * @param url The address.
+   * @param options What the navigation is; left out, one to an address that was asked for.
    * @returns A promise of `Started`, or `Refused` with the origin the check
    * refused; it rejects once the view is closed.
    * @example
@@ -1334,7 +1380,7 @@ export interface IWebViewHandle {
    * }
    * ```
    */
-  navigateAsync(url: string): Promise<WebViewNavigation>;
+  navigateAsync(url: string, options?: IWebViewNavigateOptions): Promise<WebViewNavigation>;
 
   /**
    * Goes back in the view's history.
@@ -1402,6 +1448,26 @@ export interface IWebViewHandle {
    * ```
    */
   stopAsync(): Promise<WebViewNavigation>;
+
+  /**
+   * Makes the view's page leave full screen, which puts the window back as it
+   * was at once, whether or not the page still answers; a page that isn't full
+   * screen stays as it is. The page also leaves when the person presses
+   * Escape, and when the view hides, closes or loads another page.
+   *
+   * @returns A promise that settles once the window is back; it rejects once
+   * the view is closed.
+   * @example
+   * ```ts
+   * import type { IWebViewHandle } from "@noldova/desktop.window";
+   *
+   * export async function showBarAsync(view: IWebViewHandle): Promise<void> {
+   *   if (view.isFullScreen)
+   *     await view.leaveFullScreenAsync();
+   * }
+   * ```
+   */
+  leaveFullScreenAsync(): Promise<void>;
 
   /**
    * Reads the view's zoom, which it keeps across its navigations and shares
@@ -2308,6 +2374,25 @@ export interface IWindowPartContext {
   registerSave(save: () => Promise<void>): () => void;
 
   /**
+   * Reports unsaved text without sending the text to the main process.
+   * If the page fails to answer Close or Quit within five seconds while any
+   * registration remains, the person must confirm before the window closes.
+   * Use {@link IWindowPartContext.registerSave} for the save step itself.
+   *
+   * @returns A function to call after saving or discarding the text. Calling
+   * it again has no effect. Deactivating the part releases its registrations.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function protectDraft(context: IWindowPartContext): () => void {
+   *   return context.registerUnsavedText();
+   * }
+   * ```
+   */
+  registerUnsavedText(): () => void;
+
+  /**
    * Registers a check that runs before the person closes a tab of one of the
    * part's own documents, so it can ask "Save changes?" and keep the tab open.
    * The tab's close button, Close tab, Close other tabs, Close tabs to the
@@ -2669,6 +2754,46 @@ export interface IWindowPartContext {
   markWaiting(name: string, instance?: string): () => void;
 
   /**
+   * Marks the tab of one of the module's views or documents as having
+   * something for the person that can wait, such as a question that blocks
+   * nothing. The tab shows a dot in the accent color, still, or pulsing while
+   * the tab is also marked working: a document's before its title, in place of
+   * its image, status or glyph, with
+   * {@link IDocumentContributionOptions.showsWorkDot} or without, and a view's
+   * in place of its close glyph, which shows again when hovered or focused.
+   * The tab's accessible name ends with the note, and the tab's row in the
+   * list of all tabs shows the same dot and says the note too. While the
+   * tab is also marked waiting, the waiting look and text stand instead.
+   *
+   * The note lasts until every note on the tab is cleared or the part is
+   * withdrawn, also while the person moves the tab to another group; of
+   * several, the latest one still set is said. Like the working and waiting
+   * marks, it belongs to this window: Desktop doesn't keep it or carry it to
+   * another window, so the part sets it again when it activates, and where the
+   * person opens the same document in another window, the module's part there
+   * marks the tab itself.
+   *
+   * @param name The view's or document's name, which the module declares in
+   * `contributes.views` or `contributes.documents`.
+   * @param note What the tab has for the person, short and in lower case
+   * unless the app says otherwise, such as "for you, no rush".
+   * @param instance The tab's instance, if it has one.
+   * @returns A function that clears this note; calling it again does nothing.
+   * @throws Error synchronously when the name belongs to another module, the
+   * module declares no such view or document, the instance is not valid, or
+   * the note is blank.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function showQuestion(context: IWindowPartContext, chat: string): () => void {
+   *   return context.markNote("chats.chat", "for you, no rush", chat);
+   * }
+   * ```
+   */
+  markNote(name: string, note: string, instance?: string): () => void;
+
+  /**
    * Tells whether a name belongs to the module or one of its dependencies,
    * which is what the part may reach.
    *
@@ -2971,7 +3096,9 @@ export interface IWindowPartContext {
    *
    * @param name The document's name.
    * @returns A promise of the open instances, in tab order, or of `null`
-   * when the part deactivates or its activation fails first; it rejects when
+   * when the part deactivates or its activation fails first, or when the part
+   * asks while it reconnects before the window has read the saved layout,
+   * since the saved tabs aren't known yet; it rejects when
    * the document belongs to another module or the module does not declare
    * it.
    * @example
@@ -3698,8 +3825,12 @@ export interface IWindowPartContext {
    * file without macros (`.docx`, `.xlsx`, `.pptx`, `.rtf`, `.odt`, `.ods`,
    * `.odp`) and a plain text or data file (`.txt`, `.md`, `.markdown`, `.csv`,
    * `.tsv`, `.json`, `.log`, `.yaml`, `.yml`, `.xml`, `.toml`) open, case aside.
-   * Every other file is refused, and on macOS and Linux so is a file marked
-   * executable, whatever its name. Once its links are followed, the path the file
+   * Every other file is refused, and so is a file marked executable, whatever
+   * its name: on Linux always, and on macOS unless its drive stores no
+   * permissions, such as an exFAT or FAT32 stick, where every file looks
+   * executable. There the file's first bytes decide instead: a script that
+   * starts with `#!` and a program for macOS, Linux or Windows are refused,
+   * and so is a file that changes while it is checked. Once its links are followed, the path the file
    * is at, with its drive followed too, is checked again, so on Windows a mapped
    * drive that leads to a network path is refused; a network mount on macOS and
    * Linux can still reach another machine. The default app is given that
@@ -3931,12 +4062,22 @@ export interface IWindowPartContext {
   /**
    * Calls a method of the module's runtime part or a dependency's.
    *
+   * When `signal` aborts while the request waits, the promise rejects at once
+   * and the signal of the method's handler aborts, so a handler that follows it
+   * stops its work; a result it still returns is dropped. A signal that aborted
+   * before the call sends nothing, and one that aborts after the promise has
+   * settled does nothing.
+   *
    * @param method The method's name.
    * @param parameters The parameters.
+   * @param signal Cancels the request when it aborts. Without one, the part
+   * can't cancel the request, but it's still cancelled when the window's page
+   * is replaced or the window closes.
    * @returns A promise of the method's result; it rejects when the method
    * belongs to neither the module nor a dependency, and with a
    * {@link RuntimeRequestException}, whose `code` and `details` say why, when
-   * the runtime refuses or fails the request.
+   * the runtime refuses or fails the request. Its `code` is `Cancelled` when
+   * `signal` aborted.
    * @example
    * ```ts
    * import type { JsonValue } from "@noldova/context.json";
@@ -3945,9 +4086,13 @@ export interface IWindowPartContext {
    * export function listNotes(context: IWindowPartContext): Promise<JsonValue> {
    *   return context.requestAsync("notes.list", { limit: 50 });
    * }
+   *
+   * export function listNotesUntil(context: IWindowPartContext, closed: AbortSignal): Promise<JsonValue> {
+   *   return context.requestAsync("notes.list", { limit: 50 }, closed);
+   * }
    * ```
    */
-  requestAsync(method: string, parameters: JsonValue): Promise<JsonValue>;
+  requestAsync(method: string, parameters: JsonValue, signal?: AbortSignal): Promise<JsonValue>;
 
   /**
    * Listens to an event of the module's runtime part or a dependency's.
@@ -4216,6 +4361,20 @@ export interface IWebViewOpenOptions {
    * {@link WebViewDownloads.Refuse} when left out.
    */
   readonly downloads?: WebViewDownloads;
+
+  /**
+   * The key of the session the host keeps for the view across restarts: its
+   * Back and Forward entries, its scroll position and the state of its form
+   * fields. A key is 1 to 64 letters, digits, hyphens and underscores, and
+   * each open view of a pane has its own, such as a browser tab's id. When a
+   * session is kept under the key, {@link IWebViewHandle.navigateAsync} with
+   * {@link IWebViewNavigateOptions.isOpening} restores it instead of loading
+   * the given URL, which loads when the session's page may not open any more.
+   * A navigation without it loads its own URL and leaves the session
+   * unrestored. The host drops the session when the view or its pane closes or the profile is
+   * cleared; nothing is kept when left out.
+   */
+  readonly sessionKey?: string;
 }
 
 /**
@@ -4237,7 +4396,8 @@ export interface IWindowWebViews {
    * @returns A promise of the view's handle, hidden until the part shows it;
    * it rejects when the pane belongs to another module, isn't declared or
    * isn't open, the module declares no `webViews.json`, the pane holds as
-   * many views as it may, or the key isn't valid.
+   * many views as it may or one open under the same session key, or a key
+   * isn't valid.
    * @example
    * ```ts
    * import { QualifiedName, WebViewPane } from "@noldova/desktop.protocol";
@@ -4769,8 +4929,9 @@ export declare class SearchSourceContribution {
   public readonly recentAsync: (signal: AbortSignal) => Promise<readonly SearchResult[]>;
 
   /**
-   * Resolves to the source's matches for a trimmed query that never starts
-   * with `>`.
+   * Resolves to the source's matches. A leading space preserves the query
+   * as typed, including trailing spaces. Otherwise the query is trimmed.
+   * Modules receive neither blank queries nor commands-only searches.
    */
   public readonly searchAsync: (query: string, signal: AbortSignal) => Promise<SearchAnswer>;
 

@@ -28,6 +28,14 @@ export class BackupFileName {
     return Object.isNull(match) ? null : new BackupFileName(name, String(match[2]), Object.isUndefined(match[1]) ? 0 : Number(match[1]));
   }
 
+  public static isLeftover(name: string): boolean {
+    const stamp = Resources.backupLeftoverPattern.exec(name)?.[1];
+    if (Object.isUndefined(stamp))
+      return false;
+    const moment = new Date(stamp.replace(Resources.timestampPattern, Resources.timestampReplacement));
+    return !Number.isNaN(moment.getTime()) && Resources.formatTimestamp(moment) === stamp;
+  }
+
   public compare(other: BackupFileName): number {
     return this.stamp === other.stamp ? this.position - other.position : this.stamp < other.stamp ? -1 : 1;
   }

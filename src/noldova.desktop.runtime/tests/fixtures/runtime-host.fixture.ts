@@ -74,13 +74,15 @@ export class RuntimeHostFixture implements AsyncDisposable {
     environment: NodeJS.ProcessEnv = process.env, serverSettings: ServerSettings = new ServerSettings(), installationFolder: string | null = null,
     presence: ProcessPresence = ProcessPresence.create(process.platform), startLogName: string | null = null, launchTimeoutMilliseconds?: number,
     settingsSource: DataDirectory | null = null): Promise<RuntimeHost> {
-    const options = new RuntimeOptions(this.dataDirectory, idleGraceMilliseconds, serverSettings, declarationsFile, startLogName, takeoverMilliseconds, installationFolder, launchTimeoutMilliseconds,
+    const declared = Object.isUndefined(declarationsFile) ? await this.writeNoModulesAsync() : declarationsFile;
+    const options = new RuntimeOptions(this.dataDirectory, idleGraceMilliseconds, serverSettings, declared, startLogName, takeoverMilliseconds, installationFolder, launchTimeoutMilliseconds,
       settingsSource);
     this.currentHost = await RuntimeHost.startAsync(options, process.platform, environment, presence);
     return this.currentHost;
   }
 
-  public async writeModulesAsync(modules: readonly ModuleSourceFixture[], webViewModules: readonly string[] = []): Promise<string> {
+  public async writeModulesAsync(modules: readonly ModuleSourceFixture[], webViewModules: readonly string[] = [],
+    modulesOff: readonly string[] = []): Promise<string> {
     const folder = path.join(this.root, "build");
     await mkdir(folder, { recursive: true });
     const declarations = [];
@@ -88,7 +90,11 @@ export class RuntimeHostFixture implements AsyncDisposable {
       const file = path.join(folder, `${id}.mjs`);
       if (!Object.isNull(source))
         await writeFile(file, source);
-      declarations.push({ id, version: "0.0.1", displayName: id, description: id, dependencies: {}, runtimePackage: pathToFileURL(file).href, contributes: { methods: [`${id}.echo`], commands: [`${id}.tick`, `${id}.pause`], notifications: [`${id}.alarm`] }, ...webViewModules.includes(id) ? { webViews: {} } : {} });
+      declarations.push({ id, version: "0.0.1", displayName: id, description: id, dependencies: {}, runtimePackage: pathToFileURL(file).href, contributes: { methods: [`${id}.echo`], commands: [`${id}.tick`, `${id}.pause`], notifications: [`${id}.alarm`], ...modulesOff.includes(id) ? { settings: [`${id}.enabled`] } : {} }, ...webViewModules.includes(id) ? { webViews: {} } : {},
+        ...modulesOff.includes(id) ? {
+          settings: [{ name: `${id}.enabled`, title: "Enabled", description: "Turns it on.", type: { kind: "Boolean" }, default: false, locality: "Shared", scopes: [], page: "Notes", group: "Notes" }],
+          switchSetting: `${id}.enabled`
+        } : {} });
     }
     const declarationsFile = path.join(folder, "declarations.json");
     await writeFile(declarationsFile, JSON.stringify({ formatVersion: 2, modules: declarations }));
@@ -148,7 +154,7 @@ export class RuntimeHostFixture implements AsyncDisposable {
 
   public static async callAsync(connection: RawConnectionFixture, id: string, method: QualifiedName, payload: JsonValue): Promise<Response> {
     connection.sendMessages(new Request(id, method, payload));
-    return await connection.readResponseAsync();
+    return await connection.readAnswerAsync(id);
   }
 
   public static async listAndPostAsync(connection: RawConnectionFixture): Promise<ListedAndPostedFixture> {
@@ -248,5 +254,11 @@ export class RuntimeHostFixture implements AsyncDisposable {
       await this.currentHost.waitForStopAsync().catch(() => undefined);
     }
     await rm(this.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 25 });
+  }
+
+  private async writeNoModulesAsync(): Promise<string> {
+    const declarationsFile = path.join(this.root, "no-modules.json");
+    await writeFile(declarationsFile, JSON.stringify({ formatVersion: 2, modules: [] }));
+    return declarationsFile;
   }
 }

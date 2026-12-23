@@ -7,8 +7,11 @@
  */
 
 export class Resources {
+  public static readonly publicOriginsField: string = "publicOrigins";
+  public static readonly linkPressedKind: string = "LinkPressed";
   public static readonly allowMethod: string = "pages.allow";
   public static readonly navigateMethod: string = "pages.navigate";
+  public static readonly clearMethod: string = "pages.clear";
   public static readonly listMethod: string = "pages.list";
   public static readonly captureMethod: string = "pages.capture";
   public static readonly eventsMethod: string = "pages.events";
@@ -32,7 +35,24 @@ export class Resources {
   public static readonly runtimeEnableMethod: string = "Runtime.enable";
   public static readonly runtimeDisableMethod: string = "Runtime.disable";
   public static readonly runtimeMethod: string = "pages.runtime";
+  public static readonly logEnableMethod: string = "Log.enable";
+  public static readonly watchReportsMethod: string = "pages.watchReports";
+  public static readonly reportsMethod: string = "pages.reports";
   public static readonly protocolMethod: string = "pages.protocol";
+  public static readonly filterMethod: string = "pages.filter";
+  public static readonly filteredMethod: string = "pages.filtered";
+  public static readonly privacyMethod: string = "pages.privacy";
+  public static readonly clearSiteMethod: string = "pages.clearSite";
+  public static readonly storingMethod: string = "pages.storing";
+  public static readonly usesMethod: string = "pages.uses";
+  public static readonly pageUsedKind: string = "PageUsed";
+  public static readonly originField: string = "origin";
+  public static readonly isPopUpField: string = "isPopUp";
+  public static readonly blockedField: string = "blocked";
+  public static readonly cutField: string = "cut";
+  public static readonly stylesField: string = "styles";
+  public static readonly scriptField: string = "script";
+  public static readonly isFilteredField: string = "isFiltered";
   public static readonly isEnabledField: string = "isEnabled";
   public static readonly focusNodeMethod: string = "DOM.focus";
   public static readonly dispatchKeyEventMethod: string = "Input.dispatchKeyEvent";

@@ -10,7 +10,7 @@ import type { Writable } from "node:stream";
 import { inspect } from "node:util";
 
 import "@noldova/context.core";
-import { type NotificationPost, QualifiedName } from "@noldova/desktop.protocol";
+import { type NotificationPost, QualifiedName, type WaitingItem, WorkKind } from "@noldova/desktop.protocol";
 
 import { EventWithdrawnException } from "../../exceptions/event-withdrawn.exception.js";
 import { ModuleDatabaseException } from "../../exceptions/module-database.exception.js";
@@ -21,14 +21,17 @@ import { ServiceMissingException } from "../../exceptions/service-missing.except
 import { ServiceNotAllowedException } from "../../exceptions/service-not-allowed.exception.js";
 import { ServiceNotOwnedException } from "../../exceptions/service-not-owned.exception.js";
 import { ServiceTypeMismatchException } from "../../exceptions/service-type-mismatch.exception.js";
+import { WaitingCommandNotAllowedException } from "../../exceptions/waiting-command-not-allowed.exception.js";
 import type { IMethodHandler } from "../../interfaces/i-method-handler.js";
 import type { IModuleDatabase } from "../../interfaces/i-module-database.js";
 import type { IModuleLog } from "../../interfaces/i-module-log.js";
 import type { IModuleSecrets } from "../../interfaces/i-module-secrets.js";
 import type { IModuleSettings } from "../../interfaces/i-module-settings.js";
+import type { IModuleTrash } from "../../interfaces/i-module-trash.js";
 import type { IPermissionsContext } from "../../interfaces/i-permissions-context.js";
 import type { IRuntimePartContext } from "../../interfaces/i-runtime-part-context.js";
 import type { IAppShortcuts } from "../../interfaces/i-app-shortcuts.js";
+import type { IAppUpdates } from "../../interfaces/i-app-updates.js";
 import type { IAppWindows } from "../../interfaces/i-app-windows.js";
 import type { IRuntimeFiles } from "../../interfaces/i-runtime-files.js";
 import type { IRuntimeWebViews } from "../../interfaces/i-runtime-web-views.js";
@@ -47,6 +50,7 @@ import type { LastingPseudoTerminalRecord } from "../../models/lasting-pseudo-te
 import type { PseudoTerminal } from "../../models/pseudo-terminal.js";
 import type { PseudoTerminalRequest } from "../../models/pseudo-terminal-request.js";
 import type { RuntimeCommand } from "../../models/runtime-command.js";
+import { WaitingHandle } from "../../models/waiting-handle.js";
 import { WorkItem } from "../../models/work-item.js";
 import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
@@ -59,6 +63,8 @@ import { ClientClosures } from "../endpoint/client-closures.js";
 import { WindowKeys } from "../endpoint/window-keys.js";
 import { FileGrantTable } from "../files/file-grant-table.js";
 import { ModuleFiles } from "../files/module-files.js";
+import { AppUpdates } from "../lifetime/app-updates.js";
+import { ModuleAppUpdates } from "../lifetime/module-app-updates.js";
 import type { NotificationCenter } from "../notifications/notification-center.js";
 import type { NotificationPolicy } from "../notifications/notification-policy.js";
 import { ModulePermissions } from "../permissions/module-permissions.js";
@@ -73,6 +79,8 @@ import { ModuleSettings } from "../settings/module-settings.js";
 import type { SettingsService } from "../settings/settings.service.js";
 import { ModuleTools } from "../tools/module-tools.js";
 import type { ToolRegistry } from "../tools/tool-registry.js";
+import { ModuleTrash } from "../trash/module-trash.js";
+import { TrashCenter } from "../trash/trash-center.js";
 import { ModuleWebViews } from "../web-views/module-web-views.js";
 import { WebViewCenter } from "../web-views/web-view-center.js";
 import { WorkTracker } from "../work/work-tracker.js";
@@ -107,8 +115,10 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
   public readonly webViews: IRuntimeWebViews;
   public readonly files: IRuntimeFiles;
   public readonly secrets: IModuleSecrets;
+  public readonly trash: IModuleTrash;
   public readonly appWindows: IAppWindows;
   public readonly shortcuts: IAppShortcuts;
+  public readonly updates: IAppUpdates;
 
   public constructor(
     declaration: ModuleDeclaration,
@@ -133,7 +143,9 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     secrets: ISecretBackend = new MachineSecretBackend(),
     appSurface: AppSurface = new AppSurface(closures, process.platform, diagnostics),
     windowKeys: WindowKeys = new WindowKeys(closures, diagnostics),
-    awake: WorkTracker = new WorkTracker(() => undefined)) {
+    awake: WorkTracker = new WorkTracker(() => undefined),
+    trash: IModuleTrash = new TrashCenter(),
+    updates: AppUpdates = new AppUpdates(diagnostics)) {
     this.declaration = declaration;
     this.dependencyStates = dependencyStates;
     this.moduleDatabase = database;
@@ -154,11 +166,13 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     this.log = new ModuleLog(declaration.id, diagnostics, redactor);
     this.tools = new ModuleTools(declaration, tools, this.log, this.registrations, this.stopping.signal, webViews);
     this.permissions = new ModulePermissions(declaration.id, tools.permissions, this.log, this.registrations, this.stopping.signal);
-    this.webViews = new ModuleWebViews(declaration.id, webViews, this.stopping.signal);
+    this.webViews = new ModuleWebViews(declaration.id, webViews, this.stopping.signal, declaration.webViews);
     this.files = new ModuleFiles(declaration.id, grants, [this.moduleFolder, this.workFolder]);
     this.secrets = new ModuleSecrets(declaration.id, secrets);
+    this.trash = new ModuleTrash(trash, [this.moduleFolder, this.workFolder]);
     this.appWindows = new ModuleAppWindows(appSurface, this.registrations, this.stopping.signal);
     this.shortcuts = new ModuleAppShortcuts(appSurface, this.registrations, this.stopping.signal);
+    this.updates = new ModuleAppUpdates(updates, this.registrations, this.stopping.signal);
     if (!Object.isNull(declaration.webViews))
       this.registrations.push(webViews.attach(declaration.id));
   }
@@ -178,10 +192,19 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     return this.workFolder;
   }
 
-  public beginWork(description: string): WorkItem {
+  public beginWork(description: string, kind: WorkKind | null = WorkKind.task): WorkItem {
     if (this.stopping.signal.aborted)
       return ModuleContext.ended(description);
-    return this.work.begin(description, this.declaration.id);
+    return this.work.begin(description, this.declaration.id, kind);
+  }
+
+  public reportWaiting(item: WaitingItem): WaitingHandle {
+    const command = item.open.name;
+    if (command.owner !== this.declaration.id && !this.declaration.dependencies.includes(command.owner))
+      throw new WaitingCommandNotAllowedException(this.declaration.id, command.text);
+    if (this.stopping.signal.aborted)
+      return new WaitingHandle(() => undefined);
+    return this.work.wait(item, this.declaration.id);
   }
 
   public keepAwake(reason: string): WorkItem {
@@ -333,8 +356,14 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
 
   public [Symbol.dispose](): void {
     this.stopping.abort();
-    for (const registration of this.registrations.splice(0).reverse())
-      registration[Symbol.dispose]();
+    for (const registration of this.registrations.splice(0).reverse()) {
+      try {
+        registration[Symbol.dispose]();
+      }
+      catch (error) {
+        this.log.write(Resources.formatRegistrationNotReleased(inspect(error)));
+      }
+    }
     this.notifications.dismissOwnedBy(this.declaration.id);
     this.work.endOwnedBy(this.declaration.id);
     this.awake.endOwnedBy(this.declaration.id);

@@ -9,15 +9,20 @@
 import { statSync } from "node:fs";
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { BackupSpaceException, DataDirectory, Migration, MigrationException, MigrationSpaceException, ModuleDatabase, UpdateBackup } from "@noldova/desktop.runtime";
+import { BackupSpaceException, DatabaseIoException, DataDirectory, Migration, MigrationException, MigrationSpaceException, ModuleDatabase, UpdateBackup } from "@noldova/desktop.runtime";
 
+import { Resources } from "../../../src/resources.js";
 import { MigrationSpace } from "../../../src/services/database/migration-space.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { DriveSpaceFixture } from "../../fixtures/drive-space.fixture.js";
+import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
+import { FileSizeFixture } from "../../fixtures/file-size.fixture.js";
 import { ModuleDatabaseFixture } from "../../fixtures/module-database.fixture.js";
+import { SqliteIoFailureFixture } from "../../fixtures/sqlite-io-failure.fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
 @TestClass
@@ -25,6 +30,7 @@ export class MigrationSpaceTests {
   private static readonly MINIMUM: number = 100_000_000;
   private static readonly FREE: number = 1_000_000;
   private static readonly ROOMY: number = 5_000_000_000;
+  private static readonly LARGE: number = 120_000_000;
   private static readonly LOGGED: number = 1_000_000;
   private static readonly TAGS: Migration = new Migration("create-tags", ["CREATE TABLE tags (note INTEGER NOT NULL) STRICT"]);
   private static readonly FULL: Migration = new Migration("fill", ["PRAGMA max_page_count = 1", "CREATE TABLE filler (value BLOB) STRICT"]);
@@ -37,6 +43,7 @@ export class MigrationSpaceTests {
     const directory = await MigrationSpaceTests.createAsync(folder.path);
     const file = directory.locateModuleDatabase("notes");
     const logs: boolean[] = [];
+    using _clone = new FileCloneFixture(false);
     using _drive = new DriveSpaceFixture(folder.path, target => {
       const isLogged = (statSync(`${file}-wal`, { throwIfNoEntry: false })?.size ?? 0) > MigrationSpaceTests.LOGGED;
       logs.push(isLogged);
@@ -51,6 +58,38 @@ export class MigrationSpaceTests {
     Assert.areEqual(MigrationSpaceTests.FREE + MigrationSpaceTests.MINIMUM + used, exception.neededBytes);
     Assert.areEqual(`fill,${file},${path.dirname(file)}`, [exception.migrationId, exception.file, exception.folder].join());
     Assert.isTrue(exception.cause instanceof MigrationException);
+  }
+
+  @TestMethod
+  public async saysHowMuchSpaceTheCopyNeedsWhenTheDriveIsTooFullToEmptyTheLog(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await MigrationSpaceTests.createAsync(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    const open = new DatabaseSync(file);
+    try {
+      open.exec("PRAGMA wal_autocheckpoint = 0; INSERT INTO notes (title) VALUES ('In the log')");
+      using _drive = new DriveSpaceFixture(folder.path, () => 2);
+      using _clone = new FileCloneFixture();
+      using _full = new SqliteIoFailureFixture("notes.sqlite", 13, Resources.truncateLogStatement);
+
+      const used = Math.ceil(((await stat(file)).size + (await stat(`${file}-wal`)).size) * 1.1);
+      const exception = await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, MigrationSpaceTests.TAGS]),
+        BackupSpaceException);
+
+      Assert.areEqual(`${used},2`, [exception.neededBytes, exception.freeBytes].join());
+    }
+    finally {
+      open.close();
+    }
+  }
+
+  @TestMethod
+  public async passesOnAnyOtherFailureToEmptyTheLog(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await MigrationSpaceTests.createAsync(folder.path);
+    using _failing = new SqliteIoFailureFixture("notes.sqlite", 266, Resources.truncateLogStatement);
+
+    await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, MigrationSpaceTests.TAGS]), DatabaseIoException);
   }
 
   @TestMethod
@@ -105,13 +144,11 @@ export class MigrationSpaceTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = await MigrationSpaceTests.createAsync(folder.path);
     const file = directory.locateModuleDatabase("notes");
-    {
-      using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
-      database.run("INSERT INTO notes (title) VALUES (hex(zeroblob(60000000)))");
-    }
     const [update] = await UpdateBackup.createAsync(directory, new Date(), new TextOutputFixture());
     const migrations = [ModuleDatabaseFixture.NOTES, MigrationSpaceTests.FULL];
+    using _size = new FileSizeFixture(file, MigrationSpaceTests.LARGE);
     const used = Math.ceil((await stat(file)).size * 1.1);
+    using _clone = new FileCloneFixture(false);
     {
       using _full = new DriveSpaceFixture(folder.path, () => MigrationSpaceTests.FREE);
       const error = await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "notes", migrations), BackupSpaceException);

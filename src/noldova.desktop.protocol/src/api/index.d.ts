@@ -240,7 +240,12 @@ export declare enum QuitAnswer {
   /**
    * A document the person kept open, when it asked whether it may close, kept Noldova Desktop Sample open; nothing saved.
    */
-  KeptOpen = "KeptOpen"
+  KeptOpen = "KeptOpen",
+
+  /**
+   * A window with unsaved text didn't answer in time and stayed open, as the person chose Keep open or the question couldn't be answered.
+   */
+  KeptUnsavedText = "KeptUnsavedText"
 }
 
 /**
@@ -281,6 +286,26 @@ export declare enum SecretFailureKind {
    * This machine's store can't decrypt the value, such as when its key changed since the value was saved.
    */
   Undecryptable = "Undecryptable"
+}
+
+/**
+ * Why the main process didn't move the item of a `TrashCommand` to the system's trash.
+ */
+export declare enum TrashFailureKind {
+  /**
+   * The item, or its folder, isn't there.
+   */
+  Missing = "Missing",
+
+  /**
+   * The folder isn't a real folder's own absolute path, such as one behind a link, or the name isn't a single name on this system.
+   */
+  Unsafe = "Unsafe",
+
+  /**
+   * The system didn't take the item, such as on a drive without a trash, and nothing was deleted instead.
+   */
+  Refused = "Refused"
 }
 
 /**
@@ -453,6 +478,121 @@ export declare enum WindowAction {
 }
 
 /**
+ * What a module's web view filter answers for one request.
+ */
+export declare enum WebViewVerdict {
+  /**
+   * The request goes on.
+   */
+  Allow = "Allow",
+
+  /**
+   * The request fails in the page as the engine's `ERR_BLOCKED_BY_CLIENT`.
+   */
+  Block = "Block"
+}
+
+/**
+ * Whether a profile's pages may use cookies of sites other than their own, in a `WebViewPrivacy`.
+ */
+export declare enum WebViewThirdPartyCookies {
+  /**
+   * The engine's default: a third party's cookies are sent and kept.
+   */
+  Allow = "Allow",
+
+  /**
+   * No third party's cookie is sent, kept or given to a script.
+   */
+  Block = "Block"
+}
+
+/**
+ * How much of a page's address a profile's requests tell another origin, in a `WebViewPrivacy`.
+ */
+export declare enum WebViewReferrer {
+  /**
+   * What the page's own referrer policy says.
+   */
+  Default = "Default",
+
+  /**
+   * At most the page's origin, whatever the page's policy says, and nothing from a secure page to an insecure address.
+   */
+  OriginAcrossOrigins = "OriginAcrossOrigins"
+}
+
+/**
+ * What a web view's page asks a request for, in a `WebViewRequest`.
+ */
+export declare enum WebViewResourceType {
+  /**
+   * The view's own page, which only a filter that declares `pages` is asked about.
+   */
+  Page = "Page",
+
+  /**
+   * A frame's document.
+   */
+  SubFrame = "SubFrame",
+
+  /**
+   * A stylesheet.
+   */
+  Stylesheet = "Stylesheet",
+
+  /**
+   * A script.
+   */
+  Script = "Script",
+
+  /**
+   * An image.
+   */
+  Image = "Image",
+
+  /**
+   * A font.
+   */
+  Font = "Font",
+
+  /**
+   * A plugin's content.
+   */
+  Object = "Object",
+
+  /**
+   * A `fetch` or an `XMLHttpRequest`.
+   */
+  Xhr = "Xhr",
+
+  /**
+   * A beacon or a link's ping.
+   */
+  Ping = "Ping",
+
+  /**
+   * A content security policy report.
+   */
+  CspReport = "CspReport",
+
+  /**
+   * Audio or video.
+   */
+  Media = "Media",
+
+  /**
+   * A web socket.
+   */
+  WebSocket = "WebSocket",
+
+  /**
+   * Anything else.
+   */
+  Other = "Other"
+}
+
+/**
  * What a runtime part asks of its module's web views in a `WebViewCommand`.
  */
 export declare enum WebViewAction {
@@ -492,6 +632,11 @@ export declare enum WebViewAction {
   SetAllowedOrigins = "SetAllowedOrigins",
 
   /**
+   * Sets the explicit origins and enables public HTTP(S) page navigation for this view.
+   */
+  SetPublicNavigation = "SetPublicNavigation",
+
+  /**
    * Clears a profile's cookies, storage and cache; it names no view, and its value is the profile key.
    */
   ClearProfile = "ClearProfile",
@@ -504,7 +649,32 @@ export declare enum WebViewAction {
   /**
    * Marks whether an agent controls the view, which keeps it painted while hidden; its value is a boolean.
    */
-  SetControlled = "SetControlled"
+  SetControlled = "SetControlled",
+
+  /**
+   * Makes the view's page leave full screen; it has no value, and does nothing for a page that isn't full screen.
+   */
+  LeaveFullScreen = "LeaveFullScreen",
+
+  /**
+   * Turns the module's filter on or off for the view; its value is a boolean.
+   */
+  SetFiltered = "SetFiltered",
+
+  /**
+   * Sets a profile's privacy settings; it names no view, and its value holds `profileKey` and `privacy`.
+   */
+  SetPrivacy = "SetPrivacy",
+
+  /**
+   * Clears what one site stored in a profile; it names no view, and its value holds `profileKey` and `origin`.
+   */
+  ClearSiteData = "ClearSiteData",
+
+  /**
+   * Asks which of the sites it names still store something in a profile; it names no view, its value holds `profileKey` and `origins`, 1 to 100 of them, and its answer is those of the origins that do.
+   */
+  FindStoredSites = "FindStoredSites"
 }
 
 /**
@@ -542,6 +712,21 @@ export declare enum WebViewEventKind {
   NavigationRefused = "NavigationRefused",
 
   /**
+   * The person activated a same-tab link that starts a permitted main-frame document navigation, in public mode and in a view that keeps to its allowed origins.
+   * In-page navigation, including fragment jumps and links handled with `intercept()`, raises no event.
+   * The sole detail is the clicked `address`. A module decides what this grants.
+   * Never treat the event as proof that the site was visited or apply it to a forwarding destination.
+   */
+  LinkPressed = "LinkPressed",
+
+  /**
+   * The person clicked, tapped or pressed a key in the page, or in one of its frames, for the first time since the page loaded; its details are the `origin` of the page itself and, only for a page in the view's pop-up, `isPopUp`, `true`.
+   * Only a module whose `webViews.json` declares `privacy.siteUse` gets it, and only its runtime part.
+   * Input the runtime part sends and events a page's script makes never raise it.
+   */
+  PageUsed = "PageUsed",
+
+  /**
    * The origin check refused a navigation inside one of the page's frames, and the host shows its own refused page in that frame; its details are the `address`, its `origin`, `isRedirect` and `frameId`, a positive whole number that names the frame for as long as it exists in the view and is never used again.
    * It isn't the page's own refusal: the page stays where it is, and `NavigationRefused` stays the main frame's alone.
    * A module built before this kind ignores it, as it ignores any kind it doesn't know, so it never takes a frame's refusal for the page's.
@@ -560,7 +745,7 @@ export declare enum WebViewEventKind {
 
   /**
    * The host refused something without asking; its details are the `request`, `download`, `newWindow`, `permission`,
-   * `fileChooser`, `authentication`, `certificate` or `nestedView`, and the `origin` that asked.
+   * `fileChooser`, `authentication`, `certificate`, `nestedView` or `print`, and the `origin` that asked.
    */
   RequestRefused = "RequestRefused",
 
@@ -637,10 +822,162 @@ export declare enum WebViewEventKind {
   Controlled = "Controlled",
 
   /**
+   * The view's page went full screen, filling the window and the display, or left it; its details are `isFullScreen`
+   * and the page's `origin`, null for a page without one.
+   */
+  FullScreen = "FullScreen",
+
+  /**
    * A download the view started changed; its details are the `download`, a `WebViewDownload`'s wire form. It is sent at once for every change of state,
    * and at most four times a second for progress, and keeps coming after the view closed. Only the window part gets it.
    */
-  Download = "Download"
+  Download = "Download",
+
+  /**
+   * The person asked for a context menu in the view, with a right click or the keyboard, and the page didn't take it for a menu of its own;
+   * its details are the `menu`, a `WebViewContextMenu`'s wire form. Only the window part gets it.
+   */
+  ContextMenu = "ContextMenu"
+}
+
+/**
+ * What kind of media a web view's context menu opened on.
+ */
+export declare enum WebViewMenuMedia {
+  /**
+   * An image.
+   */
+  Image = "Image",
+
+  /**
+   * A video.
+   */
+  Video = "Video",
+
+  /**
+   * A sound player.
+   */
+  Audio = "Audio",
+
+  /**
+   * A canvas.
+   */
+  Canvas = "Canvas",
+
+  /**
+   * A file the engine shows itself.
+   */
+  File = "File",
+
+  /**
+   * A plugin.
+   */
+  Plugin = "Plugin"
+}
+
+/**
+ * What a web view's context menu can do in its page. The host offers in each menu the ones that apply where it opened, and runs no other.
+ */
+export declare enum WebViewMenuAction {
+  /**
+   * Undoes the last edit of the focused field.
+   */
+  Undo = "Undo",
+
+  /**
+   * Redoes the last edit undone.
+   */
+  Redo = "Redo",
+
+  /**
+   * Cuts the selection of the focused field.
+   */
+  Cut = "Cut",
+
+  /**
+   * Copies the selection.
+   */
+  Copy = "Copy",
+
+  /**
+   * Pastes the clipboard into the focused field.
+   */
+  Paste = "Paste",
+
+  /**
+   * Pastes the clipboard as plain text, in a field that takes styled text.
+   */
+  PasteAndMatchStyle = "PasteAndMatchStyle",
+
+  /**
+   * Deletes the selection of the focused field.
+   */
+  Delete = "Delete",
+
+  /**
+   * Selects everything in the focused field, or in the page.
+   */
+  SelectAll = "SelectAll",
+
+  /**
+   * Replaces the misspelled word with one of the menu's suggestions, which the call names.
+   */
+  ReplaceMisspelling = "ReplaceMisspelling",
+
+  /**
+   * Adds the misspelled word to the dictionary of the view's profile.
+   */
+  AddToDictionary = "AddToDictionary",
+
+  /**
+   * Copies the image or canvas.
+   */
+  CopyImage = "CopyImage",
+
+  /**
+   * Plays the paused video or sound.
+   */
+  PlayMedia = "PlayMedia",
+
+  /**
+   * Pauses the playing video or sound.
+   */
+  PauseMedia = "PauseMedia",
+
+  /**
+   * Mutes the video or sound.
+   */
+  MuteMedia = "MuteMedia",
+
+  /**
+   * Unmutes the video or sound.
+   */
+  UnmuteMedia = "UnmuteMedia",
+
+  /**
+   * Plays the video or sound again each time it ends.
+   */
+  LoopMedia = "LoopMedia",
+
+  /**
+   * Lets the video or sound stop at its end.
+   */
+  StopLoopingMedia = "StopLoopingMedia",
+
+  /**
+   * Shows the engine's controls on the video or sound.
+   */
+  ShowMediaControls = "ShowMediaControls",
+
+  /**
+   * Hides the engine's controls on the video or sound.
+   */
+  HideMediaControls = "HideMediaControls",
+
+  /**
+   * Opens the developer tools on the element at the point; offered only for a view opened to allow it.
+   */
+  Inspect = "Inspect"
 }
 
 /**
@@ -2517,6 +2854,223 @@ export declare class RunningWork {
 }
 
 /**
+ * What one kind of running work is called, so that an app's tray menu can
+ * count it, such as "1 command running" and "35 commands running".
+ */
+export declare class WorkKind {
+  /**
+   * The kind of work that names no other: "task" and "tasks".
+   */
+  public static readonly task: WorkKind;
+
+  /**
+   * What one piece of the work is called, such as "command".
+   */
+  public readonly one: string;
+
+  /**
+   * What several pieces of the work are called, such as "commands".
+   */
+  public readonly many: string;
+
+  /**
+   * Creates the kind.
+   *
+   * @param one What one piece is called.
+   * @param many What several pieces are called.
+   * @throws ArgumentException synchronously when a name is null, empty or
+   * whitespace only.
+   *
+   * @example
+   * ```ts
+   * import { WorkKind } from "@noldova/desktop.protocol";
+   *
+   * export const command: WorkKind = new WorkKind("command", "commands");
+   * ```
+   */
+  public constructor(one: string, many: string);
+
+  /**
+   * Reads it from its wire form. Unknown fields are ignored.
+   *
+   * @param value The untrusted value.
+   * @param path The path a failure reports; `$` by default.
+   * @returns The value read.
+   * @throws JsonException synchronously when a field is missing or invalid.
+   *
+   * @example
+   * ```ts
+   * import { WorkKind } from "@noldova/desktop.protocol";
+   *
+   * export const read: WorkKind = WorkKind.fromJson({ one: "command", many: "commands" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WorkKind;
+
+  /**
+   * Whether another kind has the same names, so that both are counted together.
+   *
+   * @param other The other kind.
+   * @returns Whether both names are the same.
+   *
+   * @example
+   * ```ts
+   * import { WorkKind } from "@noldova/desktop.protocol";
+   *
+   * export function isTask(kind: WorkKind): boolean {
+   *   return kind.isSameAs(WorkKind.task);
+   * }
+   * ```
+   */
+  public isSameAs(other: WorkKind): boolean;
+
+  /**
+   * Returns the wire form.
+   *
+   * @returns The `one` and `many` fields.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { WorkKind } from "@noldova/desktop.protocol";
+   *
+   * export const json: JsonObject = new WorkKind("command", "commands").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * How many pieces of one kind of work are running.
+ */
+export declare class WorkCount {
+  /**
+   * The kind of work.
+   */
+  public readonly kind: WorkKind;
+
+  /**
+   * How many pieces run, at least one.
+   */
+  public readonly count: number;
+
+  /**
+   * Creates the count.
+   *
+   * @param kind The kind of work.
+   * @param count How many pieces run, a whole number from 1.
+   * @throws ArgumentException synchronously when the count is not a whole
+   * number from 1.
+   *
+   * @example
+   * ```ts
+   * import { WorkCount, WorkKind } from "@noldova/desktop.protocol";
+   *
+   * export const tasks: WorkCount = new WorkCount(WorkKind.task, 3);
+   * ```
+   */
+  public constructor(kind: WorkKind, count: number);
+
+  /**
+   * Reads it from its wire form. Unknown fields are ignored.
+   *
+   * @param value The untrusted value.
+   * @param path The path a failure reports; `$` by default.
+   * @returns The value read.
+   * @throws JsonException synchronously when a field is missing or invalid.
+   *
+   * @example
+   * ```ts
+   * import { WorkCount } from "@noldova/desktop.protocol";
+   *
+   * export const read: WorkCount = WorkCount.fromJson({ kind: { one: "command", many: "commands" }, count: 35 });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WorkCount;
+
+  /**
+   * Returns the wire form.
+   *
+   * @returns The `kind` and `count` fields.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { WorkCount, WorkKind } from "@noldova/desktop.protocol";
+   *
+   * export const json: JsonObject = new WorkCount(WorkKind.task, 3).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Something that waits for the person's answer, which the app's tray menu
+ * lists at its top.
+ */
+export declare class WaitingItem {
+  /**
+   * What waits, as the person reads it.
+   */
+  public readonly title: string;
+
+  /**
+   * The command that shows it, which a click on its row runs in a window.
+   */
+  public readonly open: CommandRun;
+
+  /**
+   * Creates the item.
+   *
+   * @param title What waits, as the person reads it.
+   * @param open The command that shows it. It runs after the answer too, when
+   * the click comes late, so it only shows something and answers nothing.
+   * @throws ArgumentException synchronously when the title is null, empty or
+   * whitespace only.
+   *
+   * @example
+   * ```ts
+   * import { CommandRun, QualifiedName, WaitingItem } from "@noldova/desktop.protocol";
+   *
+   * export const item: WaitingItem = new WaitingItem("A note needs a name", new CommandRun(QualifiedName.parse("notes.open"), { note: "7" }));
+   * ```
+   */
+  public constructor(title: string, open: CommandRun);
+
+  /**
+   * Reads it from its wire form. Unknown fields are ignored.
+   *
+   * @param value The untrusted value.
+   * @param path The path a failure reports; `$` by default.
+   * @returns The value read.
+   * @throws JsonException synchronously when a field is missing or invalid.
+   *
+   * @example
+   * ```ts
+   * import { WaitingItem } from "@noldova/desktop.protocol";
+   *
+   * export const read: WaitingItem = WaitingItem.fromJson({ title: "A note needs a name", open: { name: "notes.open", arguments: null } });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WaitingItem;
+
+  /**
+   * Returns the wire form.
+   *
+   * @returns The `title` and `open` fields.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { CommandRun, QualifiedName, WaitingItem } from "@noldova/desktop.protocol";
+   *
+   * export const json: JsonObject = new WaitingItem("A note needs a name", new CommandRun(QualifiedName.parse("notes.open"), null)).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * The work a runtime has in progress, as `desktop.work` answers it. Unlike
  * `RunningWork`, the list may be empty.
  */
@@ -2536,11 +3090,26 @@ export declare class WorkReport {
   public readonly sequence: number;
 
   /**
+   * How many pieces of each kind of work run, in the order the kinds first
+   * began, or `null` when no module named a kind. Work that its module leaves
+   * out of the count is only in `descriptions`.
+   */
+  public readonly counts: readonly WorkCount[] | null;
+
+  /**
+   * What waits for the person's answer, the oldest first.
+   */
+  public readonly waiting: readonly WaitingItem[];
+
+  /**
    * Creates the report.
    *
    * @param descriptions The descriptions, possibly none, none whitespace
    * only. The report keeps its own copy.
    * @param sequence The report's sequence, a whole number from 0; 0 by default.
+   * @param counts How many pieces of each kind run, or `null`, the default,
+   * when no module named a kind.
+   * @param waiting What waits for the person, the oldest first; none by default.
    * @throws ArgumentException synchronously when a description is null,
    * empty or whitespace only, or the sequence is not a whole number from 0.
    *
@@ -2551,7 +3120,13 @@ export declare class WorkReport {
    * export const report: WorkReport = new WorkReport(["Indexing the project"], 3);
    * ```
    */
-  public constructor(descriptions: readonly string[], sequence?: number);
+  public constructor(descriptions: readonly string[], sequence?: number, counts?: readonly WorkCount[] | null, waiting?: readonly WaitingItem[]);
+
+  /**
+   * The running work to show as a count: `counts`, or every piece as a task
+   * when no module named a kind.
+   */
+  public get running(): readonly WorkCount[];
 
   /**
    * Reads the report from its wire form. Unknown fields are ignored.
@@ -2560,7 +3135,7 @@ export declare class WorkReport {
    * @param path The path a failure reports; `$` by default.
    * @returns The report.
    * @throws JsonException synchronously when `descriptions` or `sequence` is
-   * missing or invalid.
+   * missing or invalid, or `counts` or `waiting` is given and invalid.
    *
    * @example
    * ```ts
@@ -2591,7 +3166,8 @@ export declare class WorkReport {
   /**
    * Returns the wire form.
    *
-   * @returns The `descriptions` and `sequence` fields.
+   * @returns The `descriptions` and `sequence` fields, `counts` when a module
+   * named a kind, and `waiting` when something waits.
    *
    * @example
    * ```ts
@@ -3112,6 +3688,535 @@ export declare class WebViewWatchedKey {
 }
 
 /**
+ * What a module's web view filter does, the `filter` of its `webViews.json`: only a module that declares it registers one.
+ */
+export declare class WebViewFilterDeclaration {
+  /**
+   * Whether the filter judges its views' requests.
+   */
+  public readonly requests: boolean;
+
+  /**
+   * Whether the filter gives its views' pages a stylesheet and a script.
+   */
+  public readonly inject: boolean;
+
+  /**
+   * Whether the filter is asked about its views' own pages, whose addresses it can cut.
+   */
+  public readonly pages: boolean;
+
+  /**
+   * Creates the declaration.
+   *
+   * @param requests Whether the filter judges requests.
+   * @param inject Whether the filter injects; `false` by default.
+   * @param pages Whether the filter is asked about its views' own pages; `false` by default.
+   * @throws ArgumentException synchronously when the filter does none of them.
+   *
+   * @example
+   * ```ts
+   * import { WebViewFilterDeclaration } from "@noldova/desktop.protocol";
+   *
+   * export const filter: WebViewFilterDeclaration = new WebViewFilterDeclaration(true);
+   * ```
+   */
+  public constructor(requests: boolean, inject?: boolean, pages?: boolean);
+
+  /**
+   * Reads the declaration from its wire form; a field left out is `false`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The declaration.
+   * @throws JsonException synchronously when the value is not a valid declaration.
+   *
+   * @example
+   * ```ts
+   * import { WebViewFilterDeclaration } from "@noldova/desktop.protocol";
+   *
+   * export const filter: WebViewFilterDeclaration = WebViewFilterDeclaration.fromJson({ requests: true, inject: true });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewFilterDeclaration;
+
+  /**
+   * Writes the declaration in its wire form.
+   *
+   * @returns The declaration's JSON object, with the fields that are `true`.
+   *
+   * @example
+   * ```ts
+   * import { WebViewFilterDeclaration } from "@noldova/desktop.protocol";
+   *
+   * export const json = new WebViewFilterDeclaration(true).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What a module asks of its web views' privacy, the `privacy` of its `webViews.json`: only a module that declares it sets
+ * privacy settings, has its views' connections partitioned or follows which sites the person uses.
+ */
+export declare class WebViewPrivacyDeclaration {
+  /**
+   * Whether the module sets its profiles' privacy and clears a site's data.
+   */
+  public readonly settings: boolean;
+
+  /**
+   * Whether the app keeps the connections that pages of one site use apart from those of another, from its start and for the whole app.
+   */
+  public readonly partitionConnections: boolean;
+
+  /**
+   * Whether the module's privacy settings may hold a script, which runs in every frame of its views.
+   */
+  public readonly script: boolean;
+
+  /**
+   * Whether the module's runtime part is told that the person used a page, as `PageUsed`, and may ask which sites still store something.
+   */
+  public readonly siteUse: boolean;
+
+  /**
+   * Creates the declaration.
+   *
+   * @param settings Whether the module sets its profiles' privacy.
+   * @param partitionConnections Whether the app partitions its connections; `false` by default.
+   * @param script Whether its privacy settings may hold a script; `false` by default.
+   * @param siteUse Whether the module follows which sites the person uses; `false` by default.
+   * @throws ArgumentException synchronously when the module asks for none of settings, partitioned connections and the sites' use, or for a script
+   * without settings.
+   *
+   * @example
+   * ```ts
+   * import { WebViewPrivacyDeclaration } from "@noldova/desktop.protocol";
+   *
+   * export const privacy: WebViewPrivacyDeclaration = new WebViewPrivacyDeclaration(true);
+   * ```
+   */
+  public constructor(settings: boolean, partitionConnections?: boolean, script?: boolean, siteUse?: boolean);
+
+  /**
+   * Reads the declaration from its wire form; a field left out is `false`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The declaration.
+   * @throws JsonException synchronously when the value is not a valid declaration.
+   *
+   * @example
+   * ```ts
+   * import { WebViewPrivacyDeclaration } from "@noldova/desktop.protocol";
+   *
+   * export const privacy: WebViewPrivacyDeclaration = WebViewPrivacyDeclaration.fromJson({ settings: true, partitionConnections: true });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewPrivacyDeclaration;
+
+  /**
+   * Writes the declaration in its wire form.
+   *
+   * @returns The declaration's JSON object, with the fields that are `true`.
+   *
+   * @example
+   * ```ts
+   * import { WebViewPrivacyDeclaration } from "@noldova/desktop.protocol";
+   *
+   * export const json = new WebViewPrivacyDeclaration(true).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The privacy settings of one of a module's web view profiles; without any, the views keep the engine's defaults.
+ */
+export declare class WebViewPrivacy {
+  /**
+   * Whether third parties' cookies are sent and kept.
+   */
+  public readonly thirdPartyCookies: WebViewThirdPartyCookies;
+
+  /**
+   * How much of a page's address another origin gets.
+   */
+  public readonly referrer: WebViewReferrer;
+
+  /**
+   * Whether a link's `ping` is sent when the person follows the link.
+   */
+  public readonly hyperlinkAuditing: boolean;
+
+  /**
+   * Whether pages are told that the person asks them not to sell or share their data, with the `Sec-GPC` header and
+   * `navigator.globalPrivacyControl`.
+   */
+  public readonly globalPrivacyControl: boolean;
+
+  /**
+   * The host names whose pages, and those of the hosts under them, keep the engine's defaults.
+   */
+  public readonly exemptSites: readonly string[];
+
+  /**
+   * The script that runs before a page's own scripts in the page, its frames of any site and their workers, except shared ones;
+   * `null` for none. It runs as the body of a function whose one parameter, `pageOrigin`, is the origin of the view's page.
+   * It must not read `self.location` in a worker, which ends the page's process.
+   */
+  public readonly script: string | null;
+
+  /**
+   * Creates the settings.
+   *
+   * @param thirdPartyCookies Whether third parties' cookies are sent and kept; `Allow` by default.
+   * @param referrer How much of a page's address another origin gets; `Default` by default.
+   * @param hyperlinkAuditing Whether a link's `ping` is sent; `true` by default.
+   * @param globalPrivacyControl Whether pages are told of Global Privacy Control; `false` by default.
+   * @param exemptSites The sites that keep the defaults, at most 1000; none by default.
+   * @param script The script that runs in every frame, at most 1,048,576 characters; `null` by default. The module's `webViews.json`
+   * must declare `privacy.script` for it.
+   * @throws ArgumentException synchronously when there are too many exempt sites, one isn't a host name in lower case, or the script
+   * is too long.
+   *
+   * @example
+   * ```ts
+   * import { WebViewPrivacy, WebViewReferrer, WebViewThirdPartyCookies } from "@noldova/desktop.protocol";
+   *
+   * export const privacy: WebViewPrivacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block, WebViewReferrer.OriginAcrossOrigins, false, true, ["example.com"]);
+   * ```
+   */
+  public constructor(thirdPartyCookies?: WebViewThirdPartyCookies, referrer?: WebViewReferrer, hyperlinkAuditing?: boolean, globalPrivacyControl?: boolean, exemptSites?: readonly string[], script?: string | null);
+
+  /**
+   * Reads the settings from their wire form; a field left out keeps its default.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The settings.
+   * @throws JsonException synchronously when the value is not valid settings.
+   *
+   * @example
+   * ```ts
+   * import { WebViewPrivacy } from "@noldova/desktop.protocol";
+   *
+   * export const privacy: WebViewPrivacy = WebViewPrivacy.fromJson({ thirdPartyCookies: "Block" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewPrivacy;
+
+  /**
+   * Writes the settings in their wire form.
+   *
+   * @returns The settings' JSON object, with every field, and the script only when there is one.
+   *
+   * @example
+   * ```ts
+   * import { WebViewPrivacy } from "@noldova/desktop.protocol";
+   *
+   * export const json = new WebViewPrivacy().toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * One request of a web view's page, which the module's filter judges, in `desktop.webViewFilterRequests`. It holds no headers,
+ * cookies, body or network address.
+ */
+export declare class WebViewRequest {
+  /**
+   * The view's id.
+   */
+  public readonly viewId: string;
+
+  /**
+   * The request's address.
+   */
+  public readonly url: string;
+
+  /**
+   * What the page asks it for.
+   */
+  public readonly resourceType: WebViewResourceType;
+
+  /**
+   * The origin of the view's page, `"null"` for a page without one and while the engine hasn't shown a new page in time,
+   * never the last page's.
+   */
+  public readonly pageOrigin: string;
+
+  /**
+   * The origin of the document that asks, the page's or a frame's, which for a `SubFrame` is the document that holds the
+   * frame; `null`, unknown, when the engine no longer knows it, and while it hasn't shown a page's or a frame's new document in
+   * time, never the last document's.
+   */
+  public readonly frameOrigin: string | null;
+
+  /**
+   * Whether the view's pop-up asks, whose page the page's origin then is, rather than the view's own page.
+   */
+  public readonly isPopUp: boolean;
+
+  /**
+   * Creates the request.
+   *
+   * @param viewId The view's id.
+   * @param url The request's address.
+   * @param resourceType What the page asks it for.
+   * @param pageOrigin The origin of the view's page.
+   * @param frameOrigin The origin of the document that asks; `null` by default.
+   * @param isPopUp Whether the view's pop-up asks; `false` by default.
+   * @throws ArgumentException synchronously when a text is blank.
+   *
+   * @example
+   * ```ts
+   * import { WebViewRequest, WebViewResourceType } from "@noldova/desktop.protocol";
+   *
+   * export const request: WebViewRequest = new WebViewRequest("1", "https://ads.example/ad.js", WebViewResourceType.Script, "https://example.com", "https://example.com");
+   * ```
+   */
+  public constructor(viewId: string, url: string, resourceType: WebViewResourceType, pageOrigin: string, frameOrigin?: string | null, isPopUp?: boolean);
+
+  /**
+   * Reads a request from its wire form.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The request.
+   * @throws JsonException synchronously when the value is not a valid request.
+   *
+   * @example
+   * ```ts
+   * import { WebViewRequest } from "@noldova/desktop.protocol";
+   *
+   * export const request: WebViewRequest = WebViewRequest.fromJson({ viewId: "1", url: "https://ads.example/ad.js", resourceType: "Script", pageOrigin: "https://example.com" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewRequest;
+
+  /**
+   * Writes the request in its wire form.
+   *
+   * @returns The request's JSON object.
+   *
+   * @example
+   * ```ts
+   * import { WebViewRequest, WebViewResourceType } from "@noldova/desktop.protocol";
+   *
+   * export const json = new WebViewRequest("1", "https://ads.example/ad.js", WebViewResourceType.Script, "https://example.com").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A request's own address without some of its query parameters, which a module's web view filter answers so that the request goes
+ * there instead.
+ */
+export declare class WebViewCutAddress {
+  /**
+   * The address.
+   */
+  public readonly url: string;
+
+  /**
+   * Creates the cut address.
+   *
+   * @param url The address.
+   * @throws ArgumentException synchronously when the address is blank.
+   *
+   * @example
+   * ```ts
+   * import { WebViewCutAddress } from "@noldova/desktop.protocol";
+   *
+   * export const address: WebViewCutAddress = new WebViewCutAddress("https://example.com/?page=2");
+   * ```
+   */
+  public constructor(url: string);
+
+  /**
+   * Reads a cut address from its wire form.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The cut address.
+   * @throws JsonException synchronously when the value is not a valid cut address.
+   *
+   * @example
+   * ```ts
+   * import { WebViewCutAddress } from "@noldova/desktop.protocol";
+   *
+   * export const address: WebViewCutAddress = WebViewCutAddress.fromJson({ url: "https://example.com/" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewCutAddress;
+
+  /**
+   * Says whether this is another address without one or more of its query parameters and the same in everything else: the scheme,
+   * the host, the port, the path, the part after `#`, and the other parameters, as they are written and in their order.
+   *
+   * @param url The other address.
+   * @returns Whether only parameters are missing; `false` for an address that isn't `http:` or `https:`.
+   *
+   * @example
+   * ```ts
+   * import { WebViewCutAddress } from "@noldova/desktop.protocol";
+   *
+   * export const isCut: boolean = new WebViewCutAddress("https://example.com/?page=2").isCutOf("https://example.com/?page=2&click=1");
+   * ```
+   */
+  public isCutOf(url: string): boolean;
+
+  /**
+   * Writes the cut address in its wire form.
+   *
+   * @returns The address's JSON object.
+   *
+   * @example
+   * ```ts
+   * import { WebViewCutAddress } from "@noldova/desktop.protocol";
+   *
+   * export const json = new WebViewCutAddress("https://example.com/").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A page a web view is about to load, for which the module's filter may give an injection, in `desktop.webViewInjectRequest`.
+ */
+export declare class WebViewDocument {
+  /**
+   * The view's id.
+   */
+  public readonly viewId: string;
+
+  /**
+   * The page's address.
+   */
+  public readonly url: string;
+
+  /**
+   * Whether the view's pop-up loads the page, rather than the view itself.
+   */
+  public readonly isPopUp: boolean;
+
+  /**
+   * Creates the document.
+   *
+   * @param viewId The view's id.
+   * @param url The page's address.
+   * @param isPopUp Whether the view's pop-up loads the page; `false` by default.
+   * @throws ArgumentException synchronously when a text is blank.
+   *
+   * @example
+   * ```ts
+   * import { WebViewDocument } from "@noldova/desktop.protocol";
+   *
+   * export const page: WebViewDocument = new WebViewDocument("1", "https://example.com/");
+   * ```
+   */
+  public constructor(viewId: string, url: string, isPopUp?: boolean);
+
+  /**
+   * Reads a document from its wire form.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The document.
+   * @throws JsonException synchronously when the value is not a valid document.
+   *
+   * @example
+   * ```ts
+   * import { WebViewDocument } from "@noldova/desktop.protocol";
+   *
+   * export const page: WebViewDocument = WebViewDocument.fromJson({ viewId: "1", url: "https://example.com/" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewDocument;
+
+  /**
+   * Writes the document in its wire form.
+   *
+   * @returns The document's JSON object.
+   *
+   * @example
+   * ```ts
+   * import { WebViewDocument } from "@noldova/desktop.protocol";
+   *
+   * export const json = new WebViewDocument("1", "https://example.com/").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What a module's filter puts in a page of its web view, the answer to `desktop.webViewInjectRequest`.
+ */
+export declare class WebViewInjection {
+  /**
+   * The page's extra styles, which the page can't override or remove, or `null` for none.
+   */
+  public readonly styles: string | null;
+
+  /**
+   * The JavaScript that runs in the page's own world before the page's scripts, in the page and in its frames of the same
+   * origin, or `null` for none.
+   */
+  public readonly script: string | null;
+
+  /**
+   * Creates the injection.
+   *
+   * @param styles The styles, at most 1,048,576 characters, or `null`.
+   * @param script The script, at most 1,048,576 characters; `null` by default.
+   * @throws ArgumentException synchronously when either is longer.
+   *
+   * @example
+   * ```ts
+   * import { WebViewInjection } from "@noldova/desktop.protocol";
+   *
+   * export const injection: WebViewInjection = new WebViewInjection(".ad { display: none !important; }");
+   * ```
+   */
+  public constructor(styles: string | null, script?: string | null);
+
+  /**
+   * Reads an injection from its wire form; a field left out is `null`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The injection.
+   * @throws JsonException synchronously when the value is not a valid injection.
+   *
+   * @example
+   * ```ts
+   * import { WebViewInjection } from "@noldova/desktop.protocol";
+   *
+   * export const injection: WebViewInjection = WebViewInjection.fromJson({ styles: ".ad { display: none !important; }" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewInjection;
+
+  /**
+   * Writes the injection in its wire form.
+   *
+   * @returns The injection's JSON object, with the fields that aren't `null`.
+   *
+   * @example
+   * ```ts
+   * import { WebViewInjection } from "@noldova/desktop.protocol";
+   *
+   * export const json = new WebViewInjection(null, "globalThis.isFixed = true;").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * A module's `webViews.json`: the debugging calls its runtime part may send
  * its web views, the events it reads from them, and the keys its pane takes
  * from them. Only a module that declares it opens web views.
@@ -3153,6 +4258,26 @@ export declare class WebViewDeclaration {
   public readonly watchedKeys: readonly WebViewWatchedKey[];
 
   /**
+   * What the module's filter does to its views' pages, or `null` when it has
+   * none.
+   */
+  public readonly filter: WebViewFilterDeclaration | null;
+
+  /**
+   * What the module asks of its views' privacy, or `null` when it asks for
+   * nothing.
+   */
+  public readonly privacy: WebViewPrivacyDeclaration | null;
+
+  /**
+   * Whether a script's `window.open` that asks for a popup, on the person's
+   * own press and without `noopener`, opens a small window of the host's that
+   * keeps its tie to the page; such requests go the `newWindows` way
+   * otherwise.
+   */
+  public readonly popUps: boolean;
+
+  /**
    * Creates the declaration.
    *
    * @param methods The methods; none by default.
@@ -3162,6 +4287,11 @@ export declare class WebViewDeclaration {
    * by default.
    * @param loadingKeys The loading keys; none by default.
    * @param watchedKeys The watched keys; none by default.
+   * @param filter What the module's filter does; `null`, for none, by default.
+   * @param privacy What the module asks of its views' privacy; `null`, for
+   * nothing, by default.
+   * @param popUps Whether a page's popup request opens a pop-up window tied to
+   * it; `false` by default.
    * @throws ArgumentException synchronously when a method or an event is
    * named twice, an event is not a domain, a dot and a name, a key is named
    * twice across `keys` and `loadingKeys`, a platform's key belongs to two of
@@ -3177,7 +4307,7 @@ export declare class WebViewDeclaration {
    * ```
    */
   public constructor(methods?: readonly WebViewMethod[], events?: readonly string[], keys?: readonly WebViewKey[], newWindows?: boolean, loadingKeys?: readonly WebViewKey[],
-    watchedKeys?: readonly WebViewWatchedKey[]);
+    watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null, popUps?: boolean);
 
   /**
    * Reads a declaration from its wire form; every field is optional.
@@ -3506,6 +4636,149 @@ export declare class WebViewNavigation {
 }
 
 /**
+ * The context of a menu the person asked for in a web view, as the host reports it in a `ContextMenu` event: what is under the menu and what can be done there.
+ */
+export declare class WebViewContextMenu {
+  /**
+   * The menu's horizontal position in the window's page, from its left edge, in device-independent pixels whatever the window's or the page's zoom.
+   */
+  public readonly x: number;
+
+  /**
+   * The menu's vertical position in the window's page, from its top edge, in device-independent pixels whatever the window's or the page's zoom.
+   */
+  public readonly y: number;
+
+  /**
+   * Whether the keyboard asked for the menu, so it takes the focus on its first command.
+   */
+  public readonly isKeyboard: boolean;
+
+  /**
+   * The page's address.
+   */
+  public readonly page: string;
+
+  /**
+   * The address of the frame the menu opened in, or `null` for the page itself.
+   */
+  public readonly frame: string | null;
+
+  /**
+   * The address of the link under the menu, or `null` when there is none or it is longer than 32,768 characters.
+   */
+  public readonly link: string | null;
+
+  /**
+   * The link's text, empty when there is none; at most 16,384 characters.
+   */
+  public readonly linkText: string;
+
+  /**
+   * The kind of media under the menu, or `null` when there is none.
+   */
+  public readonly media: WebViewMenuMedia | null;
+
+  /**
+   * The media's address, or `null` when it has none or it is longer than 32,768 characters.
+   */
+  public readonly mediaAddress: string | null;
+
+  /**
+   * The selected text, empty when there is none; at most 16,384 characters.
+   */
+  public readonly selection: string;
+
+  /**
+   * Whether the menu opened on a field the person can type in.
+   */
+  public readonly isEditable: boolean;
+
+  /**
+   * The misspelled word under the menu, or `null` when there is none.
+   */
+  public readonly word: string | null;
+
+  /**
+   * The replacements the spell checker suggests for the word, best first.
+   */
+  public readonly suggestions: readonly string[];
+
+  /**
+   * What the host offers to do in the page for this menu.
+   */
+  public readonly actions: readonly WebViewMenuAction[];
+
+  /**
+   * Creates the context.
+   *
+   * @param x The menu's horizontal position in the window's page, from its left edge, in device-independent pixels whatever the window's or the page's zoom.
+   * @param y The menu's vertical position in the window's page, from its top edge, in device-independent pixels whatever the window's or the page's zoom.
+   * @param isKeyboard Whether the keyboard asked for the menu, so it takes the focus on its first command.
+   * @param page The page's address.
+   * @param frame The address of the frame the menu opened in, or `null` for the page itself.
+   * @param link The address of the link under the menu, or `null` when there is none or it is longer than 32,768 characters.
+   * @param linkText The link's text, empty when there is none; at most 16,384 characters.
+   * @param media The kind of media under the menu, or `null` when there is none.
+   * @param mediaAddress The media's address, or `null` when it has none or it is longer than 32,768 characters.
+   * @param selection The selected text, empty when there is none; at most 16,384 characters.
+   * @param isEditable Whether the menu opened on a field the person can type in.
+   * @param word The misspelled word under the menu, or `null` when there is none.
+   * @param suggestions The replacements the spell checker suggests for the word, best first.
+   * @param actions What the host offers to do in the page for this menu.
+   * @throws ArgumentException synchronously when the point is not two whole numbers, a media address or suggestions come without media or a word,
+   * the word is empty, or an action repeats.
+   *
+   * @example
+   * ```ts
+   * import { WebViewContextMenu, WebViewMenuAction } from "@noldova/desktop.protocol";
+   *
+   * export const menu: WebViewContextMenu = new WebViewContextMenu(40, 60, false, "https://example.com/", null,
+   *   "https://example.com/next", "Next", null, null, "", false, null, [], [WebViewMenuAction.SelectAll]);
+   * ```
+   */
+  public constructor(x: number, y: number, isKeyboard: boolean, page: string, frame: string | null, link: string | null, linkText: string,
+    media: WebViewMenuMedia | null, mediaAddress: string | null, selection: string, isEditable: boolean, word: string | null, suggestions: readonly string[],
+    actions: readonly WebViewMenuAction[]);
+
+  /**
+   * Reads a context from its wire form.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The context.
+   * @throws JsonException synchronously when the value is not a valid context.
+   *
+   * @example
+   * ```ts
+   * import { WebViewContextMenu } from "@noldova/desktop.protocol";
+   *
+   * export const menu: WebViewContextMenu = WebViewContextMenu.fromJson({
+   *   x: 40, y: 60, isKeyboard: false, page: "https://example.com/", linkText: "", selection: "text", isEditable: false, suggestions: [], actions: ["Copy"]
+   * });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewContextMenu;
+
+  /**
+   * Writes the context in its wire form.
+   *
+   * @returns The context's JSON object, without the fields that are `null`.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import type { WebViewContextMenu } from "@noldova/desktop.protocol";
+   *
+   * export function write(menu: WebViewContextMenu): JsonObject {
+   *   return menu.toJson();
+   * }
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * One download a web view's page started, as the host reports it in a `Download` event and lists it to the window part.
  */
 export declare class WebViewDownload {
@@ -3780,7 +5053,7 @@ export declare class WebViewFailure {
 /**
  * A runtime part's call on its module's web views, which the runtime sends one main process in `desktop.webViewCommand`
  * and the main process answers by its call number. Each action takes its own value, as `WebViewAction` says, and every
- * action but `list` and `clearProfile` names a view.
+ * action but `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData` and `FindStoredSites` names a view.
  */
 export declare class WebViewCommand {
   /**
@@ -3799,7 +5072,7 @@ export declare class WebViewCommand {
   public readonly action: WebViewAction;
 
   /**
-   * The view's id, or `null` for `list` and `clearProfile`.
+   * The view's id, or `null` for `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData` and `FindStoredSites`.
    */
   public readonly view: string | null;
 
@@ -3814,10 +5087,11 @@ export declare class WebViewCommand {
    * @param call A positive integer.
    * @param module The module's id.
    * @param action The action.
-   * @param view The view's id, or `null`, the default, for `list` and `clearProfile`.
+   * @param view The view's id, or `null`, the default, for `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData` and `FindStoredSites`.
    * @param value The action's value: an address of at most 32768 characters for `navigate`, an array of texts for
    * `setAllowedOrigins`, a profile key for `clearProfile`, and for `send` an object of `method`, `params` and
-   * `timeoutMilliseconds` from 1 to 10000; `null`, the default, for every other action.
+   * `timeoutMilliseconds` from 1 to 10000; a boolean for `setControlled` and `setFiltered`, an object of `profileKey` and
+   * `privacy` for `setPrivacy`, of `profileKey` and `origin` for `clearSiteData` and of `profileKey` and 1 to 100 `origins` for `findStoredSites`; `null`, the default, for every other action.
    * @throws ArgumentException synchronously when a field is invalid or the value doesn't fit the action.
    *
    * @example
@@ -4177,6 +5451,156 @@ export declare class SecretAnswered {
    * import { SecretAnswered, SecretFailureKind } from "@noldova/desktop.protocol";
    *
    * export const json: string = JSON.stringify(new SecretAnswered(1, null, SecretFailureKind.Unprotected).toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The runtime's call to move one item of a module's folder to the system's trash, in `desktop.trashCommand`, which only the
+ * main process gets and answers with a `TrashAnswered`.
+ */
+export declare class TrashCommand {
+  /**
+   * The number that the answer names.
+   */
+  public readonly call: number;
+
+  /**
+   * The real path of the item's folder.
+   */
+  public readonly folder: string;
+
+  /**
+   * The item's name in the folder, never a path.
+   */
+  public readonly name: string;
+
+  /**
+   * Creates the command.
+   *
+   * @param call A positive integer.
+   * @param folder The real path of the item's folder.
+   * @param name The item's name in the folder.
+   * @throws ArgumentException synchronously when the call is invalid, the folder is empty or holds a null character, or the
+   * name isn't a single name.
+   *
+   * @example
+   * ```ts
+   * import { TrashCommand } from "@noldova/desktop.protocol";
+   *
+   * export const command: TrashCommand = new TrashCommand(1, "/home/person/.noldova/desktop/modules/notes", "draft.txt");
+   * ```
+   */
+  public constructor(call: number, folder: string, name: string);
+
+  /**
+   * Whether a text is the single name of an item in a folder: not empty, not `.` or `..`, with no slash or null character;
+   * on Windows also with no backslash or colon, and no dot or space at its end, since Windows reads those as a path or as
+   * another name.
+   *
+   * @param name The text.
+   * @param platform The platform, as Node.js names it; `null`, the default, checks only what holds on every platform.
+   * @returns Whether it is a single name.
+   *
+   * @example
+   * ```ts
+   * import { TrashCommand } from "@noldova/desktop.protocol";
+   *
+   * export const isName: boolean = TrashCommand.isItemName("../notes", "linux"); // false
+   * ```
+   */
+  public static isItemName(name: string, platform?: string | null): boolean;
+
+  /**
+   * Reads a command from its wire form, which accepts no unknown fields.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The command.
+   * @throws JsonException synchronously when the value is not a valid command.
+   *
+   * @example
+   * ```ts
+   * import { TrashCommand } from "@noldova/desktop.protocol";
+   *
+   * export const command: TrashCommand = TrashCommand.fromJson({ call: 1, folder: "/data/notes", name: "draft.txt" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): TrashCommand;
+
+  /**
+   * Writes the command in its wire form.
+   *
+   * @returns The command's JSON object.
+   *
+   * @example
+   * ```ts
+   * import { TrashCommand } from "@noldova/desktop.protocol";
+   *
+   * export const json: string = JSON.stringify(new TrashCommand(1, "/data/notes", "draft.txt").toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The main process's answer to a `TrashCommand`, in `desktop.trashAnswered`: the item is in the trash, or why it isn't.
+ */
+export declare class TrashAnswered {
+  /**
+   * The number of the call it answers.
+   */
+  public readonly call: number;
+
+  /**
+   * Why the item wasn't moved, or `null` when it was.
+   */
+  public readonly failure: TrashFailureKind | null;
+
+  /**
+   * Creates the answer.
+   *
+   * @param call A positive integer.
+   * @param failure Why the item wasn't moved; `null`, the default, when it was.
+   * @throws ArgumentException synchronously when the call is invalid.
+   *
+   * @example
+   * ```ts
+   * import { TrashAnswered, TrashFailureKind } from "@noldova/desktop.protocol";
+   *
+   * export const answered: TrashAnswered = new TrashAnswered(1, TrashFailureKind.Missing);
+   * ```
+   */
+  public constructor(call: number, failure?: TrashFailureKind | null);
+
+  /**
+   * Reads an answer from its wire form, which accepts no unknown fields.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The answer.
+   * @throws JsonException synchronously when the value is not a valid answer.
+   *
+   * @example
+   * ```ts
+   * import { TrashAnswered } from "@noldova/desktop.protocol";
+   *
+   * export const answered: TrashAnswered = TrashAnswered.fromJson({ call: 1, failure: "Refused" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): TrashAnswered;
+
+  /**
+   * Writes the answer in its wire form, leaving out a missing failure.
+   *
+   * @returns The answer's JSON object.
+   *
+   * @example
+   * ```ts
+   * import { TrashAnswered } from "@noldova/desktop.protocol";
+   *
+   * export const json: string = JSON.stringify(new TrashAnswered(1).toJson());
    * ```
    */
   public toJson(): JsonObject;
@@ -4901,7 +6325,7 @@ export declare class AppShortcut {
    * ```ts
    * import { AppShortcut, KeyChord } from "@noldova/desktop.protocol";
    *
-   * export const stop: AppShortcut = new AppShortcut(KeyChord.parse("Mod+Shift+Period"), "desktop.stopAgentControl", true);
+   * export const stop: AppShortcut = new AppShortcut(KeyChord.parse("Ctrl+Shift+Period"), "desktop.stopAgentControl", true);
    * ```
    */
   public constructor(key: KeyChord, command: string | null, isGlobal: boolean);
@@ -5068,7 +6492,7 @@ export declare class AgentControlState {
  */
 export declare class ShellKeys {
   /**
-   * The stop key's default, `Mod+Shift+Period`, for `desktop.stopAgentControl`.
+   * The stop key's default, `Ctrl+Shift+Period`, for `desktop.stopAgentControl`.
    */
   public static readonly stopAgentControl: KeyChord;
 
@@ -5235,6 +6659,13 @@ export declare class ShellEvents {
   public static readonly secretCommand: QualifiedName;
 
   /**
+   * `desktop.trashCommand`: the runtime asks the main process to move one item of a module's folder to the system's trash; the
+   * runtime sends it to one main process only, and its payload is a `TrashCommand`, which the main process answers with
+   * `desktop.trashAnswered`.
+   */
+  public static readonly trashCommand: QualifiedName;
+
+  /**
    * `desktop.agentControlChanged`: agent control stopped or resumed, or the first agent session opened or the last one ended;
    * its payload is an `AgentControlState`.
    */
@@ -5302,6 +6733,16 @@ export declare class ShellNotifications {
    * again, and a passing success when the details were copied.
    */
   public static readonly support: QualifiedName;
+
+  /**
+   * `desktop.databaseDamaged`: the check of a cloned backup found its
+   * database damaged, keyed by the database's owner; an error that names the
+   * last backup that passed its check. Each start posts it again until the
+   * person has read, dismissed or cleared it.
+   * It is also posted the first time a module's database shows damage while
+   * the runtime runs, once until the runtime starts again.
+   */
+  public static readonly databaseDamaged: QualifiedName;
 
   /**
    * Every kind above, in this order.
@@ -5558,6 +6999,27 @@ export declare class ShellMethods {
   public static readonly webViewAnswered: QualifiedName;
 
   /**
+   * `desktop.webViewFilterRequests`: the main process asks the filters of the modules that own web views about requests of their
+   * pages; its payload is a list of `WebViewRequest` and its answer a list as long, with each request's own `WebViewVerdict`, or
+   * the `WebViewCutAddress` it goes to instead: `Allow` for one the runtime can't read or whose view or filter it doesn't know. A number in a verdict's place names one the
+   * filter hasn't given yet, so a slow one holds up no other; `desktop.webViewFilterAnswer` waits for it.
+   */
+  public static readonly webViewFilterRequests: QualifiedName;
+
+  /**
+   * `desktop.webViewFilterAnswer`: the main process waits for a verdict that `desktop.webViewFilterRequests` answered with a
+   * number; its payload is that number and its answer the `WebViewVerdict` or `WebViewCutAddress`, `Allow` for a number the runtime
+   * doesn't hold.
+   */
+  public static readonly webViewFilterAnswer: QualifiedName;
+
+  /**
+   * `desktop.webViewInjectRequest`: the main process asks the filter of the module that owns a web view what to put in a page the
+   * view is about to load; its payload is a `WebViewDocument` and its answer a `WebViewInjection`, or `null` for none.
+   */
+  public static readonly webViewInjectRequest: QualifiedName;
+
+  /**
    * `desktop.webViewEvents`: the main process passes the runtime its web views' events, in order; its payload is a
    * `WebViewEvents`, and the runtime gives each event only to the module that owns its view.
    */
@@ -5602,6 +7064,12 @@ export declare class ShellMethods {
    * The runtime takes an answer only from the main process it sent the command to.
    */
   public static readonly secretAnswered: QualifiedName;
+
+  /**
+   * `desktop.trashAnswered`: the main process answers a `desktop.trashCommand`; its payload is a `TrashAnswered`.
+   * The runtime takes an answer only from the main process it sent the command to.
+   */
+  public static readonly trashAnswered: QualifiedName;
 
   /**
    * `desktop.agentControl`: reads whether agent control is stopped and whether any agent session is open; it takes no

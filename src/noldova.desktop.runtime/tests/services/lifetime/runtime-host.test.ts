@@ -15,22 +15,28 @@ import { mock } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
-import { Assert, Category, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  BuildIdentity, Event, FailureCode, NotificationBroadcast, NotificationState, NotificationsQuery, QualifiedName, Request, SettingKey, SettingValue, ShellMethods, StopPolicy, StopRequest,
+  BuildIdentity, Event, FailureCode, NotificationBroadcast, NotificationState, NotificationsQuery, QualifiedName, Request, Response, SettingKey, SettingValue, ShellMethods, StopPolicy, StopRequest,
   UpdateProcess, WebViewBlockedPorts
 } from "@noldova/desktop.protocol";
 import {
   AppImageCopyRecord, DataDirectory, DataDirectoryOwnedException, DeclarationsUnreadableException, Endpoint, IdleMonitor, Migration, ModuleDatabase,
-  OwnershipLock, ProcessPresence, RuntimeBuild, RuntimeEntry, RuntimeHost, RuntimeOptions, ServerSettings, ShellDatabase, ShellMigrations
+  OwnershipLock, ProcessPresence, RuntimeBuild, RuntimeEntry, RuntimeHost, RuntimeLog, RuntimeOptions, ServerSettings, ShellDatabase, ShellMigrations
 } from "@noldova/desktop.runtime";
 
+import { ProductInfo } from "../../../src/models/product-info.js";
 import { BackupRecord } from "../../../src/services/database/backup-record.js";
+import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { EventAndResponseFixture } from "../../fixtures/event-and-response.fixture.js";
+import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
+import { HeldBackupCheckFixture } from "../../fixtures/held-backup-check.fixture.js";
 import { IdleParticipantFixture } from "../../fixtures/idle-participant.fixture.js";
 import { ModuleSourceFixture } from "../../fixtures/module-source.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
+import { RawConnectionFixture } from "../../fixtures/raw-connection.fixture.js";
+import { RawServerFixture } from "../../fixtures/raw-server.fixture.js";
 import { RenameRetryFixture } from "../../fixtures/rename-retry.fixture.js";
 import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
@@ -42,6 +48,7 @@ export class RuntimeHostTests {
   private static readonly PRESENCE: ProcessPresence = ProcessPresence.create(process.platform);
   private static readonly TAKEOVER_PAST_TEST_LIMIT: number = 3_600_000;
   private static readonly LAUNCH_PAST_TEST_LIMIT: number = 3_600_000;
+  private static readonly SIX_DAYS: string = "20260902\n20260903\n20260904\n20260905\n20260906\n20260907\n";
   private static readonly OTHER: BuildIdentity = new BuildIdentity(RuntimeBuild.identity.productVersion, BuildIdentity.supportedProtocolVersion, "other-build");
   @TestMethod
   public publishesItselfAndStopsOnRequest(): Promise<void> {
@@ -82,7 +89,8 @@ export class RuntimeHostTests {
 
       await fixture.startAsync();
 
-      Assert.areEqual([".backup-guard", ...kept, ...kept.map(t => `${t}-record`)].sort().join(","), (await readdir(folder)).sort().join(","));
+      Assert.areEqual([".backup-guard", ...kept, ...kept.map(t => `${t}-record`), "desktop-before-migration-3-20261002T080910Z.sqlite-days"].sort().join(","),
+        (await readdir(folder)).sort().join(","));
     });
   }
 
@@ -144,6 +152,7 @@ export class RuntimeHostTests {
           const host = await fixture.startAsync(30_000, declarations);
           Assert.isTrue(host.modules.activeModuleIds.has("tasks"));
           Assert.isFalse(host.modules.activeModuleIds.has("notes"));
+          await host.backupChecks;
           host.requestStop("test");
           await host.waitForStopAsync();
 
@@ -165,6 +174,7 @@ export class RuntimeHostTests {
         }
         const recovered = await fixture.startAsync(30_000, declarations);
         Assert.isTrue(recovered.modules.activeModuleIds.has("notes"));
+        await recovered.backupChecks;
         Assert.isFalse(existsSync(original));
         Assert.isFalse(existsSync(`${original}-record`));
         Assert.areEqual(1, (await readdir(folder)).filter(t => t.startsWith("notes-before-migration-") && t.endsWith(".sqlite")).length);
@@ -173,6 +183,258 @@ export class RuntimeHostTests {
       finally {
         mock.timers.reset();
       }
+    });
+  }
+
+  @TestMethod
+  public migratesAndStartsWithoutWaitingForTheCheckOfAClonedBackupWhichAQuitLeavesToTheNextStart(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      const folder = directory.backupsFolder;
+      (await ModuleDatabase.openAsync(directory, "notes", [new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"])])).close();
+      const older = path.join(folder, "notes-before-migration-1-20260901T080910Z.sqlite");
+      await mkdir(folder, { recursive: true });
+      await writeFile(older, "checked");
+      await BackupRecord.writeAsync(older, new TextOutputFixture());
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createRetryingMigrationPart())]);
+      using _clone = new FileCloneFixture();
+
+      {
+        using check = new HeldBackupCheckFixture();
+        const host = await fixture.startAsync(30_000, declarations);
+        const held = await check.started;
+
+        Assert.isTrue(host.modules.activeModuleIds.has("notes"));
+        Assert.isTrue(existsSync(directory.discoveryFile));
+        Assert.isFalse(held.hasExited);
+        RuntimeHostTests.checkItems(directory.locateModuleDatabase("notes"), 3, "added");
+        Assert.areEqual("older,clone,unchecked", await RuntimeHostTests.describeBackupsAsync(folder, older));
+
+        host.requestStop("test");
+        await host.waitForStopAsync();
+        Assert.isTrue(held.hasExited);
+        Assert.areEqual("older,clone,unchecked", await RuntimeHostTests.describeBackupsAsync(folder, older));
+      }
+
+      const next = await fixture.startAsync(30_000, declarations);
+      await next.backupChecks;
+
+      Assert.areEqual("clone,record", await RuntimeHostTests.describeBackupsAsync(folder, older));
+      Assert.areEqual(0, next.notifications.list.notifications.length);
+    });
+  }
+
+  @TestMethod
+  public keepsTheModuleRunningAndTellsOfAClonedDatabaseFoundDamagedAtEachStartUntilThePersonHasSeenIt(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      const folder = directory.backupsFolder;
+      (await ModuleDatabase.openAsync(directory, "notes", [new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"])])).close();
+      await CorruptDatabaseFixture.damageAsync(directory.locateModuleDatabase("notes"));
+      const older = path.join(folder, "notes-before-migration-1-20260901T080910Z.sqlite");
+      await mkdir(folder, { recursive: true });
+      await writeFile(older, "checked");
+      await BackupRecord.writeAsync(older, new TextOutputFixture());
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createRetryingMigrationPart())]);
+      using _clone = new FileCloneFixture();
+
+      const host = await fixture.startAsync(30_000, declarations);
+      await host.backupChecks;
+
+      Assert.isTrue(host.modules.activeModuleIds.has("notes"));
+      Assert.areEqual("older,clone,unreported", await RuntimeHostTests.describeBackupsAsync(folder, older));
+      const post = host.notifications.list.notifications[0]?.post;
+      Assert.areEqual("desktop.databaseDamaged,notes,notes's database is damaged,Error", [post?.kind.text, post?.key, post?.title, post?.severity.toString()].join());
+      Assert.areEqual(`Some of its data may be missing or wrong. The last backup that passed its check is ${older}.`, post?.text);
+      host.requestStop("test");
+      await host.waitForStopAsync();
+      const log = await readFile(directory.runtimeLog, "utf8");
+      Assert.isTrue(log.includes(" is damaged, and so is the database it was cloned from: ") && log.includes(`${path.basename(older)}.`), log);
+
+      const next = await fixture.startAsync(30_000, declarations);
+      await next.backupChecks;
+      Assert.areEqual(JSON.stringify([post?.toJson()]), JSON.stringify(next.notifications.list.notifications.map(t => t.post.toJson())));
+      next.notifications.dismiss(next.notifications.post(RuntimeHostFixture.createAlarm("Other")));
+      const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      connection.sendMessages(new Request("main:1", ShellMethods.markNotificationsRead, null));
+      Assert.isFalse((await EventAndResponseFixture.readAsync(connection)).response.hasFailed);
+      next.requestStop("test");
+      await next.waitForStopAsync();
+      Assert.areEqual("older,clone,damaged", await RuntimeHostTests.describeBackupsAsync(folder, older));
+
+      const last = await fixture.startAsync(30_000, declarations);
+      await last.backupChecks;
+      Assert.areEqual(0, last.notifications.list.notifications.length);
+      Assert.areEqual("older,clone,damaged", await RuntimeHostTests.describeBackupsAsync(folder, older));
+    });
+  }
+
+  @TestMethod
+  @TestData("checked", 0)
+  @TestData("missing", 0)
+  @TestData("unreadable", 1)
+  public postsOneNoticeAndOneLogLineWhenARunningModuleMeetsDamageInItsDatabase(backups: string, failures: number): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      const folder = directory.backupsFolder;
+      const file = directory.locateModuleDatabase("notes");
+      (await ModuleDatabase.openAsync(directory, "notes", [new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"])])).close();
+      await CorruptDatabaseFixture.breakTableAsync(file, "items");
+      const backup = path.join(folder, "notes-before-migration-1-20260901T080910Z.sqlite");
+      await mkdir(folder, { recursive: true });
+      await writeFile(backup, "checked");
+      await BackupRecord.writeAsync(backup, new TextOutputFixture());
+      await writeFile(`${backup}-days`, RuntimeHostTests.SIX_DAYS);
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDamageReadingPart(folder, backups))]);
+
+      const host = await fixture.startAsync(30_000, declarations);
+      host.requestStop("test");
+      await host.waitForStopAsync();
+
+      const checked = backups === "checked" ? ` The last backup that passed its check is ${backup}.`
+        : backups === "missing" ? " There is no older backup that passed its check." : String.empty;
+      Assert.areEqual(`desktop.databaseDamaged|notes|notes's database is damaged|Some of its data may be missing or wrong.${checked}`,
+        host.notifications.list.notifications.map(t => [t.post.kind.text, t.post.key, t.post.title, t.post.text].join("|")).join("\n"));
+      const lines = (await readFile(directory.runtimeLog, "utf8")).split("\n");
+      const damaged = lines.filter(t => t.includes(`${path.join("modules", "notes", "notes.sqlite")} is damaged: database disk image is malformed (SQLite code 11).`));
+      Assert.areEqual(1, damaged.length, lines.join("\n"));
+      Assert.isTrue(damaged[0]?.endsWith(backups === "checked" ? `${path.basename(backup)}.` : `(SQLite code 11).${checked}`) ?? false, damaged[0]);
+      Assert.areEqual(failures, lines.filter(t => t.includes("The runtime could not look for a checked backup in ")).length);
+      Assert.areEqual(backups === "checked", existsSync(backup));
+      Assert.isFalse(existsSync(`${backup}-days`));
+    });
+  }
+
+  @TestMethod
+  public removesTheCopyMadeBeforeAMigrationOnceTheAppStartedWellOnSevenLaterDays(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      (await ModuleDatabase.openAsync(directory, "notes", [new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"])])).close();
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createRetryingMigrationPart())]);
+      const copy = path.join(directory.backupsFolder, "notes-before-migration-2-20261001T080910Z.sqlite");
+      const kept: boolean[] = [];
+      mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-10-01T08:09:10Z") });
+      try {
+        for (const hours of [12, 12, 12, 12, 24, 24, 24, 24, 24, 24]) {
+          const host = await fixture.startAsync(30_000, declarations);
+          await host.backupChecks;
+          host.requestStop("test");
+          await host.waitForStopAsync();
+          kept.push(existsSync(copy));
+          mock.timers.tick(hours * 3_600_000);
+        }
+      }
+      finally {
+        mock.timers.reset();
+      }
+
+      Assert.areEqual([...Array.from({ length: 9 }, () => true), false].join(), kept.join());
+      Assert.areEqual(".backup-guard", (await readdir(directory.backupsFolder)).join(","));
+      RuntimeHostTests.checkItems(directory.locateModuleDatabase("notes"), 3, "added");
+      const log = await readFile(directory.runtimeLog, "utf8");
+      Assert.isTrue(log.includes(`${path.basename(copy)} (1 MB), since the app started well with the changed database on 7 days after it was made and the database passed a full check.`), log);
+    });
+  }
+
+  @TestMethod
+  @TestData("notes", "notes")
+  @TestData("desktop", ProductInfo.current.name)
+  public keepsTheCopyAfterSevenGoodDaysWhileTheDatabaseIsDamagedThoughNobodyMeetsIt(owner: string, name: string): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDamageReadingPart(directory.backupsFolder, "checked"))]);
+      const first = await fixture.startAsync(30_000, declarations);
+      first.requestStop("test");
+      await first.waitForStopAsync();
+      await CorruptDatabaseFixture.damageAsync(owner === "notes" ? directory.locateModuleDatabase(owner) : directory.shellDatabase);
+      await mkdir(directory.backupsFolder, { recursive: true });
+      const copy = await RuntimeHostTests.writeCountedCopyAsync(directory, owner);
+      const found: string[] = [];
+
+      for (let round = 0; round < 2; round++) {
+        await writeFile(`${copy}-days`, RuntimeHostTests.SIX_DAYS);
+        const host = await fixture.startAsync(30_000, declarations);
+        await host.backupChecks;
+        found.push(`${String(existsSync(copy))} ${String(existsSync(`${copy}-days`))} ${host.notifications.list.notifications.map(t => t.post.title).join()}`);
+        host.requestStop("test");
+        await host.waitForStopAsync();
+      }
+
+      Assert.areEqual(2, found.filter(t => t === `true false ${name}'s database is damaged`).length, found.join("\n"));
+    });
+  }
+
+  @TestMethod
+  public countsTheDaysAnewForAModuleThatFailedAndKeepsThoseOfAModuleTheBuildNoLongerHas(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      await mkdir(directory.backupsFolder, { recursive: true });
+      const [failed, gone] = [await RuntimeHostTests.writeCountedCopyAsync(directory, "notes"), await RuntimeHostTests.writeCountedCopyAsync(directory, "gone")];
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createFailingMigrationPart())]);
+
+      const host = await fixture.startAsync(30_000, declarations);
+
+      Assert.isFalse(host.modules.activeModuleIds.has("notes"));
+      Assert.isTrue(existsSync(failed) && existsSync(gone));
+      Assert.isFalse(existsSync(`${failed}-days`));
+      Assert.areEqual(RuntimeHostTests.SIX_DAYS, await readFile(`${gone}-days`, "utf8"));
+    });
+  }
+
+  @TestMethod
+  public countsTheDaysAnewAfterAStartThatCouldNotOpenItsOwnDatabase(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      await mkdir(directory.backupsFolder, { recursive: true });
+      const copy = await RuntimeHostTests.writeCountedCopyAsync(directory, "desktop");
+      await writeFile(directory.shellDatabase, "This is plain text, not a SQLite database, and it is long enough to have a header.");
+
+      await Assert.throwsAsync(() => fixture.startAsync(), Error);
+
+      Assert.isTrue(existsSync(copy));
+      Assert.isFalse(existsSync(`${copy}-days`));
+    });
+  }
+
+  @TestMethod
+  public keepsTheDaysOfAModuleThatIsOffAndCountsAnewOnceItFailsToTurnOn(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      await mkdir(directory.backupsFolder, { recursive: true });
+      const copy = await RuntimeHostTests.writeCountedCopyAsync(directory, "notes");
+      const file = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createFailingMigrationPart())], [], ["notes"]);
+      const host = await fixture.startAsync(30_000, file);
+      const kept = await readFile(`${copy}-days`, "utf8");
+      const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+
+      await RuntimeHostFixture.callAsync(connection, "main:1", ShellMethods.setSetting, new SettingValue(new SettingKey(QualifiedName.parse("notes.enabled")), true).toJson());
+      await host.modules.switching;
+      host.requestStop("test");
+      await host.waitForStopAsync();
+
+      Assert.areEqual(RuntimeHostTests.SIX_DAYS, kept);
+      Assert.isTrue(existsSync(copy));
+      Assert.isFalse(existsSync(`${copy}-days`));
+    });
+  }
+
+  @TestMethod
+  public namesTheAppForItsOwnDamagedDatabaseAndTheIdOfAModuleTheBuildNoLongerHas(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const folder = fixture.dataDirectory.backupsFolder;
+      await mkdir(folder, { recursive: true });
+      for (const owner of ["desktop", "gone"]) {
+        const file = path.join(folder, `${owner}-before-migration-2-20261001T080910Z.sqlite`);
+        await CorruptDatabaseFixture.writeAsync(file);
+        await writeFile(`${file}-unchecked`, String.empty);
+      }
+
+      const host = await fixture.startAsync();
+      await host.backupChecks;
+
+      Assert.areEqual(["gone's database is damaged", `${ProductInfo.current.name}'s database is damaged`].join(),
+        host.notifications.list.notifications.map(t => t.post.title).sort((a, b) => a.startsWith("gone") ? -1 : b.startsWith("gone") ? 1 : 0).join());
+      Assert.isTrue(host.notifications.list.notifications.every(t => String(t.post.text).endsWith("There is no older backup that passed its check.")));
     });
   }
 
@@ -255,6 +517,33 @@ export class RuntimeHostTests {
     });
   }
 
+  @TestMethod
+  public answersTheMainProcessAfterAskingForAModulesWebViews(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      await fixture.startAsync(30_000, await fixture.writeModulesAsync([new ModuleSourceFixture("pages", RuntimeHostFixture.PART)], ["pages"]));
+      const { connection: mainProcess } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+
+      const answer = await RuntimeHostFixture.callAsync(mainProcess, "main:1", ShellMethods.readWebViewBlockedPorts, null);
+      const asked = await mainProcess.readEventAsync();
+
+      Assert.areEqual("main:1", answer.id);
+      Assert.areEqual("desktop.webViewCommand {\"call\":1,\"module\":\"pages\",\"action\":\"List\"}", `${asked.name.toString()} ${JSON.stringify(asked.payload)}`);
+    });
+  }
+
+  @TestMethod
+  public async readsTheAnswerToItsOwnRequestPastWhatComesFirst(): Promise<void> {
+    const event = new Event(QualifiedName.parse("notes.changed"), null);
+    await using server = await RawServerFixture.startAsync(frame => [event.toText(), Response.success("main:0", "another").toText(), Response.success(RawServerFixture.readId(frame), "own").toText()]);
+    using connection = await RawConnectionFixture.connectAsync(server.endpoint);
+
+    const answer = await RuntimeHostFixture.callAsync(connection, "main:1", ShellMethods.readWebViewBlockedPorts, null);
+    const left = await EventAndResponseFixture.readAsync(connection);
+
+    Assert.areEqual("own", answer.payload);
+    Assert.areEqual("notes.changed another", `${left.event.name.toString()} ${String(left.response.payload)}`);
+  }
+
   @PlatformFixture.posixOnly()
   @TestMethod
   public namesTheAppImageItRunsFromAsItsProgram(): Promise<void> {
@@ -323,6 +612,7 @@ export class RuntimeHostTests {
       await writeFile(path.join(root, "noldova-desktop.db"), "old data");
       const host = await fixture.startAsync();
       const programs = host.programs.length;
+      await host.backupChecks;
 
       const { connection: refused, response: answer } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
       refused.sendMessages(new Request("main:1", ShellMethods.stop, new StopRequest(StopPolicy.StopWork).toJson()));
@@ -356,13 +646,56 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
+  public aLaunchDiscardedByItsClientCannotTakeOverAfterTheWinnerQuits(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const winner = await fixture.startAsync();
+      const startLog = path.join(fixture.dataDirectory.logsFolder, RuntimeHostTests.START_LOG);
+      await writeFile(startLog, String.empty);
+      await rm(startLog);
+      winner.requestStop("test");
+      await winner.waitForStopAsync();
+
+      await Assert.throwsAsync(() => fixture.startAsync(30_000, undefined, undefined, process.env, new ServerSettings(), null, RuntimeHostTests.PRESENCE, RuntimeHostTests.START_LOG),
+        DataDirectoryOwnedException);
+
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+      Assert.isFalse(existsSync(fixture.dataDirectory.discoveryFile));
+    });
+  }
+
+  @TestMethod
+  public aWaitingLaunchTakesOverWhenTheFirstRuntimeOpensItsLogButExitsBeforeDiscovery(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const folder = fixture.dataDirectory.logsFolder;
+      const first = "start-aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.log";
+      await mkdir(folder, { recursive: true });
+      await writeFile(path.join(folder, first), String.empty);
+      await writeFile(path.join(folder, RuntimeHostTests.START_LOG + ".waiting"), String(process.pid));
+      await writeFile(path.join(folder, RuntimeHostTests.START_LOG), String.empty);
+      {
+        using lock = OwnershipLock.acquire(fixture.dataDirectory);
+        const log = await RuntimeLog.openAsync(lock, first);
+        await log.closeAsync();
+      }
+
+      Assert.isFalse(existsSync(fixture.dataDirectory.discoveryFile));
+      await fixture.startAsync(30_000, undefined, undefined, process.env, new ServerSettings(), null, RuntimeHostTests.PRESENCE, RuntimeHostTests.START_LOG);
+
+      Assert.isTrue(OwnershipLock.isOwned(fixture.dataDirectory));
+      Assert.isTrue(existsSync(fixture.dataDirectory.discoveryFile));
+    });
+  }
+
+  @TestMethod
   public takesOverADirectoryOnceARuntimeStoppingWithoutDiscoveryLetsGo(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
+      await mkdir(fixture.dataDirectory.logsFolder, { recursive: true });
+      await writeFile(path.join(fixture.dataDirectory.logsFolder, RuntimeHostTests.START_LOG), String.empty);
       const lock = OwnershipLock.acquire(fixture.dataDirectory);
       const release = setTimeout(() => lock.release(), 200);
 
       try {
-        await fixture.startAsync(30_000, undefined, 20_000);
+        await fixture.startAsync(30_000, undefined, 20_000, process.env, new ServerSettings(), null, RuntimeHostTests.PRESENCE, RuntimeHostTests.START_LOG);
       }
       finally {
         clearTimeout(release);
@@ -557,6 +890,8 @@ export class RuntimeHostTests {
   public removesItsOwnAppImageExtractionAndRecordWhenItStops(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       await using extraction = await TemporaryFolderFixture.createAsync("desktop-runtime-");
+      await mkdir(fixture.dataDirectory.logsFolder, { recursive: true });
+      await writeFile(path.join(fixture.dataDirectory.logsFolder, RuntimeHostTests.START_LOG), String.empty);
       const host = await fixture.startAsync(30_000, undefined, undefined, process.env, new ServerSettings(), null, RuntimeHostTests.PRESENCE, RuntimeHostTests.START_LOG);
       await new AppImageCopyRecord(new UpdateProcess(process.pid, 0, 1, "runtime"), extraction.path).writeAsync(RuntimeHostTests.locateCopyRecord(fixture));
 
@@ -576,6 +911,7 @@ export class RuntimeHostTests {
         throw new Error("The process table does not list the test's process.");
       await mkdir(path.join(fixture.dataDirectory.root, "desktop.sqlite"), { recursive: true });
       await mkdir(fixture.dataDirectory.logsFolder, { recursive: true });
+      await writeFile(path.join(fixture.dataDirectory.logsFolder, RuntimeHostTests.START_LOG), String.empty);
       await new AppImageCopyRecord(holder, extraction.path).writeAsync(RuntimeHostTests.locateCopyRecord(fixture));
 
       await Assert.throwsAsync(() => fixture.startAsync(30_000, undefined, undefined, process.env, new ServerSettings(), null, RuntimeHostTests.PRESENCE, RuntimeHostTests.START_LOG), Error);
@@ -818,6 +1154,19 @@ export class RuntimeHostTests {
     }
   }
 
+  private static async describeBackupsAsync(folder: string, older: string): Promise<string> {
+    const names = (await readdir(folder)).filter(t => t.startsWith("notes-before-migration-") && !t.startsWith(path.basename(older))).sort();
+    return [...existsSync(older) ? ["older"] : [], ...names.map(t => t.endsWith(".sqlite") ? "clone" : t.slice(t.lastIndexOf("-") + 1))].join();
+  }
+
+  private static async writeCountedCopyAsync(directory: DataDirectory, owner: string): Promise<string> {
+    const copy = path.join(directory.backupsFolder, `${owner}-before-migration-2-20260901T080910Z.sqlite`);
+    await writeFile(copy, "checked");
+    await BackupRecord.writeAsync(copy, new TextOutputFixture());
+    await writeFile(`${copy}-days`, RuntimeHostTests.SIX_DAYS);
+    return copy;
+  }
+
   private static createRetryingMigrationPart(): string {
     const api = pathToFileURL(path.join(path.dirname(RuntimeEntry.entryPath), "..", "api", "index.js")).href;
     return [
@@ -829,6 +1178,25 @@ export class RuntimeHostTests {
       "    new Migration(\"add-item\", [\"INSERT INTO items VALUES ('added')\", \"CREATE TABLE blocked (id INTEGER) STRICT\"])",
       "  ];",
       "  async activateAsync() {}",
+      "  async deactivateAsync() {}",
+      "}",
+      String.empty
+    ].join("\n");
+  }
+
+  private static createDamageReadingPart(folder: string, backups: string): string {
+    const api = pathToFileURL(path.join(path.dirname(RuntimeEntry.entryPath), "..", "api", "index.js")).href;
+    return [
+      `import { Migration } from ${JSON.stringify(api)};`,
+      "import { rmSync, writeFileSync } from \"node:fs\";",
+      "export class RuntimePart {",
+      "  migrations = [new Migration(\"create-items\", [\"CREATE TABLE items (name TEXT) STRICT\"])];",
+      "  async activateAsync(context) {",
+      backups === "checked" ? String.empty : `    rmSync(${JSON.stringify(folder)}, { recursive: true });`,
+      backups === "unreadable" ? `    writeFileSync(${JSON.stringify(folder)}, "");` : String.empty,
+      "    for (let index = 0; index < 2; index++)",
+      "      try { context.database.readAll(\"SELECT name FROM items\"); } catch {}",
+      "  }",
       "  async deactivateAsync() {}",
       "}",
       String.empty

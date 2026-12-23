@@ -4,6 +4,325 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.67
+
+An app must act on three points:
+- An app names Electron 44.13.3 in its own `package.json` to get its fixes (#1009).
+- An app's root `package.json` needs a `description` of at most 80 characters and a `license`; packaging refuses an app without them, on every system (#1051).
+- An app moves `@noldova/ui.components.angular` to 0.0.107 with this version: `@noldova/desktop.window` peers on the kit at 0.0.107 or later, below 0.1.0 (#1050).
+
+A module needs no change.
+A session of an app's own engine needs none either: the new members are optional.
+
+**Web views**
+
+- A module can let a page open a sign-in pop-up, with `"popUps": true` in its `webViews.json`: a small window over the app's window that keeps the page's opener, only on the person's own press, one at a time (#942, #878).
+  Nothing of a pop-up reaches an agent's tools, and it closes with its view.
+  A pop-up to a site the view doesn't allow isn't opened; the module hears of it as a new window.
+- In a web view open to any public page, frames and `wss:` WebSockets reach public sites too, such as a payment frame; `ws:` still needs its site on the list (#1021, #1017).
+- `LinkPressed` also comes in a web view that keeps to its allowed origins (#1026, #1023).
+- A module can ask which sites the person used and which still store something, with `"privacy": { "siteUse": true }` (#941, #879).
+- A web view asked for a second address just as its first page arrives no longer stays on the first page (#1030, #1015).
+- Changing a site's privacy settings while one of its pages loads no longer stops that page's dialogs or an agent's running calls (#1007, #1003).
+
+**Databases**
+
+- A module can let its saves wait for the disk on another thread, so a slow disk doesn't hold up the runtime: `backgroundSaves` on `IModuleDatabase`.
+  A save is still reported only once it's on the disk (#999, #998).
+- A damaged database is named as such: the module says "Its database is damaged", and the notice comes at the first damaged read.
+  `DatabaseDamagedException` is new for modules (#1027, #1020).
+- The copy made before a database change goes after seven days with a good start and a full check of the current database (#1033, #1025).
+
+**Windows and the search palette**
+
+- When a window stops answering while the person has unsaved text, Desktop asks before it closes the window.
+  A window part reports such text with `registerUnsavedText()` (#943, #853).
+- A search longer than 256 characters stays editable, and the palette says why it doesn't search (#1032, #1024).
+- A search that starts with a space reaches the modules as it was typed (#1016, #991).
+- A hidden tab whose content moved meanwhile comes back at its new place, not at the old one (#1043, #1039).
+
+**For modules**
+
+- A runtime's process no longer stays when a file read never comes back, such as one on a network drive that stopped answering: it ends 3 seconds after its stop, and its log line names the exit code it would have had (#1012, #1005).
+  A part that writes a file waits for the write in its own `deactivateAsync`, since the end can cut a write that nothing waited for.
+- `context.updates` tells a runtime part when an update starts being prepared and when it is given up (#1046, #1044).
+- A permission's answerer can read from `signal.reason` which decision ended the wait (#1010, #1008).
+
+**Packaging and logs**
+
+- On Windows, an app has one entry in the Start menu, right in the menu instead of in a folder, and an uninstall removes it; an update moves the earlier entry (#1052, #1053).
+- A Debian package has its description and its license (#1051, #1054).
+- Desktop moves to Electron 44.13.3, whose `fetch` no longer ends the process when a server closes the connection during an answer (#1009, #1006).
+- Cleaning a very long line of a log takes milliseconds instead of seconds (#1022, #1018).
+- `noldova-desktop-build install` no longer installs twice when npm rightly left out a small helper package (#1036, #197).
+- When Windows' saved variables keep changing during the read, the diagnostics no longer name the wrong key (#997, #996).
+
+## 0.0.66
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.104 with this version: `@noldova/desktop.window` peers on the kit at 0.0.104 or later, below 0.1.0 (#989).
+
+A module needs no change.
+
+**Web views**
+
+- In dark mode, a page that sets no background now stands on white, as in Chrome, and no longer shows black text on the app's dark color (#992, #986).
+  A page that asks for the dark color scheme gets the engine's dark color.
+- A web view stays unseen until its first page is there, so the area keeps the module's own color and never flashes white.
+  F6 passes over a view that has no page yet.
+- A module's own page that is made for dark mode sets a background or `color-scheme`; without either, its light text stands on white.
+
+**Agent tools**
+
+- A module can withdraw one permission request that still waits, without ending the call: `call.requestPermissionAsync(request, signal)` takes a signal for that request (#990, #674).
+  Its card goes away, the decision is `Withdrawn`, and nothing is kept, also when an answer comes later.
+  When the call has already returned, the next call on the same resource runs at once.
+
+**Saved variables on Windows**
+
+- A saved variable can no longer be missing from a program's environment because another program deleted one during the read (#993, #985).
+  Desktop reads the registry key until two reads in a row give the same variables, at most ten times.
+- When the key keeps changing, programs start with the app's own variables, and the diagnostics say why.
+
+## 0.0.65
+
+An app needs no change.
+
+A module needs no change.
+
+**A faster first start on Windows**
+
+- Desktop reads the person's saved environment variables straight from the Windows registry, in a few milliseconds, and no longer through Windows PowerShell (#983, #982).
+  On a new Windows arm64 machine PowerShell answered the first read only after about 30 seconds, and on x64 after 3 to 4, and every program a module starts with the person's environment waited for it.
+- The variables a program gets stay the same: the person's variables lie over the machine's, variables inside values are expanded, and `Path` is joined from both.
+  They are still read again each time, so a program started after a change gets the new values.
+- When the registry can't be read, programs start with the app's own variables, and the diagnostics say why.
+
+## 0.0.64
+
+An app needs no change.
+
+A module must act on one point:
+- A module whose tests implement the whole `IRuntimePartContext` themselves adds `trash` to that double.
+  `FakeRuntimePartContext` has it already (#969).
+
+**The system's trash**
+
+- A module can move its own files to the system's trash, where the person can take them back (#969).
+  A runtime part's context has `trash.moveAsync(folder, name)`, for one file, folder or link in the module's data folder or work folder.
+- Nothing is deleted for good instead: when the system doesn't take an item, the item stays and the call fails with the reason.
+  On Windows, an item moves only when the drive's Recycle Bin will keep it, since Windows would otherwise delete it for good without an error.
+  Windows can't check and move in one step, so a module moves only what nothing writes to any more; [RUNTIME.md](documents/RUNTIME.md#the-systems-trash) says what stays of that risk.
+
+**Packaging and CI**
+
+- `@noldova/desktop.build`'s Debian package smoke uses the package indexes the machine already has, and refreshes them only when they don't resolve the install or a download fails (#971).
+  A refresh that runs out of time is now really ended, so it no longer holds the lock against the next attempt.
+- The module range job builds and tests with one copy of each Noldova Desktop package (#977, #974).
+  An npm workspace that pins an older version used to keep a copy of its own, so the job could pass without testing the newest version, or fail for the two copies' types.
+  A module gets this by moving its `uses:` of `module-range.yml` to this version.
+
+## 0.0.63
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.103 with this version: `@noldova/desktop.window` peers on the kit at 0.0.103 or later, below 0.1.0 (#968).
+
+A module needs no change.
+
+**Tabs**
+
+- The dot of a busy tab in the list of all tabs no longer makes the window draw for every frame of the screen while the list is open (#970, #963).
+  It uses the kit's pulse, which moves at most 20 times a second, together with the tabs' own dots.
+
+## 0.0.62
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.101 with this version: `@noldova/desktop.window` peers on the kit at 0.0.101 or later, below 0.1.0 (#950).
+
+A module needs no change.
+
+**Web views**
+
+- An agent can take a web view again while its page waits for its next page's answer, as up to 0.0.59 (#957, #956).
+  Since 0.0.60 the take failed there as `Unavailable` after 2 seconds, and the next page came 2 seconds late with no `alert()` or `confirm()`.
+  The agent still can't print there: its input calls are refused as `Unavailable` until the engine confirms the page's print rule.
+- An agent that lets go of such a page no longer costs the person's next page its dialogs (#957, #956).
+
+## 0.0.61
+
+An app and a module need no change.
+
+**Agent tools**
+
+- The stop key is now Ctrl+Shift+Period on every system, ⌃⇧. on macOS (#952, #951).
+  It was Mod+Shift+Period, which on macOS is the key that shows hidden files, so pressing it in Finder stopped every agent instead.
+  A person's own key for "Stop agents" stays as it is.
+- When the key stops agents while the app isn't in front, a notification says so and how to resume (#952, #951).
+  A press while agents are already stopped shows it again.
+- The log has a line for each stop, with where it came from: the stop key, the tray or a command in the app (#952, #951).
+
+## 0.0.60
+
+An app must act on one point:
+- An app moves Angular to 22.3.4 and `@noldova/ui.components.angular` to 0.0.95 with this version: `@noldova/desktop.window` peers on Angular 22.3.4 and the kit at 0.0.95 or later, below 0.1.0 (#946).
+
+A module needs no change.
+
+**Web views**
+
+- The host decides which page of a web view may open the print dialog (#912).
+  In a person's tab, the page and frames of its own site open it as in a browser, and a frame of another site only after a press in that frame.
+  In a tab an agent controls, every print is refused.
+  A refused print returns at once, and the window part and the runtime part get `RequestRefused` with `print` and the frame's origin, so a module can tell its agent.
+
+**Modules**
+
+- A module that stops, such as when its switch turns it off, leaves no request open (#940, #877).
+  A method call or command run whose handler ignores its signal is answered at once as `Unavailable`, not at its deadline, and a command run now also sees its signal abort when its module stops.
+  `MethodRegistry` and `CommandRegistry` have `onWithdrawn(name, listener)`, called once when that method or command is removed.
+
+**Runtime**
+
+- A runtime launch that lost the race to another client no longer takes over the data folder after Quit, which could make Quit take about 20 seconds longer (#923).
+
+**Documents**
+
+- On macOS, a document opens from a drive that stores no permissions, such as exFAT or FAT32 (#939, #840).
+  There every file looks executable, so on such a drive the file's first bytes decide instead: scripts and Windows, ELF and Mach-O programs are still refused.
+
+## 0.0.59
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.94 or later, below 0.1.0, with this version: `@noldova/desktop.window` peers on the kit at `>=0.0.94 <0.1.0` (#931, #935).
+
+A module needs no change.
+A test double that implements `IWindowPartContext` of `@noldova/desktop.window` itself now needs `markNote`, or it no longer compiles (#850).
+`FakeWindowPartContext` of `@noldova/desktop.window/testing` already has it.
+
+**Tabs**
+
+- A module can show a blue dot on one of its own tabs for something that can wait for the person, with `markNote` of its window part's context (#850).
+  It gives the text that says why, such as "for you, no rush", which the tab's accessible name ends with, and gets back a function that takes the note away.
+  The dot is still, or pulses while the tab is also marked working; the waiting look comes before it.
+  Desktop keeps no note across a restart, so the part sets it again when it activates.
+- The list of all tabs shows each tab's green, yellow or blue dot and says its state (#850).
+
+**Web views**
+
+- A view that is asked for two addresses shortly after each other ends on the one it was asked for last (#909).
+  The earlier one then loads nothing and answers `Started`.
+- On a slow computer, a module's filter is told the right page for a new page's first requests (#892).
+  They wait until the engine reports the page, no longer for 250 ms at most.
+  [WEB-VIEWS.md](documents/WEB-VIEWS.md) describes the two limits that stay, after which the filter is told no page.
+- When a load ends as a download or without a new page, the page that stays gets its own privacy settings back at once (#892).
+- A web view session of an app's own can tell the listener of `onRequestEnded` whether the request was given up, with an optional third argument; one that leaves it out works as before (#892).
+
+**Runtime**
+
+- When the runtime ends before a slow start is over, the launcher gives the real reason, such as an update in progress, instead of saying that the runtime did not start in time (#549).
+
+**Packaging**
+
+- This repository ships and packages with the fixed version of semver (#925).
+  It is an override under `electron-updater` and `app-builder-lib` in its own `package.json`, so an app that uses `@noldova/desktop.electron` or packages with `@noldova/desktop.build` needs the same in its own.
+
+## 0.0.58
+
+An app or module needs no change.
+
+**Databases**
+
+- Once a database is closed, its folder can be removed at once (#924).
+  In 0.0.56 and 0.0.57, the background flush of a new database could still make its `-wal` and `-shm` files there after the close, so removing the folder failed now and then.
+  On a drive that takes longer than 5 seconds for that flush, the close goes on without it; only then can the files still be in use for a moment.
+- A new database whose creation fails, or that closes right after it opens, is flushed to the drive when it closes (#889).
+- A module's migration can no longer keep a new database from being flushed (#890).
+
+**Modules**
+
+- A window part can cancel a request it sent to the runtime: `requestAsync` takes an optional `AbortSignal` as its third argument (#904).
+  The request then rejects at once with a `RuntimeRequestException` whose `code` is `Cancelled`, and the handler's own signal aborts.
+
+**Packaging**
+
+- This repository packages with the fixed versions of tar and minimatch (#805).
+  They are overrides in its own `package.json`, so an app that packages with `@noldova/desktop.build` needs the same two in its own.
+
+## 0.0.57
+
+This version also replaces 0.0.56, whose `@noldova/desktop.runtime` the registry hadn't made available when this version was prepared.
+An app that skipped 0.0.56 reads its notes below as well.
+
+An app or module that doesn't use the new `script` needs no change.
+
+**Databases**
+
+- On macOS, the first start after an update with a large database no longer waits for the check of its backup (#907).
+  The check runs in the background after the start, and the app tells the person if it finds damage.
+  The last checked backup stays until a newer one has passed its own check.
+
+**Web views**
+
+- A module can give a profile of its [web views](documents/WEB-VIEWS.md) a script that runs before a page's own scripts, in the page, its frames of any site and the workers these start (#869).
+  The module passes it as `script` in `WebViewPrivacy`, and declares it with `"script": true` beside `settings` in its `webViews.json`.
+  It stays off the sites in `exemptSites`.
+  WEB-VIEWS.md lists the few places where the engine starts a page's script first.
+- While a page loads, the page that is still shown keeps its own privacy settings, also when the load ends without a new page (#899).
+
+## 0.0.56
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.92 or later, below 0.1.0, with this version: `@noldova/desktop.window` peers on the kit at `>=0.0.92 <0.1.0` (#847, #863, #876, #888, #896).
+
+A module with web views checks one point:
+- When `setAllowedOriginsAsync` gets a list it can't read, the view's earlier list is now cleared too, and the call rejects with `NotAllowed` (#794).
+  Before, the earlier list stayed, so a site the module had removed could stay open to the view.
+  Wait for the call to succeed before you navigate the view.
+
+Other modules need no change.
+Code that implements the web view interfaces of `@noldova/desktop.electron` itself, such as a test double, needs these changes to compile:
+- `IWebViewSession` has the new member `locateFolder` (#753), and its `onBeforeRequest` callback now gets an `IWebViewRequestAnswer` (#868).
+- `IWebViewContents` has the new member `executeJavaScriptInFrame`, and the permission handler gets an `IWebViewPermissionRequest` (#745, #838).
+
+**Databases**
+
+- On macOS, the copy of a module's database before a migration is now a clone where the disk allows it, as on APFS (#859).
+  It takes no time and no free space, so only the check of the copy is left of that wait.
+- The check of that copy no longer has a time limit, and the startup card names what runs and shows the elapsed time (#807).
+- A backup of a database no longer runs forever while another program saves to it or locks it (#872).
+- A new database is written to disk through SQLite, so the runtime keeps SQLite's lock on it and another program can't delete the log it writes to (#865).
+
+**Web views**
+
+- A module can filter the requests its [web views](documents/WEB-VIEWS.md) make, and add styles and a script to their pages (#747).
+  The filter can also cut query parameters from an address, and from a page's own address with `"pages": true` (#868).
+- A module can set the privacy of its web views with `setPrivacyAsync`: other sites' cookies, the referrer, link pings and Global Privacy Control, with exempt sites (#754, #862).
+  `clearSiteDataAsync` clears one site's data.
+- A page can go full screen on the person's own press, such as from a video's button (#745, #802, #838).
+  Esc ends it, and the window goes back to its size and place.
+  The module gets a `FullScreen` event, and can end it with `leaveFullScreenAsync`.
+  When the host refuses or takes back a full screen, the page is hidden at once, and shortcuts, close and quit no longer wait for it (#894).
+- A module can let one view open any public page, by passing `true` as the third argument of `setAllowedOriginsAsync` (#794).
+  In such a view, `LinkPressed` tells the module which link the person pressed (#882).
+- A web view can come back after a restart with its history, scroll position and form text: pass `openAsync` a `sessionKey`, and pass `{ isOpening: true }` to the `navigateAsync` that opens the view's own saved address (#753).
+- The window part gets a `ContextMenu` event when the person asks for the menu in a web view, with what is under it and the actions the host offers, such as edits, spelling suggestions and media controls (#760).
+- A web view checks spelling with the person's spelling settings, as the window does (#760).
+  On Windows and Linux, spell checking now stays off once the person turns it off (#822).
+- A download is complete as soon as it shows under its own name, also on a drive without hard links, such as one in exFAT (#825).
+  When the file can't be put in place, it's kept in the download's own folder, and the reason says where.
+- A tab that moves to another group keeps its page's scroll position, also when the page loads before the tab has a size (#57).
+- A web view whose page crashed no longer reports an icon after the crash (#823).
+
+**Window and runtime**
+
+- A document's tab can have a `tooltip` of its own, which also shows when the title isn't cut (#845).
+- The runtime's process always ends after its stop, at most 3 seconds later, and its errors file names what was still open (#797).
+- On Windows, the app's log no longer says now and then that the launcher couldn't read the runtime's start progress while the runtime was removing that file (#801).
+- The tray menu starts with what waits for the person, at most five rows, and counts the running work in one row, such as "24 commands running" (#829).
+  A module reports what waits with `reportWaiting`, and names the kind of its work with the second argument of `beginWork`; work without a kind counts as a task.
+  On GNOME with Wayland, a click in the menu now brings the window forward; the window can come back in another place.
+- The Message text size setting says that it sets messages and the other text a person reads and writes (#874).
+
 ## 0.0.55
 
 An app must act on one point:
@@ -11,6 +330,8 @@ An app must act on one point:
 
 A module needs no change.
 Code that implements `IWebViewSession` of `@noldova/desktop.electron` itself now gets the download, an `IWebViewDownloadItem`, instead of its address in the `will-download` listener (#766).
+A test double that implements `IWindowWebViews` of `@noldova/desktop.window` itself now needs `onDownload`, `downloadsAsync`, `pauseDownloadAsync`, `resumeDownloadAsync`, `cancelDownloadAsync`, `openDownloadAsync` and `showDownloadAsync`, or it no longer compiles (#766, #791).
+`FakeWindowWebViews` of `@noldova/desktop.window/testing` already has them.
 
 - What a window stores in `localStorage` is now always saved (#796).
   In about 1 of 100 starts on macOS, and sometimes on Linux, nothing stored during that run was kept, and no error said so.

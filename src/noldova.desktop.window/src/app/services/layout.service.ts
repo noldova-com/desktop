@@ -59,6 +59,7 @@ export class LayoutService {
   private readonly height: WritableSignal<number> = signal(0);
   private readonly metrics: WritableSignal<LayoutMetrics | null> = signal(null);
   private readonly currentGroupId: WritableSignal<number | null> = signal(null);
+  private readonly isLoadedState: WritableSignal<boolean> = signal(false);
   private readonly revealedState: WritableSignal<TabReveal | null> = signal(null);
   private readonly hiddenState: WritableSignal<Tab | null> = signal(null);
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -85,6 +86,7 @@ export class LayoutService {
   });
 
   public readonly layout: Signal<Layout> = this.layoutState.asReadonly();
+  public readonly isLoaded: Signal<boolean> = this.isLoadedState.asReadonly();
   public readonly revealed: Signal<TabReveal | null> = this.revealedState.asReadonly();
   public readonly registry: Signal<ViewRegistry> = this.registryState.asReadonly();
   public readonly hidden: Signal<Tab | null> = this.hiddenState.asReadonly();
@@ -163,6 +165,7 @@ export class LayoutService {
     this.saved = layout;
     this.restoreTitles(layout, read?.[1] ?? new Map());
     this.savedTitles = this.titles();
+    this.isLoadedState.set(!Object.isNull(read));
     return !Object.isNull(read);
   }
 

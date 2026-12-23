@@ -69,6 +69,7 @@ describe("LiveView", () => {
     view.leave();
     const left = [view.slot, element.isConnected, document.activeElement];
     view.enter(second);
+    view.place();
     view.restore();
 
     expect([entered, ...left]).toEqual([first, null, false, document.body]);
@@ -83,6 +84,7 @@ describe("LiveView", () => {
     first.remove();
     view.leave();
     view.enter(second);
+    view.place();
     view.restore();
 
     expect(element.scrollTop).toBe(80);
@@ -98,12 +100,14 @@ describe("LiveView", () => {
     element.dispatchEvent(new Event("scroll"));
     view.enter(second);
     list.dispatchEvent(new Event("scroll", { bubbles: true }));
+    view.place();
     view.restore();
     const restored = [element.scrollTop, list.scrollTop];
     second.remove();
     element.dispatchEvent(new Event("scroll"));
     view.leave();
     view.enter(first);
+    view.place();
     view.restore();
 
     expect([...restored, element.scrollTop, list.scrollTop]).toEqual([80, 120, 80, 120]);
@@ -145,6 +149,7 @@ describe("LiveView", () => {
     const after = reads.mock.calls.length;
     reads.mockRestore();
     view.enter(second);
+    view.place();
     view.restore();
 
     expect([during, drawn, left, after]).toEqual([0, 2, 4, 4]);
@@ -163,6 +168,7 @@ describe("LiveView", () => {
     vi.runAllTimers();
     view.leave();
     view.enter(second);
+    view.place();
     view.restore();
 
     expect([element.scrollTop, list.scrollTop]).toEqual([80, 0]);
@@ -191,6 +197,7 @@ describe("LiveView", () => {
     outside.focus();
 
     view.enter(first);
+    view.place();
     view.restore();
 
     expect(document.activeElement).toBe(outside);
@@ -221,6 +228,7 @@ describe("LiveView", () => {
     outside.blur();
 
     view.enter(first);
+    view.place();
     view.restore();
 
     expect(document.activeElement).toBe(document.body);
@@ -239,6 +247,7 @@ describe("LiveView", () => {
       element.classList.contains("nol-tab-content-concealed")];
     field.blur();
     view.reveal();
+    view.place();
     view.restore();
     const revealed = [view.isConcealed, element.parentElement, element.inert, element.hasAttribute("aria-hidden"),
       element.classList.contains("nol-tab-content-concealed")];
@@ -248,7 +257,46 @@ describe("LiveView", () => {
     expect([element.scrollTop, list.scrollTop, document.activeElement]).toEqual([80, 120, field]);
   });
 
-  it("keeps the place it had when it was concealed, not the one it has when it leaves, and comes into its next slot in sight", () => {
+  it("leaves the place its content moved to while it was concealed in its slot, and puts back only what the browser lost", () => {
+    const list = DomFixture.one(element, ".list");
+    view.enter(first);
+    scroll(element, 80);
+    scroll(list, 120);
+
+    view.conceal();
+    list.scrollTop = 240;
+    view.reveal();
+    view.place();
+    view.restore();
+    const moved = [element.scrollTop, list.scrollTop];
+    view.conceal();
+    first.remove();
+    document.body.append(first);
+    const lost = [element.scrollTop, list.scrollTop];
+    view.reveal();
+    view.place();
+    view.restore();
+
+    expect([moved, lost]).toEqual([[80, 240], [0, 0]]);
+    expect([element.scrollTop, list.scrollTop]).toEqual([80, 240]);
+  });
+
+  it("leaves content at its start when it moves there between being in sight again and being restored", () => {
+    const list = DomFixture.one(element, ".list");
+    view.enter(first);
+    scroll(element, 80);
+    scroll(list, 120);
+
+    view.conceal();
+    view.reveal();
+    view.place();
+    list.scrollTop = 0;
+    view.restore();
+
+    expect([element.scrollTop, list.scrollTop]).toEqual([80, 0]);
+  });
+
+  it("keeps the focus it had when it was concealed and the place its content had before the layout changed, and comes into its next slot in sight", () => {
     const field = DomFixture.oneOf(element, "textarea", HTMLTextAreaElement);
     view.enter(first);
     field.focus();
@@ -258,14 +306,124 @@ describe("LiveView", () => {
     scroll(element, 10);
     vi.runAllTimers();
 
+    view.readScrollOffsets();
     view.leave();
     const left = [view.slot, view.isConcealed, element.isConnected, element.inert, element.hasAttribute("aria-hidden"),
       element.classList.contains("nol-tab-content-concealed")];
     view.enter(second);
+    view.place();
     view.restore();
 
     expect(left).toEqual([null, false, false, false, false, false]);
-    expect([element.parentElement, element.scrollTop, document.activeElement]).toEqual([second, 80, field]);
+    expect([element.parentElement, element.scrollTop, document.activeElement]).toEqual([second, 10, field]);
+  });
+
+  it("puts back the place it had when it was concealed where the browser lost it before the view leaves", () => {
+    const list = DomFixture.one(element, ".list");
+    view.enter(first);
+    scroll(element, 80);
+    scroll(list, 120);
+    view.conceal();
+    first.remove();
+    document.body.append(first);
+    list.scrollTop = 240;
+
+    view.readScrollOffsets();
+    view.leave();
+    view.enter(second);
+    view.place();
+    view.restore();
+
+    expect([element.scrollTop, list.scrollTop]).toEqual([80, 240]);
+  });
+
+  it("keeps the place it had before its slot got narrower in the render that conceals it and takes it out", () => {
+    view.enter(first);
+    scroll(element, 80);
+    view.readScrollOffsets();
+    element.scrollTop = 138;
+    view.conceal();
+
+    view.leave();
+    view.enter(second);
+    view.place();
+    view.restore();
+
+    expect(element.scrollTop).toBe(80);
+  });
+
+  it("leaves the place its content moves to once it has its place back in its next slot", () => {
+    const list = DomFixture.one(element, ".list");
+    view.enter(first);
+    scroll(element, 80);
+    scroll(list, 120);
+    view.conceal();
+
+    view.leave();
+    view.enter(second);
+    view.place();
+    const placed = [element.scrollTop, list.scrollTop];
+    list.scrollTop = 240;
+    view.restore();
+
+    expect(placed).toEqual([80, 120]);
+    expect([element.scrollTop, list.scrollTop]).toEqual([80, 240]);
+  });
+
+  it("puts a place back once its content is long enough for it, when it wasn't yet in its next slot", () => {
+    const list = DomFixture.one(element, ".list");
+    const rows = DomFixture.one(list, ".rows");
+    view.enter(first);
+    scroll(element, 80);
+    scroll(list, 120);
+
+    view.leave();
+    rows.style.height = "100px";
+    view.enter(second);
+    view.place();
+    const placed = [element.scrollTop, list.scrollTop];
+    rows.style.height = "400px";
+    view.restore();
+
+    expect(placed).toEqual([80, 50]);
+    expect([element.scrollTop, list.scrollTop]).toEqual([80, 120]);
+  });
+
+  it("leaves the place its content moves to in a wider slot, where it can't scroll sideways as far as before", () => {
+    const list = DomFixture.one(element, ".list");
+    DomFixture.one(list, ".rows").style.width = "300px";
+    first.style.width = "100px";
+    second.style.width = "400px";
+    view.enter(first);
+    list.scrollLeft = 30;
+    scroll(list, 120);
+
+    view.leave();
+    view.enter(second);
+    view.place();
+    const placed = [list.scrollTop, list.scrollLeft];
+    list.scrollTop = 240;
+    view.restore();
+
+    expect(placed).toEqual([120, 0]);
+    expect([list.scrollTop, list.scrollLeft]).toEqual([240, 0]);
+  });
+
+  it("scrolls no element that has left it for another part of the page when it enters its next slot, and forgets that element's place", () => {
+    const list = DomFixture.one(element, ".list");
+    view.enter(first);
+    scroll(list, 120);
+
+    view.leave();
+    first.append(list);
+    view.enter(second);
+    view.place();
+    const elsewhere = list.scrollTop;
+    view.restore();
+    element.append(list);
+    view.restore();
+
+    expect([elsewhere, list.scrollTop]).toEqual([0, 0]);
   });
 
   it("listens for scrolls passively, on its own element only", () => {

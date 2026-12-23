@@ -7,21 +7,24 @@
  */
 
 import fs, { existsSync } from "node:fs";
+import { readdir } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { mock } from "node:test";
 
 import "@noldova/context.core";
-import { ArgumentException } from "@noldova/context.exceptions";
+import { ArgumentException, ExceptionOptions } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ModuleStatusList, QualifiedName, SettingDefinition, SettingKey, SettingLocality, SettingType, SettingValue } from "@noldova/desktop.protocol";
 import {
-  DataDirectory, type IRuntimePart, type IRuntimePartContext, MethodRegistry, Migration, ModuleActivationException, ModuleDatabase, ModuleDeclaration,
-  ModuleHost, ModuleStoppingException, type OwnedProcess, ProcessSettings, RequestContext, SettingsService, StartupTimeline, type ToolFailure,
+  BackupGuard, DatabaseDamagedException, DataDirectory, type IRuntimePart, type IRuntimePartContext, MethodRegistry, Migration, ModuleActivationException, ModuleDatabase, ModuleDeclaration,
+  ModuleHost, ModuleStoppingException, type OwnedProcess, ProcessSettings, RequestContext, SettingsService, StartProgress, StartupTimeline, type ToolFailure,
   type ToolResult, ToolRisk, WorkTracker
 } from "@noldova/desktop.runtime";
 
+import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { EventSinkFixture } from "../../fixtures/event-sink.fixture.js";
+import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
 import { ModuleHostFixture } from "../../fixtures/module-host.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { RuntimePartFixture } from "../../fixtures/runtime-part.fixture.js";
@@ -426,6 +429,94 @@ export class ModuleHostTests {
   }
 
   @TestMethod
+  public async saysThatADatabaseIsDamagedWhenAModuleCannotStartForIt(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const items = new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"]);
+    for (const id of ["cut", "page", "told", "other"])
+      (await ModuleDatabase.openAsync(directory, id, [items])).close();
+    await CorruptDatabaseFixture.cutToFirstPageAsync(directory.locateModuleDatabase("cut"));
+    await CorruptDatabaseFixture.breakTableAsync(directory.locateModuleDatabase("page"), "items");
+    await CorruptDatabaseFixture.breakTableAsync(directory.locateModuleDatabase("told"), "items");
+    const read = (context: IRuntimePartContext): void => void context.database.readAll("SELECT name FROM items");
+    const tell = (context: IRuntimePartContext): void => {
+      try {
+        read(context);
+      }
+      catch (error) {
+        throw new ModuleActivationException("The items could not be read.", new ExceptionOptions(error));
+      }
+    };
+    const fail = (): void => {
+      throw new DatabaseDamagedException("Mail", path.join(folder.path, "mail.sqlite"), 11, "database disk image is malformed");
+    };
+    const parts = new Map<string, IRuntimePart>([
+      ["cut-runtime", new RuntimePartFixture("cut", [], () => undefined, null, [items])],
+      ["page-runtime", new RuntimePartFixture("page", [], read, null, [items])],
+      ["told-runtime", new RuntimePartFixture("told", [], tell, null, [items])],
+      ["other-runtime", new RuntimePartFixture("other", [], fail, null, [items])]
+    ]);
+    const diagnostics = new TextOutputFixture();
+    const met: string[] = [];
+    const host = ModuleHostFixture.create(["cut", "page", "told", "other"].map(t => ModuleHostFixture.declare(t, [], `${t}-runtime`)), parts, new MethodRegistry(),
+      diagnostics, folder.path, undefined, undefined, undefined, undefined, undefined, (id, damage) => met.push(`${id} ${damage.errcode}`));
+
+    await host.activateAsync(settings.service, settings.processes);
+
+    Assert.areEqual("cut Failed cut's database is damaged.,page Failed page's database is damaged.,told Failed told's database is damaged.,"
+      + "other Failed Its runtime part failed to activate.", ModuleHostTests.describe(host));
+    Assert.areEqual("cut 11,page 11,told 11", met.join());
+    Assert.isTrue(diagnostics.text.includes("database disk image is malformed"), diagnostics.text);
+  }
+
+  @TestMethod
+  public async saysThatADatabaseIsDamagedAlsoWhenNobodyIsToldOfTheDamage(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const items = new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"]);
+    (await ModuleDatabase.openAsync(directory, "notes", [items])).close();
+    await CorruptDatabaseFixture.cutToFirstPageAsync(directory.locateModuleDatabase("notes"));
+    const parts = new Map<string, IRuntimePart>([["notes-runtime", new RuntimePartFixture("notes", [], () => undefined, null, [items])]]);
+    const host = ModuleHostFixture.create([ModuleHostFixture.declare("notes", [], "notes-runtime")], parts, new MethodRegistry(), new TextOutputFixture(), folder.path);
+
+    await host.activateAsync(settings.service, settings.processes);
+
+    Assert.areEqual("notes Failed notes's database is damaged.", ModuleHostTests.describe(host));
+  }
+
+  @TestMethod
+  public async quittingDuringVerificationStopsDiscoveryInsteadOfLeavingTheModuleBehind(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    using _clone = new FileCloneFixture(false);
+    await fs.promises.mkdir(directory.logsFolder);
+    const items = new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"]);
+    (await ModuleDatabase.openAsync(directory, "notes", [items])).close();
+    const part = new RuntimePartFixture("notes", [], () => undefined, null, [items, new Migration("tags", ["CREATE TABLE tags (tag TEXT) STRICT"])]);
+    const progress = new StartProgress(directory.startProgressFile);
+    const host = ModuleHostFixture.create([ModuleHostFixture.declare("notes", [], "notes-runtime")], new Map([["notes-runtime", part]]),
+      new MethodRegistry(), new TextOutputFixture(), folder.path, undefined, undefined, undefined, null, progress);
+    const report = progress.report.bind(progress);
+    const quit = mock.method(progress, "report", (activity: string = String.empty): void => {
+      report(activity);
+      if (activity.startsWith("verify ")) {
+        const permit = `${directory.startProgressFile}.${activity.slice(7)}`;
+        fs.renameSync(permit, `${permit}.quit`);
+      }
+    });
+    try {
+      const error = await Assert.throwsAsync(() => host.activateAsync(settings.service, settings.processes), Error);
+      Assert.areEqual("The app quit while it was preparing the backup.", error.message);
+    }
+    finally {
+      quit.mock.restore();
+    }
+  }
+
+  @TestMethod
   public async saysHowMuchSpaceToFreeForAModuleWhoseBackupOrMigrationHasNoRoom(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
@@ -440,6 +531,7 @@ export class ModuleHostTests {
       ModuleHostFixture.declare("backup", [], "backup-runtime"),
       ModuleHostFixture.declare("full", [], "full-runtime")
     ], parts, new MethodRegistry(), new TextOutputFixture(), folder.path);
+    using _clone = new FileCloneFixture(false);
     const measuring = mock.method(fs.promises, "statfs", (): Promise<fs.StatsFs> =>
       Promise.resolve({ type: 0, bsize: 1_000, frsize: 1_000, blocks: 10, bfree: 3, bavail: 2, files: 10, ffree: 5 }));
     syncBuiltinESMExports();
@@ -481,9 +573,13 @@ export class ModuleHostTests {
     await host.activateAsync(settings.service, settings.processes);
     const backups = host.backups;
     const active = [...host.activeModuleIds].sort().join(",");
+    const opened = [...host.openedDatabaseIds].sort().join(",");
+    const failed = [...host.failedModuleIds].sort().join(",");
     await host.deactivateAsync();
 
     Assert.areEqual("fresh,older,plain", active);
+    Assert.areEqual("fresh,older", opened);
+    Assert.areEqual("broken,refused", failed);
     Assert.areEqual("broken,older,refused", backups.map(t => path.basename(t).split("-before-migration-2-")[0]).sort().join(","));
     Assert.isTrue(backups.every(t => path.dirname(t) === directory.backupsFolder && existsSync(t)), backups.join(","));
   }
@@ -778,6 +874,7 @@ export class ModulePlatformsTests {
 @TestClass
 export class ModuleSwitchTests {
   private static readonly SWITCH: string = "clock.enabled";
+  private static readonly READS: number = 500;
 
   @TestMethod
   public async startsAModuleWhoseSwitchIsFalseOffWithItsDependentsBlockedAndItsOptionalDependentsRunningWithoutIt(): Promise<void> {
@@ -824,6 +921,71 @@ export class ModuleSwitchTests {
     Assert.areEqual("clock false,clock true", heard.join(","));
     const changes = events.broadcasts.filter(t => t.name.text === "desktop.modulesChanged").map(t => ModuleStatusList.fromJson(t.payload).modules.map(u => u.state).join(" "));
     Assert.areEqual("Off Active Blocked Active,Active Active Active Active", changes.join(","));
+    await host.deactivateAsync();
+  }
+
+  @TestMethod
+  public async tellsItsListenersOnceASwitchHasBeenHandledUntilTheyStopListening(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync([ModuleSwitchTests.define(true)]);
+    const host = ModuleSwitchTests.create([], [], new MethodRegistry(), new EventSinkFixture());
+    const heard: string[] = [];
+    const registration = host.onSwitched(() => heard.push(ModuleSwitchTests.describe(host).split(",", 1).join()));
+    await host.activateAsync(settings.service, settings.processes);
+
+    ModuleSwitchTests.write(settings, false);
+    await host.switching;
+    ModuleSwitchTests.write(settings, true);
+    await host.switching;
+    registration[Symbol.dispose]();
+    ModuleSwitchTests.write(settings, false);
+    await host.switching;
+
+    Assert.areEqual("clock Off clock.enabled,clock Active clock.enabled", heard.join());
+    await host.deactivateAsync();
+  }
+
+  @TestMethod
+  public async migratesAModuleItTurnsOnOnlyAfterTheWorkThatHoldsTheBackupGuard(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync([ModuleSwitchTests.define(false)]);
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const items = new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"]);
+    (await ModuleDatabase.openAsync(directory, "clock", [items])).close();
+    const part = new RuntimePartFixture("clock", [], () => undefined, null, [items, new Migration("create-tags", ["CREATE TABLE tags (name TEXT) STRICT"])]);
+    const host = ModuleHostFixture.create([ModuleSwitchTests.declare("clock", [], ModuleSwitchTests.SWITCH)], new Map<string, IRuntimePart>([["clock-runtime", part]]),
+      new MethodRegistry(), new TextOutputFixture(), folder.path);
+    await host.activateAsync(settings.service, settings.processes);
+
+    const states: string[] = [];
+    await host.runBetweenSwitchesAsync(async () => {
+      const guard = await BackupGuard.holdAloneAsync(directory.backupsFolder);
+      Assert.isNotNull(guard);
+      ModuleSwitchTests.write(settings, true);
+      for (let read = 0; read < ModuleSwitchTests.READS; read++)
+        await readdir(directory.backupsFolder);
+      states.push(ModuleSwitchTests.describe(host));
+      guard.release();
+    });
+    await host.switching;
+
+    Assert.areEqual("clock Off clock.enabled", states.join());
+    Assert.areEqual("clock Active clock.enabled", ModuleSwitchTests.describe(host));
+    Assert.areEqual(1, host.backups.length);
+    await host.deactivateAsync();
+  }
+
+  @TestMethod
+  public async handlesTheNextSwitchAfterWorkBetweenSwitchesFailed(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync([ModuleSwitchTests.define(true)]);
+    const host = ModuleSwitchTests.create([], []);
+    await host.activateAsync(settings.service, settings.processes);
+
+    const failure = await Assert.throwsAsync(() => host.runBetweenSwitchesAsync(() => Promise.reject(new Error("refused"))), Error);
+    ModuleSwitchTests.write(settings, false);
+    await host.switching;
+
+    Assert.areEqual("refused", failure.message);
+    Assert.isTrue(ModuleSwitchTests.describe(host).startsWith("clock Off clock.enabled,"));
     await host.deactivateAsync();
   }
 

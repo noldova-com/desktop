@@ -36,9 +36,13 @@ export interface IPageBridge {
   openFile(path: string): Promise<unknown>;
   copyImage(bytes: Uint8Array): Promise<boolean>;
   openWebView(moduleId: string, pane: unknown, profileKey: string, name?: string | null): Promise<unknown>;
+  onWebViewEvent(listener: (event: unknown) => void): () => void;
+  actOnWebViewMenu(moduleId: string, view: string, action: string, suggestion?: string): Promise<boolean>;
+  zoomWebView(moduleId: string, view: string, change: unknown): Promise<unknown>;
   attachWebView(moduleId: string, view: string, contentsId: number): Promise<unknown>;
   keepWebViews(views: readonly (readonly [string, string])[]): unknown;
   expectWebView(moduleId: string, view: string): unknown;
+  navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean): Promise<unknown>;
 }
 
 export class PageBridgeFixture {

@@ -34,7 +34,8 @@
   "dependencies": {
     "@noldova/desktop.protocol": "__VERSION__",
     "@noldova/desktop.runtime": "__VERSION__",
-    "electron-updater": "6.8.9"
+    "electron-updater": "6.8.9",
+    "tldts": "7.6.8"
   },
   "peerDependencies": {
     "@noldova/context.core": ">=0.0.20 <0.1.0",
@@ -42,7 +43,7 @@
     "@noldova/context.json": ">=0.0.20 <0.1.0",
     "@noldova/context.text": ">=0.0.20 <0.1.0",
     "@types/node": ">=26.6.6 <27.0.0",
-    "electron": "44.9.1"
+    "electron": "44.13.3"
   },
   "peerDependenciesMeta": {
     "@types/node": {
@@ -64,12 +65,20 @@
         "reason": "Adapts Electron's sessions, webview guests and its will-attach-webview event, which load only inside Electron; the desktop UI workflows run it."
       },
       {
+        "file": "services/electron-pop-up-window.ts",
+        "reason": "Opens an Electron window for a page's pop-up, which loads only inside Electron; the desktop UI workflows run it."
+      },
+      {
         "file": "services/electron-web-view-contents.ts",
         "reason": "Adapts an Electron web contents, which loads only inside Electron; the desktop UI workflows run it."
       },
       {
         "file": "services/electron-web-view-session.ts",
         "reason": "Adapts an Electron session, which loads only inside Electron; the desktop UI workflows run it."
+      },
+      {
+        "file": "services/electron-web-view-storage-page.ts",
+        "reason": "Adapts a page without a window and its debugger, which load only inside Electron; the desktop UI workflows run it."
       },
       {
         "file": "services/product-app-adapter.ts",

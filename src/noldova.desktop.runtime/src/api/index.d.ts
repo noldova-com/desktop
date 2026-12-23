@@ -22,8 +22,8 @@ import { type ArgumentException, type ArgumentOutOfRangeException, Exception, ty
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AppShortcut, AppShortcutList, AppWindow, AppWindowList, BuildIdentity, CommandInfo, CommandList, Event, Failure, FailureCode, FileGrant, KeyChord, MainWindow, ModuleStatus, ModuleStatusList, Notification, NotificationList, NotificationPost, PreShellData, ProgramStatus, ProgramStatusList, QualifiedName, Response,
-  RunningWork, RuntimeHandover, SettingChange, SettingDefinition, SettingEntry, SettingKey, SettingScope, SettingValue, SettingsSnapshot, StopPolicy, UpdateProcess, WebViewAction,
-  WebViewAnswered, WebViewBlockedPorts, WebViewDeclaration, WebViewEvent, WebViewEvents, WebViewFailure, WebViewInfo, WebViewNavigation, WorkReport
+  RunningWork, RuntimeHandover, SettingChange, SettingDefinition, SettingEntry, SettingKey, SettingScope, SettingValue, SettingsSnapshot, StopPolicy, UpdateProcess, WaitingItem, WebViewAction,
+  WebViewAnswered, WebViewBlockedPorts, WebViewCutAddress, WebViewDeclaration, WebViewDocument, WebViewEvent, WebViewEvents, WebViewFailure, WebViewInfo, WebViewInjection, WebViewNavigation, WebViewPrivacy, WebViewRequest, WebViewVerdict, WorkKind, WorkReport
 } from "@noldova/desktop.protocol";
 
 /**
@@ -168,15 +168,16 @@ export declare class DataDirectoryOwnedException extends RuntimeException {
 }
 
 /**
- * The exception a database's `reclaimSpaceAsync` rejects with when another
- * connection kept the database until the connection's wait ran out: a writer,
- * so a step couldn't free pages, or a reader or writer, so the write-ahead log
- * couldn't be written back into the file. The freed space, and a deleted
- * row's zeroed pages, stay until a later call succeeds.
+ * The exception thrown when another connection kept a database until the wait
+ * ran out. A database's `reclaimSpaceAsync` rejects with it when a writer kept
+ * a step from freeing pages, or a reader or writer kept the write-ahead log
+ * from being written back into the file; the freed space, and a deleted row's
+ * zeroed pages, then stay until a later call succeeds. A backup rejects with it
+ * when the database stayed locked against reading.
  */
 export declare class DatabaseBusyException extends RuntimeException {
   /**
-   * The database file whose log stayed unwritten.
+   * The database file that stayed busy.
    */
   public readonly file: string;
 
@@ -195,11 +196,92 @@ export declare class DatabaseBusyException extends RuntimeException {
 }
 
 /**
+ * The exception thrown when SQLite finds a module's database damaged while it opens, reads or writes it: SQLite's codes
+ * 11 (`SQLITE_CORRUPT`) and 26 (`SQLITE_NOTADB`), their extended codes included. Its message is one sentence for the
+ * person that names the module, such as "Notes's database is damaged.", so a module can show it as it is. It keeps
+ * SQLite's error, or the {@link MigrationException} that met the damage, as its cause, and that error's `code`, `errcode`
+ * and `errstr`, so code that reads them reads the same values.
+ */
+export declare class DatabaseDamagedException extends RuntimeException {
+  /**
+   * The absolute path of the damaged database.
+   */
+  public readonly file: string;
+
+  /**
+   * `ERR_SQLITE_ERROR`, the code of the SQLite error it stands for.
+   */
+  public readonly code: string;
+
+  /**
+   * SQLite's extended result code, such as 11 (`SQLITE_CORRUPT`).
+   */
+  public readonly errcode: number;
+
+  /**
+   * SQLite's text for the damage, such as `database disk image is malformed`.
+   */
+  public readonly errstr: string;
+
+  /**
+   * Creates the exception.
+   *
+   * @param name The module's display name, which the message begins with.
+   * @param file The absolute path of the database.
+   * @param errcode SQLite's extended result code.
+   * @param errstr SQLite's text for the damage.
+   * @param options The error that met the damage, if any.
+   * @example
+   * ```ts
+   * import { DatabaseDamagedException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new DatabaseDamagedException("Notes", "/home/person/.noldova/desktop/modules/notes/notes.sqlite", 11, "database disk image is malformed");
+   * }
+   * ```
+   */
+  public constructor(name: string, file: string, errcode: number, errstr: string, options?: ExceptionOptions);
+}
+
+/**
+ * The exception a save in the background fails with when it isn't known to be on the disk: the thread that flushes it
+ * ended first, or the transaction it belongs to is still open. The change stays in the database, but a power loss may
+ * undo it.
+ */
+export declare class SaveNotFlushedException extends RuntimeException {
+  /**
+   * The absolute path of the database.
+   */
+  public readonly file: string;
+
+  /**
+   * Why the save isn't known to be on the disk.
+   */
+  public readonly reason: string;
+
+  /**
+   * Creates the exception, with its message from the package's own text.
+   *
+   * @param file The absolute path of the database.
+   * @param reason Why the save isn't known to be on the disk.
+   * @param options The cause, when another error is behind it.
+   * @example
+   * ```ts
+   * import { SaveNotFlushedException } from "@noldova/desktop.runtime";
+   *
+   * export const failure: SaveNotFlushedException = new SaveNotFlushedException("notes.sqlite", "it exited with code 1");
+   * ```
+   */
+  public constructor(file: string, reason: string, options?: ExceptionOptions);
+}
+
+/**
  * The exception thrown when SQLite fails to read or write a database's files,
  * its "disk I/O error", so the failure names the file and SQLite's extended
  * code, such as 266 for a failed read. It keeps the SQLite error as its cause,
  * and that error's `code`, `errcode` and `errstr`, so code that reads them
- * reads the same values. Other SQLite failures are thrown as SQLite threw them.
+ * reads the same values. Other SQLite failures are thrown as SQLite threw them, except a damaged database of a module,
+ * which is a {@link DatabaseDamagedException}.
  */
 export declare class DatabaseIoException extends RuntimeException {
   /**
@@ -1542,7 +1624,8 @@ export declare class BackupGuard implements Disposable {
    * @param waitMilliseconds How long it waits; 1 second by default.
    * @returns The held guard.
    * @throws {Error} The promise rejects when a removal of leftovers holds the
-   * guard for longer, or the folder or the guard file cannot be used.
+   * guard for longer, or the folder or the guard file cannot be used; for a
+   * damaged guard file it's a {@link RuntimeException} that names the file.
    * @example
    * ```ts
    * import { BackupGuard } from "@noldova/desktop.runtime";
@@ -1564,7 +1647,8 @@ export declare class BackupGuard implements Disposable {
    * @param waitMilliseconds How long it waits; 250 milliseconds by default.
    * @returns The held guard, or `null` when a backup still holds it.
    * @throws {Error} The promise rejects when the folder or the guard file
-   * cannot be used.
+   * cannot be used; for a damaged guard file it's a {@link RuntimeException}
+   * that names the file.
    * @example
    * ```ts
    * import { BackupGuard } from "@noldova/desktop.runtime";
@@ -1608,14 +1692,33 @@ export declare class BackupGuard implements Disposable {
  */
 export declare class DatabaseBackup {
   /**
-   * Copies a database with SQLite's online backup and verifies the copy.
-   * It first checks the free space of the folder's drive: when it holds less
-   * than the database file and its `-wal` together, plus a tenth, it copies
-   * nothing. When no file has the given name yet, it first removes any `-wal`,
-   * `-shm`, `-journal`, `-record` or `-source` file an older backup of that
-   * name left.
+   * Copies a database, and verifies an online copy with SQLite's integrity
+   * check. When the caller holds the database's write lock and its `-wal` is empty
+   * or missing, it clones the database file, which takes no time and no space
+   * until either file changes; that needs macOS and a file system that clones
+   * files, such as APFS, with the folder on the same volume. Nothing opens the
+   * database file outside SQLite, since closing it would drop SQLite's locks.
+   * A clone starts with the mode of its file, so it is made in
+   * `<name>.tmp-clone`, a folder only the owner can open, and gets the
+   * owner-only mode there; the database file keeps its own mode.
+   * A clone with the name of a migration's backup isn't verified here: it is
+   * published with an empty `<name>-unchecked` beside it and no record, and
+   * the runtime checks it after its start, in a process of its own. A clone
+   * with any other name is verified before it is published, like a copy.
+   * Otherwise, or when the clone fails, which it writes to the diagnostics
+   * unless the file system only refused it, it copies the
+   * database with SQLite's online backup, through a connection of its own that
+   * keeps one read transaction open, so the copy holds the database as it was
+   * when it started and a write meanwhile neither shows in it nor starts it
+   * over. An in-memory database is copied through the given connection.
+   * Before that copy it checks the free
+   * space of the folder's drive: when it holds less than the database file
+   * and its `-wal` together, plus a tenth, it copies nothing; a clone skips
+   * that check. When no file has the given name yet, it first removes any `-wal`,
+   * `-shm`, `-journal`, `-record`, `-source`, `-unchecked`, `-unreported` or
+   * `-damaged` file an older backup of that name left.
    * Then it publishes the copy under that name without overwriting anything
-   * and records the published file's file system id,
+   * and, for a verified copy, records the published file's file system id,
    * size and modification and change times in `<name>-record`; a record it
    * can't write goes to the diagnostics. The copy and its record are
    * readable and writable only by their owner. It holds the folder's
@@ -1626,10 +1729,11 @@ export declare class DatabaseBackup {
    * @param folder The folder for the backup; it is created when missing.
    * @param name The backup's file name.
    * @param waitMilliseconds How long it waits for a removal of leftovers to
-   * release the folder; 1 second by default.
+   * release the folder, and then for another connection to release its
+   * exclusive lock on the database; 1 second by default.
    * @param series The name's start that the backups of the same owner and
    * kind share, such as `notes-before-update-`; null by default, which
-   * removes nothing. Once the backup is published and its shared hold
+   * removes nothing, as does an unverified clone. Once the backup is published and its shared hold
    * released, it holds the guard alone and, of the regular files named
    * `<series>[<position>-]<timestamp>.sqlite` dated no later than its own,
    * keeps its own and removes the others, each file first and its `-wal`,
@@ -1644,17 +1748,24 @@ export declare class DatabaseBackup {
    * default.
    * @param progress What it reports to after each 1,024 pages it copies, so a
    * launcher waiting for the runtime's start keeps waiting while the copy
-   * moves, and once more with {@link StartProgress.reportUnmeasured} before
-   * the integrity check, which reports nothing until it ends;
+   * moves. The launcher waits for the verification worker's result without
+   * a time limit and can cancel the migration when quitting. Uses
    * {@link StartProgress.none} by default.
+   * @param writeLocked Whether another connection of the caller holds the
+   * database's write lock, as a migration's `BEGIN IMMEDIATE` does, so no
+   * write can reach the file while it is cloned; false by default, which
+   * always uses the online backup.
    * @returns A promise of the published backup's path.
    * @throws {BackupSpaceException} The promise rejects when the folder's drive
    * lacks the space; nothing was copied.
-   * @throws {BackupVerificationException} The promise rejects when the copy
-   * fails its integrity check.
+   * @throws {BackupVerificationException} The promise rejects when an online
+   * copy fails its integrity check.
+   * @throws {DatabaseBusyException} The promise rejects when another
+   * connection kept the database locked against reading until the wait ran
+   * out; nothing was copied.
    * @throws {DatabaseIoException} The promise rejects when SQLite fails to
-   * read the database or write its copy; the message names the copy's file
-   * and SQLite's code.
+   * read the database or write its copy; the message names the file and
+   * SQLite's code.
    * @throws {Error} The promise rejects when a backup with that name already
    * exists, the copy fails, or a removal of leftovers holds the folder for
    * longer than the wait.
@@ -1668,7 +1779,7 @@ export declare class DatabaseBackup {
    * ```
    */
   public static createAsync(source: DatabaseSync, folder: string, name: string, waitMilliseconds?: number, series?: string | null, diagnostics?: Writable,
-    progress?: StartProgress): Promise<string>;
+    progress?: StartProgress, writeLocked?: boolean): Promise<string>;
 
   /**
    * Gives a verified backup a second name in its folder, a hard link to the
@@ -1700,7 +1811,13 @@ export declare class DatabaseBackup {
 
   /**
    * Removes the leftovers of interrupted backups from a backups folder: each
-   * `<name>.sqlite.tmp` and its `-journal`, `-wal` and `-shm`. It holds the
+   * file named exactly `<owner>-before-migration-<position>-<time>.sqlite.tmp`
+   * or `<owner>-before-update-<time>.sqlite.tmp`, as the runtime names its own
+   * backups, and its `-journal`, `-wal` and `-shm`. In the folder a clone was
+   * made in, named like that file with `-clone` after it, it removes only the
+   * one file of that name, and then the folder when nothing else is in it.
+   * Every other file and folder stays, whatever its name, and it follows no
+   * link. It holds the
    * folder's {@link BackupGuard} alone while it lists and removes them, and
    * removes nothing while a backup in this or another process holds the guard;
    * a later call removes them then. It is best effort and never throws: when
@@ -1771,6 +1888,7 @@ export declare class MigratedDatabase implements Disposable {
    *
    * @param connection The open connection.
    * @param appliedMigrations The ids of the applied migrations, in order.
+   * @param describe Gives the error to throw for one that a statement or a transaction failed with; the same error by default.
    * @example
    * ```ts
    * import { MigratedDatabase, Migration } from "@noldova/desktop.runtime";
@@ -1785,7 +1903,7 @@ export declare class MigratedDatabase implements Disposable {
    * }
    * ```
    */
-  protected constructor(connection: DatabaseSync, appliedMigrations: readonly string[]);
+  protected constructor(connection: DatabaseSync, appliedMigrations: readonly string[], describe?: (error: unknown) => unknown);
 
   /**
    * Runs a query and returns its first row. The first statement on a database this opening created waits for the
@@ -1855,7 +1973,8 @@ export declare class MigratedDatabase implements Disposable {
    * wait for the disk. The change outlives a crash of the process, since the write-ahead log keeps it, but not
    * necessarily a crash or power loss of the system, so use it only for a record that matters within the system's
    * current boot, such as one naming a running process. Every commit after it flushes again. Inside a transaction,
-   * the transaction's commit flushes as usual.
+   * the transaction's commit flushes as usual. `IBackgroundSaves.savedAsync` covers it only while a thread saves in
+   * the background.
    * @param statement The SQL statement, with `?` placeholders.
    * @param values The placeholders' values, in order.
    * @returns How many rows changed and the last inserted row id.
@@ -1876,13 +1995,13 @@ export declare class MigratedDatabase implements Disposable {
   /**
    * Runs an action in one transaction: it commits when the action returns and rolls back when it throws. The action
    * must finish synchronously; an action that returns a promise does not compile, and one that returns a thenable at
-   * run time is rolled back and refused, because an awaited step would run after the commit. Its first `run` on a
-   * database this opening created waits for the file's flush, as a `run` outside a transaction does.
+   * run time is rolled back and refused, because an awaited step would run after the commit. On a database this
+   * opening created, it first waits for the file's flush, as a `run` outside a transaction does.
    *
    * @param action The work; it may read and change the database.
    * @returns What the action returned.
    * @throws {ArgumentException} When the action returned a thenable; nothing was committed.
-   * @throws Error synchronously as the action threw it, a first write's failed flush included, after rolling back.
+   * @throws Error synchronously as the action threw it, after rolling back, or when that flush fails, before the action runs.
    * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
@@ -1933,7 +2052,27 @@ export declare class MigratedDatabase implements Disposable {
   public reclaimSpaceAsync(): Promise<void>;
 
   /**
-   * Closes the database; closing again does nothing.
+   * Saves this database's changes without holding the calling thread while the disk stalls, once
+   * {@link IBackgroundSaves.start} is called. Until then every save waits for the disk itself.
+   *
+   * @example
+   * ```ts
+   * import type { MigratedDatabase } from "@noldova/desktop.runtime";
+   *
+   * export function start(database: MigratedDatabase): void {
+   *   database.backgroundSaves.start();
+   * }
+   * ```
+   */
+  public get backgroundSaves(): IBackgroundSaves;
+
+  /**
+   * Closes the database; closing again does nothing. Once this returns, nothing of the runtime's uses the database or
+   * makes a file in its folder, so the folder can be moved or removed: the flush that the runtime starts after opening
+   * has ended, or never starts. It never waits for another connection, and for a step of that flush that a slow disk
+   * hasn't finished, it waits up to 5 seconds; the flush then ends on its own. When its saves run in the background,
+   * it waits without a limit for the step their thread is at, since that thread must not write once this has returned,
+   * then flushes what was saved itself; when that fails, it says so in the diagnostics and the waiting saves reject.
    *
    * @example
    * ```ts
@@ -1954,10 +2093,12 @@ export declare class MigratedDatabase implements Disposable {
   /**
    * Opens a database file and applies its pending migrations, each with its history row in one transaction. The
    * history must be a prefix of the given migrations. Before changing a database that already has migrations, it
-   * publishes a verified backup named `<backupOwner>-before-migration-<position>-<time>.sqlite`, with its record, as
-   * {@link DatabaseBackup.createAsync} does. The migration reserves the SQLite writer while it copies the
-   * committed data and holds it through the first pending migration. It always makes its own copy, even after an
-   * update. Once the new backup is verified and published, it tries to remove earlier attempts for the same owner
+   * publishes a backup named `<backupOwner>-before-migration-<position>-<time>.sqlite` as
+   * {@link DatabaseBackup.createAsync} does: an online copy verified and with its record, a clone to be checked after
+   * the runtime's start, so the migration doesn't wait for that check. The migration first moves the write-ahead log into the database file,
+   * then reserves the SQLite writer while it copies the committed data and holds it through the first pending
+   * migration, so the copy is a clone where the file system can make one. It always makes its own copy, even after an
+   * update. Once a verified backup is published, it tries to remove earlier attempts for the same owner
    * and migration position. Copies from other positions remain until the runtime trims backups after startup.
    * First it removes interrupted backups' leftovers from the backups folder, as
    * {@link DatabaseBackup.removeLeftoversAsync} does.
@@ -1976,7 +2117,7 @@ export declare class MigratedDatabase implements Disposable {
    * @throws {UnknownSchemaException} The promise rejects when the schema is not one the migrations recognize.
    * @throws {BackupSpaceException} The promise rejects when the backups folder's drive lacks the space for the backup;
    * no migration has run.
-   * @throws {BackupVerificationException} The promise rejects when the backup fails verification; no migration has run.
+   * @throws {BackupVerificationException} The promise rejects when an online backup fails verification; no migration has run.
    * @throws {MigrationException} The promise rejects when a migration fails; earlier migrations stay applied.
    * @throws {MigrationSpaceException} The promise rejects when a migration runs out of disk space; earlier migrations stay applied.
    * @throws {DatabaseIoException} The promise rejects when SQLite fails to read or write the database's files or its backup's copy outside a migration.
@@ -2095,14 +2236,18 @@ export declare class ModuleDatabase extends MigratedDatabase implements IModuleD
    * @param made The list it adds the backup it publishes or keeps to, also when a migration then fails; a new list by
    * default.
    * @param progress What it reports to while it backs up and migrates; {@link StartProgress.none} by default.
+   * @param displayName The module's name in a {@link DatabaseDamagedException}'s message; its id by default.
+   * @param onDamaged Called with each error that shows the database is damaged, while it opens and on every later read,
+   * write and transaction; nothing by default.
    * @returns A promise of the open database.
    * @throws {ArgumentException} When the id is not a module id.
    * @throws {UnknownSchemaException} The promise rejects when the schema is not one the migrations recognize.
    * @throws {BackupSpaceException} The promise rejects when the backups folder's drive lacks the space for the backup;
    * no migration has run.
-   * @throws {BackupVerificationException} The promise rejects when the backup fails verification; no migration has run.
+   * @throws {BackupVerificationException} The promise rejects when an online backup fails verification; no migration has run.
    * @throws {MigrationException} The promise rejects when a migration fails; earlier migrations stay applied.
    * @throws {MigrationSpaceException} The promise rejects when a migration runs out of disk space; earlier migrations stay applied.
+   * @throws {DatabaseDamagedException} The promise rejects when the database is damaged.
    * @throws {DatabaseIoException} The promise rejects when SQLite fails to read or write the database's files or its backup's copy outside a migration.
    * @example
    * ```ts
@@ -2114,7 +2259,7 @@ export declare class ModuleDatabase extends MigratedDatabase implements IModuleD
    * ```
    */
   public static openAsync(directory: DataDirectory, moduleId: string, migrations: readonly Migration[], moment?: Date, diagnostics?: Writable,
-    made?: string[], progress?: StartProgress): Promise<ModuleDatabase>;
+    made?: string[], progress?: StartProgress, displayName?: string, onDamaged?: (damage: DatabaseDamagedException) => void): Promise<ModuleDatabase>;
 }
 
 /**
@@ -5179,6 +5324,38 @@ export declare class NotificationCommandNotAllowedException extends Registration
 }
 
 /**
+ * The exception thrown when a module reports something waiting with a command that is neither its own nor a dependency's.
+ */
+export declare class WaitingCommandNotAllowedException extends RegistrationException {
+  /**
+   * The reporting module.
+   */
+  public readonly moduleId: string;
+
+  /**
+   * The qualified name of the offered command.
+   */
+  public readonly command: string;
+
+  /**
+   * Creates the exception.
+   *
+   * @param moduleId The reporting module.
+   * @param command The qualified name of the offered command.
+   * @param options The failure that caused it, if any.
+   * @example
+   * ```ts
+   * import { WaitingCommandNotAllowedException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new WaitingCommandNotAllowedException("notes", "tasks.open");
+   * }
+   * ```
+   */
+  public constructor(moduleId: string, command: string, options?: ExceptionOptions);
+}
+
+/**
  * The exception thrown when a module registers a second answerer for permission requests.
  */
 export declare class AnswererRegisteredException extends RegistrationException {
@@ -5629,6 +5806,75 @@ export declare class ClientClosure {
 }
 
 /**
+ * Whether the runtime prepares for an update, for every module's `updates`.
+ */
+export declare class AppUpdates {
+  /**
+   * Creates the state, with no update being prepared.
+   *
+   * @param diagnostics Where a listener's failure is written.
+   *
+   * @example
+   * ```ts
+   * import { AppUpdates } from "@noldova/desktop.runtime";
+   *
+   * export const updates: AppUpdates = new AppUpdates(process.stderr);
+   * ```
+   */
+  public constructor(diagnostics: Writable);
+
+  /**
+   * Whether an update is being prepared.
+   */
+  public get isPreparing(): boolean;
+
+  /**
+   * Records that an update is being prepared, and tells the listeners unless one already was.
+   *
+   * @example
+   * ```ts
+   * import type { AppUpdates } from "@noldova/desktop.runtime";
+   *
+   * export function prepare(updates: AppUpdates): void {
+   *   updates.begin();
+   * }
+   * ```
+   */
+  public begin(): void;
+
+  /**
+   * Records that the update was given up, and tells the listeners unless none was being prepared.
+   *
+   * @example
+   * ```ts
+   * import type { AppUpdates } from "@noldova/desktop.runtime";
+   *
+   * export function giveUp(updates: AppUpdates): void {
+   *   updates.end();
+   * }
+   * ```
+   */
+  public end(): void;
+
+  /**
+   * Listens for a preparation that starts or is given up. A listener that fails is reported and stops no other one.
+   *
+   * @param listener Called after each change.
+   * @returns The registration, which stops the listening when it is disposed.
+   *
+   * @example
+   * ```ts
+   * import type { AppUpdates, Registration } from "@noldova/desktop.runtime";
+   *
+   * export function watch(updates: AppUpdates, report: (isPreparing: boolean) => void): Registration {
+   *   return updates.onChanged(() => report(updates.isPreparing));
+   * }
+   * ```
+   */
+  public onChanged(listener: () => void): Registration;
+}
+
+/**
  * The app's own windows and shortcuts as the main process reports them, through `desktop.appWindowsChanged` and
  * `desktop.appShortcutsChanged`, for every module's `appWindows` and `shortcuts`. Each list is the whole list its last
  * report gave, and empties when the connection that gave it closes.
@@ -5678,7 +5924,7 @@ export declare class AppSurface {
    * import type { AppSurface } from "@noldova/desktop.runtime";
    *
    * export function isStopKey(surface: AppSurface): boolean {
-   *   return surface.hasShortcut(KeyChord.parse("Mod+Shift+Period"));
+   *   return surface.hasShortcut(KeyChord.parse("Ctrl+Shift+Period"));
    * }
    * ```
    */
@@ -6773,6 +7019,46 @@ export interface IPosixProcessAddon {
    * ```
    */
   readVolume?(folder: string): unknown;
+
+  /**
+   * Reads with `fgetattrlist` whether the volume that holds an open file
+   * stores no permissions, as macOS says of an exFAT or FAT32 drive, where
+   * every file looks executable; macOS builds only.
+   *
+   * @param descriptor The open file.
+   * @returns `true` when macOS says the volume stores none.
+   * @throws {Error} When `fgetattrlist` fails, with its `errno` and `syscall`.
+   * @example
+   * ```ts
+   * import type { IPosixProcessAddon } from "@noldova/desktop.runtime";
+   *
+   * export function storesNoPermissions(addon: IPosixProcessAddon, descriptor: number): unknown {
+   *   return addon.storesNoPermissions?.(descriptor);
+   * }
+   * ```
+   */
+  storesNoPermissions?(descriptor: number): unknown;
+
+  /**
+   * Clones a file with `clonefile`, since Node.js can't clone on macOS; macOS
+   * builds only. It never replaces a file.
+   *
+   * @param file The file.
+   * @param target The clone's path, where no file may be.
+   * @returns Whether it made the clone: false when the file system can't clone
+   * files, the target is on another volume or the drive is full.
+   * @throws {Error} When `clonefile` fails in another way, with its `errno` and
+   * `syscall`.
+   * @example
+   * ```ts
+   * import type { IPosixProcessAddon } from "@noldova/desktop.runtime";
+   *
+   * export function cloneFile(addon: IPosixProcessAddon): unknown {
+   *   return addon.cloneFile?.("/Users/person/notes.sqlite", "/Users/person/notes-copy.sqlite");
+   * }
+   * ```
+   */
+  cloneFile?(file: string, target: string): unknown;
 }
 
 /**
@@ -8103,7 +8389,9 @@ export interface IRuntimePart {
    * marks the module failed and withdraws what it registered. The module's
    * status shows a {@link ModuleActivationException}'s message as its cause,
    * and "Its runtime part failed to activate." for any other rejection, or
-   * when that message is no longer text that isn't blank once thrown.
+   * when that message is no longer text that isn't blank once thrown. When the
+   * rejection is a {@link DatabaseDamagedException} of the module's own
+   * database, or has one among its causes, the status shows that one's message.
    * @example
    * ```ts
    * import type { IRuntimePart, IRuntimePartContext } from "@noldova/desktop.runtime";
@@ -8123,6 +8411,9 @@ export interface IRuntimePart {
   /**
    * Deactivates the part when the runtime stops, before the runtime withdraws
    * what the part registered: it releases its timers, files and processes.
+   * It waits for every file write the part started: once every part has
+   * deactivated and every database has closed, whatever still runs 3 seconds
+   * later is ended with the process, which can cut a write short.
    *
    * @returns A promise that resolves once the part has released everything.
    * @example
@@ -8138,6 +8429,77 @@ export interface IRuntimePart {
 }
 
 /**
+ * Saves a database's changes in the background: `run` and `transaction` return once SQLite has written the change to
+ * its write-ahead log, which outlives a crash of the process, and a thread of the runtime's makes it outlive a power
+ * loss. {@link IBackgroundSaves.savedAsync} says when it does; until then a power loss may undo the change, whole.
+ */
+export interface IBackgroundSaves {
+  /**
+   * Starts the thread, until the database closes. When the thread fails, the saves that wait for it reject, the
+   * database says why in its diagnostics, and each later save waits for the disk itself, as before this call. Calling
+   * it again does nothing.
+   *
+   * @throws Error synchronously when the database is closed, the flush of a file this opening created fails, or the thread can't start; saves then keep waiting for the disk themselves.
+   * @throws {DatabaseDamagedException} Synchronously when that flush finds the database damaged.
+   * @example
+   * ```ts
+   * import type { IBackgroundSaves } from "@noldova/desktop.runtime";
+   *
+   * export function start(saves: IBackgroundSaves): void {
+   *   saves.start();
+   * }
+   * ```
+   */
+  start(): void;
+
+  /**
+   * Waits while the thread moves the write-ahead log into the file and begins it anew, which it does each time the log
+   * reaches about 4 MB, so a save right after it doesn't hold the calling thread. A save that doesn't wait for it is as
+   * safe, but may hold the thread until the log has started. When another connection locks the emptied log first, it
+   * waits until that one lets go, as the save itself would. Never wait for it inside a transaction.
+   *
+   * @returns A promise that resolves at once unless the log is starting anew.
+   * @example
+   * ```ts
+   * import type { IBackgroundSaves, IModuleDatabase } from "@noldova/desktop.runtime";
+   *
+   * export async function addNoteAsync(database: IModuleDatabase, saves: IBackgroundSaves, id: string): Promise<void> {
+   *   await saves.readyAsync();
+   *   database.run("INSERT INTO notes (id) VALUES (?)", id);
+   *   await saves.savedAsync();
+   * }
+   * ```
+   */
+  readyAsync(): Promise<void>;
+
+  /**
+   * Waits until every change committed before the call is on the disk, so a power loss can't undo it: it resolves only
+   * after a flush that began after the change was written has succeeded. One flush covers all the saves that wait for
+   * it. Before {@link IBackgroundSaves.start} it resolves at once, since each commit has waited for the disk itself;
+   * so it doesn't cover a `ModuleDatabase.runUnflushed` made while no thread saves in the background, which waits for
+   * no flush on purpose.
+   * Call it after every save, also one that may be lost, since it is what starts the flush. A rejection nobody awaits
+   * doesn't end the runtime; the diagnostics say when the thread or the flush at the close failed, not each rejection.
+   *
+   * @returns A promise that resolves once the changes are on the disk.
+   * @throws {SaveNotFlushedException} As the rejection of the promise, when the thread failed before it had flushed the changes, or a transaction is still open. The changes are still in the database; after a failure, calling it again flushes them. When the thread found the database damaged, its cause is a {@link DatabaseDamagedException}.
+   * @throws {DatabaseDamagedException} As the rejection of the promise, when the flush after the thread failed or as the database closed found the database damaged.
+   * @throws {DatabaseBusyException} As the rejection of the promise, when the thread failed or the database closed, and another connection kept the changes from being flushed then; calling it again on an open database tries again.
+   * @throws {DatabaseIoException} As the rejection of the promise, when SQLite failed to flush the changes after the thread failed or as the database closed; they are still in the database, but a power loss may undo them.
+   * @example
+   * ```ts
+   * import type { IBackgroundSaves, IModuleDatabase } from "@noldova/desktop.runtime";
+   *
+   * export async function deleteNoteAsync(database: IModuleDatabase, saves: IBackgroundSaves, id: string): Promise<void> {
+   *   database.run("DELETE FROM notes WHERE id = ?", id);
+   *   await saves.savedAsync();
+   * }
+   * ```
+   */
+  savedAsync(): Promise<void>;
+}
+
+/**
  * A module's own database as its runtime part uses it: queries, changes and
  * transactions. The runtime owns its lifetime.
  */
@@ -8149,6 +8511,7 @@ export interface IModuleDatabase {
    * @param values The placeholders' values, in order.
    * @returns The first row, or `undefined` when there is none.
    * @throws Error synchronously when the statement fails.
+   * @throws {DatabaseDamagedException} Synchronously when the database is damaged.
    * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
@@ -8168,6 +8531,7 @@ export interface IModuleDatabase {
    * @param values The placeholders' values, in order.
    * @returns The rows, in the query's order.
    * @throws Error synchronously when the statement fails.
+   * @throws {DatabaseDamagedException} Synchronously when the database is damaged.
    * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
@@ -8187,6 +8551,7 @@ export interface IModuleDatabase {
    * @param values The placeholders' values, in order.
    * @returns How many rows changed and the last inserted row id.
    * @throws Error synchronously when the statement fails.
+   * @throws {DatabaseDamagedException} Synchronously when the database is damaged.
    * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
@@ -8208,6 +8573,7 @@ export interface IModuleDatabase {
    * @returns What the action returned.
    * @throws {ArgumentException} When the action returned a thenable; nothing was committed.
    * @throws Error synchronously as the action threw it, after rolling back.
+   * @throws {DatabaseDamagedException} Synchronously when the database is damaged.
    * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
@@ -8234,6 +8600,7 @@ export interface IModuleDatabase {
    * @returns A promise that resolves once no page is free and the log is
    * written back into the file.
    * @throws {DatabaseBusyException} As the rejection of the promise, when another connection kept writing the database until the wait ran out, so a step couldn't run, or kept reading or writing it, so the log stays unwritten; a later call gives the rest back.
+   * @throws {DatabaseDamagedException} As the rejection of the promise, when the database is damaged.
    * @throws {DatabaseIoException} As the rejection of the promise, when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
@@ -8246,6 +8613,22 @@ export interface IModuleDatabase {
    * ```
    */
   reclaimSpaceAsync(): Promise<void>;
+
+  /**
+   * Saves this database's changes without holding the calling thread while the disk stalls, once
+   * {@link IBackgroundSaves.start} is called. Every database the runtime opens has it; an implementation of a
+   * module's own may leave it out, and its saves then count as on the disk once they return.
+   *
+   * @example
+   * ```ts
+   * import type { IModuleDatabase } from "@noldova/desktop.runtime";
+   *
+   * export function start(database: IModuleDatabase): void {
+   *   database.backgroundSaves?.start();
+   * }
+   * ```
+   */
+  readonly backgroundSaves?: IBackgroundSaves;
 }
 
 /**
@@ -8558,6 +8941,40 @@ export interface IModuleSecrets {
 }
 
 /**
+ * A runtime part's way to the system's trash: the Trash on macOS, the Recycle
+ * Bin on Windows and the desktop's trash on Linux, as `documents/MODULES.md`
+ * says. The person can take an item back from there, and nothing is ever
+ * deleted for good instead.
+ */
+export interface IModuleTrash {
+  /**
+   * Moves one file, folder or link of the module's own folder or work folder,
+   * or of a folder in them, to the system's trash. A link moves as a link, and
+   * what it points to stays untouched, a Windows junction's target too. Check
+   * first that nothing uses the item: the call doesn't.
+   *
+   * @param folder The absolute path of the item's folder, which must not itself
+   * be a link.
+   * @param name The item's name in that folder, never a path.
+   * @throws {MethodFailureException} asynchronously, as `InvalidParams` when the
+   * folder is outside the module's folders, is a link or isn't a folder, or the
+   * name isn't a single name; as `NotFound` when the item isn't there; and as
+   * `Unavailable` when the system doesn't take the item or the app's main
+   * process isn't connected. When the main process goes while it moves the
+   * item, the call fails as `Unavailable` too, and the item may have moved.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export async function discardAsync(context: IRuntimePartContext): Promise<void> {
+   *   await context.trash.moveAsync(context.moduleFolder, "draft.txt");
+   * }
+   * ```
+   */
+  moveAsync(folder: string, name: string): Promise<void>;
+}
+
+/**
  * Where secrets are kept: this machine's store is the only one, and a test
  * passes its own to a `ModuleContext` or `ModuleHost`. Names are checked
  * before they reach it.
@@ -8666,7 +9083,8 @@ export interface IModuleLog {
  * nothing, a work item is already cancelled and isn't reported, and
  * `tools.openSession`, `startProcessAsync`, `startPseudoTerminalAsync`, the web
  * views' `navigateAsync`, `actAsync`, `setAllowedOriginsAsync`,
- * `setControlledAsync` and `clearProfileAsync`, and their relay's `sendAsync`
+ * `setControlledAsync`, `leaveFullScreenAsync`, `setFilteredAsync`,
+ * `setPrivacyAsync`, `clearSiteDataAsync`, `findStoredSitesAsync` and `clearProfileAsync`, and their relay's `sendAsync`
  * throw {@link ModuleDeactivatedException} and send nothing. So the part's next
  * activation registers the same names again.
  */
@@ -8743,6 +9161,12 @@ export interface IRuntimePartContext {
   readonly secrets: IModuleSecrets;
 
   /**
+   * Moves the module's own files to the system's trash, as
+   * `documents/MODULES.md` says.
+   */
+  readonly trash: IModuleTrash;
+
+  /**
    * The app's own windows, with their platform identity and process id, so a module that acts on the screen can
    * leave them alone, as `documents/MODULES.md` says.
    */
@@ -8752,6 +9176,12 @@ export interface IRuntimePartContext {
    * The app's shortcuts as key chords, so a module that sends keys can refuse them, as `documents/MODULES.md` says.
    */
   readonly shortcuts: IAppShortcuts;
+
+  /**
+   * Whether an update is being prepared, during which no program starts, so a module can hold its work back and go on
+   * when the update is given up, as `documents/MODULES.md` says.
+   */
+  readonly updates: IAppUpdates;
 
   /**
    * The module's folder in the data directory's `work` folder,
@@ -8778,6 +9208,9 @@ export interface IRuntimePartContext {
    * quitting while it runs.
    *
    * @param description What the work is, as the person reads it.
+   * @param kind What the app's tray menu counts the work as, "task" by
+   * default, or `null` to leave it out of the count, such as a wait for work
+   * that is counted already.
    * @returns The work item: its signal aborts when the person stops the
    * work, and disposing it ends the work. Work still open ends when the part
    * deactivates.
@@ -8792,7 +9225,30 @@ export interface IRuntimePartContext {
    * }
    * ```
    */
-  beginWork(description: string): WorkItem;
+  beginWork(description: string, kind?: WorkKind | null): WorkItem;
+
+  /**
+   * Reports something that waits for the person's answer. The app's tray menu
+   * lists it at its top, the oldest first, until the handle is disposed, and a
+   * click runs the item's command in a window, opening one when none is open.
+   *
+   * @param item What waits, and the command that shows it.
+   * @returns The handle; disposing it once the person has answered takes the
+   * row away. What still waits when the part deactivates goes too.
+   * @throws {WaitingCommandNotAllowedException} When the command is neither the
+   * module's own nor a dependency's.
+   *
+   * @example
+   * ```ts
+   * import { CommandRun, QualifiedName, WaitingItem } from "@noldova/desktop.protocol";
+   * import type { IRuntimePartContext, WaitingHandle } from "@noldova/desktop.runtime";
+   *
+   * export function askForName(context: IRuntimePartContext, note: string): WaitingHandle {
+   *   return context.reportWaiting(new WaitingItem("A note needs a name", new CommandRun(QualifiedName.parse("notes.open"), { note })));
+   * }
+   * ```
+   */
+  reportWaiting(item: WaitingItem): WaitingHandle;
 
   /**
    * Keeps the computer from sleeping while idle until the returned item is
@@ -9007,7 +9463,9 @@ export interface IRuntimePartContext {
   /**
    * Registers a handler for one of the methods the module's declaration
    * contributes. The signal a call gets also aborts when the module
-   * deactivates, such as when its switch setting turns it off.
+   * deactivates, such as when its switch setting turns it off. The runtime
+   * then answers a call the handler leaves open itself, as `Unavailable`; an
+   * answer the handler gives as the signal aborts still counts.
    *
    * @param name The method's name, `<id>.<name>`.
    * @param handler Its handler.
@@ -9045,7 +9503,8 @@ export interface IRuntimePartContext {
   /**
    * Registers one of the commands the module's declaration contributes. A
    * window runs it through `desktop.runCommand`; it is withdrawn when the
-   * module deactivates.
+   * module deactivates, and a run still open then sees its signal abort and is
+   * answered as a method's call is.
    *
    * @param command The command, its title, icon, default key and handler.
    * @throws {RegistrationException} When the declaration does not contribute
@@ -9268,6 +9727,23 @@ export interface IRuntimePartLoader {
  * Receives what a {@link RuntimeClient} learns after its handshake.
  */
 export interface IRuntimeClientListener {
+  /**
+   * Reports a change of operation during startup.
+   *
+   * @param description The operation for the startup card, or an empty string when it ends.
+   * @param elapsed The elapsed time to show separately from the operation.
+   * @param cancel While copying or checking a backup, withdraw permission to migrate if the app quits.
+   * @example
+   * ```ts
+   * import type { IRuntimeClientListener } from "@noldova/desktop.runtime";
+   *
+   * export function clear(listener: IRuntimeClientListener): void {
+   *   listener.onStartProgress?.("", "");
+   * }
+   * ```
+   */
+  onStartProgress?(description: string, elapsed: string, cancel?: () => void): void;
+
   /**
    * Called for each event the runtime publishes to an authenticated connection of the same build.
    *
@@ -10632,7 +11108,7 @@ export declare class RuntimeOptions {
    * @param idleGraceMilliseconds The idle grace in milliseconds. Defaults to 30 seconds.
    * @param serverSettings The server's limits. Defaults to {@link ServerSettings}' defaults.
    * @param declarationsFile The build's module declarations. Defaults to the build's file beside the installed runtime.
-   * @param startLogName The start log's file name, `start-<UUID>.log`, or `null`. Defaults to `null`.
+   * @param startLogName The launcher's existing start log, `start-<UUID>.log`, or `null`. Defaults to `null`.
    * @param takeoverMilliseconds How long to keep trying to take over from an owner without a discovery file, in milliseconds. Defaults to 5 seconds.
    * @param installationFolder The folder of the installation the runtime belongs to, whose record it joins and whose launch barrier it checks once it owns the data directory, or `null`. Defaults to `null`.
    * @param launchTimeoutMilliseconds How long to wait for the first client after publishing discovery, in milliseconds. Defaults to 20 seconds.
@@ -10772,6 +11248,35 @@ export declare class WorkItem implements Disposable {
 
   /**
    * Ends the work.
+   */
+  public [Symbol.dispose](): void;
+}
+
+/**
+ * Something a module reported as waiting for the person's answer. Disposing it
+ * takes it away.
+ */
+export declare class WaitingHandle implements Disposable {
+  /**
+   * Creates the handle; {@link WorkTracker.wait} creates them.
+   *
+   * @param finish Takes the item away.
+   *
+   * @example
+   * ```ts
+   * import { WaitingHandle } from "@noldova/desktop.runtime";
+   *
+   * export function createHandle(waiting: Set<WaitingHandle>): WaitingHandle {
+   *   const handle = new WaitingHandle(t => waiting.delete(t));
+   *   waiting.add(handle);
+   *   return handle;
+   * }
+   * ```
+   */
+  public constructor(finish: (handle: WaitingHandle) => void);
+
+  /**
+   * Takes the item away, once the person has answered.
    */
   public [Symbol.dispose](): void;
 }
@@ -12411,9 +12916,9 @@ export declare class StartProgress {
   public constructor(file: string | null, diagnostics?: Writable, interval?: number);
 
   /**
-   * Removes the file an earlier start left, so a launcher never takes another
-   * runtime's step for one of the runtime that now owns the data directory; a
-   * failure goes to the diagnostics.
+   * Removes the progress file and backup permits an earlier start left.
+   * A launcher can then follow the runtime that now owns the data directory.
+   * Failures go to the diagnostics.
    *
    * @example
    * ```ts
@@ -12430,8 +12935,9 @@ export declare class StartProgress {
    * Counts one step of progress and writes the count when the interval has
    * passed since the last write, or at once when the last write announced a
    * step it couldn't measure, so the longer wait ends with that step; it does
-   * nothing once ended.
+   * nothing once ended. A change of operation is written immediately.
    *
+   * @param activity The operation being reported, if any.
    * @example
    * ```ts
    * import type { StartProgress } from "@noldova/desktop.runtime";
@@ -12441,15 +12947,16 @@ export declare class StartProgress {
    * }
    * ```
    */
-  public report(): void;
+  public report(activity?: string): void;
 
   /**
    * Counts one step of progress and writes at once, whatever the interval,
    * the count with 900,000 after it: the milliseconds, 15 minutes, a launcher
    * waits for the next write, since the step that follows, such as a
-   * migration or a backup's integrity check, reports nothing until it ends.
+   * migration, reports nothing until it ends.
    * It does nothing once ended.
    *
+   * @param activity The operation being reported, if any.
    * @example
    * ```ts
    * import type { StartProgress } from "@noldova/desktop.runtime";
@@ -12459,12 +12966,14 @@ export declare class StartProgress {
    * }
    * ```
    */
-  public reportUnmeasured(): void;
+  public reportUnmeasured(activity?: string): void;
 
   /**
    * Ends the progress once the runtime has published its discovery file or
    * stopped: it removes the file and reports nothing more. Ending again does
-   * nothing.
+   * nothing. The file is renamed before it is deleted, since Windows refuses
+   * with `EPERM` to open a file that is being deleted, so a launcher that
+   * opens it finds it there or missing.
    *
    * @returns A promise that settles once the file is removed, or the failure
    * to remove it is written to the diagnostics.
@@ -12492,7 +13001,7 @@ export declare class RuntimeLog {
   private constructor();
 
   /**
-   * Opens a new log. The current log becomes the previous one, replacing it; when that fails the open is rejected and the current log keeps what it holds. Start logs other than the runtime's own are removed, and those that cannot be removed are left.
+   * Opens a new log. The current log becomes the previous one, replacing it; when that fails the open is rejected and the current log keeps what it holds. The runtime keeps its own start log and those of other launchers still waiting. It removes abandoned start logs where possible.
    *
    * @param lock The held ownership of the data directory.
    * @param ownStartLogName The start log of the launcher that started this runtime, which is kept, or `null`.
@@ -13165,6 +13674,14 @@ export declare class RuntimeHost implements IIdleParticipant {
   private constructor();
 
   /**
+   * Settles once the checks of the cloned backups started so far have ended:
+   * the ones this start found or made, and those of modules switched on since.
+   * It never rejects; a stopping runtime ends a check, and the next start
+   * checks that backup again.
+   */
+  public get backupChecks(): Promise<void>;
+
+  /**
    * Whether the runtime has no connection and no work in progress.
    */
   public get isIdle(): boolean;
@@ -13186,7 +13703,8 @@ export declare class RuntimeHost implements IIdleParticipant {
    * @param timeline Writes, at debug level, when startup reaches each of its steps to the runtime's log; {@link StartupTimeline.off} when omitted.
    * @returns A promise of the running host.
    * @throws {DeclarationsFormatException} Rejected, before taking ownership, when the build's module declarations cannot be read.
-   * @throws {DataDirectoryOwnedException} Rejected when another runtime owns the directory and has published its discovery file, or still owns it once the options' takeover time has passed.
+   * @throws {DataDirectoryOwnedException} Rejected when another runtime owns the directory and has published its discovery file, still owns it once the options' takeover time has passed,
+   * or the named start log has disappeared by the time this runtime takes ownership.
    * @example
    * ```ts
    * import { ProcessPresence, RuntimeHost, RuntimeOptions } from "@noldova/desktop.runtime";
@@ -13292,6 +13810,11 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * main process sends to, so the listener is never called, by default.
    * @param awake The runtime's open asks to keep the computer awake, which the
    * module's `keepAwake` asks join; a tracker no one hears by default.
+   * @param trash The way to the system's trash its `trash` reaches; a center
+   * no main process reaches, so that every call fails as `Unavailable`, by
+   * default.
+   * @param updates Whether an update is being prepared, which its `updates`
+   * reads; a state in which none ever is, by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -13334,7 +13857,9 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
     secrets?: ISecretBackend,
     appSurface?: AppSurface,
     windowKeys?: WindowKeys,
-    awake?: WorkTracker);
+    awake?: WorkTracker,
+    trash?: IModuleTrash,
+    updates?: AppUpdates);
 
   /**
    * The module's id.
@@ -13384,6 +13909,11 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
   public readonly secrets: IModuleSecrets;
 
   /**
+   * See {@link IRuntimePartContext.trash}.
+   */
+  public readonly trash: IModuleTrash;
+
+  /**
    * See {@link IRuntimePartContext.appWindows}.
    */
   public readonly appWindows: IAppWindows;
@@ -13392,6 +13922,11 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * See {@link IRuntimePartContext.shortcuts}.
    */
   public readonly shortcuts: IAppShortcuts;
+
+  /**
+   * See {@link IRuntimePartContext.updates}.
+   */
+  public readonly updates: IAppUpdates;
 
   /**
    * See {@link IRuntimePartContext.getWorkFolderAsync}.
@@ -13412,6 +13947,9 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * See {@link IRuntimePartContext.beginWork}.
    *
    * @param description What the work is, as the person reads it.
+   * @param kind What the app's tray menu counts the work as, "task" by
+   * default, or `null` to leave it out of the count, such as a wait for work
+   * that is counted already.
    * @returns The work item.
    * @throws {ArgumentException} When the description is empty or whitespace.
    * @example
@@ -13423,7 +13961,27 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * }
    * ```
    */
-  public beginWork(description: string): WorkItem;
+  public beginWork(description: string, kind?: WorkKind | null): WorkItem;
+
+  /**
+   * See {@link IRuntimePartContext.reportWaiting}.
+   *
+   * @param item What waits, and the command that shows it.
+   * @returns The handle.
+   * @throws {WaitingCommandNotAllowedException} When the command is neither the
+   * module's own nor a dependency's.
+   *
+   * @example
+   * ```ts
+   * import { CommandRun, QualifiedName, WaitingItem } from "@noldova/desktop.protocol";
+   * import type { ModuleContext, WaitingHandle } from "@noldova/desktop.runtime";
+   *
+   * export function askForName(context: ModuleContext, note: string): WaitingHandle {
+   *   return context.reportWaiting(new WaitingItem("A note needs a name", new CommandRun(QualifiedName.parse("notes.open"), { note })));
+   * }
+   * ```
+   */
+  public reportWaiting(item: WaitingItem): WaitingHandle;
 
   /**
    * See {@link IRuntimePartContext.keepAwake}.
@@ -13762,6 +14320,15 @@ export declare class ModuleDeclarationReader {
   public static locate(runtimeEntryPath: string): string;
 
   /**
+   * Reads the declarations file at once, for the main process's choices that can't wait, such as the engine's features.
+   *
+   * @param file The file, as the build writes it.
+   * @returns The declarations, in the build's order.
+   * @throws {DeclarationsFormatException} When the file cannot be read, as {@link readAsync} is rejected.
+   */
+  public static read(file: string): readonly ModuleDeclaration[];
+
+  /**
    * Reads the declarations file.
    *
    * @param file The file, as the build writes it.
@@ -13817,7 +14384,7 @@ export declare class ShellCommands {
   public static readonly resumeAgentControl: QualifiedName;
 
   /**
-   * The stop command's default key, `Mod+Shift+Period`, which the person's `desktop.keyBindings` can change or remove.
+   * The stop command's default key, `Ctrl+Shift+Period`, which the person's `desktop.keyBindings` can change or remove.
    */
   public static readonly stopAgentControlKey: string;
 }
@@ -14379,6 +14946,11 @@ export declare class ModuleHost {
    * one hears by default.
    * @param progress What each module's database reports to while it backs up and migrates, so a launcher keeps waiting
    * for the start while that moves; {@link StartProgress.none} by default.
+   * @param trash The way to the system's trash every module's `trash` reaches, which the runtime connects to its main
+   * process; a center no main process reaches, so that every call fails as `Unavailable`, by default.
+   * @param onDatabaseDamaged Called with a module's id and each error that shows its database is damaged; nothing by default.
+   * @param updates Whether an update is being prepared, which every module's `updates` reads; a state in which none ever
+   * is, by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -14417,7 +14989,10 @@ export declare class ModuleHost {
     noldovaDesktop?: string | null,
     windowKeys?: WindowKeys,
     awake?: WorkTracker,
-    progress?: StartProgress);
+    progress?: StartProgress,
+    trash?: IModuleTrash,
+    onDatabaseDamaged?: (moduleId: string, damage: DatabaseDamagedException) => void,
+    updates?: AppUpdates);
 
   /**
    * Where every module stands, in activation order, as `desktop.modules`
@@ -14434,6 +15009,18 @@ export declare class ModuleHost {
    * The ids of the modules that are active.
    */
   public get activeModuleIds(): ReadonlySet<string>;
+
+  /**
+   * The ids of the modules that could not start, without those another
+   * module blocks.
+   */
+  public get failedModuleIds(): ReadonlySet<string>;
+
+  /**
+   * The ids of the active modules whose own database is open; a module
+   * without migrations has none.
+   */
+  public get openedDatabaseIds(): ReadonlySet<string>;
 
   /**
    * The backups the modules' databases published before their migrations when they opened, also those of modules whose
@@ -14458,6 +15045,42 @@ export declare class ModuleHost {
    * ```
    */
   public get switching(): Promise<void>;
+
+  /**
+   * Calls a listener each time a module's switch has been handled, also when
+   * the module then failed to start.
+   *
+   * @param listener The listener.
+   * @returns The registration; disposing it removes the listener.
+   * @example
+   * ```ts
+   * import type { ModuleHost, Registration } from "@noldova/desktop.runtime";
+   *
+   * export function followSwitches(host: ModuleHost, listener: () => void): Registration {
+   *   return host.onSwitched(listener);
+   * }
+   * ```
+   */
+  public onSwitched(listener: () => void): Registration;
+
+  /**
+   * Runs work that no switch of a module may meet, such as the removal of
+   * older backups, which holds the {@link BackupGuard} a module's migration
+   * needs: it waits for every change of a switch setting heard so far, and a
+   * later change waits for it. The work must not wait for a switch itself.
+   *
+   * @param action The work.
+   * @returns Resolves or rejects as the work does; a failure holds up no switch.
+   * @example
+   * ```ts
+   * import type { ModuleHost } from "@noldova/desktop.runtime";
+   *
+   * export function tidyAsync(host: ModuleHost, removeAsync: () => Promise<void>): Promise<void> {
+   *   return host.runBetweenSwitchesAsync(removeAsync);
+   * }
+   * ```
+   */
+  public runBetweenSwitchesAsync(action: () => Promise<void>): Promise<void>;
 
   /**
    * Activates the modules once, each after the modules it depends on; a
@@ -14635,6 +15258,30 @@ export declare class MethodRegistry {
    * ```
    */
   public find(name: QualifiedName): IMethodHandler | undefined;
+
+  /**
+   * Hears the next removal of a method, such as when its module deactivates.
+   * The runtime uses it to answer the requests still open then.
+   *
+   * @param name The method's name.
+   * @param listener Called once, as the registration of the method with this
+   * name is disposed; disposing an earlier registration again calls nothing.
+   * If a listener throws, the others are still called, and the removal then
+   * throws the first error.
+   * As a module stops, its context writes such an error to the module's log
+   * and goes on removing its other registrations.
+   * @returns The registration; disposing it stops hearing.
+   * @example
+   * ```ts
+   * import { QualifiedName } from "@noldova/desktop.protocol";
+   * import type { MethodRegistry, Registration } from "@noldova/desktop.runtime";
+   *
+   * export function watch(methods: MethodRegistry, gone: () => void): Registration {
+   *   return methods.onWithdrawn(QualifiedName.parse("notes.open"), gone);
+   * }
+   * ```
+   */
+  public onWithdrawn(name: QualifiedName, listener: () => void): Registration;
 }
 
 /**
@@ -14813,6 +15460,23 @@ export declare class NotificationCenter {
    * The sequence of the latest post, or 0 before any. Each post and re-post takes the next number; an update keeps it.
    */
   public get sequence(): number;
+
+  /**
+   * Adds a listener for each notification the person has seen: when they read, dismiss or clear it. One they read and
+   * then clear is told twice; one its module removes, or that a later post replaces or drops, isn't told.
+   *
+   * @param listener Receives the notification.
+   * @returns The registration; disposing it removes the listener.
+   * @example
+   * ```ts
+   * import type { NotificationCenter, Registration } from "@noldova/desktop.runtime";
+   *
+   * export function logSeen(notifications: NotificationCenter): Registration {
+   *   return notifications.onSeen(t => console.log(t.post.title));
+   * }
+   * ```
+   */
+  public onSeen(listener: (notification: Notification) => void): Registration;
 
   /**
    * Finds a notification by its id.
@@ -15140,6 +15804,30 @@ export declare class CommandRegistry {
    * ```
    */
   public find(name: QualifiedName): RuntimeCommand | undefined;
+
+  /**
+   * Hears the next removal of a command, such as when its module deactivates.
+   * The runtime uses it to answer the runs still open then.
+   *
+   * @param name The command's name.
+   * @param listener Called once, as the registration of the command with this
+   * name is disposed; disposing an earlier registration again calls nothing.
+   * If a listener throws, the others are still called, and the removal then
+   * throws the first error.
+   * As a module stops, its context writes such an error to the module's log
+   * and goes on removing its other registrations.
+   * @returns The registration; disposing it stops hearing.
+   * @example
+   * ```ts
+   * import { QualifiedName } from "@noldova/desktop.protocol";
+   * import type { CommandRegistry, Registration } from "@noldova/desktop.runtime";
+   *
+   * export function watch(commands: CommandRegistry, gone: () => void): Registration {
+   *   return commands.onWithdrawn(QualifiedName.parse("clock.tick"), gone);
+   * }
+   * ```
+   */
+  public onWithdrawn(name: QualifiedName, listener: () => void): Registration;
 }
 
 /**
@@ -15244,7 +15932,8 @@ export declare class WorkTracker {
   /**
    * Creates the tracker.
    *
-   * @param changed Called whenever work begins or ends.
+   * @param changed Called whenever work begins or ends, or something starts or
+   * stops waiting for the person.
    * @example
    * ```ts
    * import { type IdleMonitor, WorkTracker } from "@noldova/desktop.runtime";
@@ -15267,8 +15956,9 @@ export declare class WorkTracker {
   public get descriptions(): readonly string[];
 
   /**
-   * The work in progress as `desktop.work` reports it, with its sequence: how
-   * many times work has begun or ended.
+   * The work in progress as `desktop.work` reports it, with how many pieces of
+   * each kind run once a module names a kind, what waits for the person, and
+   * its sequence: how many times one of them has changed.
    */
   public get report(): WorkReport;
 
@@ -15277,6 +15967,9 @@ export declare class WorkTracker {
    *
    * @param description What the work is, as shown to the person.
    * @param owner The module whose work it is, or empty for the shell's own.
+   * @param kind What the app's tray menu counts the work as, "task" by
+   * default, or `null` to leave it out of the count, such as a wait for work
+   * that is counted already.
    * @returns The work item; disposing it ends the work.
    * @throws {ArgumentException} When the description is empty or whitespace.
    * @example
@@ -15294,7 +15987,26 @@ export declare class WorkTracker {
    * }
    * ```
    */
-  public begin(description: string, owner?: string): WorkItem;
+  public begin(description: string, owner?: string, kind?: WorkKind | null): WorkItem;
+
+  /**
+   * Adds something that waits for the person's answer to the report.
+   *
+   * @param item What waits, and the command that shows it.
+   * @param owner The module that asks, or empty for the shell's own.
+   * @returns The handle; disposing it takes the item out of the report.
+   *
+   * @example
+   * ```ts
+   * import type { WaitingItem } from "@noldova/desktop.protocol";
+   * import type { WaitingHandle, WorkTracker } from "@noldova/desktop.runtime";
+   *
+   * export function ask(work: WorkTracker, item: WaitingItem): WaitingHandle {
+   *   return work.wait(item, "notes");
+   * }
+   * ```
+   */
+  public wait(item: WaitingItem, owner?: string): WaitingHandle;
 
   /**
    * Asks all work in progress to stop by aborting each item's signal.
@@ -15310,8 +16022,8 @@ export declare class WorkTracker {
   public cancelAll(): void;
 
   /**
-   * Aborts and ends every item a module owns, as its runtime part
-   * deactivates.
+   * Aborts and ends every item a module owns, and takes away what it has
+   * waiting for the person, as its runtime part deactivates.
    *
    * @param owner The module's id.
    * @example
@@ -16930,8 +17642,11 @@ export interface IPermissionAnswerer {
    * Answers one request that no remembered answer decides.
    *
    * @param question The request, with the module that raised it and the call's session and scope.
-   * @param signal Aborts when the answer is no longer wanted: the request expired after 5 minutes, or its call was
-   * aborted, so the answerer removes its card.
+   * @param signal Aborts when the question ends so the answerer can remove its card. Its reason is the
+   * `PermissionDecision` that ended the wait, including `Expired` on timeout, `Withdrawn` on cancellation and
+   * `Denied` on removal of the answerer. It contains no request content or caller abort reason.
+   * Older runtimes give a generic `AbortError`. If the reason is not a recognized `PermissionDecision`,
+   * the answerer knows only that the wait ended.
    * @returns A promise of the decision. An allowing or remembered decision counts only when the request offers its
    * option; any other answer, a rejection or a throw denies the request, and `Expired` expires it.
    * @example
@@ -17716,6 +18431,39 @@ export interface IAppWindows {
 }
 
 /**
+ * Whether an update of the app is being prepared, as a runtime part sees it. While one is, the runtime starts no
+ * program and refuses each with an {@link UpdatePreparingException}, so a module holds back what needs one.
+ */
+export interface IAppUpdates {
+  /**
+   * Whether an update is being prepared now, also for a part that starts during the preparation. It is false again once
+   * the update is given up; an update that goes on stops the runtime instead.
+   */
+  readonly isPreparing: boolean;
+
+  /**
+   * Listens for a preparation that starts, told before the runtime refuses any program for it, or that is given up, told
+   * once programs start again. A preparation whose updater goes away without a word counts as given up. The runtime
+   * withdraws the listener when the part deactivates.
+   *
+   * @param listener Called after each change.
+   * @returns A function that stops the listening.
+   *
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export function follow(context: IRuntimePartContext, hold: () => void, goOn: () => void): () => void {
+   *   if (context.updates.isPreparing)
+   *     hold();
+   *   return context.updates.onChanged(() => context.updates.isPreparing ? hold() : goOn());
+   * }
+   * ```
+   */
+  onChanged(listener: () => void): () => void;
+}
+
+/**
  * The app's shortcuts as a runtime part sees them, so a module that sends keys can refuse them: the window's
  * shortcuts as the person bound them, the stop key, and on macOS the app and window menus' keys.
  */
@@ -17868,7 +18616,8 @@ export interface IRuntimeWebViews {
   list(): readonly WebViewInfo[];
 
   /**
-   * Loads an address in a view, after the origin check.
+   * Loads an address in a view, after the origin check. When an address asked
+   * for after it has loaded first, it loads nothing and answers `Started`.
    *
    * @param id The view's id.
    * @param url The address.
@@ -17900,14 +18649,23 @@ export interface IRuntimeWebViews {
    * app's settings, never from a tool's arguments alone.
    *
    * @param id The view's id.
-   * @param origins The origins.
-   * @returns A promise that settles once the main process applied them.
+   * @param origins The explicit origins for this view. A malformed list clears
+   * the previous list and turns off public navigation for every caller, even
+   * one that only uses lists. The call rejects with `NotAllowed`. Send a valid
+   * list and wait for success before navigating again. If the main process
+   * cannot be reached, do not assume the list was cleared.
+   * @param allowPublicNavigation Whether this view may also navigate to public
+   * HTTP(S) pages, and its pages load public frames and connect `wss:`
+   * WebSockets to public sites; `ws:` ones need an allowed origin. Defaults to false. Existing restricted loads stay restricted.
+   * Returning to the default revokes outstanding public navigation before the
+   * call succeeds. Wait for success before letting an agent act.
+   * @returns A promise that settles once the main process applied both settings.
    * @throws {WebViewFailureException} The promise rejects when the main
    * process refuses or fails the call, or can't be reached.
    * @throws {ModuleDeactivatedException} The promise rejects once the part has
    * deactivated, and nothing is sent.
    */
-  setAllowedOriginsAsync(id: string, origins: readonly string[]): Promise<void>;
+  setAllowedOriginsAsync(id: string, origins: readonly string[], allowPublicNavigation?: boolean): Promise<void>;
 
   /**
    * Marks whether an agent controls a view. While it does, the window keeps the view painted even while it is hidden, so a
@@ -17915,6 +18673,12 @@ export interface IRuntimeWebViews {
    * when control ends, a hidden view hides again. The main process keeps the mark for the view until the view closes, which
    * ends it. The runtime part marks the whole span, from the agent's first call or its opening the view until it closes the
    * view, the person takes over or stops it, or the session ends.
+   *
+   * An agent gets the view only once its open page and frames refuse the print dialog. When the engine refuses that rule, or
+   * doesn't confirm it within 2 seconds, such as for a page that is busy, the view stays the person's and the call fails as
+   * `Unavailable`; no agent may act in the view until a later call succeeds.
+   * For a page that waits for its next page's answer, the call succeeds at once and the rule follows: until it is in, an
+   * `Input` call fails as `Unavailable`, and the next page opens no dialogs until it is loaded again.
    *
    * @param id The view's id.
    * @param isControlled Whether an agent controls the view.
@@ -17925,6 +18689,120 @@ export interface IRuntimeWebViews {
    * deactivated, and nothing is sent.
    */
   setControlledAsync(id: string, isControlled: boolean): Promise<void>;
+
+  /**
+   * Registers the module's filter, which judges each request its views' pages make, as its `webViews.json` declares. The host
+   * asks it only after its own origin and address checks let the request through, so a filter blocks more and never allows
+   * more; a view's own page is never asked about. A module has one filter: a second call replaces the first.
+   *
+   * @param filter The filter.
+   * @returns A release, which changes nothing once another filter replaced it.
+   * @throws {WebViewFailureException} Synchronously, as `NotAllowed`, when the module declares no `filter`.
+   * @example
+   * ```ts
+   * import { WebViewVerdict } from "@noldova/desktop.protocol";
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export function blockAds(context: IRuntimePartContext): () => void {
+   *   return context.webViews.filter({ judge: t => new URL(t.url).hostname === "ads.example" ? WebViewVerdict.Block : WebViewVerdict.Allow });
+   * }
+   * ```
+   */
+  filter(filter: IWebViewFilter): () => void;
+
+  /**
+   * Turns the module's filter on or off for one view, such as for a site the person trusts; it is on when a view opens. What
+   * the page already asked for keeps its answer, so reload the view to load it all.
+   *
+   * @param id The view's id.
+   * @param isFiltered Whether the view is filtered.
+   * @returns A promise that settles once the main process applied it.
+   * @throws {WebViewFailureException} The promise rejects when the main
+   * process refuses the call, as `NotAllowed` when the module declares no `filter`, or fails it, or can't be reached.
+   * @throws {ModuleDeactivatedException} The promise rejects once the part has
+   * deactivated, and nothing is sent.
+   */
+  setFilteredAsync(id: string, isFiltered: boolean): Promise<void>;
+
+  /**
+   * Makes a view's page leave full screen, which puts the window back as it
+   * was at once, whether or not the page still answers. A page that isn't full
+   * screen stays as it is. A `FullScreen` event reports each time a page goes
+   * full screen or leaves it.
+   *
+   * @param id The view's id.
+   * @returns A promise that settles once the window is back.
+   * @throws {WebViewFailureException} The promise rejects when the main
+   * process refuses or fails the call, or can't be reached.
+   * @throws {ModuleDeactivatedException} The promise rejects once the part has
+   * deactivated, and nothing is sent.
+   */
+  leaveFullScreenAsync(id: string): Promise<void>;
+
+  /**
+   * Sets the privacy settings of one of the module's profiles, in place of any it had, for its open views and those that open
+   * later. A page that is already open takes all of them at its next load. The runtime keeps the settings and gives them to
+   * each main process that connects, so a module sets them once, as it activates.
+   *
+   * @param profileKey The profile's key.
+   * @param privacy The settings; `new WebViewPrivacy()` restores the engine's defaults.
+   * @returns A promise that settles once the main process applied them, or at once while none is connected.
+   * @throws {WebViewFailureException} The promise rejects as `NotAllowed` when the module's `webViews.json` declares no
+   * `privacy.settings`, or no `privacy.script` for settings that hold a script, and when the main process can't apply them.
+   * @throws {ModuleDeactivatedException} The promise rejects once the part has
+   * deactivated, and nothing is sent.
+   * @example
+   * ```ts
+   * import { WebViewPrivacy, WebViewThirdPartyCookies } from "@noldova/desktop.protocol";
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export async function protectAsync(context: IRuntimePartContext): Promise<void> {
+   *   await context.webViews.setPrivacyAsync("default", new WebViewPrivacy(WebViewThirdPartyCookies.Block));
+   * }
+   * ```
+   */
+  setPrivacyAsync(profileKey: string, privacy: WebViewPrivacy): Promise<void>;
+
+  /**
+   * Clears what one site stored in one of the module's profiles, such as for bounce-tracking protection: the cookies of the
+   * origin's whole site, and the origin's own storage, cache and service workers. What it stored inside other sites' pages,
+   * which the engine keeps apart for each of them, stays.
+   *
+   * @param profileKey The profile's key.
+   * @param origin The site's origin, such as `https://example.com`.
+   * @returns A promise that settles once it is cleared.
+   * @throws {WebViewFailureException} The promise rejects as `NotAllowed` when the module's `webViews.json` declares no
+   * `privacy.settings`, and when the main process fails the call or can't be reached.
+   * @throws {ModuleDeactivatedException} The promise rejects once the part has
+   * deactivated, and nothing is sent.
+   */
+  clearSiteDataAsync(profileKey: string, origin: string): Promise<void>;
+
+  /**
+   * Asks which of some sites still store something in one of the module's profiles: a cookie of the origin's whole site, or
+   * local storage, a database, a cache, a file or a service worker of the origin itself. What a site keeps only for the open
+   * page, its session storage, doesn't count, nor does the storage other than cookies it keeps inside other sites' pages.
+   *
+   * @param profileKey The profile's key.
+   * @param origins The sites' origins, 1 to 100, each such as `https://example.com`.
+   * @returns Those of the origins that store something, in the order given. It holds no cookie's name or value.
+   * @throws {WebViewFailureException} The promise rejects as `NotAllowed` when the module's `webViews.json` declares no
+   * `privacy.siteUse`, as `Unavailable` when the engine doesn't answer for one of the sites, and when the main process fails
+   * the call or can't be reached.
+   * @throws {ArgumentException} The promise rejects when the profile's key or an origin isn't valid, or there are none or more than 100.
+   * @throws {ModuleDeactivatedException} The promise rejects once the part has
+   * deactivated, and nothing is sent.
+   *
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export async function isStoringAsync(context: IRuntimePartContext, origin: string): Promise<boolean> {
+   *   return (await context.webViews.findStoredSitesAsync("default", [origin])).length > 0;
+   * }
+   * ```
+   */
+  findStoredSitesAsync(profileKey: string, origins: readonly string[]): Promise<readonly string[]>;
 
   /**
    * Clears a profile's cookies, storage and cache, and ends the pending calls
@@ -17961,6 +18839,33 @@ export interface IRuntimeWebViews {
    * ```
    */
   onViewEvent(listener: (event: WebViewEvent) => void): () => void;
+}
+
+/**
+ * A module's filter for its own web views, which `IRuntimeWebViews.filter` registers.
+ */
+export interface IWebViewFilter {
+  /**
+   * Judges one request of a view's page, which waits for the answer. A filter that throws, answers anything but a verdict or the
+   * request's address without some of its query parameters, or takes over 250 ms lets the request through, and the runtime's log
+   * says so once until it answers again. It is asked about a view's own page, of the kind `Page`, only when the module's
+   * `webViews.json` declares `pages`, and can't block that.
+   *
+   * @param request The request.
+   * @returns The verdict, or the cut address the request goes to instead, at once or as a promise; at once costs the page least.
+   */
+  judge(request: WebViewRequest): WebViewVerdict | WebViewCutAddress | Promise<WebViewVerdict | WebViewCutAddress>;
+
+  /**
+   * Gives the stylesheet and the script for a page a view is about to load, which waits for the answer; the host asks it again
+   * for each load and each redirect, and only for a module whose `webViews.json` declares `inject`. One that throws, answers
+   * anything but an injection or `null`, or takes over a second leaves the page without one, and the runtime's log says so once
+   * until it answers again.
+   *
+   * @param document The page.
+   * @returns A promise of the injection, or of `null` for none.
+   */
+  injectAsync?(document: WebViewDocument): Promise<WebViewInjection | null>;
 }
 
 /**
@@ -18456,9 +19361,12 @@ export declare class ToolCall {
    * `Expired` or `Withdrawn` otherwise, and fails it as `Stale` when what the person allowed changed before it acts.
    *
    * @param request The action, subject, title, details, risk and options.
+   * @param signal Withdraws this one request when it aborts, such as when what the request is about is gone: its card
+   * goes away, the decision is `Withdrawn`, and nothing is kept. The call goes on, and one that already returned gives
+   * up its resource's turn. When absent, only the call's own signal withdraws the request.
    * @returns A promise of the decision; it never rejects. A request that is invalid or over a limit, a second one
    * while one waits, one raised after the call ended, and every request while the app has no answerer are
-   * `Denied`, and the module's log says why; a request raised after the call was aborted is `Withdrawn`.
+   * `Denied`, and the module's log says why; a request raised after the call or `signal` was aborted is `Withdrawn`.
    * @example
    * ```ts
    * import {
@@ -18481,7 +19389,7 @@ export declare class ToolCall {
    * }
    * ```
    */
-  public requestPermissionAsync(request: IPermissionRequest): Promise<PermissionOutcome>;
+  public requestPermissionAsync(request: IPermissionRequest, signal?: AbortSignal): Promise<PermissionOutcome>;
 }
 
 /**
@@ -18990,6 +19898,46 @@ export declare class WebViewCenter {
    * @returns A release.
    */
   public listen(moduleId: string, listener: (event: WebViewEvent) => void): () => void;
+
+  /**
+   * Sets a module's filter, in place of any it had.
+   *
+   * @param moduleId The module's id; one that isn't attached gets none.
+   * @param filter The filter.
+   * @returns A release.
+   */
+  public filter(moduleId: string, filter: IWebViewFilter): () => void;
+
+  /**
+   * Keeps a module's privacy settings for one profile, and gives them to the main process now and whenever another connects.
+   *
+   * @param moduleId The module's id; those of one that isn't attached are sent but not kept.
+   * @param profileKey The profile's key.
+   * @param privacy The settings.
+   * @returns A promise that settles once the main process applied them, or at once while none is connected.
+   * @throws {WebViewFailureException} The promise rejects when the main process can't apply them.
+   */
+  public setPrivacyAsync(moduleId: string, profileKey: string, privacy: WebViewPrivacy): Promise<void>;
+
+  /**
+   * Asks the filter of the module that owns a view about one request.
+   *
+   * @param connection The connection that asks.
+   * @param request The request.
+   * @returns A promise of the verdict or of the cut address: `Allow` for any connection but the main process's, for a view no module has and for a
+   * module without a filter.
+   */
+  public judgeAsync(connection: number, request: WebViewRequest): Promise<WebViewVerdict | WebViewCutAddress>;
+
+  /**
+   * Asks the filter of the module that owns a view what to put in a page the view is about to load.
+   *
+   * @param connection The connection that asks.
+   * @param document The page.
+   * @returns A promise of the injection: `null` for any connection but the main process's, for a view no module has and for a
+   * module whose filter gives none.
+   */
+  public injectAsync(connection: number, document: WebViewDocument): Promise<WebViewInjection | null>;
 
   /**
    * Sends one call to the main process.

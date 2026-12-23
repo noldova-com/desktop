@@ -23,6 +23,8 @@ export interface IPreloadBridge {
   onCloseRequest(listener: (requestId: string, kind: string) => void): () => void;
   answerClose(requestId: string, isSaved: boolean): Promise<boolean>;
   holdClose(requestId: string): Promise<boolean>;
+
+  setUnsavedText(hasUnsavedText: boolean): Promise<boolean>;
   onUpdateSaveRequest(listener: (requestId: string) => void): () => void;
   answerUpdateSave(requestId: string, problems: readonly string[]): Promise<boolean>;
   readStartup(): Promise<unknown>;
@@ -30,7 +32,8 @@ export interface IPreloadBridge {
   actOnStartup(action: string): Promise<boolean>;
   readLayout(): Promise<unknown>;
   writeLayout(layout: JsonObject): Promise<unknown>;
-  request(method: string, payload: JsonValue): Promise<unknown>;
+  request(method: string, payload: JsonValue, id: number): Promise<unknown>;
+  cancelRequest(id: number): void;
   onEvent(listener: (name: string, payload: unknown) => void): () => void;
   readBuild(): Promise<unknown>;
   copyText(text: string): Promise<boolean>;
@@ -60,6 +63,8 @@ export interface IPreloadBridge {
   setMenuBar(menuBar: JsonObject): void;
   onMenuCommand(listener: (id: string) => void): () => void;
   onNotificationOpened(listener: (id: string) => void): () => void;
+  onCommandWaiting(listener: () => void): () => void;
+  onFileDialogOpened(listener: () => void): () => void;
   onQuitQuestion(listener: (question: unknown) => void): () => void;
   answerQuit(choice: string): Promise<boolean>;
   readTrayAvailable(): Promise<unknown>;
@@ -69,16 +74,18 @@ export interface IPreloadBridge {
   readMaximized(): Promise<unknown>;
   onMaximized(listener: (isMaximized: unknown) => void): () => void;
   actOnWindow(action: string): Promise<unknown>;
+  takeCommand(): Promise<unknown>;
   takeOpenPath(hasOpener: boolean): Promise<unknown>;
-  openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null, downloads: string): Promise<unknown>;
+  openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null, downloads: string, sessionKey: string | null): Promise<unknown>;
   listWebViewDownloads(moduleId: string): Promise<unknown>;
   actOnWebViewDownload(moduleId: string, download: string, action: string): Promise<boolean>;
   attachWebView(moduleId: string, view: string, contentsId: number): Promise<unknown>;
-  navigateWebView(moduleId: string, view: string, url: string): Promise<unknown>;
+  navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean): Promise<unknown>;
   actOnWebView(moduleId: string, view: string, action: string): Promise<unknown>;
   zoomWebView(moduleId: string, view: string, change: string | number | null): Promise<unknown>;
   findInWebView(moduleId: string, view: string, request: string | JsonObject): Promise<unknown>;
-  closeWebView(moduleId: string, view: string): void;
+  closeWebView(moduleId: string, view: string, keepsSession: boolean): void;
+  keepWebViewPanes(panes: readonly JsonObject[]): void;
   keepWebViews(views: readonly (readonly [string, string])[]): unknown;
   expectWebView(moduleId: string, view: string): unknown;
   setWebViewShortcuts(keys: readonly string[]): void;

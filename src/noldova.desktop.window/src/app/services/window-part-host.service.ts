@@ -39,7 +39,7 @@ import type { IInAppBrowser } from "../interfaces/i-in-app-browser.js";
 import type { ILinkOpenOptions } from "../interfaces/i-link-open-options.js";
 import type { ISelectionSource } from "../interfaces/i-selection-source.js";
 import type { IUndoProvider } from "../interfaces/i-undo-provider.js";
-import type { IWebViewHandle } from "../interfaces/i-web-view-handle.js";
+import type { IOwnedWebView } from "../interfaces/i-owned-web-view.js";
 import type { IWindowPalette } from "../interfaces/i-window-palette.js";
 import type { IWindowPart } from "../interfaces/i-window-part.js";
 import type { IWindowPartContext } from "../interfaces/i-window-part-context.js";
@@ -106,6 +106,7 @@ import { UndoService } from "./undo.service.js";
 import { ViewDialogService } from "./view-dialog.service.js";
 import { UnknownIconsService } from "./unknown-icons.service.js";
 import { ViewInstancesService } from "./view-instances.service.js";
+import { WaitingCommandService } from "./waiting-command.service.js";
 import { WebViewService } from "./web-view.service.js";
 import { WindowRowOverlayService } from "./window-row-overlay.service.js";
 import { WindowTranslucencyService } from "./window-translucency.service.js";
@@ -123,6 +124,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly edits: EditTargetService = inject(EditTargetService);
   private readonly undo: UndoService = inject(UndoService);
   private readonly openPaths: OpenPathService = inject(OpenPathService);
+  private readonly waitingCommands: WaitingCommandService = inject(WaitingCommandService);
   private readonly labels: TabLabelService = inject(TabLabelService);
   private readonly renames: TabRenameService = inject(TabRenameService);
   private readonly commands: CommandService = inject(CommandService);
@@ -153,6 +155,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private documentLists: (readonly [string, string, (instances: readonly string[] | null) => void])[] = [];
   private readonly activatingModules: Set<string> = new Set();
   private readonly startedModules: Set<string> = new Set();
+  private readonly settledModules: Set<string> = new Set();
   private moduleOrder: readonly string[] = [];
   private runtimeActive: ReadonlySet<string> = new Set();
   private runtimeCommands: readonly CommandContribution[] = [];
@@ -165,6 +168,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly searchSourcesValue: WritableSignal<readonly SearchSourceContribution[]> = signal([]);
   private readonly revisionsValue: WritableSignal<ReadonlyMap<string, number>> = signal(new Map());
   private readonly changedModules: Set<string> = new Set();
+  private unsavedTextCount: number = 0;
   private connection: number = 0;
   private isReady: boolean = false;
   private isTimingStartup: boolean = this.bridge.isTimingStartup;
@@ -227,8 +231,8 @@ export class WindowPartHostService implements IWindowPartHost {
     return Object.isUndefined(owner) ? 0 : revisions.get(owner) ?? 0;
   }
 
-  public requestAsync(method: string, payload: JsonValue): Promise<JsonValue> {
-    return this.bridge.requestAsync(method, payload);
+  public requestAsync(method: string, payload: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
+    return this.bridge.requestAsync(method, payload, signal);
   }
 
   public onEvent(name: string, listener: (payload: JsonValue) => void): () => void {
@@ -308,9 +312,9 @@ export class WindowPartHostService implements IWindowPartHost {
   }
 
   public openWebViewAsync(context: IWindowPartContext, moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null,
-    downloads: WebViewDownloads): Promise<IWebViewHandle> {
+    downloads: WebViewDownloads, sessionKey: string | null): Promise<IOwnedWebView> {
     const injector = this.createPartInjector(context, computed(() => tab.equals(this.layout.layout().documents.active)));
-    return this.webViews.openAsync(moduleId, pane, tab, profileKey, name, downloads, injector);
+    return this.webViews.openAsync(moduleId, pane, tab, profileKey, name, downloads, sessionKey, injector);
   }
 
   public onWebViewDownload(moduleId: string, listener: (download: WebViewDownload) => void): () => void {
@@ -368,6 +372,15 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.documentInstances.onClosed(name, listener);
   }
 
+  public registerUnsavedText(): () => void {
+    this.unsavedTextCount++;
+    this.reportUnsavedText(true);
+    return () => {
+      if (--this.unsavedTextCount === 0)
+        this.reportUnsavedText(false);
+    };
+  }
+
   public registerCloseCheck(name: string, check: (instance: string) => Promise<boolean>): () => void {
     return this.injector.get(CloseCheckService).register(name, check);
   }
@@ -377,8 +390,11 @@ export class WindowPartHostService implements IWindowPartHost {
   }
 
   public listOpenDocumentsAsync(moduleId: string, name: string): Promise<readonly string[] | null> {
-    if (!this.isActivating)
-      return Promise.resolve(this.documentInstances.instancesOf(name));
+    if (this.settledModules.has(moduleId))
+      return Promise.resolve(this.isLayoutLoaded ? [...new Set([
+        ...this.documentInstances.instancesOf(name),
+        ...[...this.startOpens, ...this.pendingOpens].filter(t => t.moduleId === moduleId && t.name === name).map(t => t.instance)
+      ])] : null);
     return new Promise(resolve => this.documentLists.push([moduleId, name, resolve]));
   }
 
@@ -571,6 +587,10 @@ export class WindowPartHostService implements IWindowPartHost {
     this.labels.setWaiting(tabKey, isWaiting);
   }
 
+  public setTabNote(tabKey: string, note: string | null): void {
+    this.labels.setNote(tabKey, note);
+  }
+
   public registerSelectionSource(element: HTMLElement, source: ISelectionSource): () => void {
     return this.edits.registerSource(element, source);
   }
@@ -649,6 +669,10 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.isReady && this.connection === connection;
   }
 
+  private reportUnsavedText(hasUnsavedText: boolean): void {
+    this.bridge.setUnsavedTextAsync(hasUnsavedText).catch((error: unknown) => this.errors.handleError(error));
+  }
+
   private async reloadAsync(connection: number, report: ModuleStatusList | null = null): Promise<void> {
     if (!this.isConnected(connection))
       return;
@@ -691,6 +715,7 @@ export class WindowPartHostService implements IWindowPartHost {
     }
     this.replayPending(openAtStart);
     await this.openPaths.takeAsync();
+    this.waitingCommands.start();
     this.markStartup(Resources.startupLayoutRestored);
     this.isTimingStartup = false;
   }
@@ -784,6 +809,7 @@ export class WindowPartHostService implements IWindowPartHost {
   }
 
   private async reconnectPartAsync(activation: WindowPartActivation): Promise<boolean> {
+    this.settledModules.add(activation.context.moduleId);
     try {
       return await activation.part.reconnectAsync();
     }
@@ -860,6 +886,8 @@ export class WindowPartHostService implements IWindowPartHost {
     const started = new Set(this.activations.filter(t => this.startedModules.has(t.context.moduleId)).flatMap(t => t.context.documents).map(t => t.name));
     this.replayViews();
     this.documentInstances.reconcile(started);
+    for (const activation of this.activations)
+      this.settledModules.add(activation.context.moduleId);
     for (const [, name, resolve] of this.documentLists.splice(0))
       resolve(this.documentInstances.instancesOf(name));
   }
@@ -1010,6 +1038,7 @@ export class WindowPartHostService implements IWindowPartHost {
       activation.context.announceDependency(dependency, true, this.dependencyListenerFailure(status.id));
     this.activations.push(activation);
     this.changedModules.add(status.id);
+    this.settledModules.delete(status.id);
     this.activatingModules.add(status.id);
     try {
       await part.activateAsync(activation.context);

@@ -12,6 +12,8 @@ export enum WebViewEventKind {
   State = "State",
   LoadFailed = "LoadFailed",
   NavigationRefused = "NavigationRefused",
+  LinkPressed = "LinkPressed",
+  PageUsed = "PageUsed",
   FrameNavigationRefused = "FrameNavigationRefused",
   Crashed = "Crashed",
   ProfileCleared = "ProfileCleared",
@@ -25,5 +27,7 @@ export enum WebViewEventKind {
   Found = "Found",
   Favicon = "Favicon",
   Controlled = "Controlled",
-  Download = "Download"
+  FullScreen = "FullScreen",
+  Download = "Download",
+  ContextMenu = "ContextMenu"
 }

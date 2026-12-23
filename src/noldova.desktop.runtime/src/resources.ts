@@ -79,6 +79,9 @@ export class Resources {
   public static readonly optionalDependencyAbsent: string = "the app doesn't include it.";
   public static readonly webViewPaneField: string = "pane";
   public static readonly webViewProfileKeyField: string = "profileKey";
+  public static readonly webViewPrivacyField: string = "privacy";
+  public static readonly webViewOriginField: string = "origin";
+  public static readonly webViewOriginsField: string = "origins";
   public static readonly webViewMethodField: string = "method";
   public static readonly webViewParamsField: string = "params";
   public static readonly webViewTimeoutField: string = "timeoutMilliseconds";
@@ -111,6 +114,7 @@ export class Resources {
   public static readonly previousMainProcessLogFileName: string = "main.previous.log";
   public static readonly startLogPrefix: string = "start-";
   public static readonly startLogExtension: string = ".log";
+  public static readonly waitingSuffix: string = ".waiting";
   public static readonly copyRecordPrefix: string = "copy-";
   public static readonly discoveryFileName: string = "runtime.json";
   public static readonly backupsFolderName: string = "backups";
@@ -164,18 +168,37 @@ export class Resources {
   public static readonly readFreePagesStatement: string = "PRAGMA freelist_count";
   public static readonly freePagesColumn: string = "freelist_count";
   public static readonly reclaimPagesPerStep: number = 1_024;
+  public static readonly flushDatabaseStatement: string = "PRAGMA wal_checkpoint(FULL)";
+  public static readonly flushWithoutWaitingStatement: string = "PRAGMA wal_checkpoint(PASSIVE)";
+  public static readonly fullFlushStatement: string = "PRAGMA checkpoint_fullfsync = ON";
+  public static readonly plainFlushStatement: string = "PRAGMA checkpoint_fullfsync = OFF";
+  public static readonly keepLogStatement: string = "PRAGMA wal_autocheckpoint = 0";
+  public static readonly emptyLogAtTimesStatement: string = "PRAGMA wal_autocheckpoint = 1000";
+  public static readonly fullLogFlushStatement: string = "PRAGMA fullfsync = ON";
+  public static readonly readUserVersionStatement: string = "PRAGMA user_version";
+  public static readonly saveNotCommitted: string = "its transaction is still open";
+  public static readonly backgroundLogLimitBytes: number = 4_096_000;
+  public static readonly backgroundSaveBusyTimeout: number = 1_000;
+  public static readonly readBusyTimeoutStatement: string = "PRAGMA busy_timeout";
+  public static readonly busyTimeoutColumn: string = "timeout";
   public static readonly truncateLogStatement: string = "PRAGMA wal_checkpoint(TRUNCATE)";
   public static readonly busyColumn: string = "busy";
   public static readonly checkpointBusy: number = 1;
   public static readonly writeAheadLogSuffix: string = "-wal";
-  public static readonly flushFileMode: string = "r+";
   public static readonly newDatabaseLimitBytes: number = 65_536;
   public static readonly unreadableFolderInfix: string = "-unreadable-";
   public static readonly rollbackJournalStatement: string = "PRAGMA journal_mode = DELETE";
   public static readonly databaseFileSuffixes: readonly string[] = [String.empty, "-wal", "-shm", "-journal"];
   public static readonly recordSuffix: string = "-record";
+  public static readonly uncheckedSuffix: string = "-unchecked";
+  public static readonly unreportedSuffix: string = "-unreported";
+  public static readonly damagedSuffix: string = "-damaged";
+  public static readonly daysSuffix: string = "-days";
+  public static readonly backupDaysPattern: RegExp = /^(?:\d{8}\n)+$/u;
+  public static readonly backupDayLength: number = 8;
+  public static readonly backupGoodDays: number = 7;
   public static readonly recordSeparator: string = " ";
-  public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record", "-source"];
+  public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record", "-source", "-unchecked", "-unreported", "-damaged", "-days"];
   public static readonly backupSpaceMargin: number = 1.1;
   public static readonly minimumMigrationSpaceBytes: number = 100_000_000;
   public static readonly windowsTemporaryVariables: readonly string[] = ["TMP", "TEMP", "USERPROFILE"];
@@ -184,11 +207,23 @@ export class Resources {
   public static readonly bytesPerMegabyte: number = 1_000_000;
   public static readonly megabytesLocale: string = "en-US";
   public static readonly backupPagesPerStep: number = 1024;
+  public static readonly snapshotRetryPause: number = 50;
   public static readonly startProgressFileName: string = "start-progress.txt";
   public static readonly startProgressInterval: number = 1_000;
   public static readonly unmeasuredStepLimit: number = 900_000;
-  public static readonly startProgressWaitPattern: RegExp = /^\d+ \d+ (\d+)$/u;
-  public static readonly startProgressAnnouncementPattern: RegExp = /^([1-9]\d{0,8}) \d+ (\d+)$/u;
+  public static readonly startProgressWaitPattern: RegExp = /^\d+ \d+ (\d+)(?: migrate)?$/u;
+  public static readonly startProgressAnnouncementPattern: RegExp = /^([1-9]\d{0,8}) \d+ (\d+)(?: migrate)?$/u;
+  public static readonly startActivityPattern: RegExp = /^([1-9]\d{0,8}) \d+(?: \d+)? (migrate)$/u;
+  public static readonly permitSuffixPattern: RegExp = /^\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\.quit)?$/u;
+  public static readonly backupActivityPattern: RegExp = /^([1-9]\d{0,8}) \d+ (copy|verify) ([0-9a-f-]{36})$/u;
+  public static readonly quitSuffix: string = ".quit";
+  public static readonly startupCancelled: string = "The app quit while it was preparing the backup.";
+  public static readonly copyActivity: string = "copy";
+  public static readonly verifyActivity: string = "verify";
+  public static readonly migrateActivity: string = "migrate";
+  public static readonly copyingDatabase: string = "Copying your data";
+  public static readonly checkingBackup: string = "Checking the copy of your data";
+  public static readonly migratingDatabase: string = "Updating your data";
   public static readonly historyTableName: string = "migration_history";
   public static readonly createHistoryStatement: string = "CREATE TABLE migration_history (position INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE) STRICT";
   public static readonly readHistoryStatement: string = "SELECT position, id FROM migration_history ORDER BY position";
@@ -241,7 +276,120 @@ export class Resources {
   };
   public static readonly forgetWindowStateStatement: string = "DELETE FROM window_states WHERE device = ? AND window = ?";
   public static readonly databaseBusyTimeout: number = 30_000;
+  public static readonly flushRetryPause: number = 5;
   public static readonly messageEvent: string = "message";
+  public static readonly backupVerificationScript: string = [
+    "const { DatabaseSync } = require('node:sqlite');",
+    "const { parentPort, workerData } = require('node:worker_threads');",
+    "const database = new DatabaseSync(workerData.file, { readOnly: true });",
+    "try {",
+    "  const rows = database.prepare(workerData.statement).all();",
+    "  parentPort.postMessage(rows.map(row => row[workerData.column]));",
+    "} finally {",
+    "  database.close();",
+    "}"
+  ].join("\n");
+  public static readonly backupCheckScript: string = [
+    "const { DatabaseSync } = require('node:sqlite');",
+    "const damaged = [11, 26];",
+    "try {",
+    "  const database = new DatabaseSync(process.argv[1], { readOnly: true });",
+    "  const rows = database.prepare('PRAGMA integrity_check').all();",
+    "  database.close();",
+    "  process.stdout.write(rows.map(row => row.integrity_check).join('\\n'));",
+    "} catch (error) {",
+    "  if (!damaged.includes(Number(error.errcode) % 256))",
+    "    throw error;",
+    "  process.stdout.write(error.message);",
+    "}"
+  ].join("\n");
+  public static readonly openModeParameter: string = "mode";
+  public static readonly existingFileMode: string = "rw";
+  public static readonly flushStopLimit: number = 5_000;
+  public static readonly flushStateIndex: number = 0;
+  public static readonly flushStopIndex: number = 1;
+  public static readonly flushWaiting: number = 0;
+  public static readonly flushRunning: number = 1;
+  public static readonly flushEnded: number = 2;
+  public static readonly flushStopped: number = 3;
+  public static readonly databaseFlushScript: string = [
+    "const { DatabaseSync } = require('node:sqlite');",
+    "const { parentPort, workerData } = require('node:worker_threads');",
+    "const { state } = workerData;",
+    "if (Atomics.compareExchange(state, workerData.stateIndex, workerData.waiting, workerData.running) === workerData.waiting) {",
+    "  try {",
+    "    const database = new DatabaseSync(new URL(workerData.location), { timeout: 0 });",
+    "    try {",
+    "      const deadline = performance.now() + workerData.timeout;",
+    "      const flush = () => {",
+    "        const row = database.prepare(workerData.statement).get();",
+    "        return row.log === row.checkpointed ? row[workerData.column] : workerData.busy;",
+    "      };",
+    "      database.exec(workerData.synchronous);",
+    "      database.exec(workerData.fullFlush);",
+    "      let answer = flush();",
+    "      while (answer === workerData.busy && performance.now() < deadline && Atomics.wait(state, workerData.stopIndex, 0, workerData.pause) === 'timed-out')",
+    "        answer = flush();",
+    "      parentPort.postMessage(answer);",
+    "    } finally {",
+    "      database.close();",
+    "    }",
+    "  } finally {",
+    "    Atomics.store(state, workerData.stateIndex, workerData.ended);",
+    "    Atomics.notify(state, workerData.stateIndex);",
+    "  }",
+    "} else",
+    "  parentPort.postMessage(workerData.busy);"
+  ].join("\n");
+  public static readonly backgroundSavesScript: string = [
+    "const { closeSync, fdatasyncSync, fstatSync, openSync } = require('node:fs');",
+    "const { DatabaseSync } = require('node:sqlite');",
+    "const { parentPort, workerData } = require('node:worker_threads');",
+    "const { state } = workerData;",
+    "if (Atomics.compareExchange(state, workerData.stateIndex, workerData.waiting, workerData.running) === workerData.waiting) {",
+    "  let database = null;",
+    "  let log = null;",
+    "  process.on('exit', () => {",
+    "    try {",
+    "      if (log !== null)",
+    "        closeSync(log);",
+    "      database?.close();",
+    "    } finally {",
+    "      Atomics.store(state, workerData.stateIndex, workerData.ended);",
+    "      Atomics.notify(state, workerData.stateIndex);",
+    "    }",
+    "  });",
+    "  database = new DatabaseSync(new URL(workerData.location), { timeout: workerData.timeout });",
+    "  for (const setting of workerData.settings)",
+    "    database.exec(setting);",
+    "  const readVersion = () => database.prepare(workerData.version).get().user_version;",
+    "  readVersion();",
+    "  log = openSync(workerData.log, 'r+');",
+    "  const save = () => {",
+    "    fdatasyncSync(log);",
+    "    return fstatSync(log).size >= workerData.logLimit;",
+    "  };",
+    "  const restart = () => database.prepare(workerData.restart).get().busy !== workerData.busy;",
+    "  const begin = () => {",
+    "    try {",
+    "      database.exec(workerData.begin);",
+    "    } catch (error) {",
+    "      if (error.errcode % workerData.codeModulus !== workerData.busyCode)",
+    "        throw error;",
+    "      return false;",
+    "    }",
+    "    database.exec(`${workerData.version} = ${readVersion()}`);",
+    "    database.exec(workerData.commit);",
+    "    return true;",
+    "  };",
+    "  parentPort.on('message', step => {",
+    "    if (step === null || Atomics.load(state, workerData.stopIndex) === 1)",
+    "      parentPort.close();",
+    "    else",
+    "      parentPort.postMessage(step === workerData.restartStep ? restart() : step === workerData.beginStep ? begin() : save());",
+    "  });",
+    "}"
+  ].join("\n");
   public static readonly windowStateWriterScript: string = [
     "const { DatabaseSync } = require('node:sqlite');",
     "const { parentPort, workerData } = require('node:worker_threads');",
@@ -268,6 +416,8 @@ export class Resources {
   public static readonly memoryDatabaseLocation: string = ":memory:";
   public static readonly sqlitePrimaryCodeModulus: number = 256;
   public static readonly ioErrorCode: number = 10;
+  public static readonly sqliteCorruptCode: number = 11;
+  public static readonly damagedErrorCodes: readonly number[] = [11, 26];
   public static readonly fullErrorCode: number = 13;
   public static readonly ioErrorNames: readonly string[] = [
     "SQLITE_IOERR",
@@ -339,14 +489,19 @@ export class Resources {
   public static readonly temporaryFolderRemoveDelay: number = 25;
   public static readonly exclusiveWriteFlag: string = "wx";
   public static readonly temporarySuffix: string = ".tmp";
+  public static readonly cloneFolderSuffix: string = "-clone";
   public static readonly removalIntentSuffix: string = ".removing";
   public static readonly removalAttempts: number = 20;
   public static readonly backupInfix: string = "-before-migration-";
   public static readonly updateBackupInfix: string = "-before-update-";
   public static readonly backupExtension: string = ".sqlite";
   public static readonly backupGuardFileName: string = ".backup-guard";
-  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source)?$/u;
+  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-unchecked|-unreported|-damaged|-days|-clone)?$/u;
   public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-before-(?:migration|update)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
+  public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-(?:[2-9]|[1-9]\d+)|update)-(\d{8}T\d{6}Z)\.sqlite\.tmp(?:-journal|-wal|-shm|-clone)?$/u;
+  public static readonly timestampPattern: RegExp = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/u;
+  public static readonly timestampReplacement: string = "$1-$2-$3T$4:$5:$6Z";
+  public static readonly uncheckedBackupPattern: RegExp = /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-before-migration-\d+-\d{8}T\d{6}Z\.sqlite$/u;
   public static readonly backupTailPattern: RegExp = /^(?:(\d+)-)?(\d{8}T\d{6}Z)\.sqlite$/;
   public static readonly discoveryFormatVersion: number = 1;
   public static readonly declarationsFormatVersion: number = 2;
@@ -448,9 +603,19 @@ export class Resources {
   public static readonly macDenyKind: string = "deny";
   public static readonly commandTimeoutMilliseconds: number = 30_000;
   public static readonly webViewListTimeoutMilliseconds: number = 30_000;
+  public static readonly webViewFilterTimeoutMilliseconds: number = 250;
+  public static readonly webViewLateVerdictKeepMilliseconds: number = 2_000;
+  public static readonly webViewInjectTimeoutMilliseconds: number = 1_000;
+  public static readonly webViewVerdictInvalid: string = "A web view filter answers Allow, Block, or the request's address without some of its query parameters.";
+  public static readonly payloadPath: string = "$";
+  public static readonly webViewRequestsInvalid: string = "The requests a web view filter judges must be a list.";
   public static readonly commandOutputLimit: number = 1024 * 1024;
   public static readonly ownershipReleased: string = "The data directory's ownership has been released.";
   public static readonly systemRootMissing: string = "SystemRoot is not set, so the Windows system tools cannot be found.";
+  public static readonly loggedProblemLines: number = 3;
+  public static readonly problemSeparator: string = "; ";
+  public static readonly damagedDatabaseText: string = "Some of its data may be missing or wrong.";
+  public static readonly noCheckedBackup: string = "There is no older backup that passed its check.";
   public static readonly backupUnverified: string = "The database backup did not pass its integrity check.";
   public static readonly shellDatabaseName: string = "shell database";
   public static readonly moduleDatabaseExtension: string = ".sqlite";
@@ -681,7 +846,7 @@ export class Resources {
   public static readonly panelSizeTitle: string = "Interface text size";
   public static readonly panelSizeDescription: string = "The size of interface text, in pixels; spacing and controls scale with it.";
   public static readonly messageSizeTitle: string = "Message text size";
-  public static readonly messageSizeDescription: string = "The size of prose you read and write, in pixels.";
+  public static readonly messageSizeDescription: string = "The size of messages and other text you read and write, in pixels.";
   public static readonly codeSizeTitle: string = "Code text size";
   public static readonly codeSizeDescription: string = "The size of code, in pixels.";
   public static readonly minimumTextSize: number = 12;
@@ -880,6 +1045,13 @@ export class Resources {
   public static readonly fileShareUnknown: string = "The shared file is unknown or has ended.";
   public static readonly sharedFileOutside: string = "The file to share is outside the module's own data and work folders, so it is not shared.";
   public static readonly sharedFileNotRegular: string = "The file to share is not a regular file, so it is not shared.";
+  public static readonly nullCharacter: string = "\u0000";
+  public static readonly trashNameRefused: string = "An item to move to the trash is named by its name in its folder, never by a path, so nothing was moved.";
+  public static readonly trashFolderOutside: string = "The folder is outside the module's own data and work folders, so nothing was moved to the trash.";
+  public static readonly trashFolderNotFolder: string = "The folder is a link or not a folder, so nothing was moved to the trash.";
+  public static readonly trashItemMissing: string = "The item is no longer there, so nothing was moved to the trash.";
+  public static readonly trashItemUnsafe: string = "The item's folder changed or can't be used, so nothing was moved to the trash.";
+  public static readonly trashItemRefused: string = "The system did not move the item to its trash, and nothing was deleted instead.";
   public static readonly sharedMediaType: string = "application/octet-stream";
   public static readonly mainProcessRefusedAgain: string = "The runtime refused this app's main process, also after the app restarted it from its own program.";
   public static readonly handshakeUnanswered: string = "The handshake has not been answered yet.";
@@ -921,12 +1093,13 @@ export class Resources {
   public static readonly mixedPartPattern: RegExp = /^(?=.*[0-9])(?=.*[a-z])(?=.*[A-Z])/;
   public static readonly tokenTextPattern: RegExp = /^[A-Za-z0-9+=]+$/;
   public static readonly identifierPattern: RegExp = /^[A-Z][a-z]{2,}(?:[A-Z][a-z]{2,})+$/;
+  public static readonly backupValuePattern: RegExp = /^[a-z][a-z0-9-]{0,30}-before-(?:migration-\d{1,6}|update)-\d{8}T\d{6}Z$/;
   public static readonly tokenPartAverageLength: number = 12;
-  public static readonly urlCredentialsPattern: RegExp = /([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\s/?#]+@/g;
+  public static readonly urlCredentialsPattern: RegExp = /(?<=[A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\s/?#]+@/g;
   public static get urlCredentialsReplacement(): string {
-    return `$1${Resources.redactedValue}@`;
+    return `${Resources.redactedValue}@`;
   }
-  public static readonly emailPattern: RegExp = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
+  public static readonly wordOrEmailPattern: RegExp = /[\p{L}\p{N}._%+-]+(@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,})?/gu;
   public static readonly pathSeparatorPattern: RegExp = /[\\/]/;
   public static readonly pathSeparatorSource: string = "(?:\\\\{1,2}|/)";
   public static readonly nameEndSource: string = "(?=[.,;:!?)\\]}]*(?:$|[\\\\/\"'`<>|]|\\s(?![^\\s\\\\/\"'`<>|]+[\\\\/])))";
@@ -1079,49 +1252,16 @@ export class Resources {
     [".zshenv", ".zprofile", ".zshrc", ".zlogin", ".bash_profile", ".bash_login", ".bashrc", ".profile"];
   public static readonly profilesUnwatched: string =
     "The shell's profile files are not watched, so a change to them reaches the programs modules start only after the app restarts.\n";
-  public static readonly windowsPowerShellPath: readonly string[] = ["System32", "WindowsPowerShell", "v1.0", "powershell.exe"];
-  public static readonly windowsEnvironmentArguments: readonly string[] = ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand"];
-  public static readonly windowsEnvironmentScript: string = [
-    "$ErrorActionPreference = 'Stop'",
-    "function Read-Scope($key) {",
-    "  $variables = @{}",
-    "  if ($null -ne $key) {",
-    "    foreach ($name in $key.GetValueNames()) {",
-    "      $kind = $key.GetValueKind($name)",
-    "      if ($name -ne '' -and ($kind -eq 'String' -or $kind -eq 'ExpandString')) {",
-    "        $variables[$name] = @([string]$key.GetValue($name, '', 'DoNotExpandEnvironmentNames'), ($kind -eq 'ExpandString'))",
-    "      }",
-    "    }",
-    "    $key.Dispose()",
-    "  }",
-    "  return $variables",
-    "}",
-    "while ($null -ne ($id = [Console]::In.ReadLine())) {",
-    "  $machine = Read-Scope ([Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment'))",
-    "  $user = Read-Scope ([Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment'))",
-    "  $json = ConvertTo-Json -Compress -Depth 4 -InputObject @{ id = $id; machine = $machine; user = $user }",
-    "  [Console]::Out.WriteLine([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json)))",
-    "  [Console]::Out.Flush()",
-    "}"
-  ].join("\n");
-  public static readonly windowsEnvironmentReadMilliseconds: number = 60_000;
-  public static readonly requestIdKey: string = "id";
-  public static readonly machineVariablesKey: string = "machine";
-  public static readonly userVariablesKey: string = "user";
   public static readonly windowsVariableMark: string = "%";
-  public static readonly utf16Encoding: BufferEncoding = "utf16le";
   public static readonly carriageReturnPattern: RegExp = /\r$/u;
   public static readonly maximumLineLength: number = 4_194_304;
-  public static readonly windowsEnvironmentLineDropped: string = "Windows PowerShell wrote a line that answers no read of the environment under way, so it was dropped.\n";
-  public static readonly windowsEnvironmentSystemRootMissing: string = "SystemRoot is not set, so Windows PowerShell can't be found.";
-  public static readonly windowsEnvironmentOutputInvalid: string = "Windows PowerShell did not write the machine's and the person's variables as text.";
+
+  public static formatEnvironmentUnsettled(reads: number): string {
+    return `The saved variables changed in each of ${reads} reads.`;
+  }
 
   public static formatEnvironmentUnread(reason: string): string {
     return `Programs start with the last environment read, or the app's own, since the person's current environment could not be read: ${reason}\n`;
-  }
-
-  public static formatWindowsEnvironmentTimedOut(milliseconds: number): string {
-    return `Windows PowerShell did not answer within ${milliseconds / 1000} seconds.`;
   }
 
   public static formatLoginShellTimedOut(shell: string, milliseconds: number): string {
@@ -1250,9 +1390,13 @@ export class Resources {
   public static readonly unknownUserId: number = -1;
   public static readonly isSameUserFunction: "isSameUser" = "isSameUser";
   public static readonly isElevatedFunction: "isElevated" = "isElevated";
+  public static readonly readEnvironmentKeyFunction: "readEnvironmentKey" = "readEnvironmentKey";
+  public static readonly registryVariableLength: number = 3;
+  public static readonly environmentKeyReads: number = 10;
   public static readonly readProcessPathFunction: "readProcessPath" = "readProcessPath";
   public static readonly readEnvironmentFunction: "readEnvironment" = "readEnvironment";
   public static readonly readVolumeFunction: "readVolume" = "readVolume";
+  public static readonly cloneFileFunction: "cloneFile" = "cloneFile";
   public static readonly readResponsibleProcessIdFunction: "readResponsibleProcessId" = "readResponsibleProcessId";
   public static readonly disclaimSystemFunction: string = "responsibility_spawnattrs_setdisclaim";
   public static readonly responsibleSystemFunction: string = "responsibility_get_pid_responsible_for_pid";
@@ -1578,8 +1722,9 @@ export class Resources {
     return `No client reached the runtime within its launch timeout of ${launchTimeout} ms, so it stopped.${Resources.lineEnd}`;
   }
 
-  public static formatExitForced(limit: number, resources: readonly string[]): string {
-    return `The runtime stopped, but its process still ran ${limit} ms later, so it was ended. Still open: ${resources.join(", ")}.${Resources.lineEnd}`;
+  public static formatExitForced(limit: number, exitCode: string, resources: readonly string[]): string {
+    const open = resources.length > 0 ? resources.join(", ") : "nothing that Node.js lists";
+    return `The runtime stopped, but its process still ran ${limit} ms later, so it was ended. Its exit code would have been ${exitCode}. Still open: ${open}.${Resources.lineEnd}`;
   }
 
   public static formatStopStepsFailed(count: number): string {
@@ -1736,7 +1881,7 @@ export class Resources {
   }
 
   public static formatDatabaseBusy(file: string): string {
-    return `The database ${file} was busy with another connection until its wait ran out, so the space its deletes freed wasn't all given back; try again once that connection ends.`;
+    return `The database ${file} was busy with another connection until its wait ran out; try again once that connection ends.`;
   }
 
   public static formatNoModuleDatabase(moduleId: string): string {
@@ -1791,6 +1936,10 @@ export class Resources {
     return `${root}${Resources.movedFolderInfix}${timestamp}`;
   }
 
+  public static formatBusyTimeout(milliseconds: number): string {
+    return `${Resources.readBusyTimeoutStatement} = ${milliseconds}`;
+  }
+
   public static formatTimestamp(moment: Date): string {
     return moment.toISOString().replace(Resources.timestampSeparatorPattern, String.empty);
   }
@@ -1825,6 +1974,10 @@ export class Resources {
 
   public static formatNotificationModuleInactive(moduleId: string, kind: string): string {
     return `The notification kind ${kind} belongs to ${moduleId}, which is not an active module.`;
+  }
+
+  public static formatWaitingCommandNotAllowed(moduleId: string, command: string): string {
+    return `The module ${moduleId} may not offer the command ${command} for what waits for the person; it must be its own or a dependency's.`;
   }
 
   public static formatNotificationCommandNotAllowed(moduleId: string, command: string): string {
@@ -1971,6 +2124,14 @@ export class Resources {
     return `${moduleId}: ${line}\n`;
   }
 
+  public static formatRegistrationNotReleased(error: string): string {
+    return `Removing one of the module's registrations as it stopped failed; the others were removed: ${error}`;
+  }
+
+  public static formatModuleStopped(moduleId: string): string {
+    return `The module ${moduleId} stopped before it answered this request.`;
+  }
+
   public static formatModuleBlocked(dependency: string): string {
     return `It depends on ${dependency}, which is not active.`;
   }
@@ -2015,8 +2176,20 @@ export class Resources {
     return `The web view call failed: ${kind}.`;
   }
 
+  public static formatWebViewPrivacyNotRestored(moduleId: string, profileKey: string, reason: string): string {
+    return `The main process did not take the privacy settings of the module ${moduleId}'s web view profile ${profileKey}: ${reason}\n`;
+  }
+
   public static formatWebViewsNotListed(moduleId: string, reason: string): string {
     return `The runtime could not list the web views of the module ${moduleId}: ${reason}\n`;
+  }
+
+  public static formatTrashNeedsApp(productName: string): string {
+    return `Open ${productName} to move files to the trash: only its main process reaches the system's trash.`;
+  }
+
+  public static formatTrashNotAnswered(productName: string): string {
+    return `${productName} closed before it said whether the item was moved to the trash.`;
   }
 
   public static formatSecretsNotAnswered(productName: string): string {
@@ -2051,12 +2224,24 @@ export class Resources {
     return `The module ${moduleId} may only use its own secrets, not ${name}.`;
   }
 
+  public static formatWebViewFilterFailed(moduleId: string, reason: string): string {
+    return `The web view filter of the module ${moduleId} failed, so its views' requests are allowed until it answers again: ${reason}\n`;
+  }
+
+  public static formatWebViewInjectionFailed(moduleId: string, reason: string): string {
+    return `The web view filter of the module ${moduleId} gave no injection, so its views' pages load without one until it does: ${reason}\n`;
+  }
+
   public static formatWebViewEventNotHeard(moduleId: string, reason: string): string {
     return `A listener of the module ${moduleId} failed to hear a web view event: ${reason}\n`;
   }
 
   public static formatAppSurfaceNotHeard(list: string, reason: string): string {
     return `A part failed to hear that the app's ${list} changed: ${reason}\n`;
+  }
+
+  public static formatAppUpdateNotHeard(reason: string): string {
+    return `A part failed to hear that an update's preparation started or was given up: ${reason}\n`;
   }
 
   public static formatWindowKeysNotHeard(reason: string): string {
@@ -2106,6 +2291,10 @@ export class Resources {
 
   public static formatQuitKeptByDocument(productName: string): string {
     return `${productName} stayed open: a document it asked before quitting was kept open.`;
+  }
+
+  public static formatQuitKeptForUnsavedText(productName: string): string {
+    return `${productName} stayed open: a window that had not finished saving was kept open.`;
   }
 
   public static formatQuitSaveFailed(productName: string): string {
@@ -2161,7 +2350,7 @@ export class Resources {
   }
 
   public static formatLaunchLimitReached(milliseconds: number): string {
-    return `A runtime held the data directory but was not reachable within ${milliseconds / 1000} s.`;
+    return `A runtime held the data directory but was not reachable within ${Math.round(milliseconds / Resources.millisecondsPerSecond)} s.`;
   }
 
   public static formatStartLogNameInvalid(name: string): string {
@@ -2212,8 +2401,24 @@ export class Resources {
     return `The runtime could not convert the database ${file} to incremental auto_vacuum, so it opened in its old mode, where freed space stays in the file, and the next open tries again: ${reason}\n`;
   }
 
+  public static formatThreadExit(code: number): string {
+    return `it exited with code ${code}`;
+  }
+
+  public static formatBackgroundSavesEnded(file: string, reason: string): string {
+    return `The thread that saves the database ${file} in the background ended, so the saves that waited for it failed, and until the next start each save waits for the disk itself: ${reason}\n`;
+  }
+
+  public static formatSaveNotFlushed(file: string, reason: string): string {
+    return `A save in the database ${file} isn't known to be on the disk: ${reason}`;
+  }
+
+  public static formatSavesNotFlushedAtClose(file: string, reason: string): string {
+    return `The runtime could not flush the last saves of the database ${file} as it closed: ${reason}\n`;
+  }
+
   public static formatNewDatabaseNotFlushed(file: string, reason: string): string {
-    return `The runtime could not flush the new database ${file} to disk in the background, so its first write flushes it: ${reason}\n`;
+    return `The runtime could not flush the database ${file} to disk in the background, so its first write flushes it: ${reason}\n`;
   }
 
   public static formatLeftoverNotRemoved(file: string, reason: string): string {
@@ -2230,6 +2435,15 @@ export class Resources {
 
   public static formatOlderBackupsBusy(folder: string): string {
     return `The runtime kept the older backups in ${folder}, since a backup there was still running.\n`;
+  }
+
+  public static formatUnneededBackupRemoved(file: string, bytes: number, days: number): string {
+    const size = Resources.formatMegabytes(Math.ceil(bytes / Resources.bytesPerMegabyte));
+    return `The runtime removed the backup ${file} (${size}), since the app started well with the changed database on ${days} days after it was made and the database passed a full check.\n`;
+  }
+
+  public static formatBackupDaysNotCounted(file: string, reason: string): string {
+    return `The runtime could not keep count in ${file} of the days the app started well, so a backup may stay longer: ${reason}\n`;
   }
 
   public static formatBackupSpaceShort(folder: string, needed: number, free: number): string {
@@ -2250,12 +2464,23 @@ export class Resources {
     return `The runtime could not give the backup ${backup} a second name ${target}: ${reason}\n`;
   }
 
+  public static formatBackupNotCancelled(file: string, reason: string): string {
+    return `The launcher could not withdraw permission to migrate using the backup permit in ${file}: ${reason}\n`;
+  }
+
+  public static readonly startProgressIsFolder: string = "a folder stands in its place.";
+
   public static formatStartProgressNotWritten(file: string, reason: string): string {
     return `The runtime could not write its start progress to ${file}, so a launcher waits only its usual limit: ${reason}\n`;
   }
 
   public static formatStartProgressNotRead(file: string, reason: string): string {
     return `The launcher could not read the runtime's start progress in ${file}, so it waits only its usual limit: ${reason}\n`;
+  }
+
+  public static formatStartDuration(elapsed: number): string {
+    const seconds = Math.max(0, Math.floor(elapsed / Resources.millisecondsPerSecond));
+    return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min`;
   }
 
   public static formatStartProgress(processId: number, count: number): string {
@@ -2266,8 +2491,68 @@ export class Resources {
     return `${processId} ${count} ${wait}`;
   }
 
+  public static formatCloneFolderNotRemoved(folder: string, reason: string): string {
+    return `The runtime could not remove ${folder}, where it cloned a database for its backup, so it is left: ${reason}\n`;
+  }
+
+  public static formatDatabaseNotCloned(file: string, reason: string): string {
+    return `The runtime could not clone ${file} for its backup, so it copies it: ${reason}\n`;
+  }
+
   public static formatBackupNotRecorded(file: string, reason: string): string {
     return `The runtime could not record the verified backup ${file}, so it never keeps that backup in place of an older one: ${reason}\n`;
+  }
+
+  public static formatBackupsNotChecked(folder: string, reason: string): string {
+    return `The runtime could not finish checking the backups in ${folder}, so the next start checks them again: ${reason}\n`;
+  }
+
+  public static formatBackupCheckUnfinished(file: string, reason: string): string {
+    return `The check of the backup ${file} ended without a result, so the next start checks it again: ${reason}\n`;
+  }
+
+  public static formatDatabaseCheckUnfinished(file: string, reason: string): string {
+    return `The check of the database ${file} ended without a result, so the copy made before its last change stays and the next start tries again: ${reason}\n`;
+  }
+
+  public static formatBackupChangedDuringCheck(file: string): string {
+    return `The backup ${file} changed during its check, so the next start checks it again.\n`;
+  }
+
+  public static formatBackupDamaged(file: string, checkedFile: string | null, problem: string): string {
+    return `The backup ${file} is damaged, and so is the database it was cloned from: ${problem}. ${Resources.formatCheckedBackup(checkedFile)}\n`;
+  }
+
+  public static formatCheckedBackup(checkedFile: string | null): string {
+    return Object.isNull(checkedFile) ? Resources.noCheckedBackup : `The last backup that passed its check is ${checkedFile}.`;
+  }
+
+  public static formatDamageNotSettled(file: string, reason: string): string {
+    return `The runtime could not note that the damage of the backup ${file} was seen, so the next start reports it again: ${reason}\n`;
+  }
+
+  public static formatDatabaseDamagedTitle(name: string): string {
+    return `${name}'s database is damaged`;
+  }
+
+  public static formatDatabaseDamaged(name: string): string {
+    return `${Resources.formatDatabaseDamagedTitle(name)}.`;
+  }
+
+  public static formatDatabaseDamageMet(file: string, text: string, code: number, checked: string | null): string {
+    return `The database ${file} is damaged: ${text} (SQLite code ${code}).${Object.isNull(checked) ? String.empty : ` ${checked}`}\n`;
+  }
+
+  public static formatBackupGuardDamaged(file: string): string {
+    return `The backups' guard file ${file} is damaged, so no backup can be made.`;
+  }
+
+  public static formatBackupsNotListed(folder: string, reason: string): string {
+    return `The runtime could not look for a checked backup in ${folder}: ${reason}\n`;
+  }
+
+  public static formatDatabaseDamagedText(checked: string | null): string {
+    return Object.isNull(checked) ? Resources.damagedDatabaseText : `${Resources.damagedDatabaseText} ${checked}`;
   }
 
   public static formatSettingsSourceMissing(folder: string): string {

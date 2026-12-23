@@ -36,6 +36,20 @@ export class WebViewDeclarationTests {
   }
 
   @TestMethod
+  public opensPopUpsOnlyWhenItSaysSo(): void {
+    const declaration = WebViewDeclaration.fromJson({ popUps: true });
+
+    Assert.isTrue(declaration.popUps);
+    Assert.isFalse(declaration.newWindows);
+    Assert.areEqual("{\"methods\":[],\"events\":[],\"keys\":[],\"popUps\":true}", JSON.stringify(declaration.toJson()));
+    Assert.isTrue(new WebViewDeclaration([], [], [], false, [], [], null, null, true).popUps);
+    Assert.isFalse(WebViewDeclaration.fromJson({ popUps: false }).popUps);
+    Assert.isFalse(WebViewDeclaration.fromJson({}).popUps);
+    Assert.isFalse(new WebViewDeclaration().popUps);
+    Assert.areEqual("$.popUps", Assert.throws(() => WebViewDeclaration.fromJson({ popUps: "yes" }), JsonException).path);
+  }
+
+  @TestMethod
   public allowsOnlyDeclaredCallsAndEvents(): void {
     const declaration = WebViewDeclaration.fromJson({
       methods: [{ name: "Page.enable" }, { name: "Page.captureScreenshot", parameters: { quality: { maximum: 100 } } }],
@@ -127,6 +141,26 @@ export class WebViewDeclarationTests {
     Assert.isNull(declaration.findWatchedKey({ ...space, key: "F5", code: "F5" }, "linux"));
     Assert.areEqual("[{\"name\":\"pan\",\"keys\":[\"Space\"]}]", JSON.stringify(declaration.toJson()["watchedKeys"]));
     Assert.isFalse(Object.hasOwn(new WebViewDeclaration().toJson(), "watchedKeys"));
+  }
+
+  @TestMethod
+  public readsThePrivacyItDeclaresAndLeavesOutNone(): void {
+    const declaration = WebViewDeclaration.fromJson({ privacy: { settings: true } });
+
+    Assert.isTrue(declaration.privacy?.settings === true && !declaration.privacy.partitionConnections);
+    Assert.areEqual("{\"settings\":true}", JSON.stringify(declaration.toJson()["privacy"]));
+    Assert.isFalse(Object.hasOwn(new WebViewDeclaration().toJson(), "privacy"));
+    Assert.areEqual("$.privacy.partitionConnections", Assert.throws(() => WebViewDeclaration.fromJson({ privacy: { partitionConnections: 1 } }), JsonException).path);
+  }
+
+  @TestMethod
+  public readsTheFilterItDeclaresAndLeavesOutNone(): void {
+    const declaration = WebViewDeclaration.fromJson({ filter: { requests: true } });
+
+    Assert.isTrue(declaration.filter?.requests === true && !declaration.filter.inject);
+    Assert.areEqual("{\"requests\":true}", JSON.stringify(declaration.toJson()["filter"]));
+    Assert.isFalse(Object.hasOwn(new WebViewDeclaration().toJson(), "filter"));
+    Assert.areEqual("$.filter.inject", Assert.throws(() => WebViewDeclaration.fromJson({ filter: { inject: 1 } }), JsonException).path);
   }
 
   @TestMethod

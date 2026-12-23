@@ -43,8 +43,8 @@ export class WebViewKeysTests {
     const mac = WebViewKeys.refusedOn(true);
 
     Assert.isTrue(standard.includes("Ctrl+C") && standard.includes("Alt+F4") && standard.includes("Alt+ArrowLeft") && standard.includes("Ctrl+Shift+Period"), standard.join(" "));
-    Assert.isTrue(mac.includes("Mod+C") && mac.includes("Mod+Q") && mac.includes("Mod+BracketLeft") && mac.includes("Mod+Shift+Period"), mac.join(" "));
-    Assert.isFalse(mac.includes("Alt+F4"));
+    Assert.isTrue(mac.includes("Mod+C") && mac.includes("Mod+Q") && mac.includes("Mod+BracketLeft") && mac.includes("Ctrl+Shift+Period"), mac.join(" "));
+    Assert.isFalse(mac.includes("Alt+F4") || mac.includes("Mod+Shift+Period"));
   }
 
   @TestMethod

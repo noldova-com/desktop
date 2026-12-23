@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { randomUUID } from "node:crypto";
+
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, JsonReader } from "@noldova/context.json";
@@ -20,32 +22,53 @@ import {
   WebViewFailure,
   WebViewFailureKind,
   WebViewInfo,
+  WebViewNavigation,
+  WebViewNavigationKind,
   WebViewPane,
+  WebViewPrivacy,
   type IKeyStroke,
   type WebViewCommand,
   type WebViewDeclaration
 } from "@noldova/desktop.protocol";
 import { ProfileNotClearedException } from "../exceptions/profile-not-cleared.exception.js";
+import type { ISpellCheckHost } from "../interfaces/i-spell-check-host.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewEngine } from "../interfaces/i-web-view-engine.js";
+import type { IWebViewFilterCaller } from "../interfaces/i-web-view-filter-caller.js";
+import type { IWebViewHeadersAnswer } from "../interfaces/i-web-view-headers-answer.js";
+import type { IPopUpWindow } from "../interfaces/i-pop-up-window.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
+import type { IWebViewStorageReader } from "../interfaces/i-web-view-storage.reader.js";
 import { ShortcutPress } from "../models/shortcut-press.js";
 import { WebViewFindRequest } from "../models/web-view-find-request.js";
 import { WebViewRefusedPage } from "../models/web-view-refused-page.js";
+import { WebViewSessionKey } from "../models/web-view-session-key.js";
 import type { WindowAppearance } from "../models/window-appearance.js";
 import { Resources } from "../resources.js";
 import { OpenWebView } from "./open-web-view.js";
 import type { WebViewDownloadRegistry } from "./web-view-download-registry.js";
 import { WebViewEventBacklog } from "./web-view-event-backlog.js";
+import { WebViewFiltering } from "./web-view-filtering.js";
 import { WebViewOriginCheck } from "./web-view-origin-check.js";
+import { WebViewPopUp } from "./web-view-pop-up.js";
+import { WebViewPopUpFilter } from "./web-view-pop-up-filter.js";
+import { WebViewPrintGuard } from "./web-view-print-guard.js";
+import { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
+import { WebViewPrivacyHeaders } from "./web-view-privacy-headers.js";
+import { WebViewSessionKeeper } from "./web-view-session-keeper.js";
+import { WebViewSessionRecord } from "./web-view-session-record.js";
+import type { WebViewSessionStore } from "./web-view-session-store.js";
+import { WebViewSiteUse } from "./web-view-site-use.js";
+import { WebViewStoredSites } from "./web-view-stored-sites.js";
 
 export class WebViewHost {
   private static readonly MOVES: readonly WebViewAction[] = [WebViewAction.Back, WebViewAction.Forward, WebViewAction.Reload, WebViewAction.Stop];
   private static readonly DOWNLOADS: readonly WebViewDownloads[] = Object.values(WebViewDownloads);
+  private static readonly RUNTIME_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Protocol, WebViewEventKind.PageUsed];
   private static readonly WINDOW_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Key, WebViewEventKind.WatchedKey, WebViewEventKind.Zoom, WebViewEventKind.Found, WebViewEventKind.Favicon,
-    WebViewEventKind.Controlled];
+    WebViewEventKind.Controlled, WebViewEventKind.ContextMenu];
 
   private readonly engine: IWebViewEngine;
   private readonly check: WebViewOriginCheck;
@@ -58,15 +81,25 @@ export class WebViewHost {
   private readonly deliver: (events: WebViewEvents) => void;
   private readonly log: (text: string) => void;
   private readonly readAppearance: (windowId: number) => WindowAppearance | null | undefined;
+  private readonly fillScreen: (windowId: number, isFullScreen: boolean) => void;
+  private readonly readWindowTop: (windowId: number) => number | undefined;
   private readonly downloads: WebViewDownloadRegistry;
+  private readonly filterCaller: IWebViewFilterCaller;
+  private readonly followSpelling: (session: ISpellCheckHost) => void;
+  private readonly store: WebViewSessionStore;
+  private readonly readWindowKey: (windowId: number) => string | undefined;
   private readonly views: Map<string, OpenWebView> = new Map();
   private readonly downloadChoices: Map<OpenWebView, WebViewDownloads> = new Map();
   private readonly kept: OpenWebView[] = [];
   private readonly expected: OpenWebView[] = [];
   private readonly closedContents: Set<number> = new Set();
+  private readonly popUps: Map<number, WebViewPopUp> = new Map();
+  private readonly storageReaders: Set<IWebViewStorageReader> = new Set();
   private readonly sessions: Map<string, IWebViewSession> = new Map();
+  private readonly privacies: Map<string, WebViewPrivacy> = new Map();
   private readonly shortcuts: Map<number, readonly KeyChord[]> = new Map();
   private readonly windowCloses: Map<number, number> = new Map();
+  private readonly profileClears: Map<string, number> = new Map();
   private readonly shortcutPresses: Map<string, ShortcutPress> = new Map();
   private readonly backlog: WebViewEventBacklog = new WebViewEventBacklog(Resources.webViewBacklogLimit);
   private nextId: number = 0;
@@ -88,7 +121,13 @@ export class WebViewHost {
     deliver: (events: WebViewEvents) => void,
     log: (text: string) => void,
     readAppearance: (windowId: number) => WindowAppearance | null | undefined,
-    downloads: WebViewDownloadRegistry) {
+    fillScreen: (windowId: number, isFullScreen: boolean) => void,
+    readWindowTop: (windowId: number) => number | undefined,
+    downloads: WebViewDownloadRegistry,
+    filterCaller: IWebViewFilterCaller,
+    followSpelling: (session: ISpellCheckHost) => void,
+    store: WebViewSessionStore,
+    readWindowKey: (windowId: number) => string | undefined) {
     this.engine = engine;
     this.check = check;
     this.readDeclarationsAsync = readDeclarationsAsync;
@@ -100,30 +139,47 @@ export class WebViewHost {
     this.deliver = deliver;
     this.log = log;
     this.readAppearance = readAppearance;
+    this.fillScreen = fillScreen;
+    this.readWindowTop = readWindowTop;
     this.downloads = downloads;
+    this.filterCaller = filterCaller;
+    this.followSpelling = followSpelling;
+    this.store = store;
+    this.readWindowKey = readWindowKey;
     engine.watchAttach((windowId, partition) => this.isAttachable(windowId, partition), log,
       (windowId, partition, view) => this.claim(windowId, partition, view), (windowId, contents) => this.restore(windowId, contents));
   }
 
   public async openAsync(windowId: number, module: unknown, pane: unknown, profileKey: unknown, name?: unknown,
-    downloads: unknown = WebViewDownloads.Refuse): Promise<JsonObject | null> {
+    downloads: unknown = WebViewDownloads.Refuse, sessionKey: unknown = null, allowInspect: unknown = false): Promise<JsonObject | null> {
     const choice = WebViewHost.DOWNLOADS.find(t => t === downloads);
-    if (!Object.isString(module) || !Object.isString(profileKey) || Object.isUndefined(choice))
+    if (!Object.isString(module) || !Object.isString(profileKey) || Object.isUndefined(choice) || !WebViewHost.isSessionKey(sessionKey) || !Object.isBoolean(allowInspect))
       return null;
     const owner: string = module;
     const key: string = profileKey;
+    const allowsInspect: boolean = allowInspect;
     const closes = this.closesOf(windowId);
     const declaration = (await this.readDeclarationsAsync()).get(owner);
     const info = WebViewHost.read(() => new WebViewInfo(String(this.nextId + 1), owner, WebViewPane.fromJson(pane), key));
-    if (Object.isUndefined(declaration) || Object.isNull(info) || this.closesOf(windowId) !== closes || this.inPane(windowId, info).length >= Resources.webViewsPerPane)
+    if (Object.isUndefined(declaration) || Object.isNull(info) || !this.hasRoom(windowId, info, closes, sessionKey))
       return null;
     const partition = Resources.formatWebViewPartition(owner, key);
     const session = this.readSession(partition);
     this.nextId += 1;
+    const waitAsync = (milliseconds: number, signal: AbortSignal): Promise<void> => this.engine.waitAsync(milliseconds, signal);
+    const clears = this.clearsOf(partition);
+    const keeper = Object.isNull(sessionKey) ? WebViewSessionKeeper.createIdle(waitAsync) : await this.createKeeperAsync(windowId, info, session, sessionKey, waitAsync);
+    if (!this.hasRoom(windowId, info, closes, sessionKey))
+      return null;
     const open: OpenWebView = new OpenWebView(info, windowId, partition, session, this.check, declaration, t => this.report(open, t), t => this.isShortcut(windowId, t),
-      (t, answer) => this.forwardShortcut(open, t, answer), this.platform, (t, signal) => this.engine.waitAsync(t, signal), () => this.engine.now(), () => this.lose(open),
+      (t, answer) => this.forwardShortcut(open, t, answer), this.platform, waitAsync, () => this.engine.now(), () => this.lose(open),
       t => this.sendInput(windowId, { [Resources.moduleField]: info.module, [Resources.viewField]: info.id, [Resources.kindField]: t }),
-      new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log);
+      new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, () => this.readWindowTop(windowId),
+      new WebViewFiltering(info.id, declaration.filter, this.filterCaller, this.log), allowsInspect, keeper,
+      new WebViewPrivacyGuard(info.id, () => this.privacies.get(partition) ?? null, waitAsync, this.log),
+      new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log), t => this.startPopUp(open, session, declaration, t));
+    if (this.clearsOf(partition) !== clears)
+      open.clearProfile();
     this.views.set(info.id, open);
     this.downloadChoices.set(open, choice);
     this.report(open, WebViewHost.createEvent(open, WebViewEventKind.Opened, { [Resources.paneField]: info.pane.toJson(), [Resources.profileKeyField]: profileKey }));
@@ -165,15 +221,23 @@ export class WebViewHost {
     return true;
   }
 
-  public async navigateAsync(windowId: number, module: unknown, view: unknown, url: unknown): Promise<JsonObject | null> {
+  public async navigateAsync(windowId: number, module: unknown, view: unknown, url: unknown, isOpening: unknown = false): Promise<JsonObject | null> {
     const open = this.find(windowId, module, view);
-    return Object.isNull(open) || !Object.isString(url) ? null : open.navigateAsync(url);
+    return Object.isNull(open) || !Object.isString(url) ? null : open.navigateAsync(url, isOpening === true);
   }
 
   public async actAsync(windowId: number, module: unknown, view: unknown, action: unknown): Promise<JsonObject | null> {
     const open = this.find(windowId, module, view);
+    if (action === WebViewAction.LeaveFullScreen) {
+      open?.leaveFullScreen();
+      return Object.isNull(open) ? null : new WebViewNavigation(WebViewNavigationKind.Started).toJson();
+    }
     const move = WebViewHost.MOVES.find(t => t === action);
     return Object.isNull(open) || Object.isUndefined(move) ? null : open.actAsync(move);
+  }
+
+  public async actOnMenuAsync(windowId: number, module: unknown, view: unknown, action: unknown, suggestion: unknown): Promise<boolean> {
+    return await this.find(windowId, module, view)?.actOnMenuAsync(action, suggestion) ?? false;
   }
 
   public zoom(windowId: number, module: unknown, view: unknown, change: unknown): number | null {
@@ -200,12 +264,30 @@ export class WebViewHost {
     return Object.isNull(find) ? null : open.findAsync(find.text, find.matchCase);
   }
 
-  public close(windowId: number, module: unknown, view: unknown): boolean {
+  public close(windowId: number, module: unknown, view: unknown, keepsSession: unknown = false): boolean {
     const open = this.find(windowId, module, view);
     if (Object.isNull(open))
       return false;
+    if (keepsSession !== true)
+      open.dropSession();
     this.end(open);
     return true;
+  }
+
+  public keepPanes(windowId: number, panes: unknown): boolean {
+    const window = this.readWindowKey(windowId);
+    const listed: readonly unknown[] | null = Array.isArray(panes) ? panes : null;
+    const kept = Object.isNull(listed) ? null : WebViewHost.read(() => listed.map(t => WebViewPane.fromJson(t)));
+    if (Object.isUndefined(window) || Object.isNull(kept))
+      return false;
+    this.store.keepPanes(window, kept);
+    return true;
+  }
+
+  public saveSessions(windowId: number | null = null): void {
+    for (const open of this.views.values())
+      if (Object.isNull(windowId) || open.windowId === windowId)
+        open.saveSession();
   }
 
   public releaseFocus(windowId: number, module: unknown, view: unknown): boolean {
@@ -242,6 +324,23 @@ export class WebViewHost {
     return true;
   }
 
+  public leaveFullScreen(windowId: number): void {
+    for (const open of this.views.values())
+      if (open.windowId === windowId)
+        open.leaveFullScreen();
+  }
+
+  public revokePublicNavigation(): void {
+    for (const open of this.views.values()) {
+      try {
+        open.revokePublicNavigation();
+      }
+      catch (error) {
+        this.log(Resources.formatWebViewStopFailed(open.info.id, String(error)));
+      }
+    }
+  }
+
   public closeWindow(windowId: number): void {
     for (const open of [...this.views.values()].filter(t => t.windowId === windowId))
       this.end(open);
@@ -254,6 +353,10 @@ export class WebViewHost {
       return new WebViewAnswered(command.call, [...this.views.values()].filter(t => t.info.module === command.module).map(t => t.info.toJson()));
     if (command.action === WebViewAction.ClearProfile)
       return this.clearProfileAsync(command);
+    if (command.action === WebViewAction.FindStoredSites)
+      return this.findStoredSitesAsync(command);
+    if (command.action === WebViewAction.SetPrivacy || command.action === WebViewAction.ClearSiteData)
+      return this.changePrivacyAsync(command);
     const open = this.views.get(String(command.view));
     if (Object.isUndefined(open))
       return WebViewHost.fail(command.call, WebViewFailureKind.ViewClosed);
@@ -264,16 +367,24 @@ export class WebViewHost {
         const navigation = await open.navigateAsync(String(command.value));
         return Object.isNull(navigation) ? WebViewHost.fail(command.call, WebViewFailureKind.ViewClosed) : new WebViewAnswered(command.call, navigation);
       }
-      case WebViewAction.SetAllowedOrigins: {
+      case WebViewAction.SetAllowedOrigins:
+      case WebViewAction.SetPublicNavigation: {
         const origins = WebViewHost.readStrings(command.value);
-        if (Object.isNull(origins) || !origins.every(t => WebViewOriginCheck.isEntry(t)))
+        if (Object.isNull(origins) || !origins.every(t => WebViewOriginCheck.isEntry(t))) {
+          open.setAllowedOrigins([]);
           return WebViewHost.fail(command.call, WebViewFailureKind.NotAllowed);
-        open.setAllowedOrigins(origins);
+        }
+        open.setAllowedOrigins(origins, command.action === WebViewAction.SetPublicNavigation);
         return new WebViewAnswered(command.call);
       }
       case WebViewAction.SetControlled:
-        open.setControlled(command.value === true);
+        return await open.setControlledAsync(command.value === true) ? new WebViewAnswered(command.call)
+          : WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
+      case WebViewAction.LeaveFullScreen:
+        open.leaveFullScreen();
         return new WebViewAnswered(command.call);
+      case WebViewAction.SetFiltered:
+        return open.setFiltered(command.value === true) ? new WebViewAnswered(command.call) : WebViewHost.fail(command.call, WebViewFailureKind.NotAllowed);
       case WebViewAction.Send: {
         const send = JsonReader.fromValue(command.value);
         return open.sendAsync(command.call, send.readString(Resources.methodField), send.readObject(Resources.paramsField).toJson(), send.readInteger(Resources.timeoutField));
@@ -297,20 +408,71 @@ export class WebViewHost {
     const profileKey = String(command.value);
     const partition = Resources.formatWebViewPartition(command.module, profileKey);
     const views = [...this.views.values()].filter(t => t.info.module === command.module && t.info.profileKey === profileKey);
+    this.profileClears.set(partition, this.clearsOf(partition) + 1);
     for (const open of views)
       open.clearProfile();
     const session = this.readSession(partition);
-    try {
-      await session.clearStorageDataAsync();
-    }
-    catch (error) {
-      if (error instanceof ProfileNotClearedException)
-        return WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
-      throw error;
-    }
+    const folder = session.locateFolder();
+    const isDropped = Object.isNull(folder) || await this.store.dropProfileAsync(folder, command.module);
+    const isCleared = await WebViewHost.clearsAsync(() => session.clearStorageDataAsync());
+    if (!isDropped || !isCleared)
+      return WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
     for (const open of views)
       this.report(open, WebViewHost.createEvent(open, WebViewEventKind.ProfileCleared, { [Resources.profileKeyField]: profileKey }));
     return new WebViewAnswered(command.call);
+  }
+
+  private async changePrivacyAsync(command: WebViewCommand): Promise<WebViewAnswered> {
+    const declaration = (await this.readDeclarationsAsync()).get(command.module);
+    if (declaration?.privacy?.settings !== true)
+      return WebViewHost.fail(command.call, WebViewFailureKind.NotAllowed);
+    const value = JsonReader.fromValue(command.value);
+    const partition = Resources.formatWebViewPartition(command.module, value.readString(Resources.profileKeyField));
+    if (command.action === WebViewAction.SetPrivacy) {
+      const privacy = WebViewPrivacy.fromJson(value.readValue(Resources.privacyField));
+      if (!Object.isNull(privacy.script) && !declaration.privacy.script)
+        return WebViewHost.fail(command.call, WebViewFailureKind.NotAllowed);
+      this.privacies.set(partition, privacy);
+      return new WebViewAnswered(command.call);
+    }
+    const origin = value.readString(Resources.originField);
+    if (!WebViewOriginCheck.isSiteOrigin(origin))
+      return WebViewHost.fail(command.call, WebViewFailureKind.NotAllowed);
+    return await WebViewHost.clearsAsync(() => this.readSession(partition).clearSiteDataAsync(origin))
+      ? new WebViewAnswered(command.call)
+      : WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
+  }
+
+  private async findStoredSitesAsync(command: WebViewCommand): Promise<WebViewAnswered> {
+    const declaration = (await this.readDeclarationsAsync()).get(command.module);
+    const value = JsonReader.fromValue(command.value);
+    const origins = WebViewHost.readStrings(value.readValue(Resources.originsField));
+    if (declaration?.privacy?.siteUse !== true || Object.isNull(origins) || !origins.every(t => WebViewOriginCheck.isSiteOrigin(t)))
+      return WebViewHost.fail(command.call, WebViewFailureKind.NotAllowed);
+    const reader = this.readSession(Resources.formatWebViewPartition(command.module, value.readString(Resources.profileKeyField))).openStorageReader?.();
+    if (Object.isUndefined(reader))
+      return WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
+    this.storageReaders.add(reader);
+    try {
+      const stored = await new WebViewStoredSites(reader, (milliseconds, signal) => this.engine.waitAsync(milliseconds, signal)).findAsync(origins);
+      return Object.isNull(stored) ? WebViewHost.fail(command.call, WebViewFailureKind.Unavailable) : new WebViewAnswered(command.call, [...stored]);
+    }
+    finally {
+      this.storageReaders.delete(reader);
+    }
+  }
+
+  private isStoragePage(request: IWebViewRequest): boolean {
+    return request.url === Resources.emptyPage && request.resourceType === Resources.mainFrameResource
+      && Object.isNumber(request.webContentsId) && [...this.storageReaders].some(t => t.contentsId === request.webContentsId);
+  }
+
+  private judgeHeaders(partition: string, request: IWebViewRequest): IWebViewHeadersAnswer {
+    if (request.requestHeaders?.[Resources.serviceWorkerHeader] === Resources.serviceWorkerScript)
+      return { cancel: true };
+    const privacy = this.privacies.get(partition);
+    const contents = this.findByContents(request.webContentsId)?.contents ?? this.findPopUp(request.webContentsId)?.contents ?? null;
+    return Object.isUndefined(privacy) || Object.isNull(contents) ? { cancel: false } : WebViewPrivacyHeaders.judge(privacy, request, contents.getURL());
   }
 
   private readSession(partition: string): IWebViewSession {
@@ -318,9 +480,16 @@ export class WebViewHost {
     if (!Object.isUndefined(known))
       return known;
     const session = this.engine.readSession(partition);
-    session.setPermissionRequestHandler((contents, _permission, callback) => {
+    this.followSpelling(session);
+    session.setPermissionRequestHandler((contents, permission, callback, request) => {
+      const open = this.findByContents(contents?.id);
+      if (permission === Resources.fullScreenPermission && !Object.isNull(open)) {
+        open.askFullScreen(request);
+        callback(true);
+        return;
+      }
       callback(false);
-      this.findByContents(contents?.id)?.refuse(Resources.permissionRequest);
+      open?.refuse(Resources.permissionRequest);
     });
     session.setPermissionCheckHandler(() => false);
     session.setDevicePermissionHandler(() => false);
@@ -329,25 +498,45 @@ export class WebViewHost {
       this.findByContents(contentsId)?.refuse(Resources.permissionRequest);
     });
     session.onBeforeRequest((request, callback) => {
+      if (this.isStoragePage(request)) {
+        callback({ cancel: false });
+        return;
+      }
+      const popUp = this.findPopUp(request.webContentsId);
+      if (!Object.isNull(popUp)) {
+        void popUp.judgeRequestAsync(request).then(callback);
+        return;
+      }
       const open = this.findByContents(request.webContentsId);
       if (Object.isNull(open) && Object.isNumber(request.webContentsId) && !this.closedContents.has(request.webContentsId) && request.resourceType === Resources.mainFrameResource)
-        this.log(Resources.formatWebViewPageWithoutView(request.webContentsId, request.url));
+        this.log(Resources.formatWebViewPageWithoutView(request.webContentsId, URL.parse(request.url)?.origin ?? Resources.nullOrigin));
       if (Object.isNull(open))
         callback({ cancel: !this.allowsIconRequest(partition, request) });
       else
-        void open.allowsRequestAsync(request).then(allows => callback({ cancel: !allows }));
+        void open.judgeRequestAsync(request).then(callback);
     });
-    session.onBeforeSendHeaders((request, callback) => callback({ cancel: request.requestHeaders?.[Resources.serviceWorkerHeader] === Resources.serviceWorkerScript }));
+    session.onBeforeSendHeaders((request, callback) => callback(this.judgeHeaders(partition, request)));
     session.onHeadersReceived((request, callback) => {
+      const popUp = this.findPopUp(request.webContentsId);
       const open = this.findByContents(request.webContentsId);
-      if (Object.isNull(open))
-        callback({ cancel: !this.allowsIconRequest(partition, request) });
+      if (!Object.isNull(popUp))
+        void popUp.judgeResponseAsync(request).then(callback);
+      else if (Object.isNull(open))
+        callback({ cancel: !this.allowsIconRequest(partition, request) && !this.isStoragePage(request) });
       else
-        void open.allowsResponseAsync(request).then(allows => callback({ cancel: !allows }));
+        void open.judgeResponseAsync(request).then(callback);
     });
-    session.onBeforeRedirect(redirect => this.findByContents(redirect.webContentsId)?.noteRedirect(redirect));
+    session.onBeforeRedirect(redirect => (this.findPopUp(redirect.webContentsId) ?? this.findByContents(redirect.webContentsId))?.noteRedirect(redirect));
+    session.onRequestEnded?.((contentsId, requestId, isAborted = false, isBlocked = false) => {
+      const views = [...this.views.values()];
+      for (const open of views.filter(t => Object.isUndefined(contentsId) ? t.partition === partition : t.contents?.id === contentsId))
+        open.noteRequestEnd(requestId, isAborted, isBlocked);
+      for (const popUp of [...this.popUps.values()].filter(t => Object.isUndefined(contentsId) ? t.isIn(session) : t.contents.id === contentsId))
+        popUp.noteRequestEnd(requestId);
+    });
     session.on(Resources.willDownloadEvent, (event, item, contentsId) => {
       const open = this.findByContents(contentsId);
+      (open ?? this.findPopUp(contentsId))?.noteDownload(item.getURL());
       const choice = Object.isNull(open) ? undefined : this.downloadChoices.get(open);
       if (!Object.isNull(open) && !Object.isUndefined(choice) && open.takeDownload()
         && this.downloads.start(open.windowId, open.info.module, open.info.id, item, choice))
@@ -385,6 +574,25 @@ export class WebViewHost {
     return Object.isUndefined(request.webContentsId) && [...this.views.values()].some(t => t.partition === partition && t.allowsIconRequest(request));
   }
 
+  private findPopUp(contentsId: number | null | undefined): WebViewPopUp | null {
+    return Object.isNullOrUndefined(contentsId) ? null : this.popUps.get(contentsId) ?? null;
+  }
+
+  private startPopUp(open: OpenWebView, session: IWebViewSession, declaration: WebViewDeclaration, window: IPopUpWindow): void {
+    const contents = window.contents;
+    const name = Resources.formatPopUpName(open.info.id);
+    const waitAsync = (milliseconds: number, signal: AbortSignal): Promise<void> => this.engine.waitAsync(milliseconds, signal);
+    const filtering = new WebViewFiltering(open.info.id, declaration.filter, this.filterCaller, this.log, true);
+    this.remember(contents);
+    const popUp: WebViewPopUp = new WebViewPopUp(open.info.id, window, session, this.check, () => open.navigationPolicy, t => this.isShortcut(open.windowId, t),
+      (t, answer) => this.forwardShortcut(open, t, answer), this.platform, new WebViewPrivacyGuard(name, () => this.privacies.get(open.partition) ?? null, waitAsync, this.log),
+      new WebViewPrintGuard(name, randomUUID(), waitAsync, this.log),
+      new WebViewPopUpFilter(contents, filtering, () => open.isFiltered, waitAsync, !Object.isUndefined(session.onRequestEnded)),
+      new WebViewSiteUse(declaration.privacy?.siteUse === true, t => open.notePopUpUse(t)), () => open.filterScript, t => open.notePopUpAddress(t), () => this.popUps.delete(contents.id), this.log);
+    this.popUps.set(contents.id, popUp);
+    this.log(Resources.formatWebViewPopUpOpened(open.info.id));
+  }
+
   private findByContents(contentsId: number | null | undefined): OpenWebView | null {
     if (Object.isNullOrUndefined(contentsId))
       return null;
@@ -402,7 +610,8 @@ export class WebViewHost {
   private claim(windowId: number, partition: string, view: string): boolean {
     const named = this.views.get(view) ?? null;
     this.attaching = !Object.isNull(named) && named.windowId === windowId && named.partition === partition ? named : null;
-    const claimed = this.expected.find(t => t.info.id === view && t.windowId === windowId && t.partition === partition && t.isRestorable) ?? null;
+    const expected = this.expected.find(t => t.info.id === view && t.windowId === windowId && t.partition === partition && t.isRestorable) ?? null;
+    const claimed = !Object.isNull(this.attaching) && this.attaching.isSessionPending ? this.attaching : expected;
     if (!Object.isNull(claimed))
       this.forget(claimed);
     this.claimed = claimed;
@@ -455,6 +664,21 @@ export class WebViewHost {
     return [...this.views.values()].filter(t => t.windowId === windowId && t.info.module === info.module && t.info.pane.equals(info.pane));
   }
 
+  private hasRoom(windowId: number, info: WebViewInfo, closes: number, sessionKey: string | null): boolean {
+    const others = this.inPane(windowId, info);
+    return this.closesOf(windowId) === closes && others.length < Resources.webViewsPerPane && (Object.isNull(sessionKey) || !others.some(t => t.sessionKey === sessionKey));
+  }
+
+  private async createKeeperAsync(windowId: number, info: WebViewInfo, session: IWebViewSession, sessionKey: string,
+    waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>): Promise<WebViewSessionKeeper> {
+    const folder = session.locateFolder();
+    const window = this.readWindowKey(windowId);
+    if (Object.isNull(folder) || Object.isUndefined(window))
+      return WebViewSessionKeeper.createIdle(waitAsync);
+    const record = new WebViewSessionRecord(this.store, folder, new WebViewSessionKey(window, info.pane, sessionKey));
+    return new WebViewSessionKeeper(record, await record.readAsync(), waitAsync);
+  }
+
   private forwardShortcut(open: OpenWebView, stroke: IKeyStroke, answer: (hasRun: boolean) => void): void {
     this.lastPress += 1;
     this.shortcutPresses.set(Resources.formatShortcutPress(open.windowId, this.lastPress), new ShortcutPress(open, answer));
@@ -469,9 +693,15 @@ export class WebViewHost {
     return this.windowCloses.get(windowId) ?? 0;
   }
 
+  private clearsOf(partition: string): number {
+    return this.profileClears.get(partition) ?? 0;
+  }
+
   private report(open: OpenWebView, event: WebViewEvent): void {
-    if (event.kind !== WebViewEventKind.Protocol)
+    if (!WebViewHost.RUNTIME_EVENTS.includes(event.kind))
       this.sendToWindow(open.windowId, event);
+    if (event.kind === WebViewEventKind.FullScreen)
+      this.fillScreen(open.windowId, [...this.views.values()].some(t => t.windowId === open.windowId && t.isFullScreen));
     if (WebViewHost.WINDOW_EVENTS.includes(event.kind))
       return;
     this.backlog.push(event);
@@ -503,6 +733,7 @@ export class WebViewHost {
     const contents = open.contents;
     if (!Object.isNull(contents))
       this.remember(contents);
+    open.saveSession();
     open.close();
     this.report(open, WebViewHost.createEvent(open, WebViewEventKind.Closed, {}));
   }
@@ -510,6 +741,18 @@ export class WebViewHost {
   private lose(open: OpenWebView): void {
     this.log(Resources.webViewLost);
     this.end(open);
+  }
+
+  private static async clearsAsync(clear: () => Promise<void>): Promise<boolean> {
+    try {
+      await clear();
+      return true;
+    }
+    catch (error) {
+      if (error instanceof ProfileNotClearedException)
+        return false;
+      throw error;
+    }
   }
 
   private static read<T>(create: () => T): T | null {
@@ -537,6 +780,10 @@ export class WebViewHost {
     if (Object.isUndefined(type) || Object.isUndefined(button) || x < 0 || y < 0 || clickCount < 1 || modifiers.length !== names.length)
       return null;
     return { type, x, y, button, clickCount, modifiers };
+  }
+
+  private static isSessionKey(value: unknown): value is string | null {
+    return Object.isNull(value) || (Object.isString(value) && Resources.webViewSessionKeyPattern.test(value));
   }
 
   private static readStrings(value: unknown): readonly string[] | null {

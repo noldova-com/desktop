@@ -6,20 +6,24 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { IWebViewDownloadItem, IWebViewRedirect, IWebViewRequest, IWebViewSession } from "@noldova/desktop.electron";
+import type { IWebViewDownloadItem, IWebViewHeadersAnswer, IWebViewPermissionRequest, IWebViewRedirect, IWebViewRequest, IWebViewResponseAnswer, IWebViewSession } from "@noldova/desktop.electron";
+import type { IWebViewRequestAnswer } from "../../src/interfaces/i-web-view-request-answer.js";
 
 import { Resources } from "../../src/resources.js";
 import { FakePreventableEvent } from "./fake-preventable-event.fixture.js";
+import { FakeWebViewStorageReader } from "./fake-web-view-storage-reader.fixture.js";
 import { ListenerRegistry } from "./listener-registry.fixture.js";
 
 export class FakeWebViewSession implements IWebViewSession {
   private readonly listeners: ListenerRegistry = new ListenerRegistry();
-  private permissionHandler: ((contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void) => void) | null = null;
+  private permissionHandler: ((contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void,
+    request: IWebViewPermissionRequest) => void) | null = null;
   private displayHandler: ((webContentsId: number | null, refuse: () => void) => void) | null = null;
-  private requestListener: ((request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void) | null = null;
-  private headersListener: ((request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void) | null = null;
-  private responseListener: ((request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void) | null = null;
+  private requestListener: ((request: IWebViewRequest, callback: (response: IWebViewRequestAnswer) => void) => void) | null = null;
+  private headersListener: ((request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void) | null = null;
+  private responseListener: ((request: IWebViewRequest, callback: (response: IWebViewResponseAnswer) => void) => void) | null = null;
   private redirectListener: ((redirect: IWebViewRedirect) => void) | null = null;
+  private endedListener: ((webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean) => void) | null = null;
   public checkHandler: (() => boolean) | null = null;
   public deviceHandler: (() => boolean) | null = null;
   public readonly addresses: Map<string, readonly string[]> = new Map();
@@ -36,10 +40,22 @@ export class FakeWebViewSession implements IWebViewSession {
   public readonly iconSignals: AbortSignal[] = [];
   public ignoresIconAborts: boolean = false;
   public clears: number = 0;
+  public readonly clearedSites: string[] = [];
+  public readonly storage: FakeWebViewStorageReader = new FakeWebViewStorageReader();
+  public folder: string | null = null;
+  public readonly spellCalls: string[] = [];
+  public isSpellChecking: boolean = true;
+  public takesWords: boolean = true;
   public clearFailure: Error | null = null;
   public readonly readPinnedIconAsync?: (url: string, address: string, signal: AbortSignal) => Promise<Uint8Array | null>;
 
-  public constructor(supportsPinning: boolean = true) {
+  public readonly onRequestEnded?: NonNullable<IWebViewSession["onRequestEnded"]>;
+
+  public constructor(supportsPinning: boolean = true, reportsRequestEnds: boolean = true) {
+    if (reportsRequestEnds)
+      this.onRequestEnded = listener => {
+        this.endedListener = listener;
+      };
     if (supportsPinning)
       this.readPinnedIconAsync = (url, address, signal) => {
         this.pinnedIconReads.push(`${url} ${address}`);
@@ -47,7 +63,8 @@ export class FakeWebViewSession implements IWebViewSession {
       };
   }
 
-  public setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void) => void): void {
+  public setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void,
+    request: IWebViewPermissionRequest) => void): void {
     this.permissionHandler = handler;
   }
 
@@ -63,20 +80,43 @@ export class FakeWebViewSession implements IWebViewSession {
     this.displayHandler = handler;
   }
 
-  public onBeforeRequest(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void {
+  public onBeforeRequest(listener: (request: IWebViewRequest, callback: (response: IWebViewRequestAnswer) => void) => void): void {
     this.requestListener = listener;
   }
 
-  public onBeforeSendHeaders(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void {
+  public onBeforeSendHeaders(listener: (request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void): void {
     this.headersListener = listener;
   }
 
-  public onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void {
+  public onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: IWebViewResponseAnswer) => void) => void): void {
     this.responseListener = listener;
   }
 
   public onBeforeRedirect(listener: (redirect: IWebViewRedirect) => void): void {
     this.redirectListener = listener;
+  }
+
+  public endRequest(webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean): void {
+    this.endedListener?.(webContentsId, requestId, isAborted, isBlocked);
+  }
+
+  public setSpellCheckerEnabled(isEnabled: boolean): void {
+    this.spellCalls.push(`enabled ${isEnabled}`);
+    this.isSpellChecking = isEnabled;
+  }
+
+  public setSpellCheckerLanguages(languages: string[]): void {
+    this.spellCalls.push(`languages ${languages.join(",")}`);
+    this.isSpellChecking = languages.length > 0;
+  }
+
+  public setSpellCheckerDictionaryDownloadURL(url: string): void {
+    this.spellCalls.push(`url ${url}`);
+  }
+
+  public addWordToSpellCheckerDictionary(word: string): boolean {
+    this.spellCalls.push(`add ${word}`);
+    return this.takesWords;
   }
 
   public on(event: string, listener: (...values: never[]) => void): this {
@@ -118,6 +158,17 @@ export class FakeWebViewSession implements IWebViewSession {
     return Object.isNull(this.clearFailure) ? Promise.resolve() : Promise.reject(this.clearFailure);
   }
 
+  public clearSiteDataAsync(origin: string): Promise<void> {
+    this.clearedSites.push(origin);
+    return Object.isNull(this.clearFailure) ? Promise.resolve() : Promise.reject(this.clearFailure);
+  }
+
+  public openStorageReader?: () => FakeWebViewStorageReader = () => this.storage;
+
+  public locateFolder(): string | null {
+    return this.folder;
+  }
+
   public requestAsync(request: IWebViewRequest): Promise<boolean> {
     return new Promise<boolean>(resolve => {
       if (Object.isNull(this.requestListener))
@@ -137,22 +188,24 @@ export class FakeWebViewSession implements IWebViewSession {
   }
 
   public sendHeaders(request: IWebViewRequest): boolean {
-    let isCancelled = true;
-    this.headersListener?.(request, t => {
-      isCancelled = t.cancel;
-    });
-    return !isCancelled;
+    return this.answerHeaders(request)?.cancel === false;
+  }
+
+  public answerHeaders(request: IWebViewRequest): IWebViewHeadersAnswer | null {
+    const answers: IWebViewHeadersAnswer[] = [];
+    this.headersListener?.(request, t => answers.push(t));
+    return answers[0] ?? null;
   }
 
   public redirect(redirect: IWebViewRedirect): void {
     this.redirectListener?.(redirect);
   }
 
-  public askPermission(contentsId: number | null, permission: string): boolean {
+  public askPermission(contentsId: number | null, permission: string, request: IWebViewPermissionRequest = { requestingUrl: "https://example.com/", isMainFrame: true }): boolean {
     let isGranted = true;
     this.permissionHandler?.(Object.isNull(contentsId) ? null : { id: contentsId }, permission, t => {
       isGranted = t;
-    });
+    }, request);
     return isGranted;
   }
 

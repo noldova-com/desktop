@@ -25,10 +25,20 @@ export class WebViewCommandTests {
       [WebViewAction.Reload, "7", null],
       [WebViewAction.Stop, "7", null],
       [WebViewAction.SetAllowedOrigins, "7", ["https://example.com", "https://*.example.org"]],
+      [WebViewAction.SetPublicNavigation, "7", []],
       [WebViewAction.ClearProfile, null, "workspace-1"],
       [WebViewAction.Send, "7", send],
       [WebViewAction.SetControlled, "7", true],
-      [WebViewAction.SetControlled, "7", false]
+      [WebViewAction.SetControlled, "7", false],
+      [WebViewAction.LeaveFullScreen, "7", null],
+      [WebViewAction.SetFiltered, "7", false],
+      [WebViewAction.SetPrivacy, null, { profileKey: "workspace-1", privacy: { thirdPartyCookies: "Block" } }],
+      [WebViewAction.ClearSiteData, null, { profileKey: "workspace-1", origin: "https://example.com" }],
+      [WebViewAction.ClearSiteData, null, { profileKey: "workspace-1", origin: "http://sub.example.com:8080" }],
+      [WebViewAction.ClearSiteData, null, { profileKey: "workspace-1", origin: "https://[::1]:65535" }],
+      [WebViewAction.FindStoredSites, null, { profileKey: "workspace-1", origins: ["https://example.com", "http://sub.example.com:8080"] }],
+      [WebViewAction.FindStoredSites, null, { profileKey: "workspace-1", origins: ["https://example.com.", "http://sub.example.com.:8080", "https://example.com"] }],
+      [WebViewAction.FindStoredSites, null, { profileKey: "workspace-1", origins: Array.from({ length: 100 }, (_, t) => `https://s${t}.example`) }]
     ];
 
     for (const [action, view, value] of commands) {
@@ -48,6 +58,7 @@ export class WebViewCommandTests {
       [WebViewAction.Back, "x"],
       [WebViewAction.SetAllowedOrigins, "https://example.com"],
       [WebViewAction.SetAllowedOrigins, [" "]],
+      [WebViewAction.SetPublicNavigation, true],
       [WebViewAction.Send, { ...send, timeoutMilliseconds: 10001 }],
       [WebViewAction.Send, { ...send, timeoutMilliseconds: 0 }],
       [WebViewAction.Send, { ...send, params: [] }],
@@ -55,12 +66,42 @@ export class WebViewCommandTests {
       [WebViewAction.Send, { params: {}, timeoutMilliseconds: 100 }],
       [WebViewAction.Send, "Page.enable"],
       [WebViewAction.SetControlled, null],
-      [WebViewAction.SetControlled, "true"]
+      [WebViewAction.SetControlled, "true"],
+      [WebViewAction.LeaveFullScreen, true],
+      [WebViewAction.SetFiltered, null]
     ];
 
     for (const [action, value] of values)
       Assert.areEqual("value", Assert.throws(() => new WebViewCommand(1, "browser", action, "7", value), ArgumentException).parameterName);
     Assert.areEqual("value", Assert.throws(() => new WebViewCommand(1, "browser", WebViewAction.ClearProfile, null, "A"), ArgumentException).parameterName);
+    for (const [action, value] of [
+      [WebViewAction.SetPrivacy, "workspace-1"],
+      [WebViewAction.SetPrivacy, { privacy: {} }],
+      [WebViewAction.SetPrivacy, { profileKey: "A", privacy: {} }],
+      [WebViewAction.SetPrivacy, { profileKey: "workspace-1", privacy: { thirdPartyCookies: "Some" } }],
+      [WebViewAction.SetPrivacy, { profileKey: "workspace-1", privacy: {}, view: "7" }],
+      [WebViewAction.ClearSiteData, { profileKey: "workspace-1" }],
+      [WebViewAction.ClearSiteData, { profileKey: "workspace-1", origin: "https://example.com/path" }],
+      [WebViewAction.ClearSiteData, { profileKey: "workspace-1", origin: "file:///etc" }],
+      [WebViewAction.ClearSiteData, { profileKey: "workspace-1", origin: "https://example.com:bad" }],
+      [WebViewAction.ClearSiteData, { profileKey: "workspace-1", origin: "https://example.com\\path" }],
+      [WebViewAction.ClearSiteData, { profileKey: "workspace-1", origin: "https://Example.com" }],
+      [WebViewAction.ClearSiteData, { profileKey: "workspace-1", origin: "https://example.com:443" }],
+      [WebViewAction.ClearSiteData, { profileKey: "workspace-1", origin: "http://example.com:80" }],
+      [WebViewAction.ClearSiteData, { profileKey: "workspace-1", origin: "https://example.com:65536" }],
+      [WebViewAction.ClearSiteData, { profileKey: "workspace-1", origin: "https://-example.com" }],
+      [WebViewAction.FindStoredSites, { profileKey: "workspace-1" }],
+      [WebViewAction.FindStoredSites, { profileKey: "workspace-1", origins: "https://example.com" }],
+      [WebViewAction.FindStoredSites, { profileKey: "workspace-1", origins: [] }],
+      [WebViewAction.FindStoredSites, { profileKey: "workspace-1", origins: [7] }],
+      [WebViewAction.FindStoredSites, { profileKey: "workspace-1", origins: ["https://example.com", "https://example.com/path"] }],
+      [WebViewAction.FindStoredSites, { profileKey: "workspace-1", origins: ["https://example.com.."] }],
+      [WebViewAction.FindStoredSites, { profileKey: "workspace-1", origins: ["https://.example.com"] }],
+      [WebViewAction.FindStoredSites, { profileKey: "workspace-1", origins: ["https://[::1]."] }],
+      [WebViewAction.FindStoredSites, { profileKey: "workspace-1", origins: Array.from({ length: 101 }, (_, t) => `https://s${t}.example`) }],
+      [WebViewAction.FindStoredSites, { profileKey: "Not a key", origins: ["https://example.com"] }]
+    ] as const)
+      Assert.areEqual("value", Assert.throws(() => new WebViewCommand(1, "browser", action, null, value), ArgumentException).parameterName);
     Assert.areEqual("view", Assert.throws(() => new WebViewCommand(1, "browser", WebViewAction.Navigate, null, "https://example.com/"), ArgumentException).parameterName);
     Assert.areEqual("view", Assert.throws(() => new WebViewCommand(1, "browser", WebViewAction.List, "7"), ArgumentException).parameterName);
     Assert.areEqual("call", Assert.throws(() => new WebViewCommand(0, "browser", WebViewAction.List), ArgumentException).parameterName);

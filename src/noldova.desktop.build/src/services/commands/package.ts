@@ -28,7 +28,10 @@ import { MacUpdateArchiveCheck } from "../packaging/mac-update-archive-check.ts"
 import { NativeBinaries } from "../packaging/native-binaries.ts";
 import { PackageConfiguration } from "../packaging/package-configuration.ts";
 import { PackageLayout } from "../packaging/package-layout.ts";
+import { PackageContents } from "../../models/packaging/package-contents.ts";
+import { PackageMetadata } from "../../models/packaging/package-metadata.ts";
 import { PackageReport } from "../../models/packaging/package-report.ts";
+import { PackedModule } from "../../models/packaging/packed-module.ts";
 import { PackageStage } from "../packaging/package-stage.ts";
 import { PackageTarget } from "../../models/packaging/package-target.ts";
 import { PackagedArchitecture } from "../packaging/packaged-architecture.ts";
@@ -71,6 +74,7 @@ export class Package {
     const credentials = SigningCredentials.take(this.environment);
     const layout = new PackageLayout(this.root, this.environment);
     await rm(layout.report, { force: true });
+    await rm(layout.contents, { force: true });
     await rm(layout.updateSignatures, { force: true });
     const feedIndex = packageArguments.indexOf(Resources.updateFeedOption);
     const updateFeed = feedIndex < 0 ? null : packageArguments[feedIndex + 1] ?? String.empty;
@@ -85,18 +89,20 @@ export class Package {
 
     try {
       const product = await ProductIdentity.readAsync(this.root);
+      const metadata = await PackageMetadata.readAsync(this.root);
       const target = PackageTarget.fromProcess(this.platform, this.architecture).withInstallFolder(product.installFolder);
       const version = (await RootManifest.readAsync(this.root)).productVersion;
       const signing = options.length === 0 ? null : this.createSigning(target, layout, credentials, product, version);
       await new ProductIcons(this.root).writeAsync();
       const electron = new ElectronDistribution(this.root, layout.electron);
       const configuration = new PackageConfiguration(this.root, product, version, target, this.stage.folder, layout.output, electron.folder, await electron.readVersionAsync(),
-        !Object.isNull(signing), signing?.windowsPublisher ?? null, await new ModuleCatalog(this.root).hasWebViewsAsync(fixtures));
+        !Object.isNull(signing), signing?.windowsPublisher ?? null, await new ModuleCatalog(this.root).hasWebViewsAsync(fixtures), metadata);
       await configuration.writeAsync(layout.configuration);
       const sourcePages = await this.stage.stageAsync(target, this.output, updateFeed, signing?.windowsPublisher ?? null, signing?.updateKeys, fixtures);
       const natives = ShippedFiles.filter(await NativeBinaries.listAsync(this.stage.folder), target);
       const unpackedFiles = new Set([...natives, ...await UnpackedFiles.listAsync(this.stage.folder, target)]);
-      await configuration.writeAsync(layout.configuration, PackagedUnpackedFiles.toPatterns([...unpackedFiles]));
+      const patterns = PackagedUnpackedFiles.toPatterns([...unpackedFiles]);
+      await configuration.writeAsync(layout.configuration, patterns);
       await rm(layout.output, { recursive: true, force: true });
       await electron.copyAsync();
       try {
@@ -104,6 +110,8 @@ export class Package {
           this.runner.start(Resources.macPackagingLimit);
         await signing?.prepareAsync();
         await this.buildAsync(target, layout, configuration, signing, product, sourcePages, fixtures);
+        await new PackageContents(version, patterns, (await new ModuleCatalog(this.root).listBuildAsync(false, [], fixtures)).map(t => PackedModule.fromDeclaration(t)))
+          .writeAsync(layout.contents);
       }
       finally {
         this.runner.stop();

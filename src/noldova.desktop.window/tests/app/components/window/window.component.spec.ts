@@ -66,7 +66,7 @@ describe("WindowComponent", () => {
     await fixture.whenStable();
     const root: HTMLElement = DomFixture.host(fixture);
 
-    expect([...root.children].map(t => t.tagName.toLowerCase())).toEqual(["nol-window-row", "nol-toolbar-band", "nol-workspace", "nol-status-bar", "nol-toasts", "nol-field-menu", "nol-link-menu"]);
+    expect([...root.children].map(t => t.tagName.toLowerCase())).toEqual(["nol-window-row", "nol-toolbar-band", "nol-workspace", "nol-status-bar", "nol-toasts", "nol-page-full-screen-notice", "nol-field-menu", "nol-link-menu"]);
     expect(root.getBoundingClientRect().height).toBe(innerHeight);
     expect(root.querySelector("nol-empty-window")).not.toBeNull();
   });
@@ -193,7 +193,7 @@ describe("WindowComponent", () => {
     await fixture.whenStable();
     const root: HTMLElement = DomFixture.host(fixture);
 
-    expect([...root.children].map(t => t.tagName.toLowerCase())).toEqual(["nol-window-row", "nol-toolbar-band", "nol-startup", "nol-status-bar", "nol-toasts", "nol-field-menu", "nol-link-menu"]);
+    expect([...root.children].map(t => t.tagName.toLowerCase())).toEqual(["nol-window-row", "nol-toolbar-band", "nol-startup", "nol-status-bar", "nol-toasts", "nol-page-full-screen-notice", "nol-field-menu", "nol-link-menu"]);
     bridge.publishStartup({ kind: "Ready", details: [] });
     await fixture.whenStable();
 
@@ -217,7 +217,7 @@ describe("WindowComponent", () => {
     bridge.publishStartup({ kind: "Ready", details: [] });
     await fixture.whenStable();
 
-    expect(tags).toEqual(["nol-window-row", "nol-toolbar-band", "nol-workspace", "nol-startup", "nol-status-bar", "nol-toasts", "nol-field-menu", "nol-link-menu"]);
+    expect(tags).toEqual(["nol-window-row", "nol-toolbar-band", "nol-workspace", "nol-startup", "nol-status-bar", "nol-toasts", "nol-page-full-screen-notice", "nol-field-menu", "nol-link-menu"]);
     expect(cardBox).toEqual(workspaceBox);
     expect(announced).toEqual(["Starting Noldova Desktop Sample…", true]);
     expect(root.querySelector("nol-workspace")).toBe(workspace);
@@ -253,7 +253,7 @@ describe("WindowComponent", () => {
 
     expect([covered.isLast, covered.isInert, covered.isHit, announced, isKept]).toEqual([true, true, true, "Starting Noldova Desktop Sample…", true]);
     expect(moved.top).toBeGreaterThan(workspace.top);
-    expect(tags).toEqual(["nol-window-row", "nol-toolbar-band", "nol-workspace", "nol-status-bar", "nol-toasts", "nol-field-menu", "nol-link-menu"]);
+    expect(tags).toEqual(["nol-window-row", "nol-toolbar-band", "nol-workspace", "nol-status-bar", "nol-toasts", "nol-page-full-screen-notice", "nol-field-menu", "nol-link-menu"]);
     expect([CoveringFixture.read(name).cover, CoveringFixture.read(name).isInert]).toEqual([null, false]);
     expect(document.activeElement).toBe(name);
     expect(name.value).toBe("A name not saved yet");
@@ -381,7 +381,7 @@ describe("WindowComponent", () => {
 
     expect(wasCovering).toBe(true);
     expect(TestBed.inject(OverlayContainer).getContainerElement().querySelector(".nol-window-covering")).toBeNull();
-    expect([...root.children].map(t => t.tagName.toLowerCase())).toEqual(["nol-window-row", "nol-toolbar-band", "nol-workspace", "nol-startup", "nol-status-bar", "nol-toasts", "nol-field-menu", "nol-link-menu"]);
+    expect([...root.children].map(t => t.tagName.toLowerCase())).toEqual(["nol-window-row", "nol-toolbar-band", "nol-workspace", "nol-startup", "nol-status-bar", "nol-toasts", "nol-page-full-screen-notice", "nol-field-menu", "nol-link-menu"]);
   });
 
   it("answers an update's save request with what did not save and stops listening when destroyed", async () => {

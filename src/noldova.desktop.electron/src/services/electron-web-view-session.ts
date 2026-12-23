@@ -13,12 +13,20 @@ import { type Session, webContents } from "electron";
 import { ProfileNotClearedException } from "../exceptions/profile-not-cleared.exception.js";
 import type { IPreventableEvent } from "../interfaces/i-preventable-event.js";
 import type { IWebViewDownloadItem } from "../interfaces/i-web-view-download-item.js";
+import type { IWebViewHeadersAnswer } from "../interfaces/i-web-view-headers-answer.js";
+import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permission-request.js";
 import type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
+import type { IWebViewRequestAnswer } from "../interfaces/i-web-view-request-answer.js";
+import type { IWebViewResponseAnswer } from "../interfaces/i-web-view-response-answer.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
+import type { IWebViewStorageReader } from "../interfaces/i-web-view-storage.reader.js";
 import { ResponseBody } from "../models/response-body.js";
 import { WebViewDownloadSource } from "../models/web-view-download-source.js";
+import { Resources } from "../resources.js";
+import { ElectronWebViewStoragePage } from "./electron-web-view-storage-page.js";
 import { FaviconFetch } from "./favicon-fetch.js";
+import { WebViewStorageReader } from "./web-view-storage.reader.js";
 
 export class ElectronWebViewSession implements IWebViewSession {
   private readonly profile: Session;
@@ -27,7 +35,8 @@ export class ElectronWebViewSession implements IWebViewSession {
     this.profile = profile;
   }
 
-  public setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void) => void): void {
+  public setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void,
+    request: IWebViewPermissionRequest) => void): void {
     this.profile.setPermissionRequestHandler(handler);
   }
 
@@ -44,20 +53,26 @@ export class ElectronWebViewSession implements IWebViewSession {
       handler(Object.isNull(request.frame) ? null : webContents.fromFrame(request.frame)?.id ?? null, () => callback({})));
   }
 
-  public onBeforeRequest(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void {
+  public onBeforeRequest(listener: (request: IWebViewRequest, callback: (response: IWebViewRequestAnswer) => void) => void): void {
     this.profile.webRequest.onBeforeRequest((details, callback) => listener(details, callback));
   }
 
-  public onBeforeSendHeaders(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void {
+  public onBeforeSendHeaders(listener: (request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void): void {
     this.profile.webRequest.onBeforeSendHeaders((details, callback) => listener(details, callback));
   }
 
-  public onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void {
+  public onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: IWebViewResponseAnswer) => void) => void): void {
     this.profile.webRequest.onHeadersReceived((details, callback) => listener(details, callback));
   }
 
   public onBeforeRedirect(listener: (redirect: IWebViewRedirect) => void): void {
     this.profile.webRequest.onBeforeRedirect(details => listener(details));
+  }
+
+  public onRequestEnded(listener: (webContentsId: number | undefined, requestId: number, isAborted: boolean, isBlocked: boolean) => void): void {
+    this.profile.webRequest.onCompleted(details => listener(details.webContentsId, details.id, false, false));
+    this.profile.webRequest.onErrorOccurred(details => listener(details.webContentsId, details.id, details.error === Resources.abortedRequestError,
+      details.error === Resources.blockedRequestError));
   }
 
   public on(event: "will-download", listener: (event: IPreventableEvent, item: IWebViewDownloadItem, webContentsId: number | null) => void): unknown {
@@ -96,6 +111,26 @@ export class ElectronWebViewSession implements IWebViewSession {
     return Buffer.concat(parts);
   }
 
+  public locateFolder(): string | null {
+    return this.profile.storagePath;
+  }
+
+  public setSpellCheckerEnabled(isEnabled: boolean): void {
+    this.profile.setSpellCheckerEnabled(isEnabled);
+  }
+
+  public setSpellCheckerLanguages(languages: string[]): void {
+    this.profile.setSpellCheckerLanguages(languages);
+  }
+
+  public setSpellCheckerDictionaryDownloadURL(url: string): void {
+    this.profile.setSpellCheckerDictionaryDownloadURL(url);
+  }
+
+  public addWordToSpellCheckerDictionary(word: string): boolean {
+    return this.profile.addWordToSpellCheckerDictionary(word);
+  }
+
   public async clearStorageDataAsync(): Promise<void> {
     try {
       await this.profile.clearStorageData();
@@ -104,5 +139,18 @@ export class ElectronWebViewSession implements IWebViewSession {
     catch (error) {
       throw new ProfileNotClearedException(new ExceptionOptions(error));
     }
+  }
+
+  public async clearSiteDataAsync(origin: string): Promise<void> {
+    try {
+      await this.profile.clearData({ origins: [origin], dataTypes: [...Resources.siteDataTypes] });
+    }
+    catch (error) {
+      throw new ProfileNotClearedException(new ExceptionOptions(error));
+    }
+  }
+
+  public openStorageReader(): IWebViewStorageReader {
+    return new WebViewStorageReader(async () => (await this.profile.cookies.get({})).map(t => t.domain ?? String.empty), () => new ElectronWebViewStoragePage(this.profile));
   }
 }

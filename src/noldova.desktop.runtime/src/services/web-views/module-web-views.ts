@@ -6,11 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
-import { WebViewAction, type WebViewEvent, WebViewEventKind, type WebViewInfo, WebViewNavigation } from "@noldova/desktop.protocol";
+import { WebViewAction, type WebViewDeclaration, type WebViewEvent, WebViewEventKind, WebViewFailure, WebViewFailureKind, type WebViewInfo, WebViewNavigation, type WebViewPrivacy } from "@noldova/desktop.protocol";
 
 import { ModuleDeactivatedException } from "../../exceptions/module-deactivated.exception.js";
+import { WebViewFailureException } from "../../exceptions/web-view-failure.exception.js";
 import type { IRuntimeWebViews } from "../../interfaces/i-runtime-web-views.js";
+import type { IWebViewFilter } from "../../interfaces/i-web-view-filter.js";
 import type { IWebViewRelay } from "../../interfaces/i-web-view-relay.js";
 import { Resources } from "../../resources.js";
 import { ModuleWebViewRelay } from "./module-web-view-relay.js";
@@ -22,13 +25,15 @@ export class ModuleWebViews implements IRuntimeWebViews {
   private readonly moduleId: string;
   private readonly center: WebViewCenter;
   private readonly stopping: AbortSignal;
+  private readonly declaration: WebViewDeclaration | null;
 
   public readonly relay: IWebViewRelay;
 
-  public constructor(moduleId: string, center: WebViewCenter, stopping: AbortSignal) {
+  public constructor(moduleId: string, center: WebViewCenter, stopping: AbortSignal, declaration: WebViewDeclaration | null = null) {
     this.moduleId = moduleId;
     this.center = center;
     this.stopping = stopping;
+    this.declaration = declaration;
     this.relay = new ModuleWebViewRelay(moduleId, center, stopping);
   }
 
@@ -48,14 +53,54 @@ export class ModuleWebViews implements IRuntimeWebViews {
     return WebViewNavigation.fromJson(await this.center.commandAsync(this.moduleId, action, id));
   }
 
-  public async setAllowedOriginsAsync(id: string, origins: readonly string[]): Promise<void> {
+  public async setAllowedOriginsAsync(id: string, origins: readonly string[], allowPublicNavigation: boolean = false): Promise<void> {
     this.requireActive();
-    await this.center.commandAsync(this.moduleId, WebViewAction.SetAllowedOrigins, id, [...origins]);
+    const entries: string[] | null = Array.isArray(origins) ? [...origins] : null;
+    if (Object.isNull(entries) || !entries.every(t => Object.isString(t) && !String.isNullOrWhitespace(t))) {
+      await this.center.commandAsync(this.moduleId, WebViewAction.SetAllowedOrigins, id, []);
+      throw new WebViewFailureException(new WebViewFailure(WebViewFailureKind.NotAllowed));
+    }
+    const action = allowPublicNavigation === true ? WebViewAction.SetPublicNavigation : WebViewAction.SetAllowedOrigins;
+    await this.center.commandAsync(this.moduleId, action, id, entries);
   }
 
   public async setControlledAsync(id: string, isControlled: boolean): Promise<void> {
     this.requireActive();
     await this.center.commandAsync(this.moduleId, WebViewAction.SetControlled, id, isControlled);
+  }
+
+  public async leaveFullScreenAsync(id: string): Promise<void> {
+    this.requireActive();
+    await this.center.commandAsync(this.moduleId, WebViewAction.LeaveFullScreen, id);
+  }
+
+  public filter(filter: IWebViewFilter): () => void {
+    ModuleWebViews.requireDeclared(!Object.isNull(this.declaration?.filter ?? null));
+    return this.stopping.aborted ? () => undefined : this.center.filter(this.moduleId, filter);
+  }
+
+  public async setFilteredAsync(id: string, isFiltered: boolean): Promise<void> {
+    this.requireActive();
+    await this.center.commandAsync(this.moduleId, WebViewAction.SetFiltered, id, isFiltered);
+  }
+
+  public async setPrivacyAsync(profileKey: string, privacy: WebViewPrivacy): Promise<void> {
+    this.requireActive();
+    ModuleWebViews.requireDeclared(this.declaration?.privacy?.settings === true && (Object.isNull(privacy.script) || this.declaration.privacy.script));
+    await this.center.setPrivacyAsync(this.moduleId, profileKey, privacy);
+  }
+
+  public async clearSiteDataAsync(profileKey: string, origin: string): Promise<void> {
+    this.requireActive();
+    ModuleWebViews.requireDeclared(this.declaration?.privacy?.settings === true);
+    await this.center.commandAsync(this.moduleId, WebViewAction.ClearSiteData, null, { [Resources.webViewProfileKeyField]: profileKey, [Resources.webViewOriginField]: origin });
+  }
+
+  public async findStoredSitesAsync(profileKey: string, origins: readonly string[]): Promise<readonly string[]> {
+    this.requireActive();
+    ModuleWebViews.requireDeclared(this.declaration?.privacy?.siteUse === true);
+    const stored = await this.center.commandAsync(this.moduleId, WebViewAction.FindStoredSites, null, { [Resources.webViewProfileKeyField]: profileKey, [Resources.webViewOriginsField]: [...origins] });
+    return Array.isArray(stored) ? origins.filter(t => stored.includes(t)) : [];
   }
 
   public async clearProfileAsync(profileKey: string): Promise<void> {
@@ -75,5 +120,10 @@ export class ModuleWebViews implements IRuntimeWebViews {
   private requireActive(): void {
     if (this.stopping.aborted)
       throw new ModuleDeactivatedException(this.moduleId);
+  }
+
+  private static requireDeclared(isDeclared: boolean): void {
+    if (!isDeclared)
+      throw new WebViewFailureException(new WebViewFailure(WebViewFailureKind.NotAllowed));
   }
 }

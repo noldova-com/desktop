@@ -16,15 +16,16 @@ The window part reaches its views through `context.webViews`.
 
 | Call | Does |
 |---|---|
-| `openAsync(pane, profileKey, { name, downloads })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads). |
+| `openAsync(pane, profileKey, { name, downloads, sessionKey })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads). `sessionKey`, optional too, keeps the view's [session](#a-kept-session) for the next start. |
 | `onDownload(listener)` | Reports each change of a [download](#downloads) the module's views in this window started, also once its view closed, and returns a release. |
 | `downloadsAsync()` | Lists those downloads, the ended ones too, in the order they started. |
 | `pauseDownloadAsync(id)`, `resumeDownloadAsync(id)`, `cancelDownloadAsync(id)`, `openDownloadAsync(id)`, `showDownloadAsync(id)` | Pause, resume, cancel, open or show one in its folder; return whether the host did it. |
 | `handle.mount(host)` | Puts the view in the part's element, which it fills, so that element is positioned, such as with `position: relative`; views mounted in one element lie over each other, and mounting a view in another element moves it there. |
 | `handle.show()`, `handle.hide()` | Shows or hides the view, at once; showing it hides the pane's other views, and the host also hides it while its pane is hidden, with its tab, in the frame that draws the tab chosen next ([WINDOW.md](WINDOW.md#workspace)). |
 | `handle.openLayerAsync(load)` | Shows the part's component over the live view, in the view's [layer](#layers-over-a-view); returns `{ componentRef, closed, close() }`. |
-| `handle.navigateAsync(url)` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin. |
+| `handle.navigateAsync(url, { isOpening })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin. An address overtaken by a later one that has loaded loads nothing and returns `Started`. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. |
 | `handle.goBackAsync()`, `handle.goForwardAsync()`, `handle.reloadAsync()`, `handle.stopAsync()` | Move through the view's history, reload or stop it; returns `Started`, `Refused` with the origin, or `NoHistory`. |
+| `handle.isFullScreen`, `handle.leaveFullScreenAsync()` | Tells whether the view's page is in [full screen](#full-screen), and ends it; does nothing when it isn't. |
 | `handle.getZoomAsync()`, `handle.setZoomAsync(factor)` | Read or set the view's zoom as a factor, 1 for 100%, held between 0.25 and 5; returns the zoom the view took. |
 | `handle.zoomInAsync()`, `handle.zoomOutAsync()` | Step the zoom to the next or previous of 25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400 and 500%; returns the zoom. |
 | `handle.findAsync(text, { matchCase })` | Searches the page for the text, ending any running search, and marks the first match; returns `{ matches, active, isTimedOut, isEnded }`, `active` 1-based and 0 when nothing matches. |
@@ -53,6 +54,8 @@ The window part reaches its views through `context.webViews`.
   Chromium may lay the restored page out before the `<webview>` has passed it its size, and then puts it back at the top, and a page that set `history.scrollRestoration` to `"manual"` always comes back there; so the main process also reads the page's scroll through its debugger when it keeps the history, and once the restored page has loaded, if it shows the top, scrolls it back there once, by a script in a world of its own.
   The keep's read waits at most 500 ms, since the window waits for that call, while the restored page's read waits as long as the page takes to answer; a keep whose read gives no position writes a line to the main process log naming the view, and so does a scroll-back that gives up, with why: its page was replaced or closed, the restored page gave no position or already showed another, a navigation or an input came, it went to another address, or the script failed, with its error; a restored page that already shows the kept position is left as it is, with no line; so a scroll that wasn't kept or put back says which.
 A restored page is scrolled back even when the engine reports its restore as failed, as long as the page shows the kept address, since a stop or a navigation event during the restore can end the engine's wait while the page still loads, and that writes a line too; such a page is scrolled back once it stops loading, so the scroll lands on the whole page.
+A restored page can also finish loading before its `<webview>` has a size, while it has no height to scroll in, so the scroll-back first waits in the page for the event that gives it one, however long that takes, and then reads the page's scroll again.
+  That wait also ends, with a line, when the page is replaced, closed or crashes, or when it goes to another document, a reload included.
 A keep that comes while a restored page still waits for its scroll-back keeps the position it was to be scrolled back to, not the top it shows, with a line, unless the person used the page, the module navigated it or the page left the kept address since the restore, when the keep reads where the page is.
   It doesn't when the person's input other than a pointer move, or the module's navigation or history action, came since the restore began, or when the page then shows another address than the one it kept, as after a redirect or the page's own navigation.
   Both calls wait for the main process's answer: taking the content out of the window ends the `<webview>`'s page at once, so its history and scroll are read before, the scrolls of all the moving views together for at most half a second from a page that doesn't answer, and the new `<webview>` asks to attach as soon as the content enters, so the expectation has to be there first.
@@ -63,6 +66,8 @@ A keep that comes while a restored page still waits for its scroll-back keeps th
   The element allows its page's new windows, so each request reaches the host, which [judges it](#new-windows) and opens none itself.
 - Since the view is an element of the window's page, the module's own menus, and Noldova Desktop's own menus, dialogs, cards and notifications, lie over it like over any other element, and the page under them stays live.
 - A view behind another tab of its group keeps its place, its page and its size, takes no clicks or focus, and still takes `navigateAsync`, `actAsync` and finding; it is hidden by `visibility` and `opacity`, never removed, so a tab switch shows the next view with no blank frame, and its page keeps running.
+  A view is opaque, so a page that sets no background stands on the engine's white, and one that asks for a dark color scheme, with `color-scheme`, on the engine's dark color, as in a web browser; the module's own color never shows through a page.
+  The element stays unseen, by `opacity`, until its first page commits, and again after a move in the window until its page is back, so the module's own color shows meanwhile and the empty start never flashes white.
   A stated limit: a page that paints no content, such as an empty body, takes no click for up to half a second after its new document starts, as in a web browser on the same engine, since the engine holds a new page's input until its first contentful paint, or for 500 ms when none comes.
   The hold counts from the start of the page's new document, not from its tab showing, so a view whose page loaded behind another tab takes the first click once that time has passed, and a page that paints content takes clicks once it paints.
 - While the person drags a tab or a toolbar item, the views take no pointer, so the drag passes over them.
@@ -87,6 +92,36 @@ An agent drives views the person doesn't look at, so while a view is marked cont
   When the span ends, a hidden view hides again as it did before.
 - Only the views an agent controls pay for painting; a hidden view nobody controls stays hidden.
 
+### A kept session
+
+A view opened with a `sessionKey` comes back after a restart as a browser's tab does: with its Back and Forward entries, its scroll position and, where the page allows it, the text of its form fields.
+
+- The key is 1 to 64 letters, digits, hyphens and underscores, and names one view among its pane's open ones, such as a browser tab's id; a second view under a key that is open in the pane doesn't open.
+- When a session is kept under the key, the opening navigation, `handle.navigateAsync(url, { isOpening: true })`, restores it and answers `Started`; the URL it names doesn't load.
+  So the window part calls it once for each view it opens, with the address it wants when there is nothing to restore, such as a browser tab's saved one.
+  A call of the relay's `sendAsync` before that also restores it.
+- An opening navigation never takes the place of another: once the view restored its session or started any navigation, it changes nothing and answers `Started`, however late it comes.
+  Every other `navigateAsync`, from either part, loads its address unless one asked for after it has loaded first, as when the later one's host name is looked up faster; the earlier one then loads nothing and answers `Started`, so the view ends on the address asked for last.
+  The engine can drop that newest load, without a word, when it shows an older page just then, most often in a view's first load; the view then stops the older page's load, loads the address once more, once only, and writes a line to the main process's log.
+  It doesn't when the load was answered, failed or was stopped, or when anything came after it: a newer navigation, a link or the page's own redirect, the person's use of the page, or a change that no longer allows the address.
+  When the app's own `IWebViewSession` tells no `isBlocked`, the third value of `onRequestEnded`'s listener after the view's id, the view learns of the drop only once the older page has stopped loading.
+  An address a person types or an agent asks for after the restore loads on top of the restored entries, and one that comes before it loads instead of the session, which then isn't restored.
+  An address the origin check refuses is answered `Refused` by itself: it takes the place of neither the session nor a waiting opening navigation.
+- The origin check judges the kept page first, so the runtime part sets the view's allowed origins before either call.
+  When the page may not open any more, the asked URL loads instead; when the engine can't restore the entries, the kept page's address loads without them.
+  The main log says which.
+  Back and Forward to a restored entry are judged as any other navigation.
+- The main process saves the session two seconds after the page commits a navigation or a person's input, and when the window closes or the app quits.
+  It keeps the 50 entries around the current one; a session over 1 MiB keeps only its current page's address, title and scroll position, and a module keeps its 200 last saved sessions.
+- A session lives in its profile's folder, encrypted with the system's secret storage, since a page's state can hold what a person typed.
+  Where the system protects no secrets, as on a Linux desktop without a keyring, nothing is kept, and the main log says so once.
+  No window, module or page can read one.
+- The session is dropped when the module closes the view with `close()`, when its pane closes, when its window closes while others stay open, and when the module clears the profile; after a clear, the entries from before it are never saved again, whatever page the view showed then.
+  A page from before the clear that the view navigates to again is saved from then on, with its address and title and without its page state, which can't be told from the old one.
+  When the sessions can't be removed, the clear fails as `Unavailable`, and the main log says why.
+  It stays when the window reloads, when the app quits and when the module's window part ends.
+  On start, the window names its open panes once its layout is read, and the sessions of any other pane are dropped.
+
 ### Layers over a view
 
 A **layer** draws the part's component over the live page: an element of the window's page laid over the view's element.
@@ -99,6 +134,46 @@ A **layer** draws the part's component over the live page: an element of the win
 - A view has one layer at a time: opening another closes the first.
   The layer closes with `close()`, the view, its pane, the part's deactivation and a reload of the window, and `closed` resolves then.
 - `openLayerAsync` rejects with what `load` rejects with, with what the component throws as it is created, or with the closed error when the view closes while the component loads, and leaves no layer open.
+
+### Full screen
+
+A page that asks for full screen, such as from a video's button, fills the display, as in a browser.
+
+- The host checks for the person's own press in the view before it lets the page in, by the one activation [New windows](#new-windows) describes: a press within the last 5 seconds that no new window or navigation used first.
+  A page that asks without one, from a script or on a press the runtime part relayed, such as an agent's click, is refused with a `RequestRefused` event of `permission`: the host ends its full screen as it starts, without the page's help.
+  It does so once the page has entered, or after one second when the page doesn't answer, as a page that hangs: the engine tells a page nothing of a full screen that ended before the page entered, and the page would wait for it without end and never enter full screen again.
+  A frame that asks, also one of another site in a process of its own, counts as the page here: the host waits for that frame alone, by the address the engine names in the request.
+  The host waits the whole second when it can't tell which frame asked, as when two frames have that address or two ask at once.
+  One limit remains: a page or frame whose own script runs for longer than that second right after it asks can still be left waiting.
+  The window also keeps a page in full screen unseen, with the view's own place empty, until the host says it let the page in, so a refused page never covers the window, not even for a frame.
+  When the host ends its grant, the window immediately hides a page that is still in full screen, even if the document reports no change between two entries.
+  The view shows again when the document leaves full screen or the host grants a new entry.
+  The page then sees itself enter and leave, and can ask again on the person's next press.
+- The page covers the whole window, the top row, the tabs, the docks and any open dialog or layer included, and the window fills its display.
+  On macOS it does so in its current space, without one of its own; a window already in full screen stays as it is.
+- When another view's page is let in meanwhile, it takes the window over from the first view's, whose place in the window is empty until the full screen ends; once either page leaves, the engine ends the other's too, and both views are back in their places.
+- As the page enters, Desktop shows a notice over it with the site's name, such as "example.com", and "Press Esc to exit full screen"; a page without an origin is called "This page".
+  It goes after 5 seconds and shows again when the pointer reaches the top 4 pixels of the window, which the host sees even while the page hangs, so a page that draws itself as the desktop still can't hide whose it is.
+- The view raises a `FullScreen` event with `isFullScreen` and the page's `origin` as the page enters and leaves, to the window part and the runtime part, so a module can hide and show its own controls.
+- The page leaves on Escape, in the page, where the engine takes it before the page or a declared key, or in Desktop's own content, when it navigates, when its view hides, closes, crashes or moves, when a part calls `leaveFullScreenAsync`, when the window leaves full screen or is asked to close, when the app asks before it quits, and on a press of one of the app's shortcuts, so that what the command opens isn't behind the page.
+  If the window is visible and its document is still in full screen, the window asks the document to leave.
+  It runs the shortcut, handles the close request or shows the quit question immediately, even if the request to leave never finishes.
+  While the window's document is in full screen, the engine can ignore a request to focus a control outside the page.
+  When the document reports that it has left full screen, the window gives focus to the newly opened Search field, Keep open button or Wait button unless focus has already moved.
+- Leaving never waits for the page: the host puts the window back at once, also when the page hangs.
+  Only the page's own end waits as for a refused page, when the host ends a full screen the page hasn't entered yet.
+  On macOS the system can then maximize the window by itself, when it goes back soon after it filled its display; so the host puts it back once more when that maximize ends.
+  The two can be told apart by the window's events: the system's own raises `will-resize` and then `resized`, with no `moved` between them and no `maximize`, while the person's, from the title bar or a command, raises `maximize` and no `will-resize`, and the Window menu's Fill raises `moved` right after `will-resize`.
+  So what the person does with the window right after leaving stays, with one exception: a maximize during the third of a second in which the system is maximizing the window raises nothing of its own, and the window goes back.
+  The host looks for the system's maximize for 2 seconds, or until the person maximizes, moves or resizes the window.
+  In the measurements it began within 35 ms after the window went back, and one that began within the 2 seconds is undone however long it takes.
+- While macOS moves a window into full screen of its own, the window counts as hidden, and the engine would pass an Escape the page can't take back to Desktop's own content without end, which freezes the app; so there the host takes a key's press or release that comes to its window again within the same turn, with no release or press of the key between the two.
+  Stopping only releases isn't enough, since macOS sends back presses too.
+  A held key's repeats pass, except Escape's.
+  During that move the engine also goes on telling the pages that they are in full screen, so a page that leaves then would stay over the window; once the move ends, in either direction, the host has the engine send the state again, with a change of the window's zoom that it undoes at once.
+- The window then goes back as it was, with its size, its place and whether it was maximized; a window that was in full screen before stays there.
+  Meanwhile the app saves the window's earlier size and place, so an app that ends during it opens as it was.
+  On macOS it does so until the window has settled, so a maximize by the system is never saved.
 
 ### Zoom and find
 
@@ -149,9 +224,15 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 |---|---|
 | `list()` | Lists the module's open views, each with its id, pane and profile key. |
 | `navigateAsync(id, url)`, `actAsync(id, action)` | Load an address, or go back, go forward, reload or stop, with the same answers as the bridge. |
-| `setAllowedOriginsAsync(id, origins)` | Sets the origins the view may load; the module sets them from the person's answers and the app's settings, never from a tool's arguments alone. |
-| `setControlledAsync(id, isControlled)` | Marks whether an agent controls the view, so the window [keeps it painted](#a-controlled-view-keeps-painting) while hidden; closing the view ends it. |
-| `clearProfileAsync(profileKey)` | Clears the profile's cookies, storage and cache, and ends the pending calls of its views. |
+| `setAllowedOriginsAsync(id, origins, allowPublicNavigation?)` | Sets the origins the view may load; the module sets them from the person's answers and the app's settings, never from a tool's arguments alone. |
+| `setControlledAsync(id, isControlled)` | Marks whether an agent controls the view, so the window [keeps it painted](#a-controlled-view-keeps-painting) while hidden and no page of it [opens the print dialog](#printing); it ends once the engine has the print rule in the open page and its frames, and closing the view ends the mark. When the engine refuses the rule or takes longer than 2 seconds, the view stays the person's and the call fails as `Unavailable`; a page that waits for its next page's answer [needs no such confirmation](#printing). |
+| `leaveFullScreenAsync(id)` | Ends the [full screen](#full-screen) of the view's page; does nothing when it isn't in it. |
+| `filter(filter)` | Registers the module's [filter](#the-filter) for its views' pages, in place of any it had, and returns a release. |
+| `setFilteredAsync(id, isFiltered)` | Turns the filter on or off for one view, such as for a site the person trusts; it is on when a view opens. |
+| `setPrivacyAsync(profileKey, privacy)` | Sets the profile's [privacy settings](#privacy), in place of any it had. |
+| `clearSiteDataAsync(profileKey, origin)` | Clears what one site stored in the profile, as [Privacy](#privacy) says. |
+| `findStoredSitesAsync(profileKey, origins)` | Answers which of 1 to 100 sites still store something in the profile, as [Sites the person uses](#sites-the-person-uses) says. |
+| `clearProfileAsync(profileKey)` | Clears the profile's cookies, storage, cache and [kept sessions](#a-kept-session), and ends the pending calls of its views. |
 | `onViewEvent(listener)` | Reports every event of the module's views but the relay's, with the view's id, and returns a release. |
 
 - The list follows the main process's `Opened` and `Closed` events, and the runtime asks the main process for it again whenever one connects, so a runtime that restarts finds the views the window kept.
@@ -171,15 +252,39 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `Favicon` | The page's icon as an `image`, a `data:image/png` URL of at most 64 by 64 pixels and 16 KB, or null when the page has none or none of its first four icons can be read; only the window part gets it. Each committed document reports its first result even when the icon is unchanged or absent. Later reports for that document are sent only when the icon changes. The host fetches an HTTP or HTTPS icon without credentials, cookies or redirects. A separate origin must resolve only to public addresses and have a direct route. The host connects to the first checked address with the original host name and TLS checks, without a second lookup. A proxy, an unknown route or a session without `readPinnedIconAsync` skips that candidate. An explicitly allowed local page can use an icon on its own origin. Fetching an icon never permits navigation to its site. The host reads at most 1 MB per candidate within 10 seconds including address and proxy lookup and stops when the page navigates, names another icon or closes. If loading stops after a document commits without an icon report, the host reads that document’s icon links once in an isolated world. The link lookup and image decoding each have a two-second limit. If the page has no icon link and Chromium previously named that origin’s default `/favicon.ico`, the host fetches it again under the same checks. A committed main-frame error page cancels the previous read. The window receives the failed address and `LoadFailed` before the null icon. An error page or a blank page leaves the last default icon address available for a later load of that origin in the same view. A new document, a newer icon report or a closed view invalidates the read. The isolated world decodes raster and SVG icons as images, keeping their aspect ratio. The host checks the resulting PNG's size and dimensions. |
 | `Controlled` | `isControlled`, when the runtime part [marks](#a-controlled-view-keeps-painting) whether an agent controls the view and the mark changes; only the window part gets it. |
 | `State` | The address, the title, whether it is loading, and `canGoBack` and `canGoForward`; sent when the view binds a page already at an address and whenever any of them changes. |
+| `FullScreen` | `isFullScreen` and the page's `origin`, null for a page without one, as the view's page enters or leaves [full screen](#full-screen). |
 | `LoadFailed` | The address, the engine's code and its description. |
+| `LinkPressed` | The clicked `address` of a permitted same-tab link, as [A link the person pressed](#a-link-the-person-pressed) describes. |
+| `PageUsed` | The page's `origin`, and `isPopUp` for a page in the view's [pop-up](#pop-ups), at the person's first click, tap or key press in it, as [Sites the person uses](#sites-the-person-uses) describes; only the runtime part of a module that declares it gets it. |
 | `NavigationRefused` | The address, its origin, whether a redirect led there, and `fromPress`, as [A refused page navigation](#a-refused-page-navigation) says; the main frame's only, and the page stays where it was. |
 | `FrameNavigationRefused` | The same for one of the page's frames, with its `frameId`, as [A frame's refused navigation](#a-frames-refused-navigation) says. |
 | `Download` | A [download](#downloads) the view's page started, as it starts, moves on, pauses, resumes and ends; only the window part gets it. |
+| `ContextMenu` | The [menu](#a-views-context-menu) the person asked for in the view and what can be done there; only the window part gets it. |
 | `Crashed` | That the view's page stopped; the view stays closed until it is navigated again, and sends no `State` until then, even when a load the crash cut short ends after it. |
 | `ProfileCleared` | The profile key. |
 | `Dropped` | How many of the view's events the host dropped while the runtime was away. |
-| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission`, `fileChooser`, `authentication`, `certificate` or `nestedView`, and the origin that asked; one a second for the same request and origin, however many the page makes. |
+| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission`, `fileChooser`, `authentication`, `certificate`, `nestedView` or [`print`](#printing), and the origin that asked; one a second for the same request and origin, however many the page makes. |
 | `NewWindowRequested` | A new-window request the module takes, as [New windows](#new-windows) says: the address, `hadRecentInput`, `origin`, `disposition`, `fromPress` and `fromLink`. |
+
+### A link the person pressed
+
+A permitted same-tab link in the main frame can raise `LinkPressed` when it starts a document navigation, in public mode and in a view that keeps to its allowed origins.
+Its only detail is the clicked `address`, even if the link forwards elsewhere.
+Links that stay in the current document, including fragment jumps and links the page handles with the Navigation API’s `intercept()`, raise no event.
+An in-page navigation clears the pending match only when the main frame reaches the pressed address.
+A page can save its scroll position with `history.replaceState` at its own address during `beforeunload` or `pagehide` without losing a press on a link to another address.
+The isolated world checks the same trusted link record as `NavigationRefused.fromPress` when the person’s link starts a navigation.
+It reports the address only for a user-initiated navigation from that link, before a redirect can replace the document.
+The host matches the address against the next main-frame navigation and checks that the main frame initiated it.
+Navigation proceeds without waiting for this event.
+Starting or ending public mode discards a pending match.
+A load by itself, a script, a redirect, a link in a child frame and input sent by the runtime part never supply this signal.
+A link to an address the view refuses before it looks up the name raises only `NavigationRefused`, whose `fromPress` tells the press.
+A press this event reports can still be refused later, by the addresses its name leads to or by a redirect; `NavigationRefused` then follows with `fromPress` false.
+
+The module decides what the press grants.
+It must never read the event as proof that the site was visited.
+The load can still fail, and the event gives no permission to any destination along the way.
 
 ### A refused page navigation
 
@@ -233,8 +338,41 @@ A link with `target="_blank"`, a form or a script's `window.open` in a view asks
   The host hears a touch only through `input-event`, which the engine raises only for the page's own frame, and Electron offers no event for a touch in another frame, so a touch in a frame of another site doesn't count, a stated limit.
   While an `Input.*` call the runtime part relayed is unanswered, the person's input to that view doesn't count either, so a call the engine never answers, even once the relay has timed it out, keeps `hadRecentInput` false for that view.
 - The module answers by opening the address in a view of its own, such as a new view in the same pane, with `openAsync` and `navigateAsync`, where the origin check runs as on every navigation.
-- The new page never gets the opener's `window.opener` or any reference back to it, since the host opens no window for it.
+- The new page never gets the opener's `window.opener` or any reference back to it, since the host opens no window for it; only a [pop-up](#pop-ups) keeps one.
 - Each view takes up to 5 requests a second; the host refuses the rest with `RequestRefused`, and so it does an address longer than [the limit](#limits).
+
+### Pop-ups
+
+A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, such as a provider's sign-in page that answers its opener with `postMessage`.
+
+- The host opens one only for a `window.open` whose features ask for a popup, `disposition` `new-window`, without `noopener` or `noreferrer`, to an address within [the limit](#limits) that the view may load itself, on the person's own press in the last 5 seconds with no input the runtime part relayed since.
+  The pop-up uses up that press, and a view has at most one pop-up at a time.
+- Every other request, one for a site the view doesn't allow included, takes the path [New windows](#new-windows) describes, so the module can tell the person, and the module gets no `NewWindowRequested` for a request the host opened as a pop-up.
+  A module that lists `Page.windowOpen` gets only the origin of the address the page asked for, for every window a page asks for in a view that may open pop-ups.
+- Nothing of the pop-up comes through its view: the view's events, state, title, pictures and debugger commands stay about the view's own page.
+  While a view has a pop-up, and until it shows another page without one, an event of any domain that names an address of the pop-up's pages or frames in any field isn't sent, and every other address in an event loses its query and fragment, except the view's own page's.
+  Only the navigations of the view's own frames, `Page.frameStartedNavigating`, `Page.frameNavigated` and `Page.navigatedWithinDocument`, and `Page.frameRequestedNavigation` for the view's main frame, keep the address they are about, which is the view's own.
+  `Page.frameRequestedNavigation` for any other frame isn't sent in that time, since the page can send its pop-up on.
+  Neither is any other event with more than 65,536 characters of text.
+  Once a view's pop-ups have had more than 1,000 addresses, or addresses of more than 262,144 characters together, no other event that names an address with a path, except the view's own page's, is sent until then.
+  A stated limit: what the opener's own script learns from its pop-up and then shows or writes itself, such as a code it got by `postMessage`, is the opener's own content, and the view's events and pictures carry it like any other.
+  A pop-up of the opener's own site can also write into the opener's page and console itself, as any page can with a window of its own site; what it writes there, its own text included, is the opener's content too, and reaches a tool like the page's own.
+  Only the module's filter hears the pop-up's addresses, and [`PageUsed`](#sites-the-person-uses) its page's origin, both marked `isPopUp`; a module that gives an agent tools must keep them, and everything else about the pop-up, out of what a tool answers.
+- The pop-up is a small window of its own over the app's window, in its view's profile, and its page keeps `window.opener`, so it can answer the page that opened it.
+  Of what the page asks for, only its width and height count, within limits; the page decides nothing about its frame, its buttons, whether it stays on top or whether the person can use the window behind it.
+- It closes with its view, when its view takes another page's contents, and when its page's process ends; the person can close it at any time, and its page can't refuse that with `beforeunload`.
+- It loads only what its view's allowed sites allow, as they are at each request.
+  A stated limit: when its page moves on to a site they don't allow, that page is refused, and the pop-up stays open, empty or on the page before, with no word to the person or the module.
+- It gets its view's profile [privacy](#privacy) and the host's print rule before its first page, which waits until they are in place, as a view's does.
+  A pop-up opens with an empty document of its opener's origin, and its first page keeps that document's `window` when it is of the same origin; so the privacy script for that origin and the filter's script of its view's page run there once, before anything of the pop-up loads.
+  A stated limit: such a first page has the filter's script of its view's page, not one of its own, and none when a frame of another site than that page's opened it; the filter's requests and styles, and the privacy script, work there all the same.
+- Its title shows its page's origin, never the page's own title.
+- Its page runs sandboxed and with context isolation, with no Node.js, no preload, no developer tools, no spell checker and no `<webview>`, so nothing of the app reaches it.
+- A view and its pop-ups get the same rules from one place: WebRTC goes only through the proxy, where there is one, and a nested view, a certificate error, a client certificate, a sign-in prompt and a file chooser are refused.
+- It refuses a window of its own, a nested view, a certificate error, a client certificate, a sign-in prompt, every permission, full screen included, a download and a file chooser.
+- The app's shortcuts pressed in it run as in the app's window.
+- The module's [filter](#the-filter) works in it as in its view, and is off for it while it is off for the view: the module is asked under the view's id, with `isPopUp`, about the pop-up's own requests and pages.
+- The main process logs that a view opened a pop-up, and never its address.
 
 ## Downloads
 
@@ -247,10 +385,19 @@ A view is opened with one of three choices for the files its page downloads, a `
 | `ToDownloads` | Saves each file in the person's downloads folder without asking, under a free name, such as `report (1).pdf`, so it never replaces a file. When the system names no downloads folder, or the folder can't take a file, the download is refused. |
 
 - With `ToDownloads`, the engine writes into a folder of the download's own inside the downloads folder, whose name starts with `.download-`.
-  The host puts the finished file under its final name only when that name is free at that moment, and tries the next number otherwise, so it never replaces a file, even one another program creates meanwhile.
-  The folder goes once the download ends, and at the latest when the app quits; only a crash, or a file the system won't let go, leaves one behind.
-  Once its window closes or the app quits, no file is put in place any more.
+  The host puts the finished file under its final name only when that name is free at that moment, and tries the next number otherwise.
+  It does so with a hard link, which never replaces a file, even one another program creates meanwhile; a folder that takes none, such as on an exFAT drive, gets the file moved instead, never copied, so a file under its final name is always whole.
+  Before that move the host writes the file through to the disk, then takes the free name with an empty file of its own and moves the download over it at once, since a move would replace a file already there.
+  While another program holds either file, the host tries again for about 2 seconds, and takes the next number when what is at the name is no longer its empty file.
+  A file another program writes over the empty one just before the move can still be lost, and so can one it writes just before the host removes the empty one.
+  A crash or a power cut before the move can leave that empty file behind; the whole one is then still in the download's own folder.
+  Once its window closes or the app quits, the host puts no further file in place.
+  A file the system was already putting in place at that moment stays, since another program may already be using it.
   When the file can't be put in place, the download is `Failed`, and the app's log says why.
+  The downloaded file then stays in the download's own folder, and both the download's `reason` and the log say where it is.
+  Otherwise the folder goes once the download ends, and at the latest when the app quits; only a crash, or a file the system won't let go, leaves one behind.
+  The host removes only the download's own file by its name, then the folder only when it's empty, so whatever else is in it stays.
+  It remembers the folder it made by its device, file number and creation time, and touches nothing once another folder, or a link to one, is in its place; the download then is `Failed`.
 - A page starts up to 5 downloads a second, and up to 3 in all without a press of the person's in its view, a key, mouse button or touch.
   Each press lets it start up to 3 more within 5 seconds of it, and what it leaves unused then expires; a held key counts once, when it goes down, and input sent through the relay doesn't count.
   With `Ask`, a view has one save dialog open at a time, and a download refused for that counts toward both limits.
@@ -265,10 +412,216 @@ A view is opened with one of three choices for the files its page downloads, a `
   The `state` is `Progressing`, `Paused`, `Completed`, `Cancelled` or `Failed`; each change of it raises an event, and progress alone raises at most one every 250 ms, and the last progress before a stall still raises one.
 - The host takes `Pause`, `Resume`, `Cancel`, `Open` and `ShowInFolder` for a download only from the window and the module whose view started it, and answers whether it did it.
   `Open` and `ShowInFolder` work only on a completed download, through the same checks as the window's other files, so a program is shown in its folder but never opened.
-- A cancelled download, or one unfinished when its window closes or the app quits, leaves no file.
+- A cancelled download, or one unfinished when its window closes or the app quits, leaves no file, unless the system was already putting it in place.
 - The page never learns where a file was saved, and the runtime part gets no `Download` event.
 - A download goes on after its view closes; closing its window, or quitting the app, cancels the window's unfinished downloads.
   The host keeps a window's list of downloads until that window closes, and nothing of it after.
+
+## A view's context menu
+
+When the person right-clicks in a view, or presses the context menu key or Shift+F10 there, the host sends the window part a `ContextMenu` event with the `menu`, a `WebViewContextMenu`:
+
+| Field | Holds |
+|---|---|
+| `x`, `y` | The point in the window's page, not in the view, in device-independent pixels, whatever the window's or the page's zoom. |
+| `isKeyboard` | Whether the keyboard asked for it. |
+| `page`, `frame` | The page's address, and the frame's when the menu opened in one. |
+| `link`, `linkText` | The link under the menu. |
+| `media`, `mediaAddress` | What kind of media is under the menu, `Image`, `Video`, `Audio`, `Canvas`, `File` or `Plugin`, and its address. |
+| `selection` | The selected text; empty for a password, so not even its length is told. |
+| `isEditable` | Whether the menu opened on a field the person can type in. |
+| `word`, `suggestions` | The misspelled word and the spell checker's suggestions for it; left out in a field that is or was a password, even while the page shows its text. |
+| `actions` | What the host offers to do in the page for this menu, a list of `WebViewMenuAction`. |
+
+- The host sends none when the page shows a menu of its own, or when the menu came from a press or key the runtime part relayed.
+- The actions are:
+  - Undo, redo, cut, copy, paste, paste as plain text, delete and select all, each when the engine says it applies.
+  - `ReplaceMisspelling`, with one of the menu's suggestions, and `AddToDictionary`, which adds the word to the view's profile.
+  - `CopyImage` for an image or a canvas.
+  - Play, pause, mute, unmute, loop, stop looping, and show or hide the controls, of a video or sound, by a fixed script in a world of its own; only in a menu the mouse asked for, since the script finds the video or sound at the press.
+  - `Inspect`, which opens the developer tools, only in a view opened to allow it; none is by default.
+- The host runs an action only when the view's last menu offers it, at that menu's point, for the window and module that hold the view.
+  The menu's actions end when the page or the menu's frame, or a frame around it, navigates, within itself too, or goes away, and when the page crashes or is replaced.
+  The host checks those frames again right before it runs any action; a navigation in another frame, such as an ad's, ends nothing.
+- The engine sends an edit, from undo to select all and `ReplaceMisspelling`, to whichever frame in the window has the keyboard's focus.
+  So the host runs one only while the menu's own frame has the focus, and answers false otherwise: with the focus in the window, in another view, or in another frame of the page.
+  It reads the focus and sends the edit in one step, so no focus change fits between them.
+  - A menu the window shows takes the focus out of the view.
+    Once the person chooses, the window part first focuses the view's element, then asks for the action, in the same task: the engine takes the two in that order.
+  - That puts the focus on the view's page itself, with the page's focused field as it was.
+    When the menu opened in a frame, the engine also takes the focus off that frame's field.
+    So when a menu opens on a field in a frame, the host has the frame remember that field, and before the edit it focuses that one again, with its selection as it was.
+    For a menu on no field, it focuses only the frame.
+    It then checks the menu's frames and the focus again, and only then runs the edit.
+  - Whatever is uncertain answers false and edits nothing: a field that is gone, has become read-only, disabled or another type since, such as a password field, or whose selection changed as it got the focus, one inside a shadow root in a frame, and a frame whose whole document is editable through `designMode` or its `<html>` element.
+    The same goes for a field the frame was too busy to remember within 1 second, never replaced by an earlier menu's field, and for a frame whose page doesn't answer within 1 second; it then leaves the focus alone, however late it gets to it.
+  - A stated limit: the edit goes to the process that shows the menu's frame, so it never reaches another process's page, but a page can still move the focus to another field, or to another frame of the same process, before its process takes the edit.
+- `CopyImage` and the media actions reach the page and its frames of the same origin, so a menu in a frame of another origin doesn't offer them.
+- A link or media address longer than [an address may be](#limits) is left out, and a text is cut at 16,384 characters.
+- A view checks spelling as the window does, with the person's settings and the dictionaries the app ships.
+
+## The filter
+
+A module whose `webViews.json` says `"filter": { "requests": true, "inject": true, "pages": true }`, any of the three, registers one filter for all its views with `context.webViews.filter`, such as a browser's ad blocker.
+The filter runs in the module's runtime part, so it works on while the window part is gone, and the main process never runs a module's code.
+
+### Requests
+
+- For each request a view's page makes, the main process asks the filter's `judge`, which answers `Allow`, `Block` or [a cut address](#a-cut-address), at once or as a promise; the request waits for the answer.
+- Requests that arrive in the same turn of the main process's event loop go to the runtime in one message, so a page with hundreds of them costs few.
+  The first of a turn goes at once, and the rest at the turn's end; nothing waits on a timer to fill a message.
+  A message holds at most 64 requests and 256 KB of addresses: the request that would pass either sends what was gathered at once and starts the next message, and a longer address goes in a message of its own.
+  Each request keeps its own answer, time limit and let-through: an unreadable one is allowed alone, and one whose filter answers with a promise that is still open gets its answer later, while the others go on.
+- The host asks only after its own origin and address checks let the request through, so a filter blocks or cuts more and never allows more.
+- The question holds the view's id, the address, the kind of resource, the origin of the view's page and the origin of the document that asks, the page's or a frame's; a frame's own document is asked about with the origin of the document that holds the frame.
+  It holds no headers, cookies, body or network address, and goes only to the module that owns the view.
+- For a view's [pop-up](#pop-ups), the question and the one for [its injection](#injection) hold the view's id and `isPopUp`, and the page is the pop-up's own, so a module that keeps what a view shows keeps the two apart.
+- A new page's first requests can reach the main process before the engine reports the page, so from the page's answer until then they wait, however long the engine takes, and the filter is told their own page's origin.
+  A load that shows no page, such as a link to a file that downloads or an answer with no content, ends the wait too, and so does the engine's report that the load failed or that the view stopped loading: the page on screen stays, and the filter is told its origin.
+  So does the end of the view, of its page's process or of its module.
+  A download ends the wait of the one load with its address; when a page and a frame, or two frames, load that address at once, the host can't tell whose it is, so each waits on.
+- Only a request of the type `Xhr` waits a second at most, since a page's script can make it block the page until it is answered.
+  When the page on screen sends such a request just before a new page of its site shows, both wait for each other: the new page can't show until that script goes on.
+  At the limit the filter is told no page for that one request, `"null"` as the page's origin and `null` as the document's, and never the last page's.
+- The engine reports nothing when it refuses a download of a sandboxed page or frame that is still loading.
+  It can also give up the rest of an answer whose page it shows all the same, as it does for a link to a video, so a request that was given up doesn't say which page is on screen.
+  So once a page's answer has arrived in full or was given up, and the engine reports nothing for 10 seconds, the filter is told no page in the same way, until the engine shows a page, reports that the load failed or stops loading.
+  When the app's own `IWebViewSession` has no `onRequestEnded`, the 10 seconds count from the start of the page's answer.
+- A frame that moves to another document is treated the same: its requests wait for the engine's report that the frame moved, with the same limits, and at a limit only the document's origin is `null`, while the page's is told as always.
+- A view's own page is asked about only for [a cut address](#a-cut-address), since the person or the module opened it, and never is a [refused page](#a-frames-refused-navigation) or a page's icon, which the host loads itself.
+- A redirect is asked about again, with its new address.
+- A blocked request fails in the page as the engine's `ERR_BLOCKED_BY_CLIENT`, and raises no event.
+
+### A cut address
+
+A filter can answer a request with a `WebViewCutAddress`, the request's own address without some of its query parameters, such as a click ID that follows a person from site to site.
+
+- The request then goes to that address, as if the server had redirected it there, and the host makes its own checks and asks the filter again.
+- The host takes the answer only when parameters are all that is missing.
+  The scheme, the host, the port, the path and the part after `#` stay as they were, and so do the other parameters, their order and the way each is written, so an address written again with `URLSearchParams` can differ.
+  Any other answer is a failed one: the request goes on unchanged, and the runtime's log says why.
+- With `"pages": true` in `webViews.json`, the filter is also asked about the address of each page a view loads and of each of its redirects, with `Page` as the kind of resource, that address's own origin as the page's, and no document.
+  It can cut a page's address and not block the page: `Block` lets the page load.
+  A module that doesn't declare it is never asked about them.
+- The page's address is the cut one everywhere: in the view's events, in its history, which gets no entry for the uncut one, and when the person goes back or forward or reloads.
+- Only a `GET` request is cut, so a form's `POST` goes on with its address, method and body as they are, and a WebSocket's address stays too.
+- One load cuts an address of the same site and path once.
+  A site that needs a parameter redirects the cut address back to one with the parameter, whatever its value and the other parameters, and then gets that one whole instead of an endless round of redirects.
+- An address changed by the page's own script, without a load, isn't asked about.
+
+### Injection
+
+- For each page a view loads, the main process asks the filter's `injectAsync`, which answers the page's extra `styles`, its `script`, both or `null`; it asks while the page's request is on its way, and again for each redirect.
+  It asks before it knows whether the load shows a page, so also for one that ends without a new page, such as a link to a file that downloads, an answer with no content or a load the person stops; the page on screen then stays, and being asked is no sign that the view moved to that address.
+- The styles are the person's own to the engine, not the page's, so an `!important` rule among them wins over every rule of the page, which can't remove them.
+- The script runs in the page's own world, before any script of the page and whatever the page's content security policy says, inside a function of its own.
+  It runs in the page and in its frames of the same origin, and in no other frame; the styles reach the page alone, not its frames.
+
+### The switch and failures
+
+- `setFilteredAsync(id, false)` turns all of it off for one view until it is turned on again or the view closes; what the page already loaded stays as it is, so the module reloads the view.
+- A filter that fails never holds a page: a request goes on when `judge` throws, answers anything else or takes over 250 ms, and a page loads without its injection when `injectAsync` throws, answers anything else or takes over a second.
+  The runtime's log names the module once for each of the two, and again only after it has answered in between.
+- A request goes on, too, while no runtime is connected, before the module registers its filter, and when the runtime doesn't answer within 500 ms, or 1.5 seconds for an injection, which the main process logs the same way.
+
+## Privacy
+
+A module whose `webViews.json` says `"privacy": { "settings": true }` sets how its profiles treat the sites that follow a person around, one `WebViewPrivacy` per profile.
+The main process applies them to every page of the profile's views; no setting changes anything until the module sets it.
+
+| Setting | What it does |
+|---|---|
+| `thirdPartyCookies` | `Block` keeps the cookies of another site than the page's out of requests, frames, sockets and scripts; a site the person opens itself keeps its own. `Allow` is the default. |
+| `referrer` | `OriginAcrossOrigins` cuts the `Referer` header of a request to another origin to the sender's origin, whatever the page's policy says, and drops it from `https:` to `http:`. `Default` leaves it to the engine and the page. |
+| `hyperlinkAuditing` | `false` stops the pings a link's `ping` attribute sends; `navigator.sendBeacon` goes on. `true` is the default. |
+| `globalPrivacyControl` | `true` sends `Sec-GPC: 1` with every request and sets `navigator.globalPrivacyControl` in every page and frame. `false` is the default. |
+| `exemptSites` | Up to 1,000 lower-case host names, such as `example.com`; a page on one of them, or on a host under it, loads without these settings, with everything in it. |
+| `script` | A script that runs before a page's own in every frame, as [A script in every frame](#a-script-in-every-frame) says. `null`, none, is the default. |
+
+- The runtime keeps the settings while the module is active and gives them to each main process that connects, so a module sets them once, as it activates, and again when the person changes one; they are never stored.
+- A page that is already open takes the cookie setting and `navigator.globalPrivacyControl` at its next load, so the module reloads the view.
+  An exempt page sees no `navigator.globalPrivacyControl`, also when another site redirects to it.
+- When the host attaches to a view's page again, such as after something else detached it, it applies the settings to that page again at once, without waiting for its next load.
+- `clearSiteDataAsync(profileKey, origin)` clears the cookies of the origin's whole site and the origin's own storage, cache and service workers, such as for bounce-tracking protection.
+  The origin is `http:` or `https:` written as a URL's `origin` gives it, such as `https://example.com` or `http://sub.example.com:8080`, lower-case and without a default port; the call refuses any other text, such as a malformed IPv6 address or another spelling of a host, as `https://127.1` is of `https://127.0.0.1`.
+  What the site stored inside other sites' pages, which the engine keeps apart for each of them, stays until the profile is cleared.
+  The [kept sessions](#a-kept-session) of views that showed the site stay too, with the text of their form fields, until they are dropped as that section says, such as when the profile is cleared or the view closes.
+- `"partitionConnections": true` beside `settings` keeps the connections that pages of one site use apart from those of another, so a third party can't recognise the person by a connection.
+  The engine takes it only as the app starts and for the whole app, so it is a declaration and no setting, and one module that declares it is enough.
+- The host already keeps no HTTP cache for a view's profile, and [its WebRTC policy](#the-hosts-defaults) already sends nothing around a proxy, so neither has a setting.
+
+The limits:
+
+- For a WebSocket's cookies the main process takes a host's site from the public suffix list that `tldts` brings, private suffixes such as `github.io` included, so `one.co.uk` and `two.co.uk` are two sites; a socket to another host whose site it can't tell, an IP address or a name without a known suffix, such as `intranet` or `a.localhost`, goes without them.
+- A page's script reads `document.referrer` as the page before it allowed, uncut.
+- Before a page loads, the host waits up to 2 seconds for the engine to answer two requests: the page's own cookie setting, and to attach the host to each frame of another process as it starts.
+  When the engine refuses one or doesn't answer in time, the page loads anyway, and the main process logs it.
+  Such a page can have some of the settings and not the others, and the host can't tell which the engine took, so the view's next page sends the engine each setting again, turning off what that page goes without, such as on an exempt site.
+  When one navigation follows another before the engine answered, the view takes the settings of the newer one, and each page waits for them within its own 2 seconds.
+  The wait doesn't cover the settings of those frames: the host sends them to each frame once it is attached, before the frame runs, and logs a refusal.
+- The host sends the engine the script behind `navigator.globalPrivacyControl` before the page loads too, but doesn't wait for the answer, since the engine gives it only once the page loads.
+  When the engine refuses to add or remove that script, the page loads as it is, the main process logs it, and the view's next page asks for it again.
+- The settings change as another page's request starts, and when that load shows no page, such as a download, a `204` answer or one the person stops, the page that stays has its own back once the load has ended.
+  Until then it has the cookie setting and the signal of the page that loads, and its new frames of the same site can go without its script, but never run another page's.
+- The engine holds each new frame until the host has sent its settings, except a sandboxed `srcdoc` frame without `allow-same-origin`, which starts at once and takes them a moment later, so its first scripts can run without them.
+- Names a module looks up itself aren't part of this, such as for a check of its own.
+
+### Sites the person uses
+
+A module whose `webViews.json` says `"privacy": { "siteUse": true }` can tell a site the person used from one a link only passed through, such as for bounce-tracking protection.
+Without it the module is told nothing and the question is refused.
+
+- `PageUsed` tells the module's runtime part that the person clicked, tapped or pressed a key in a page.
+  It comes at most once for each document the view loads, and it holds only the page's `origin`: no key, no position and no full address.
+  A page in the view's [pop-up](#pop-ups) counts in the same way on its own, and its event adds `isPopUp`; so a sign-in page the person types into there counts as a site they used.
+  A click in a frame counts for the page the frame is in, whatever the frame's site.
+- Only the person's own input counts.
+  Input the runtime part sends, events a page's script makes, a key the module or the app takes, a key held down, Escape and a modifier key alone don't, nor does moving the pointer or scrolling.
+  A touch counts once the finger lifts as a tap: one that scrolls, zooms or is cancelled doesn't, nor one that started before the page loaded.
+  While input the runtime part sent is still on its way, the host can't tell the person's apart and counts neither, so a later press tells it.
+- A page without an `http:` or `https:` origin, an error page and a stopped page tell nothing.
+  An origin whose host ends in a dot, such as `https://example.com.`, is its own site, and `findStoredSitesAsync` takes it as it comes.
+- The host keeps no list of these sites; what the module keeps of them is its own choice.
+- `findStoredSitesAsync(profileKey, origins)` answers which of the sites it names still store something in the profile, in the order given, and no cookie's name or value.
+  The origins are written as `clearSiteDataAsync` takes them, 1 to 100 a call.
+  An app that gives its views its own engine answers it as `Unavailable` while its session has no `openStorageReader`.
+- A site stores something when the profile holds a cookie of the origin's whole site, or local storage, a database, a cache, a file or a service worker of the origin itself.
+  A cookie counts also when the site set it inside another site's page, partitioned cookies included, and `clearSiteDataAsync` clears those too.
+  Session storage and a local storage whose items were all removed don't count, nor does the other storage the site has inside other sites' pages, which the engine keeps apart for each of them.
+- The host asks the engine on a page that no window shows, which takes the site's address without asking the network for anything and runs no script; the host refuses it any other document.
+  When the engine doesn't list the profile's cookies, or doesn't answer for a site, within 5 seconds, the whole call fails as `Unavailable` rather than leaving the site out, and the host asks nothing more on that page.
+
+### A script in every frame
+
+A [filter's script](#the-filter) runs in a page and its frames of the same origin only.
+A module that has to change what any script of a page reads, such as the readings that tell one browser from another, declares `"script": true` beside `settings` and gives its `WebViewPrivacy` a `script`, at most 1,048,576 characters.
+
+- It runs before the page's own scripts in the page, in its frames of any site, and in the workers these start, except shared ones, so it can't count on `window` or `document`.
+  In a worker it must not read `self.location`: the worker has no address yet, and the engine ends the page's whole process.
+  `self.origin` and `self.navigator` work there.
+- It runs as the body of a function with one parameter, `pageOrigin`, the origin of the view's page, such as `https://example.com`; the frame's own is `self.origin`.
+  A page sees none of its names, only what it changes or sets on an object the page can reach.
+  The text of a function it puts in the page's reach is readable there, with `toString`, so it holds no secret and no way to call the module.
+- It runs on no page of an exempt site, nor in anything inside that page, but for the exception below.
+- It runs only in the page it was made for and what that page shows, and never on the pages of another site, even if the engine removes it late or refuses to.
+  An origin takes its settings at its first request in a load and keeps them for that load, also when a redirect leads to another origin and back.
+  An origin that the load reaches for the first time after a change of the settings gets the new ones, so one load can use both.
+  For an origin the load already reached, the change takes effect with the next load, also of the same address.
+  When the engine hasn't named the old script of the same origin by then, the load waits for that, at most half a second.
+  Should the name still be missing, or the engine have refused earlier to remove the script, the host starts the view's debugger session again, which drops it for certain.
+  Calls the module has running in the view then end as `Unavailable`, the host's log says so, and that one page can load without the new script.
+  One exception stays: the host learns that the engine refused a removal only once the page has started, so if the engine still has the old script, it runs in the first page of that origin after the change, also when the site is exempt by then.
+  The only refusal seen so far says that the engine no longer has the script, and then nothing runs.
+- The host logs when the engine refuses it or it fails in a worker, and the page, frame or worker loads without it.
+
+What it doesn't reach, or can't change, since the engine works that way:
+
+- A shared worker gets no script: the engine offers one only to whoever controls the whole browser.
+  The host refuses a worker's script that no view's page asked for, so only a shared worker whose code the page holds itself, such as in a `blob:` address, runs at all.
+- A service worker never starts, with or without a script: the host refuses its code.
+- The sandboxed `srcdoc` frame that [the limits](#privacy) name can run its first scripts before this one.
+- The engine itself stays the same: the order and values of its request headers, how it opens a TLS connection, how long drawing and computing take, and layout, such as a text's width, which shows which fonts are installed.
+- A page can look for what the script replaced, and an unusual replacement can itself tell a browser apart.
 
 ## The relay
 
@@ -314,7 +667,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 
 ### webViews.json
 
-The file is an object with six optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; and `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default.
+The file is an object with nine optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; and `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default.
 
 ```json
 {
@@ -337,7 +690,9 @@ The file is an object with six optional fields: `methods`, each `{ "name": "<Dom
     } },
     { "name": "Page.handleJavaScriptDialog", "parameters": { "accept": { "required": true, "values": [false] } } }
   ],
-  "events": ["Page.loadEventFired"]
+  "events": ["Page.loadEventFired"],
+  "filter": { "requests": true, "inject": true, "pages": true },
+  "privacy": { "settings": true, "partitionConnections": true, "script": true, "siteUse": true }
 }
 ```
 
@@ -367,11 +722,11 @@ The file is an object with six optional fields: `methods`, each `{ "name": "<Dom
 - A name and a platform's key appear once across `keys` and `loadingKeys` together, with at most 32 names in all, and the `Key` event names a loading key the same way.
 - A watched key's keys are one to four of `Space` and the function keys, with no modifier, the same on every platform, and never a key that the operating system or Noldova Desktop holds; letters, digits, punctuation and editing keys can't be watched, so no module can follow what the person types.
   There are at most four watched keys, each named once across the file, and none of their keys is also in `keys` or `loadingKeys` on either platform.
-- A declared key goes ahead of the app's shortcuts in its views, so the build refuses one that is one of Noldova Desktop's default keys on that platform, but F6, Shift+F6 and `Mod+Slash` below, and the stop key's default, `Mod+Shift+Period`, which is never declarable:
+- A declared key goes ahead of the app's shortcuts in its views, so the build refuses one that is one of Noldova Desktop's default keys on that platform, but F6, Shift+F6 and `Mod+Slash` below, and the stop key's default, `Ctrl+Shift+Period`, which is never declarable:
 
 | Platform | Refused as Noldova Desktop's keys |
 |---|---|
-| Every platform | `Mod+Shift+P`, `Mod+Comma`, `Mod+W`, `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Mod+B`, `Mod+J`, `Mod+Alt+B`, `Mod+Shift+Quote`, `Mod+F6`, `Mod+Shift+F6`, `Mod+Shift+Period` |
+| Every platform | `Mod+Shift+P`, `Mod+Comma`, `Mod+W`, `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Mod+B`, `Mod+J`, `Mod+Alt+B`, `Mod+Shift+Quote`, `Mod+F6`, `Mod+Shift+F6`, `Ctrl+Shift+Period` |
 | Windows and Linux | `Alt+ArrowLeft`, `Alt+ArrowRight`, `Ctrl+PageDown`, `Ctrl+PageUp` |
 | macOS | `Mod+BracketLeft`, `Mod+BracketRight`, `Mod+Alt+ArrowRight`, `Mod+Alt+ArrowLeft` |
 
@@ -392,7 +747,25 @@ The file is an object with six optional fields: `methods`, each `{ "name": "<Dom
 - The host refuses, without asking: device and media access, notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers, authentication prompts, certificate errors and nested web views; and it keeps real-time media to proxied routes.
   So a page in a view can't download a file unless the view takes downloads, upload one, use the camera, microphone, location or notifications, or sign in through a browser prompt: each such request raises `RequestRefused`, and the module tells the person and offers to open the page in their own browser.
 - The origin check runs on every navigation, whoever starts it, history and redirects included, and on every request of the profile, of every kind.
-  An address passes only when its origin is one of the view's allowed origins.
+  By default a page or frame may navigate only to one of the view's allowed origins.
+  Passing `true` as the third argument to `setAllowedOriginsAsync` also permits public HTTP and HTTPS pages in that view alone, the frames in its pages and their `wss:` WebSockets to public sites included, since a page such as a shop's takes its payment or sign-in frame from another site.
+  A `ws:` WebSocket still needs its site on the list, because nothing but a certificate shows that the server a socket reaches is the site's own.
+  An unlisted destination must resolve to public addresses.
+  The list and mode change together.
+  This adds no origin to the list and changes no other view, even one sharing the profile.
+  A sign-in pop-up follows its view's list and mode, as each stands when the pop-up asks.
+  Permissions and downloads keep their own checks.
+  A frame or a WebSocket still waiting for its lookup or its filter when the view returns to the list is refused unless the list allows it.
+  One whose request was already sent goes on, as does the page that holds it, until its next navigation.
+  A restricted navigation keeps its restrictions through pending lookups, deferred steps and redirects when the view switches to public navigation.
+  Omitting the argument or passing `false` returns to the list, revokes pending public navigation and stops a public load.
+  For every module, including one that never allows public navigation, a malformed origin list clears the view's previous list and turns off public navigation.
+  The call rejects with a `WebViewFailureException` of kind `NotAllowed` so the module knows to send a valid list and wait for success before navigating again.
+  Keeping the old list could leave a site accessible after the person revoked it.
+  If the main process cannot be reached, the module cannot assume the list was cleared.
+  If the runtime disconnects, each view returns to its explicit list until the runtime grants public navigation again.
+  The module must wait for the restricted call to succeed before an agent acts.
+  If the call fails, block the action.
   An address on the machine itself or its local network passes only when the allowed origins name it exactly, and the module takes such origins only from the app's settings.
 - Every request of the profile, of every kind, a page's own navigation, a frame, a fetch and a WebSocket's handshake included, is also judged by the addresses its host resolves to through the view's profile, before it is sent.
   When one of them is loopback, private, link-local or unspecified, the request passes only when its host is that address or a loopback name, or its origin is one of the app's local entries, and the allowed origins name it exactly; so an allowed public name that the profile resolves to such an address when the request starts is refused, and its server sees no WebSocket upgrade.
@@ -403,12 +776,45 @@ The file is an object with six optional fields: `methods`, each `{ "name": "<Dom
   [#95](https://github.com/noldova-com/desktop/issues/95) tracks judging each connection's address before anything is sent.
   For ordinary page requests through a proxy, the host checks only the name because the engine reports the proxy's address.
   For an icon from another origin the host uses the profile to resolve the name and route, then makes a separate request pinned to the checked public address.
-  A WebSocket's handshake carries no address, so a WebSocket is judged only by its name, before it is sent: a name whose answer changes to a local address after that opens a live socket to it.
+  A WebSocket's handshake carries no address, so a WebSocket is judged only by its name, before it is sent: a name whose answer changes to a local address after that connects to it.
+  Over `ws:` that is a live socket, so only a site on the list can open one, also in a view open to public pages.
+  Over `wss:` the server there must show a valid certificate for the site's name, which a service on the machine or the local network doesn't have, so the connection ends before the handshake is sent.
   A WebSocket's origin, for this and for the allowed origins, is the `http:` or `https:` origin of its host and port.
 - A loopback address never passes on a port of the app's own endpoints, the runtime's TCP endpoint and every module's tool endpoint, even when the allowed origins name it.
   The runtime sends those ports to the main process on each change, and gives a tool endpoint's address to anyone only after the main process has acknowledged its port; it takes a port off the list only after its endpoint has closed.
   A runtime endpoint on a Unix socket has no port, and a view can't reach a socket, so it isn't listed.
 - The app's shortcuts reach the window when the person presses them in a view, and the keys the module declares reach its window part, as [Keys from a view](#keys-from-a-view) says.
+
+## Printing
+
+The print dialog blocks its page until the person answers it, so the host decides which page may open it, for every module:
+
+| What asks | When the dialog opens |
+|---|---|
+| The page, or a frame of its site | Always, as in a browser. |
+| A frame of another site, where ads sit | Only after the person has pressed something in that frame; a press in the page or in another frame doesn't count. |
+| Any page or frame of a view an agent controls | Never, whether a script or the agent's click asks. |
+
+- A refused `print()` returns at once, and `document.execCommand("print")` answers `false`, so the page goes on.
+  The host reports it as `RequestRefused` with `print` and the origin of the frame that asked, and the page's console says why.
+- A `print()` while the page loads waits for its load, as in a browser, and the rule is applied then, so an agent that takes the page in between gets no dialog.
+- The runtime part awaits `setControlledAsync` before the agent's first call, and before the first navigation of a view the agent opens, so the rule holds before any script of the page runs.
+  When that call fails, the agent doesn't have the view and makes no call in it; a later try may succeed, such as once a busy page answers again.
+- While a page waits for its next page's answer, the engine holds back everything sent to the page, the rule too, so `setControlledAsync` doesn't wait for it there (#956).
+  The engine runs the rule before any later call of the agent, and the host refuses the agent's `Input` calls, which the engine doesn't hold back, as `Unavailable` until the rule is in.
+  The next page then loads before the rule is confirmed, so it opens no dialog, as below.
+  An agent that lets go meanwhile costs the next page nothing, since the rule that the page has is the stricter one.
+- The host replaces both calls in each page and frame before its scripts run, and judges them in a world of its own, which the page can't read or change.
+  A view that gets its kept session back has no page process yet, so the host starts one first, by a load of `http://start.invalid/` that it stops at once and whose request it refuses, and restores the session once the engine has the rule, at most 2 seconds later.
+  For this, the engine gives each frame of another process a debugging session, which starts the frame a little later, once the engine has confirmed the rule for that frame.
+  When the engine refuses the rule for a frame or takes longer than 2 seconds, the main process logs it, and the frame loads as in a browser, with its scripts, in a person's view, since a payment or sign-in frame must not come up dead; such a frame could open the dialog.
+  In a view an agent controls, such a frame loads without its scripts, and when the engine refuses that too, it stays empty.
+  An agent keeps a view in which such a frame starts while it takes the view, since that frame waits for its own rule; a view that holds a frame which loaded with its scripts but without the rule can't be taken by an agent until that frame is gone.
+- While the engine hasn't confirmed the rule, a page that loads gets a `Content-Security-Policy` of `sandbox` that allows everything but dialogs, so the engine itself ignores `print()` in the page and its frames, and the main process logs it.
+  Its `alert()` and `confirm()` don't open either, its console says so, and no `RequestRefused` comes; this lasts until the page is loaded again after the rule has arrived.
+- Known limits: a page may still open the dialog when two things come together: the site's own service worker serves it, so its load passes no check of the host and it can't get the policy above, and the engine took longer than 2 seconds to take the rule.
+  A script that runs in an isolated world, such as a module's own, calls the engine's `print` itself, and so does the print button of the engine's PDF viewer.
+  A page can write the console's line itself and so raise a `RequestRefused` of `print` that nobody refused; it opens nothing.
 
 ## Limits
 
@@ -425,8 +831,14 @@ The file is an object with six optional fields: `methods`, each `{ "name": "<Dom
 | Declared keys | Up to 32 names, each with up to 4 keys on each platform. |
 | New-window requests | Up to 5 a second per view; the host refuses the rest. |
 | Downloads | Up to 5 a second per view, up to 3 in all without a press of the person's and 3 more within 5 seconds of each press, and one save dialog at a time; the host refuses the rest. |
+| A menu's link text and selection | At most 16,384 characters each; a longer one is cut. |
 | A downloaded file's name | At most 255 bytes; a longer one is cut before its extension. |
 | `RequestRefused` | One a second per view for each request and origin; the host refuses the rest without the event. |
+| A filter's verdict | Within 250 ms, or the request goes on. |
+| A cut address | Once for each address in one load; only a `GET` request's. |
+| A message of requests to judge | At most 64 requests and 256 KB of addresses; more go in further messages in the same turn. |
+| A new page's first requests | Held until the engine shows the page, with no limit while its answer arrives and at most 10 seconds once the answer ended; an `Xhr` request at most 1 second; only for a view whose filter is asked. |
+| A page's injection | Within a second; its styles and its script at most 1,048,576 characters each. |
 | Recent input | The person's input in the last 5 seconds, for `hadRecentInput`. |
 | A press's activation | One per press of the person's in a view, used within 5 seconds by one new window or page navigation, for a new window's `fromPress`. |
 | A refused page's name | At most 64 characters; the origin it names, at most 256; longer ones are cut. |
@@ -445,6 +857,10 @@ The file is an object with six optional fields: `methods`, each `{ "name": "<Dom
 - A call on a closed or unknown view, or on another module's, fails without reaching any view.
 - A crash, a cleared profile or a closed view ends every pending call with its kind.
 - A reply or an event that doesn't have the expected shape is a failure, never a guess.
+- The module's [filter](#the-filter) fails open, on purpose: it only adds to the checks above, which run before it and still refuse what they refuse.
+- The [print rule](#printing) fails closed for a page that loads: until the engine has confirmed the rule, the page opens no dialog at all, unless the site's own service worker serves it.
+  A page that is already open when an agent takes the view keeps the rule it had until the engine takes the new one, which comes before anything the agent does there; until then, the host refuses the agent's input.
+- The [privacy settings](#privacy) fail open, on purpose, and the main process logs it: a page loads without those the engine doesn't take in time.
 - A method, an event or a parameter outside `webViews.json` is refused, and so is a view for a module without the file.
 
 ## What stays product-neutral

@@ -8,17 +8,20 @@
 
 import type { EventEmitter } from "node:events";
 
-import type { NavigationHistory, WebContents, WindowOpenHandlerResponse } from "electron";
+import type { NavigationHistory, WebContents } from "electron";
 
 import type { IFindInPageOptions } from "../interfaces/i-find-in-page-options.js";
 import type { IIsolatedScript } from "../interfaces/i-isolated-script.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewDebugger } from "../interfaces/i-web-view-debugger.js";
 import type { IWebViewKeyEvent } from "../interfaces/i-web-view-key-event.js";
+import type { IWebViewMenuFrame } from "../interfaces/i-web-view-menu-frame.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWindowOpenDetails } from "../interfaces/i-window-open-details.js";
 import { WebViewHistory } from "../models/web-view-history.js";
+import type { WindowOpenAnswer } from "../models/window-open-answer.js";
 import { Resources } from "../resources.js";
+import { ElectronPopUpWindow } from "./electron-pop-up-window.js";
 
 export class ElectronWebViewContents implements IWebViewContents {
   private readonly page: WebContents;
@@ -38,6 +41,11 @@ export class ElectronWebViewContents implements IWebViewContents {
 
   public loadURL(url: string): Promise<void> {
     return this.page.loadURL(url);
+  }
+
+  public startProcess(): void {
+    void this.page.loadURL(Resources.processStartPage).catch(() => undefined);
+    this.page.stop();
   }
 
   public getURL(): string {
@@ -73,6 +81,14 @@ export class ElectronWebViewContents implements IWebViewContents {
     return new WebViewHistory(this.history.getAllEntries(), this.history.getActiveIndex());
   }
 
+  public readFrameId(processId: number, routingId: number): number | null {
+    return this.page.mainFrame.framesInSubtree.find(t => t.processId === processId && t.routingId === routingId)?.frameTreeNodeId ?? null;
+  }
+
+  public readFrameIds(): readonly number[] {
+    return this.page.mainFrame.framesInSubtree.map(t => t.frameTreeNodeId);
+  }
+
   public restoreHistoryAsync(history: WebViewHistory): Promise<void> {
     return this.history.restore({ entries: [...history.entries], index: history.index });
   }
@@ -93,8 +109,22 @@ export class ElectronWebViewContents implements IWebViewContents {
     this.page.stop();
   }
 
-  public setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenHandlerResponse): void {
-    this.page.setWindowOpenHandler(handler);
+  public setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenAnswer): void {
+    this.page.setWindowOpenHandler(details => {
+      const open = handler(details).open;
+      if (Object.isNull(open))
+        return { action: Resources.denyWindowOpen };
+      return {
+        action: Resources.allowWindowOpen,
+        outlivesOpener: false,
+        overrideBrowserWindowOptions: { show: false, webPreferences: { ...Resources.popUpPreferences } },
+        createWindow: options => {
+          const window = new ElectronPopUpWindow(options, this.page);
+          open(window);
+          return window.page;
+        }
+      };
+    });
   }
 
   public setWebRTCIPHandlingPolicy(policy: "disable_non_proxied_udp"): void {
@@ -130,12 +160,64 @@ export class ElectronWebViewContents implements IWebViewContents {
     return !Object.isNull(host) && host.focusedFrame?.frameTreeNodeId === host.mainFrame.frameTreeNodeId;
   }
 
+  public readFocusedFrame(): IWebViewMenuFrame | null {
+    return this.page.focusedFrame;
+  }
+
   public async isEditableFocusedAsync(): Promise<boolean> {
     return await this.page.focusedFrame?.executeJavaScript(Resources.editableFocusScript) === true;
   }
 
   public insertText(text: string): Promise<void> {
     return this.page.insertText(text);
+  }
+
+  public undo(): void {
+    this.page.undo();
+  }
+
+  public redo(): void {
+    this.page.redo();
+  }
+
+  public cut(): void {
+    this.page.cut();
+  }
+
+  public copy(): void {
+    this.page.copy();
+  }
+
+  public paste(): void {
+    this.page.paste();
+  }
+
+  public pasteAndMatchStyle(): void {
+    this.page.pasteAndMatchStyle();
+  }
+
+  public delete(): void {
+    this.page.delete();
+  }
+
+  public selectAll(): void {
+    this.page.selectAll();
+  }
+
+  public replaceMisspelling(text: string): void {
+    this.page.replaceMisspelling(text);
+  }
+
+  public copyImageAt(x: number, y: number): void {
+    this.page.copyImageAt(x, y);
+  }
+
+  public inspectElement(x: number, y: number): void {
+    this.page.inspectElement(x, y);
+  }
+
+  public async insertUserStylesAsync(styles: string): Promise<void> {
+    await this.page.insertCSS(styles, { cssOrigin: Resources.userCssOrigin });
   }
 
   public executeJavaScriptInIsolatedWorld(worldId: number, scripts: IIsolatedScript[]): Promise<unknown> {
@@ -146,10 +228,19 @@ export class ElectronWebViewContents implements IWebViewContents {
     return await this.page.mainFrame.executeJavaScript(code);
   }
 
+  public async executeJavaScriptInFrame(url: string, code: string): Promise<unknown> {
+    const main = this.page.mainFrame;
+    const [frame, another] = main.framesInSubtree.filter(t => t.frameTreeNodeId !== main.frameTreeNodeId && t.url === url);
+    return Object.isUndefined(frame) || !Object.isUndefined(another) ? null : await frame.executeJavaScript(code);
+  }
+
   public async executeJavaScriptInNamedWorld(worldName: string, code: string): Promise<unknown> {
     const tree = await this.page.debugger.sendCommand(Resources.getFrameTreeMethod, {});
     const world = await this.page.debugger.sendCommand(Resources.createIsolatedWorldMethod,
       { [Resources.frameIdField]: tree.frameTree.frame.id, [Resources.worldNameField]: worldName });
+    if (worldName === Resources.linkRecordWorld && code === Resources.linkRecordScript)
+      await this.page.debugger.sendCommand(Resources.addBindingMethod,
+        { [Resources.nameField]: Resources.linkBinding, [Resources.executionContextNameField]: worldName }).catch(() => undefined);
     const evaluated = await this.page.debugger.sendCommand(Resources.evaluateMethod,
       { [Resources.contextIdField]: world.executionContextId, [Resources.expressionField]: code, [Resources.returnByValueField]: true });
     return evaluated.result.value;

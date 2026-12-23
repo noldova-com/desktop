@@ -39,8 +39,13 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   It refuses a missing or relative path, text with a null character and a request from anywhere but the window's own page, logs the reason without the path or the sender's address, and the part's promise rejects with that reason.
 - A window part opens a document or text file in the system's default app through the context's `openFileAsync`, which never opens a program or a script.
   The main process checks the path as it does for showing, but refuses a folder, then the file's kind by its name and by the name of the file the path leads to, against the one list of kinds that open, `openedFileExtensions` in the Electron package's resources: PDF, office and OpenDocument files without macros, and plain text and data files such as `.txt`, `.md`, `.csv`, `.json`, `.log`, `.yaml` and `.xml`.
-  Every other file is refused, and on macOS and Linux so is a file marked executable for anyone, whatever its name; on Windows a name with a stream, such as `run.exe:notes.txt`, is refused too.
+  Every other file is refused, and so is a file marked executable for anyone, whatever its name: on Linux always, and on macOS unless its drive stores no permissions, as below; on Windows a name with a stream, such as `run.exe:notes.txt`, is refused too.
   A path is checked, and a kind by its name, before the file is looked at.
+  On macOS, a drive that stores no permissions, such as an exFAT or FAT32 stick, makes every file look executable.
+  Where macOS itself says so of the drive, a network drive included, the file's first bytes decide instead: a script that starts with `#!` and a program for macOS, Linux or Windows are refused, and a document opens.
+  Desktop reads both from the file its links lead to, opened once, and refuses the file when it can't read either, or when the file changes or is replaced while it reads them.
+  On a drive that stores permissions it reads only the drive's flag, never the file's contents, and refuses the file at once.
+  A script without `#!` in a file of a kind that opens, such as `.txt`, opens there as text, as it does elsewhere when it isn't marked executable.
   Then the path the file is at, once its links are followed and with its drive followed too, is checked the same way: on Windows a mapped or substituted drive that leads to a network path is refused, while a network mount on macOS and Linux can still reach another machine.
   The default app is given that checked path, not the path as the part gave it.
   The check and the opening are two steps, so a file replaced between them is opened as it is then.
@@ -138,11 +143,14 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A view behind another tab of its group stays in the page, hidden by `visibility` and `opacity` and inert, so it takes no pointer or focus and a module's web view keeps its page; a view whose tab moves to another group, a dock or a dialog, or whose dock collapses, leaves the page until it shows in its new place, where a web view gets a new page, which after a move restores its form fields and scroll but not its script's state, as [WEB-VIEWS.md](WEB-VIEWS.md#the-window-bridge) says, and after a collapse loads its address again.
   A tab left for one whose content hasn't loaded yet, such as one shown for the first time, stays in sight, its web view included, until that content renders, and goes in the frame that draws it, so a switch never shows an empty group; after a second without that content, it goes and the group shows the new tab as it loads.
   Such a view, and any view behind another tab, is `aria-hidden` as well as inert, so neither assistive technology nor a test's role query finds its fields, even while it stays in sight under the tab that replaced it.
-- A page's components read two signals of `WindowPartTokens`: `shown`, true while the page is in view, so a hidden page can pause its timers, and `activeDocument`, true while the page is the window's active document, the active tab of the active document group.
+- A page's components read two signals of `WindowPartTokens`: `shown`, true while the page is in view, so a hidden page can pause its timers and stop its endless animations, and `activeDocument`, true while the page is the window's active document, the active tab of the active document group.
   With documents side by side in several groups, each is shown and only one is the active document; the signal follows the active group as the person moves between groups by pointer or by keyboard, and as a saved layout restores, so a module that keeps one current item for the window, such as a selected record another of its views highlights, follows the person rather than the page that showed last.
   A settings page, the placeholder of an empty document group and a palette are never the active document, and a layer over a web view is while its view's tab is.
   A module's settings page is shown while the Settings document is, so it reads false with the Settings tab behind another document.
   A hidden view tells its part it is hidden; when it shows again, it renders what changed and its focus and scroll positions come back.
+  A hidden view keeps the position its content has by then, such as one it moved to because its lines wrap differently, also when its tab moves to another group; the positions noted before are written back only where the browser had lost them before the view rendered again.
+  Positions are read before a change of the layout reaches the page, so a group that gets narrower in the same step, whose text then wraps into more lines, doesn't pass for content that moved.
+  A view that moves to another place, such as another tab group, gets them back once that place has its size, before the content's own work after the render, so the content moves on from there; a position its content was too short for is written again after that work, unless the content has moved meanwhile.
 - Choosing a document's or a view's tab with the pointer moves the focus into its content, to the element it last held there, else its first focusable element; until the content shows one, such as while its part activates, the focus stays on the tab and moves in once it does, for up to 10 seconds, unless first the focus moves elsewhere, the person clicks or presses a key outside the tab and its content, or another tab of that group is chosen.
   A module's web view is a page of its own, whose focus and presses the window doesn't see, so they don't end the wait.
   Choosing a tab with the keyboard in its tab row keeps the focus on the tab.
@@ -160,7 +168,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - F6 and `Mod+F6`, `desktop.focusNextRegion`, and Shift+F6 and `Mod+Shift+F6`, `desktop.focusPreviousRegion`, move the focus through the window's regions in the order they stand in the page: the window row, the window's toolbar band, the docks' strips, each group and the status bar, and around again.
   The focus lands back on the element of the region that last had it, while that element is still in the region and can take the focus; otherwise it lands on the region's first element in the tab order, a group's in its active tab's content before its tab strip.
   A dock's sash is no stop, so an expanded dock is reached through its groups, and a region with no element in the tab order is passed over.
-  In a group that shows a module's web view, the view is a stop of its own after the rest of the group, such as the pane's toolbar, so the focus moves between the page and its toolbar with the same keys; a view hidden behind another tab is no stop.
+  In a group that shows a module's web view, the view is a stop of its own after the rest of the group, such as the pane's toolbar, so the focus moves between the page and its toolbar with the same keys; a view hidden behind another tab is no stop, and neither is one without a page yet.
   Pressed in a view, the keys run the commands as in the window, unless the module declares them for its pane, as [WEB-VIEWS.md](WEB-VIEWS.md#keys-from-a-view) says.
   While a module's window part has the focus, a default key of that module's own on F6 or Shift+F6 runs its command instead, as [MODULES.md](MODULES.md#commands-and-keys) says; `Mod+F6` and `Mod+Shift+F6` move the focus from anywhere, such a part included: Ctrl+F6 and Ctrl+Shift+F6 on Windows and Linux, and Cmd+F6 and Cmd+Shift+F6 on macOS, where Control+F6 is the system's "Move focus to the floating window".
   The keyboard shortcuts list shows every key of each command, both of these among them, and notes under F6 and Shift+F6 that a focused part that uses the key itself takes it.
@@ -214,9 +222,15 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
     It reads the same of one of its documents with `documentGroupOf(name, instance)`, which follows the document's tab the same way.
 - A document's tab may show, before its title: a marker glyph in the accent colour with its own tooltip, such as where it was opened from; then one of the spinner while it is marked working, a status glyph in its tone's status colour, such as `error` for a page that can't be reached, or a `data:image` image, 0.875rem square, such as a favicon, with its glyph in its place while it is missing, loading or failed and in forced colours; else its glyph.
   The status's description and the marker's tooltip join the tab's accessible name, in that order, after its title.
+  It may also have a tooltip of its own, for a short title whose place the person should still see: it shows even while the title fits, on the tab and on its row in the list of all tabs, and a screen reader reads it after the tab's name; it shows in place of a cut title's own tooltip, so it should say the title too; without one, the title is the tooltip, only while it is cut.
   A working document's tab keeps Close at its end; a view's tab shows the spinner in Close's place.
 - A document may ask for the kit tab's work dot, `showsWorkDot` in its options, so its tabs show a 0.5rem dot before the title in place of the spinner and the waiting hand: pulsing in the ok colour while marked working, and still in the warning colour while marked waiting.
   Every other document and every view keeps the spinner and the hand; the tab's accessible name, with its "waiting for your answer", and its busy mark stay as they are.
+- A window part may note a tab of its own with `markNote`, for something that can wait for the person, such as a question that blocks nothing: the tab shows the kit tab's dot in the accent colour, still, or pulsing while it is marked working, where the work dot stands, with `showsWorkDot` or without, and its accessible name ends with the part's text; a view's tab shows it in Close's place.
+  The waiting mark comes before the note, and the note before the plain working look; of several notes, the latest one still set is said.
+  In the list of all tabs, the row of a tab that shows a dot, green, yellow or blue, shows the same dot in place of its glyph, pulsing or still as on the tab, and says the same after its title; a tab that shows the spinner or the hand keeps its glyph there.
+  The note stays while the tab moves to another group, until the part takes it back or is withdrawn; Desktop keeps none across a restart, so the part sets it again when it activates.
+  Like the working and waiting marks, a note belongs to its window: where the person opens the same document in another window, the module's part there marks the tab itself.
 - A document may name a plain menu place in the same way, in the `DocumentContribution`'s options, whose rows show as icon buttons in the tab row of each group that holds one of its tabs, such as a browser's new tab; a group holding tabs of several views and documents shows each place once, views' places first; a document's place's rows also get, while the group's active tab is a document of that place's module, its name and instance as `document` and `instance`, which never reach a view's place or another module's.
 - A view with instances, or a document, may declare its tabs renamable, `isRenamable` in its options.
   On such a tab, the tab menu's Rename (`desktop.renameTab`), F2 on the focused tab and a double-click edit the title in place; on any other tab a double-click keeps a preview tab open, as before.
@@ -284,8 +298,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The window shows one palette at a time: the call answers null without a window row, while a palette is open, or when the part is withdrawn while the component loads, which is then never created; the search's keys close a module's palette and open the search.
   The call rejects with what the loading rejects with, or with what the component throws as it is created, and leaves no palette open.
   A palette closes on a pointer outside it, on Escape that it doesn't handle itself, when the window row moves away or is hidden, when its part is withdrawn, or when asked; its `closed` resolves once, and focus goes back where it was when that is still there.
-- While any agent session is open, the main process takes the stop key system-wide: the person's binding of `desktop.stopAgentControl`, `Mod+Shift+Period` by default.
+- While any agent session is open, the main process takes the stop key system-wide: the person's binding of `desktop.stopAgentControl`, `Ctrl+Shift+Period` by default.
   A change of the binding takes effect at once, and with the binding removed no key is taken.
+- A press of the stop key while none of the app's windows is in front shows a notification that agents are stopped, and so does each later press while they are; a click on it brings the app forward, where the bar with Resume is.
 - When the system refuses the stop key, because another program holds it, a notification says so once per key while the app runs, the tray's Stop agents says the key works only in the app, and the key still works inside the app.
   On Linux under Wayland the main process asks the desktop's GlobalShortcuts portal for the key, with Chromium's `GlobalShortcutsPortalPreferredTrigger` feature added to any `--enable-features` the app was started with, so that GNOME is asked too, and the portal never tells the app the answer: GNOME asks the person once and KDE Plasma takes the key without asking.
   When the person declined, or the desktop runs no portal, the key works only inside the app and no notice says so, while the tray's Stop agents always works.
@@ -315,6 +330,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - Clicking the field or pressing its key opens the search palette in the field's place, 40rem wide, its top at the field's top, with its field focused; the key of `desktop.showCommands`, Ctrl+Shift+P by default, opens it with `>` typed.
   The field keeps its place, hidden, while the palette covers it.
   `desktop.search` with `{ "source": name }`, the name of a source, opens the palette under that source's filter; it, `desktop.openSettings` and `desktop.maximizeDock` are the three Noldova Desktop commands a window part may run with its context's `runCommandAsync`; the View menu runs `desktop.search` and `desktop.showCommands` as Search and Show all commands.
+- The search palette accepts up to 256 characters, counting Unicode code points including spaces and the commands prefix.
+  A longer query stays editable and shows “Search takes up to 256 characters.” The palette cancels the previous search and sends no query to sources until the text fits again.
 - Escape, a pointer outside the palette and opening a result close it, and focus goes back where it was when that is still there.
 - Under the field, a filter for All and one for each source, each source's with its match count while there is a query, with a `+` right after a count the source capped; Tab moves to the next filter, Shift+Tab to the one before, and a filter shows only its source.
 - Before the person types, the palette shows each source's recent items in a group of its own under the source's recent heading, such as Recent chats and Recent commands, with the first row selected.
@@ -340,7 +357,11 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   - `recentAsync(signal)`, which resolves to its recent items, the most recent first;
   - `searchAsync(query, signal)`, which resolves to a `SearchAnswer`: its matches, the best first, `total`, how many it found, which may be more than it lists, and `isCapped`, whether it stopped counting at that total, false unless it says so.
 - A `SearchResult` has an `id` unique within its source, a `title`, a `titleMatch`, the matched range of the title as a `TextRange` of `start` and `length` or null, a `detail` and its `detailMatch`, a `keyLabel` or null, and `openAsync()`, which the palette calls after it closes.
-- The query a source gets is trimmed, never starts with `>`, and is never empty; only Noldova Desktop's Commands gets an empty one, for `>` alone.
+- Start a query with a space to send modules the text exactly as typed, including any trailing spaces.
+  Otherwise the window trims the query.
+  A blank query shows recent items.
+  A leading `>` after trimming searches only Commands, which gets an empty query for `>` alone.
+  Commands, Settings and the Best match ranking always use the trimmed text.
 - Sources come in the order of their modules in the module list, a module's own in the order it registered them, then Noldova Desktop's.
 - The Best match is the result whose title the window's matcher ranks best in the first answer that has one: the query at the title's start first, then at the start of a word, then anywhere, a tie going to the earlier result; a result whose title doesn't hold the query is never the Best match.
   It stays until the query changes, so the row Enter opens never changes under the person: a later answer's better result shows in its own source's group.
@@ -418,6 +439,11 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 
 ## When the runtime starts again
 
+- While the runtime copies data, checks the copy or applies a migration, the startup card names the operation, shows its elapsed time and says it can take several minutes.
+  The time measures the wait, without estimating how much of the check is complete.
+  A screen reader announces the operation without repeating it each time the elapsed time changes.
+  After the person chooses Wait, the first operation replaces the list of work that was keeping the older runtime busy.
+
 - Once the runtime has been ready, the window keeps its workspace while the runtime starts again: the workspace stays, inert under the startup card, only the Edit commands run, and view dialogs close.
   A dialog a window part opened itself stays open, inert under the startup card, which then sits above it over the workspace, so its actions, such as Try again, stay reachable; Escape and a backdrop click don't close it while it is covered, a plain CDK dialog too, whose `disableClose` comes back once the runtime is ready.
   Once the runtime is ready, the dialog is usable again with what was typed and where its focus was.
@@ -425,6 +451,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   When a dialog opens or closes while the runtime starts again and the startup card moves above it or back, focus on one of the card's buttons, such as Try again, moves with the card, even when the browser has already taken focus off the button, which the opening dialog made inert.
 - When the runtime is ready again, the window asks each window part it keeps, in module order, whether it continues, with `reconnectAsync`.
   A part that continues keeps its views and their unsaved input, and first reads again everything it took from the runtime, since the events sent meanwhile are lost.
+  While it decides, `listOpenDocumentsAsync` answers it at once, so it can tell the runtime which of its documents are open; only a part that activates waits for the saved layout.
+  When the runtime went away before the window had read the saved layout, that answer is `null`, never a list without the saved documents; what the part asked while it activated is still answered once the layout is in place.
   A part that answers false, or fails, is built again with every part that depends on it, and only their tabs load again.
   The window tells each part that continued that a module it optionally depends on turned off right after that module's part deactivates, or, for a module without a window part, once the parts that stop have deactivated, and, once every part is active, which turned on, through `onDependencyChanged`, as [MODULES.md](MODULES.md#optional-dependencies) says; so a part never reads a withdrawn dependency as active while later parts activate.
 - A request that fails with `Disconnected` while the runtime is away changes nothing and reports nothing; the window reads again once the runtime is ready.
@@ -564,11 +592,22 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - The main process shows the app's icon in the Windows notification area, the macOS menu bar or the Linux tray while the device setting `desktop.trayIcon` is on: on by default on Windows and Linux, off on macOS.
   On Linux the icon shows only while a tray host is registered on the session bus.
 - On Windows and Linux the icon follows the system's theme as the window's icon does, and a state without a light icon keeps its dark one.
-- The icon shows whether work is running and whether notifications are unread, and its menu lists the running work, the newest unread notifications, Stop agents, opening the app, Turn on or Turn off Do not disturb for this device, and quitting.
+- The icon shows whether work is running and whether notifications are unread, and its menu lists what waits for the person, how much work is running, the newest unread notifications, Stop agents, opening the app, Turn on or Turn off Do not disturb for this device, and quitting.
   Stop agents runs `desktop.stopAgentControl`, and is disabled while the runtime is away; while agent control is stopped, Resume agents takes its place and runs `desktop.resumeAgentControl`.
+  What waits for the person comes first, above every other item, the oldest first: five rows at most, then one that says how many more wait and opens the app.
+  A module reports each with a title and a command through its runtime context's `reportWaiting`, and a click runs that command in the window focused last, or in a new window once its modules are ready when none is open; several clicks run one at a time, in their order, also those that come before that.
+  The next click runs once the command before it ends, or once the window opens a dialog while that command runs, its own or the system's for a file or folder, since the command may then wait for the person.
+  The row goes as soon as the module takes it back; a click that comes later than that runs the command all the same, so the command only shows something and answers nothing, and one that no module offers any more does nothing.
+  The running work is one disabled row that counts it by kind, such as "35 commands and 2 replies running", and while none is counted the menu has no such row.
+  A module names the kind when it begins the work; work without one counts as a task, and work begun with `null` isn't counted in the row, the icon or the tooltip, while the question asked before quitting still lists it.
+  A click on an unread notification opens it the same way, in a new window when none is open.
+  The window comes to the front with the keyboard focus, whether it was behind another app's, hidden or minimized.
+  A Wayland desktop lets an app bring its own window forward only with an activation token, which the tray's click doesn't carry, so there the main process hides the window and shows it again unless it's focused: it keeps its size, or stays maximized or in full screen.
+  Wayland lets no app choose its place or workspace, so the compositor places the window as it does a new one: on GNOME in the middle of the screen, on the workspace the person is on, even when it was on another.
+  The question asked before quitting and another start of the app bring the window forward the same way, while a click on a system notification carries the token, so there the window isn't shown again.
   The menu has no check or radio items, so Windows leaves no empty column for a check mark.
 - An app lists the menu's items in its build's `desktop.product.tray`, as [BUILD.md](BUILD.md) says, and without a list its menu is the one above.
-  A built-in item keeps its behaviour, and its `text` replaces the label of Open, New window, Quit and the work's row while no work runs.
+  A built-in item keeps its behaviour, and its `text` replaces the label of Open, New window and Quit, and the work item's `text` is the row shown while none is counted, which the menu otherwise leaves out.
   `newWindow`, New window, opens another window, as [Several windows](#several-windows) says, and only an app whose `manyWindows` is `true` may list it.
   Stop agents and Do not disturb take `text` for the label of their usual state, Stop agents and Turn on Do not disturb, and `toggledText` for the label once switched, Resume agents and Turn off Do not disturb; each replaces only its own label, and a refused stop key's hint still follows the label.
   The notifications' rows keep the posts' titles.
@@ -599,6 +638,18 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - Closing a window, and quitting, then wait for each window to save: the window runs the save steps its parts register with its own layout save.
   A part whose save fails keeps the app open and is reported as `desktop.saveFailed`; a part whose save hasn't settled after 4 seconds doesn't block closing and is reported as `desktop.saveUnfinished`.
   The main process waits at most 5 seconds for each window's answer, unless a document is asking.
+  A window part calls `registerUnsavedText()` for each draft and calls the returned function when it saves or discards that draft.
+  Calling it again does nothing, and deactivating a part releases its remaining registrations.
+  Only the presence of unsaved text goes to the main process.
+  If the page misses the deadline with any registration outstanding, a native dialog warns that closing now may lose unsaved text.
+  Keep open is the default, and Escape or a failed dialog keeps the window open too.
+  Only Close anyway permits closing on that timeout.
+  Overlapping requests and the save phases of one quit share the choice until the page registers another draft, clears its report or goes away; a draft registered after Close anyway is asked about again.
+  A page that recovers and clears its last registration while the question is open takes the question away, and the close or quit goes on.
+  After Keep open, a page that still doesn't respond brings the Wait and Reload question back.
+  Keep open during a quit answers the command line `Cancelled`, saying a window that hadn't finished saving was kept open.
+  A close of another window made while the quit was asking goes on once the quit has stopped; only a window whose own answer stopped the quit stays open.
+  With no registration, a timeout still permits closing.
 - A failed save of the layout is logged and closing goes on.
 - Quitting asks the runtime to stop as [RUNTIME.md](RUNTIME.md#work-and-quitting) says, and asks the person first when work is in progress; closing the window that asks answers Cancel, so the app stays open.
 - On Linux and macOS the main process quits this way on SIGTERM and SIGHUP.

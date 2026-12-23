@@ -30,7 +30,7 @@ import type { IFileGrantOptions } from "../../src/app/interfaces/i-file-grant-op
 import type { IInAppBrowser } from "../../src/app/interfaces/i-in-app-browser";
 import type { ILinkOpenOptions } from "../../src/app/interfaces/i-link-open-options";
 import type { IUndoProvider } from "../../src/app/interfaces/i-undo-provider";
-import type { IWebViewHandle } from "../../src/app/interfaces/i-web-view-handle";
+import type { IOwnedWebView } from "../../src/app/interfaces/i-owned-web-view";
 import type { IWindowPalette } from "../../src/app/interfaces/i-window-palette";
 import type { IWindowPartContext } from "../../src/app/interfaces/i-window-part-context";
 import type { IWindowPartHost } from "../../src/app/interfaces/i-window-part-host";
@@ -92,9 +92,11 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public readonly paletteContexts: IWindowPartContext[] = [];
   public isPaletteRefused: boolean = false;
   public placeholderName: string | null = null;
+  public readonly requestSignals: (AbortSignal | undefined)[] = [];
 
-  public requestAsync(method: string, payload: JsonValue): Promise<JsonValue> {
+  public requestAsync(method: string, payload: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
     this.calls.push(`request ${method}`);
+    this.requestSignals.push(signal);
     return Promise.resolve({ method, payload });
   }
 
@@ -118,6 +120,11 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
 
   public forgetDocument(moduleId: string, name: string, instance: string): void {
     this.calls.push(`forget ${moduleId} ${name} ${instance}`);
+  }
+
+  public registerUnsavedText(): () => void {
+    this.calls.push("unsaved");
+    return () => this.calls.push("released");
   }
 
   public registerCloseCheck(name: string, check: (instance: string) => Promise<boolean>): () => void {
@@ -270,8 +277,8 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   }
 
   public openWebViewAsync(_context: IWindowPartContext, moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null,
-    downloads: WebViewDownloads): Promise<IWebViewHandle> {
-    const choice = downloads === WebViewDownloads.Refuse ? String.empty : ` downloads ${downloads}`;
+    downloads: WebViewDownloads, sessionKey: string | null): Promise<IOwnedWebView> {
+    const choice = `${downloads === WebViewDownloads.Refuse ? String.empty : ` downloads ${downloads}`}${Object.isNull(sessionKey) ? String.empty : ` session ${sessionKey}`}`;
     this.calls.push(`openWebView ${moduleId} ${tab.key} ${profileKey}${Object.isNull(name) ? String.empty : ` as ${name}`}${choice}`);
     const handle = new WebViewHandleFixture(String(this.webViews.length + 1), pane, profileKey);
     this.webViews.push(handle);
@@ -460,6 +467,10 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
 
   public setTabWaiting(tabKey: string, isWaiting: boolean): void {
     this.calls.push(`waiting ${tabKey} ${isWaiting}`);
+  }
+
+  public setTabNote(tabKey: string, note: string | null): void {
+    this.calls.push(`note ${tabKey} ${note ?? "none"}`);
   }
 
   public registerSelectionSource(element: HTMLElement, source: ISelectionSource): () => void {

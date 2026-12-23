@@ -16,9 +16,9 @@ import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
 
 export class BackupRecord {
-  public static async writeAsync(file: string, diagnostics: Writable): Promise<void> {
+  public static async writeAsync(file: string, diagnostics: Writable, status: BigIntStats | null = null): Promise<void> {
     try {
-      const text = BackupRecord.describe(await lstat(file, { bigint: true }));
+      const text = BackupRecord.describe(status ?? await lstat(file, { bigint: true }));
       await writeFile(`${file}${Resources.recordSuffix}`, text, { flag: Resources.exclusiveWriteFlag, mode: Resources.privateFileMode });
     }
     catch (error) {
@@ -28,6 +28,10 @@ export class BackupRecord {
 
   public static async matchesAsync(file: string, status: BigIntStats): Promise<boolean> {
     return await FilePresence.unlessMissingAsync(readFile(`${file}${Resources.recordSuffix}`, Resources.utf8Encoding)) === BackupRecord.describe(status);
+  }
+
+  public static areSame(status: BigIntStats, other: BigIntStats): boolean {
+    return BackupRecord.describe(status) === BackupRecord.describe(other);
   }
 
   private static describe(status: BigIntStats): string {

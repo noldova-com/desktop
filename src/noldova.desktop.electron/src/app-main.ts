@@ -9,6 +9,7 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { lstat, readdir, readlink, realpath, rename } from "node:fs/promises";
+import { promises as diskFiles } from "node:original-fs";
 import { devNull, homedir, release, tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { isatty } from "node:tty";
@@ -151,6 +152,7 @@ await MainProcess.startAsync(
     processId: process.pid,
     programs,
     files: { lstat, readlink, realpath, rename, readdir },
+    diskFiles,
     presence,
     isTerminal: Resources.standardDescriptors.some(t => isatty(t)),
     startDetached: (path, args, onFailure) => programs.startDetached(path, args, process.env, onFailure),
@@ -164,6 +166,7 @@ await MainProcess.startAsync(
     onUnhandledRejection: t => process.on(Resources.unhandledRejectionEvent, t),
     readAccountHomeFolder: () => userInfo().homedir,
     isElevated: () => WindowsElevation.create()?.isElevated() ?? false,
+    areWebConnectionsPartitioned: () => ModuleDeclarationReader.read(ModuleDeclarationReader.locate(RuntimeEntry.entryPath)).some(t => t.webViews?.privacy?.partitionConnections === true),
     readWebViewsAsync: async () => new Map((await ModuleDeclarationReader.readAsync(ModuleDeclarationReader.locate(RuntimeEntry.entryPath)))
       .flatMap(t => Object.isNull(t.webViews) ? [] : [[t.id, t.webViews] as const]))
   },

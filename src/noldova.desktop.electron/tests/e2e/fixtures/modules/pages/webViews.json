@@ -7,9 +7,10 @@
     { "name": "Runtime.evaluate", "parameters": { "expression": {} } },
     { "name": "Runtime.enable" },
     { "name": "Runtime.disable" },
+    { "name": "Log.enable" },
     { "name": "DOM.focus", "parameters": { "objectId": {} } }
   ],
-  "events": ["Runtime.executionContextCreated", "Runtime.consoleAPICalled"],
+  "events": ["Runtime.executionContextCreated", "Runtime.consoleAPICalled", "Log.entryAdded", "Page.windowOpen"],
   "keys": [
     { "name": "find", "keys": ["F7"] },
     { "name": "findLetter", "keys": ["F8"] },
@@ -19,5 +20,8 @@
     { "name": "mark", "keys": ["Shift+F8"] }
   ],
   "watchedKeys": [{ "name": "pan", "keys": ["Space"] }],
-  "newWindows": true
+  "newWindows": true,
+  "popUps": true,
+  "filter": { "requests": true, "inject": true, "pages": true },
+  "privacy": { "settings": true, "partitionConnections": true, "script": true, "siteUse": true }
 }

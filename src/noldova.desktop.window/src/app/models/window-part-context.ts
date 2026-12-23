@@ -45,7 +45,7 @@ import type { IViewDialogOptions } from "../interfaces/i-view-dialog-options.js"
 import type { IViewCloseOptions } from "../interfaces/i-view-close-options.js";
 import type { IViewInstanceOptions } from "../interfaces/i-view-instance-options.js";
 import type { IViewUpdate } from "../interfaces/i-view-update.js";
-import type { IWebViewHandle } from "../interfaces/i-web-view-handle.js";
+import type { IOwnedWebView } from "../interfaces/i-owned-web-view.js";
 import type { IWindowPalette } from "../interfaces/i-window-palette.js";
 import type { IWindowPartHost } from "../interfaces/i-window-part-host.js";
 import type { CommandContribution } from "./command-contribution.js";
@@ -107,6 +107,7 @@ export class WindowPartContext implements IWindowPartContext {
   private readonly badgedViews: Set<string> = new Set();
   private readonly workingTabs: Map<string, Set<object>> = new Map();
   private readonly waitingTabs: Map<string, Set<object>> = new Map();
+  private readonly notedTabs: Map<string, Map<object, string>> = new Map();
   private readonly palettes: Set<IWindowPalette<unknown>> = new Set();
   private isWithdrawn: boolean = false;
 
@@ -127,7 +128,7 @@ export class WindowPartContext implements IWindowPartContext {
     this.source = source;
     this.host = host;
     this.webViews = new WindowWebViews(this.moduleId, this.host,
-      (pane, profileKey, name, downloads) => untracked(() => this.openWebViewAsync(pane, profileKey, name, downloads)));
+      (pane, profileKey, name, downloads, sessionKey) => untracked(() => this.openWebViewAsync(pane, profileKey, name, downloads, sessionKey)));
     this.secrets = new WindowSecrets(source.moduleId, (method, payload) => untracked(() => host.requestAsync(method, payload)));
     this.timeFormats = host.timeFormats;
     this.agentControl = host.agentControl;
@@ -313,6 +314,10 @@ export class WindowPartContext implements IWindowPartContext {
     }));
   }
 
+  public registerUnsavedText(): () => void {
+    return WindowPartContext.untrack(untracked(() => this.isWithdrawn ? WindowPartContext.ignore : this.keep(this.host.registerUnsavedText())));
+  }
+
   public registerCloseCheck(document: string, check: (instance: string) => Promise<boolean>): () => void {
     return WindowPartContext.untrack(untracked(() => {
       this.requireOwnDocument(document);
@@ -443,6 +448,10 @@ export class WindowPartContext implements IWindowPartContext {
 
   public markWaiting(name: string, instance?: string): () => void {
     return WindowPartContext.untrack(untracked(() => this.markTab(name, instance, this.waitingTabs, (t, u) => this.host.setTabWaiting(t, u))));
+  }
+
+  public markNote(name: string, note: string, instance?: string): () => void {
+    return WindowPartContext.untrack(untracked(() => this.noteTab(name, note, instance)));
   }
 
   public runCommandAsync(name: string, commandArguments: JsonValue = null): Promise<JsonValue> {
@@ -873,10 +882,15 @@ export class WindowPartContext implements IWindowPartContext {
     });
   }
 
-  public requestAsync(method: string, parameters: JsonValue): Promise<JsonValue> {
-    return untracked(async () => {
-      this.requireAllowed(method);
-      return this.host.requestAsync(method, parameters);
+  public requestAsync(method: string, parameters: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
+    return untracked(() => {
+      try {
+        this.requireAllowed(method);
+      }
+      catch (error) {
+        return Promise.reject(error);
+      }
+      return this.host.requestAsync(method, parameters, signal);
     });
   }
 
@@ -999,6 +1013,11 @@ export class WindowPartContext implements IWindowPartContext {
         this.host.setTabWaiting(key, false);
       }
       this.waitingTabs.clear();
+      for (const [key, notes] of this.notedTabs) {
+        notes.clear();
+        this.host.setTabNote(key, null);
+      }
+      this.notedTabs.clear();
       this.statusBarItemList.length = 0;
       this.topBarActionList.length = 0;
       this.host.refresh();
@@ -1079,9 +1098,10 @@ export class WindowPartContext implements IWindowPartContext {
       this.requireAllowed(command.name.text);
   }
 
-  private async openWebViewAsync(pane: WebViewPane, profileKey: string, name: string | null, downloads: WebViewDownloads): Promise<IWebViewHandle> {
+  private async openWebViewAsync(pane: WebViewPane, profileKey: string, name: string | null, downloads: WebViewDownloads,
+    sessionKey: string | null): Promise<IOwnedWebView> {
     const tab = this.findOwnTab(pane.name.text, pane.instance ?? undefined);
-    return await this.host.openWebViewAsync(this, this.moduleId, pane, tab, profileKey, name, downloads);
+    return await this.host.openWebViewAsync(this, this.moduleId, pane, tab, profileKey, name, downloads, sessionKey);
   }
 
   private markTab(name: string, instance: string | undefined, tabs: Map<string, Set<object>>, show: (tabKey: string, isMarked: boolean) => void): () => void {
@@ -1100,6 +1120,26 @@ export class WindowPartContext implements IWindowPartContext {
         return;
       tabs.delete(key);
       show(key, false);
+    };
+  }
+
+  private noteTab(name: string, note: string, instance: string | undefined): () => void {
+    const key = this.findOwnTab(name, instance).key;
+    ArgumentException.throwIfNullOrWhitespace(note, Resources.noteParameter);
+    if (this.isWithdrawn)
+      return WindowPartContext.ignore;
+    const mark = {};
+    const notes = this.notedTabs.get(key) ?? new Map<object, string>();
+    notes.set(mark, note);
+    this.notedTabs.set(key, notes);
+    this.host.setTabNote(key, note);
+    return () => {
+      if (!notes.delete(mark))
+        return;
+      if (notes.size === 0)
+        this.notedTabs.delete(key);
+      const [latest = null] = [...notes.values()].reverse();
+      this.host.setTabNote(key, latest);
     };
   }
 

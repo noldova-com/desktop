@@ -1,0 +1,240 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import "@noldova/context.core";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { WebViewPane } from "@noldova/desktop.protocol";
+import { FolderCreation } from "@noldova/desktop.runtime";
+
+import { ScrollPosition } from "../../src/models/scroll-position.js";
+import { WebViewHistory } from "../../src/models/web-view-history.js";
+import { WebViewSavedSession } from "../../src/models/web-view-saved-session.js";
+import { WebViewSessionKey } from "../../src/models/web-view-session-key.js";
+import { ProtectedStorage } from "../../src/services/protected-storage.js";
+import { WebViewSessionStore } from "../../src/services/web-view-session-store.js";
+import { FakeSecretStorageHost } from "../fixtures/fake-secret-storage-host.fixture.js";
+
+class StoreHarness {
+  public readonly storage: FakeSecretStorageHost = new FakeSecretStorageHost();
+  public readonly logs: string[] = [];
+  public readonly root: string;
+
+  public constructor(root: string) {
+    this.root = root;
+  }
+
+  public create(platform: string = "linux"): WebViewSessionStore {
+    return new WebViewSessionStore(() => this.root, new ProtectedStorage(this.storage, platform), t => this.logs.push(t));
+  }
+
+  public profile(name: string): string {
+    return join(this.root, name);
+  }
+
+  public async filesAsync(profile: string = "main"): Promise<readonly string[]> {
+    return await readdir(join(this.root, profile, "noldova-web-view-sessions")).catch(() => []);
+  }
+}
+
+@TestClass
+export class WebViewSessionStoreTests {
+  @TestMethod
+  public async readsBackASessionAfterARestartFromAnEncryptedFileWhoseNameTellsNothing(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const key = WebViewSessionStoreTests.key();
+      await harness.create().writeAsync(harness.profile("main"), key, WebViewSessionStoreTests.session("https://example.com/secret"));
+      const [file, ...others] = await harness.filesAsync();
+      Assert.isDefined(file);
+
+      const read = await harness.create().readAsync(harness.profile("main"), key);
+      const other = await harness.create().readAsync(harness.profile("main"), WebViewSessionStoreTests.key("tab-2"));
+      const bytes = await readFile(join(harness.profile("main"), "noldova-web-view-sessions", file), "utf8");
+
+      Assert.areEqual("https://example.com/secret", read?.history.currentUrl);
+      Assert.isNull(other);
+      Assert.areEqual(0, others.length);
+      Assert.isTrue(/^[0-9a-f]{32}-[0-9a-f]{32}-[0-9a-f]{32}-[0-9a-f]{32}\.session$/u.test(file), file);
+      Assert.isTrue(bytes.startsWith(FakeSecretStorageHost.SEAL), bytes);
+      Assert.areEqual(String.empty, harness.logs.join("|"));
+    });
+  }
+
+  @TestMethod
+  public async dropsAndLogsARecordItCantRead(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const key = WebViewSessionStoreTests.key();
+      const store = harness.create();
+      await store.writeAsync(harness.profile("main"), key, WebViewSessionStoreTests.session("https://example.com/"));
+      await writeFile(join(harness.profile("main"), "noldova-web-view-sessions", key.fileName), "broken");
+
+      const read = await store.readAsync(harness.profile("main"), key);
+      await WebViewSessionStoreTests.settleAsync(store);
+
+      Assert.isNull(read);
+      Assert.areEqual(0, (await harness.filesAsync()).length);
+      Assert.areEqual(1, harness.logs.length);
+      Assert.isTrue(harness.logs[0]?.startsWith("A web view session of browser could not be read, so it was dropped:") === true, harness.logs[0]);
+    });
+  }
+
+  @TestMethod
+  public async readsNothingFromARecordWithoutACurrentPage(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const store = harness.create();
+      await store.writeAsync(harness.profile("main"), WebViewSessionStoreTests.key(), new WebViewSavedSession(new WebViewHistory([], 0), null));
+
+      const read = await store.readAsync(harness.profile("main"), WebViewSessionStoreTests.key());
+
+      Assert.isNull(read);
+      Assert.areEqual(1, (await harness.filesAsync()).length);
+      Assert.areEqual(String.empty, harness.logs.join("|"));
+    });
+  }
+
+  @TestMethod
+  @TestData("linux", true, "basic_text")
+  @TestData("win32", false, "unknown")
+  public async keepsNothingAndLogsItOnceWhereTheSystemProtectsNoSecrets(platform: string, isAvailable: boolean, backend: string): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      harness.storage.isAvailable = isAvailable;
+      harness.storage.backend = backend;
+      const store = harness.create(platform);
+      await store.writeAsync(harness.profile("main"), WebViewSessionStoreTests.key(), WebViewSessionStoreTests.session("https://example.com/"));
+
+      const read = await store.readAsync(harness.profile("main"), WebViewSessionStoreTests.key());
+
+      Assert.isNull(read);
+      Assert.areEqual(0, (await harness.filesAsync()).length);
+      Assert.areEqual("This system protects no secrets, so no web view's session is kept for the next start.", harness.logs.join("|"));
+    });
+  }
+
+  @TestMethod
+  public async keepsOnlyTheCurrentPagesAddressTitleAndScrollOfASessionOverTheLimit(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const store = harness.create();
+      const entries = ["a", "b"].map(t => ({ url: `https://example.com/${t}`, title: t, pageState: "x".repeat(600_000) }));
+
+      await store.writeAsync(harness.profile("main"), WebViewSessionStoreTests.key(), new WebViewSavedSession(new WebViewHistory(entries, 1), new ScrollPosition(0, 90)));
+      const read = await store.readAsync(harness.profile("main"), WebViewSessionStoreTests.key());
+
+      Assert.areEqual(JSON.stringify({ history: { entries: [{ url: "https://example.com/b", title: "b" }], index: 0 }, scroll: { x: 0, y: 90 } }), JSON.stringify(read));
+      Assert.areEqual("A web view session of browser is over 1048576 bytes, so only its current page's address, title and scroll position were kept.",
+        harness.logs.join("|"));
+    });
+  }
+
+  @TestMethod
+  public async keepsTheTwoHundredSessionsAModuleSavedLastAcrossItsProfiles(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const store = harness.create();
+      const oldest = WebViewSessionStoreTests.key("oldest");
+      const notes = WebViewSessionStoreTests.key("tab-1", "main", "notes.page");
+      for (const key of [oldest, notes]) {
+        await store.writeAsync(harness.profile("old"), key, WebViewSessionStoreTests.session("https://example.com/"));
+        await utimes(join(harness.profile("old"), "noldova-web-view-sessions", key.fileName), 1, 1);
+      }
+
+      for (let index = 0; index < 200; index++)
+        await store.writeAsync(harness.profile("main"), WebViewSessionStoreTests.key(`tab-${index}`), WebViewSessionStoreTests.session("https://example.com/"));
+
+      Assert.areEqual(notes.fileName, (await harness.filesAsync("old")).join(","));
+      Assert.areEqual(200, (await harness.filesAsync()).length);
+    });
+  }
+
+  @TestMethod
+  public async dropsTheSessionsOfAClosedViewAProfileAForgottenWindowAndAPaneThatIsntOpen(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const store = harness.create();
+      const keys = {
+        closed: WebViewSessionStoreTests.key("closed"),
+        kept: WebViewSessionStoreTests.key("kept"),
+        gone: new WebViewSessionKey("main", WebViewPane.fromJson({ name: "browser.page", instance: "gone" }), "kept"),
+        other: WebViewSessionStoreTests.key("kept", "other"),
+        third: WebViewSessionStoreTests.key("kept", "third")
+      };
+      for (const key of Object.values(keys))
+        await store.writeAsync(harness.profile("main"), key, WebViewSessionStoreTests.session("https://example.com/"));
+      await store.writeAsync(harness.profile("cleared"), keys.kept, WebViewSessionStoreTests.session("https://example.com/"));
+
+      store.drop(harness.profile("main"), keys.closed);
+      store.keepPanes("main", [keys.kept.pane]);
+      store.dropWindow("other");
+      store.keepWindows(["main", "other"]);
+      const isDropped = await store.dropProfileAsync(harness.profile("cleared"), "browser");
+
+      Assert.areEqual(keys.kept.fileName, (await harness.filesAsync()).join(","));
+      Assert.areEqual(0, (await harness.filesAsync("cleared")).length);
+      Assert.isTrue(isDropped);
+      Assert.areEqual(String.empty, harness.logs.join("|"));
+    });
+  }
+
+  @TestMethod
+  public async logsAWriteThatFailsAndGoesOnWithTheNextAndRunsWhatWaitsForItAfterwardsOrAtOnceWhenNothingIsPending(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const store = harness.create();
+      const order: string[] = [];
+      store.settle(() => order.push("idle"));
+      order.push("after idle");
+      harness.storage.encryptFailure = new Error("The keychain is locked.");
+      const failed = store.writeAsync(harness.profile("main"), WebViewSessionStoreTests.key(), WebViewSessionStoreTests.session("https://example.com/"));
+      store.settle(() => order.push("settled"));
+      order.push("after write");
+      await failed;
+      await WebViewSessionStoreTests.settleAsync(store);
+      harness.storage.encryptFailure = null;
+      await store.writeAsync(harness.profile("main"), WebViewSessionStoreTests.key(), WebViewSessionStoreTests.session("https://example.com/"));
+
+      Assert.areEqual("idle,after idle,after write,settled", order.join(","));
+      Assert.areEqual("A web view session of browser could not be written or dropped: Error: The keychain is locked.", harness.logs.join("|"));
+      Assert.areEqual(1, (await harness.filesAsync()).length);
+    });
+  }
+
+  @TestMethod
+  public async saysThatAProfilesSessionsWereNotDroppedLogsWhyAndGoesOnWithTheNext(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const store = harness.create();
+      await store.writeAsync(harness.profile("main"), WebViewSessionStoreTests.key(), WebViewSessionStoreTests.session("https://example.com/"));
+
+      const answers = [await store.dropProfileAsync(harness.profile("\0"), "browser"), await store.dropProfileAsync(harness.profile("main"), "browser")];
+
+      Assert.areEqual("false,true", answers.join(","));
+      Assert.areEqual(1, harness.logs.length);
+      Assert.isTrue(harness.logs[0]?.startsWith("A web view session of browser could not be written or dropped: ") === true);
+      Assert.areEqual(0, (await harness.filesAsync()).length);
+    });
+  }
+
+  private static settleAsync(store: WebViewSessionStore): Promise<void> {
+    return new Promise(resolve => store.settle(resolve));
+  }
+
+  private static key(name: string = "tab-1", window: string = "main", pane: string = "browser.page"): WebViewSessionKey {
+    return new WebViewSessionKey(window, WebViewPane.fromJson({ name: pane, instance: "1" }), name);
+  }
+
+  private static session(url: string): WebViewSavedSession {
+    return new WebViewSavedSession(new WebViewHistory([{ url, title: "Page" }], 0), null);
+  }
+
+  private static async runAsync(run: (harness: StoreHarness) => Promise<void>): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      await run(new StoreHarness(folder));
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+}

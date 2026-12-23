@@ -9,10 +9,10 @@
 import { mock } from "node:test";
 import { setImmediate } from "node:timers/promises";
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { JsonObject } from "@noldova/context.json";
 import { type IWindowStateStore, OpenWindow, QuitQuestion, WindowStateNotConnectedException, WindowStateRefusedException } from "@noldova/desktop.electron";
-import { Failure, FailureCode, QualifiedName } from "@noldova/desktop.protocol";
+import { CommandRun, Failure, FailureCode, QualifiedName } from "@noldova/desktop.protocol";
 
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeCloseGuard } from "../fixtures/fake-close-guard.fixture.js";
@@ -33,6 +33,13 @@ class RefusingStore implements IWindowStateStore {
 
   public writeAsync(): Promise<void> {
     return Promise.reject(this.failure);
+  }
+}
+
+class HidingWindow extends FakeMainProcessWindow {
+  public override hide(): void {
+    this.calls.push("hide");
+    super.hide();
   }
 }
 
@@ -72,6 +79,84 @@ export class OpenWindowTests {
     window.change("leave-full-screen");
 
     Assert.areEqual(JSON.stringify([["desktop:fullScreen", true], ["desktop:fullScreen", false]]), JSON.stringify(window.webContents.sent.filter(t => t[0] === "desktop:fullScreen")));
+  }
+
+  @TestMethod
+  public async endsAPagesFullScreenBeforeItAsksThePersonAnythingAndWhenTheWindowLeavesFullScreenOrCloses(): Promise<void> {
+    const window = new FakeMainProcessWindow({}, 1);
+    const guard = new FakeCloseGuard();
+    guard.canClose = false;
+    const open = new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), guard, "linux");
+    const ended: string[] = [];
+    let step = "enter";
+    open.pageFullScreen.enter(() => ended.push(step));
+
+    step = "clear";
+    open.show(null);
+    step = "question";
+    open.show(new QuitQuestion(["Indexing the project"], true, false));
+    step = "ask";
+    const asking = open.askAsync();
+    open.coordinator.release();
+    await asking;
+    step = "window left";
+    window.change("leave-full-screen");
+    step = "close";
+    window.close();
+    await Condition.waitAsync(() => guard.prompts.length === 1);
+
+    Assert.areEqual("question,ask,window left,close", ended.join(","));
+  }
+
+  @TestMethod
+  public endsAPagesFullScreenOnEscapeInItsOwnPageAndLeavesEveryOtherKeyToThePage(): void {
+    const window = new FakeMainProcessWindow({}, 1);
+    const open = new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "linux");
+    let ends = 0;
+
+    const taken = [window.webContents.pressKey("keyDown", "Escape")];
+    open.pageFullScreen.enter(() => {
+      ends += 1;
+    });
+    taken.push(window.webContents.pressKey("keyDown", "a"), window.webContents.pressKey("keyUp", "Escape"));
+    const before = ends;
+    taken.push(window.webContents.pressKey("keyDown", "Escape"));
+
+    Assert.areEqual("false,false,false,true", taken.join(","));
+    Assert.areEqual("0,1", [before, ends].join(","));
+  }
+
+  @TestMethod
+  @TestData("darwin", "false,true,true,true,false,true,true;false,true,true,true,false,true,true")
+  @TestData("win32", "false,false,false,false,false,false,false;false,false,false,false,false,false,false")
+  public async takesAPressAndAReleaseOfEscapeThatComeBackInTheSameTurnOnMacosSinceTheEngineWouldPassThemBackForeverAsync(platform: string, expected: string): Promise<void> {
+    const window = new FakeMainProcessWindow({}, 1);
+    new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), platform);
+    const press = (): string => [
+      ...["keyDown", "keyDown", "keyDown"].map(t => window.webContents.pressKey(t, "Escape")),
+      window.webContents.pressKey("keyDown", "Escape", true),
+      ...["keyUp", "keyUp", "keyUp"].map(t => window.webContents.pressKey(t, "Escape"))
+    ].join(",");
+
+    const taken = [press()];
+    await setImmediate();
+    taken.push(press());
+
+    Assert.areEqual(expected, taken.join(";"));
+  }
+
+  @TestMethod
+  @TestData("darwin")
+  @TestData("win32")
+  public leavesEveryFullPressOfAKeyToThePageAlsoWhenSeveralComeInOneTurnAndAHeldKeyRepeats(platform: string): void {
+    const window = new FakeMainProcessWindow({}, 1);
+    new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), platform);
+
+    const taken = ["keyDown", "keyUp", "keyDown", "keyUp", "keyDown"].map(t => window.webContents.pressKey(t, "a"));
+    taken.push(window.webContents.pressKey("keyDown", "a", true), window.webContents.pressKey("keyDown", "a", true), window.webContents.pressKey("keyUp", "a"));
+    taken.push(...["keyDown", "keyUp", "keyDown", "keyUp"].map(t => window.webContents.pressKey(t, "Escape")));
+
+    Assert.isFalse(taken.includes(true));
   }
 
   @TestMethod
@@ -125,6 +210,44 @@ export class OpenWindowTests {
     Assert.isFalse(isGoneAfterSaving);
     Assert.isTrue(window.isGone);
     Assert.areEqual(0, guard.prompts.length);
+  }
+
+  @TestMethod
+  @TestData(true, true, false, "restore,hide,show,focus")
+  @TestData(true, false, false, "hide,show,focus")
+  @TestData(true, false, true, "focus")
+  @TestData(false, true, false, "restore,focus")
+  @TestData(false, false, false, "focus")
+  public comesForwardOnWaylandByShowingItAgainUnlessFocusedSinceTheCompositorRefusesItWithoutAnActivationToken(isWayland: boolean, isMinimized: boolean, isFocused: boolean, expected: string): void {
+    const window = new HidingWindow({}, 1);
+    const open = OpenWindowTests.openOn(window, isWayland);
+    window.isMinimizedNow = isMinimized;
+    window.isFocusedNow = isFocused;
+
+    open.comeForward();
+
+    Assert.areEqual(expected, window.calls.join(","));
+  }
+
+  @TestMethod
+  public focusesAMinimizedWindowOnWaylandWithoutShowingItAgainForAClickWithAnActivationToken(): void {
+    const window = new HidingWindow({}, 1);
+    const open = OpenWindowTests.openOn(window, true);
+    window.isMinimizedNow = true;
+
+    open.focus();
+
+    Assert.areEqual("restore,focus", window.calls.join(","));
+  }
+
+  @TestMethod
+  public neitherHidesNorShowsAWindowThatIsNotReadyWhenAskedToComeForward(): void {
+    const window = new HidingWindow({}, 1);
+    const open = new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "linux", true);
+
+    open.comeForward();
+
+    Assert.areEqual(String.empty, window.calls.join(","));
   }
 
   @TestMethod
@@ -266,6 +389,19 @@ export class OpenWindowTests {
     Assert.areEqual("Ask,Ask", window.webContents.sent.filter(t => t[0] === "desktop:closeRequest").map(t => t[2]).join(","));
   }
 
+  @TestMethod
+  public givesThePageEachCommandOnceInTheOrderTheyCame(): void {
+    const window = new FakeMainProcessWindow({}, 1);
+    const open = new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "win32");
+
+    open.giveCommand(new CommandRun(new QualifiedName("notes", "open"), { note: "7" }));
+    open.giveCommand(new CommandRun(new QualifiedName("notes", "open"), { note: "8" }));
+    const taken = [open.takeCommand(), open.takeCommand(), open.takeCommand()];
+
+    Assert.areEqual(JSON.stringify([{ note: "7" }, { note: "8" }, null]), JSON.stringify(taken.map(t => Object.isNull(t) ? null : t.commandArguments)));
+    Assert.areEqual(2, window.webContents.sent.filter(t => t[0] === "desktop:commandWaiting").length);
+  }
+
   private static async settleHeldAskAsync(open: OpenWindow, window: FakeMainProcessWindow, leave: () => void): Promise<readonly string[]> {
     const steps: string[] = [];
     const asking = open.askAsync().then(t => steps.push(String(t)));
@@ -277,6 +413,14 @@ export class OpenWindowTests {
     leave();
     await asking;
     return steps;
+  }
+
+  private static openOn(window: FakeMainProcessWindow, isWayland: boolean): OpenWindow {
+    const open = new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "linux", isWayland);
+    open.markPainted();
+    open.settle();
+    window.calls.splice(0);
+    return open;
   }
 
   private static closeRequests(window: FakeMainProcessWindow): unknown[] {

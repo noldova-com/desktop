@@ -86,6 +86,7 @@ export class Resources {
   public static readonly unloadedFontStatus: FontFaceLoadStatus = "unloaded";
   public static readonly interactionEvents: readonly string[] = ["pointerdown", "keydown", "wheel"];
   public static readonly abortEvent: "abort" = "abort";
+  public static readonly requestCancelled: string = "The request was cancelled.";
   public static readonly coverPositions: ConnectedPosition[] = [{ originX: "start", originY: "top", overlayX: "start", overlayY: "top" }];
   public static readonly clickEvent: "click" = "click";
   public static readonly auxClickEvent: "auxclick" = "auxclick";
@@ -480,8 +481,10 @@ export class Resources {
   public static readonly toggleViewGlyph: IconName = "view_sidebar";
   public static readonly viewArgument: string = "view";
   public static readonly commandsOnlyPrefix: string = ">";
+  public static readonly preserveSpacesPrefix: string = " ";
   public static readonly wordCharacterPattern: RegExp = /[\p{L}\p{N}]/u;
   public static readonly allFilterLabel: string = "All";
+  public static readonly searchCharacterLimit: number = 256;
   public static readonly searchGroupRows: number = 2;
   public static readonly recentAsk: string = "recent";
   public static readonly answerAsk: string = "answer";
@@ -502,6 +505,7 @@ export class Resources {
   public static readonly searchMarginProbeStyle: string = "position: fixed; visibility: hidden; height: var(--nol-quick-input-margin)";
   public static readonly searchGlyph: IconName = "search";
   public static readonly cappedCountMark: string = "+";
+  public static readonly searchTooLong: string = `Search takes up to ${Resources.searchCharacterLimit} characters.`;
   public static readonly nothingFound: string = "Nothing found.";
   public static readonly searchFooterHints: readonly string[] = ["Enter to open", "↑ ↓ to move", "Tab for the next filter"];
   public static readonly commandsOnlyHint: string = "Type > for commands only";
@@ -645,6 +649,8 @@ export class Resources {
   public static readonly breadcrumbIconWithoutBreadcrumb: string = "A breadcrumb's glyph comes with the breadcrumb it goes before.";
   public static readonly breadcrumbSeparator: string = " / ";
   public static readonly textParameter: string = "text";
+  public static readonly noteParameter: string = "note";
+  public static readonly waitingTabText: string = "waiting for your answer";
   public static readonly tooltipParameter: string = "tooltip";
   public static readonly commandParameter: string = "command";
   public static readonly viewKind: string = "view";
@@ -1167,6 +1173,7 @@ export class Resources {
   public static readonly keepOpenChoice: string = "KeepOpen";
   public static readonly closeAnywayChoice: string = "CloseAnyway";
   public static readonly keepOpenFocusSelector: string = "[data-nol-close-notice=KeepOpen]";
+  public static readonly fullScreenExitFocusSelector: string = `.${Resources.searchPaneClass} [role=combobox], ${Resources.keepOpenFocusSelector}, ${Resources.waitFocusSelector}`;
   public static readonly cancelReference: string = "cancel";
   public static readonly notificationsGlyph: IconName = "notifications";
   public static readonly updateFailedItem: string = "Update failed";
@@ -1213,6 +1220,8 @@ export class Resources {
   public static readonly webViewMarker: string = "noldovaView=view:";
   public static readonly webViewStartAddress: string = "about:blank";
   public static readonly webViewAttachEvent: string = "dom-ready";
+  public static readonly webViewGuestAttachedEvent: string = "did-attach";
+  public static readonly webViewLoadCommitEvent: string = "load-commit";
   public static readonly webViewFrameClass: string = "nol-web-view";
   public static readonly webViewGuestClass: string = "nol-web-view-guest";
   public static readonly mouseDownEvent: "mousedown" = "mousedown";
@@ -1224,8 +1233,13 @@ export class Resources {
   public static readonly pressModifiersField: string = "modifiers";
   public static readonly pressModifiers: readonly string[] = ["shift", "control", "alt", "meta"];
   public static readonly webViewLayerClass: string = "nol-web-view-layer";
+  public static readonly manualPopover: string = "manual";
+  public static readonly fullScreenChangeEvent: string = "fullscreenchange";
+  public static readonly webViewCoverStyle: Readonly<Record<string, string>> = { position: "fixed", width: "100%", height: "100%", margin: "0", padding: "0", border: "0" };
   public static readonly webViewFrameStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "block", overflow: "hidden" };
-  public static readonly webViewGuestStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "flex" };
+  public static readonly webViewGuestStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "flex", opacity: "0" };
+  public static readonly opacityStyle: string = "opacity";
+  public static readonly unseenOpacity: string = "0";
   public static readonly webViewLayerStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", overflow: "hidden", "pointer-events": "none" };
   public static readonly visibilityProperty: string = "visibility";
   public static readonly hiddenVisibility: string = "hidden";
@@ -1234,6 +1248,11 @@ export class Resources {
   public static readonly zIndexProperty: string = "z-index";
   public static readonly behindZIndex: string = "-1";
   public static readonly isControlledField: string = "isControlled";
+  public static readonly isFullScreenField: string = "isFullScreen";
+  public static readonly webViewOriginField: string = "origin";
+  public static readonly fullScreenNoticeDuration: number = 5000;
+  public static readonly fullScreenUnnamedSite: string = "This page";
+  public static readonly fullScreenLeaveText: string = "Press Esc to exit full screen";
   public static readonly webViewViewField: string = "view";
   public static readonly webViewDownloadField: string = "download";
   public static readonly webViewPartitionField: string = "partition";
@@ -1388,6 +1407,8 @@ export class Resources {
     return `Only an available or failed update says ${productName} must move to Applications, and an available one always does.`;
   }
 
+  public static readonly startupDuration: string = "This can take several minutes.";
+
   public static formatStartingTitle(productName: string): string {
     return `Starting ${productName}…`;
   }
@@ -1487,6 +1508,10 @@ export class Resources {
 
   public static formatTabInstanceTitle(title: string, instance: string | number): string {
     return `${title} ${instance}`;
+  }
+
+  public static formatNotedTab(title: string, note: string): string {
+    return `${title}, ${note}`;
   }
 
   public static formatAnnouncement(title: string, text: string): string {

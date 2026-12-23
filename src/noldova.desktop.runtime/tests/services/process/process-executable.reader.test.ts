@@ -7,7 +7,6 @@
  */
 
 import { spawn } from "node:child_process";
-import { once } from "node:events";
 import { mkdir, realpath, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -16,6 +15,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
 import { ProcessExecutableReader } from "../../../src/services/process/process-executable.reader.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
+import { ReportingProgramFixture } from "../../fixtures/reporting-program.fixture.js";
 import { WindowsProcessApiFixture } from "../../fixtures/windows-process-api.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
@@ -97,19 +97,12 @@ export class ProcessExecutableReaderTests {
     const executable = await realpath(process.execPath);
     const image = "/opt/Sample/Sample.AppImage";
     const child = spawn(process.execPath, ["-e", "process.stdout.write('ready'); setInterval(() => {}, 1000);"],
-      { env: { APPIMAGE: image, APPDIR: path.dirname(executable) }, stdio: ["ignore", "pipe", "ignore"] });
-    try {
-      await once(child.stdout, "data");
-      const reader = ProcessExecutableReader.create("linux");
+      { env: { APPIMAGE: image, APPDIR: path.dirname(executable) }, stdio: ["ignore", "pipe", "pipe"] });
+    await using _program = await ReportingProgramFixture.followAsync(child);
+    const reader = ProcessExecutableReader.create("linux");
 
-      Assert.areEqual(executable, await reader.readAsync(process.pid));
-      Assert.areEqual(image, await reader.readAsync(child.pid ?? 0));
-    }
-    finally {
-      const exited = once(child, "exit");
-      child.kill();
-      await exited;
-    }
+    Assert.areEqual(executable, await reader.readAsync(process.pid));
+    Assert.areEqual(image, await reader.readAsync(child.pid ?? 0));
   }
 
   @TestMethod

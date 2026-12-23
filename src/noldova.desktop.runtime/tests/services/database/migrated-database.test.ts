@@ -7,8 +7,8 @@
  */
 
 import { once } from "node:events";
-import { existsSync, statSync } from "node:fs";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Worker } from "node:worker_threads";
@@ -16,17 +16,22 @@ import { Worker } from "node:worker_threads";
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DatabaseBusyException, DatabaseIoException, DataDirectory, Migration, ModuleDatabase } from "@noldova/desktop.runtime";
+import { DatabaseBusyException, DatabaseIoException, DataDirectory, type IModuleDatabase, type MigratedDatabase, Migration, MigrationException, ModuleDatabase } from "@noldova/desktop.runtime";
 
+import { CheckpointFixture } from "../../fixtures/checkpoint.fixture.js";
+import { CloseFixture } from "../../fixtures/close.fixture.js";
+import { DatabaseLockFixture } from "../../fixtures/database-lock.fixture.js";
+import { EarlierModuleDatabaseFixture } from "../../fixtures/earlier-module-database.fixture.js";
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
 import { FailedStatFixture } from "../../fixtures/failed-stat.fixture.js";
-import { HeldOpenFixture } from "../../fixtures/held-open.fixture.js";
+import { HeldFlushFixture } from "../../fixtures/held-flush.fixture.js";
 import { HeldRenameFixture } from "../../fixtures/held-rename.fixture.js";
 import { MemoryDatabaseFixture } from "../../fixtures/memory-database.fixture.js";
 import { ModuleDatabaseFixture } from "../../fixtures/module-database.fixture.js";
+import { PlatformFixture } from "../../fixtures/platform.fixture.js";
+import { Resources } from "../../../src/resources.js";
 import { SqliteIoFailureFixture } from "../../fixtures/sqlite-io-failure.fixture.js";
 import { SqliteStatementFailureFixture } from "../../fixtures/sqlite-statement-failure.fixture.js";
-import { SyncFlushFixture } from "../../fixtures/sync-flush.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
@@ -46,7 +51,7 @@ export class MigratedDatabaseTests {
   private static readonly HOLDER: string = [
     "const { DatabaseSync } = require('node:sqlite');",
     "const { parentPort, workerData } = require('node:worker_threads');",
-    "const database = new DatabaseSync(workerData);",
+    "const database = new DatabaseSync(workerData, { timeout: 30000 });",
     "database.exec('BEGIN IMMEDIATE');",
     "database.exec('INSERT INTO levels (level) VALUES (7)');",
     "parentPort.postMessage('held');",
@@ -68,7 +73,7 @@ export class MigratedDatabaseTests {
   private static readonly WRITER: string = [
     "const { DatabaseSync } = require('node:sqlite');",
     "const { parentPort, workerData } = require('node:worker_threads');",
-    "const database = new DatabaseSync(workerData.file);",
+    "const database = new DatabaseSync(workerData.file, { timeout: 30000 });",
     "database.exec('BEGIN IMMEDIATE');",
     "parentPort.postMessage('writing');",
     "Atomics.wait(new Int32Array(workerData.release), 0, 0);",
@@ -120,6 +125,40 @@ export class MigratedDatabaseTests {
     Assert.areEqual(1, changes);
     Assert.areEqual("0,2", database.readAll("SELECT level FROM levels").map(t => String(t["level"])).join(","));
     Assert.areEqual("2", String(database.read("PRAGMA synchronous")?.["synchronous"]));
+  }
+
+  @TestMethod
+  public async savesInTheBackgroundUntilItClosesAndKeepsWhatItSaved(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const database = await ModuleDatabase.openAsync(directory, "levels", [MigratedDatabaseTests.LEVELS]);
+    const saves = database.backgroundSaves;
+    await Promise.all([saves.readyAsync(), saves.savedAsync()]);
+
+    saves.start();
+    saves.start();
+    await saves.readyAsync();
+    database.run(MigratedDatabaseTests.READ_LEVEL);
+    database.runUnflushed(MigratedDatabaseTests.READ_LEVEL);
+    database.transaction(() => database.run(MigratedDatabaseTests.READ_LEVEL).changes);
+    await saves.savedAsync();
+    const settings = MigratedDatabaseTests.readSaveSettings(database);
+    database.run(MigratedDatabaseTests.READ_LEVEL);
+    const last = saves.savedAsync();
+    database.close();
+    await Promise.all([last, saves.savedAsync()]);
+    using reopened = await ModuleDatabase.openAsync(directory, "levels", [MigratedDatabaseTests.LEVELS]);
+
+    Assert.areEqual("1,0", settings);
+    Assert.areEqual("0,1,1,1,1", reopened.readAll("SELECT level FROM levels").map(t => String(t["level"])).join(","));
+    Assert.areEqual("2,1000", MigratedDatabaseTests.readSaveSettings(reopened));
+  }
+
+  @TestMethod
+  public leavesADatabaseWithoutBackgroundSavesUsable(): void {
+    const database: IModuleDatabase = new EarlierModuleDatabaseFixture();
+
+    Assert.isUndefined(database.backgroundSaves);
   }
 
   @TestMethod
@@ -203,38 +242,178 @@ export class MigratedDatabaseTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
     const file = directory.locateModuleDatabase("notes");
-    const log = `${file}-wal`;
-    using held = new HeldOpenFixture(file);
-    using flushes = new SyncFlushFixture(() => String(statSync(log).size));
+    using held = new HeldFlushFixture(file);
+    using flushes = new CheckpointFixture(() => String(statSync(file).size));
     using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
     await new Promise(resolve => setImmediate(resolve));
-    const logged = String(statSync(log).size);
+    const created = String(statSync(file).size);
     const opened = flushes.flushes.length;
 
     database.run("INSERT INTO notes (title) VALUES (?)", "First");
     database.transaction(() => database.run("INSERT INTO notes (title) VALUES (?)", "Second"));
 
     Assert.areEqual(0, opened);
-    Assert.areEqual(logged, flushes.flushes.join(","));
-    Assert.isTrue(statSync(log).size > Number(logged));
+    Assert.areEqual(created, flushes.flushes.join(","));
+    Assert.isTrue(statSync(file).size > Number(created));
     Assert.areEqual(file, held.held.join(","));
     held.release();
-    Assert.isTrue(await WaitFixture.untilAsync(() => held.settled === 2, MigratedDatabaseTests.WAIT_LIMIT_MILLISECONDS));
-    Assert.areEqual(`${file},${log}`, held.held.join(","));
+    Assert.isTrue(await WaitFixture.untilAsync(() => held.settled === 1, MigratedDatabaseTests.WAIT_LIMIT_MILLISECONDS));
     database.close();
     using reopened = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
     reopened.run("INSERT INTO notes (title) VALUES (?)", "Third");
-    Assert.areEqual(logged, flushes.flushes.join(","));
-    Assert.areEqual(`${file},${log}`, held.held.join(","));
+    Assert.areEqual(created, flushes.flushes.join(","));
+    Assert.areEqual(file, held.held.join(","));
     Assert.areEqual("First,Second,Third", reopened.readAll("SELECT title FROM notes ORDER BY id").map(t => t["title"]).join(","));
+  }
+
+  @TestMethod
+  public async keepsTheWholeLogOfALargeNewDatabaseForItsFlush(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    const large = new Migration("create-large", ["CREATE TABLE large (content BLOB NOT NULL) STRICT", "INSERT INTO large VALUES (zeroblob(8000000))", "PRAGMA wal_autocheckpoint = 1", "PRAGMA auto_vacuum = FULL"]);
+    using _held = new HeldFlushFixture(file);
+    using flushes = new CheckpointFixture(() => String(statSync(file).size));
+
+    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, large]);
+    const limit = database.read("PRAGMA wal_autocheckpoint")?.["wal_autocheckpoint"];
+    const mode = database.read("PRAGMA auto_vacuum")?.["auto_vacuum"];
+
+    Assert.areEqual(1, flushes.flushes.length);
+    Assert.isTrue(Number(flushes.flushes[0]) < 1_000_000, flushes.flushes.join(","));
+    Assert.isTrue(statSync(file).size > 8_000_000, String(statSync(file).size));
+    Assert.areEqual("1000", String(limit));
+    Assert.areEqual("2", String(mode));
+  }
+
+  @TestMethod
+  public async flushesANewDatabaseThatClosesBeforeItsFlush(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const failing = new Migration("fail", ["CREATE TABLE notes (id INTEGER) STRICT"]);
+    using _failedFlush = new HeldFlushFixture(directory.locateModuleDatabase("failed"));
+    using _closedFlush = new HeldFlushFixture(directory.locateModuleDatabase("closed"));
+    using closes = new CloseFixture();
+
+    await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "failed", [ModuleDatabaseFixture.NOTES, failing]), MigrationException);
+    const closed = await ModuleDatabase.openAsync(directory, "closed", [ModuleDatabaseFixture.NOTES]);
+    closed.close();
+    const used = await ModuleDatabase.openAsync(directory, "used", [ModuleDatabaseFixture.NOTES]);
+    used.run("INSERT INTO notes (title) VALUES (?)", "Kept");
+    used.close();
+
+    Assert.areEqual("2 1", closes.read(directory.locateModuleDatabase("failed")));
+    Assert.areEqual("2 1", closes.read(directory.locateModuleDatabase("closed")));
+    Assert.areEqual("2 0", closes.read(directory.locateModuleDatabase("used")));
+  }
+
+  @TestMethod
+  public async movesTheLogIntoANewDatabasesFileWhenItClosesWhileAnotherConnectionReadsIt(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    using _held = new HeldFlushFixture(file);
+    const database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    const created = statSync(file).size;
+    using reader = new DatabaseSync(file);
+    reader.exec("BEGIN");
+    reader.prepare("SELECT count(*) FROM notes").get();
+
+    database.close();
+
+    Assert.isTrue(statSync(file).size > created, `${statSync(file).size} of ${created} bytes`);
+    Assert.areEqual("0 0", MigratedDatabaseTests.readUnmoved(file));
+  }
+
+  @TestMethod
+  public async flushesALogThatAnotherConnectionKeptFromTheCloseOnceThatConnectionLetsGo(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    using held = new HeldFlushFixture(file);
+    const closed = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    using reader = new DatabaseSync(file);
+    reader.exec("BEGIN");
+    reader.prepare("SELECT count(*) FROM notes").get();
+    const writer = new DatabaseSync(file);
+    writer.exec("INSERT INTO notes (title) VALUES ('After the reader began')");
+    writer.close();
+    closed.close();
+    const left = MigratedDatabaseTests.readUnmoved(file);
+
+    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    Assert.isTrue(await WaitFixture.untilAsync(() => held.held.length === 1, MigratedDatabaseTests.WAIT_LIMIT_MILLISECONDS));
+    using flushes = new CheckpointFixture(() => "flushed");
+    database.run("INSERT INTO notes (title) VALUES (?)", "While the reader holds the log");
+    database.transaction(() => database.run("INSERT INTO notes (title) VALUES (?)", "In a transaction"));
+    const tried = flushes.flushes.length;
+    reader.exec("COMMIT");
+    const count = database.read("SELECT count(*) AS count FROM notes")?.["count"];
+    database.read("SELECT count(*) FROM notes");
+
+    Assert.areNotEqual("0 0", left);
+    Assert.areEqual(2, tried);
+    Assert.areEqual(3, flushes.flushes.length);
+    Assert.areEqual(3, Number(count));
+    Assert.areEqual("0 0", MigratedDatabaseTests.readUnmoved(file));
+  }
+
+  @TestMethod
+  public async letsAWriteThroughAtOnceWhileAnOlderReaderKeepsALeftLogFromItsFlushInTheBackground(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    using held = new HeldFlushFixture(file);
+    const closed = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    using reader = new DatabaseSync(file);
+    reader.exec("BEGIN");
+    reader.prepare("SELECT count(*) FROM notes").get();
+    const writer = new DatabaseSync(file);
+    writer.exec("INSERT INTO notes (title) VALUES ('After the reader began')");
+    writer.close();
+    closed.close();
+    const diagnostics = new TextOutputFixture();
+
+    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES], new Date(), diagnostics);
+    held.release();
+    const hasEnded = await WaitFixture.untilAsync(() => held.settled === 1, MigratedDatabaseTests.WAIT_LIMIT_MILLISECONDS);
+    using other = new DatabaseSync(file, { timeout: 0 });
+    other.exec("INSERT INTO notes (title) VALUES ('While the reader is open')");
+    database.run("INSERT INTO notes (title) VALUES (?)", "While the reader is open too");
+    const unmoved = MigratedDatabaseTests.readUnmoved(file);
+    reader.exec("COMMIT");
+    const count = database.read("SELECT count(*) AS count FROM notes")?.["count"];
+
+    Assert.isTrue(hasEnded);
+    Assert.areNotEqual("0 0", unmoved);
+    Assert.areEqual(3, Number(count));
+    Assert.areEqual("0 0", MigratedDatabaseTests.readUnmoved(file));
+    Assert.areEqual(String.empty, diagnostics.text);
+  }
+
+  @TestMethod
+  public async refusesAStatementWhoseFlushOfALeftLogFailsForAnotherReasonThanABusyDatabase(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    using _held = new HeldFlushFixture(file);
+    using other = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    using flushes = new CheckpointFixture(() => "flushed");
+    flushes.failOnce("EIO");
+
+    const failure = Assert.throws(() => database.run("INSERT INTO notes (title) VALUES (?)", "Refused"), Error);
+
+    Assert.areEqual("EIO: failed by the test", failure.message);
+    Assert.areEqual(0, Number(other.read("SELECT count(*) AS count FROM notes")?.["count"]));
   }
 
   @TestMethod
   public async refusesAFirstWriteWhoseFlushFailsAndFlushesAgainOnTheNext(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
-    using held = new HeldOpenFixture(directory.locateModuleDatabase("notes"));
-    using flushes = new SyncFlushFixture(() => "flushed");
+    using held = new HeldFlushFixture(directory.locateModuleDatabase("notes"));
+    using flushes = new CheckpointFixture(() => "flushed");
     using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
 
     flushes.failOnce("EIO");
@@ -255,11 +434,10 @@ export class MigratedDatabaseTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
     const file = directory.locateModuleDatabase("notes");
-    const log = `${file}-wal`;
-    using held = new HeldOpenFixture(file);
-    using flushes = new SyncFlushFixture(() => String(statSync(log).size));
+    using held = new HeldFlushFixture(file);
+    using flushes = new CheckpointFixture(() => String(statSync(file).size));
     using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
-    const logged = String(statSync(log).size);
+    const created = String(statSync(file).size);
 
     flushes.failOnce("EIO");
     const refused = Assert.throws(() => database.read("INSERT INTO notes (title) VALUES (?) RETURNING id", "Never run"), Error);
@@ -267,10 +445,10 @@ export class MigratedDatabaseTests {
     database.readAll("INSERT INTO notes (title) VALUES (?) RETURNING id", "Through readAll");
 
     Assert.areEqual("EIO: failed by the test", refused.message);
-    Assert.isTrue(statSync(log).size > Number(logged));
+    Assert.isTrue(statSync(file).size > Number(created));
     Assert.areEqual("1", String(written?.["id"]));
     Assert.areEqual("Through read,Through readAll", database.readAll("SELECT title FROM notes ORDER BY id").map(t => t["title"]).join(","));
-    Assert.areEqual(`${logged},${logged}`, flushes.flushes.join(","));
+    Assert.areEqual(`${created},${created}`, flushes.flushes.join(","));
     Assert.areEqual(0, held.settled);
   }
 
@@ -280,34 +458,164 @@ export class MigratedDatabaseTests {
     const directory = new DataDirectory(folder.path);
     const file = directory.locateModuleDatabase("notes");
     const output = new TextOutputFixture();
-    using held = new HeldOpenFixture(file);
-    using flushes = new SyncFlushFixture(() => "flushed");
+    using held = new HeldFlushFixture(file);
+    using flushes = new CheckpointFixture(() => "flushed");
     using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES], MigratedDatabaseTests.MOMENT, output);
 
     held.fail("EIO");
     Assert.isTrue(await WaitFixture.untilAsync(() => output.text.length > 0, MigratedDatabaseTests.WAIT_LIMIT_MILLISECONDS));
     database.run("INSERT INTO notes (title) VALUES (?)", "Flushed first");
 
-    Assert.areEqual(`The runtime could not flush the new database ${file} to disk in the background, so its first write flushes it: Error: EIO: held by the test\n`, output.text);
+    Assert.areEqual(`The runtime could not flush the database ${file} to disk in the background, so its first write flushes it: Error: EIO: held by the test\n`, output.text);
     Assert.areEqual("flushed", flushes.flushes.join(","));
   }
 
   @TestMethod
-  public async staysQuietWhenTheDatabaseClosesWhileItsLogIsAboutToBeFlushed(): Promise<void> {
+  public async runsAFirstWriteOnceACheckpointThatIsStillRunningEnds(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    using _held = new HeldFlushFixture(directory.locateModuleDatabase("notes"));
+    using flushes = new CheckpointFixture(() => "flushed");
+    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+
+    flushes.stayBusyOnce();
+    database.run("INSERT INTO notes (title) VALUES (?)", "Kept");
+
+    Assert.areEqual("Kept", database.readAll("SELECT title FROM notes").map(t => t["title"]).join(","));
+    Assert.areEqual("flushed,flushed", flushes.flushes.join(","));
+  }
+
+  @TestMethod
+  public async staysQuietWhenAFirstWriteFlushedTheFileBeforeTheBackgroundFlushFailed(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
     const file = directory.locateModuleDatabase("notes");
     const output = new TextOutputFixture();
-    using held = new HeldOpenFixture(`${file}-wal`);
+    using held = new HeldFlushFixture(file);
+    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES], MigratedDatabaseTests.MOMENT, output);
+    Assert.isTrue(await WaitFixture.untilAsync(() => held.held.length === 1, MigratedDatabaseTests.WAIT_LIMIT_MILLISECONDS));
+
+    database.run("INSERT INTO notes (title) VALUES (?)", "Flushed first");
+    held.fail("EIO");
+    Assert.isTrue(await WaitFixture.untilAsync(() => held.settled === 1, MigratedDatabaseTests.WAIT_LIMIT_MILLISECONDS));
+    await new Promise(resolve => setImmediate(resolve));
+
+    Assert.areEqual(String.empty, output.text);
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  public async keepsItsLockOnANewDatabaseThroughTheFlushOfItsFirstStatement(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    {
+      using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+      database.run("INSERT INTO notes (title) VALUES (?)", "Kept");
+
+      Assert.areEqual("held", DatabaseLockFixture.read(file));
+    }
+
+    using reopened = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    Assert.areEqual("Kept", reopened.readAll("SELECT title FROM notes").map(t => t["title"]).join(","));
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  public async keepsItsLockOnANewDatabaseThroughTheFlushInTheBackground(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    using held = new HeldFlushFixture(file);
+    using flushes = new CheckpointFixture(() => "flushed");
+    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    const created = statSync(file).size;
+
+    held.release();
+    Assert.isTrue(await WaitFixture.untilAsync(() => held.settled === 1, MigratedDatabaseTests.WAIT_LIMIT_MILLISECONDS));
+    const lock = DatabaseLockFixture.read(file);
+    database.run("INSERT INTO notes (title) VALUES (?)", "Kept");
+
+    Assert.areEqual("held", lock);
+    Assert.isTrue(statSync(file).size > created);
+    Assert.areEqual(String.empty, flushes.flushes.join(","));
+  }
+
+  @TestMethod
+  public async startsNoFlushForADatabaseThatClosedOrRanAStatementFirst(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    using closedHeld = new HeldFlushFixture(directory.locateModuleDatabase("closed"));
+    (await ModuleDatabase.openAsync(directory, "closed", [ModuleDatabaseFixture.NOTES])).close();
+    await new Promise(resolve => setImmediate(resolve));
+    using usedHeld = new HeldFlushFixture(directory.locateModuleDatabase("used"));
+    using used = await ModuleDatabase.openAsync(directory, "used", [ModuleDatabaseFixture.NOTES]);
+    used.read("SELECT 1");
+    await new Promise(resolve => setImmediate(resolve));
+
+    Assert.areEqual(String.empty, [...closedHeld.held, ...usedHeld.held].join(","));
+  }
+
+  @TestMethod
+  public async leavesNothingInItsFolderOnceItClosesWhileItsFlushRunsInTheBackground(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    const diagnostics = new TextOutputFixture();
+    using held = new HeldFlushFixture(file);
+    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES], MigratedDatabaseTests.MOMENT, diagnostics);
+    const writer = new DatabaseSync(file);
+    writer.exec("BEGIN IMMEDIATE");
+    held.release();
+    const hasStarted = await WaitFixture.untilAsync(() => held.flushes[0]?.state[Resources.flushStateIndex] === Resources.flushRunning, MigratedDatabaseTests.WAIT_LIMIT_MILLISECONDS);
+
+    database.close();
+    writer.exec("ROLLBACK");
+    writer.close();
+    const left = readdirSync(path.dirname(file)).join(",");
+    await rm(path.dirname(file), { recursive: true });
+    const hasEnded = await WaitFixture.untilAsync(() => held.settled === 1, MigratedDatabaseTests.WAIT_LIMIT_MILLISECONDS);
+
+    Assert.isTrue(hasStarted);
+    Assert.areEqual(path.basename(file), left);
+    Assert.isTrue(hasEnded);
+    Assert.isFalse(existsSync(path.dirname(file)));
+    Assert.areEqual(String.empty, diagnostics.text);
+  }
+
+  @TestMethod
+  public async neverOpensItsFileInTheBackgroundOnceItHasClosed(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    using held = new HeldFlushFixture(file);
+    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    const isHeld = await WaitFixture.untilAsync(() => held.held.length === 1, MigratedDatabaseTests.WAIT_LIMIT_MILLISECONDS);
+
+    database.close();
+    held.release();
+    const hasEnded = await WaitFixture.untilAsync(() => held.settled === 1, MigratedDatabaseTests.WAIT_LIMIT_MILLISECONDS);
+
+    Assert.isTrue(isHeld);
+    Assert.isTrue(hasEnded);
+    Assert.areEqual(Resources.flushStopped, held.flushes[0]?.state[Resources.flushStateIndex]);
+  }
+
+  @TestMethod
+  public async staysQuietWhenTheDatabaseClosesBeforeItsFlushFails(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    const output = new TextOutputFixture();
+    using held = new HeldFlushFixture(file);
     using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES], MigratedDatabaseTests.MOMENT, output);
     Assert.isTrue(await WaitFixture.untilAsync(() => held.held.length === 1, MigratedDatabaseTests.WAIT_LIMIT_MILLISECONDS));
 
     database.close();
-    held.release();
+    held.fail("EIO");
     Assert.isTrue(await WaitFixture.untilAsync(() => held.settled === 1, MigratedDatabaseTests.WAIT_LIMIT_MILLISECONDS));
     await new Promise(resolve => setImmediate(resolve));
 
-    Assert.isFalse(existsSync(`${file}-wal`));
     Assert.areEqual(String.empty, output.text);
   }
 
@@ -625,17 +933,35 @@ export class MigratedDatabaseTests {
     Assert.areEqual("Older row", converted.readAll("SELECT title FROM notes").map(t => t["title"]).join(","));
   }
 
+  private static readSaveSettings(database: MigratedDatabase): string {
+    return [database.read("PRAGMA synchronous")?.["synchronous"], database.read("PRAGMA wal_autocheckpoint")?.["wal_autocheckpoint"]].map(t => String(t)).join(",");
+  }
+
   private static async openWithFailingVacuumAsync(directory: DataDirectory, diagnostics: TextOutputFixture): Promise<ModuleDatabase> {
     using _full = new SqliteStatementFailureFixture("VACUUM", 13, "database or disk is full");
     return await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES], MigratedDatabaseTests.MOMENT, diagnostics);
+  }
+
+  private static readUnmoved(file: string): string {
+    const database = new DatabaseSync(file, { timeout: 0 });
+    try {
+      const moved = database.prepare("PRAGMA wal_checkpoint(NOOP)").get();
+      return `${String(moved?.["busy"])} ${Number(moved?.["log"]) - Number(moved?.["checkpointed"])}`;
+    }
+    finally {
+      database.close();
+    }
   }
 
   private static async writeLoggedDatabaseAsync(): Promise<[Buffer, Buffer]> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
     const file = directory.locateModuleDatabase("notes");
-    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
-    database.run("INSERT INTO notes (title) VALUES (?)", "Kept in the log");
+    const created = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    created.run("INSERT INTO notes (title) VALUES (?)", "Kept in the log");
+    created.close();
+    using database = new DatabaseSync(file);
+    database.exec("VACUUM");
     return [await readFile(file), await readFile(`${file}-wal`)];
   }
 }

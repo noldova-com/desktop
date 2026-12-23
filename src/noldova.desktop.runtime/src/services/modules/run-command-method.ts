@@ -30,7 +30,26 @@ export class RunCommandMethod implements IMethodHandler {
       throw new MethodFailureException(new Failure(FailureCode.NotFound, Resources.formatCommandNotFound(run.name.text)));
     if (!command.info.isEnabled)
       throw new MethodFailureException(new Failure(FailureCode.Unavailable, Resources.formatCommandNotEnabled(run.name.text)));
-    return command.handler.handleAsync(new RequestContext(context.client, run.commandArguments, context.signal, context.connection, context.window, null,
-      context.windowKey));
+    const stopping = new AbortController();
+    const stopped = Promise.withResolvers<never>();
+    const withdrawal = this.commands.onWithdrawn(run.name, () => {
+      stopping.abort();
+      setImmediate(() => stopped.reject(new MethodFailureException(new Failure(FailureCode.Unavailable, Resources.formatModuleStopped(run.name.owner)))));
+    });
+    const cancel = (): void => stopped.reject(new MethodFailureException(new Failure(FailureCode.Cancelled, Resources.cancelled)));
+    context.signal.addEventListener(Resources.abortEvent, cancel, { once: true });
+    const signal = AbortSignal.any([context.signal, stopping.signal]);
+    try {
+      if (context.signal.aborted)
+        cancel();
+      return await Promise.race([
+        command.handler.handleAsync(new RequestContext(context.client, run.commandArguments, signal, context.connection, context.window, null, context.windowKey)),
+        stopped.promise
+      ]);
+    }
+    finally {
+      withdrawal[Symbol.dispose]();
+      context.signal.removeEventListener(Resources.abortEvent, cancel);
+    }
   }
 }

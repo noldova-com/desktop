@@ -10,7 +10,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { ShellMethods } from "@noldova/desktop.protocol";
+import { type KeyChord, ShellMethods } from "@noldova/desktop.protocol";
 import { ShellSettings } from "@noldova/desktop.runtime";
 
 import type { IMainProcessOptions } from "../interfaces/i-main-process-options.js";
@@ -37,9 +37,10 @@ export class MainProcessTray {
   public constructor(options: IMainProcessOptions, parts: IMainProcessTrayParts) {
     const { electron, process, icons, log } = options;
     this.deviceState = parts.deviceState;
-    this.notices = new TrayNotices(electron.notifications, options.settings.platform, icons, () => parts.open(), t => log.write(t));
+    this.notices = new TrayNotices(electron.notifications, options.settings.platform, icons, () => parts.open(), t => log.write(t), () => performance.now());
     this.tray = new TrayController(electron.tray, electron.menu, icons, process.platform,
-      { open: () => parts.open(), openNewWindow: () => parts.openNewWindow(), openNotification: t => parts.openNotification(t), setDoNotDisturb: t => void this.refresher.setDoNotDisturbAsync(t), stopAgents: () => parts.stopAgents(),
+      { open: () => parts.open(), openNewWindow: () => parts.openNewWindow(), openNotification: t => parts.openNotification(t),
+        openWaiting: t => parts.openWaiting(t), setDoNotDisturb: t => void this.refresher.setDoNotDisturbAsync(t), stopAgents: () => parts.stopAgents(),
         resumeAgents: () => parts.resumeAgents(), restartToUpdate: () => parts.restartToUpdate(), quit: () => parts.quit(), runCommand: t => parts.runCommand(t) },
       options.tray ?? Resources.defaultTrayItems, t => log.write(t),
       t => parts.followTrayIcon(t));
@@ -51,7 +52,7 @@ export class MainProcessTray {
     this.hideDock = new DeviceSettingFollower(ShellSettings.hideDock, false, t => parts.runtime.callAsync(ShellMethods.readSetting, t.toJson()),
       () => parts.followHideDock(), t => log.write(t));
     this.refresher = new TrayRefresher(this.tray, process.platform === Resources.macPlatform ? [this.icon, this.hideDock] : [this.icon], parts.deviceState, parts.windows, parts.runtime, parts.device, parts.notifier, t => log.write(t));
-    this.stopKey = new StopKeyController(electron.shortcuts, process.platform, () => parts.stopAgents(), t => this.notices.showStopKeyNotice(t),
+    this.stopKey = new StopKeyController(electron.shortcuts, process.platform, t => void this.stopByKeyAsync(t, parts), t => this.notices.showStopKeyNotice(t),
       () => this.tray.setRefusedKey(this.stopKey.refused?.label(process.platform) ?? null), t => log.write(t), this.tray.claimsStopKey);
   }
 
@@ -81,5 +82,11 @@ export class MainProcessTray {
     this.tray.dispose();
     this.notices.close();
     this.stopKey.dispose();
+  }
+
+  private async stopByKeyAsync(key: KeyChord, parts: IMainProcessTrayParts): Promise<void> {
+    const isInFront = parts.windows.isAnyFocused;
+    if (await parts.stopAgentsByKeyAsync(key) && !isInFront)
+      this.notices.showStoppedNotice(key);
   }
 }

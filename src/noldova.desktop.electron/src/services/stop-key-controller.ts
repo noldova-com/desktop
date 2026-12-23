@@ -17,7 +17,7 @@ import { Resources } from "../resources.js";
 export class StopKeyController {
   private readonly host: IShortcutHost;
   private readonly isMac: boolean;
-  private readonly stop: () => void;
+  private readonly stop: (key: KeyChord) => void;
   private readonly refuse: (key: KeyChord) => void;
   private readonly change: () => void;
   private readonly log: (text: string) => void;
@@ -29,7 +29,7 @@ export class StopKeyController {
   private taken: string | null = null;
   private refusedKey: KeyChord | null = null;
 
-  public constructor(host: IShortcutHost, platform: string, stop: () => void, refuse: (key: KeyChord) => void, change: () => void, log: (text: string) => void,
+  public constructor(host: IShortcutHost, platform: string, stop: (key: KeyChord) => void, refuse: (key: KeyChord) => void, change: () => void, log: (text: string) => void,
     isClaimed: boolean = true) {
     this.host = host;
     this.isMac = platform === Resources.macPlatform;
@@ -71,7 +71,7 @@ export class StopKeyController {
     if (!Object.isNull(this.taken) && Object.isNull(this.refusedKey))
       this.host.unregister(this.taken);
     this.taken = accelerator;
-    this.refusedKey = Object.isNull(wanted) || Object.isNull(accelerator) || this.take(accelerator) ? null : wanted;
+    this.refusedKey = Object.isNull(wanted) || Object.isNull(accelerator) || this.take(wanted, accelerator) ? null : wanted;
     if (!Object.isNull(this.refusedKey) && !Object.isNull(accelerator) && !this.told.has(accelerator)) {
       this.told.add(accelerator);
       this.refuse(this.refusedKey);
@@ -79,9 +79,9 @@ export class StopKeyController {
     this.change();
   }
 
-  private take(accelerator: string): boolean {
+  private take(key: KeyChord, accelerator: string): boolean {
     try {
-      return this.host.register(accelerator, () => this.stop());
+      return this.host.register(accelerator, () => this.stop(key));
     }
     catch (error) {
       this.log(Resources.formatStopKeyNotTaken(accelerator, String(error)));

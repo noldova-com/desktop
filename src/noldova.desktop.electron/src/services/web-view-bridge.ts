@@ -6,8 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { rmSync } from "node:fs";
-import { link, rm } from "node:fs/promises";
+import { renameSync, rmSync, rmdirSync } from "node:fs";
+import { link, open, rm, rmdir } from "node:fs/promises";
+import { join } from "node:path";
 import { inspect } from "node:util";
 
 import { JsonException, type JsonValue } from "@noldova/context.json";
@@ -29,16 +30,21 @@ import { CaughtFailure } from "../models/caught-failure.js";
 import type { WindowRegistry } from "../models/window-registry.js";
 import { Resources } from "../resources.js";
 import type { MainProcessLog } from "./main-process-log.js";
+import type { ProtectedStorage } from "./protected-storage.js";
 import type { RuntimeCaller } from "./runtime-caller.js";
 import type { ShellOpener } from "./shell-opener.js";
+import { SynchronousWait } from "./synchronous-wait.js";
 import { WebViewDownloadMark } from "./web-view-download-mark.js";
 import { WebViewDownloadRegistry } from "./web-view-download-registry.js";
+import { WebViewFilterCaller } from "./web-view-filter-caller.js";
 import { WebViewHost } from "./web-view-host.js";
 import { WebViewOriginCheck } from "./web-view-origin-check.js";
+import { WebViewSessionStore } from "./web-view-session-store.js";
 
 export class WebViewBridge {
   public readonly host: WebViewHost;
   public readonly downloads: WebViewDownloadRegistry;
+  public readonly sessions: WebViewSessionStore;
   private readonly process: IMainProcessEnvironment;
   private readonly windows: WindowRegistry;
   private readonly runtime: RuntimeCaller;
@@ -48,22 +54,28 @@ export class WebViewBridge {
   private blockedSerial: number = -1;
   private connection: object | null = null;
 
-  public constructor(options: IMainProcessOptions, windows: WindowRegistry, runtime: RuntimeCaller, opener: ShellOpener, isReady: () => boolean) {
+  public constructor(options: IMainProcessOptions, windows: WindowRegistry, runtime: RuntimeCaller, opener: ShellOpener, storage: ProtectedStorage,
+    isReady: () => boolean) {
     this.process = options.process;
     this.windows = windows;
     this.runtime = runtime;
     this.log = options.log;
     this.declarations = undefined;
+    const log = (text: string): void => options.log.write(text);
     const { app, webViews } = options.electron;
-    this.downloads = new WebViewDownloadRegistry(opener, new WebViewDownloadMark(options.process, options.process.programs, t => options.log.write(t)),
-      { link, rm, rmSync }, t => windows.find(t),
+    this.downloads = new WebViewDownloadRegistry(opener, new WebViewDownloadMark(options.process, options.process.programs, log),
+      { link, open, renameSync, rm, rmSync, rmdir, rmdirSync, waitSync: SynchronousWait.wait }, t => windows.find(t),
       () => app.getPath(Resources.downloadsPath), () => webViews.now(),
       t => webViews.waitAsync(t, new AbortController().signal),
-      (windowId, event) => this.sendEvent(windowId, event), t => options.log.write(t));
+      (windowId, event) => this.sendEvent(windowId, event), log);
+    this.sessions = new WebViewSessionStore(() => join(app.getPath(Resources.sessionDataPath), Resources.partitionsFolder), storage, log);
     this.host = new WebViewHost(webViews, new WebViewOriginCheck([], () => this.blockedPorts), () => this.readDeclarationsAsync(), options.settings.platform,
       (windowId, event) => this.sendEvent(windowId, event), (windowId, stroke, press) => this.sendShortcut(windowId, stroke, press),
       (windowId, input) => this.windows.sendTo(windowId, Resources.webViewInputChannel, input), isReady,
-      t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), t => options.log.write(t), t => windows.find(t)?.appearance, this.downloads);
+      t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), log, t => windows.find(t)?.appearance,
+      (windowId, isFullScreen) => this.fillScreen(windowId, isFullScreen), t => windows.find(t)?.window.getContentBounds().y, this.downloads,
+      new WebViewFilterCaller(runtime, log), t => options.spelling.follow(t),
+      this.sessions, t => windows.find(t)?.key);
   }
 
   public async answerAsync(payload: JsonValue): Promise<void> {
@@ -95,6 +107,7 @@ export class WebViewBridge {
 
   public disconnect(): void {
     this.connection = null;
+    this.host.revokePublicNavigation();
     this.blockedPorts = null;
     this.blockedSerial = -1;
   }
@@ -121,7 +134,16 @@ export class WebViewBridge {
     this.windows.sendTo(windowId, Resources.webViewEventChannel, event.toJson());
   }
 
+  private fillScreen(windowId: number, isFullScreen: boolean): void {
+    const full = this.windows.find(windowId)?.pageFullScreen;
+    if (isFullScreen)
+      full?.enter(() => this.host.leaveFullScreen(windowId));
+    else
+      full?.leave();
+  }
+
   private sendShortcut(windowId: number, stroke: IKeyStroke, press: number): void {
+    this.windows.find(windowId)?.pageFullScreen.end();
     this.windows.sendTo(windowId, Resources.webViewShortcutChannel, { ...stroke, [Resources.pressField]: press });
   }
 

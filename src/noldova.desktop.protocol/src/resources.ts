@@ -135,6 +135,12 @@ export class Resources {
   public static readonly mutedModulesField: string = "mutedModules";
   public static readonly idsField: string = "ids";
   public static readonly sequenceField: string = "sequence";
+  public static readonly countsField: string = "counts";
+  public static readonly waitingField: string = "waiting";
+  public static readonly oneField: string = "one";
+  public static readonly manyField: string = "many";
+  public static readonly taskKindOne: string = "task";
+  public static readonly taskKindMany: string = "tasks";
   public static readonly serialField: string = "serial";
   public static readonly portsField: string = "ports";
   public static readonly moduleField: string = "module";
@@ -166,6 +172,7 @@ export class Resources {
   public static readonly recentCommandRepeated: string = "A recent command is listed once.";
   public static readonly notificationSequenceInvalid: string = "A notification's sequence must be a whole number from 1.";
   public static readonly currentSequenceInvalid: string = "The notifications' sequence must be a whole number from 0.";
+  public static readonly workCountInvalid: string = "A count of work must be a whole number from 1.";
   public static readonly workSequenceInvalid: string = "The work's sequence must be a whole number from 0.";
   public static readonly blockedPortsSerialInvalid: string = "The blocked ports' serial must be a whole number from 0.";
   public static readonly blockedPortsInvalid: string = "The blocked ports must be a list of distinct whole numbers from 1 to 65535.";
@@ -269,7 +276,7 @@ export class Resources {
   public static readonly pageFirstShellKeys: readonly (readonly [string, readonly string[], readonly string[]])[] = [
     ["desktop.showShortcuts", ["Mod+Slash"], ["Mod+Slash"]]
   ];
-  public static readonly stopAgentControlKey: string = "Mod+Shift+Period";
+  public static readonly stopAgentControlKey: string = "Ctrl+Shift+Period";
   public static readonly stopMember: string = "stop";
   public static readonly moveAsideMember: string = "moveAside";
   public static readonly modulesMember: string = "modules";
@@ -311,6 +318,7 @@ export class Resources {
   public static readonly saveUnfinishedMember: string = "saveUnfinished";
   public static readonly updateReadyMember: string = "updateReady";
   public static readonly supportMember: string = "support";
+  public static readonly databaseDamagedMember: string = "databaseDamaged";
   public static readonly optionsField: string = "options";
   public static readonly dynamicField: string = "dynamic";
   public static readonly minimumField: string = "minimum";
@@ -349,6 +357,34 @@ export class Resources {
   public static readonly methodsField: string = "methods";
   public static readonly eventsField: string = "events";
   public static readonly newWindowsField: string = "newWindows";
+  public static readonly filterField: string = "filter";
+  public static readonly requestsField: string = "requests";
+  public static readonly injectField: string = "inject";
+  public static readonly filteredPagesField: string = "pages";
+  public static readonly webAddressPattern: RegExp = /^(?<address>https?:\/\/[^?#]*)(?:\?(?<query>[^#]*))?(?<fragment>#.*)?$/su;
+  public static readonly addressGroup: string = "address";
+  public static readonly queryGroup: string = "query";
+  public static readonly fragmentGroup: string = "fragment";
+  public static readonly parameterSeparator: string = "&";
+  public static readonly webViewPrivacyField: string = "privacy";
+  public static readonly popUpsField: string = "popUps";
+  public static readonly webViewSettingsField: string = "settings";
+  public static readonly partitionConnectionsField: string = "partitionConnections";
+  public static readonly thirdPartyCookiesField: string = "thirdPartyCookies";
+  public static readonly referrerField: string = "referrer";
+  public static readonly hyperlinkAuditingField: string = "hyperlinkAuditing";
+  public static readonly globalPrivacyControlField: string = "globalPrivacyControl";
+  public static readonly exemptSitesField: string = "exemptSites";
+  public static readonly viewIdField: string = "viewId";
+  public static readonly urlField: string = "url";
+  public static readonly resourceTypeField: string = "resourceType";
+  public static readonly pageOriginField: string = "pageOrigin";
+  public static readonly stylesField: string = "styles";
+  public static readonly scriptField: string = "script";
+  public static readonly siteUseField: string = "siteUse";
+  public static readonly webViewInjectionLimit: number = 1024 * 1024;
+  public static readonly frameOriginField: string = "frameOrigin";
+  public static readonly isPopUpField: string = "isPopUp";
   public static readonly parametersField: string = "parameters";
   public static readonly requiredField: string = "required";
   public static readonly valuesField: string = "values";
@@ -361,14 +397,30 @@ export class Resources {
   public static readonly profileKeyField: string = "profileKey";
   public static readonly addressField: string = "address";
   public static readonly downloadField: string = "download";
+  public static readonly menuField: string = "menu";
+  public static readonly xField: string = "x";
+  public static readonly yField: string = "y";
+  public static readonly isKeyboardField: string = "isKeyboard";
+  public static readonly frameField: string = "frame";
+  public static readonly linkField: string = "link";
+  public static readonly linkTextField: string = "linkText";
+  public static readonly mediaField: string = "media";
+  public static readonly mediaAddressField: string = "mediaAddress";
+  public static readonly selectionField: string = "selection";
+  public static readonly isEditableField: string = "isEditable";
+  public static readonly wordField: string = "word";
+  public static readonly suggestionsField: string = "suggestions";
   public static readonly receivedField: string = "received";
   public static readonly totalField: string = "total";
   public static readonly canResumeField: string = "canResume";
   public static readonly isLoadingField: string = "isLoading";
   public static readonly isControlledField: string = "isControlled";
+  public static readonly isFullScreenField: string = "isFullScreen";
   public static readonly canGoBackField: string = "canGoBack";
   public static readonly canGoForwardField: string = "canGoForward";
   public static readonly originField: string = "origin";
+  public static readonly originsField: string = "origins";
+  public static readonly webViewStoredSitesLimit: number = 100;
   public static readonly isRedirectField: string = "isRedirect";
   public static readonly frameIdField: string = "frameId";
   public static readonly hadRecentInputField: string = "hadRecentInput";
@@ -393,6 +445,9 @@ export class Resources {
   public static readonly webViewBlockedPortsMember: string = "webViewBlockedPorts";
   public static readonly webViewPortsBlockedMember: string = "webViewPortsBlocked";
   public static readonly readWebViewBlockedPortsMember: string = "readWebViewBlockedPorts";
+  public static readonly webViewFilterRequestsMember: string = "webViewFilterRequests";
+  public static readonly webViewFilterAnswerMember: string = "webViewFilterAnswer";
+  public static readonly webViewInjectRequestMember: string = "webViewInjectRequest";
   public static readonly agentControlMember: string = "agentControl";
   public static readonly agentControlChangedMember: string = "agentControlChanged";
   public static readonly saveSecretMember: string = "saveSecret";
@@ -400,6 +455,13 @@ export class Resources {
   public static readonly secretStatusMember: string = "secretStatus";
   public static readonly secretCommandMember: string = "secretCommand";
   public static readonly secretAnsweredMember: string = "secretAnswered";
+  public static readonly trashCommandMember: string = "trashCommand";
+  public static readonly trashAnsweredMember: string = "trashAnswered";
+  public static readonly folderField: string = "folder";
+  public static readonly nullCharacter: string = "\u0000";
+  public static readonly folderReferences: readonly string[] = [".", ".."];
+  public static readonly pathInNamePattern: RegExp = /[/\0]/;
+  public static readonly windowsPathInNamePattern: RegExp = /[\\:]|[. ]$/;
   public static readonly secretValueLimit: number = 16384;
   public static readonly secretCipherLimit: number = 131072;
   public static readonly appWindowsChangedMember: string = "appWindowsChanged";
@@ -410,10 +472,15 @@ export class Resources {
   public static readonly isActingField: string = "isActing";
   public static readonly profileKeyPattern: RegExp = /^[a-z0-9][a-z0-9-]{0,63}$/;
   public static readonly webViewAddressLimit: number = 32768;
+  public static readonly webViewExemptSitesLimit: number = 1000;
+  public static readonly webViewSitePattern: RegExp = /^(?=.{1,253}$)[a-z0-9-]+(?:\.[a-z0-9-]+)*$/;
+  public static readonly webViewOriginPattern: RegExp = /^https?:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.?|\[[0-9a-f:.]+\])(?::([1-9][0-9]{0,4}))?$/;
+  public static readonly webViewPortLimit: number = 65535;
+  public static readonly webViewDefaultPortPattern: RegExp = /^(?:http:.*:80|https:.*:443)$/;
   public static readonly webViewTimeoutLimit: number = 10000;
   public static readonly notificationActionLimit: number = 2;
   public static readonly indeterminateProgress: "indeterminate" = "indeterminate";
-  public static readonly webViewRefusedRequests: readonly string[] = ["download", "newWindow", "permission", "fileChooser", "authentication", "certificate", "nestedView"];
+  public static readonly webViewRefusedRequests: readonly string[] = ["download", "newWindow", "permission", "fileChooser", "authentication", "certificate", "nestedView", "print"];
   public static readonly webViewMethodPattern: RegExp = /^[A-Z][A-Za-z]*\.[a-z][A-Za-z]*$/;
   public static readonly webViewRefusedMethods: readonly string[] = [
     "Page.navigate", "Page.navigateToHistoryEntry", "Page.reload", "Page.setDocumentContent", "Page.resetNavigationHistory",
@@ -485,6 +552,12 @@ export class Resources {
   public static readonly webViewParameterNameInvalid: string = "A parameter's name must start with a lowercase letter followed by letters and digits.";
   public static readonly webViewRuleInvalid: string = "A parameter's rule gives at most one of values, a minimum and maximum, a maxLength and fields.";
   public static readonly webViewValuesInvalid: string = "A parameter's values must be distinct texts, finite numbers or booleans, at least one.";
+  public static readonly webViewFilterEmpty: string = "A web view's filter judges requests, judges pages, injects, or does more than one of them.";
+  public static readonly webViewPrivacyEmpty: string = "A module's web view privacy sets settings, partitions the network or follows the sites' use.";
+  public static readonly webViewPrivacyScriptAlone: string = "A module's web view privacy script needs its settings too.";
+  public static readonly webViewPrivacyScriptTooLong: string = "A web view profile's script has at most 1,048,576 characters.";
+  public static readonly webViewExemptSitesInvalid: string = `A profile's exempt sites are at most ${Resources.webViewExemptSitesLimit} host names in lower case, without a scheme or a port.`;
+  public static readonly webViewInjectionTooLong: string = "A web view's injected styles and script have at most 1,048,576 characters each.";
   public static readonly webViewInstanceInvalid: string = "A pane's instance, when given, must not be blank.";
   public static readonly webViewIdInvalid: string = "A web view's id must not be blank, and only the calls on one view name it.";
   public static readonly webViewModuleInvalid: string = "A web view belongs to a module, named by its id, whose own view or document is its pane.";
@@ -496,6 +569,10 @@ export class Resources {
   public static readonly webViewDownloadBytesInvalid: string = "A download's received and total bytes are whole numbers, 0 or more; a total of 0 means it isn't known.";
   public static readonly webViewDownloadReasonInvalid: string = "A download carries its reason exactly when it failed.";
   public static readonly webViewDownloadPathInvalid: string = "A completed download carries the path it was saved to.";
+  public static readonly webViewMenuPointInvalid: string = "A menu's point is two whole numbers.";
+  public static readonly webViewMenuMediaInvalid: string = "A menu carries a media address only when it opened on an image, a video or other media.";
+  public static readonly webViewMenuWordInvalid: string = "A menu's misspelled word must not be empty, and only a menu with one has suggestions.";
+  public static readonly webViewMenuActionsInvalid: string = "A menu lists each action it offers once, by its name.";
   public static readonly webViewCallInvalid: string = "A web view command's call number must be a positive integer.";
   public static readonly webViewEventsEmpty: string = "A batch of web view events holds at least one event.";
   public static readonly webViewRangeInvalid: string ="A parameter's minimum and maximum must be finite numbers, the minimum no greater than the maximum.";
@@ -503,6 +580,9 @@ export class Resources {
   public static readonly secretValueInvalid: string = "A secret's value must not be empty, is at most 16,384 characters and has no lone surrogate.";
   public static readonly secretCommandValueInvalid: string = "A secret command carries no value to name the device, a value of at most 16,384 characters to encrypt, and a ciphertext of at most 131,072 characters to decrypt.";
   public static readonly secretCallInvalid: string = "A secret command's call number must be a positive integer.";
+  public static readonly trashCallInvalid: string = "A trash command's call number must be a positive integer.";
+  public static readonly trashFolderInvalid: string = "A trash command's folder must not be empty or hold a null character.";
+  public static readonly trashNameInvalid: string = "A trash command names one item of its folder, never a path.";
 
   public static formatNotificationActionsTooMany(maximum: number): string {
     return `A notification has at most ${maximum} actions.`;
@@ -545,7 +625,7 @@ export class Resources {
   }
 
   public static formatWebViewValueInvalid(action: string): string {
-    return `A web view command's value doesn't fit its action ${action}: an address for navigate, origins for setAllowedOrigins, a profile key for clearProfile, a method with its params and timeoutMilliseconds for send, and none otherwise.`;
+    return `A web view command's value doesn't fit its action ${action}: an address for navigate, origins for setAllowedOrigins, a profile key for clearProfile, a method with its params and timeoutMilliseconds for send, a boolean for setControlled and setFiltered, a profile key with its privacy for setPrivacy, with an origin for clearSiteData or with 1 to 100 origins for findStoredSites, and none otherwise.`;
   }
 
   public static formatFieldPath(path: string, field: string): string {

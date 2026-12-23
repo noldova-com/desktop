@@ -7,6 +7,6 @@
  */
 
 import type { Provider } from "@angular/core";
-import { kitTestProviders } from "@noldova/ui.components.angular/testing";
+import { kitTestProviders, TooltipFixture } from "@noldova/ui.components.angular/testing";
 
-export default [...kitTestProviders] satisfies Provider[];
+export default [...kitTestProviders, TooltipFixture.atOnce] satisfies Provider[];
