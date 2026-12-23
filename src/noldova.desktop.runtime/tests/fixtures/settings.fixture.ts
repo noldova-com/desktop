@@ -43,6 +43,7 @@ export class SettingsFixture implements AsyncDisposable {
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
+    await this.database.shellSaves.endAsync();
     this.database.close();
     this.lock.release();
     await this.folder[Symbol.asyncDispose]();

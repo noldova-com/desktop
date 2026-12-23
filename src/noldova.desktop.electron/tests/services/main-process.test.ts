@@ -1061,7 +1061,7 @@ export class MainProcessTests {
       const environment = { SystemRoot: process.env["SystemRoot"] };
       const mainProcess = new FakeMainProcessEnvironment(process.platform, [`--device-dir=${folder}`], environment);
       const installations: Installation[] = [];
-      await MainProcessStartFixture.startAsync(electron, mainProcess, new FakeRuntimeLauncher(), undefined, undefined, undefined, installations);
+      await MainProcessStartFixture.startAsync(electron, mainProcess, new FakeRuntimeLauncher(new Promise(() => undefined)), undefined, undefined, undefined, installations);
       const [installation] = installations;
       Assert.isDefined(installation);
       await mkdir(installation.folder, { recursive: true });

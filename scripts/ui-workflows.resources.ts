@@ -20,6 +20,7 @@ export class UiWorkflowsResources {
   public static readonly declarationsSegments: readonly string[] = ["_build", "modules", "declarations.json"];
   public static readonly productSegments: readonly string[] = ["_build", "product.json"];
   public static readonly documentTabsSpec: string = "title-bar-document-tabs.spec.ts";
+  public static readonly browserTabsSpec: string = "title-bar-browser-tabs.spec.ts";
   public static readonly withoutClockSpec: string = "docking.spec.ts";
   public static readonly updateFeedSpec: string = "updates.spec.ts";
   public static readonly builds: readonly UiWorkflowBuild[] = [
@@ -30,6 +31,7 @@ export class UiWorkflowsResources {
     new UiWorkflowBuild(["--test", "--update-feed", "http://127.0.0.1:47324/", "--output", "_build/variants/update-feed"], ["_build", "variants", "update-feed"],
       UiWorkflowsResources.updateFeedSpec),
     new UiWorkflowBuild(["--test", "--document-tabs", "--output", "_build/variants/document-tabs"], ["_build", "variants", "document-tabs"], UiWorkflowsResources.documentTabsSpec),
+    new UiWorkflowBuild(["--test", "--browser-tabs", "--output", "_build/variants/browser-tabs"], ["_build", "variants", "browser-tabs"], UiWorkflowsResources.browserTabsSpec),
     new UiWorkflowBuild(["--test"], ["_build", "window"])
   ];
   public static readonly listArguments: readonly string[] = ["--list", "--reporter=list"];

@@ -70,7 +70,7 @@ describe("The document tabs in the window row", () => {
   });
 
   function useDocumentTabs(documentTabs: boolean): void {
-    TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.titleBar, useValue: { name: null, icon: null, documentTabs } }] });
+    TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.titleBar, useValue: { ...BuildTokens.noTitleBar, documentTabs } }] });
   }
 
   async function renderAsync(platform: string, initial: Layout = prepared, mode: ThemeMode = ThemeMode.Light): Promise<void> {

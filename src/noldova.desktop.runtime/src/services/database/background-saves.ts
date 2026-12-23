@@ -130,6 +130,7 @@ export class BackgroundSaves implements IBackgroundSaves {
         begin: Resources.beginMigrationStatement,
         commit: Resources.commitStatement,
         version: Resources.readUserVersionStatement,
+        move: Resources.flushWithoutWaitingStatement,
         restart: Resources.truncateLogStatement,
         busy: Resources.checkpointBusy,
         busyCode: Resources.busyErrorCode,

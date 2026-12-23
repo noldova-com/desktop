@@ -43,6 +43,16 @@ export class ProcessSupervisorFixture {
     return settings.database.readAll(ProcessSupervisorFixture.RECORDS).length;
   }
 
+  public static async recordsAsync(settings: SettingsFixture): Promise<Record<string, unknown>[]> {
+    await settings.database.shellSaves.settledAsync();
+    return settings.database.readAll(ProcessSupervisorFixture.RECORDS);
+  }
+
+  public static async readStartedAsync(settings: SettingsFixture): Promise<number> {
+    await settings.database.shellSaves.settledAsync();
+    return ProcessSupervisorFixture.readStarted(settings);
+  }
+
   public static readStarted(settings: SettingsFixture): number {
     return Number(settings.database.read("SELECT started FROM owned_processes")?.["started"]);
   }

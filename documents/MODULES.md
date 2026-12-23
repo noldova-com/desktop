@@ -16,7 +16,7 @@ The names a module registers are in [ARCHITECTURE.md](ARCHITECTURE.md#names); ho
 
 A module's tests use Noldova Desktop's fakes of the interfaces Noldova Desktop hands the module's window and runtime parts, never fakes of their own, so a member Noldova Desktop adds to such an interface breaks no module's tests:
 - `@noldova/desktop.window/testing` has `FakeWindowPartContext`, with the fakes of its web views and secrets;
-- `@noldova/desktop.runtime/testing` has `FakeRuntimePartContext`, with the fakes of its database, settings, log, secrets, trash, tools, permissions, web views and their relay, files, app windows and shortcuts, and `TemporaryFolderFixture`, a folder of the test's own under the operating system's temporary folder, made with `FolderCreation.createTemporaryAsync` and removed with everything in it when the test disposes of it, as `await using` does;
+- `@noldova/desktop.runtime/testing` has `FakeRuntimePartContext`, with the fakes of its database, daily backup, settings, log, secrets, trash, tools, permissions, web views and their relay, files, app windows and shortcuts, and `TemporaryFolderFixture`, a folder of the test's own under the operating system's temporary folder, made with `FolderCreation.createTemporaryAsync` and removed with everything in it when the test disposes of it, as `await using` does;
 - `@noldova/desktop.protocol/testing` has their base, `Fake`, for a module that fakes an interface of its own the same way.
 
 Noldova Desktop ships no fake of what those fakes answer with, such as the `IWebViewHandle` that `openAsync` of `FakeWindowWebViews` returns or the `IWindowPalette` that `openBelowWindowRowAsync` of `FakeWindowPartContext` returns: a module's test gives the fake that answer itself, built on `Fake` when it records calls; Noldova Desktop's own fakes of them stay in the Window package's `tests/fixtures`.
@@ -310,6 +310,13 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
   - `Unprotected`: a save, when the system has no keyring that protects the value, and nothing is saved, and a read then too, naming the secret it didn't read;
   - `Undecryptable`: a read, when the keyring can't decrypt the value, which the module then saves again.
 
+## The daily backup
+
+- A runtime part whose module has a database asks for a daily backup of it with its context's `dailyBackup.turn(true)`, and stops it with `turn(false)`, as the module's own setting says; it is off until the part turns it on at each start.
+  [RUNTIME.md](RUNTIME.md#state) says how the runtime makes and checks it.
+- `dailyBackup.readStatusAsync()` gives the last good daily backup's file, time and size, and why the last try made none, in words for the person; `dailyBackup.onChanged(listener)` tells when a try has ended.
+- Turning it off keeps the backups that are there.
+
 ## The system's trash
 
 - A runtime part moves its module's own files to the system's trash with its context's `trash.moveAsync(folder, name)`: the Trash on macOS, the Recycle Bin on Windows and the desktop's trash on Linux, where the person can take them back.
@@ -463,6 +470,7 @@ Noldova Desktop registers its own entries, such as the default theme, through th
 - A module adds groups to its own places, Noldova Desktop's and those of its dependencies, and its items run its own commands and its dependencies'.
   It never adds items to another owner's group.
 - A place shows Noldova Desktop's groups first, then each module's in module order, each group's items in declared order, with separators between groups; an empty place or group is left out.
+  On Windows and Linux, `desktop.quit` stands last in `desktop.file` and `desktop.about` last in `desktop.help`, after the modules' groups, and a group that asks to stand after one of them stands right before it.
   A group that names another stands right next to it instead, also where the app hides the one it names, and several after or before the same group keep their own order; one whose named group's module is off stands last.
 - A row whose command doesn't apply to its arguments, or that no module registered, is left out, and so is a group left with no rows, with its separator; the row shows once its command registers and goes again when it's withdrawn.
 - A view with instances, or a document, may show one of the module's plain menu places in the tab row of each group that holds its tabs, with `{ "tabGroup": "<group id>" }` merged into each item's arguments, submenus included, and, for a document's place, `"document"` and `"instance"` while the group's active tab is one of the module's own documents; the place is never a toolbar, so it stays out of the toolbar band and the Toolbars list.

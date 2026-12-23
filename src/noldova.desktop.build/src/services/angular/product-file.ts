@@ -28,7 +28,7 @@ export class ProductFile {
     return path.join(this.root, ...Resources.productFileSegments);
   }
 
-  public async writeAsync(isDocumentTabs: boolean): Promise<void> {
+  public async writeAsync(isDocumentTabs: boolean, isBrowserTabs: boolean = false): Promise<void> {
     const product = await ProductIdentity.readAsync(this.root);
     await FolderCreation.createAsync(path.dirname(this.file));
     await writeFile(this.file, [
@@ -37,9 +37,11 @@ export class ProductFile {
       String.empty,
       Resources.formatProductNameLine(product.name),
       Resources.formatProductAboutLine({ ...product.about.toJson(), logo: AboutLogo.of(this.root, product)?.toJson() ?? null }),
-      Resources.formatProductTitleBarLine({ name: product.titleBarName, icon: TitleBarIcon.of(this.root, product)?.address ?? null, documentTabs: isDocumentTabs || product.isTitleBarDocumentTabs }),
+      Resources.formatProductTitleBarLine({ name: product.titleBarName, icon: TitleBarIcon.of(this.root, product)?.address ?? null, documentTabs: isDocumentTabs || product.isTitleBarDocumentTabs,
+        tabStyle: isBrowserTabs ? Resources.browserTabStyle : product.titleBarTabStyle, panelActions: !isBrowserTabs && product.hasTitleBarPanelActions }),
       Resources.formatProductLayoutLine(product.layout.toJson()),
       Resources.formatProductHiddenMenuGroupsLine(product.hiddenMenuGroups),
+      Resources.formatProductHideMacLayoutButtonLine(product.hidesMacLayoutButton),
       String.empty
     ].join(Resources.lineSeparator));
   }

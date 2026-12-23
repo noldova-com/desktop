@@ -31,7 +31,7 @@ export class OwnedProcessTests {
     Assert.areEqual(process.platform === "win32" ? "0 null" : "null SIGTERM", `${exit.code} ${exit.signal}`);
     Assert.isFalse(ProgramFixture.isRunning(child));
     Assert.areEqual(0, processes.programs.length);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod

@@ -15,6 +15,7 @@ import type { IEnvironmentSource } from "../../interfaces/i-environment-source.j
 import { Resources } from "../../resources.js";
 import { LineProcessStarter } from "./line-process-starter.js";
 import { LoginShellEnvironment } from "./login-shell-environment.js";
+import { ProfileStamps } from "./profile-stamps.js";
 import { ProfileWatch } from "./profile-watch.js";
 import { WindowsEnvironment } from "./windows-environment.js";
 import { WindowsEnvironmentKeys } from "./windows-environment-keys.js";
@@ -35,7 +36,9 @@ export class CurrentEnvironment implements IEnvironmentSource {
     const home = inherited[Resources.homeVariable] ?? homedir();
     const shell = LoginShellEnvironment.findShell(() => userInfo().shell, inherited);
     return new CurrentEnvironment(platform, new LoginShellEnvironment(inherited, new LineProcessStarter(diagnostics), diagnostics, shell, process.execPath,
-      (t, u) => ProfileWatch.start(home, t, Resources.shellProfileFiles, u, diagnostics)));
+      (t, u) => platform === Resources.macPlatform
+        ? new ProfileStamps(home, t, Resources.shellProfileFiles)
+        : ProfileWatch.start(home, t, Resources.shellProfileFiles, u, diagnostics)));
   }
 
   public async readAsync(): Promise<Readonly<Record<string, string>>> {

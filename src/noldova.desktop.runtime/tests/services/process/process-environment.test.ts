@@ -38,17 +38,22 @@ export class ProcessEnvironmentTests {
 
     const owned = await processes.startAsync(
       ProcessSupervisorFixture.MODULE,
-      new ProcessRequest(name, [ProgramFixture.file, ProgramFixture.ENVIRONMENT], folder.path, { NOLDOVA_DESKTOP_SET: "set" }, ["NOLDOVA_DESKTOP_INHERITED", "NOLDOVA_DESKTOP_MISSING"]));
+      new ProcessRequest(name, [ProgramFixture.file, ProgramFixture.ENVIRONMENT, ProgramFixture.WAIT], folder.path, { NOLDOVA_DESKTOP_SET: "set" }, ["NOLDOVA_DESKTOP_INHERITED", "NOLDOVA_DESKTOP_MISSING"]));
     const running = processes.programs.map(t => `${t.moduleId} ${t.program} ${t.processId} ${t.started.getTime()}`);
-    const recorded = settings.database.readAll(ProcessSupervisorFixture.RECORDS);
-    const runningBefore = owned.hasExited;
     let errors = String.empty;
     owned.errors.setEncoding("utf8");
     owned.errors.on("data", (t: string) => {
       errors += t;
     });
     const errorsEnded = once(owned.errors, "end");
-    const output = JsonReader.parse(await ProgramFixture.readAllAsync(owned));
+    const printed = ProgramFixture.readAllAsync(owned);
+    let hadExited = true;
+    const recorded = await ProcessSupervisorFixture.recordsAsync(settings).finally(async () => {
+      hadExited = owned.hasExited;
+      owned.input.end();
+      await owned.exited;
+    });
+    const output = JsonReader.parse(await printed);
     const exit = await owned.exited;
     await errorsEnded;
     await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
@@ -56,7 +61,7 @@ export class ProcessEnvironmentTests {
     Assert.areEqual(process.execPath, owned.program);
     Assert.areEqual(`notes ${process.execPath} ${owned.processId} ${owned.started.getTime()}`, running.join(","));
     Assert.areEqual(JSON.stringify([{ module: "notes", program: process.execPath, process_id: owned.processId }]), JSON.stringify(recorded));
-    Assert.isFalse(runningBefore);
+    Assert.isFalse(hadExited);
     Assert.areEqual(realpathSync(folder.path), realpathSync(output.readString("folder")));
     Assert.areEqual(path.dirname(process.execPath), output.readString("path"));
     Assert.areEqual("[[\"NOLDOVA_DESKTOP_INHERITED\",\"kept\"],[\"NOLDOVA_DESKTOP_SET\",\"set\"]]", JSON.stringify(output.readValue("kept")));
@@ -64,7 +69,7 @@ export class ProcessEnvironmentTests {
     Assert.isTrue(exit.isClean);
     Assert.isTrue(owned.hasExited);
     Assert.areEqual(0, processes.programs.length);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
     Assert.areEqual(String.empty, settings.diagnostics.text);
   }
 

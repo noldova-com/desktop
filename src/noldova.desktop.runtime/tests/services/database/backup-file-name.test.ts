@@ -34,10 +34,11 @@ export class BackupFileNameTests {
       "20261003T240000Z", "20261003T086010Z", "20261003T080960Z"];
 
     for (const suffix of ["", "-journal", "-wal", "-shm", "-clone"])
-      Assert.areEqual(
-        "20261003T080910Z,20280229T235959Z",
-        times.filter(t => BackupFileName.isLeftover(`notes-before-update-${t}.sqlite.tmp${suffix}`)).join(","),
-        suffix);
+      for (const kind of ["before-update", "daily"])
+        Assert.areEqual(
+          "20261003T080910Z,20280229T235959Z",
+          times.filter(t => BackupFileName.isLeftover(`notes-${kind}-${t}.sqlite.tmp${suffix}`)).join(","),
+          `${kind}${suffix}`);
     Assert.isFalse(BackupFileName.isLeftover("notes-before-update-20261003T080910Z.sqlite"));
   }
 
@@ -53,6 +54,11 @@ export class BackupFileNameTests {
 
     Assert.areEqual("-1 1 -1 1 0", comparisons.join(" "));
     Assert.areEqual([earliest, ninth, tenth, latest].map(t => t.name).join(","), sorted.map(t => t.name).join(","));
+  }
+
+  @TestMethod
+  public tellsTheMomentInItsName(): void {
+    Assert.areEqual("2026-10-11T08:09:10.000Z", BackupFileNameTests.parse("desktop-before-migration-9-20261011T080910Z.sqlite").moment.toISOString());
   }
 
   private static parse(name: string): BackupFileName {

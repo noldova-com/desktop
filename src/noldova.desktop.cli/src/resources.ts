@@ -53,7 +53,6 @@ export class Resources {
   public static readonly lineEvent: string = "line";
   public static readonly closeEvent: string = "close";
   public static readonly abortEvent: string = "abort";
-  public static readonly errorEvent: string = "error";
   public static readonly reasonSeparator: string = " ";
   public static readonly spawnEvent: string = "spawn";
   public static readonly ignoreStdio: "ignore" = "ignore";

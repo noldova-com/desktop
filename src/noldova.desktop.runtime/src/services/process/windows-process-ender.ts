@@ -62,11 +62,6 @@ export class WindowsProcessEnder implements IProcessEnder {
     this.jobs.set(record, job);
   }
 
-  public release(processId: number): void {
-    this.adopted.get(processId)?.close();
-    this.forget(processId);
-  }
-
   public async readExitCodeAsync(processId: number): Promise<number> {
     const job = [...this.jobs].find(([t]) => t.processId === processId)?.[1];
     if (Object.isUndefined(job))

@@ -47,6 +47,6 @@ export class PosixProcessTableReaderTests {
     Assert.areEqual(String.empty, simulated.signals.join(","));
     Assert.isTrue(simulated.isAlive(900_014));
     Assert.areEqual(2, table.reads);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 }

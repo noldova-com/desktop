@@ -10,5 +10,6 @@ export enum WindowAction {
   Minimize = "Minimize",
   ToggleMaximized = "ToggleMaximized",
   Close = "Close",
-  NewWindow = "NewWindow"
+  NewWindow = "NewWindow",
+  Quit = "Quit"
 }

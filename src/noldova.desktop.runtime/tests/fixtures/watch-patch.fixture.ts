@@ -22,7 +22,8 @@ export class WatchPatchFixture implements Disposable {
 
   public constructor(allowed: number = Number.POSITIVE_INFINITY, isQuiet: boolean = false) {
     const watch = fs.watch;
-    const watching = mock.method(fs, "watch", (folder: fs.PathLike, listener: WatchListener<string>): FSWatcher => {
+    const watching = mock.method(fs, "watch", (folder: fs.PathLike, ...rest: [WatchListener<string>] | [fs.WatchOptions, WatchListener<string>]): FSWatcher => {
+      const listener = rest.length === 1 ? rest[0] : rest[1];
       this.onWatch(String(folder));
       this.folders.push(String(folder));
       if (this.folders.length > allowed)

@@ -54,6 +54,7 @@ describe("the UI workflows' builds", () => {
       ["docking.spec.ts", "_build/variants/without-clock"],
       ["updates.spec.ts", "_build/variants/update-feed"],
       ["title-bar-document-tabs.spec.ts", "_build/variants/document-tabs"],
+      ["title-bar-browser-tabs.spec.ts", "_build/variants/browser-tabs"],
       [null, "_build/window"]
     ]);
     assert.deepEqual(UiWorkflowsResources.builds.at(-1)?.buildArguments, ["--test"]);

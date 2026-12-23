@@ -41,7 +41,7 @@ export class ProcessRecordTests {
 
       Assert.isTrue(ProgramFixture.isRunning(processId));
       Assert.areEqual(String.empty, settings.diagnostics.text);
-      Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+      Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
     }
     finally {
       await ProcessSupervisorFixture.endAsync(other);
@@ -66,7 +66,7 @@ export class ProcessRecordTests {
       Assert.isTrue(ProgramFixture.isRunning(processId));
       Assert.areEqual(0, table.reads);
       Assert.areEqual(String.empty, settings.diagnostics.text);
-      Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+      Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
     }
     finally {
       await ProcessSupervisorFixture.endAsync(other);
@@ -95,6 +95,6 @@ export class ProcessRecordTests {
       "so what it started could not be told apart from other processes and was left running.\n" +
       "The module notes's program tool (process 900131): An earlier runtime left processes 900131 running, so they were ended.\n",
       settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 }

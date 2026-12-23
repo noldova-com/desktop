@@ -24,6 +24,7 @@ import type { IAppShortcuts } from "./i-app-shortcuts.js";
 import type { IAppUpdates } from "./i-app-updates.js";
 import type { IAppWindows } from "./i-app-windows.js";
 import type { IMethodHandler } from "./i-method-handler.js";
+import type { IModuleDailyBackup } from "./i-module-daily-backup.js";
 import type { IModuleDatabase } from "./i-module-database.js";
 import type { IModuleLog } from "./i-module-log.js";
 import type { IModuleSecrets } from "./i-module-secrets.js";
@@ -38,6 +39,8 @@ export interface IRuntimePartContext {
   readonly moduleId: string;
   readonly moduleFolder: string;
   readonly database: IModuleDatabase;
+
+  readonly dailyBackup: IModuleDailyBackup;
 
   readonly settings: IModuleSettings;
 
