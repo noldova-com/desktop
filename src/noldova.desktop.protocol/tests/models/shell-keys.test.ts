@@ -21,7 +21,7 @@ export class ShellKeysTests {
     Assert.isTrue(standard.includes("Mod+K desktop.search") && standard.includes("Alt+ArrowLeft desktop.goBack") && standard.includes("Ctrl+PageDown desktop.nextTab")
       && standard.includes("Mod+Shift+Quote desktop.maximizeDock"), standard.join());
     Assert.isTrue(mac.includes("Mod+BracketLeft desktop.goBack") && mac.includes("Mod+Alt+ArrowRight desktop.nextTab") && mac.includes("Mod+Shift+Quote desktop.maximizeDock"), mac.join());
-    Assert.areEqual(standard.join(), ShellKeys.list("linux").map(([key, command]) => `${key.text} ${command}`).join());
+    Assert.areEqual([...standard, "Mod+Q desktop.quit"].join(), ShellKeys.list("linux").map(([key, command]) => `${key.text} ${command}`).join());
     Assert.areEqual("Ctrl+Shift+Period", ShellKeys.stopAgentControl.text);
   }
 
@@ -66,6 +66,7 @@ export class ShellKeysTests {
     Assert.isFalse(has("Mod+BracketLeft", "win32"));
     Assert.isTrue(has("Ctrl+Shift+Period", "win32") && has("Ctrl+Shift+Period", "darwin"));
     Assert.isFalse(has("Mod+Shift+Period", "darwin"));
+    Assert.areEqual("true,false,false", ["linux", "win32", "darwin"].map(t => has("Ctrl+Q", t)).join(","));
     Assert.isFalse(has("Mod+R", "win32") || has("Mod+R", "darwin"));
   }
 }

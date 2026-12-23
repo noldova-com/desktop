@@ -6,12 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, type FSWatcher, readdirSync, statSync, watch } from "node:fs";
+import { existsSync, type FSWatcher, watch } from "node:fs";
 import path from "node:path";
 
 import "@noldova/context.core";
 
 import { Resources } from "../../resources.js";
+import { FolderStamp } from "./folder-stamp.js";
 
 export class FolderWatch implements Disposable {
   private readonly target: string;
@@ -30,7 +31,7 @@ export class FolderWatch implements Disposable {
     this.checkInterval = checkInterval;
     this.watched = FolderWatch.findWatched(target);
     try {
-      this.stamp = FolderWatch.readStamp(target);
+      this.stamp = FolderStamp.read(target);
       if (platform === Resources.macPlatform)
         return;
       this.watcher = this.start(this.watched);
@@ -52,22 +53,6 @@ export class FolderWatch implements Disposable {
     }
   }
 
-  private static readStamp(folder: string): string | null {
-    if (!existsSync(folder))
-      return null;
-    return readdirSync(folder).sort().map(t => FolderWatch.readEntry(folder, t)).join("\n");
-  }
-
-  private static readEntry(folder: string, name: string): string {
-    try {
-      const entry = statSync(path.join(folder, name), { throwIfNoEntry: false });
-      return `${name} ${String(entry?.ino ?? 0)} ${String(entry?.mtimeMs ?? 0)}`;
-    }
-    catch (error) {
-      return `${name} ${String(error)}`;
-    }
-  }
-
   public async waitAsync(timeout: number, isDone: () => boolean): Promise<boolean> {
     let deadline: NodeJS.Timeout | undefined;
     let check: NodeJS.Timeout | undefined;
@@ -82,7 +67,7 @@ export class FolderWatch implements Disposable {
         deadline = setTimeout(() => resolve(false), Math.max(timeout, 0));
         check = setInterval(() => {
           try {
-            if (isDone() || this.isChecking || FolderWatch.readStamp(this.target) !== this.stamp)
+            if (isDone() || this.isChecking || FolderStamp.read(this.target) !== this.stamp)
               resolve(true);
           }
           catch (error) {
@@ -97,7 +82,7 @@ export class FolderWatch implements Disposable {
       this.wake = null;
     }
     this.isChanged = false;
-    this.stamp = FolderWatch.readStamp(this.target);
+    this.stamp = FolderStamp.read(this.target);
     return isWoken;
   }
 

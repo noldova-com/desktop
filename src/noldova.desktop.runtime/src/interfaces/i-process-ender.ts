@@ -16,8 +16,6 @@ export interface IProcessEnder {
 
   claim(record: ProcessRecord): void;
 
-  release(processId: number): void;
-
   readExitCodeAsync(processId: number): Promise<number | undefined>;
 
   stopAsync(running: readonly RunningProcess[], kept: readonly KeptProgram[]): Promise<readonly ProcessEnding[]>;

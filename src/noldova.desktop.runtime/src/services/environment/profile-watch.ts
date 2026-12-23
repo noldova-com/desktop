@@ -7,7 +7,7 @@
  */
 
 import { type BigIntStats, type FSWatcher, watch } from "node:fs";
-import { lstat, realpath, stat } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import path from "node:path";
 import type { Writable } from "node:stream";
 
@@ -16,6 +16,7 @@ import "@noldova/context.core";
 import type { IProfileWatch } from "../../interfaces/i-profile-watch.js";
 import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
+import { ProfileFile } from "./profile-file.js";
 
 export class ProfileWatch implements IProfileWatch {
   private readonly home: string;
@@ -49,7 +50,7 @@ export class ProfileWatch implements IProfileWatch {
 
   public static start(home: string, zshFolder: string | undefined, names: readonly string[], onChange: () => void, diagnostics: Writable,
     watchFolder: (folder: string, listener: (event: string, name: string | null) => void) => FSWatcher = (t, u) => watch(t, { persistent: false }, u),
-    findTarget: (file: string) => Promise<string | null> = ProfileWatch.findTargetAsync,
+    findTarget: (file: string) => Promise<string | null> = ProfileFile.findTargetAsync,
     stat: (folder: string) => Promise<Pick<BigIntStats, "dev" | "ino"> | undefined> = ProfileWatch.statAsync): ProfileWatch {
     const started = new ProfileWatch(home, names, onChange, diagnostics, watchFolder, findTarget, stat);
     void started.followAsync(zshFolder);
@@ -67,7 +68,7 @@ export class ProfileWatch implements IProfileWatch {
     return this.serialize(async () => {
       const stamps: [string, readonly string[] | null][] = [];
       for (const file of [...this.files].sort())
-        stamps.push([file, await ProfileWatch.stampAsync(file)]);
+        stamps.push([file, await ProfileFile.stampAsync(file)]);
       return JSON.stringify(stamps);
     });
   }
@@ -249,29 +250,6 @@ export class ProfileWatch implements IProfileWatch {
       if (!SystemErrorCode.isAny(error, Resources.unreadablePathCodes))
         throw error;
       return undefined;
-    }
-  }
-
-  private static async stampAsync(file: string): Promise<readonly string[] | null> {
-    try {
-      const stats = await stat(file, { bigint: true });
-      return [stats.dev, stats.ino, stats.size, stats.mtimeNs, stats.ctimeNs].map(String);
-    }
-    catch (error) {
-      if (!SystemErrorCode.isAny(error, Resources.unreadablePathCodes))
-        throw error;
-      return null;
-    }
-  }
-
-  private static async findTargetAsync(file: string): Promise<string | null> {
-    try {
-      return (await lstat(file)).isSymbolicLink() ? await realpath(file) : null;
-    }
-    catch (error) {
-      if (!SystemErrorCode.isAny(error, Resources.unreadablePathCodes))
-        throw error;
-      return null;
     }
   }
 }

@@ -49,12 +49,15 @@ export class ProductIdentity {
   public readonly titleBarName: string | null;
   public readonly titleBarIcon: string | null;
   public readonly isTitleBarDocumentTabs: boolean;
+  public readonly titleBarTabStyle: string;
+  public readonly hasTitleBarPanelActions: boolean;
   public readonly tray: readonly ProductTrayItem[] | null;
   public readonly isManyWindows: boolean;
   public readonly iconsPackage: ProductIconsPackage | null;
   public readonly hasWindowOpacity: boolean;
   public readonly layout: ProductLayout;
   public readonly hiddenMenuGroups: readonly string[];
+  public readonly hidesMacLayoutButton: boolean;
 
   public constructor(
     name: string,
@@ -79,7 +82,8 @@ export class ProductIdentity {
     iconsPackage: ProductIconsPackage | null = null,
     hasWindowOpacity: boolean = false,
     layout: ProductLayout = ProductLayout.NONE,
-    hiddenMenuGroups: readonly string[] = []) {
+    hiddenMenuGroups: readonly string[] = [],
+    hidesMacLayoutButton: boolean = false) {
     const titleBarName = titleBar.name;
     const titleBarIcon = titleBar.icon;
     ProductIdentity.require(name.trim().length > 0 && !Resources.productUnsafeNamePattern.test(name), Resources.productNameField, Resources.productNameExpected);
@@ -116,6 +120,8 @@ export class ProductIdentity {
     ProductIdentity.require(Object.isNull(titleBarIcon) || ProductIdentity.isTitleBarIcon(titleBarIcon), Resources.productTitleBarIconField, Resources.productTitleBarIconExpected);
     ProductIdentity.require(hiddenMenuGroups.every((t, index) => Resources.shellMenuGroups.has(t) && hiddenMenuGroups.indexOf(t) === index),
       Resources.productHiddenMenuGroupsField, Resources.productHiddenMenuGroupsExpected);
+    ProductIdentity.require(titleBar.tabStyle === Resources.panelTabStyle || (titleBar.tabStyle === Resources.browserTabStyle && titleBar.isDocumentTabs),
+      Resources.productTitleBarTabStyleField, Resources.productTitleBarTabStyleExpected);
     tray?.forEach((t, index) => ProductIdentity.requireTrayItem(t, index, tray.slice(0, index)));
 
     this.name = name;
@@ -140,12 +146,15 @@ export class ProductIdentity {
     this.titleBarName = titleBarName;
     this.titleBarIcon = titleBarIcon;
     this.isTitleBarDocumentTabs = titleBar.isDocumentTabs;
+    this.titleBarTabStyle = titleBar.tabStyle;
+    this.hasTitleBarPanelActions = titleBar.hasPanelActions;
     this.tray = tray;
     this.isManyWindows = isManyWindows;
     this.iconsPackage = iconsPackage;
     this.hasWindowOpacity = hasWindowOpacity;
     this.layout = layout;
     this.hiddenMenuGroups = [...hiddenMenuGroups];
+    this.hidesMacLayoutButton = hidesMacLayoutButton;
   }
 
   public static async readAsync(root: string): Promise<ProductIdentity> {
@@ -195,13 +204,16 @@ export class ProductIdentity {
       ProductIdentity.readOptionalText(product, Resources.productUpdateFeedField),
       ProductIdentity.readOptionalText(product, Resources.productInstallFolderField),
       new ProductTitleBar(ProductIdentity.readOptionalText(product, Resources.productTitleBarNameField), ProductIdentity.readOptionalText(product, Resources.productTitleBarIconField),
-        ProductIdentity.readFlag(product, Resources.productTitleBarDocumentTabsField, Resources.productTitleBarDocumentTabsExpected)),
+        ProductIdentity.readFlag(product, Resources.productTitleBarDocumentTabsField, Resources.productTitleBarDocumentTabsExpected),
+        ProductIdentity.readText(product, Resources.productTitleBarTabStyleField, Resources.panelTabStyle),
+        ProductIdentity.readFlag(product, Resources.productTitleBarPanelActionsField, Resources.productTitleBarPanelActionsExpected, true)),
       tray,
       isManyWindows,
       iconsPackage,
       ProductIdentity.readFlag(product, Resources.productWindowOpacityField, Resources.productWindowOpacityExpected),
       ProductLayout.read(product),
-      ProductIdentity.readHiddenMenuGroups(product));
+      ProductIdentity.readHiddenMenuGroups(product),
+      ProductIdentity.readFlag(product, Resources.productHideMacLayoutButtonField, Resources.productHideMacLayoutButtonExpected));
   }
 
   public get updateFeed(): string {
@@ -340,9 +352,9 @@ export class ProductIdentity {
     return groups;
   }
 
-  private static readFlag(record: JsonReader, field: string, expected: string): boolean {
+  private static readFlag(record: JsonReader, field: string, expected: string, fallback: boolean = false): boolean {
     if (!record.hasField(field))
-      return false;
+      return fallback;
     const value = record.readValue(field);
     ProductIdentity.require(Object.isBoolean(value), field, expected);
     return value === true;

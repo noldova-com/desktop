@@ -270,6 +270,27 @@ export class BackupDaysTests {
   }
 
   @TestMethod
+  public async keepsTheCopyAndItsDaysWhileADailyBackupIsAwaited(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const copy = path.join(folder.path, BackupDaysTests.COPY);
+    await BackupDaysTests.writeCopyAsync(copy, BackupDaysTests.SIX);
+    const output = new TextOutputFixture();
+    const days = await BackupDays.takeAsync(folder.path, output);
+    const asked: string[] = [];
+
+    for (const backup of await days.countAsync(BackupDaysTests.NOTES, BackupDaysTests.NONE, new Date("2026-10-08T12:00:00Z")))
+      await days.removeAsync(backup, (owner, name) => {
+        asked.push(`${owner} ${name}`);
+        return Promise.resolve(true);
+      });
+
+    Assert.areEqual(`notes ${BackupDaysTests.COPY}`, asked.join());
+    Assert.isTrue(existsSync(copy));
+    Assert.areEqual(`${BackupDaysTests.SIX}20261008\n`, await readFile(`${copy}-days`, "utf8"));
+    Assert.areEqual(String.empty, output.text);
+  }
+
+  @TestMethod
   public async doesNothingWithoutABackupsFolder(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const missing = path.join(folder.path, "backups");

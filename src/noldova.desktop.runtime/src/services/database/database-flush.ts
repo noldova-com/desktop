@@ -26,6 +26,7 @@ export class DatabaseFlush {
   public run(connection: DatabaseSync, file: string, statement: string = Resources.flushDatabaseStatement): void {
     const deadline = performance.now() + this.timeout;
     const ownWait = Number(connection.prepare(Resources.readBusyTimeoutStatement).get()?.[Resources.busyTimeoutColumn]);
+    const isFull = connection.prepare(Resources.readFullFlushStatement).get()?.[Resources.fullFlushColumn] === 1;
     connection.exec(Resources.formatBusyTimeout(0));
     connection.exec(Resources.fullFlushStatement);
     try {
@@ -38,7 +39,8 @@ export class DatabaseFlush {
     }
     finally {
       connection.exec(Resources.formatBusyTimeout(ownWait));
-      connection.exec(Resources.plainFlushStatement);
+      if (!isFull)
+        connection.exec(Resources.plainFlushStatement);
     }
   }
 

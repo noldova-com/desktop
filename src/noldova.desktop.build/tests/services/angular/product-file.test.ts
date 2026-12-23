@@ -66,7 +66,7 @@ export class ProductFileTests {
     const text = await readFile(file.file, "utf8");
 
     Assert.isTrue(text.includes("import type { IProductAbout, IProductLayout, IProductTitleBar } from \"@noldova/desktop.window/build\";"), text);
-    Assert.isTrue(text.includes("export const productTitleBar: IProductTitleBar = {\"name\":null,\"icon\":null,\"documentTabs\":false};"), text);
+    Assert.isTrue(text.includes("export const productTitleBar: IProductTitleBar = {\"name\":null,\"icon\":null,\"documentTabs\":false,\"tabStyle\":\"panel\",\"panelActions\":true};"), text);
     Assert.isTrue(text.includes("export const productLayout: IProductLayout = {\"views\":{},\"collapsedDocks\":[]};"), text);
   }
 
@@ -78,7 +78,7 @@ export class ProductFileTests {
 
     await file.writeAsync(false);
 
-    Assert.isTrue((await readFile(file.file, "utf8")).includes("export const productTitleBar: IProductTitleBar = {\"name\":null,\"icon\":null,\"documentTabs\":true};"));
+    Assert.isTrue((await readFile(file.file, "utf8")).includes("export const productTitleBar: IProductTitleBar = {\"name\":null,\"icon\":null,\"documentTabs\":true,\"tabStyle\":\"panel\",\"panelActions\":true};"));
   }
 
   @TestMethod
@@ -89,7 +89,32 @@ export class ProductFileTests {
 
     await file.writeAsync(true);
 
-    Assert.isTrue((await readFile(file.file, "utf8")).includes("export const productTitleBar: IProductTitleBar = {\"name\":null,\"icon\":null,\"documentTabs\":true};"));
+    Assert.isTrue((await readFile(file.file, "utf8")).includes("export const productTitleBar: IProductTitleBar = {\"name\":null,\"icon\":null,\"documentTabs\":true,\"tabStyle\":\"panel\",\"panelActions\":true};"));
+  }
+
+  @TestMethod
+  public async writesTheAppsBrowserTabStyleAndThatItLeavesOutThePanelActions(): Promise<void> {
+    await using tree = await SourceTreeFixture.createAsync();
+    await writeFile(path.join(tree.path, "package.json"), JSON.stringify({ desktop: { product: { ...ProductFileTests.PRODUCT, titleBarDocumentTabs: true,
+      titleBarTabStyle: "browser", titleBarPanelActions: false } } }));
+    const file = new ProductFile(tree.path);
+
+    await file.writeAsync(false);
+
+    Assert.isTrue((await readFile(file.file, "utf8")).includes(
+      "export const productTitleBar: IProductTitleBar = {\"name\":null,\"icon\":null,\"documentTabs\":true,\"tabStyle\":\"browser\",\"panelActions\":false};"));
+  }
+
+  @TestMethod
+  public async writesTheBrowserTabsWithoutPanelActionsForATestVariantThatAsksForThemWhenTheAppDoesNot(): Promise<void> {
+    await using tree = await SourceTreeFixture.createAsync();
+    await writeFile(path.join(tree.path, "package.json"), JSON.stringify({ desktop: { product: ProductFileTests.PRODUCT } }));
+    const file = new ProductFile(tree.path);
+
+    await file.writeAsync(true, true);
+
+    Assert.isTrue((await readFile(file.file, "utf8")).includes(
+      "export const productTitleBar: IProductTitleBar = {\"name\":null,\"icon\":null,\"documentTabs\":true,\"tabStyle\":\"browser\",\"panelActions\":false};"));
   }
 
   @TestMethod
@@ -101,7 +126,7 @@ export class ProductFileTests {
 
     await file.writeAsync(false);
 
-    Assert.isTrue((await readFile(file.file, "utf8")).includes("export const productTitleBar: IProductTitleBar = {\"name\":\"Sample \\\"Notes\\\"\",\"icon\":\"title-bar/Title%20Bar.svg\",\"documentTabs\":false};"));
+    Assert.isTrue((await readFile(file.file, "utf8")).includes("export const productTitleBar: IProductTitleBar = {\"name\":\"Sample \\\"Notes\\\"\",\"icon\":\"title-bar/Title%20Bar.svg\",\"documentTabs\":false,\"tabStyle\":\"panel\",\"panelActions\":true};"));
   }
 
   @TestMethod
@@ -114,6 +139,11 @@ export class ProductFileTests {
   public writesTheMenuGroupsTheAppHides(): Promise<void> {
     return ProductFileTests.writesAsync({ hiddenMenuGroups: ["desktop.docks", "desktop.commandLine"] },
       "export const productHiddenMenuGroups: readonly string[] = [\"desktop.docks\",\"desktop.commandLine\"];");
+  }
+
+  @TestMethod
+  public writesThatTheAppHidesTheLayoutButtonOnMacos(): Promise<void> {
+    return ProductFileTests.writesAsync({ hideMacLayoutButton: true }, "export const productHideMacLayoutButton: boolean = true;");
   }
 
   private static async writesAsync(fields: Readonly<Record<string, unknown>>, line: string): Promise<void> {

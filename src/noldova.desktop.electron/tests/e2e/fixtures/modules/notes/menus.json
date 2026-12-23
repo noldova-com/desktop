@@ -14,6 +14,10 @@
       "title": "Sort"
     },
     {
+      "name": "notes.tabRow",
+      "title": "Tab row"
+    },
+    {
       "name": "notes.main",
       "title": "Main",
       "shows": "toolbar"
@@ -106,6 +110,11 @@
           "submenu": "notes.templates"
         }
       ]
+    },
+    {
+      "name": "notes.tabRowCreate",
+      "place": "notes.tabRow",
+      "dynamic": true
     },
     {
       "name": "notes.mainRecent",

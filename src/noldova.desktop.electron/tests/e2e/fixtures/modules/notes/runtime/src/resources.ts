@@ -35,6 +35,7 @@ export class Resources {
   public static readonly boardMarker: string = "board";
   public static readonly wideMarker: string = "wide";
   public static readonly undoMarker: string = "undo";
+  public static readonly tabRowMarker: string = "tab-row";
   public static readonly cancelMarker: string = "cancel";
   public static readonly questionMarker: string = "question";
   public static readonly holdFirstOptionsMarker: string = "hold-first-options";

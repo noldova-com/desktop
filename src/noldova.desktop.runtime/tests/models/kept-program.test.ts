@@ -30,7 +30,7 @@ export class KeptProgramTests {
     await ProcessSupervisorFixture.waitForAsync(() => processes.programs.some(t => t.hasExited));
     const keptAfterExit = ProgramFixture.isRunning(child);
     const listedAfterExit = processes.programs.map(t => `${t.processId} ${t.hasExited}`);
-    const recordedAfterExit = settings.database.readAll(ProcessSupervisorFixture.RECORDS).length;
+    const recordedAfterExit = (await ProcessSupervisorFixture.recordsAsync(settings)).length;
     await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
 
     Assert.isTrue(keptAfterExit);
@@ -38,7 +38,7 @@ export class KeptProgramTests {
     Assert.areEqual(1, recordedAfterExit);
     Assert.isTrue(await ProgramFixture.waitForEndAsync(child, 1_000));
     Assert.areEqual(0, processes.programs.length);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
     Assert.areEqual(String.empty, settings.diagnostics.text);
   }
 }

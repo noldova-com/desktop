@@ -104,7 +104,7 @@ const acceptHandoffFailureAsync = async (mainProcess: MainProcessFixture, reason
 
 const expectHelpWithUpdatesAsync = async (page: Page): Promise<void> => {
   const help = await HelpMenuFixture.openInWindowAsync(page);
-  await HelpMenuFixture.expectRowsAsync(help, [/Check for updates$/, String.empty, /Open log folder$/, /Copy details$/]);
+  await HelpMenuFixture.expectRowsAsync(help, [/Check for updates$/, String.empty, /Open log folder$/, /Copy details$/, String.empty, /About Noldova Desktop Sample$/]);
   await page.keyboard.press("Escape");
   await expect(help).toHaveCount(0);
 };
