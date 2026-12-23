@@ -1892,6 +1892,35 @@ describe("WindowPartHostService", () => {
     expect(later).toEqual(["1", "3"]);
   });
 
+  it("lists a part's open documents at once while it continues after the runtime starts again, one it just opened among them, and then starts the module after it", async () => {
+    const lists: (readonly string[] | null)[] = [];
+    let listAsync = (): Promise<readonly string[] | null> => Promise.resolve(null);
+    const part = new WindowPartFixture("notes", log, t => {
+      t.registerDocument(new DocumentContribution("notes.note", load));
+      t.openDocument("notes.note", "1", "Note 1");
+      listAsync = () => {
+        ["1", "2"].forEach(u => t.openDocument("notes.note", u, `Note ${u}`));
+        return t.listOpenDocumentsAsync("notes.note");
+      };
+    });
+    part.onReconnect = async () => {
+      lists.push(await listAsync());
+      return true;
+    };
+    const { host, layout } = start([source("notes", part), source("clock", new WindowPartFixture("clock", log))], [status("notes"), status("clock", ModuleState.Failed, "It broke.")]);
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+
+    bridge.responses.set("desktop.modules", { payload: { modules: [status("notes"), status("clock")] } });
+    bridge.publishStartup({ kind: "Connecting", details: [] });
+    bridge.publishStartup({ kind: "Ready", details: [] });
+    await vi.waitFor(() => expect(host.generation()).toBe(2));
+
+    expect(lists).toEqual([["1", "2"]]);
+    expect(log).toEqual(["activate notes", "reconnect notes", "activate clock"]);
+    expect(host.failures()).toEqual([]);
+    expect(layout.layout().documents.tabs).toEqual([new DocumentTab("notes.note", "1"), new DocumentTab("notes.note", "2")]);
+  });
+
   it("restores the saved documents a part opens during activation with the saved active one, leaves out one the layout lacks, and opens it when asked later", async () => {
     const note = (instance: string): DocumentTab => new DocumentTab("notes.note", instance);
     const saved = Layout.createDefault(new ViewRegistry([], [])).openDocument(note("1")).openDocument(note("2")).openDocument(note("3")).activate(note("1"));
