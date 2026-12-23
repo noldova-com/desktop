@@ -25,6 +25,7 @@ import { FileSaveOutcome } from "../../../src/app/enums/file-save-outcome";
 import { WebViewClosedException } from "../../../src/app/exceptions/web-view-closed.exception";
 import { WindowPartAccessException } from "../../../src/app/exceptions/window-part-access.exception";
 import { CommandContribution } from "../../../src/app/models/command-contribution";
+import { Confirmation } from "../../../src/app/models/confirmation";
 import { StatusBarSide } from "../../../src/app/enums/status-bar-side";
 import type { IFilePathChoiceOptions } from "../../../src/app/interfaces/i-file-path-choice-options";
 import type { IWindowPart } from "../../../src/app/interfaces/i-window-part";
@@ -1089,6 +1090,34 @@ describe("WindowPartContext", () => {
 
     expect([second?.componentRef.instance instanceof ListComponent, refused, host.paletteContexts.every(t => t === context)]).toEqual([true, null, true]);
     expect(host.calls).toEqual(["palette 1", "palette 2", "close palette 1", "palette 3", "close palette 2", "refresh"]);
+  });
+
+  it("asks the person through the host, and answers what they answered", async () => {
+    const confirmed = context.confirmAsync(new Confirmation("Delete one?", "It is deleted for good.", "Delete it"));
+    host.answerQuestion(true);
+    const first = await confirmed;
+    const cancelled = context.confirmAsync(new Confirmation("Delete two?", "It is deleted for good.", "Delete it"));
+    host.answerQuestion(false);
+
+    expect([first, await cancelled]).toEqual([true, false]);
+    expect(host.calls.filter(t => t.startsWith("confirm"))).toEqual(["confirm Delete one?", "confirm Delete two?"]);
+  });
+
+  it("closes a question still open when it is withdrawn, which answers no, and asks nothing afterwards", async () => {
+    const question = new Confirmation("Delete one?", "It is deleted for good.", "Delete it");
+    const asked = context.confirmAsync(question);
+    context.withdraw();
+
+    expect([await asked, await context.confirmAsync(question)]).toEqual([false, false]);
+    expect(host.calls).toEqual(["confirm Delete one?", "close Delete one?", "refresh"]);
+  });
+
+  it("rejects with what the host fails with, and leaves nothing to close", async () => {
+    vi.spyOn(host, "confirmAsync").mockRejectedValue(new Error("no dialog"));
+
+    await expect(context.confirmAsync(new Confirmation("Delete one?", "It is deleted for good.", "Delete it"))).rejects.toThrowError("no dialog");
+    context.withdraw();
+    expect(host.calls).toEqual(["refresh"]);
   });
 
   it("creates no palette whose component loads after its part is withdrawn, and answers null", async () => {

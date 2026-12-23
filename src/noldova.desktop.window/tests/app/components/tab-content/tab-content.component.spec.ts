@@ -217,6 +217,7 @@ describe("TabContentComponent", () => {
     onPlaceShown: () => () => undefined,
     showInDialogAsync: () => Promise.resolve(),
     openBelowWindowRow: () => null,
+    confirmAsync: () => Promise.resolve(false),
     log: () => undefined,
     noteIcon: () => undefined,
     setTabWorking: () => undefined,

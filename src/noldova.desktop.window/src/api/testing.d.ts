@@ -1227,6 +1227,28 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public readonly showInDialogAsync: IWindowPartContext["showInDialogAsync"];
 
   /**
+   * Stands in for {@link IWindowPartContext.confirmAsync}. Records each
+   * call, which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function answerConfirmAsync(fake: FakeWindowPartContext, value: Awaited<ReturnType<IWindowPartContext["confirmAsync"]>>): void {
+   *   fake.answer("confirmAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly confirmAsync: IWindowPartContext["confirmAsync"];
+
+  /**
    * Stands in for {@link IWindowPartContext.log}. Records each call, which
    * {@link Fake.callsOf} reads, and calls the answer that {@link Fake.answer}
    * gives; while unanswered, it only records the call.

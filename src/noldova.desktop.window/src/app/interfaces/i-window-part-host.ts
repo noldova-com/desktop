@@ -17,6 +17,7 @@ import type { AccentEdgeReach } from "../enums/accent-edge-reach.js";
 import type { AccentEdgeSide } from "../enums/accent-edge-side.js";
 import type { DockSide } from "../enums/dock-side.js";
 import type { FileSaveOutcome } from "../enums/file-save-outcome.js";
+import type { Confirmation } from "../models/confirmation.js";
 import type { DocumentHeading } from "../models/document-heading.js";
 import type { IssuedFileGrants } from "../models/issued-file-grants.js";
 import type { Tab } from "../models/layout/tab.js";
@@ -110,6 +111,8 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
   showInDialogAsync(name: string, instance: string | null, title: string | null): Promise<void>;
 
   openBelowWindowRow<T>(context: IWindowPartContext, component: Type<T>): IWindowPalette<T> | null;
+
+  confirmAsync(question: Confirmation, signal: AbortSignal): Promise<boolean>;
 
   log(moduleId: string, message: string): void;
   noteIcon(moduleId: string, name: string | null): void;

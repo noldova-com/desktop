@@ -41,6 +41,7 @@ import type { IWindowPart } from "../../../src/app/interfaces/i-window-part";
 import type { IWindowPartContext } from "../../../src/app/interfaces/i-window-part-context";
 import { BuildTokens } from "../../../src/app/models/build-tokens";
 import { CommandContribution } from "../../../src/app/models/command-contribution";
+import { Confirmation } from "../../../src/app/models/confirmation";
 import { DocumentContribution } from "../../../src/app/models/document-contribution";
 import { PlaceholderContribution } from "../../../src/app/models/placeholder-contribution";
 import { SearchAnswer } from "../../../src/app/models/search-answer";
@@ -74,6 +75,7 @@ import { WindowPartTokens } from "../../../src/app/models/window-part-tokens";
 import { AccentEdgeService } from "../../../src/app/services/accent-edge.service";
 import { BarItemsService } from "../../../src/app/services/bar-items.service";
 import { CommandService } from "../../../src/app/services/command.service";
+import { ConfirmationService } from "../../../src/app/services/confirmation.service";
 import { DockGrowthService } from "../../../src/app/services/dock-growth.service";
 import { DocumentHistoryService } from "../../../src/app/services/document-history.service";
 import { DocumentOpenerService } from "../../../src/app/services/document-opener.service";
@@ -3364,6 +3366,16 @@ describe("WindowPartHostService", () => {
     expect(host.provideSettingCheck("notes.sites", check)).toBe(stop);
     expect(isChecked).toHaveBeenCalledWith("notes.sites");
     expect(provide).toHaveBeenCalledWith("notes.sites", check);
+  });
+
+  it("asks the person through the confirmation service", async () => {
+    const { host } = start([], []);
+    const confirm = vi.spyOn(TestBed.inject(ConfirmationService), "confirmAsync").mockResolvedValue(true);
+    const question = new Confirmation("Delete this note?", "It is deleted for good.", "Delete the note");
+    const signal = new AbortController().signal;
+
+    expect(await host.confirmAsync(question, signal)).toBe(true);
+    expect(confirm).toHaveBeenCalledWith(question, signal);
   });
 
   it("asks the setting note service whether a setting is declared and passes on its line", () => {
