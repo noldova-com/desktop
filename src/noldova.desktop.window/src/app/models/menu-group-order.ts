@@ -18,7 +18,8 @@ export class MenuGroupOrder {
     const lost = groups.filter(t => !Object.isNull(t.anchor) && !names.has(t.anchor));
     const roots = [...free, ...lost];
     const isLast = (group: MenuGroup): boolean => Resources.lastMenuGroups.includes(group.name);
-    return [...roots.filter(t => !isLast(t)), ...roots.filter(isLast)].flatMap(t => MenuGroupOrder.blockOf(t, groups));
+    const placed = [...roots.filter(t => !isLast(t)), ...roots.filter(isLast)].flatMap(t => MenuGroupOrder.blockOf(t, groups));
+    return [...placed.filter(t => !isLast(t)), ...placed.filter(isLast)];
   }
 
   private static blockOf(group: MenuGroup, groups: readonly MenuGroup[]): readonly MenuGroup[] {

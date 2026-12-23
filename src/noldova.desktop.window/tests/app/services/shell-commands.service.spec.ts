@@ -288,12 +288,19 @@ describe("ShellCommandsService", () => {
     expect([oneWindow?.defaultKey, oneWindow?.isApplicable(null)]).toEqual([null, false]);
   });
 
-  it("opens Settings on About, under the app's name, offered and enabled on Windows and Linux while Settings is registered, and not on macOS", async () => {
-    const pages = TestBed.inject(SettingsPageService);
+  it("names About after the app", () => {
     const name = ProductName.current;
     ProductName.use("Notes");
-    const title = TestBed.runInInjectionContext(() => new ShellCommandsService()).commands.find(t => t.name === "desktop.openAbout")?.title;
-    ProductName.use(name);
+    try {
+      expect(TestBed.runInInjectionContext(() => new ShellCommandsService()).commands.find(t => t.name === "desktop.openAbout")?.title).toBe("About Notes");
+    }
+    finally {
+      ProductName.use(name);
+    }
+  });
+
+  it("opens Settings on About, offered and enabled on Windows and Linux while Settings is registered, and not on macOS", async () => {
+    const pages = TestBed.inject(SettingsPageService);
     const offered: boolean[][] = [];
     for (const platform of ["win32", "linux", "darwin"]) {
       bridge.platform = platform;
@@ -305,7 +312,6 @@ describe("ShellCommandsService", () => {
     const requested = pages.requested();
     layout.setRegistry(new ViewRegistry([], ["notes.note"]));
 
-    expect(title).toBe("About Notes");
     expect(offered).toEqual([[true, true], [true, true], [false, false]]);
     expect([requested, enabled("desktop.openAbout")]).toEqual(["About", false]);
   });
