@@ -35,6 +35,25 @@ async function waitForExitAsync(mainProcess: MainProcessFixture): Promise<number
   });
 }
 
+test.describe("quitting on macOS while the system doesn't answer a closed folder watch", () => {
+  test.skip(process.platform !== "darwin", "Only on macOS does closing a folder watch wait for the system.");
+
+  test("quits all the same", async ({ mainProcess }) => {
+    await expect(mainProcess.window.locator("nol-tab[data-tab-key=\"document/notes.note/2\"]")).toBeVisible();
+    await mainProcess.application.evaluate(() => {
+      const watcher = process.getBuiltinModule("node:fs").watch(process.execPath, { persistent: false });
+      watcher.close();
+      Object.assign(Object.getPrototypeOf(watcher), {
+        close: () => {
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+        }
+      });
+    });
+
+    expect(await mainProcess.closeAsync()).toBe(0);
+  });
+});
+
 test.describe("quitting while a module works", () => {
   const startProgramAsync = async (dataDirectory: string): Promise<number[]> => {
     const started = JsonReader.parse(await CliFixture.runAsync("run", "clock.startProgram", "--json", "--data-dir", dataDirectory));

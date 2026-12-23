@@ -40,7 +40,8 @@ export class MainProcessUpdates {
         return await electron.dialog.showMessageBox(window, box);
       }
     }, t => log.write(t));
-    this.watch = new UpdateBarrierWatch(parts.host, installation.folder, () => !Object.isNull(parts.startup.connection), () => parts.startup.barrierChanged(), t => log.write(t));
+    this.watch = new UpdateBarrierWatch(parts.host, installation.folder, () => !Object.isNull(parts.startup.connection), () => parts.startup.barrierChanged(), t => log.write(t),
+      undefined, undefined, process.platform);
     const updates = Object.isNull(setup) ? null : new UpdateController(setup.updater, options.createDeviceFile(installation.folder, Resources.updateReadyFile), options.updateLock,
       RuntimeBuild.identity.productVersion, process.platform === Resources.macPlatform && !electron.app.isInApplicationsFolder(), setup.handoff.refusal, t => this.bridge.publish(t), t => this.bridge.postReadyAsync(t),
       t => log.write(t), Date.now, (wait, run) => UpdateBridge.schedule(wait, run), t => this.restart.restartAsync(t, setup.handoff));
@@ -69,6 +70,7 @@ export class MainProcessUpdates {
   }
 
   public connect(): void {
+    this.watch.pause();
     void this.bridge.refreshAsync();
   }
 

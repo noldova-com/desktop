@@ -997,6 +997,7 @@ export class Resources {
   public static readonly stopTimeoutMargin: number = 10_000;
   public static readonly exitLimit: number = 3_000;
   public static readonly launchCheckInterval: number = 100;
+  public static readonly folderCheckInterval: number = 100;
   public static readonly productVersionPattern: RegExp = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/;
   public static readonly positiveIntegerPattern: RegExp = /^[1-9]\d{0,9}$/;
   public static readonly versionSeparator: string = ".";

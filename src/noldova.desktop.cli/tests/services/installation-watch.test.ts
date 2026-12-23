@@ -14,8 +14,8 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
 import { InstallationWatch } from "../../src/services/installation-watch.js";
 import { CliFixture } from "../fixtures/cli.fixture.js";
+import { FolderWatchFixture } from "../fixtures/folder-watch.fixture.js";
 import { WatchLimitFixture } from "../fixtures/watch-limit.fixture.js";
-import { WatchPatchFixture } from "../fixtures/watch-patch.fixture.js";
 
 @TestClass
 export class InstallationWatchTests {
@@ -28,7 +28,7 @@ export class InstallationWatchTests {
     const barrier = path.join(folder, "barrier.json");
     await writeFile(barrier, "{}");
     const logs: string[] = [];
-    using watch = new InstallationWatch(folder, t => logs.push(t), InstallationWatchTests.LIMIT);
+    using watch = new InstallationWatch(folder, t => logs.push(t), process.platform, InstallationWatchTests.LIMIT);
     const state = { isWoken: false };
     const waiting = watch.waitAsync(InstallationWatchTests.LIMIT).then(() => {
       state.isWoken = true;
@@ -47,14 +47,14 @@ export class InstallationWatchTests {
   public async keepsAChangeThatCameBeforeTheWait(): Promise<void> {
     await using fixture = await CliFixture.createAsync();
     const folder = await InstallationWatchTests.createFolderAsync(fixture);
-    using watches = new WatchPatchFixture();
+    using watches = new FolderWatchFixture(folder);
     const logs: string[] = [];
-    using watch = new InstallationWatch(folder, t => logs.push(t), InstallationWatchTests.LIMIT);
+    using watch = new InstallationWatch(folder, t => logs.push(t), process.platform, InstallationWatchTests.LIMIT);
 
     watches.change();
     await watch.waitAsync(InstallationWatchTests.LIMIT);
 
-    Assert.areEqual(folder, watches.folders.join("|"));
+    Assert.areEqual(1, watches.count);
     Assert.areEqual(0, logs.length);
   }
 
@@ -64,7 +64,7 @@ export class InstallationWatchTests {
     const folder = await InstallationWatchTests.createFolderAsync(fixture);
     using _watches = new WatchLimitFixture();
     const logs: string[] = [];
-    using watch = new InstallationWatch(folder, t => logs.push(t), 1);
+    using watch = new InstallationWatch(folder, t => logs.push(t), process.platform, 1);
 
     await watch.waitAsync(InstallationWatchTests.LIMIT);
     await watch.waitAsync(InstallationWatchTests.LIMIT);
@@ -78,12 +78,12 @@ export class InstallationWatchTests {
   public async wakesAndLogsWhenTheWatchFailsDuringTheWait(): Promise<void> {
     await using fixture = await CliFixture.createAsync();
     const folder = await InstallationWatchTests.createFolderAsync(fixture);
-    using watches = new WatchPatchFixture();
+    using watches = new FolderWatchFixture(folder);
     const logs: string[] = [];
-    using watch = new InstallationWatch(folder, t => logs.push(t), InstallationWatchTests.LIMIT);
+    using watch = new InstallationWatch(folder, t => logs.push(t), process.platform, InstallationWatchTests.LIMIT);
     const waiting = watch.waitAsync(InstallationWatchTests.LIMIT);
 
-    watches.fail(new Error("EPERM: operation not permitted"));
+    watches.fail("EPERM: operation not permitted");
     await waiting;
 
     Assert.areEqual(`The folder ${folder} could not be watched for changes, so the command line checks whether the update has ended every ${InstallationWatchTests.LIMIT} ms instead: Error: EPERM: operation not permitted`,
@@ -94,11 +94,11 @@ export class InstallationWatchTests {
   public async logsAWatchThatFailedBeforeTheWaitAndChecksOnTheTimer(): Promise<void> {
     await using fixture = await CliFixture.createAsync();
     const folder = await InstallationWatchTests.createFolderAsync(fixture);
-    using watches = new WatchPatchFixture();
+    using watches = new FolderWatchFixture(folder);
     const logs: string[] = [];
-    using watch = new InstallationWatch(folder, t => logs.push(t), 1);
+    using watch = new InstallationWatch(folder, t => logs.push(t), process.platform, 1);
 
-    watches.fail(new Error("EPERM: operation not permitted"));
+    watches.fail("EPERM: operation not permitted");
     await watch.waitAsync(InstallationWatchTests.LIMIT);
 
     Assert.areEqual(`The folder ${folder} could not be watched for changes, so the command line checks whether the update has ended every 1 ms instead: Error: EPERM: operation not permitted`,

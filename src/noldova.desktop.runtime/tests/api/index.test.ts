@@ -80,6 +80,7 @@ export class RuntimeApiTests {
       "EventRegistry",
       "FileGrantTable",
       "FileIdentity",
+      "FolderChanges",
       "FolderCreation",
       "FolderProtectorFactory",
       "ForegroundProcess",
