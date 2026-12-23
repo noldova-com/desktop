@@ -7,9 +7,11 @@
  */
 
 import type { WebViewInputKind } from "../enums/web-view-input-kind.js";
+import type { IWebViewDismissed } from "./i-web-view-dismissed.js";
 
 export interface IWebViewInput {
   readonly module: string;
   readonly view: string;
   readonly kind: WebViewInputKind;
+  readonly dismissal?: IWebViewDismissed;
 }

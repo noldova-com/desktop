@@ -11,6 +11,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { WebViewAction, type WebViewDownloads, type WebViewEvent, type WebViewInfo, type WebViewNavigation, type WebViewPane } from "@noldova/desktop.protocol";
 
+import type { WebViewDismissal } from "../enums/web-view-dismissal.js";
 import type { IWebViewFindOptions } from "../interfaces/i-web-view-find-options.js";
 import type { IWebViewFound } from "../interfaces/i-web-view-found.js";
 import type { IWebViewGuest } from "../interfaces/i-web-view-guest.js";
@@ -24,7 +25,9 @@ import { Resources } from "../../resources.js";
 export class WebViewHandle implements IOwnedWebView {
   private readonly host: WebViewService;
   private readonly listeners: Set<(event: WebViewEvent) => void> = new Set();
+  private readonly dismissals: Set<(reason: WebViewDismissal) => void> = new Set();
   private isClosedValue: boolean = false;
+  private dismissalWatch: number = 0;
 
   public readonly id: string;
   public readonly moduleId: string;
@@ -147,6 +150,21 @@ export class WebViewHandle implements IOwnedWebView {
     };
   }
 
+  public watchDismissal(listener: (reason: WebViewDismissal) => void): () => void {
+    if (this.isClosedValue)
+      return () => undefined;
+    const added = (reason: WebViewDismissal): void => listener(reason);
+    if (this.dismissals.size === 0) {
+      this.dismissalWatch += 1;
+      this.host.watchDismissal(this, this.dismissalWatch);
+    }
+    this.dismissals.add(added);
+    return () => {
+      if (this.dismissals.delete(added) && this.dismissals.size === 0)
+        this.host.watchDismissal(this, null);
+    };
+  }
+
   public withdraw(): void {
     this.host.withdraw(this);
   }
@@ -160,12 +178,21 @@ export class WebViewHandle implements IOwnedWebView {
       listener(event);
   }
 
+  public takeDismissals(watch: number): readonly ((reason: WebViewDismissal) => void)[] {
+    if (watch !== this.dismissalWatch)
+      return [];
+    const taken = [...this.dismissals];
+    this.dismissals.clear();
+    return taken;
+  }
+
   public end(): boolean {
     if (this.isClosedValue)
       return false;
     this.isClosedValue = true;
     this.isFullScreen = false;
     this.listeners.clear();
+    this.dismissals.clear();
     return true;
   }
 }

@@ -22,6 +22,7 @@ export { LinkPlace } from "../app/enums/link-place.js";
 export { StatusBarItemTone } from "../app/enums/status-bar-item-tone.js";
 export { StatusBarSide } from "../app/enums/status-bar-side.js";
 export { TopBarSide } from "../app/enums/top-bar-side.js";
+export { WebViewDismissal } from "../app/enums/web-view-dismissal.js";
 export { FileNotOpenedException } from "../app/exceptions/file-not-opened.exception.js";
 export { FileNotShownException } from "../app/exceptions/file-not-shown.exception.js";
 export { InAppBrowserTakenException } from "../app/exceptions/in-app-browser-taken.exception.js";
