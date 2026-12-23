@@ -144,7 +144,7 @@ export class MemoryRestoreDriveFixture implements IRestoreDrive {
 
   private disturbLast(): boolean {
     const file = this.files.get(this.lastMade);
-    if (Object.isUndefined(file) || (this.disturbance === "edited" && file.owner === "copy" && file.text !== "copy"))
+    if (Object.isUndefined(file) || (this.disturbance === "edited" && file.owner === "copy" && !this.isRecorded(file)))
       return false;
     if (this.disturbance === "edited") {
       file.text = `${file.text} edited`;
@@ -156,6 +156,10 @@ export class MemoryRestoreDriveFixture implements IRestoreDrive {
     if (![...this.files.values()].includes(file))
       this.taken.add(file);
     return true;
+  }
+
+  private isRecorded(file: MemoryFileFixture): boolean {
+    return [...this.files.values()].some(t => t.owner === "request" && t.text.includes(`\n${file.print}\n`));
   }
 
   private isFolder(folder: string): boolean {

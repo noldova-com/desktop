@@ -8,6 +8,7 @@
 
 import { copyFile, lstat, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 import "@noldova/context.core";
 
@@ -47,6 +48,9 @@ const interruptRestoreAsync = async (dataDirectory: string): Promise<void> => {
   await rm(workMarkerOf(dataDirectory));
   const copy = `${database}-restoring-${stamp}`;
   await copyFile(backup, copy);
+  const connection = new DatabaseSync(copy);
+  connection.exec("PRAGMA journal_mode = DELETE");
+  connection.close();
   const status = await lstat(copy, { bigint: true });
   await writeFile(`${database}-restore`, `${path.basename(backup)}\n${stamp}\nMoving\n\n${[status.ino, status.size, status.mtimeNs].join(" ")}\n|||\n\n`);
 };
