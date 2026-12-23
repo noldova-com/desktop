@@ -496,17 +496,23 @@ export class RuntimeHost implements IIdleParticipant {
       this.identity.productVersion,
       this.identity.protocolVersion,
       this.identity.fingerprint);
+    this.discovery = discovery;
     await this.publisher.publishAsync(discovery);
     this.timeline.mark(Resources.startupDiscoveryPublished);
     await this.progress.endAsync();
-    this.discovery = discovery;
-    if (!Object.isNull(this.database) && !Object.isNull(this.checks)) {
-      await this.trimBackupsAsync(this.database);
-      await this.countDayAsync(this.checks);
-      this.checks.start();
-      this.daily.start(this.checks);
-    }
+    if (!Object.isNull(this.database) && !Object.isNull(this.checks))
+      await this.startBackupsAsync(this.database, this.checks);
     this.checkIdle();
+  }
+
+  private async startBackupsAsync(database: ShellDatabase, checks: BackupChecks): Promise<void> {
+    for (const stepAsync of [() => this.trimBackupsAsync(database), () => this.countDayAsync(checks)])
+      if (!this.isStopping)
+        await stepAsync();
+    if (this.isStopping)
+      return;
+    checks.start();
+    this.daily.start(checks);
   }
 
   private trimBackupsAsync(database: ShellDatabase): Promise<void> {
