@@ -52,7 +52,10 @@ export class RestartParentFixture implements IProcessStarter, AsyncDisposable {
   }
 
   public async startAsync(executable: string, launchArguments: readonly string[], environment: NodeJS.ProcessEnv, errorFile: string): Promise<number> {
-    const answer = once(this.parent, "message");
+    const answer = Promise.race([
+      once(this.parent, "message"),
+      once(this.parent, "exit").then(t => Promise.reject(new Error(`The parent ended before it answered, with exit code ${String(t[0])} and signal ${String(t[1])}.`)))
+    ]);
     this.parent.send({ executable, launchArguments, environment, errorFile });
     const [answered]: unknown[] = await answer;
     const started = Number(answered);

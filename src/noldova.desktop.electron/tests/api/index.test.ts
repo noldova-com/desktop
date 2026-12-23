@@ -83,6 +83,7 @@ export class MainProcessApiTests {
         "QuitFlow",
         "QuitOutcome",
         "QuitQuestion",
+        "QuitRefusal",
         "RestartArgumentsNotWrittenException",
         "RuntimeStarterEndedException",
         "RuntimeStarterFailedException",

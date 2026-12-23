@@ -9,5 +9,6 @@
 export enum QuitAnswer {
   Stayed = "Stayed",
   SaveFailed = "SaveFailed",
-  KeptOpen = "KeptOpen"
+  KeptOpen = "KeptOpen",
+  KeptUnsavedText = "KeptUnsavedText"
 }
