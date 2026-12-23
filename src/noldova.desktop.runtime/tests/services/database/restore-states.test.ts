@@ -36,23 +36,27 @@ export class RestoreStatesTests {
     RestoreStatesTests.COPY, `${RestoreStatesTests.COPY}-wal`
   ];
   private static readonly KINDS: ReadonlyMap<string, readonly string[]> = new Map([
-    [RestoreState.Asked, ["-ote", "-ote", "-", "-", "-hznt", "-t"]],
-    [RestoreState.Moving, ["-octe", "-ote", "-ote", "-ote", "-cte", "-t"]],
-    [RestoreState.Returning, ["-octe", "-ote", "-ote", "-ote", "-cte", "-t"]]
+    [RestoreState.Asked, ["-ote", "-", "-", "-hznt", "-t"]],
+    [RestoreState.Moving, ["-ote", "-ote", "-ote", "-cte", "-t"]],
+    [RestoreState.Returning, ["-ote", "-ote", "-ote", "-cte", "-t"]]
   ]);
 
   @TestMethod
-  @TestData(RestoreState.Asked, true, true)
-  @TestData(RestoreState.Asked, true, false)
-  @TestData(RestoreState.Moving, true, true)
-  @TestData(RestoreState.Moving, true, false)
-  @TestData(RestoreState.Moving, false, true)
-  @TestData(RestoreState.Returning, true, true)
-  @TestData(RestoreState.Returning, false, true)
-  public async keepsEveryFileAndNeverMixesTwoDatabasesFromAnyState(state: RestoreState, hasLog: boolean, isBackupGood: boolean): Promise<void> {
+  @TestData(RestoreState.Asked, true, true, "-ote")
+  @TestData(RestoreState.Asked, true, false, "-ote")
+  @TestData(RestoreState.Moving, true, true, "-o")
+  @TestData(RestoreState.Moving, true, true, "cte")
+  @TestData(RestoreState.Moving, true, false, "-o")
+  @TestData(RestoreState.Moving, true, false, "cte")
+  @TestData(RestoreState.Moving, false, true, "-octe")
+  @TestData(RestoreState.Returning, true, true, "-o")
+  @TestData(RestoreState.Returning, true, true, "cte")
+  @TestData(RestoreState.Returning, false, true, "-octe")
+  public async keepsEveryFileAndNeverMixesTwoDatabasesFromAnyState(
+    state: RestoreState, hasLog: boolean, isBackupGood: boolean, databases: string): Promise<void> {
     const problems: string[] = [];
     let runs = 0;
-    for (const files of RestoreStatesTests.combine(RestoreStatesTests.KINDS.get(state) ?? [])) {
+    for (const files of RestoreStatesTests.combine([databases, ...RestoreStatesTests.KINDS.get(state) ?? []])) {
       const steps = await RestoreStatesTests.tryAsync(state, files, hasLog, isBackupGood, "none", 0, problems);
       runs++;
       if (files.includes("e") || (!hasLog && /^(?:.{2})*.o/u.test(files)))
