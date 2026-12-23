@@ -149,11 +149,15 @@ describe("ClosingService", () => {
 
   it("lets Noldova Desktop Sample close only once the changed settings are answered, those a part changes as it saves included, also when one fails", async () => {
     const settings = TestBed.inject(PendingSettingsService);
-    const changed = Promise.withResolvers<void>();
-    const savedLate = Promise.withResolvers<void>();
-    const failed = settings.trackAsync(changed.promise).catch(() => undefined);
+    let failChange: (error: Error) => void = () => undefined;
+    let confirmLate: () => void = () => undefined;
+    const failed = settings.trackAsync(new Promise<void>((_, reject) => {
+      failChange = reject;
+    })).catch(() => undefined);
     saves.set("notes", [() => {
-      void settings.trackAsync(savedLate.promise);
+      void settings.trackAsync(new Promise<void>(resolve => {
+        confirmLate = resolve;
+      }));
       return Promise.resolve();
     }]);
     let isSettled = false;
@@ -161,10 +165,10 @@ describe("ClosingService", () => {
     const saving = TestBed.inject(ClosingService).saveAsync().finally(() => {
       isSettled = true;
     });
-    changed.reject(new Error("The disk is full."));
+    failChange(new Error("The disk is full."));
     await failed;
     const before = isSettled;
-    savedLate.resolve();
+    confirmLate();
 
     expect([before, await saving, errors, bridge.errorsLogged]).toEqual([false, true, [], []]);
   });

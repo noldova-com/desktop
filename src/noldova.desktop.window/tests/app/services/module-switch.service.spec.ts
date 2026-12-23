@@ -98,13 +98,15 @@ describe("ModuleSwitchService", () => {
 
   it("counts a change that waits for the one before it as pending until it is written", async () => {
     const switches = TestBed.inject(ModuleSwitchService);
-    const release = Promise.withResolvers<void>();
-    saving = release.promise;
+    let release: () => void = () => undefined;
+    saving = new Promise<void>(resolve => {
+      release = resolve;
+    });
     void switches.setAsync("clock.enabled", false);
     void switches.setAsync("clock.enabled", true);
 
     const settled = TestBed.inject(PendingSettingsService).settledAsync();
-    release.resolve();
+    release();
     await settled;
 
     expect(calls.at(-1)).toBe("set clock.enabled true");

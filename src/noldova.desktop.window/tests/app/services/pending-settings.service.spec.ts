@@ -17,18 +17,22 @@ describe("PendingSettingsService", () => {
 
   it("settles once every change has, one that began while it waited and one that failed included, and hands each its own outcome", async () => {
     const service = TestBed.inject(PendingSettingsService);
-    const first = Promise.withResolvers<void>();
-    const second = Promise.withResolvers<void>();
+    let failFirst: (error: Error) => void = () => undefined;
+    let finishLater: () => void = () => undefined;
     const order: string[] = [];
-    const failed = service.trackAsync(first.promise).catch((error: unknown) => error);
+    const failed = service.trackAsync(new Promise<void>((_, reject) => {
+      failFirst = reject;
+    })).catch((error: unknown) => error);
 
     const settled = service.settledAsync().then(() => order.push("settled"));
-    const later = service.trackAsync(second.promise).then(() => order.push("later"));
+    const later = service.trackAsync(new Promise<void>(resolve => {
+      finishLater = resolve;
+    })).then(() => order.push("later"));
     const full = new Error("The disk is full.");
-    first.reject(full);
+    failFirst(full);
     const failure = await failed;
     order.push("first");
-    second.resolve();
+    finishLater();
     await Promise.all([settled, later]);
 
     expect([failure, order]).toEqual([full, ["first", "later", "settled"]]);
