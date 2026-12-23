@@ -7,7 +7,7 @@
  */
 
 import type { BigIntStats } from "node:fs";
-import { link, lstat, mkdir, readFile, rmdir, unlink, writeFile } from "node:fs/promises";
+import { link, lstat, mkdir, open, readFile, rmdir, unlink } from "node:fs/promises";
 
 import "@noldova/context.core";
 
@@ -18,18 +18,17 @@ import { FileFlush } from "../files/file-flush.js";
 import { FilePresence } from "../files/file-presence.js";
 import { HeldFileRetry } from "../files/held-file-retry.js";
 import { OneStepFile } from "../files/one-step-file.js";
+import { RestoreMark } from "./restore-mark.js";
 
 export class RestoreDrive implements IRestoreDrive {
   public async identifyAsync(file: string): Promise<string | null> {
     const status = await RestoreDrive.readStatusAsync(file);
-    if (Object.isNull(status))
-      return null;
-    return status.isFile() ? [status.ino, status.size, status.mtimeNs].join(Resources.recordSeparator) : Resources.irregularFilePrint;
+    return Object.isNull(status) ? null : RestoreMark.printOf(status);
   }
 
   public async findOriginAsync(file: string): Promise<string | null> {
     const status = await RestoreDrive.readStatusAsync(file);
-    return Object.isNull(status) ? null : [status.ino, status.birthtimeNs].join(Resources.recordSeparator);
+    return Object.isNull(status) ? null : RestoreMark.originOf(status);
   }
 
   public readAsync(file: string): Promise<string | null> {
@@ -40,16 +39,23 @@ export class RestoreDrive implements IRestoreDrive {
     return OneStepFile.replaceAsync(file, text);
   }
 
-  public createAsync(file: string): Promise<void> {
-    return writeFile(file, String.empty, { flag: Resources.exclusiveWriteFlag, mode: Resources.privateFileMode });
+  public async createAsync(file: string): Promise<string> {
+    const handle = await open(file, Resources.exclusiveWriteFlag, Resources.privateFileMode);
+    try {
+      return RestoreMark.originOf(await handle.stat({ bigint: true }));
+    }
+    finally {
+      await handle.close();
+    }
   }
 
   public linkAsync(from: string, to: string): Promise<void> {
     return HeldFileRetry.runAsync(() => link(from, to));
   }
 
-  public removeAsync(file: string, print: string): Promise<void> {
+  public removeAsync(file: string, print: string, confirmAsync?: () => Promise<void>): Promise<void> {
     return HeldFileRetry.runAsync(async () => {
+      await confirmAsync?.();
       if (await this.identifyAsync(file) === print)
         await unlink(file);
     });

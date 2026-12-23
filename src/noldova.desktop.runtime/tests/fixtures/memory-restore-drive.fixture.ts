@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import path from "node:path";
+
 import "@noldova/context.core";
 
 import type { IRestoreDrive } from "../../src/interfaces/i-restore-drive.js";
@@ -16,11 +18,15 @@ export class MemoryRestoreDriveFixture implements IRestoreDrive {
   public readonly folders: Set<string> = new Set();
   public readonly births: Map<MemoryFileFixture, string> = new Map();
   public readonly late: Set<MemoryFileFixture> = new Set();
+  public readonly taken: Set<MemoryFileFixture> = new Set();
+  public readonly edited: Set<MemoryFileFixture> = new Set();
   public steps: number = 0;
   public disturbance: string = "none";
   public disturbedStep: number = 0;
   public intruders: readonly string[] = [];
+  public isIdle: boolean = false;
   private lastId: number = 100;
+  private lastMade: string = String.empty;
 
   public static nameOf(file: string): string {
     return file.replaceAll("\\", "/");
@@ -48,10 +54,17 @@ export class MemoryRestoreDriveFixture implements IRestoreDrive {
     this.steps++;
     if (this.disturbance === "cut" ? this.steps >= this.disturbedStep : this.disturbance === "failure" && this.steps === this.disturbedStep)
       throw new Error("The drive refused.");
-    if (this.disturbance === "intruder" && this.steps === this.disturbedStep)
-      for (const file of new Set([...this.intruders, MemoryRestoreDriveFixture.nameOf(target)]))
-        if (file.length > 0 && !this.files.has(file) && !this.folders.has(file) && !file.endsWith("-restore"))
-          this.add(file, "intruder");
+    if (!["none", "cut", "failure"].includes(this.disturbance) && this.steps === this.disturbedStep)
+      this.isIdle = !(this.disturbance === "intruder" ? this.intrude(target) : this.disturbLast());
+    if (this.isIdle)
+      throw new Error("The disturbance changed nothing.");
+  }
+
+  public tidy(): boolean {
+    const empty = [...this.folders].filter(t => t !== "/data" && ![...this.files.keys()].some(u => u.startsWith(`${t}/`)));
+    for (const folder of empty)
+      this.folders.delete(folder);
+    return empty.length > 0;
   }
 
   public identifyAsync(file: string): Promise<string | null> {
@@ -72,10 +85,11 @@ export class MemoryRestoreDriveFixture implements IRestoreDrive {
     await this.flushFolderAsync();
   }
 
-  public createAsync(file: string): Promise<void> {
+  public createAsync(file: string): Promise<string> {
     return this.change(file, () => {
       this.requireVacant(file);
-      this.add(file, "copy", String.empty);
+      this.lastMade = MemoryRestoreDriveFixture.nameOf(file);
+      return this.add(file, "copy", String.empty).origin;
     });
   }
 
@@ -85,15 +99,18 @@ export class MemoryRestoreDriveFixture implements IRestoreDrive {
       if (Object.isUndefined(source))
         throw new Error("Nothing to link.");
       this.requireVacant(to);
+      this.lastMade = MemoryRestoreDriveFixture.nameOf(to);
+      if (!this.isFolder(path.posix.dirname(this.lastMade)))
+        throw new Error("ENOENT");
       this.files.set(MemoryRestoreDriveFixture.nameOf(to), source);
     });
   }
 
-  public removeAsync(file: string, print: string): Promise<void> {
-    return this.change(file, () => {
-      if (this.find(file)?.print === print)
-        this.files.delete(MemoryRestoreDriveFixture.nameOf(file));
-    });
+  public async removeAsync(file: string, print: string, confirmAsync?: () => Promise<void>): Promise<void> {
+    await this.change(file, () => undefined);
+    await confirmAsync?.();
+    if (this.find(file)?.print === print)
+      this.files.delete(MemoryRestoreDriveFixture.nameOf(file));
   }
 
   public createFolderAsync(place: string): Promise<boolean> {
@@ -115,6 +132,30 @@ export class MemoryRestoreDriveFixture implements IRestoreDrive {
 
   public flushFolderAsync(): Promise<void> {
     return this.change(String.empty, () => undefined);
+  }
+
+  private intrude(target: string): boolean {
+    const vacant = [...new Set([...this.intruders, MemoryRestoreDriveFixture.nameOf(target)])]
+      .filter(t => t.length > 0 && !this.files.has(t) && !this.folders.has(t) && !t.endsWith("-restore"));
+    for (const file of vacant)
+      this.add(file, "intruder");
+    return vacant.length > 0;
+  }
+
+  private disturbLast(): boolean {
+    const file = this.files.get(this.lastMade);
+    if (Object.isUndefined(file) || (this.disturbance === "edited" && file.owner === "copy" && file.text !== "copy"))
+      return false;
+    if (this.disturbance === "edited") {
+      file.text = `${file.text} edited`;
+      file.version++;
+      this.edited.add(file);
+      return true;
+    }
+    this.add(this.lastMade, "intruder");
+    if (![...this.files.values()].includes(file))
+      this.taken.add(file);
+    return true;
   }
 
   private isFolder(folder: string): boolean {

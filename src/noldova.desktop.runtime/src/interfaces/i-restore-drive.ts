@@ -15,11 +15,11 @@ export interface IRestoreDrive {
 
   replaceAsync(file: string, text: string): Promise<void>;
 
-  createAsync(file: string): Promise<void>;
+  createAsync(file: string): Promise<string>;
 
   linkAsync(from: string, to: string): Promise<void>;
 
-  removeAsync(file: string, print: string): Promise<void>;
+  removeAsync(file: string, print: string, confirmAsync?: () => Promise<void>): Promise<void>;
 
   createFolderAsync(folder: string): Promise<boolean>;
 

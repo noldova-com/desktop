@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { createReadStream, createWriteStream } from "node:fs";
+import { createReadStream, lstatSync } from "node:fs";
+import { open } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pipeline } from "node:stream/promises";
@@ -15,6 +16,7 @@ import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 
 import { BackupVerificationException } from "../../exceptions/backup-verification.exception.js";
+import { RuntimeException } from "../../exceptions/runtime.exception.js";
 import type { IRestoreSource } from "../../interfaces/i-restore-source.js";
 import type { Migration } from "../../models/migration.js";
 import { Resources } from "../../resources.js";
@@ -24,6 +26,7 @@ import { BackupGuard } from "./backup-guard.js";
 import { BackupSpace } from "./backup-space.js";
 import { DatabaseIo } from "./database-io.js";
 import { MigrationHistory } from "./migration-history.js";
+import { RestoreMark } from "./restore-mark.js";
 import { RestoreSources } from "./restore-sources.js";
 
 export class RestoreSource implements IRestoreSource {
@@ -50,16 +53,24 @@ export class RestoreSource implements IRestoreSource {
     return BackupSpace.requireAsync(this.locate(backup), this.folder);
   }
 
-  public async fillAsync(backup: string, copy: string): Promise<void> {
+  public async fillAsync(backup: string, copy: string, origin: string): Promise<void> {
     const guard = await BackupGuard.holdAsync(this.backupsFolder);
     try {
-      await pipeline(createReadStream(this.locate(backup)), createWriteStream(copy, { flags: Resources.existingWriteFlag }));
+      const handle = await open(copy, Resources.existingWriteFlag);
+      try {
+        if (RestoreMark.originOf(await handle.stat({ bigint: true })) !== origin)
+          throw new RuntimeException(Resources.restoredCopyUnknown);
+        await pipeline(createReadStream(this.locate(backup)), handle.createWriteStream({ start: 0 }));
+      }
+      finally {
+        await handle.close();
+      }
     }
     finally {
       guard.release();
     }
     const madeAt = BackupFileName.parseStamp(String(Resources.backupStampPattern.exec(backup)?.[1]));
-    DatabaseIo.run(copy, () => this.mark(copy, madeAt));
+    DatabaseIo.run(copy, () => this.mark(copy, origin, madeAt));
     await FileFlush.flushAsync(copy);
   }
 
@@ -78,10 +89,14 @@ export class RestoreSource implements IRestoreSource {
       throw new BackupVerificationException(new ExceptionOptions(problem));
   }
 
-  private mark(copy: string, madeAt: Date): void {
+  private mark(copy: string, origin: string, madeAt: Date): void {
+    RestoreSource.requireOwn(copy, origin);
+    if (Resources.databaseFileSuffixes.some(t => t.length > 0 && !Object.isUndefined(lstatSync(`${copy}${t}`, { throwIfNoEntry: false }))))
+      throw new RuntimeException(Resources.restoredCopyUnknown);
     const connection = new DatabaseSync(copy);
     try {
       this.requireHistory(connection);
+      RestoreSource.requireOwn(copy, origin);
       connection.exec(Resources.rollbackJournalStatement);
       connection.exec(Resources.memoryJournalStatement);
       connection.exec(Resources.createRestoredStatement);
@@ -91,6 +106,12 @@ export class RestoreSource implements IRestoreSource {
     finally {
       connection.close();
     }
+  }
+
+  private static requireOwn(copy: string, origin: string): void {
+    const status = lstatSync(copy, { bigint: true, throwIfNoEntry: false });
+    if (Object.isUndefined(status) || RestoreMark.originOf(status) !== origin)
+      throw new RuntimeException(Resources.restoredCopyUnknown);
   }
 
   private requireHistory(connection: DatabaseSync): void {

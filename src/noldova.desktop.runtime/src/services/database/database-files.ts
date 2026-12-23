@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 
 import { RestoreUnfinishedException } from "../../exceptions/restore-unfinished.exception.js";
+import { RuntimeException } from "../../exceptions/runtime.exception.js";
 import type { IRestoreDrive } from "../../interfaces/i-restore-drive.js";
 import { DatabaseSet } from "../../models/database-set.js";
 import { Resources } from "../../resources.js";
@@ -37,8 +38,8 @@ export class DatabaseFiles {
     const suffixes = isDatabaseLast ? [...Resources.databaseFileSuffixes].reverse() : Resources.databaseFileSuffixes;
     for (const suffix of suffixes) {
       const print = files.find(suffix);
-      if (!Object.isNull(print))
-        await this.moveOneAsync(`${from}${suffix}`, `${to}${suffix}`, print);
+      if (!Object.isNull(print) && await this.drive.identifyAsync(`${from}${suffix}`) === print)
+        await this.moveOneAsync(files, suffix, print, from, to);
     }
   }
 
@@ -50,16 +51,26 @@ export class DatabaseFiles {
     }
   }
 
-  private async moveOneAsync(from: string, to: string, print: string): Promise<void> {
-    if (await this.drive.identifyAsync(from) !== print)
-      return;
-    const there = await this.drive.identifyAsync(to);
-    if (Object.isNull(there))
-      await this.drive.linkAsync(from, to);
-    else if (there !== print)
+  private async makeRoomAsync(files: DatabaseSet, to: string): Promise<void> {
+    const folder = path.dirname(to);
+    if (await this.drive.createFolderAsync(folder))
+      await this.drive.flushFolderAsync(path.dirname(folder));
+    if (!(await this.readAsync(to)).isWithin(files))
       throw new RestoreUnfinishedException(to, new ExceptionOptions(Resources.formatRestoreBlocked(to)));
-    await this.drive.flushFolderAsync(path.dirname(to));
-    await this.drive.removeAsync(from, print);
-    await this.drive.flushFolderAsync(path.dirname(from));
+  }
+
+  private async requireAsync(file: string, print: string): Promise<void> {
+    if (await this.drive.identifyAsync(file) !== print)
+      throw new RuntimeException(Resources.formatRestoreBlocked(file));
+  }
+
+  private async moveOneAsync(files: DatabaseSet, suffix: string, print: string, from: string, to: string): Promise<void> {
+    const [source, target] = [`${from}${suffix}`, `${to}${suffix}`];
+    await this.makeRoomAsync(files, to);
+    if (Object.isNull(await this.drive.identifyAsync(target)))
+      await this.drive.linkAsync(source, target);
+    await this.drive.flushFolderAsync(path.dirname(target));
+    await this.drive.removeAsync(source, print, () => this.requireAsync(target, print));
+    await this.drive.flushFolderAsync(path.dirname(source));
   }
 }

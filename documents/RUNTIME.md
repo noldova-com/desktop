@@ -522,13 +522,15 @@ SQLite holds every durable record.
     The request names that folder and those files before the first of them moves, so a start after a cut-off finishes the move.
     The person is told where they are with `desktop.databaseNotRestored`, before the request goes.
   - A move gives the file a second name with a hard link, which fails when something has that name already, flushes the folder and then removes the first name.
-    Every try checks first that the old name still belongs to the same file.
+    Every try checks first that both names still belong to that file, and a move goes only where no file of another set is.
+    A folder that someone deleted meanwhile is made again.
   - The request goes only once exactly the restored set, or exactly the old one, was seen in the database's place; until then nothing opens the module's database.
-    The runtime looks once more after the request went, and writes it again when anything else is there by then.
+    The runtime looks right before each try to remove the request, and once more after it went, and writes it again when anything else is there by then.
     When a file that belongs to a set in a found folder is still at its old place, the module stays closed too, and the next start brings the set together.
     When an old file can't be found any more on the way back, the old files stay in the damaged folder and the next start tries the restore again.
   - A start that was cut off at any step goes on from the state it finds.
-    It checks the copy it finds in full again first: that it is its own and unchanged, its migrations and its content.
+    The copy is written through the handle that created it, and the request holds its size and time before its check, so a copy that changed during the check isn't used and is kept in a folder of its own.
+    A start checks the copy it finds in full again first: that it is its own and unchanged, its migrations and its content.
     A new request while a restore is in `Moving` or `Returning` changes nothing: the next start finishes the one under way.
     A new request in `Asked` keeps the earlier one's timestamp and what it knows of its copy and of the files it moved.
   - A request that can't be read keeps the module closed, and nothing is moved or removed.

@@ -26,9 +26,9 @@ export class SteppingRestoreDriveFixture extends RestoreDrive {
     await super.replaceAsync(file, text);
   }
 
-  public override async createAsync(file: string): Promise<void> {
+  public override async createAsync(file: string): Promise<string> {
     await this.takeStepAsync("create", file);
-    await super.createAsync(file);
+    return super.createAsync(file);
   }
 
   public override async linkAsync(from: string, to: string): Promise<void> {
@@ -36,9 +36,9 @@ export class SteppingRestoreDriveFixture extends RestoreDrive {
     await super.linkAsync(from, to);
   }
 
-  public override async removeAsync(file: string, print: string): Promise<void> {
+  public override async removeAsync(file: string, print: string, confirmAsync?: () => Promise<void>): Promise<void> {
     await this.takeStepAsync("remove", file);
-    await super.removeAsync(file, print);
+    await super.removeAsync(file, print, confirmAsync);
   }
 
   public override async createFolderAsync(folder: string): Promise<boolean> {

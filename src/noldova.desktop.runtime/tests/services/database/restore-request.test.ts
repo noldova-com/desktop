@@ -82,16 +82,18 @@ export class RestoreRequestTests {
   }
 
   @TestMethod
-  public async keepsWhatAnEarlierRequestKnowsOfItsCopyAndOfTheFilesItMoved(): Promise<void> {
+  @TestData(null)
+  @TestData("8 5 2")
+  public async keepsWhatAnEarlierRequestKnowsOfItsCopyAndOfTheFilesItMoved(copy: string | null): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const database = path.join(folder.path, "notes.sqlite");
     const found = new FoundSet("found-1", ["copy", "damaged-1"], DatabaseSet.ofDatabase("7 6 1"));
-    await new RestoreRequest(RestoreRequestTests.OLDER, "20261002T080000Z", RestoreState.Asked, "9 1", null, DatabaseSet.none, null, [found])
+    await new RestoreRequest(RestoreRequestTests.OLDER, "20261002T080000Z", RestoreState.Asked, "9 1", copy, DatabaseSet.none, null, [found])
       .writeAsync(database);
 
     await RestoreRequestTests.askAsync(database, []);
 
-    Assert.areEqual(`${RestoreRequestTests.BACKUP}\n20261002T080000Z\nAsked\n9 1\n\n|||\n\nfound-1:copy,damaged-1:7 6 1|||\n`,
+    Assert.areEqual(`${RestoreRequestTests.BACKUP}\n20261002T080000Z\nAsked\n9 1\n${copy ?? String.empty}\n|||\n\nfound-1:copy,damaged-1:7 6 1|||\n`,
       await readFile(`${database}-restore`, "utf8"));
     Assert.areEqual(await readFile(`${database}-restore`, "utf8"), String(await RestoreRequest.readAsync(database)));
   }

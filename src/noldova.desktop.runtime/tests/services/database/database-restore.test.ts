@@ -176,6 +176,73 @@ export class DatabaseRestoreTests {
   }
 
   @TestMethod
+  public async keepsACopyThatWasChangedDuringItsCheckAndDoesNotUseIt(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DatabaseRestoreTests.prepareAsync(folder.path);
+    await DatabaseRestoreTests.requestAsync(directory);
+    const file = directory.locateModuleDatabase("notes");
+    let changed = Buffer.alloc(0);
+    const source = new RestoreSource("notes", directory.backupsFolder, path.dirname(file), DatabaseRestoreTests.MIGRATIONS, async copy => {
+      changed = (await readFile(copy)).fill(7, 5000, 5100);
+      await writeFile(copy, changed);
+      return null;
+    });
+
+    const failure = await DatabaseRestoreTests.runAsync(new DatabaseRestore(file, source, new AbortController().signal, settings.diagnostics));
+
+    const found = `notes.sqlite-found-${DatabaseRestoreTests.STAMP}`;
+    Assert.areEqual("The copy changed after this restore made it.", failure instanceof Error ? failure.message : String.empty);
+    Assert.areEqual([...DatabaseRestoreTests.UNTOUCHED.split(","), found, `${found}/notes.sqlite`].sort().join(),
+      await DatabaseRestoreTests.listAsync(directory));
+    Assert.isTrue(changed.length > 5100 && changed.equals(await readFile(path.join(path.dirname(file), found, "notes.sqlite"))));
+  }
+
+  @TestMethod
+  public async keepsTheDatabaseWhenAnotherFileTakesItsNewNameBeforeTheOldOneGoes(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DatabaseRestoreTests.prepareAsync(folder.path);
+    await DatabaseRestoreTests.requestAsync(directory);
+    const target = path.join(DatabaseRestoreTests.locateAside(directory), "notes.sqlite");
+    const drive: SteppingRestoreDriveFixture = new SteppingRestoreDriveFixture(async (_step, name) => {
+      if (name !== "remove notes.sqlite" || drive.steps.filter(t => t === name).length > 1)
+        return;
+      await rm(target);
+      await writeFile(target, "theirs");
+    });
+
+    const restore = DatabaseRestoreTests.create(directory, settings, drive);
+    const outcome = await restore.runAsync();
+    await restore.finishAsync();
+
+    Assert.isTrue(outcome.failure instanceof Error);
+    Assert.areEqual("damaged log", await DatabaseRestoreTests.readPairAsync(path.dirname(directory.locateModuleDatabase("notes"))));
+    Assert.areEqual("theirs", await readFile(path.join(String(outcome.foundFolders[0]), "notes.sqlite"), "utf8"));
+  }
+
+  @TestMethod
+  public async keepsItsRequestWhenALogAppearsBeforeTheRequestGoes(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DatabaseRestoreTests.prepareAsync(folder.path);
+    await DatabaseRestoreTests.requestAsync(directory);
+    const file = directory.locateModuleDatabase("notes");
+    const source = new RestoreSource("notes", directory.backupsFolder, path.dirname(file), DatabaseRestoreTests.MIGRATIONS, () => Promise.resolve(null));
+    const drive = new SteppingRestoreDriveFixture((_step, name) =>
+      name === "remove notes.sqlite-restore" ? writeFile(`${file}-wal`, "theirs") : Promise.resolve());
+
+    const restore = new DatabaseRestore(file, source, new AbortController().signal, settings.diagnostics, drive);
+    await Assert.throwsAsync(() => DatabaseRestoreTests.runAsync(restore), RestoreUnfinishedException);
+    const isWaiting = (await DatabaseRestoreTests.listAsync(directory)).includes("notes.sqlite-restore");
+    await DatabaseRestoreTests.runAsync(DatabaseRestoreTests.create(directory, settings));
+
+    const found = `notes.sqlite-found-${DatabaseRestoreTests.STAMP}`;
+    Assert.isTrue(isWaiting);
+    Assert.areEqual("restored", await DatabaseRestoreTests.describeWholeAsync(directory, `,${found},${found}/notes.sqlite-wal`));
+  }
+
+  @TestMethod
   public async putsTheDatabaseBackThoughAnotherProgramLeftAFileInItsFolder(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();

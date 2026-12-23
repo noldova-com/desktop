@@ -77,19 +77,23 @@ export class RestoreRequest {
   }
 
   public askedAgain(backup: string = this.backup): RestoreRequest {
-    return new RestoreRequest(backup, this.stamp, RestoreState.Asked, this.origin, null, DatabaseSet.none, null, this.found);
+    return new RestoreRequest(backup, this.stamp, RestoreState.Asked, this.origin, this.isUnderWay ? null : this.copy, DatabaseSet.none, null, this.found);
   }
 
-  public withOrigin(origin: string | null): RestoreRequest {
-    return new RestoreRequest(this.backup, this.stamp, this.state, origin, this.copy, this.old, this.damagedPlace, this.found);
+  public withOrigin(origin: string): RestoreRequest {
+    return new RestoreRequest(this.backup, this.stamp, this.state, origin, null, this.old, this.damagedPlace, this.found);
+  }
+
+  public withCopy(copy: string | null): RestoreRequest {
+    return new RestoreRequest(this.backup, this.stamp, this.state, this.origin, copy, this.old, this.damagedPlace, this.found);
   }
 
   public withFound(found: readonly FoundSet[]): RestoreRequest {
     return new RestoreRequest(this.backup, this.stamp, this.state, this.origin, this.copy, this.old, this.damagedPlace, found);
   }
 
-  public moving(copy: string, old: DatabaseSet, damagedPlace: string | null): RestoreRequest {
-    return new RestoreRequest(this.backup, this.stamp, RestoreState.Moving, null, copy, old, damagedPlace, this.found);
+  public moving(old: DatabaseSet, damagedPlace: string | null): RestoreRequest {
+    return new RestoreRequest(this.backup, this.stamp, RestoreState.Moving, null, this.copy, old, damagedPlace, this.found);
   }
 
   public returning(): RestoreRequest {

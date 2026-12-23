@@ -67,12 +67,17 @@ export class RestoreSteps {
     const request = RestoreRequest.locate(this.file);
     const print = await this.drive.identifyAsync(request);
     if (!Object.isNull(print))
-      await this.drive.removeAsync(request, print);
+      await this.drive.removeAsync(request, print, () => this.requireSettledAsync());
     await this.drive.flushFolderAsync(path.dirname(this.file));
     if ((await this.files.readAsync(this.file)).equals(this.settled))
       return;
     await this.enterAsync(this.request);
     throw new RestoreUnfinishedException(this.file, new ExceptionOptions(Resources.restoredFilesUnknown));
+  }
+
+  private async requireSettledAsync(): Promise<void> {
+    if (!(await this.files.readAsync(this.file)).equals(this.settled))
+      throw new RestoreUnfinishedException(this.file, new ExceptionOptions(Resources.restoredFilesUnknown));
   }
 
   private get damagedFolder(): string | null {
@@ -93,13 +98,12 @@ export class RestoreSteps {
     catch (error) {
       if (this.signal.aborted || error instanceof RestoreUnfinishedException)
         throw error;
-      if (await this.isAnyFoundSplitAsync())
-        throw new RestoreUnfinishedException(this.file, new ExceptionOptions(error));
       if (this.request.state !== RestoreState.Asked) {
         await this.enterAsync(this.request.returning());
         return error;
       }
       await this.discardOwnCopyAsync();
+      await this.clearAsync([Resources.copyPlace]);
       if (!Object.isNull(this.reservedPlace))
         await this.drive.removeEmptyFolderAsync(path.dirname(this.locate(this.reservedPlace)));
       if (!(await this.files.readAsync(this.file)).hasDatabase)
@@ -114,18 +118,18 @@ export class RestoreSteps {
     await this.clearAsync([Resources.copyPlace]);
     await this.source.protectAsync(this.request.backup);
     await this.source.requireSpaceAsync(this.request.backup);
-    await this.drive.createAsync(copy);
-    await this.enterAsync(this.request.withOrigin(await this.drive.findOriginAsync(copy)));
-    await this.source.fillAsync(this.request.backup, copy);
-    await this.source.checkAsync(copy);
-    this.isCopySound = true;
+    const origin = await this.drive.createAsync(copy);
+    await this.enterAsync(this.request.withOrigin(origin));
+    await this.source.fillAsync(this.request.backup, copy, origin);
     const made = (await this.files.readAsync(copy)).find(String.empty);
-    if (Object.isNull(made) || await this.drive.findOriginAsync(copy) !== this.request.origin)
+    if (await this.drive.findOriginAsync(copy) !== origin)
       throw new RuntimeException(Resources.restoredCopyUnknown);
+    await this.enterAsync(this.request.withCopy(made));
+    await this.checkCopyAsync(copy);
     const old = await this.files.readAsync(this.file);
     this.reservedPlace = old.isEmpty ? null : await this.reserveAsync(Resources.damagedPlace);
     await this.drive.flushFolderAsync(path.dirname(this.file));
-    await this.enterAsync(this.request.moving(made, old, this.reservedPlace));
+    await this.enterAsync(this.request.moving(old, this.reservedPlace));
   }
 
   private async discardOwnCopyAsync(): Promise<void> {
@@ -133,23 +137,40 @@ export class RestoreSteps {
     const print = await this.drive.identifyAsync(copy);
     if (Object.isNull(print))
       return;
-    if (Resources.emptyFilePrintPattern.test(print) || await this.drive.findOriginAsync(copy) === this.request.origin)
+    const isOwn = Object.isNull(this.request.copy) ? await this.drive.findOriginAsync(copy) === this.request.origin : print === this.request.copy;
+    if (isOwn || Resources.emptyFilePrintPattern.test(print))
       await this.drive.removeAsync(copy, print);
   }
 
   private async replaceAsync(): Promise<void> {
     await this.clearAsync(this.places);
     const copy = this.locate(Resources.copyPlace);
-    const place = this.copy.isWithin(await this.files.readAsync(this.file)) ? this.file : copy;
-    if (!this.copy.isWithin(await this.files.readAsync(place)))
-      throw new RuntimeException(Resources.restoredCopyUnknown);
+    const isInPlace = this.copy.isWithin(await this.files.readAsync(this.file));
+    if (isInPlace)
+      await this.moveOldAsync();
     if (!this.isCopySound)
-      await this.source.checkAsync(place);
-    this.isCopySound = true;
-    if (!Object.isNull(this.request.damagedPlace))
-      await this.files.moveAsync(this.request.old, this.file, this.locate(this.request.damagedPlace));
+      await this.checkCopyAsync(isInPlace ? this.file : copy);
+    await this.moveOldAsync();
     await this.files.moveAsync(this.copy, copy, this.file);
     await this.requireInPlaceAsync(this.copy);
+  }
+
+  private async checkCopyAsync(file: string): Promise<void> {
+    await this.requireCopyAsync(file);
+    await this.source.checkAsync(file);
+    await this.requireCopyAsync(file);
+    this.isCopySound = true;
+  }
+
+  private async requireCopyAsync(file: string): Promise<void> {
+    const present = await this.files.readAsync(file);
+    if (!present.hasDatabase || !present.equals(this.copy))
+      throw new RuntimeException(Resources.restoredCopyUnknown);
+  }
+
+  private async moveOldAsync(): Promise<void> {
+    if (!Object.isNull(this.request.damagedPlace))
+      await this.files.moveAsync(this.request.old, this.file, this.locate(this.request.damagedPlace));
   }
 
   private async returnAsync(): Promise<void> {
@@ -197,13 +218,6 @@ export class RestoreSteps {
     const moved = new FoundSet(await this.reserveAsync(Resources.foundPlace), [...found.sources, found.place], found.files);
     await this.enterAsync(this.request.withFound(this.request.found.map(t => t === found ? moved : t)));
     await this.moveFoundAsync(moved);
-  }
-
-  private async isAnyFoundSplitAsync(): Promise<boolean> {
-    for (const found of this.request.found)
-      if (await this.isWaitingAsync(found) && await this.holdsAnyAsync(found.place, found.files))
-        return true;
-    return false;
   }
 
   private async isWaitingAsync(found: FoundSet): Promise<boolean> {

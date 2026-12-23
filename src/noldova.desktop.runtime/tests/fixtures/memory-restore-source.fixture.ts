@@ -28,12 +28,12 @@ export class MemoryRestoreSourceFixture implements IRestoreSource {
     await this.drive.flushFolderAsync();
   }
 
-  public async fillAsync(_backup: string, copy: string): Promise<void> {
+  public async fillAsync(_backup: string, copy: string, origin: string): Promise<void> {
     for (const text of ["half", "copy"]) {
       await this.drive.flushFolderAsync();
       const file = this.drive.find(copy);
-      if (Object.isUndefined(file))
-        throw new Error("There is no copy.");
+      if (file?.origin !== origin)
+        throw new Error("The copy is another file.");
       file.text = text;
       file.version++;
     }

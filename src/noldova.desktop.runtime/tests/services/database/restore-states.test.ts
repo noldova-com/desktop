@@ -58,7 +58,7 @@ export class RestoreStatesTests {
       if (files.includes("e") || (!hasLog && /^(?:.{2})*.o/u.test(files)))
         continue;
       for (let step = 1; step <= steps; step++)
-        for (const disturbance of ["cut", "failure", "intruder at the target", "intruder as the database", "intruder as the log"]) {
+        for (const disturbance of RestoreStatesTests.listDisturbances(files)) {
           await RestoreStatesTests.tryAsync(state, files, hasLog, isBackupGood, disturbance, step, problems);
           runs++;
         }
@@ -67,6 +67,21 @@ export class RestoreStatesTests {
     const kinds = Map.groupBy(problems, t => t.split(": ")[1]);
     Assert.areEqual(String.empty, [...kinds.values()].map(t => `${t.length} times ${String(t[0])}`).join("\n"), `${problems.length} of ${runs}`);
     Assert.isTrue(runs > 100, String(runs));
+  }
+
+  @TestMethod
+  @TestData(RestoreState.Moving, "restored")
+  @TestData(RestoreState.Returning, "as it was")
+  public async makesAFoundFolderAgainThatAPersonDeleted(state: RestoreState, expected: string): Promise<void> {
+    const drive = await RestoreStatesTests.prepareAsync(state, state === RestoreState.Moving ? "t-ooc-" : "t-oo--", true);
+    const theirs = drive.find(RestoreStatesTests.LIVE);
+    const request = String(await drive.readAsync(`${RestoreStatesTests.LIVE}-restore`));
+    drive.add(`${RestoreStatesTests.LIVE}-restore`, "request", `${request}found-1:live:${String(theirs?.print)}|||\n`);
+
+    const outcome = await RestoreStatesTests.startAsync(drive, true, new Set());
+
+    Assert.areEqual(expected, Object.isNull(outcome) ? "closed" : Object.isNull(outcome.failure) ? "restored" : "as it was");
+    Assert.areEqual(theirs, drive.find(`${RestoreStatesTests.LIVE}-found-${RestoreStatesTests.STAMP}/notes.sqlite`));
   }
 
   @TestMethod
@@ -102,13 +117,18 @@ export class RestoreStatesTests {
     Assert.areEqual(expected, Object.isNull(outcome) ? "closed" : Object.isNull(outcome.failure) && text === "copy" ? "restored" : "as it was");
   }
 
+  private static listDisturbances(files: string): readonly string[] {
+    const listed = ["cut", "cut and tidied", "failure", "intruder at the target", "intruder as the database", "intruder as the log"];
+    return files.split("t").length > 2 ? listed : [...listed, "replaced", "edited"];
+  }
+
   private static async tryAsync(
     state: RestoreState, files: string, hasLog: boolean, isBackupGood: boolean, disturbance: string, step: number,
     problems: string[]): Promise<number> {
     const drive = await RestoreStatesTests.prepareAsync(state, files, hasLog);
     const seeded = new Map(drive.files);
     const isIntruder = disturbance.startsWith("intruder");
-    drive.disturbance = isIntruder ? "intruder" : disturbance;
+    drive.disturbance = isIntruder ? "intruder" : String(disturbance.split(" ")[0]);
     drive.disturbedStep = step;
     drive.intruders = disturbance.endsWith("database") ? [RestoreStatesTests.LIVE] : disturbance.endsWith("log") ? [`${RestoreStatesTests.LIVE}-wal`] : [];
     let steps = 0;
@@ -126,9 +146,11 @@ export class RestoreStatesTests {
       for (const [name, file] of drive.files)
         if (file.owner === "intruder" && !known.has(file) && !placed.has(name))
           placed.set(name, file);
-      if (disturbance === "cut")
+      if (drive.disturbance === "cut")
         drive.disturbance = "none";
-      const after = RestoreStatesTests.describe(drive).replace(/\n\d+ 7\n/u, "\n");
+      if (drive.isIdle || (start === 1 && disturbance === "cut and tidied" && !drive.tidy()))
+        return steps;
+      const after = RestoreStatesTests.describe(drive).replace(/\nAsked\n\d+ 7\n[\d ]*\n/u, "\nAsked\n");
       isResting = after === before;
       before = after;
     }
@@ -142,7 +164,8 @@ export class RestoreStatesTests {
     outcome: RestoreOutcome | null, told: ReadonlySet<string>): string | null {
     const kept = new Set(drive.files.values());
     for (const [file, name] of drive.births)
-      if (!["copy", "request"].includes(file.owner) && (!kept.has(file) || file.version !== 1))
+      if (file.owner !== "request" && (file.owner !== "copy" || drive.edited.has(file)) && !drive.taken.has(file)
+        && (!kept.has(file) || (file.version !== 1 && !drive.edited.has(file))))
         return `lost ${file.owner} of ${name}`;
     const sets = Map.groupBy([...drive.files].filter(([, file]) => file.owner !== "request"), ([name]) => RestoreStatesTests.baseOf(name));
     for (const [name, files] of sets) {
@@ -151,7 +174,7 @@ export class RestoreStatesTests {
       const isOnePlace = new Set(files.map(([, file]) => RestoreStatesTests.baseOf(drive.births.get(file)))).size === 1;
       const isApart = files.some(([, file]) => file.owner === "old") && files.some(([, file]) => drive.late.has(file));
       const isOneSet = isOneOwner || (isOnePlace && !isApart);
-      if (name !== RestoreStatesTests.LIVE && isMoved && !isOneSet)
+      if (name !== RestoreStatesTests.LIVE && isMoved && !isOneSet && drive.taken.size === 0)
         return `mixed ${name}`;
       if (name.includes("-found-") && isMoved && !Object.isNull(outcome) && !told.has(path.posix.dirname(name)))
         return `untold ${name}`;

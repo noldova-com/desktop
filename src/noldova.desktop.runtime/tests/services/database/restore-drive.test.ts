@@ -54,8 +54,7 @@ export class RestoreDriveTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const drive = new RestoreDrive();
     const [first, second, other] = ["first", "second", "other"].map(t => path.join(folder.path, t));
-    await drive.createAsync(String(first));
-    const origin = await drive.findOriginAsync(String(first));
+    const origin = await drive.createAsync(String(first));
     await writeFile(String(first), "ours");
     const print = String(await drive.identifyAsync(String(first)));
     await drive.linkAsync(String(first), String(second));
@@ -72,6 +71,31 @@ export class RestoreDriveTests {
     Assert.areEqual("first", (await readdir(folder.path)).join());
     Assert.isNull(await drive.identifyAsync(String(second)));
     Assert.isNull(await drive.findOriginAsync(String(second)));
+  }
+
+  @TestMethod
+  public async asksBeforeEveryTryWhetherItMayStillRemoveTheFile(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "file");
+    await writeFile(file, "ours");
+    const drive = new RestoreDrive();
+    const print = String(await drive.identifyAsync(file));
+    let asked = 0;
+    const removing = mock.method(fs.promises, "unlink", () =>
+      Promise.reject(Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" })));
+    syncBuiltinESMExports();
+    let error: Error;
+    try {
+      error = await Assert.throwsAsync(() => drive.removeAsync(file, print, () =>
+        ++asked === 3 ? Promise.reject(new Error("The other name changed.")) : Promise.resolve()), Error);
+    }
+    finally {
+      removing.mock.restore();
+      syncBuiltinESMExports();
+    }
+
+    Assert.areEqual("The other name changed. 3 2", `${error.message} ${asked} ${removing.mock.callCount()}`);
+    Assert.areEqual("ours", await readFile(file, "utf8"));
   }
 
   @TestMethod

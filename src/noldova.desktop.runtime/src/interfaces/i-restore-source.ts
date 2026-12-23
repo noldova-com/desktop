@@ -11,7 +11,7 @@ export interface IRestoreSource {
 
   requireSpaceAsync(backup: string): Promise<void>;
 
-  fillAsync(backup: string, copy: string): Promise<void>;
+  fillAsync(backup: string, copy: string, origin: string): Promise<void>;
 
   checkAsync(file: string): Promise<void>;
 }
