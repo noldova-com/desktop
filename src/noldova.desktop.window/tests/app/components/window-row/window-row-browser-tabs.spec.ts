@@ -148,6 +148,16 @@ describe("The browser-style document tabs in the window row", () => {
       expect(Math.abs(tab.width - width)).toBeLessThan(0.5);
   }
 
+  function expectFilledTabs(): void {
+    for (const tab of tabs().querySelectorAll<HTMLElement>("nol-tab")) {
+      const [outer, pill, close] = [tab.getBoundingClientRect(), DomFixture.one(tab, ".nol-tab-pill").getBoundingClientRect(), DomFixture.one(tab, ".nol-tab-close").getBoundingClientRect()];
+      const style = getComputedStyle(tab);
+      expect(pill.left - outer.left).toBeCloseTo(Number.parseFloat(style.paddingInlineStart), 0);
+      expect(outer.right - pill.right).toBeCloseTo(Number.parseFloat(style.paddingInlineEnd), 0);
+      expect(pill.right - close.right).toBeLessThan(close.width / 2);
+    }
+  }
+
   for (const platform of ["win32", "darwin", "linux"])
     it(`gives a few tabs the kit's full 16rem each with the new-tab button right after the last and no overflow, on ${platform}`, async () => {
       useTitleBar("browser", true);
@@ -155,6 +165,7 @@ describe("The browser-style document tabs in the window row", () => {
       const rowEnd = box(".nol-window-row-tabs .nol-tab-group-row-end");
 
       expectEqualTabs(AppearanceFixture.toPixels(16));
+      expectFilledTabs();
       expect(Math.abs(rowEnd.left - (boxes().at(-1)?.right ?? Number.NaN))).toBeLessThan(0.5);
       expect(DomFixture.one(row(), ".nol-tab-group-row-end button").getAttribute("aria-label")).toBe("New note");
       expect([tabs().querySelector(".nol-tab-group-overflow"), tabs().querySelector(".nol-tab-group-actions nol-tab-row-actions")]).toEqual([null, null]);
@@ -176,6 +187,7 @@ describe("The browser-style document tabs in the window row", () => {
     const actions = box(".nol-window-row-tabs .nol-tab-group-actions");
 
     expectEqualTabs(AppearanceFixture.toPixels(4.5));
+    expectFilledTabs();
     expect(shownCloses().length).toBe(12);
     expect(tabs().querySelector(".nol-tab-group-overflow")).not.toBeNull();
     expect(rowEnd.width).toBeGreaterThan(0);
