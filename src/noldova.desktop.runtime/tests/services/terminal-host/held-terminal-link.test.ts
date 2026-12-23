@@ -12,22 +12,28 @@ import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Failure, FailureCode } from "@noldova/desktop.protocol";
+import { Failure, FailureCode, Response } from "@noldova/desktop.protocol";
 
+import { PseudoTerminalStopOutcome } from "../../../src/enums/pseudo-terminal-stop-outcome.js";
 import { ConnectionClosedException } from "../../../src/exceptions/connection-closed.exception.js";
 import { MethodFailureException } from "../../../src/exceptions/method-failure.exception.js";
 import { PseudoTerminalKeyTakenException } from "../../../src/exceptions/pseudo-terminal-key-taken.exception.js";
 import { PseudoTerminalNotFoundException } from "../../../src/exceptions/pseudo-terminal-not-found.exception.js";
 import type { IPseudoTerminalExit } from "../../../src/interfaces/i-pseudo-terminal-exit.js";
+import { ClientSettings } from "../../../src/models/client-settings.js";
+import { Endpoint } from "../../../src/models/endpoint.js";
 import { HeldTerminalName } from "../../../src/models/held-terminal-name.js";
 import { HeldTerminalStart } from "../../../src/models/held-terminal-start.js";
-import type { RuntimeClient } from "../../../src/services/client/runtime-client.js";
+import { RuntimeClient } from "../../../src/services/client/runtime-client.js";
 import { HeldTerminalLink } from "../../../src/services/terminal-host/held-terminal-link.js";
 import type { RemoteTerminalHandle } from "../../../src/services/terminal-host/remote-terminal-handle.js";
 import { CapturingConnector } from "../../fixtures/capturing-connector.fixture.js";
 import { HeldTerminalLinkFixture } from "../../fixtures/held-terminal-link.fixture.js";
 import { OutputCollectorFixture } from "../../fixtures/output-collector.fixture.js";
+import { RawServerFixture } from "../../fixtures/raw-server.fixture.js";
 import { RecordingProcessEnderFixture } from "../../fixtures/recording-process-ender.fixture.js";
+import { RuntimeClientFixture } from "../../fixtures/runtime-client.fixture.js";
+import { RuntimeServerFixture } from "../../fixtures/runtime-server.fixture.js";
 import { ScriptedConnectorFixture } from "../../fixtures/scripted-connector.fixture.js";
 
 @TestClass
@@ -309,6 +315,21 @@ export class HeldTerminalLinkTests {
 
     Assert.areEqual("shell-1", gone.key);
     Assert.isNotNull(failed);
+  }
+
+  @TestMethod
+  public tellsThatAProgramMayStillRunWhenTheTerminalHostGivesAnOutcomeItDoesNotKnow(): Promise<void> {
+    return RuntimeClientFixture.runRawAsync(
+      (frame, index) => index === 0 ? [RuntimeClientFixture.AUTHENTICATED] : [Response.success(RawServerFixture.readId(frame), "Unheard").toText()],
+      async (server, listener) => {
+        const client = await RuntimeClient.connectAsync(Endpoint.parse(server.endpoint.toString()), "token", RuntimeServerFixture.IDENTITY, "main", listener, new ClientSettings());
+        const link = new HeldTerminalLink(new ScriptedConnectorFixture(() => Promise.resolve(client), () => Promise.resolve(client)), new PassThrough());
+
+        const outcome = await link.forgetAsync(new HeldTerminalName("notes", "shell-1"));
+
+        Assert.areEqual(PseudoTerminalStopOutcome.MayStillRun, outcome);
+        await link.closeAsync();
+      });
   }
 
   @TestMethod

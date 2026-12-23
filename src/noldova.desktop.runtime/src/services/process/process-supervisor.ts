@@ -366,7 +366,7 @@ export class ProcessSupervisor {
     const library = this.spawnTerminal(program, launch, request);
     const handle = new WatchedPseudoTerminalHandle(library, this.terminalWatchMilliseconds, this.terminalReportMilliseconds, () => this.readExitCodeAsync(moduleId, program, library.pid));
     const terminal = new PseudoTerminal(handle, program, new Date(), t => this.stopTerminalAsync(t), this.readForegroundGroupAsync, this.readForegroundAsync,
-      null, undefined, this.readFolderAsync, t => this.outcomes.get(t) ?? null);
+      null, undefined, this.readFolderAsync, t => this.outcomes.get(t) ?? PseudoTerminalStopOutcome.MayStillRun);
     const terminalConsole = new PseudoTerminalConsole(library, this.platform);
     const exitTime = terminal.exited.then(() => this.clock.now());
     await ProcessSupervisor.waitForProcessAsync(handle, terminal, request.signal);
@@ -423,7 +423,7 @@ export class ProcessSupervisor {
 
   private createLasting(link: HeldTerminalLink, name: HeldTerminalName, handle: RemoteTerminalHandle, program: string, started: Date): PseudoTerminal {
     return new PseudoTerminal(handle, program, started, t => this.endLastingAsync(link, name, t), this.readForegroundGroupAsync, this.readForegroundAsync,
-      name.key, handle.detached, this.readFolderAsync, t => this.outcomes.get(t) ?? null);
+      name.key, handle.detached, this.readFolderAsync, t => this.outcomes.get(t) ?? PseudoTerminalStopOutcome.MayStillRun);
   }
 
   private async endAllLastingAsync(): Promise<void> {
@@ -453,7 +453,6 @@ export class ProcessSupervisor {
   }
 
   private async endLastingAsync(link: HeldTerminalLink, name: HeldTerminalName, terminal: PseudoTerminal): Promise<boolean> {
-    this.outcomes.set(terminal, PseudoTerminalStopOutcome.MayStillRun);
     try {
       this.outcomes.set(terminal, await link.forgetAsync(name));
     }
@@ -579,15 +578,13 @@ export class ProcessSupervisor {
 
   private async stopTerminalAsync(terminal: PseudoTerminal): Promise<boolean> {
     const running = this.running.get(terminal);
-    if (Object.isUndefined(running)) {
-      if (!this.outcomes.has(terminal))
-        this.outcomes.set(terminal, PseudoTerminalStopOutcome.MayStillRun);
+    if (Object.isUndefined(running))
       return true;
-    }
     const stop = this.endAsync([running], []);
     this.track(running.record.moduleId, stop.then(() => undefined));
     const endings = await stop;
-    this.outcomes.set(terminal, Object.isNull(endings) ? PseudoTerminalStopOutcome.MayStillRun : ProcessEnding.outcomeOf(endings));
+    if (!Object.isNull(endings))
+      this.outcomes.set(terminal, ProcessEnding.outcomeOf(endings));
     return !Object.isNull(endings) && endings.every(t => t.forced.length === 0 && Object.isUndefined(t.failure));
   }
 
