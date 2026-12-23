@@ -694,6 +694,7 @@ export class NodePtyTerminalsTests {
   }
 
   @TestMethod
+  @PlatformFixture.posixOnly()
   public async tellsAForcedEndFromAnEndItCannotTellAboutWhenATerminalStops(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
