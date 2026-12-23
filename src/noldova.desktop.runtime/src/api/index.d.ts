@@ -7753,7 +7753,7 @@ export interface IFolderWatchAddon {
    * names of each batch of changes.
    * @returns The watch, which only {@link IFolderWatchAddon.closeWatch} takes.
    * @throws {Error} When the folder can't be found; its `code` is the system's,
-   * such as `ENOENT`.
+   * such as `ENOENT`, or `UNKNOWN` for one the addon doesn't name.
    * @example
    * ```ts
    * import type { IFolderWatchAddon } from "@noldova/desktop.runtime";
@@ -7827,7 +7827,7 @@ export declare class MacFolderWatch implements Disposable {
    * @throws {AddonLoadException} When the addon can't be loaded or lacks a
    * function, as on Windows and Linux.
    * @throws {Error} When the folder can't be found; its `code` is the system's,
-   * such as `ENOENT`.
+   * such as `ENOENT`, or `UNKNOWN` for one the addon doesn't name.
    * @example
    * ```ts
    * import { type IMacFolderWatchListener, MacFolderWatch, NativeAddon } from "@noldova/desktop.runtime";
@@ -7849,7 +7849,7 @@ export declare class MacFolderWatch implements Disposable {
    * @returns The watch, to be closed once it isn't needed.
    * @throws {AddonLoadException} On Windows and Linux.
    * @throws {Error} When the folder can't be found; its `code` is the system's,
-   * such as `ENOENT`.
+   * such as `ENOENT`, or `UNKNOWN` for one the addon doesn't name.
    * @example
    * ```ts
    * import { MacFolderWatch } from "@noldova/desktop.runtime";

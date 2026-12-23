@@ -7,7 +7,7 @@
  */
 
 import { execFile } from "node:child_process";
-import { mkdir, utimes, writeFile } from "node:fs/promises";
+import { mkdir, symlink, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { Worker } from "node:worker_threads";
@@ -76,6 +76,23 @@ export class MacFolderWatchTests {
 
     if (process.platform === "darwin")
       Assert.areEqual("ENOENT", "code" in error ? error.code : null);
+  }
+
+  @TestMethod
+  @PlatformFixture.macOnly()
+  public async givesTheSystemsCodeForAFolderItCannotResolve(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const loop = path.join(folder.path, "loop");
+    const file = path.join(folder.path, "file");
+    await symlink(loop, loop);
+    await writeFile(file, "text");
+
+    const codes = [loop, path.join(file, "below"), path.join(folder.path, "a".repeat(300))].map(t => {
+      const error = Assert.throws(() => MacFolderWatch.open(t, true, new RecordingFolderWatchListenerFixture()), Error);
+      return "code" in error ? error.code : null;
+    });
+
+    Assert.areEqual(JSON.stringify(["ELOOP", "ENOTDIR", "ENAMETOOLONG"]), JSON.stringify(codes));
   }
 
   @TestMethod

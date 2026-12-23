@@ -65,10 +65,24 @@ static napi_value fail(napi_env env) {
   return NULL;
 }
 
+static const char *name_error(int code) {
+  switch (code) {
+    case EACCES: return "EACCES";
+    case EIO: return "EIO";
+    case ELOOP: return "ELOOP";
+    case ENAMETOOLONG: return "ENAMETOOLONG";
+    case ENOENT: return "ENOENT";
+    case ENOTDIR: return "ENOTDIR";
+    case EPERM: return "EPERM";
+    case ETIMEDOUT: return "ETIMEDOUT";
+    default: return "UNKNOWN";
+  }
+}
+
 static napi_value fail_system(napi_env env, const char *call, int code) {
   char message[MESSAGE_LENGTH];
   snprintf(message, sizeof(message), "%s: %s", call, strerror(code));
-  napi_throw_error(env, code == ENOENT ? "ENOENT" : code == EACCES ? "EACCES" : code == ENOTDIR ? "ENOTDIR" : NULL, message);
+  napi_throw_error(env, name_error(code), message);
   return NULL;
 }
 
