@@ -312,6 +312,7 @@ A runtime part starts a program only through its context, and the runtime, not t
   Two facts from Windows tell it apart, never a name: which process hosts a program's console, and whether the program was built as a console or a windowed program.
   So a windowed app that stays off the console keeps running, and so does a console program in a window that `start` opened, one that let go of the console, and one started with a hidden window, as Node's `windowsHide` starts it, since that gives it a hidden console of its own.
   A console program that is still starting has no console yet: the stop waits for it within the same grace period, 3 seconds at most, and ends it when it still has none by then.
+  Windows itself breaks off the start of a program when the shell that starts it ends at that moment, so a window that was only just opening can go with the terminal.
   When Windows doesn't tell how a program was built, as for one that has just ended, it counts as an app and keeps running, because ending an app can lose unsaved work.
   A shell that exits by itself isn't asked, since its console's host can't be told for certain any more.
   After a crash the system closes the program's own job, which ends the program, and the closing pseudo console ends the console programs attached to it; what the program started without the pseudo console, a windowed or detached app or a program given a hidden console of its own, as Node's `windowsHide` gives one, keeps running.
@@ -339,6 +340,12 @@ A runtime part starts a program only through its context, and the runtime, not t
   A later attach takes the terminal over, and the earlier one's `detached` resolves, also when the later attach comes from another runtime, as two can be connected to the terminal host while one restarts: the terminal host tells the earlier runtime with `terminals.detached`.
   While nothing is attached, the program keeps running and its output is kept; on Windows the terminal host then answers the pseudo console's cursor-position and device-attribute queries, as a terminal would, so the program isn't held.
   `forgetPseudoTerminalAsync`, and `stopAsync` on a lasting pseudo-terminal, end its program, when it still runs, and drop it; a key the module doesn't hold rejects with `PseudoTerminalNotFoundException`.
+  The terminal host ends that program as the runtime ends any pseudo-terminal's, by the same rules and within the same grace period, so a program the shell started that ignores the hangup doesn't outlive the terminal.
+  When the shell has exited by itself, what it left on the terminal ends as after any pseudo-terminal's exit: at once after an exit with an error, and only when the terminal is forgotten or the app quits after a clean one.
+  What had to be ended by force, and why an end failed, is in the terminal host's log.
+  When forgetting or `stopAsync` can't end the program, its terminal stays held and the call is rejected.
+  When the runtime ends a module's terminals, one whose program couldn't be ended also stays held, the others still end, and the runtime's log names it.
+  When the app quits or updates, the terminal host lets every terminal go and stops, and only its log tells of a program that couldn't be ended.
   Listing, attaching and forgetting never start a terminal host: with none running, a module holds none.
   When the runtime stops, it lets go of its lasting pseudo-terminals and they keep running, except that quitting the whole app ends them all and stops the terminal host, unless the device setting `desktop.keepTerminalsOnQuit` keeps them, and an update always does, whatever the setting, since the terminal host runs the installed program.
   The app's own Quit, from its menu, its tray or its last window, and `noldova-desktop quit` both quit the whole app: the main process's stop request carries `quitsAll`, and the runtime ends the terminals at the stop that request starts; a main process that connects again before the runtime stops cancels it, so a later restart keeps them.

@@ -38,6 +38,7 @@ import { TerminalHostEntry } from "../../../src/services/terminal-host/terminal-
 import { AnsweringPeerCheckFixture } from "../../fixtures/answering-peer-check.fixture.js";
 import { ClientListenerFixture } from "../../fixtures/client-listener.fixture.js";
 import { CoverageEnvironmentFixture } from "../../fixtures/coverage-environment.fixture.js";
+import { HeldTerminalEnderFixture } from "../../fixtures/held-terminal-ender.fixture.js";
 import { MockedTimersFixture } from "../../fixtures/mocked-timers.fixture.js";
 import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
@@ -219,7 +220,8 @@ export class TerminalHostTests {
     await writeFile(path.join(library, "lib", "index.js"), TerminalHostTests.FAKE_LIBRARY);
 
     using timers = new MockedTimersFixture();
-    const host = await TerminalHost.startAsync(new TerminalHostOptions(dataDirectory, 50), process.platform, TerminalHostTests.ANY_RUNTIME, new TextOutputFixture());
+    const host = await TerminalHost.startAsync(new TerminalHostOptions(dataDirectory, 50), process.platform, TerminalHostTests.ANY_RUNTIME, new TextOutputFixture(),
+      RuntimeBuild.identity, HeldTerminalEnderFixture.create());
     const isLeftCopyCleared = !existsSync(path.join(libraries, "notes", "0123456789abcdef"));
     const name = new HeldTerminalName("notes", "shell-1");
     const start = new HeldTerminalStart(name, pathToFileURL(path.join(library, "lib", "index.js")).href, "/bin/sh", [], null, 80, 24, folder.path, {}, false);

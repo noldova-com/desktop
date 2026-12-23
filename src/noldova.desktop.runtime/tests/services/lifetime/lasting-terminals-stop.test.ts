@@ -21,6 +21,7 @@ import { RequestContext } from "../../../src/models/request-context.js";
 import { TerminalHostOptions } from "../../../src/models/terminal-host-options.js";
 import { TerminalHost } from "../../../src/services/terminal-host/terminal-host.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
+import { HeldTerminalEnderFixture } from "../../fixtures/held-terminal-ender.fixture.js";
 import { HeldTerminalLinkFixture } from "../../fixtures/held-terminal-link.fixture.js";
 import type { RawConnectionFixture } from "../../fixtures/raw-connection.fixture.js";
 import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
@@ -162,7 +163,7 @@ export class LastingTerminalsStopTests {
   private static async holdAsync(fixture: RuntimeHostFixture): Promise<TerminalHost> {
     const libraryUrl = await HeldTerminalLinkFixture.writeLibraryAsync(fixture.root);
     const terminals = await TerminalHost.startAsync(new TerminalHostOptions(fixture.dataDirectory, 60_000), process.platform, HeldTerminalLinkFixture.ANY_RUNTIME,
-      new TextOutputFixture());
+      new TextOutputFixture(), RuntimeBuild.identity, HeldTerminalEnderFixture.create());
     await LastingTerminalsStopTests.callAsync(terminals, HeldTerminalMethods.start,
       new HeldTerminalStart(new HeldTerminalName("notes", "shell-1"), libraryUrl, "/bin/sh", [], null, 80, 24, fixture.root, {}, false).toJson());
     return terminals;
