@@ -391,10 +391,10 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public listOpenDocumentsAsync(moduleId: string, name: string): Promise<readonly string[] | null> {
     if (this.settledModules.has(moduleId))
-      return Promise.resolve([...new Set([
+      return Promise.resolve(this.isLayoutLoaded ? [...new Set([
         ...this.documentInstances.instancesOf(name),
         ...[...this.startOpens, ...this.pendingOpens].filter(t => t.moduleId === moduleId && t.name === name).map(t => t.instance)
-      ])]);
+      ])] : null);
     return new Promise(resolve => this.documentLists.push([moduleId, name, resolve]));
   }
 

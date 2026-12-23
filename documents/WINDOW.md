@@ -448,6 +448,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - When the runtime is ready again, the window asks each window part it keeps, in module order, whether it continues, with `reconnectAsync`.
   A part that continues keeps its views and their unsaved input, and first reads again everything it took from the runtime, since the events sent meanwhile are lost.
   While it decides, `listOpenDocumentsAsync` answers it at once, so it can tell the runtime which of its documents are open; only a part that activates waits for the saved layout.
+  When the runtime went away before the window had read the saved layout, that answer is `null`, never a list without the saved documents; what the part asked while it activated is still answered once the layout is in place.
   A part that answers false, or fails, is built again with every part that depends on it, and only their tabs load again.
   The window tells each part that continued that a module it optionally depends on turned off right after that module's part deactivates, or, for a module without a window part, once the parts that stop have deactivated, and, once every part is active, which turned on, through `onDependencyChanged`, as [MODULES.md](MODULES.md#optional-dependencies) says; so a part never reads a withdrawn dependency as active while later parts activate.
 - A request that fails with `Disconnected` while the runtime is away changes nothing and reports nothing; the window reads again once the runtime is ready.
