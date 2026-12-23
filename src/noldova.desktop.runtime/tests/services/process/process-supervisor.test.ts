@@ -985,7 +985,7 @@ export class NodePtyTerminalsTests {
 
   @TestMethod
   @PlatformFixture.windowsOnly()
-  public async endsAProgramOfANestedShellThatOutlivesItsTerminalButNotAnAppItLaunchedOnWindows(): Promise<void> {
+  public async endsAProgramWhoseShellHasEndedThatOutlivesItsTerminalButNotAnAppItLaunchedOnWindows(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     await writeFile(path.join(folder.path, "outlive.cjs"), `
@@ -999,7 +999,7 @@ export class NodePtyTerminalsTests {
     const output = NodePtyTerminalsTests.collect(terminal);
     try {
       await NodePtyTerminalsTests.reachesFolderAsync(terminal, output, null, folder.path);
-      terminal.write(`"${NodePtyTerminalsTests.COMMAND_PROMPT}" /d /q /c ""${process.execPath}" outlive.cjs"\r`);
+      terminal.write(`"${NodePtyTerminalsTests.COMMAND_PROMPT}" /d /q /c start "" /b "${process.execPath}" outlive.cjs\r`);
       await ProcessSupervisorFixture.printedAsync(terminal, output, /started=\d+ started=\d+\./u);
       const [program, app] = ProgramFixture.readLaunched(output());
 

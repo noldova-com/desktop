@@ -742,6 +742,22 @@ export class WindowsProcessEnderTests {
   }
 
   @TestMethod
+  public async leavesAnAppAProgramOfATerminalsConsoleLaunchedButEndsWhatItStartsWhileItIsEndedOnWindows(): Promise<void> {
+    using terminal = new TerminalConsoleFixture();
+    terminal.add(TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.HOST, 2);
+    terminal.add(TerminalConsoleFixture.LAUNCHED, null, 3, TerminalConsoleFixture.PROGRAM);
+    terminal.onListing = () => {
+      if (terminal.signals !== String.empty)
+        terminal.add(TerminalConsoleFixture.LATE, null, 4, TerminalConsoleFixture.PROGRAM);
+    };
+
+    const ending = await terminal.stopAsync();
+
+    Assert.areEqual(`${TerminalConsoleFixture.PROGRAM},${TerminalConsoleFixture.LATE}`, ending.forced.join(","));
+    Assert.areEqual(`${TerminalConsoleFixture.PROGRAM} SIGKILL,${TerminalConsoleFixture.LATE} SIGKILL`, terminal.signals);
+  }
+
+  @TestMethod
   public async endsAProgramThatReachesATerminalsConsoleOnlyAfterItsShellHasEndedOnWindows(): Promise<void> {
     using terminal = new TerminalConsoleFixture();
     terminal.add(TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.ENDED_PARENT, 2);

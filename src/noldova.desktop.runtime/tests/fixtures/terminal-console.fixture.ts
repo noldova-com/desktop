@@ -30,9 +30,12 @@ export class TerminalConsoleFixture implements Disposable {
   public static readonly OTHER_WINDOW: number = 900_907;
   public static readonly DETACHED: number = 900_908;
   public static readonly EARLIER: number = 900_909;
+  public static readonly LAUNCHED: number = 900_910;
+  public static readonly LATE: number = 900_911;
   private static readonly STEP: number = 100;
 
   private readonly simulated: SimulatedProcessesFixture = new SimulatedProcessesFixture();
+  private readonly parents: Map<number, number> = new Map();
   private readonly starts: Map<number, number> = new Map();
   private readonly requested: number = ProcessClock.create("win32").now() - 10_000;
 
@@ -54,8 +57,9 @@ export class TerminalConsoleFixture implements Disposable {
     return this.simulated.signals.join(",");
   }
 
-  public add(processId: number, consoleHost: number | null, step: number): void {
+  public add(processId: number, consoleHost: number | null, step: number, parentId: number = TerminalConsoleFixture.ENDED_PARENT): void {
     this.simulated.add(processId, 0);
+    this.parents.set(processId, parentId);
     this.starts.set(processId, this.requested + step * TerminalConsoleFixture.STEP);
     if (Object.isNull(consoleHost))
       this.windows.consoleHosts.delete(processId);
@@ -96,6 +100,6 @@ export class TerminalConsoleFixture implements Disposable {
   }
 
   private format(): string {
-    return [...this.starts].map(([processId, started]) => `${processId}\t${TerminalConsoleFixture.ENDED_PARENT}\t${started}\tC:\\Tools\\tool.exe`).join("\n");
+    return [...this.starts].map(([processId, started]) => `${processId}\t${this.parents.get(processId)}\t${started}\tC:\\Tools\\tool.exe`).join("\n");
   }
 }
