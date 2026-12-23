@@ -1892,6 +1892,130 @@ describe("WindowPartHostService", () => {
     expect(later).toEqual(["1", "3"]);
   });
 
+  it("lists a continuing part's open documents at once after the runtime starts again, then takes back the parts after it", async () => {
+    const lists: (readonly string[] | null)[] = [];
+    let listAsync = (): Promise<readonly string[] | null> => Promise.resolve(null);
+    const part = new WindowPartFixture("notes", log, t => {
+      t.registerDocument(new DocumentContribution("notes.note", load));
+      t.openDocument("notes.note", "1", "Note 1");
+      listAsync = () => {
+        ["1", "2"].forEach(u => t.openDocument("notes.note", u, `Note ${u}`));
+        return t.listOpenDocumentsAsync("notes.note");
+      };
+    });
+    part.onReconnect = async () => {
+      lists.push(await listAsync());
+      return true;
+    };
+    const messages: JsonValue[] = [];
+    let readAsync = (): Promise<JsonValue> => Promise.reject(new Error("chats isn't active."));
+    const chats = new WindowPartFixture("chats", log, t => {
+      readAsync = () => t.requestAsync("chats.read", null);
+    });
+    chats.onReconnect = async () => {
+      messages.push(await readAsync());
+      return true;
+    };
+    const { host, layout } = start([source("notes", part), source("chats", chats), source("clock", new WindowPartFixture("clock", log))],
+      [status("notes"), status("chats"), status("clock", ModuleState.Failed, "It broke.")]);
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+
+    bridge.responses.set("desktop.modules", { payload: { modules: [status("notes"), status("chats"), status("clock")] } });
+    bridge.responses.set("chats.read", { payload: ["Sent meanwhile"] });
+    bridge.publishStartup({ kind: "Connecting", details: [] });
+    bridge.publishStartup({ kind: "Ready", details: [] });
+    await vi.waitFor(() => expect(host.generation()).toBe(2));
+
+    expect(lists).toEqual([["1", "2"]]);
+    expect(messages).toEqual([["Sent meanwhile"]]);
+    expect(log).toEqual(["activate notes", "activate chats", "reconnect notes", "reconnect chats", "activate clock"]);
+    expect(host.failures()).toEqual([]);
+    expect(layout.layout().documents.tabs).toEqual([new DocumentTab("notes.note", "1"), new DocumentTab("notes.note", "2")]);
+  });
+
+  it("lists no open documents for a continuing part while the saved layout isn't read, and answers what it asked at its activation once it is", async () => {
+    const note = (instance: string): DocumentTab => new DocumentTab("notes.note", instance);
+    const saved = Layout.createDefault(new ViewRegistry([], [])).openDocument(note("1")).openDocument(note("3"));
+    const lists: (readonly string[] | null)[] = [];
+    let listAsync = (): Promise<readonly string[] | null> => Promise.resolve(null);
+    const part = new WindowPartFixture("notes", log, t => {
+      t.registerDocument(new DocumentContribution("notes.note", load));
+      listAsync = () => t.listOpenDocumentsAsync("notes.note");
+      void listAsync().then(u => lists.push(u));
+    });
+    part.onReconnect = async () => {
+      lists.push(await listAsync());
+      return true;
+    };
+    const { host, layout } = start([source("notes", part)], [status("notes")]);
+    const read = vi.spyOn(TestBed.inject(LayoutStoreService), "readAsync")
+      .mockRejectedValueOnce(new RuntimeDisconnectedException("Noldova Desktop Sample is not connected to its runtime."))
+      .mockResolvedValue(saved.toJson());
+    await vi.waitFor(() => expect(errors.map(t => RuntimeDisconnectedException.isIn(t))).toEqual([true]));
+
+    bridge.publishStartup({ kind: "Connecting", details: [] });
+    bridge.publishStartup({ kind: "Ready", details: [] });
+    await vi.waitFor(() => expect(lists).toHaveLength(2));
+
+    expect(lists).toEqual([null, ["1", "3"]]);
+    expect(log).toEqual(["activate notes", "reconnect notes"]);
+    expect(layout.layout().documents.tabs).toEqual([note("1"), note("3")]);
+    expect(host.generation()).toBe(2);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it("lists a part's open documents only once its activation ends when it is built again, one it opened after asking among them", async () => {
+    const lists: (readonly string[] | null)[] = [];
+    let activations = 0;
+    const part = new WindowPartFixture("notes", log, t => {
+      t.registerDocument(new DocumentContribution("notes.note", load));
+      activations += 1;
+      if (activations > 1)
+        void t.listOpenDocumentsAsync("notes.note").then(u => lists.push(u));
+      t.openDocument("notes.note", String(activations), `Note ${activations}`);
+    });
+    const { host } = start([source("notes", part)], [status("notes")]);
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+
+    bridge.publishStartup({ kind: "Connecting", details: [] });
+    bridge.publishStartup({ kind: "Ready", details: [] });
+    await vi.waitFor(() => expect(lists).toHaveLength(1));
+
+    expect(lists).toEqual([["1", "2"]]);
+    expect(log).toEqual(["activate notes", "reconnect notes", "deactivate notes", "activate notes"]);
+  });
+
+  it("lists at once the documents of a continuing part whose activation was the last thing before the runtime went away again", async () => {
+    const lists: (readonly string[] | null)[] = [];
+    let listAsync = (): Promise<readonly string[] | null> => Promise.resolve(null);
+    const notes = new WindowPartFixture("notes", log, t => {
+      t.registerDocument(new DocumentContribution("notes.note", load));
+      t.openDocument("notes.note", "1", "Note 1");
+      listAsync = () => t.listOpenDocumentsAsync("notes.note");
+    });
+    notes.onReconnect = async () => {
+      lists.push(await listAsync());
+      return true;
+    };
+    const clock = new WindowPartFixture("clock", log, () => {
+      bridge.publishStartup({ kind: "Connecting", details: [] });
+      bridge.publishStartup({ kind: "Ready", details: [] });
+    });
+    clock.onReconnect = () => true;
+    const { host, layout } = start([source("notes", notes), source("clock", clock)],
+      [status("notes", ModuleState.Failed, "It broke."), status("clock", ModuleState.Failed, "It broke.")]);
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+
+    bridge.responses.set("desktop.modules", { payload: { modules: [status("notes"), status("clock")] } });
+    bridge.publishStartup({ kind: "Connecting", details: [] });
+    bridge.publishStartup({ kind: "Ready", details: [] });
+    await vi.waitFor(() => expect(host.generation()).toBe(2));
+
+    expect(lists).toEqual([["1"]]);
+    expect(log).toEqual(["activate notes", "activate clock", "reconnect notes", "reconnect clock"]);
+    expect(layout.layout().documents.tabs).toEqual([new DocumentTab("notes.note", "1")]);
+  });
+
   it("restores the saved documents a part opens during activation with the saved active one, leaves out one the layout lacks, and opens it when asked later", async () => {
     const note = (instance: string): DocumentTab => new DocumentTab("notes.note", instance);
     const saved = Layout.createDefault(new ViewRegistry([], [])).openDocument(note("1")).openDocument(note("2")).openDocument(note("3")).activate(note("1"));

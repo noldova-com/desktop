@@ -3096,7 +3096,9 @@ export interface IWindowPartContext {
    *
    * @param name The document's name.
    * @returns A promise of the open instances, in tab order, or of `null`
-   * when the part deactivates or its activation fails first; it rejects when
+   * when the part deactivates or its activation fails first, or when the part
+   * asks while it reconnects before the window has read the saved layout,
+   * since the saved tabs aren't known yet; it rejects when
    * the document belongs to another module or the module does not declare
    * it.
    * @example
