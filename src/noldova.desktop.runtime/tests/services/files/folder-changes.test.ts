@@ -132,6 +132,27 @@ export class FolderChangesTests {
   }
 
   @TestMethod
+  public async saysNothingOfAReadOnMacOSThatFailsOnceEnded(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const target = path.join(folder.path, "installation");
+    await mkdir(target);
+    using reads = new FolderReadsFixture(target);
+    reads.hold();
+    const changes = this.follow(target, FolderChangesTests.MAC);
+
+    const hasStarted = await WaitFixture.untilAsync(() => reads.count === 1, FolderChangesTests.LIMIT);
+    changes[Symbol.dispose]();
+    await rm(target, { recursive: true });
+    await writeFile(target, String.empty);
+    reads.release();
+    await Assert.throwsAsync(() => FolderStamp.readAsync(target), Error);
+    await setImmediate();
+
+    Assert.isTrue(hasStarted);
+    Assert.areEqual("0|", `${this.changes}|${this.failures.join()}`);
+  }
+
+  @TestMethod
   public async stampsAFolderAlikeWhetherItWaitsForTheReadOrNot(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     await mkdir(path.join(folder.path, "data"));
