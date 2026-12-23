@@ -288,8 +288,19 @@
   app-region: no-drag;
 }
 
+.nol-tab-group-browser {
+  --nol-tab-group-browser-start: calc(var(--nol-tab-inset) * 2);
+
+  padding-inline-start: var(--nol-tab-group-browser-start);
+}
+
 .nol-tab-group-browser .nol-tab-group-scroller {
+  padding-inline-start: 0;
   contain-intrinsic-inline-size: none;
+}
+
+.nol-tab-group-browser > .nol-tab-group-thumb {
+  margin-inline-start: var(--nol-tab-group-browser-start);
 }
 
 .nol-tab-group-browser .nol-tab-group-strip {

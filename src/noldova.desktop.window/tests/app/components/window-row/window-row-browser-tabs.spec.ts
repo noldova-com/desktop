@@ -143,6 +143,11 @@ describe("The browser-style document tabs in the window row", () => {
     });
   }
 
+  function startGap(): number {
+    const start = box(".nol-window-row-tabs .nol-tab-group-scroller").left;
+    return Math.min(...boxes().filter(t => t.right > start).map(t => Math.max(t.left, start))) - tabs().getBoundingClientRect().left;
+  }
+
   function expectEqualTabs(width: number): void {
     for (const tab of boxes())
       expect(Math.abs(tab.width - width)).toBeLessThan(0.5);
@@ -175,6 +180,7 @@ describe("The browser-style document tabs in the window row", () => {
     useTitleBar("browser", true);
     await renderAsync("win32", notes(12));
     const shared = boxes()[0]?.width ?? Number.NaN;
+    const gap = startGap();
 
     expect(shared).toBeLessThan(AppearanceFixture.toPixels(16) - 0.5);
     expect(shared).toBeGreaterThan(AppearanceFixture.toPixels(4.5) + 0.5);
@@ -189,6 +195,9 @@ describe("The browser-style document tabs in the window row", () => {
     expectEqualTabs(AppearanceFixture.toPixels(4.5));
     expectFilledTabs();
     expect(shownCloses().length).toBe(12);
+    expect(DomFixture.one(tabs(), ".nol-tab-group-scroller").scrollLeft).toBeGreaterThan(0);
+    expect(gap).toBeCloseTo(4, 0);
+    expect(startGap()).toBeCloseTo(gap, 0);
     expect(tabs().querySelector(".nol-tab-group-overflow")).not.toBeNull();
     expect(rowEnd.width).toBeGreaterThan(0);
     expect(rowEnd.left).toBeGreaterThanOrEqual(box(".nol-window-row-tabs .nol-tab-group-scroller").left - 0.5);
