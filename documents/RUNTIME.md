@@ -529,7 +529,8 @@ SQLite holds every durable record.
     When a file that belongs to a set in a found folder is still at its old place, the module stays closed too, and the next start brings the set together.
     When an old file can't be found any more on the way back, the old files stay in the damaged folder and the next start tries the restore again.
   - A start that was cut off at any step goes on from the state it finds.
-    The copy is written through the handle that created it, and the request holds its size and time before its check, so a copy that changed during the check isn't used and is kept in a folder of its own.
+    The copy is written through a handle that is first proven to belong to the file the restore created.
+    The request holds the copy's size and time before its check, so a copy that changed during the check isn't used and is kept in a folder of its own.
     A start checks the copy it finds in full again first: that it is its own and unchanged, its migrations and its content.
     A new request while a restore is in `Moving` or `Returning` changes nothing: the next start finishes the one under way.
     A new request in `Asked` keeps the earlier one's timestamp and what it knows of its copy and of the files it moved.
