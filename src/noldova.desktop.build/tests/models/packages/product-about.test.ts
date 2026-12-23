@@ -194,6 +194,7 @@ export class ProductAboutTests {
       "export const productTitleBar: IProductTitleBar = {\"name\":null,\"icon\":null,\"documentTabs\":false};",
       "export const productLayout: IProductLayout = {\"views\":{},\"collapsedDocks\":[]};",
       "export const productHiddenMenuGroups: readonly string[] = [];",
+      "export const productHideMacLayoutButton: boolean = false;",
       String.empty
     ].join("\n");
   }

@@ -18,12 +18,12 @@ describe("ShellMenus", () => {
     expect([mac.moduleId, other.moduleId]).toEqual(["desktop", "desktop"]);
     expect(mac.places).toEqual(other.places);
     expect(mac.places.filter(t => t.isMenuBar).map(t => t.name)).toEqual(["desktop.file", "desktop.edit", "desktop.view", "desktop.window", "desktop.help"]);
-    expect(mac.places.length).toBe(15);
+    expect(mac.places.length).toBe(16);
     expect(mac.groups.filter(t => t.place === "desktop.link").map(t => [t.name, t.items.map(u => u.command)]))
       .toEqual([["desktop.linkOpen", ["desktop.openLinkInApp", "desktop.openLinkInBrowser"]]]);
     expect(mac.places.find(t => t.name === "desktop.field")?.isMenuBar).toBe(false);
     expect(mac.groups.some(t => t.name === "desktop.editing")).toBe(false);
-    expect(other.groups.slice(2)).toEqual(mac.groups.slice(1));
+    expect(other.groups.slice(2, -2)).toEqual(mac.groups.slice(1));
     expect([other.groups[0]?.name, other.groups[0]?.place, other.groups[0]?.items.map(t => t.command)]).toEqual(["desktop.updates", "desktop.help", ["desktop.checkForUpdates"]]);
     expect([mac.groups[0]?.name, mac.groups[0]?.place, mac.groups[0]?.items.map(t => t.command)]).toEqual(["desktop.updates", "desktop.app", ["desktop.checkForUpdates"]]);
     expect([other.groups[1]?.name, other.groups[1]?.place, other.groups[1]?.items.map(t => t.command)])
@@ -34,11 +34,14 @@ describe("ShellMenus", () => {
     expect(mac.groups.filter(t => t.place === "desktop.app").map(t => t.name)).toEqual(["desktop.updates", "desktop.settings", "desktop.commandLine"]);
     expect(mac.groups.filter(t => t.place === "desktop.file").map(t => [t.name, t.items.map(u => u.command)]))
       .toEqual([["desktop.new", ["desktop.newWindow"]], ["desktop.close", ["desktop.closeTab"]]]);
+    expect(other.groups.filter(t => t.place === "desktop.file").map(t => [t.name, t.items.map(u => u.command)]))
+      .toEqual([["desktop.new", ["desktop.newWindow"]], ["desktop.close", ["desktop.closeTab"]], ["desktop.quit", ["desktop.quit"]]]);
     expect(other.groups.filter(t => t.place === "desktop.help").map(t => [t.name, t.items.map(u => u.command)]))
-      .toEqual([["desktop.updates", ["desktop.checkForUpdates"]], ["desktop.support", ["desktop.openLogFolder", "desktop.copyDetails"]]]);
+      .toEqual([["desktop.updates", ["desktop.checkForUpdates"]], ["desktop.support", ["desktop.openLogFolder", "desktop.copyDetails"]],
+        ["desktop.about", ["desktop.openAbout"]]]);
     expect(mac.groups.filter(t => t.place === "desktop.help").map(t => [t.name, t.items.map(u => u.command)])).toEqual([["desktop.support", ["desktop.openLogFolder", "desktop.copyDetails"]]]);
     expect(mac.groups.filter(t => t.isDynamic).map(t => t.name)).toContain("desktop.tabToolbars");
-    expect(mac.groups.filter(t => t.isDynamic).length).toBe(5);
+    expect(mac.groups.filter(t => t.isDynamic).length).toBe(7);
   });
 
   it("puts Maximize or restore the dock in the View menu right after the docks it shows or hides, in a group of its own, under the command's own title", () => {
@@ -51,11 +54,22 @@ describe("ShellMenus", () => {
     ]);
   });
 
+  it("puts the panels in the View menu right after the docks' rows, and their submenu outside the menu bar", () => {
+    const menus = ShellMenus.of(true);
+    const view = menus.groups.filter(t => t.place === "desktop.view").map(t => t.name);
+    const place = menus.places.find(t => t.name === "desktop.panels");
+
+    expect(view.slice(view.indexOf("desktop.docks"), view.indexOf("desktop.bottomDock") + 1)).toEqual(["desktop.docks", "desktop.maximizeDock", "desktop.viewPanels", "desktop.bottomDock"]);
+    expect([place?.title, place?.isMenuBar]).toEqual(["Panels", false]);
+    expect(menus.groups.filter(t => t.name === "desktop.viewPanels" || t.place === "desktop.panels").map(t => [t.name, t.isDynamic])).toEqual([["desktop.viewPanels", true], ["desktop.panelList", true]]);
+  });
+
   it("names every group and its places as the build and WINDOW.md list them for apps and modules", () => {
     const groups = [...ShellMenus.of(true).groups, ...ShellMenus.of(false).groups];
     const names = [...new Set(groups.map(t => t.name))].sort();
 
     expect(names.map(t => [t, [...new Set(groups.filter(u => u.name === t).map(u => u.place))]])).toEqual([
+      ["desktop.about", ["desktop.help"]],
       ["desktop.bottomDock", ["desktop.view"]],
       ["desktop.close", ["desktop.file"]],
       ["desktop.commandLine", ["desktop.app"]],
@@ -72,6 +86,8 @@ describe("ShellMenus", () => {
       ["desktop.maximizeDock", ["desktop.view"]],
       ["desktop.modules", ["desktop.view"]],
       ["desktop.new", ["desktop.file"]],
+      ["desktop.panelList", ["desktop.panels"]],
+      ["desktop.quit", ["desktop.file"]],
       ["desktop.search", ["desktop.view"]],
       ["desktop.settings", ["desktop.app"]],
       ["desktop.support", ["desktop.help"]],
@@ -86,6 +102,7 @@ describe("ShellMenus", () => {
       ["desktop.toolbarMove", ["desktop.toolbar"]],
       ["desktop.toolbarsSubmenu", ["desktop.toolbar"]],
       ["desktop.updates", ["desktop.app", "desktop.help"]],
+      ["desktop.viewPanels", ["desktop.view"]],
       ["desktop.viewToolbars", ["desktop.view"]]
     ]);
   });

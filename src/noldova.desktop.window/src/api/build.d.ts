@@ -177,6 +177,15 @@ export interface IWindowInputs {
   readonly hiddenMenuGroups?: readonly string[];
 
   /**
+   * Whether the window row leaves out the layout button on macOS, where the
+   * View menu, always in the menu bar, lists the docks, the panels and Reset
+   * the layout. The build writes it as `productHideMacLayoutButton`, from the
+   * app's `desktop.product.hideMacLayoutButton`; the button shows when it is
+   * left out, and on Windows and Linux always.
+   */
+  readonly hideMacLayoutButton?: boolean;
+
+  /**
    * Where each module with a window part loads it from, in the order the
    * build lists the modules.
    */

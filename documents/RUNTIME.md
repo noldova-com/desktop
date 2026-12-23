@@ -249,6 +249,7 @@ A runtime part starts a program only through its context, and the runtime, not t
   A program's job holds what the program starts even after the process that started it has exited, and nothing can leave it; only a pseudo-terminal's job lets what its program starts leave, as its bullet says.
   The runtime puts a program in its job as soon as Windows has started it, before it records the program; a process the program starts before then stays outside the job, and so does what that process starts, and the runtime finds them only through their parents, while those still run.
 - **When:** a part's programs end when it deactivates or fails to activate and when the runtime stops; once the runtime begins to stop, or to prepare for an update, no part starts a program.
+  A start already under way is checked again right before its program starts, and a lasting pseudo-terminal's once the terminal host is connected.
   When the runtime stops, each part's programs begin to end once it deactivates, without holding up the next part, so the programs of every part end together.
 - **After a crash:** on Windows the system closes a crashed runtime's jobs, which ends every process in them, so only what a program started before it was put in its job, and what a pseudo-terminal's program started without its pseudo console, can outlive the runtime.
   On every platform, before any module activates, a starting runtime ends the recorded programs that are certainly its own, and logs what it leaves running.
@@ -482,7 +483,7 @@ SQLite holds every durable record.
   The runtime then writes the request beside the database, as `<module>.sqlite-restore`, and stops; the main process starts it again.
   - Before the module opens its database, that start copies the backup beside the database, notes in the copy when the backup was made, checks the copy in full in a process of its own and flushes it to the disk.
     Only then does it move the damaged database with its logs to the folder `<module>.sqlite-damaged-<timestamp>`, which it never removes, and give the copy the database's name.
-    The backup stays.
+    The restore leaves the backup where it is; it goes later as any other of its kind does.
   - A start that was cut off at any step goes on where the last one stopped, and until that is done nothing opens the module's database.
     It checks the copy it finds in full again first, so a file that fails the check never gets the database's name.
   - A restore that fails, for too little space, a damaged backup, a file another program holds or any other reason, puts everything back, posts `desktop.databaseNotRestored` with the reason and lets the module open the database it had.

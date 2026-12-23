@@ -76,6 +76,36 @@ test.describe("quitting while a module works", () => {
     expect(existsSync(path.join(mainProcess.dataDirectory, "work", "clock", "stopped"))).toBe(false);
   });
 
+  test("File ends with Exit on Windows, and with Quit and Ctrl+Q on Linux, each asking about the work as the app's own Quit does", async ({ mainProcess }) => {
+    test.skip(process.platform === "darwin", "macOS keeps Quit in the app's menu.");
+    const window = mainProcess.window;
+    const isLinux = process.platform === "linux";
+    await expect(window.locator("nol-tab[data-tab-key=\"document/notes.note/2\"]")).toBeVisible();
+    await ClockWorkFixture.beginAsync(mainProcess);
+    const asking = window.getByRole("dialog", { name: "Work is still running" });
+
+    await window.locator("nol-menu-bar").getByRole("menuitem", { name: "File" }).click();
+    const row = window.locator(".cdk-overlay-container nol-menu[data-place=\"desktop.file\"] button[nol-menu-item]").last();
+    await expect(row).toHaveAttribute("data-command", "desktop.quit");
+    await expect(row).toContainText(isLinux ? "Quit" : "Exit");
+    await expect(row.locator(".nol-menu-item-shortcut")).toHaveText(isLinux ? ["Ctrl+Q"] : []);
+    await mainProcess.checkpointAsync("file-menu");
+    await row.click();
+    await expect(asking).toBeVisible();
+    await window.keyboard.press("Escape");
+    await expect(asking).toHaveCount(0);
+
+    if (isLinux) {
+      await window.keyboard.press("Control+KeyQ");
+      await expect(asking).toBeVisible();
+      await window.keyboard.press("Escape");
+      await expect(asking).toHaveCount(0);
+    }
+    expect(await mainProcess.isVisibleAsync()).toBe(true);
+    await ClockWorkFixture.finishAsync(mainProcess.dataDirectory);
+    await expect.poll(() => ClockWorkFixture.readAsync(mainProcess.dataDirectory), { timeout: ClockWorkFixture.TIMEOUT, intervals: [ClockWorkFixture.INTERVAL] }).toEqual([]);
+  });
+
   test("keeps the focus in the question on F10 or a lone Alt with the window behind it inert, and F10 reaches the menus again once the person cancels", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const content = window.locator("nol-window");

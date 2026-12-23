@@ -1508,6 +1508,62 @@ describe("WindowRowComponent", () => {
     expect(row.querySelector(".nol-window-row-settings")).not.toBeNull();
   });
 
+  for (const [platform, isHidden, isShown] of [["darwin", true, false], ["darwin", false, true], ["darwin", null, true], ["win32", true, true], ["linux", true, true]] as const)
+    it(`${isShown ? "shows" : "hides"} the layout button on ${platform} when the app ${Object.isNull(isHidden) ? "says nothing of it" : isHidden ? "hides it on macOS" : "keeps it"}`, () => {
+      if (!Object.isNull(isHidden))
+        TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.hideMacLayoutButton, useValue: isHidden }] });
+      PreloadBridgeFixture.install(platform);
+      apply();
+
+      const row = render();
+
+      expect([!Object.isNull(row.querySelector(".nol-window-row-layout")), !Object.isNull(row.querySelector(".nol-window-row-settings"))]).toEqual([isShown, true]);
+    });
+
+  for (const [platform, isHidden] of [["win32", false], ["darwin", true]] as const)
+    it(`lists the layout menu's panels in the View menu on ${platform}, in a submenu or in View itself as the setting says, with checks that follow a panel shown or hidden anywhere`, async () => {
+      const values = signal(new Map([["desktop.viewPanels", "Submenu"]]));
+      TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.hideMacLayoutButton, useValue: isHidden }, { provide: SettingsService, useValue: { definitions: signal([]), values } }] });
+      PreloadBridgeFixture.install(platform);
+      apply();
+      const layout = await useLayout();
+      const fixture = TestBed.createComponent(WindowRowComponent);
+      fixture.detectChanges();
+      await refresh(fixture);
+      const menus = TestBed.inject(MenuService);
+      const sectionOf = (place: string, group: string): readonly (readonly [string, boolean | null])[] =>
+        menus.resolve(place).filter(t => t.group === group).flatMap(t => t.rows).map(t => [t.title, t.isSubmenu ? null : t.isChecked]);
+      const native = (): string => JSON.stringify(TestBed.inject(MenuBarService).tree());
+      const nativeRow = (isChecked: boolean): string => `"label":"${LayoutFixture.search.name}","key":null,"enabled":true,"check":"Checkbox","checked":${isChecked}`;
+      const toggleAsync = async (): Promise<void> => {
+        await TestBed.inject(CommandService).runAsync("desktop.toggleView", { view: LayoutFixture.search.name });
+        await refresh(fixture);
+      };
+
+      const submenu = sectionOf("desktop.view", "desktop.viewPanels");
+      const closed = [sectionOf("desktop.panels", "desktop.panelList"), sectionOf("desktop.layoutMenu", "desktop.layoutViews")];
+      const closedNative = native();
+      await toggleAsync();
+      const isOpen = layout.layout().isOpen(LayoutFixture.search);
+      const opened = [sectionOf("desktop.panels", "desktop.panelList"), sectionOf("desktop.layoutMenu", "desktop.layoutViews")];
+      const openedNative = native();
+      values.set(new Map([["desktop.viewPanels", "List"]]));
+      const listed = sectionOf("desktop.view", "desktop.viewPanels");
+      const listedNative = native();
+      await toggleAsync();
+
+      const rows = (isSearchOpen: boolean): readonly (readonly [string, boolean])[] =>
+        [[LayoutFixture.files.name, true], [LayoutFixture.search.name, isSearchOpen], [LayoutFixture.changes.name, true], ["terminal.shell", false]];
+      expect(submenu).toEqual([["Panels", null]]);
+      expect(closed).toEqual([rows(false), rows(false)]);
+      expect(isOpen).toBe(true);
+      expect(opened).toEqual([rows(true), rows(true)]);
+      expect(listed).toEqual(rows(true));
+      expect(sectionOf("desktop.view", "desktop.viewPanels")).toEqual(rows(false));
+      expect([closedNative, openedNative, listedNative].map(t => t.includes("\"label\":\"Panels\""))).toEqual([true, true, false]);
+      expect([closedNative.includes(nativeRow(false)), openedNative.includes(nativeRow(true)), listedNative.includes(nativeRow(true)), native().includes(nativeRow(false))]).toEqual([true, true, true, true]);
+    });
+
   it("opens the layout menu below its button, with the docks, every view without instances checked while it is open, and Reset the layout, and shows a view chosen there", async () => {
     PreloadBridgeFixture.install("win32");
     apply();

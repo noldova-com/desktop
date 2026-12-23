@@ -67,7 +67,8 @@ export class WebViewKey {
   private static check(platform: string, label: string, chords: readonly KeyChord[], field: string, isLoadingKey: boolean): void {
     if (chords.length === 0 || chords.length > Resources.webViewKeyChordsLimit || chords.some((t, index) => chords.findIndex(u => u.isSameOn(t, platform)) !== index))
       throw new ArgumentException(Resources.webViewKeyChordsInvalid, field);
-    const refused = chords.find(t => (t.isTypingKey && !(isLoadingKey && t.key.token === Resources.loadingOnlyKey)) || ShellKeys.has(t, platform)
+    const keyedPlatform = platform === Resources.macPlatform ? platform : Resources.linuxPlatform;
+    const refused = chords.find(t => (t.isTypingKey && !(isLoadingKey && t.key.token === Resources.loadingOnlyKey)) || ShellKeys.has(t, keyedPlatform)
       || Resources.reservedKeys.some(([owner, , reserved]) => owner === platform && reserved.some(u => KeyChord.parse(u).isSameOn(t, platform))));
     if (!Object.isUndefined(refused))
       throw new ArgumentException(Resources.formatWebViewKeyRefused(refused.text, label), field);
