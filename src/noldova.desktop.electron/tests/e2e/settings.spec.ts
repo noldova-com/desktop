@@ -50,7 +50,7 @@ async function switchModesAsync(window: Page, closesWindow: boolean = false): Pr
   await row(window, "desktop.mode").evaluate((t, isClosing) => {
     const options = [...t.querySelectorAll<HTMLElement>("[role=radio]")];
     const [light, dark] = ["Light", "Dark"].map(name => options.find(u => u.textContent?.trim() === name));
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 200; i++) {
       light?.click();
       dark?.click();
     }
