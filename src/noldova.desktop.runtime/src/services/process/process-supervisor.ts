@@ -339,7 +339,8 @@ export class ProcessSupervisor {
   }
 
   private async launchTerminalAsync(moduleId: string, request: PseudoTerminalRequest): Promise<PseudoTerminal> {
-    this.checkStart(moduleId, request.program, request.signal);
+    const signal = Object.isNull(request.lasting) ? request.signal : undefined;
+    this.checkStart(moduleId, request.program, signal);
     this.checkCommandLine(request);
     const environment = ProcessEnvironment.whole(this.platform, request.environment);
     const program = await this.locator.locateAsync(request.program, environment);
@@ -348,7 +349,7 @@ export class ProcessSupervisor {
     const launch = await this.resolver.resolveAsync(program, request.arguments, environment);
     if (launch.isVerbatim)
       throw new PseudoTerminalBatchRefusedException(program);
-    this.checkStart(moduleId, request.program, request.signal);
+    this.checkStart(moduleId, request.program, signal);
     if (!Object.isNull(request.lasting))
       return this.launchLastingAsync(moduleId, program, launch, request, request.lasting);
     const requested = this.clock.now();

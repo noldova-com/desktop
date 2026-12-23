@@ -11,7 +11,7 @@ import { pathToFileURL } from "node:url";
 import * as pty from "node-pty";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { FailureCode } from "@noldova/desktop.protocol";
 import {
   LastingPseudoTerminalOptions, MethodFailureException, PosixProcessApi, ProcessClock, ProcessStartFailedException, ProcessSupervisor, PseudoTerminalKeyTakenException,
@@ -164,6 +164,31 @@ export class LastingPseudoTerminalsTests {
     await processes.stopAllAsync();
 
     Assert.areEqual(0, listed.length);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async startsALastingTerminalWhoseSignalAbortsBeforeOrDuringTheLookupOfItsProgram(isBefore: boolean): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using host = await HeldTerminalLinkFixture.createAsync();
+    const processes = LastingPseudoTerminalsTests.create(settings, host);
+    const controller = new AbortController();
+    const request = LastingPseudoTerminalsTests.request(host, "shell-1", host.libraryUrl, controller.signal);
+
+    if (isBefore)
+      controller.abort();
+    const starting = processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, request);
+    controller.abort();
+    const started = await starting;
+    const listed = await processes.listLastingPseudoTerminalsAsync(ProcessSupervisorFixture.MODULE);
+    const hasExited = started.hasExited;
+    await processes.forgetPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, "shell-1");
+    await processes.stopAllAsync();
+
+    Assert.areEqual("shell-1", started.lastingKey);
+    Assert.areEqual("shell-1", listed.map(t => t.key).join());
+    Assert.isFalse(hasExited);
   }
 
   @TestMethod
@@ -322,7 +347,8 @@ export class LastingPseudoTerminalsTests {
       ProcessSupervisorFixture.LIMITS, ProcessClock.create(process.platform), connector);
   }
 
-  private static request(host: HeldTerminalLinkFixture, key: string, libraryUrl: string = host.libraryUrl): PseudoTerminalRequest {
-    return new PseudoTerminalRequest(pty, process.execPath, [], host.folder, 80, 24, {}, { lasting: new LastingPseudoTerminalOptions(key, libraryUrl) });
+  private static request(host: HeldTerminalLinkFixture, key: string, libraryUrl: string = host.libraryUrl, signal?: AbortSignal): PseudoTerminalRequest {
+    return new PseudoTerminalRequest(pty, process.execPath, [], host.folder, 80, 24, {},
+      { lasting: new LastingPseudoTerminalOptions(key, libraryUrl), ...Object.isUndefined(signal) ? {} : { signal } });
   }
 }

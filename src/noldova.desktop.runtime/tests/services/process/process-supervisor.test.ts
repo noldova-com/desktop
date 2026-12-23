@@ -16,7 +16,7 @@ import * as pty from "node-pty";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
-import { Assert, Category, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   DataDirectory, type IPseudoTerminalHandle, type IPseudoTerminalLibrary, ModuleStoppingException, OwnershipLock, PosixProcessApi, ProcessClock, ProcessRequest,
   ProcessSettings, ProcessStartException,
@@ -1259,6 +1259,28 @@ export class ProcessSupervisorTerminalsTests {
     const refused = await Assert.throwsAsync(() => starting, UpdatePreparingException);
 
     Assert.areEqual(`${process.execPath} was not started for the module notes, because the runtime is preparing for an update.`, refused.message);
+    Assert.areEqual(0, library.started.length);
+    Assert.areEqual(0, processes.programs.length);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async opensNoTerminalWhoseSignalAbortsBeforeOrDuringTheLookupOfItsProgram(isBefore: boolean): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.create(settings);
+    const library = new PseudoTerminalLibraryFixture();
+    const controller = new AbortController();
+    const request = ProcessSupervisorTerminalsTests.request(library, folder.path, [ProgramFixture.WAIT], controller.signal);
+
+    if (isBefore)
+      controller.abort();
+    const starting = processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, request);
+    controller.abort();
+    const refused = await Assert.throwsAsync(() => starting, Error);
+
+    Assert.areEqual("AbortError", refused.name);
     Assert.areEqual(0, library.started.length);
     Assert.areEqual(0, processes.programs.length);
   }
