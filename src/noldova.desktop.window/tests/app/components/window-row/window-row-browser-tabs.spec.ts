@@ -226,9 +226,15 @@ describe("The browser-style document tabs in the window row", () => {
     await settleAsync();
     const keys = (): (string | null)[] => shownCloses().map(t => t.getAttribute("data-tab-key"));
 
-    expect(keys()).toEqual(["document/notes.note/note 0", "document/notes.note/note 2"]);
-    await userEvent.hover(DomFixture.tabOf(tabs(), marked));
-    await vi.waitFor(() => expect(keys()).toEqual(["document/notes.note/note 0", "document/notes.note/note 1", "document/notes.note/note 2"]));
+    try {
+      await userEvent.unhover(document.body);
+      await vi.waitFor(() => expect(keys()).toEqual(["document/notes.note/note 0", "document/notes.note/note 2"]));
+      await userEvent.hover(DomFixture.tabOf(tabs(), marked));
+      await vi.waitFor(() => expect(keys()).toEqual(["document/notes.note/note 0", "document/notes.note/note 1", "document/notes.note/note 2"]));
+    }
+    finally {
+      await userEvent.unhover(document.body);
+    }
   });
 
   it("switches and renames tabs with the keys on a tab only, not on the new-tab button, which stands outside the tab list", async () => {
@@ -296,6 +302,29 @@ describe("The browser-style document tabs in the window row", () => {
 
     expect(overflows).toEqual([false, true, true, true, false]);
   });
+
+  for (const from of [1600, 700])
+    it(`keeps the overflow as it is over several frames at widths a fraction of a pixel around its start, resized from ${from}px`, async () => {
+      useTitleBar("browser", false);
+      await renderAsync("win32", notes(12));
+      const fitting = 1600 - box(".nol-window-row-tabs .nol-tab-group-scroller").width + 12 * AppearanceFixture.toPixels(4.5);
+      const isShown = (): boolean => !Object.isNull(tabs().querySelector(".nol-tab-group-overflow"));
+      const seen = new Map<number, readonly boolean[]>();
+      const missing = [1, 0.875, 0.75, 0.625, 0.375, 0.25, 0.125, 0];
+      for (const width of missing) {
+        await widenAsync(from);
+        await widenAsync(fitting - width);
+        const states: boolean[] = [];
+        for (let frame = 0; frame < 5; frame += 1) {
+          await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+          fixture.detectChanges();
+          states.push(isShown());
+        }
+        seen.set(width, states);
+      }
+
+      expect([...seen.values()]).toEqual(missing.map(t => Array.from({ length: 5 }, () => t > 0.5)));
+    });
 
   it("shows only the selected tab's close button at rest with panel tabs", async () => {
     useTitleBar("panel", true);
