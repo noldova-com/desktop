@@ -7,11 +7,12 @@
  */
 
 import "@noldova/context.core";
-import { ProcessClock, ProcessSettings } from "@noldova/desktop.runtime";
 
 import type { ProcessEnding } from "../../src/models/process-ending.js";
 import { ProcessRecord } from "../../src/models/process-record.js";
+import { ProcessSettings } from "../../src/models/process-settings.js";
 import { RunningProcess } from "../../src/models/running-process.js";
+import { ProcessClock } from "../../src/services/process/process-clock.js";
 import { WindowsProcessEnder } from "../../src/services/process/windows-process-ender.js";
 import { WindowsProcessKiller } from "../../src/services/process/windows-process-killer.js";
 import { WindowsProcessTableReader } from "../../src/services/process/windows-process-table.reader.js";
