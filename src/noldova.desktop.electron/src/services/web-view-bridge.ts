@@ -7,7 +7,7 @@
  */
 
 import { renameSync, rmSync, rmdirSync } from "node:fs";
-import { copyFile, link, open, rm, rmdir, stat, statfs } from "node:fs/promises";
+import { link, open, rm, rmdir, stat, statfs } from "node:fs/promises";
 import { join } from "node:path";
 import { inspect } from "node:util";
 
@@ -66,7 +66,7 @@ export class WebViewBridge {
     const { app, webViews } = options.electron;
     const dialog = new WebViewDownloadDialog(options.electron.dialog, t => windows.find(t));
     this.downloads = new WebViewDownloadRegistry(opener, new WebViewDownloadMark(options.process, options.process.programs, log),
-      { copyFile, link, open, renameSync, rm, rmSync, rmdir, rmdirSync, stat, statfs, waitSync: SynchronousWait.wait }, t => windows.find(t),
+      { link, open, renameSync, rm, rmSync, rmdir, rmdirSync, stat, statfs, waitSync: SynchronousWait.wait }, t => windows.find(t),
       () => app.getPath(Resources.downloadsPath), () => webViews.now(),
       t => webViews.waitAsync(t, new AbortController().signal),
       (windowId, defaultPath) => dialog.askAsync(windowId, defaultPath), (windowId, event) => this.sendEvent(windowId, event),

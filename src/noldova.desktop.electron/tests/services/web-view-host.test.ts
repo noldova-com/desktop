@@ -7,7 +7,7 @@
  */
 
 import { renameSync, rmSync, rmdirSync } from "node:fs";
-import { copyFile, link, open, readdir, rm, rmdir, stat, statfs } from "node:fs/promises";
+import { link, open, readdir, rm, rmdir, stat, statfs } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
@@ -3722,7 +3722,7 @@ export class WebViewHostTests {
     const environment = new FakeMainProcessEnvironment("linux");
     const opener = new ShellOpener(new FakeShellHost(), "linux", environment.files, "logs", "licenses", () => undefined);
     const mark = new WebViewDownloadMark(environment, environment.programs, () => undefined);
-    return new WebViewDownloadRegistry(opener, mark, { copyFile, link, open, renameSync, rm, rmSync, rmdir, rmdirSync, stat, statfs, waitSync: () => undefined }, () => null, () => downloadsFolder, () => 0,
+    return new WebViewDownloadRegistry(opener, mark, { link, open, renameSync, rm, rmSync, rmdir, rmdirSync, stat, statfs, waitSync: () => undefined }, () => null, () => downloadsFolder, () => 0,
       () => Promise.resolve(), () => Promise.resolve(null), () => undefined, () => undefined, () => undefined);
   }
 

@@ -536,9 +536,11 @@ export class Resources {
   public static readonly webViewDownloadHeldName: string = "waiting";
   public static readonly webViewDownloadRoomFloor: number = 1024 * 1024;
   public static readonly fullDiskErrorCode: string = "ENOSPC";
+  public static readonly windowsZoneStream: string = ":Zone.Identifier";
   public static readonly otherDriveErrorCode: string = "EXDEV";
   public static readonly webViewDownloadFolderPrefix: string = ".download-";
   public static readonly webViewDownloadFileRemoval: RmOptions = { force: true };
+  public static readonly webViewDownloadCopyChunk: number = 1024 * 1024;
   public static readonly webViewDownloadMoveAttempts: number = 40;
   public static readonly webViewDownloadMoveDelay: number = 50;
   public static readonly webViewDownloadProgressInterval: number = 250;
@@ -857,6 +859,7 @@ export class Resources {
   public static readonly deviceIdField: string = "id";
   public static readonly createOnlyFlag: string = "wx";
   public static readonly readWriteFlag: string = "r+";
+  public static readonly readOnlyFlag: string = "r";
   public static readonly textEncoding: BufferEncoding = "utf8";
   public static readonly appearanceFile: string = "appearance.json";
   public static readonly deviceStateFile: string = "device-state.json";
@@ -2007,7 +2010,7 @@ export class Resources {
   }
 
   public static formatWebViewDownloadNotMarked(error: string): string {
-    return `A web view's download was saved without macOS's quarantine mark: ${error}`;
+    return `A web view's download was saved without the mark that it's from the web: ${error}`;
   }
 
   public static formatWebViewDownloadNotSaved(error: string): string {

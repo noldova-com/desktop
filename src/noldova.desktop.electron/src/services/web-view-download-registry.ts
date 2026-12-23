@@ -173,11 +173,11 @@ export class WebViewDownloadRegistry {
       return entry.settleCancelled(finished);
     if (Object.isNull(store)) {
       if (!Object.isNull(finished.path))
-        await this.markAsync(finished.path);
+        await this.markAsync(finished.path, null);
       return entry.settle(finished, finished.path, false);
     }
     try {
-      entry.settle(finished, await store.publishAsync(path => this.markAsync(path), place.chosen), false);
+      entry.settle(finished, await store.publishAsync((path, source) => this.markAsync(path, source), place.chosen), false);
     }
     catch (error) {
       this.log(Resources.formatWebViewDownloadNotSaved(String(error)));
@@ -229,9 +229,11 @@ export class WebViewDownloadRegistry {
     }
   }
 
-  private async markAsync(path: string): Promise<void> {
+  private async markAsync(path: string, source: string | null): Promise<void> {
     if (this.mark.isNeeded)
       await this.mark.writeAsync(path);
+    else if (!Object.isNull(source))
+      await this.mark.carryAsync(source, path);
   }
 
   private async removeAsync(store: WebViewDownloadStore): Promise<void> {

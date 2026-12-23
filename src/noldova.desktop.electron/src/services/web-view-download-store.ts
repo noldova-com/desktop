@@ -25,6 +25,7 @@ export class WebViewDownloadStore {
   private isPublished: boolean = false;
   private reserved: string | null = null;
   private kept: string | null = null;
+  private beside: WebViewDownloadFolder | null = null;
   private isHeld: boolean;
 
   public readonly name: WebViewDownloadName;
@@ -61,14 +62,14 @@ export class WebViewDownloadStore {
     this.isAbandoned = true;
   }
 
-  public async publishAsync(markAsync: (path: string) => Promise<void>, chosen: string | null = null): Promise<string | null> {
+  public async publishAsync(markAsync: (path: string, source: string | null) => Promise<void>, chosen: string | null = null): Promise<string | null> {
     this.isPublished = true;
     this.own.throwIfReplaced();
-    if (this.isHeld)
-      await this.nameAsync();
-    await markAsync(this.path);
+    await markAsync(this.path, null);
     try {
-      return Object.isNull(chosen) ? await this.placeAsync() : await this.replaceAsync(chosen);
+      if (this.isHeld)
+        await this.nameAsync();
+      return Object.isNull(chosen) ? await this.placeAsync() : await this.replaceAsync(chosen, markAsync);
     }
     catch (error) {
       if (!this.isAbandoned && this.own.holds(this.fileName))
@@ -85,8 +86,13 @@ export class WebViewDownloadStore {
       this.reserved = null;
     }
     finally {
-      if (Object.isNull(this.kept))
-        await this.clearAsync();
+      try {
+        await this.clearBesideAsync();
+      }
+      finally {
+        if (Object.isNull(this.kept))
+          await this.clearAsync();
+      }
     }
   }
 
@@ -98,22 +104,38 @@ export class WebViewDownloadStore {
       this.reserved = null;
     }
     finally {
-      if (Object.isNull(this.kept))
-        this.clear();
+      try {
+        this.clearBeside();
+      }
+      finally {
+        if (Object.isNull(this.kept))
+          this.clear(this.own, this.fileName);
+      }
     }
   }
 
   private async clearAsync(): Promise<void> {
     await this.waitForFileAsync();
-    await this.retryAsync(() => this.files.rm(this.path, Resources.webViewDownloadFileRemoval), () => !this.own.holds(this.fileName));
+    await this.clearFolderAsync(this.own, this.fileName);
+  }
+
+  private async clearBesideAsync(): Promise<void> {
+    if (!Object.isNull(this.beside))
+      await this.clearFolderAsync(this.beside, this.name.text);
+    this.beside = null;
+  }
+
+  private async clearFolderAsync(folder: WebViewDownloadFolder, name: string): Promise<void> {
+    const path = join(folder.path, name);
+    await this.retryAsync(() => this.files.rm(path, Resources.webViewDownloadFileRemoval), () => !folder.holds(name));
     try {
       await this.retryAsync(async () => {
-        await this.files.rm(this.path, Resources.webViewDownloadFileRemoval);
-        await this.files.rmdir(this.own.path);
-      }, () => !this.own.holdsOnly(this.fileName));
+        await this.files.rm(path, Resources.webViewDownloadFileRemoval);
+        await this.files.rmdir(folder.path);
+      }, () => !folder.holdsOnly(name));
     }
     catch (error) {
-      if (this.own.isOwn)
+      if (folder.isOwn)
         throw error;
     }
   }
@@ -123,20 +145,30 @@ export class WebViewDownloadStore {
       await this.waitAsync(Resources.webViewDownloadMoveDelay);
   }
 
-  private clear(): void {
-    this.retry(() => this.files.rmSync(this.path, Resources.webViewDownloadFileRemoval), () => !this.own.holds(this.fileName));
+  private clearBeside(): void {
+    if (!Object.isNull(this.beside))
+      this.clear(this.beside, this.name.text);
+    this.beside = null;
+  }
+
+  private clear(folder: WebViewDownloadFolder, name: string): void {
+    const path = join(folder.path, name);
+    this.retry(() => this.files.rmSync(path, Resources.webViewDownloadFileRemoval), () => !folder.holds(name));
     this.retry(() => {
-      this.files.rmSync(this.path, Resources.webViewDownloadFileRemoval);
-      this.files.rmdirSync(this.own.path);
-    }, () => !this.own.holdsOnly(this.fileName));
+      this.files.rmSync(path, Resources.webViewDownloadFileRemoval);
+      this.files.rmdirSync(folder.path);
+    }, () => !folder.holdsOnly(name));
   }
 
   private async nameAsync(): Promise<void> {
-    await this.retryAsync(() => this.files.renameSync(this.path, join(this.own.path, this.name.text)), () => false);
+    await this.retryAsync(() => {
+      this.own.throwIfReplaced();
+      this.files.renameSync(this.path, join(this.own.path, this.name.text));
+    }, () => false);
     this.isHeld = false;
   }
 
-  private async replaceAsync(chosen: string): Promise<string | null> {
+  private async replaceAsync(chosen: string, markAsync: (path: string, source: string | null) => Promise<void>): Promise<string | null> {
     try {
       return await this.moveAsync(this.own, chosen);
     }
@@ -145,14 +177,34 @@ export class WebViewDownloadStore {
         throw error;
     }
     const beside = WebViewDownloadFolder.create(dirname(chosen));
+    this.beside = beside;
     const copy = join(beside.path, this.name.text);
+    await this.copyAsync(copy);
+    if (this.isAbandoned)
+      return null;
+    await markAsync(copy, this.path);
+    return await this.moveAsync(beside, chosen);
+  }
+
+  private async copyAsync(path: string): Promise<void> {
+    const from = await this.files.open(this.path, Resources.readOnlyFlag);
     try {
-      await this.files.copyFile(this.path, copy);
-      return await this.moveAsync(beside, chosen);
+      const to = await this.files.open(path, Resources.createOnlyFlag);
+      try {
+        const chunk = Buffer.alloc(Resources.webViewDownloadCopyChunk);
+        let count = 0;
+        do {
+          count = (await from.read(chunk)).bytesRead;
+          await to.writeFile(chunk.subarray(0, count));
+        } while (count > 0 && !this.isAbandoned);
+        await to.sync();
+      }
+      finally {
+        await to.close();
+      }
     }
     finally {
-      await this.files.rm(copy, Resources.webViewDownloadFileRemoval);
-      await this.files.rmdir(beside.path);
+      await from.close();
     }
   }
 

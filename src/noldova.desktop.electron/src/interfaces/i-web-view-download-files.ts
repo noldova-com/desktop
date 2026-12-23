@@ -11,7 +11,6 @@ import type { FileHandle } from "node:fs/promises";
 
 export interface IWebViewDownloadFiles {
   link(from: string, to: string): Promise<void>;
-  copyFile(from: string, to: string): Promise<void>;
   stat(path: string): Promise<Stats>;
   statfs(folder: string): Promise<StatsFs>;
   open(path: string, flags: string): Promise<FileHandle>;

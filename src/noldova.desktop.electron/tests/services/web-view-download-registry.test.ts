@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { rmdirSync } from "node:fs";
-import { mkdir, readdir, readFile, realpath, rm, statfs, writeFile } from "node:fs/promises";
+import { renameSync, rmdirSync } from "node:fs";
+import { mkdir, readdir, readFile, realpath, rm, rmdir, statfs, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
@@ -370,7 +370,7 @@ export class WebViewDownloadRegistryTests {
       Assert.areEqual("Progressing 0,Completed 0", WebViewDownloadRegistryTests.reports(electron, "1").join(","));
       Assert.areEqual("Progressing 0,Completed 0", WebViewDownloadRegistryTests.reports(electron, "2").join(","));
       Assert.areEqual("Progressing 0,Cancelled 0", WebViewDownloadRegistryTests.reports(electron, "3").join(","));
-      Assert.isTrue(environment.errors.includes("A web view's download was saved without macOS's quarantine mark: Error: "));
+      Assert.isTrue(environment.errors.includes("A web view's download was saved without the mark that it's from the web: Error: "));
     }, "darwin");
   }
 
@@ -684,6 +684,26 @@ export class WebViewDownloadRegistryTests {
   }
 
   @TestMethod
+  public async putsAnAllowedFileOnAnotherDriveAndSaysSoOnlyInTheLogWhenItsCopysFolderStays(): Promise<void> {
+    await WebViewDownloadRegistryTests.withDriveAsync(async (downloads, folder) => {
+      const item = new FakeWebViewDownloadItem();
+      downloads.start(item, WebViewDownloads.Ask, true);
+      await writeFile(item.getSavePath(), "saved");
+      const chosen = join(folder, "mine.pdf");
+
+      await downloads.actAsync("1", WebViewDownloadAction.Allow);
+      downloads.choice.resolve(chosen);
+      item.finish("completed");
+      const settled = await downloads.settledAsync("1");
+      await Condition.waitAsync(() => downloads.logged.length > 0);
+
+      Assert.areEqual(`Completed ${chosen}`, `${String(settled["state"])} ${String(settled["path"])}`);
+      Assert.areEqual("saved", await readFile(chosen, "utf8"));
+      Assert.isTrue(downloads.logged.join(",").includes("EIO"));
+    });
+  }
+
+  @TestMethod
   public async asksWithTheNameAloneWithoutADownloadsFolderAndSaysWhenTheFileCannotGoThere(): Promise<void> {
     await WebViewDownloadRegistryTests.withFilesAsync(WebViewDownloadRegistryTests.failingMoves(new Error("EIO")), async downloads => {
       const item = new FakeWebViewDownloadItem();
@@ -717,6 +737,20 @@ export class WebViewDownloadRegistryTests {
       Assert.areEqual(`0 ${join(folder, "report.pdf")}`, `${early} ${String(asked?.options.defaultPath)}`);
       Assert.areEqual("saved", await readFile(join(folder, "mine.pdf"), "utf8"));
     }, WebViewDownloadRegistryTests.UNMARKED, true);
+  }
+
+  private static withDriveAsync(run: (downloads: WebViewDownloadsFixture, folder: string) => Promise<void>): Promise<void> {
+    let own: string | null = null;
+    return WebViewDownloadRegistryTests.withFilesAsync({
+      renameSync: (from, to) => {
+        if (basename(from) !== "waiting" && Object.isNull(own)) {
+          own = dirname(from);
+          throw Object.assign(new Error("EXDEV"), { code: "EXDEV" });
+        }
+        renameSync(from, to);
+      },
+      rmdir: path => path === own ? rmdir(path) : Promise.reject(new Error("EIO"))
+    }, run);
   }
 
   private static failingMoves(error: Error): Partial<IWebViewDownloadFiles> {

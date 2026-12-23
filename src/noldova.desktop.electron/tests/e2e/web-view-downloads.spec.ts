@@ -100,6 +100,13 @@ async function readNamesAsync(): Promise<readonly string[]> {
   return entries.filter(t => t.isFile()).map(t => t.name).sort();
 }
 
+async function expectMarkAsync(file: string): Promise<void> {
+  if (process.platform === "darwin")
+    expect((await promisify(execFile)("/usr/bin/xattr", ["-p", "com.apple.quarantine", file])).stdout.trim()).toMatch(/^0081;[0-9a-f]+;[^;]+;$/u);
+  if (process.platform === "win32")
+    expect(await readFile(`${file}:Zone.Identifier`, "utf8")).toContain("ZoneId=3");
+}
+
 test.describe("web view downloads", () => {
   test.beforeEach(async ({ mainProcess }) => {
     ranges = [];
@@ -163,10 +170,7 @@ test.describe("web view downloads", () => {
     expect([await readFile(first, "utf8"), await readFile(second, "utf8")]).toEqual(["report", "report"]);
     const calls = await asked.jsonValue();
     expect(calls.map(t => [t.slice(0, 5), path.basename(t)])).toEqual([["open ", "report.txt"], ["show ", "report (1).txt"]]);
-    if (process.platform === "darwin")
-      expect((await promisify(execFile)("/usr/bin/xattr", ["-p", "com.apple.quarantine", first])).stdout.trim()).toMatch(/^0081;[0-9a-f]+;[^;]+;$/u);
-    if (process.platform === "win32")
-      expect(await readFile(`${first}:Zone.Identifier`, "utf8")).toContain("ZoneId=3");
+    await expectMarkAsync(first);
     await mainProcess.checkpointAsync("web-view-downloads");
   });
 
@@ -254,6 +258,7 @@ test.describe("web view downloads", () => {
     await expect(download(window, "1")).toHaveAttribute("data-path", path.join(folder, "report.txt"));
     await expect.poll(() => readdir(folder)).toEqual(["report.txt"]);
     expect(await readFile(path.join(folder, "report.txt"), "utf8")).toBe("report");
+    await expectMarkAsync(path.join(folder, "report.txt"));
     await press(window, "1", "Remove");
     await expect(download(window, "1")).toHaveCount(0);
     expect(await readdir(folder)).toEqual(["report.txt"]);

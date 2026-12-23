@@ -399,7 +399,7 @@ A view is opened with one of three choices for the files its page downloads, a `
   A file the system was already putting in place at that moment stays, since another program may already be using it.
   When the file can't be put in place, the download is `Failed`, and the app's log says why.
   The downloaded file then stays in the download's own folder, and both the download's `reason` and the log say where it is.
-  Otherwise the folder goes once the download ends, and at the latest when the app quits; only a crash, or a file the system won't let go, leaves one behind.
+  Otherwise the folder goes once the download ends, and at the latest when the app quits; only a crash, a file the system won't let go, or a quit in a download's first moments, before the engine put its file there, leaves one behind, the last one empty.
   The host removes only the download's own file by its name, then the folder only when it's empty, so whatever else is in it stays.
   It remembers the folder it made by its device, file number and creation time, and touches nothing once another folder, or a link to one, is in its place; the download then is `Failed`.
 - A page starts up to 5 downloads a second, and up to 3 in all without a press of the person's in its view, a key, mouse button or touch.
@@ -433,10 +433,10 @@ Without the options below, the window part's choice and the limits above decide 
   One waits per view, and the host refuses further ones with `RequestRefused` until it's answered.
   The view's next page, its close, a crash, and `Refuse` from either part cancel it.
 - While a download waits, its file is named `waiting`, in the download's own folder, and gets its name only once it's allowed and whole.
-  The host pauses it, but the engine still writes what already arrived, which can be the whole file; one that ended meanwhile stays `Waiting` until it's answered.
-  How long it can wait depends on the server: one that gives up makes it `Failed` once it's allowed, unless it can go on from where it stopped.
+  The host pauses it, but the engine still writes what already arrived, which can be the whole file; one that's whole meanwhile stays `Waiting` until it's answered, and one that was interrupted for good becomes `Failed` at once.
+  How long it can wait depends on the server: when one gives up, a download that can go on from where it stopped waits on, and any other is `Failed`.
 - With `Ask`, the system's save dialog comes after `Allow`, and the host then puts the file where the person chose, replacing a file there once the dialog asked about it.
-  A place on another drive gets a copy in a folder of its own beside it first, so a file under the chosen name is always whole.
+  A place on another drive gets a copy in a folder of its own beside it first, so a file under the chosen name is always whole; it's marked as from the web too, and the copy and its folder go when the app quits meanwhile.
 - `handle.navigateAsync(url, { countsAsPress: true })` says that the person asked for that address.
   A file that load leads to, through its redirects too, then counts as pressed for: one file, until the view goes elsewhere.
   Reload, Back, a restored session and a navigation from the runtime part never count.

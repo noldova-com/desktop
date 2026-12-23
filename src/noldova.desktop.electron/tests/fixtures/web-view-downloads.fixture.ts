@@ -7,7 +7,7 @@
  */
 
 import { renameSync, rmSync, rmdirSync } from "node:fs";
-import { copyFile, link, open, rm, rmdir, stat, statfs } from "node:fs/promises";
+import { link, open, rm, rmdir, stat, statfs } from "node:fs/promises";
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
@@ -45,7 +45,7 @@ export class WebViewDownloadsFixture {
     const opener = new ShellOpener(this.shell, process.platform, environment.files, "logs", "licenses", () => undefined);
     const window = new OpenWindow(new FakeMainProcessWindow({}, WebViewDownloadsFixture.WINDOW), new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "linux");
     this.registry = new WebViewDownloadRegistry(opener, new WebViewDownloadMark(environment, environment.programs, () => undefined),
-      { copyFile, link, open, renameSync, rm, rmSync, rmdir, rmdirSync, stat, statfs, waitSync: () => undefined, ...files }, () => window, () => this.readFolder(folder), () => 0,
+      { link, open, renameSync, rm, rmSync, rmdir, rmdirSync, stat, statfs, waitSync: () => undefined, ...files }, () => window, () => this.readFolder(folder), () => 0,
       () => Promise.resolve(), (_windowId, path) => {
         this.asked.push(path);
         return this.choice.promise;
