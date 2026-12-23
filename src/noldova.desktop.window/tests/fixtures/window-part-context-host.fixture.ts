@@ -34,6 +34,7 @@ import type { IOwnedWebView } from "../../src/app/interfaces/i-owned-web-view";
 import type { IWindowPalette } from "../../src/app/interfaces/i-window-palette";
 import type { IWindowPartContext } from "../../src/app/interfaces/i-window-part-context";
 import type { IWindowPartHost } from "../../src/app/interfaces/i-window-part-host";
+import type { Confirmation } from "../../src/app/models/confirmation";
 import type { DocumentHeading } from "../../src/app/models/document-heading";
 import { IssuedFileGrant } from "../../src/app/models/issued-file-grant";
 import { IssuedFileGrants } from "../../src/app/models/issued-file-grants";
@@ -56,6 +57,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public readonly docks: WritableSignal<DockSide | null> = signal(null);
   public readonly groups: WritableSignal<string | null> = signal(null);
   public readonly looks: DocumentLookFixture[] = [];
+  public answerQuestion: (isConfirmed: boolean) => void = () => undefined;
   public readonly agentControl: WritableSignal<AgentControlState | null> = signal(null);
   public readonly maximizedDock: WritableSignal<DockSide | null> = signal(null);
   public readonly timeFormats: TimeFormatService = new FakeTimeFormats().service;
@@ -339,6 +341,17 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public showInDialogAsync(name: string, instance: string | null, title: string | null): Promise<void> {
     this.calls.push(`show ${name} ${instance ?? "-"} ${title ?? "-"}`);
     return Promise.resolve();
+  }
+
+  public confirmAsync(question: Confirmation, signal: AbortSignal): Promise<boolean> {
+    this.calls.push(`confirm ${question.title}`);
+    return new Promise(resolve => {
+      this.answerQuestion = resolve;
+      signal.addEventListener("abort", () => {
+        this.calls.push(`close ${question.title}`);
+        resolve(false);
+      });
+    });
   }
 
   public openBelowWindowRow<T>(context: IWindowPartContext, component: Type<T>): IWindowPalette<T> | null {

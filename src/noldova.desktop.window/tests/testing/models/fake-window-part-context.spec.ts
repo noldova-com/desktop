@@ -12,7 +12,7 @@ import type { Type } from "@angular/core";
 import { NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
 import {
-  AccentEdgeSide, CommandContribution, DockSide, DocumentContribution, type IWindowPartContext, LinkPlace, PlaceholderContribution, SearchAnswer, SearchSourceContribution,
+  AccentEdgeSide, CommandContribution, Confirmation, DockSide, DocumentContribution, type IWindowPartContext, LinkPlace, PlaceholderContribution, SearchAnswer, SearchSourceContribution,
   SettingsPageContribution, StatusBarItemContribution, StatusBarItemState, StatusBarSide, TopBarActionContribution, TopBarActionState, ViewContribution
 } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
@@ -86,6 +86,7 @@ const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartC
   forgetPlace: FakeMember.told(t => t.forgetPlace("terminal.session", "/home", "1")),
   onPlaceShown: FakeMember.listened(t => t.onPlaceShown("terminal.session", () => undefined)),
   showInDialogAsync: FakeMember.answered(t => t.showInDialogAsync("notes.list")),
+  confirmAsync: FakeMember.answered(t => t.confirmAsync(new Confirmation("Delete this note?", "It is deleted for good.", "Delete the note"))),
   log: FakeMember.told(t => t.log("Saved.")),
   openLinkAsync: FakeMember.answered(t => t.openLinkAsync("https://example.com")),
   showLinkMenu: FakeMember.told(t => t.showLinkMenu("https://example.com", new MouseEvent("contextmenu"))),

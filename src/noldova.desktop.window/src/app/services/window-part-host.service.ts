@@ -46,6 +46,7 @@ import type { IWindowPartContext } from "../interfaces/i-window-part-context.js"
 import type { IWindowPartHost } from "../interfaces/i-window-part-host.js";
 import { BuildTokens } from "../models/build-tokens.js";
 import { CommandContribution } from "../models/command-contribution.js";
+import type { Confirmation } from "../models/confirmation.js";
 import { ContentPaddingRef } from "../models/content-padding-ref.js";
 import { ContributionMatch } from "../models/contribution-match.js";
 import type { DocumentContribution } from "../models/document-contribution.js";
@@ -84,6 +85,7 @@ import { BarItemsService } from "./bar-items.service.js";
 import { CloseCheckService } from "./close-check.service.js";
 import { ClosingService } from "./closing.service.js";
 import { CommandService } from "./command.service.js";
+import { ConfirmationService } from "./confirmation.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { DockGrowthService } from "./dock-growth.service.js";
 import { DocumentHistoryService } from "./document-history.service.js";
@@ -143,6 +145,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
   private readonly accents: AccentEdgeService = inject(AccentEdgeService);
   private readonly overlays: WindowRowOverlayService = inject(WindowRowOverlayService);
+  private readonly confirmations: ConfirmationService = inject(ConfirmationService);
   private readonly injector: Injector = inject(Injector);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly sources: readonly WindowPartSource[] = inject(BuildTokens.sources);
@@ -504,6 +507,10 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public openBelowWindowRow<T>(context: IWindowPartContext, component: Type<T>): IWindowPalette<T> | null {
     return this.overlays.open(component, this.createPartInjector(context, signal(false).asReadonly()), Resources.windowPalettePaneClass);
+  }
+
+  public confirmAsync(question: Confirmation, signal: AbortSignal): Promise<boolean> {
+    return this.confirmations.confirmAsync(question, signal);
   }
 
   public declaresDynamicMenuGroup(moduleId: string, group: string): boolean {
