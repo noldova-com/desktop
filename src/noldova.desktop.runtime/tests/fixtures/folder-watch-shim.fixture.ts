@@ -34,21 +34,36 @@ export class FolderWatchShimFixture implements AsyncDisposable {
   private static readonly NO_NPM: string = "npm_execpath is not set; run the tests through npm test.";
   private static readonly SHIM: string = `
 #include_next <CoreServices/CoreServices.h>
+#include <dlfcn.h>
 #include <fcntl.h>
+#include <limits.h>
+#include <stdio.h>
 #include <string.h>
 #include <unistd.h>
 static FSEventStreamCallback shim_callback;
 static void *shim_info;
-static int shim_has(const char *file) { return access(file, F_OK) == 0; }
+static const char *shim_beside(const char *name, char path[PATH_MAX]) {
+  Dl_info self;
+  if (dladdr((void *)&shim_info, &self) == 0)
+    return "";
+  snprintf(path, PATH_MAX, "%.*s/%s", (int)(strrchr(self.dli_fname, '/') - self.dli_fname), self.dli_fname, name);
+  return path;
+}
+static int shim_has(const char *name) {
+  char path[PATH_MAX];
+  return access(shim_beside(name, path), F_OK) == 0;
+}
 static void shim_log(const char *line) {
-  int file = open(SHIM_FOLDER "/calls", O_WRONLY | O_APPEND | O_CREAT, 0600);
+  char path[PATH_MAX];
+  int file = open(shim_beside("calls", path), O_WRONLY | O_APPEND | O_CREAT, 0600);
   if (file >= 0) {
     (void)!write(file, line, strlen(line));
     close(file);
   }
 }
 static void shim_hold(const char *gate) {
-  int file = shim_has(gate) ? open(gate, O_RDONLY) : -1;
+  char path[PATH_MAX];
+  int file = shim_has(gate) ? open(shim_beside(gate, path), O_RDONLY) : -1;
   if (file >= 0)
     close(file);
 }
@@ -64,18 +79,18 @@ static Boolean shim_start(FSEventStreamRef stream) {
   FSEventStreamEventId ids[] = { 1, 2, 3 };
   Boolean is_started;
   shim_log("start\\n");
-  shim_hold(SHIM_FOLDER "/hold-start");
-  if (shim_has(SHIM_FOLDER "/fail-start"))
+  shim_hold("hold-start");
+  if (shim_has("fail-start"))
     return false;
   is_started = FSEventStreamStart(stream);
-  if (shim_has(SHIM_FOLDER "/lose-events"))
+  if (shim_has("lose-events"))
     for (int i = 0; i < 3; i++)
       shim_callback(stream, shim_info, 1, &paths[i], &flags[i], &ids[i]);
   return is_started;
 }
 static void shim_stop(FSEventStreamRef stream) {
   shim_log("stop\\n");
-  shim_hold(SHIM_FOLDER "/hold-stop");
+  shim_hold("hold-stop");
   FSEventStreamStop(stream);
 }
 static void shim_invalidate(FSEventStreamRef stream) {
@@ -93,6 +108,8 @@ static void shim_release(FSEventStreamRef stream) {
 #define FSEventStreamRelease shim_release
 `;
 
+  private static addon: Promise<Buffer> | null = null;
+
   private readonly folder: TemporaryFolderFixture;
   private readonly gates: FileHandle[] = [];
 
@@ -104,23 +121,10 @@ static void shim_release(FSEventStreamRef stream) {
   }
 
   public static async createAsync(...behaviors: readonly string[]): Promise<FolderWatchShimFixture> {
-    const npm = process.env["npm_execpath"];
-    if (Object.isUndefined(npm) || npm.length === 0)
-      Assert.fail(FolderWatchShimFixture.NO_NPM);
-    const root = FolderWatchShimFixture.findRoot();
+    const addon = await (FolderWatchShimFixture.addon ??= FolderWatchShimFixture.compileAsync());
     const folder = await TemporaryFolderFixture.createAsync();
-    const shim = path.join(folder.path, "shim", "CoreServices");
-    await mkdir(shim, { recursive: true });
-    await writeFile(path.join(shim, "CoreServices.h"), `#define SHIM_FOLDER ${JSON.stringify(folder.path)}\n${FolderWatchShimFixture.SHIM}`);
-    await copyFile(path.join(root, ...FolderWatchShimFixture.SOURCE_SEGMENTS), path.join(folder.path, "folder-watch.c"));
-    await writeFile(path.join(folder.path, "binding.gyp"), JSON.stringify({
-      targets: [{ target_name: FolderWatchShimFixture.TARGET, sources: ["folder-watch.c"], include_dirs: ["shim"], defines: ["NAPI_VERSION=8"] }]
-    }));
-    await promisify(execFile)(process.execPath, [
-      path.join(path.dirname(String(npm)), ...FolderWatchShimFixture.NODE_GYP_SEGMENTS), "rebuild", "--loglevel=error", "--enable-lto=false", "--enable-thin-lto=false",
-      ...FolderWatchShimFixture.locateHeaders(root)
-    ], { cwd: folder.path });
-    const fixture = new FolderWatchShimFixture(folder, path.join(folder.path, "build", "Release", `${FolderWatchShimFixture.TARGET}.node`));
+    const fixture = new FolderWatchShimFixture(folder, path.join(folder.path, `${FolderWatchShimFixture.TARGET}.node`));
+    await writeFile(fixture.file, addon);
     for (const behavior of behaviors)
       await fixture.addAsync(behavior);
     return fixture;
@@ -143,6 +147,26 @@ static void shim_release(FSEventStreamRef stream) {
     for (const gate of this.gates)
       await gate.close();
     await this.folder[Symbol.asyncDispose]();
+  }
+
+  private static async compileAsync(): Promise<Buffer> {
+    const npm = process.env["npm_execpath"];
+    if (Object.isUndefined(npm) || npm.length === 0)
+      Assert.fail(FolderWatchShimFixture.NO_NPM);
+    const root = FolderWatchShimFixture.findRoot();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const shim = path.join(folder.path, "shim", "CoreServices");
+    await mkdir(shim, { recursive: true });
+    await writeFile(path.join(shim, "CoreServices.h"), FolderWatchShimFixture.SHIM);
+    await copyFile(path.join(root, ...FolderWatchShimFixture.SOURCE_SEGMENTS), path.join(folder.path, "folder-watch.c"));
+    await writeFile(path.join(folder.path, "binding.gyp"), JSON.stringify({
+      targets: [{ target_name: FolderWatchShimFixture.TARGET, sources: ["folder-watch.c"], include_dirs: ["shim"], defines: ["NAPI_VERSION=8"] }]
+    }));
+    await promisify(execFile)(process.execPath, [
+      path.join(path.dirname(String(npm)), ...FolderWatchShimFixture.NODE_GYP_SEGMENTS), "rebuild", "--loglevel=error", "--enable-lto=false", "--enable-thin-lto=false",
+      ...FolderWatchShimFixture.locateHeaders(root)
+    ], { cwd: folder.path });
+    return await readFile(path.join(folder.path, "build", "Release", `${FolderWatchShimFixture.TARGET}.node`));
   }
 
   private static locateHeaders(root: string): readonly string[] {
