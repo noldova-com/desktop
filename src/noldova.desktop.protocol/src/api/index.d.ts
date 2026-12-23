@@ -680,7 +680,17 @@ export declare enum WebViewAction {
   /**
    * Asks which of the sites it names still store something in a profile; it names no view, its value holds `profileKey` and `origins`, 1 to 100 of them, and its answer is those of the origins that do.
    */
-  FindStoredSites = "FindStoredSites"
+  FindStoredSites = "FindStoredSites",
+
+  /**
+   * Says whether the view may download files; its value is a `WebViewDownloadPermit`, and the stricter of it and the window part's choice holds.
+   */
+  SetDownloads = "SetDownloads",
+
+  /**
+   * Asks for the module's running downloads; it names no view and takes no value, and its answer is a `DownloadsRunning` event's wire form for each view that has some.
+   */
+  ListDownloads = "ListDownloads"
 }
 
 /**
@@ -838,6 +848,12 @@ export declare enum WebViewEventKind {
    * and at most four times a second for progress, and keeps coming after the view closed. Only the window part gets it.
    */
   Download = "Download",
+
+  /**
+   * How many downloads the view started now run changed; its details are `running`, a count that leaves out those waiting for the person.
+   * It keeps coming after the view closed. Only the runtime part gets it.
+   */
+  DownloadsRunning = "DownloadsRunning",
 
   /**
    * The person asked for a context menu in the view, with a right click or the keyboard, and the page didn't take it for a menu of its own;
@@ -1007,9 +1023,59 @@ export declare enum WebViewDownloads {
 }
 
 /**
+ * Whether a view's page may download files, as the module's runtime part decides beside the window part's choice; the stricter of the two holds.
+ */
+export declare enum WebViewDownloadPermit {
+  /**
+   * Refuses each download, whoever pressed, and cancels one that waits for the person; one already running goes on.
+   */
+  Refuse = "Refuse",
+
+  /**
+   * Makes each download wait for the person until the view shows its next page, and allows them from then on.
+   */
+  Wait = "Wait",
+
+  /**
+   * Leaves it to the window part's choice.
+   */
+  Allow = "Allow"
+}
+
+/**
+ * What made a download fail.
+ */
+export declare enum WebViewDownloadFailure {
+  /**
+   * The disk is full, as its free space showed when the download failed.
+   */
+  DiskFull = "DiskFull",
+
+  /**
+   * The file couldn't be saved in its folder.
+   */
+  NotSaved = "NotSaved",
+
+  /**
+   * The file is whole but couldn't be moved into its folder, so it stays in the download's own one, where its path points.
+   */
+  Kept = "Kept",
+
+  /**
+   * It stopped for any other reason, such as a lost connection; the engine doesn't say which.
+   */
+  Stopped = "Stopped"
+}
+
+/**
  * Where a download stands.
  */
 export declare enum WebViewDownloadState {
+  /**
+   * It waits until the module allows or cancels it.
+   */
+  Waiting = "Waiting",
+
   /**
    * It is receiving bytes.
    */
@@ -1051,7 +1117,7 @@ export declare enum WebViewDownloadAction {
   Resume = "Resume",
 
   /**
-   * Cancels a download that is progressing or paused.
+   * Cancels a download that is waiting, progressing or paused.
    */
   Cancel = "Cancel",
 
@@ -1061,9 +1127,19 @@ export declare enum WebViewDownloadAction {
   Open = "Open",
 
   /**
-   * Shows a completed download's file in the system's file manager.
+   * Shows a completed download's file, or the kept one of a download that failed as `Kept`, in the system's file manager.
    */
-  ShowInFolder = "ShowInFolder"
+  ShowInFolder = "ShowInFolder",
+
+  /**
+   * Lets a waiting download go on; with `Ask`, the save dialog comes first.
+   */
+  Allow = "Allow",
+
+  /**
+   * Takes an ended download off the list; it deletes no file.
+   */
+  Remove = "Remove"
 }
 
 /**
@@ -4844,6 +4920,11 @@ export declare class WebViewDownload {
   public readonly reason: string | null;
 
   /**
+   * What made it fail, or `null` when it didn't.
+   */
+  public readonly failure: WebViewDownloadFailure | null;
+
+  /**
    * Creates the download.
    *
    * @param id The download's id.
@@ -4857,8 +4938,9 @@ export declare class WebViewDownload {
    * @param canResume Whether it can resume after a pause.
    * @param state Where it stands.
    * @param reason Why it failed, for a failed download only; `null` by default.
+   * @param failure What made it fail, for a failed download only; `Stopped` for one by default, `null` for any other.
    * @throws ArgumentException synchronously when the id, view or name is blank, a byte count isn't a whole number of 0 or more, a failed download lacks its
-   * reason or another has one, or a completed download lacks its path.
+   * reason or its failure or another has one, or a completed download lacks its path.
    *
    * @example
    * ```ts
@@ -4869,10 +4951,10 @@ export declare class WebViewDownload {
    * ```
    */
   public constructor(id: string, view: string, address: string, name: string, path: string | null, type: string, received: number, total: number, canResume: boolean,
-    state: WebViewDownloadState, reason?: string | null);
+    state: WebViewDownloadState, reason?: string | null, failure?: WebViewDownloadFailure | null);
 
   /**
-   * Whether it is progressing or paused.
+   * Whether it hasn't ended: it is waiting, progressing or paused.
    */
   public get isActive(): boolean;
 
@@ -4895,7 +4977,7 @@ export declare class WebViewDownload {
   public static fromJson(value: unknown, path?: string): WebViewDownload;
 
   /**
-   * Writes the download in its wire form, without `path` or `reason` when they are `null`.
+   * Writes the download in its wire form, without `path`, `reason` or `failure` when they are `null`.
    *
    * @returns Its JSON object.
    *
@@ -5059,7 +5141,7 @@ export declare class WebViewFailure {
 /**
  * A runtime part's call on its module's web views, which the runtime sends one main process in `desktop.webViewCommand`
  * and the main process answers by its call number. Each action takes its own value, as `WebViewAction` says, and every
- * action but `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData` and `FindStoredSites` names a view.
+ * action but `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData`, `FindStoredSites` and `ListDownloads` names a view.
  */
 export declare class WebViewCommand {
   /**
@@ -5078,7 +5160,7 @@ export declare class WebViewCommand {
   public readonly action: WebViewAction;
 
   /**
-   * The view's id, or `null` for `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData` and `FindStoredSites`.
+   * The view's id, or `null` for `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData`, `FindStoredSites` and `ListDownloads`.
    */
   public readonly view: string | null;
 
@@ -5093,7 +5175,7 @@ export declare class WebViewCommand {
    * @param call A positive integer.
    * @param module The module's id.
    * @param action The action.
-   * @param view The view's id, or `null`, the default, for `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData` and `FindStoredSites`.
+   * @param view The view's id, or `null`, the default, for `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData`, `FindStoredSites` and `ListDownloads`.
    * @param value The action's value: an address of at most 32768 characters for `navigate`, an array of texts for
    * `setAllowedOrigins`, a profile key for `clearProfile`, and for `send` an object of `method`, `params` and
    * `timeoutMilliseconds` from 1 to 10000; a boolean for `setControlled` and `setFiltered`, an object of `profileKey` and

@@ -22,5 +22,7 @@ export enum WebViewAction {
   SetFiltered = "SetFiltered",
   SetPrivacy = "SetPrivacy",
   ClearSiteData = "ClearSiteData",
-  FindStoredSites = "FindStoredSites"
+  FindStoredSites = "FindStoredSites",
+  SetDownloads = "SetDownloads",
+  ListDownloads = "ListDownloads"
 }

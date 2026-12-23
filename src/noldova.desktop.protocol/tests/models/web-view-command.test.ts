@@ -32,6 +32,10 @@ export class WebViewCommandTests {
       [WebViewAction.SetControlled, "7", false],
       [WebViewAction.LeaveFullScreen, "7", null],
       [WebViewAction.SetFiltered, "7", false],
+      [WebViewAction.SetDownloads, "7", "Refuse"],
+      [WebViewAction.SetDownloads, "7", "Wait"],
+      [WebViewAction.SetDownloads, "7", "Allow"],
+      [WebViewAction.ListDownloads, null, null],
       [WebViewAction.SetPrivacy, null, { profileKey: "workspace-1", privacy: { thirdPartyCookies: "Block" } }],
       [WebViewAction.ClearSiteData, null, { profileKey: "workspace-1", origin: "https://example.com" }],
       [WebViewAction.ClearSiteData, null, { profileKey: "workspace-1", origin: "http://sub.example.com:8080" }],
@@ -68,7 +72,9 @@ export class WebViewCommandTests {
       [WebViewAction.SetControlled, null],
       [WebViewAction.SetControlled, "true"],
       [WebViewAction.LeaveFullScreen, true],
-      [WebViewAction.SetFiltered, null]
+      [WebViewAction.SetFiltered, null],
+      [WebViewAction.SetDownloads, null],
+      [WebViewAction.SetDownloads, "Ask"]
     ];
 
     for (const [action, value] of values)
@@ -90,6 +96,7 @@ export class WebViewCommandTests {
       [WebViewAction.ClearSiteData, { profileKey: "workspace-1", origin: "http://example.com:80" }],
       [WebViewAction.ClearSiteData, { profileKey: "workspace-1", origin: "https://example.com:65536" }],
       [WebViewAction.ClearSiteData, { profileKey: "workspace-1", origin: "https://-example.com" }],
+      [WebViewAction.ListDownloads, "7"],
       [WebViewAction.FindStoredSites, { profileKey: "workspace-1" }],
       [WebViewAction.FindStoredSites, { profileKey: "workspace-1", origins: "https://example.com" }],
       [WebViewAction.FindStoredSites, { profileKey: "workspace-1", origins: [] }],
