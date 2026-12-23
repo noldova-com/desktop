@@ -29,6 +29,7 @@ export class MemoryRestoreSourceFixture implements IRestoreSource {
   }
 
   public async releaseAsync(): Promise<void> {
+    this.drive.hasEnded = true;
     await this.drive.flushFolderAsync();
   }
 

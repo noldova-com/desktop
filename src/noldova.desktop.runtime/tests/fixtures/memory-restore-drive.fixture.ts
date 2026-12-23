@@ -25,6 +25,7 @@ export class MemoryRestoreDriveFixture implements IRestoreDrive {
   public disturbedStep: number = 0;
   public intruders: readonly string[] = [];
   public isIdle: boolean = false;
+  public hasEnded: boolean = false;
   private lastId: number = 100;
   private lastMade: string = String.empty;
 
@@ -55,7 +56,7 @@ export class MemoryRestoreDriveFixture implements IRestoreDrive {
     if (this.disturbance === "cut" ? this.steps >= this.disturbedStep : this.disturbance === "failure" && this.steps === this.disturbedStep)
       throw new Error("The drive refused.");
     if (!["none", "cut", "failure"].includes(this.disturbance) && this.steps === this.disturbedStep)
-      this.isIdle = !(this.disturbance === "intruder" ? this.intrude(target) : this.disturbLast());
+      this.isIdle = this.hasEnded || !(this.disturbance === "intruder" ? this.intrude(target) : this.disturbLast());
     if (this.isIdle)
       throw new Error("The disturbance changed nothing.");
   }
