@@ -946,7 +946,7 @@ describe("SettingsComponent", () => {
     });
 
   for (const mode of AppearanceFixture.modes)
-    it(`finds the rows a module's page gives by their titles and descriptions, lists them under the page's result at Settings' edge, and opens one scrolled into view and marked until the person searches again or leaves the page, in ${mode} mode`, async () => {
+    it(`finds the rows a module's page gives by their titles and descriptions, lists them under the page's result at Settings' edge, the kit's smallest space apart, and opens one scrolled into view and marked until the person searches again or leaves the page, in ${mode} mode`, async () => {
       const context = new WindowPartContext(pageSource, new WindowPartContextHostFixture());
       ownPages.set([new SettingsPageEntry("clock.account", "Account", "clock", new SettingsPageContribution("clock.account", () => Promise.resolve(FakeRowsComponent)), context, null)]);
       context.setSettingsRows("clock.account", [new SettingsRow("clock.account.row35", "Run and stop a turn", "Stops the agent's turn when you ask."), new SettingsRow("clock.account.row36", "Turn sounds")]);
@@ -961,6 +961,9 @@ describe("SettingsComponent", () => {
       await searchAsync("turn");
       const found = [texts(".nol-settings-found-row-open"), texts(".nol-settings-found-row-description")];
       const edges = [DomFixture.one(host, ".nol-settings-found-row-open nol-highlighted-text"), DomFixture.one(host, ".nol-settings-found-row-description")].map(t => textLeft(t) - textLeft(DomFixture.one(host, ".nol-settings-result-title")));
+      host.style.setProperty("--nol-row-gap", "0.5rem");
+      const foundRows = [...host.querySelectorAll(".nol-settings-found-row")].map(t => t.getBoundingClientRect());
+      host.style.removeProperty("--nol-row-gap");
       await searchAsync("when you ask");
       const byDescription = texts(".nol-settings-found-row-open");
       await searchAsync("turn");
@@ -974,6 +977,8 @@ describe("SettingsComponent", () => {
       const searched = row.classList.contains("nol-setting-row-found");
 
       expect([found, edges, byDescription]).toEqual([[["Run and stop a turn", "Turn sounds"], ["Stops the agent's turn when you ask."]], [0, 0], ["Run and stop a turn"]]);
+      expect(foundRows.length).toBe(2);
+      AppearanceFixture.expectPixels(DomFixture.present(foundRows[1]).top - DomFixture.present(foundRows[0]).bottom, AppearanceFixture.measureLook("space-1"));
       expect(shown).toEqual([true, true, AppearanceFixture.readColor(DefaultTheme.theme, mode, "selected")]);
       expect(searched).toBe(false);
     });

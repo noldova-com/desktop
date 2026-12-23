@@ -343,7 +343,7 @@ describe("SearchPaletteComponent", () => {
         const [active, idle] = [getComputedStyle(DomFixture.present(chips[0])), getComputedStyle(DomFixture.present(chips[1]))];
         const end = DomFixture.one(host, ".nol-search-hint-end");
         const footer = DomFixture.one(host, ".nol-quick-input-footer");
-              const probe = (token: string): string => {
+        const probe = (token: string): string => {
           const element = host.appendChild(document.createElement("div"));
           element.style.backgroundColor = `var(${token})`;
           const color = getComputedStyle(element).backgroundColor;
