@@ -57,7 +57,9 @@ export class DatabaseRestore {
       return null;
     const aside = Resources.formatDamagedFolderName(this.file, request.stamp);
     try {
-      if (!await FilePresence.existsAsync(this.restoring) && !await this.isDoneAsync(aside))
+      if (await FilePresence.existsAsync(this.restoring))
+        await this.requireSoundAsync(this.restoring);
+      else if (!await this.isDoneAsync(aside))
         await this.stageAsync(request, migrations);
       if (await FilePresence.existsAsync(this.restoring))
         await this.exchangeAsync(aside);
@@ -87,9 +89,7 @@ export class DatabaseRestore {
     try {
       await this.copyAsync(backup, temporary);
       DatabaseIo.run(temporary, () => this.mark(temporary, request.madeAt, migrations));
-      const problem = await this.checkAsync(temporary);
-      if (!Object.isNull(problem))
-        throw new BackupVerificationException(new ExceptionOptions(problem));
+      await this.requireSoundAsync(temporary);
       await FileFlush.flushAsync(temporary);
       await this.renamer.renameAsync(temporary, this.restoring);
       await FileFlush.flushFolderAsync(this.folder);
@@ -98,6 +98,12 @@ export class DatabaseRestore {
       for (const suffix of Resources.databaseFileSuffixes)
         await rm(`${temporary}${suffix}`, { force: true });
     }
+  }
+
+  private async requireSoundAsync(file: string): Promise<void> {
+    const problem = await this.checkAsync(file);
+    if (!Object.isNull(problem))
+      throw new BackupVerificationException(new ExceptionOptions(problem));
   }
 
   private async copyAsync(backup: string, temporary: string): Promise<void> {

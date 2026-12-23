@@ -391,12 +391,22 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
-  public tellsWhyARestoreFailedAndOpensTheModuleWithTheDatabaseItHad(): Promise<void> {
+  @TestData("gone", "The backup couldn't be put in its place. The database is as it was, and the log says why.")
+  @TestData("damaged", "The backup is damaged too. The database is as it was.")
+  public tellsWhyARestoreFailedAndOpensTheModuleWithTheDatabaseItHad(backup: string, text: string): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const directory = fixture.dataDirectory;
       const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDailyPart())]);
       (await ModuleDatabase.openAsync(directory, "notes", [new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"])])).close();
-      await new RestoreRequest("notes-daily-20261001T080000Z.sqlite", "20261002T080000Z").writeAsync(directory.locateModuleDatabase("notes"));
+      const name = "notes-daily-20261001T080000Z.sqlite";
+      if (backup === "damaged") {
+        await mkdir(directory.backupsFolder, { recursive: true });
+        const file = path.join(directory.backupsFolder, name);
+        await copyFile(directory.locateModuleDatabase("notes"), file);
+        await CorruptDatabaseFixture.damageAsync(file);
+        await BackupRecord.writeAsync(file, new TextOutputFixture());
+      }
+      await new RestoreRequest(name, "20261002T080000Z").writeAsync(directory.locateModuleDatabase("notes"));
 
       const host = await fixture.startAsync(30_000, declarations);
       const state = host.modules.report.modules.map(t => t.state).join();
@@ -407,8 +417,8 @@ export class RuntimeHostTests {
       Assert.areEqual(ModuleState.Active, state);
       Assert.areEqual("desktop.databaseNotRestored|notes|notes's backup wasn't restored|Error",
         [post?.kind.text, post?.key, post?.title, post?.severity].join("|"));
-      Assert.areEqual("The backup couldn't be put in its place. The database is as it was, and the log says why.", String(post?.text));
-      Assert.isFalse(existsSync(`${directory.locateModuleDatabase("notes")}-restore`));
+      Assert.areEqual(text, String(post?.text));
+      Assert.isFalse((await readdir(path.dirname(directory.locateModuleDatabase("notes")))).some(t => t.includes("-damaged-") || t.includes("-restor")));
     });
   }
 

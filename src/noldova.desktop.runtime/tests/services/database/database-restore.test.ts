@@ -14,6 +14,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { DataDirectory, Migration } from "@noldova/desktop.runtime";
 
+import { BackupVerificationException } from "../../../src/exceptions/backup-verification.exception.js";
 import { RestoreUnfinishedException } from "../../../src/exceptions/restore-unfinished.exception.js";
 import { DatabaseRestore } from "../../../src/services/database/database-restore.js";
 import { RestoreRequest } from "../../../src/services/database/restore-request.js";
@@ -96,6 +97,34 @@ export class DatabaseRestoreTests {
     Assert.areEqual(DatabaseRestoreTests.RESTORED, await DatabaseRestoreTests.listAsync(directory));
     Assert.areEqual("kept from 2026-10-01T08:00:00.000Z", DatabaseRestoreTests.describe(directory));
     Assert.areEqual("damaged", await readFile(path.join(DatabaseRestoreTests.locateAside(directory), "notes.sqlite"), "utf8"));
+  }
+
+  @TestMethod
+  @TestData(1)
+  @TestData(4)
+  public async checksTheCopyAgainAtTheNextStartAndPutsTheDatabaseBackWhenItFails(moves: number): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DatabaseRestoreTests.prepareAsync(folder.path);
+    await DatabaseRestoreTests.requestAsync(directory);
+    const ending = new AbortController();
+    let done = 0;
+    const renamer = new FileRenamer(async (from, to) => {
+      if (++done > moves)
+        throw new Error("The app ended.");
+      await rename(from, to);
+      if (done === moves)
+        ending.abort();
+    });
+
+    const first = DatabaseRestoreTests.create(directory, settings, renamer, ending.signal).runAsync(DatabaseRestoreTests.MIGRATIONS);
+    await Assert.throwsAsync(() => first, RestoreUnfinishedException);
+    const failure = await DatabaseRestoreTests.create(directory, settings, new FileRenamer(), new AbortController().signal, "row 1 missing")
+      .runAsync(DatabaseRestoreTests.MIGRATIONS);
+
+    Assert.isTrue(failure instanceof BackupVerificationException, String(failure));
+    Assert.areEqual(DatabaseRestoreTests.UNTOUCHED, await DatabaseRestoreTests.listAsync(directory));
+    Assert.areEqual("damaged", await readFile(directory.locateModuleDatabase("notes"), "utf8"));
   }
 
   @TestMethod
