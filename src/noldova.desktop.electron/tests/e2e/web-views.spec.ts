@@ -14,6 +14,7 @@ import { crc32, deflateSync } from "node:zlib";
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import type { Locator, Page } from "@playwright/test";
+import type { BrowserWindow } from "electron";
 
 import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
 import { CutServerFixture } from "./fixtures/cut-server.fixture.ts";
@@ -4231,6 +4232,84 @@ test.describe("web views", () => {
     console.log(`PROBE ROUNDS ${variant} ${rounds} misses ${missed.length}`);
     expect(missed).toEqual([]);
   });
+
+  for (const variant of ["alone", "attached", "ruled"])
+    test(`probe1131${variant}`, async ({ mainProcess }) => {
+      test.setTimeout(600_000);
+      await using server = await MarkedServerFixture.startAsync();
+      server.isKept = true;
+      const first = server.originOf("a");
+      const second = server.originOf("b");
+      await mainProcess.application.evaluate(async ({ BrowserWindow, session }, kind) => {
+        const events: string[] = [];
+        Reflect.set(globalThis, "probeEvents", events);
+        const profile = session.fromPartition(`probe-${kind}`);
+        const page = new BrowserWindow({ show: false, webPreferences: { session: profile, sandbox: true, contextIsolation: true, nodeIntegration: false } });
+        Reflect.set(globalThis, "probeWindow", page);
+        const note = (text: string): number => events.push(`${Date.now()} ${text}`);
+        if (kind === "ruled") {
+          profile.webRequest.onBeforeRequest((details, callback) => {
+            note(`RULE request #${details.id} ${details.url}`);
+            setImmediate(() => callback({ cancel: false }));
+          });
+          profile.webRequest.onHeadersReceived((details, callback) => {
+            note(`RULE response #${details.id} ${details.url}`);
+            setImmediate(() => callback({ cancel: false }));
+          });
+          profile.webRequest.onCompleted(details => note(`RULE completed #${details.id} ${details.url}`));
+          profile.webRequest.onErrorOccurred(details => note(`RULE error ${details.error} #${details.id} ${details.url}`));
+        }
+        if (kind === "attached") {
+          const target = page.webContents.debugger;
+          const options = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: "iframe" }, { type: "worker" }] };
+          target.attach("1.3");
+          target.on("message", (_event, method, params, from) => {
+            if (method.startsWith("Target.") || method.startsWith("Page.frame"))
+              note(`< ${method} ${from} ${JSON.stringify(params).slice(0, 400)}`);
+            if (method !== "Target.attachedToTarget")
+              return;
+            const id = (params as { sessionId: string }).sessionId;
+            void target.sendCommand("Target.setAutoAttach", options, id).catch(() => undefined);
+            void target.sendCommand("Runtime.runIfWaitingForDebugger", {}, id).catch(() => undefined);
+          });
+          await target.sendCommand("Page.enable");
+          await target.sendCommand("Target.setAutoAttach", options);
+        }
+      }, variant);
+      const places = ["blobWorker", "nestedWorker", "otherFrame", "otherFrameWorker", "page", "sameFrame", "sameFrameWorker", "sharedWorker", "textFrame", "worker"];
+      const added = ["nestedWorker", "otherFrame", "otherFrameWorker", "sameFrame", "sameFrameWorker", "worker"];
+      const missed: string[] = [];
+      const waitAsync = async (step: string, names: readonly string[]): Promise<void> => {
+        const started = Date.now();
+        const isThere = await expect.poll(() => names.every(t => server.places.has(t)), { timeout: 8_000, intervals: [20] }).toBe(true).then(() => true, () => false);
+        if (isThere)
+          return;
+        const events = await mainProcess.application.evaluate(() => (Reflect.get(globalThis, "probeEvents") as string[]));
+        missed.push(`PROBE MISS ${step} ${names.filter(t => !server.places.has(t)).join(",")} started=${started}`);
+        console.log([missed.at(-1), ...[...events, ...server.requests.map(t => `${t} [server]`)].filter(t => Number(t.slice(0, 13)) > started - 1000).sort((x, y) => Number(x.slice(0, 13)) - Number(y.slice(0, 13)))].join("\nPROBE "));
+      };
+      const until = Date.now() + 400_000;
+      let rounds = 0;
+      for (; Date.now() < until && missed.length < 6; rounds += 1) {
+        server.requests.length = 0;
+        server.clear();
+        await mainProcess.application.evaluate(async (_electron, url) => {
+          (Reflect.get(globalThis, "probeEvents") as string[]).length = 0;
+          await (Reflect.get(globalThis, "probeWindow") as BrowserWindow).loadURL(url);
+        }, `${first}/marked-page`);
+        await waitAsync(`page ${rounds}`, places);
+        for (let index = 0; index < 2; index += 1) {
+          server.clear();
+          await mainProcess.application.evaluate(async (_electron, code) => {
+            await (Reflect.get(globalThis, "probeWindow") as BrowserWindow).webContents.mainFrame.executeJavaScript(code);
+          }, `for (const address of ["/marked-frame?name=sameFrame", "${second}/marked-frame?name=otherFrame"]) document.body.append(Object.assign(document.createElement("iframe"), { src: address })); new Worker("/marked-worker?name=worker"); null`);
+          await waitAsync(`added ${rounds}`, added);
+        }
+      }
+      console.log(`PROBE ROUNDS ${variant} ${rounds} misses ${missed.length}`);
+      await mainProcess.application.evaluate(() => (Reflect.get(globalThis, "probeWindow") as BrowserWindow).destroy());
+      expect(missed).toEqual([]);
+    });
 
   test("a module's filter is told the page and the document each request belongs to from a page's first request on, while the view goes from one site to another", async ({ mainProcess }) => {
     const window = mainProcess.window;
