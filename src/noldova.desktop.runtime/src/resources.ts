@@ -187,6 +187,7 @@ export class Resources {
   public static readonly writeAheadLogSuffix: string = "-wal";
   public static readonly newDatabaseLimitBytes: number = 65_536;
   public static readonly unreadableFolderInfix: string = "-unreadable-";
+  public static readonly existingWriteFlag: string = "r+";
   public static readonly rollbackJournalStatement: string = "PRAGMA journal_mode = DELETE";
   public static readonly databaseFileSuffixes: readonly string[] = [String.empty, "-wal", "-shm", "-journal"];
   public static readonly recordSuffix: string = "-record";
@@ -194,11 +195,13 @@ export class Resources {
   public static readonly unreportedSuffix: string = "-unreported";
   public static readonly damagedSuffix: string = "-damaged";
   public static readonly daysSuffix: string = "-days";
+  public static readonly coveredSuffix: string = "-covered";
   public static readonly backupDaysPattern: RegExp = /^(?:\d{8}\n)+$/u;
   public static readonly backupDayLength: number = 8;
   public static readonly backupGoodDays: number = 7;
   public static readonly recordSeparator: string = " ";
-  public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record", "-source", "-unchecked", "-unreported", "-damaged", "-days"];
+  public static readonly recordPattern: RegExp = /^\d+(?: \d+){4}$/u;
+  public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record", "-source", "-unchecked", "-unreported", "-damaged", "-days", "-covered"];
   public static readonly backupSpaceMargin: number = 1.1;
   public static readonly minimumMigrationSpaceBytes: number = 100_000_000;
   public static readonly windowsTemporaryVariables: readonly string[] = ["TMP", "TEMP", "USERPROFILE"];
@@ -508,12 +511,13 @@ export class Resources {
   public static readonly pageSizeColumn: string = "page_size";
   public static readonly backupExtension: string = ".sqlite";
   public static readonly backupGuardFileName: string = ".backup-guard";
-  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-unchecked|-unreported|-damaged|-days|-clone)?$/u;
+  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-unchecked|-unreported|-damaged|-days|-covered|-clone)?$/u;
   public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-(?:before-(?:migration|update)|daily)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
   public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-(?:[2-9]|[1-9]\d+)|update)|daily)-(\d{8}T\d{6}Z)\.sqlite\.tmp(?:-journal|-wal|-shm|-clone)?$/u;
   public static readonly timestampPattern: RegExp = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/u;
   public static readonly timestampReplacement: string = "$1-$2-$3T$4:$5:$6Z";
   public static readonly uncheckedBackupPattern: RegExp = /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-before-migration-\d+-\d{8}T\d{6}Z\.sqlite$/u;
+  public static readonly lastTimestamp: string = "99991231T235959Z";
   public static readonly backupTailPattern: RegExp = /^(?:(\d+)-)?(\d{8}T\d{6}Z)\.sqlite$/;
   public static readonly discoveryFormatVersion: number = 1;
   public static readonly declarationsFormatVersion: number = 2;
@@ -1958,6 +1962,14 @@ export class Resources {
 
   public static formatDailyBackupListenerFailed(owner: string, reason: string): string {
     return `The module ${owner} failed to hear of its daily backup: ${reason}\n`;
+  }
+
+  public static formatDailyBackupChanged(file: string): string {
+    return `The daily backup ${file} changed after its check.`;
+  }
+
+  public static formatBackupNotCovered(file: string, reason: string): string {
+    return `The runtime could not note that a daily backup came after ${file}, so it stays longer: ${reason}\n`;
   }
 
   public static formatDailyBackupUnrecorded(file: string): string {

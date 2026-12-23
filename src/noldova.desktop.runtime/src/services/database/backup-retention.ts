@@ -33,6 +33,28 @@ export class BackupRetention {
       await BackupRetention.removeOlderAsync(path.dirname(file), () => [series], [file], name.stamp, diagnostics);
   }
 
+  public static keepOnlyAsync(file: string, series: string, diagnostics: Writable): Promise<void> {
+    return BackupRetention.removeOlderAsync(path.dirname(file), () => [series], [file], Resources.lastTimestamp, diagnostics);
+  }
+
+  public static async removeUnfinishedAsync(folder: string, series: string, diagnostics: Writable): Promise<void> {
+    const guard = await BackupGuard.holdAloneAsync(folder);
+    if (Object.isNull(guard)) {
+      diagnostics.write(Resources.formatOlderBackupsBusy(folder));
+      return;
+    }
+    try {
+      for (const name of (await readdir(folder)).filter(t => !Object.isNull(BackupFileName.parse(t, series)))) {
+        const file = path.join(folder, name);
+        if ((await lstat(file)).isFile() && !await BackupRecord.isWholeAsync(file))
+          await BackupRetention.removeAsync(file, [String.empty, ...Resources.backupSideSuffixes], diagnostics);
+      }
+    }
+    finally {
+      guard.release();
+    }
+  }
+
   public static async findNewestAsync(folder: string, owner: string): Promise<string | null> {
     const series = [`${owner}${Resources.backupInfix}`, Resources.formatUpdateBackupSeries(owner), Resources.formatDailyBackupSeries(owner)];
     const newest = (await BackupRetention.listCheckedAsync(folder, series)).at(0);
