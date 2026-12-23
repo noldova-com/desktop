@@ -126,7 +126,7 @@ describe("SettingsPageHostComponent", () => {
     fixture.detectChanges();
     const host = DomFixture.one(DomFixture.host(fixture), "nol-settings-page-host");
     host.style.setProperty("--nol-settings-edge", "16px");
-    host.style.setProperty("--nol-row-gap", "8px");
+    host.style.setProperty("--nol-space-1", "8px");
     const rows = document.createElement("div");
     rows.className = "nol-settings-rows";
     const row = document.createElement("div");

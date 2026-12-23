@@ -742,19 +742,82 @@ export class WindowsProcessEnderTests {
   }
 
   @TestMethod
-  public async leavesAnAppAProgramOfATerminalsConsoleLaunchedButEndsWhatItStartsWhileItIsEndedOnWindows(): Promise<void> {
+  public async leavesTheAppsAProgramOfATerminalsConsoleLaunchesButEndsAConsoleProgramItStartsWhileItIsEndedOnWindows(): Promise<void> {
     using terminal = new TerminalConsoleFixture();
     terminal.add(TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.HOST, 2);
-    terminal.add(TerminalConsoleFixture.LAUNCHED, null, 3, TerminalConsoleFixture.PROGRAM);
+    terminal.add(TerminalConsoleFixture.LAUNCHED, TerminalConsoleFixture.PROGRAM, 3, TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.WINDOWED_PROGRAM);
     terminal.onListing = () => {
-      if (terminal.signals !== String.empty)
-        terminal.add(TerminalConsoleFixture.LATE, null, 4, TerminalConsoleFixture.PROGRAM);
+      if (terminal.signals === String.empty)
+        return;
+      terminal.add(TerminalConsoleFixture.LATE, TerminalConsoleFixture.PROGRAM, 4, TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.CONSOLE_PROGRAM);
+      terminal.add(TerminalConsoleFixture.WINDOWED, TerminalConsoleFixture.PROGRAM, 4, TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.WINDOWED_PROGRAM);
     };
 
     const ending = await terminal.stopAsync();
 
     Assert.areEqual(`${TerminalConsoleFixture.PROGRAM},${TerminalConsoleFixture.LATE}`, ending.forced.join(","));
     Assert.areEqual(`${TerminalConsoleFixture.PROGRAM} SIGKILL,${TerminalConsoleFixture.LATE} SIGKILL`, terminal.signals);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async endsTheConsoleProgramsATerminalsShellStartedAndLeavesItsAppsOpenOnWindows(keepsShell: boolean): Promise<void> {
+    using terminal = new TerminalConsoleFixture();
+    terminal.keepsShell = keepsShell;
+    terminal.add(TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.HOST, 2, TerminalConsoleFixture.SHELL, TerminalConsoleFixture.CONSOLE_PROGRAM);
+    terminal.add(TerminalConsoleFixture.WINDOWED, TerminalConsoleFixture.SHELL, 2, TerminalConsoleFixture.SHELL, TerminalConsoleFixture.WINDOWED_PROGRAM);
+    terminal.add(TerminalConsoleFixture.LAUNCHED, TerminalConsoleFixture.WINDOWED, 3, TerminalConsoleFixture.WINDOWED, TerminalConsoleFixture.CONSOLE_PROGRAM);
+    terminal.add(TerminalConsoleFixture.OTHER_WINDOW, TerminalConsoleFixture.OTHER_HOST, 2, TerminalConsoleFixture.SHELL, TerminalConsoleFixture.CONSOLE_PROGRAM);
+    terminal.add(TerminalConsoleFixture.DETACHED, null, 2, TerminalConsoleFixture.SHELL, TerminalConsoleFixture.CONSOLE_PROGRAM);
+    terminal.add(TerminalConsoleFixture.UNKNOWN, TerminalConsoleFixture.SHELL, 2, TerminalConsoleFixture.SHELL);
+    const ended = [...keepsShell ? [TerminalConsoleFixture.SHELL] : [], TerminalConsoleFixture.PROGRAM];
+
+    const ending = await terminal.stopAsync();
+
+    Assert.areEqual(ended.join(","), ending.forced.join(","));
+    Assert.areEqual(ended.map(t => `${t} SIGKILL`).join(","), terminal.signals);
+    Assert.areEqual(0, ending.left.length);
+    Assert.areEqual(0, terminal.windows.openHandles);
+  }
+
+  @TestMethod
+  public async doesNotWaitForTheAppsATerminalsShellStartedOnWindows(): Promise<void> {
+    using terminal = new TerminalConsoleFixture();
+    terminal.add(TerminalConsoleFixture.WINDOWED, TerminalConsoleFixture.SHELL, 2, TerminalConsoleFixture.SHELL, TerminalConsoleFixture.WINDOWED_PROGRAM);
+    terminal.add(TerminalConsoleFixture.OTHER_WINDOW, TerminalConsoleFixture.OTHER_HOST, 2, TerminalConsoleFixture.SHELL, TerminalConsoleFixture.CONSOLE_PROGRAM);
+    terminal.onClose = () => terminal.remove(TerminalConsoleFixture.HOST);
+
+    const ending = await terminal.stopAsync();
+
+    Assert.areEqual(0, ending.forced.length);
+    Assert.areEqual(String.empty, terminal.signals);
+    Assert.areEqual(1, terminal.windows.listings);
+    Assert.areEqual(0, terminal.waited);
+  }
+
+  @TestMethod
+  @TestData("it stays without a console")
+  @TestData("it gets a window of its own")
+  @TestData("it ends by itself")
+  public async waitsForAConsoleProgramThatIsStillStartingNoLongerThanTheGraceOnWindows(what: string): Promise<void> {
+    using terminal = new TerminalConsoleFixture();
+    terminal.add(TerminalConsoleFixture.STARTING, TerminalConsoleFixture.SHELL, 2, TerminalConsoleFixture.SHELL, TerminalConsoleFixture.CONSOLE_PROGRAM);
+    terminal.onClose = () => terminal.remove(TerminalConsoleFixture.HOST);
+    terminal.onListing = count => {
+      if (count === 2 && what === "it gets a window of its own")
+        terminal.add(TerminalConsoleFixture.STARTING, TerminalConsoleFixture.OTHER_HOST, 2, TerminalConsoleFixture.SHELL, TerminalConsoleFixture.CONSOLE_PROGRAM);
+      if (count === 2 && what === "it ends by itself")
+        terminal.remove(TerminalConsoleFixture.STARTING);
+    };
+    const isEnded = what === "it stays without a console";
+
+    const ending = await terminal.stopAsync();
+
+    Assert.areEqual(isEnded ? String(TerminalConsoleFixture.STARTING) : String.empty, ending.forced.join(","));
+    Assert.areEqual(isEnded ? `${TerminalConsoleFixture.STARTING} SIGKILL` : String.empty, terminal.signals);
+    Assert.areEqual(isEnded, terminal.windows.listings > 2);
+    Assert.areEqual(isEnded, terminal.waited >= TerminalConsoleFixture.GRACE);
   }
 
   @TestMethod

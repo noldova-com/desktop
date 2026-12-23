@@ -35,6 +35,7 @@ export class WindowsProcessApiFixture implements IWindowsProcessApi {
   public readonly unreadable: Map<number, number> = new Map();
   public readonly replaced: Map<number, number> = new Map();
   public readonly consoleHosts: Map<number, number> = new Map();
+  public readonly subsystems: Map<number, number> = new Map();
   public readonly exitCodes: Map<number, number> = new Map();
   public readonly unseenExits: Map<number, number> = new Map();
   public readonly createdJobs: boolean[] = [];
@@ -95,6 +96,10 @@ export class WindowsProcessApiFixture implements IWindowsProcessApi {
 
   public readConsoleHost(handle: bigint): number | null {
     return this.consoleHosts.get(this.find(handle)) ?? null;
+  }
+
+  public readSubsystem(handle: bigint): number | null {
+    return this.subsystems.get(this.find(handle)) ?? null;
   }
 
   public readImagePath(handle: bigint): string | null {
