@@ -312,6 +312,7 @@ A runtime part starts a program only through its context, and the runtime, not t
   Two facts from Windows tell it apart, never a name: which process hosts a program's console, and whether the program was built as a console or a windowed program.
   So a windowed app that stays off the console keeps running, and so does a console program in a window that `start` opened, one that let go of the console, and one started with a hidden window, as Node's `windowsHide` starts it, since that gives it a hidden console of its own.
   A console program that is still starting has no console yet: the stop waits for it within the same grace period, 3 seconds at most, and ends it when it still has none by then.
+  Windows itself breaks off the start of a program when the shell that starts it ends at that moment, so a window that was only just opening can go with the terminal.
   When Windows doesn't tell how a program was built, as for one that has just ended, it counts as an app and keeps running, because ending an app can lose unsaved work.
   A shell that exits by itself isn't asked, since its console's host can't be told for certain any more.
   After a crash the system closes the program's own job, which ends the program, and the closing pseudo console ends the console programs attached to it; what the program started without the pseudo console, a windowed or detached app or a program given a hidden console of its own, as Node's `windowsHide` gives one, keeps running.

@@ -42,6 +42,7 @@ import { SpawnClockFixture } from "../../fixtures/spawn-clock.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
 import { WindowsProcessApiFixture } from "../../fixtures/windows-process-api.fixture.js";
+import { WindowsProcessTableReader } from "../../../src/services/process/windows-process-table.reader.js";
 
 @TestClass
 export class ProcessSupervisorTests {
@@ -620,6 +621,11 @@ export class NodePtyTerminalsTests {
     return WindowsProcessApi.create().listProcesses().filter(([, t]) => t === terminal.processId).map(([t]) => t);
   }
 
+  private static listConsoleHosts(terminal: PseudoTerminal): readonly number[] {
+    const api = WindowsProcessApi.create();
+    return NodePtyTerminalsTests.listOpened(terminal).map(t => WindowsProcessTableReader.readEntry(api, t, terminal.processId)?.terminal ?? 0);
+  }
+
   private static async endAsync(processIds: readonly number[]): Promise<void> {
     processIds.forEach(t => ProgramFixture.endIfRunning(t));
     await Promise.all(processIds.map(t => ProgramFixture.waitForEndAsync(t, 3_000)));
@@ -1061,8 +1067,9 @@ export class NodePtyTerminalsTests {
     try {
       await NodePtyTerminalsTests.reachesFolderAsync(terminal, output, null, folder.path);
       terminal.write(`charmap & start "" /min "${NodePtyTerminalsTests.COMMAND_PROMPT}" /d /q /k\r`);
-      await ProcessSupervisorFixture.waitForAsync(() => NodePtyTerminalsTests.listOpened(terminal).length === 2,
-        () => `The terminal's shell opened ${NodePtyTerminalsTests.listOpened(terminal).length} programs.`);
+      await ProcessSupervisorFixture.waitForAsync(() => NodePtyTerminalsTests.listConsoleHosts(terminal).some(t => t !== 0 && t !== terminal.processId)
+        && NodePtyTerminalsTests.listOpened(terminal).length === 2,
+        () => `The shell, ${terminal.processId}, opened ${NodePtyTerminalsTests.listOpened(terminal).length} programs, their consoles hosted by ${NodePtyTerminalsTests.listConsoleHosts(terminal).join()}.`);
       opened = NodePtyTerminalsTests.listOpened(terminal);
 
       const isClean = await terminal.stopAsync();
