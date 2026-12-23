@@ -225,13 +225,14 @@ While a page has the focus, its clicks and keys go to the page alone, so the win
 
 | Reason | When |
 |---|---|
-| `Click` | The person pressed a mouse button or touched the page, in any of its frames; the page gets the press too. |
+| `Click` | The person pressed a mouse button in any of the page's frames, or touched the page outside its frames of other sites; the page gets the press too. |
 | `Escape` | The person pressed Escape without a modifier in the page, which gets neither that press nor its repeats and release. |
 | `Navigation` | The view shows another document; a move within the document, such as to a fragment, and a load that became a download or changed nothing don't count. |
 
 - The host ends the wait itself with the first of them, so the next Escape is the page's again without waiting for the window.
   It also ends, without a call, once the view closes, which it does when its pane closes or its module goes.
   The part calls the release when it closes its list another way.
+- A touch in a frame of another site, such as an embedded video, doesn't end the wait, a stated limit: Electron offers the host no event for it.
 - While the wait lasts, Escape goes to it before a [loading key](#keys-from-a-view) on Escape, such as a browser's Stop.
 - Escape first leaves a page's [full screen](#full-screen), and that press doesn't count.
   A page can't hold the person's pointer: the host refuses pointer lock as it refuses every permission but full screen.
