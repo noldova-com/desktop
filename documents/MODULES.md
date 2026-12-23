@@ -314,6 +314,8 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
   [RUNTIME.md](RUNTIME.md#state) says how the runtime makes and checks it.
 - `dailyBackup.readStatusAsync()` gives the last good daily backup's file, time and size, and why the last try made none, in words for the person; `dailyBackup.onChanged(listener)` tells when a try has ended.
 - Turning it off keeps the backups that are there.
+- A runtime part that can handle a restored database sets `settlesRestore`; without it Desktop never offers the person a restore.
+  When its database's `restoredFrom` isn't `null`, the database is a backup from that time: the part settles what can't be true any more, such as work that ran or was planned since, and calls `settleRestored()` in the same transaction, so a crash between them settles all of it again.
 
 ## The system's trash
 

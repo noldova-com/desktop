@@ -409,6 +409,7 @@ SQLite holds every durable record.
   A module that can't start for it, from opening its database or from its activation, shows that sentence as its cause.
   The first time a module's database shows damage after the runtime started, the runtime posts `desktop.databaseDamaged`, also when the module can't start for it or catches the error itself, and writes the file, SQLite's text and the last checked backup to its log.
   When it can't look for that backup, it writes why, and the notice says nothing about one.
+  When the person can restore that database, the notice has a Restore the backup button.
   Later damage in the same database posts and writes nothing more until the runtime starts again.
   The shell's own database throws SQLite's error as it is.
   A damaged `.backup-guard` file isn't damage of a database: the guard throws a `RuntimeException` that names its file, with SQLite's error as its cause, so a module with a pending migration keeps its general cause.
@@ -465,6 +466,15 @@ SQLite holds every durable record.
   A quit, or turning it off, stops the copy or its check at once and leaves nothing behind.
   A copy that fails its check is removed, the older one stays, `desktop.databaseDamaged` is posted, and there is no other try until the next start.
   While a module's daily backup is on, the copy made before a migration goes only once a daily backup made after it has passed its check; while it is off, the seven days alone decide.
+- A person can restore a damaged module's newest checked backup, of any kind, when the module's part sets `settlesRestore`; only a window can ask for it, with `desktop.restoreDatabase`, never another module, the command line or an agent's tool.
+  While something runs, the request fails with `Conflict` and lists it, unless it says to stop the work.
+  The runtime then writes the request beside the database, as `<module>.sqlite-restore`, and stops; the main process starts it again.
+  - Before the module opens its database, that start copies the backup beside the database, notes in the copy when the backup was made, checks the copy in full in a process of its own and flushes it to the disk.
+    Only then does it move the damaged database with its logs to the folder `<module>.sqlite-damaged-<timestamp>`, which it never removes, and give the copy the database's name.
+    The backup stays.
+  - A start that was cut off at any step goes on where the last one stopped, and until that is done nothing opens the module's database.
+  - A restore that fails, for too little space, a damaged backup, a file another program holds or any other reason, puts everything back, posts `desktop.databaseNotRestored` with the reason and lets the module open the database it had.
+  - The restored database's `restoredFrom` says when its backup was made until the module calls `settleRestored()`, in the same transaction as its own changes for a restore.
 - Related writes and their change records commit together in one database.
 
 | State | Owner |
