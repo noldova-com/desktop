@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { Failure, FailureCode, RestoreDatabaseRequest, RunningWork, ShellClients, StopPolicy } from "@noldova/desktop.protocol";
+import { Failure, FailureCode, RestoreDatabaseRequest, RunningWork, ShellClients } from "@noldova/desktop.protocol";
 
 import { MethodFailureException } from "../../exceptions/method-failure.exception.js";
 import type { IMethodHandler } from "../../interfaces/i-method-handler.js";
@@ -18,12 +18,15 @@ import type { WorkTracker } from "../work/work-tracker.js";
 
 export class RestoreDatabaseMethod implements IMethodHandler {
   private readonly work: WorkTracker;
-  private readonly prepareAsync: (moduleId: string, madeAt: Date) => Promise<boolean>;
+  private readonly askAsync: (moduleId: string, madeAt: Date, confirm: () => void, accept: () => void) => Promise<boolean>;
   private readonly stop: (reason: string) => void;
 
-  public constructor(work: WorkTracker, prepareAsync: (moduleId: string, madeAt: Date) => Promise<boolean>, stop: (reason: string) => void) {
+  public constructor(
+    work: WorkTracker,
+    askAsync: (moduleId: string, madeAt: Date, confirm: () => void, accept: () => void) => Promise<boolean>,
+    stop: (reason: string) => void) {
     this.work = work;
-    this.prepareAsync = prepareAsync;
+    this.askAsync = askAsync;
     this.stop = stop;
   }
 
@@ -31,13 +34,21 @@ export class RestoreDatabaseMethod implements IMethodHandler {
     if (context.client !== ShellClients.mainProcess || Object.isNull(context.window))
       throw new MethodFailureException(new Failure(FailureCode.Unauthorized, Resources.restoreNotFromWindow));
     const request = RestoreDatabaseRequest.fromJson(context.payload);
-    if (request.policy === StopPolicy.IfIdle && !this.work.isEmpty)
-      throw new MethodFailureException(new Failure(FailureCode.Conflict, Resources.workInProgress, new RunningWork(this.work.descriptions).toJson()));
-    if (!await this.prepareAsync(request.module, new Date(request.backupMadeAt)))
+    this.confirm(request.confirmedWork);
+    if (!await this.askAsync(request.module, new Date(request.backupMadeAt), () => this.confirm(request.confirmedWork), () => this.work.close()))
       throw new MethodFailureException(new Failure(FailureCode.NotFound, Resources.nothingToRestore));
 
-    this.work.cancelAll();
     setImmediate(() => this.stop(Resources.stoppedByRestore));
     return null;
+  }
+
+  private confirm(confirmedWork: readonly string[]): void {
+    const left = [...confirmedWork];
+    for (const description of this.work.descriptions) {
+      const index = left.indexOf(description);
+      if (index < 0)
+        throw new MethodFailureException(new Failure(FailureCode.Conflict, Resources.workInProgress, new RunningWork(this.work.descriptions).toJson()));
+      left.splice(index, 1);
+    }
   }
 }

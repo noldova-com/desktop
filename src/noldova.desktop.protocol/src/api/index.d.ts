@@ -1675,26 +1675,27 @@ export declare class RestoreDatabaseRequest {
   public readonly backupMadeAt: string;
 
   /**
-   * How the runtime treats work in progress, since it stops and restores at its next start.
+   * What the person agreed to stop, as {@link RunningWork.descriptions} of the last answer listed it; empty when nothing was
+   * running. The runtime stops and restores at its next start, and while anything else runs it refuses with `Conflict`.
    */
-  public readonly policy: StopPolicy;
+  public readonly confirmedWork: readonly string[];
 
   /**
    * Creates the request.
    *
    * @param module The module's id.
    * @param backupMadeAt When the backup was made, as an ISO 8601 date and time.
-   * @param policy How the runtime treats work in progress.
+   * @param confirmedWork What the person agreed to stop; empty when nothing was running.
    * @throws ArgumentException synchronously when the id is blank or the time is not one.
    *
    * @example
    * ```ts
-   * import { RestoreDatabaseRequest, StopPolicy } from "@noldova/desktop.protocol";
+   * import { RestoreDatabaseRequest } from "@noldova/desktop.protocol";
    *
-   * export const request: RestoreDatabaseRequest = new RestoreDatabaseRequest("notes", "2026-10-01T08:00:00.000Z", StopPolicy.IfIdle);
+   * export const request: RestoreDatabaseRequest = new RestoreDatabaseRequest("notes", "2026-10-01T08:00:00.000Z", []);
    * ```
    */
-  public constructor(module: string, backupMadeAt: string, policy: StopPolicy);
+  public constructor(module: string, backupMadeAt: string, confirmedWork: readonly string[]);
 
   /**
    * Reads a request from its wire form.
@@ -1710,7 +1711,7 @@ export declare class RestoreDatabaseRequest {
    * import { RestoreDatabaseRequest } from "@noldova/desktop.protocol";
    *
    * export const request: RestoreDatabaseRequest = RestoreDatabaseRequest.fromJson({
-   *   module: "notes", backupMadeAt: "2026-10-01T08:00:00.000Z", policy: "IfIdle"
+   *   module: "notes", backupMadeAt: "2026-10-01T08:00:00.000Z", confirmedWork: ["Indexing notes"]
    * });
    * ```
    */
@@ -1719,14 +1720,14 @@ export declare class RestoreDatabaseRequest {
   /**
    * Returns the wire form.
    *
-   * @returns The `module`, `backupMadeAt` and `policy` fields.
+   * @returns The `module`, `backupMadeAt` and `confirmedWork` fields.
    *
    * @example
    * ```ts
-   * import { Request, RestoreDatabaseRequest, ShellMethods, StopPolicy } from "@noldova/desktop.protocol";
+   * import { Request, RestoreDatabaseRequest, ShellMethods } from "@noldova/desktop.protocol";
    *
    * export const restore: Request = new Request(
-   *   "r1", ShellMethods.restoreDatabase, new RestoreDatabaseRequest("notes", "2026-10-01T08:00:00.000Z", StopPolicy.IfIdle).toJson());
+   *   "r1", ShellMethods.restoreDatabase, new RestoreDatabaseRequest("notes", "2026-10-01T08:00:00.000Z", []).toJson());
    * ```
    */
   public toJson(): JsonObject;

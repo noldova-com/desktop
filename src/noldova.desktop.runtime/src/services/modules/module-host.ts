@@ -18,6 +18,7 @@ import type { IRuntimePart } from "../../interfaces/i-runtime-part.js";
 import type { IRuntimePartLoader } from "../../interfaces/i-runtime-part-loader.js";
 import type { ISecretBackend } from "../../interfaces/i-secret-backend.js";
 import { RestoreUnfinishedException } from "../../exceptions/restore-unfinished.exception.js";
+import { RestoreUnsettledException } from "../../exceptions/restore-unsettled.exception.js";
 import { StartupCancelledException } from "../../exceptions/startup-cancelled.exception.js";
 import { BackupSpaceException } from "../../exceptions/backup-space.exception.js";
 import { DatabaseDamagedException } from "../../exceptions/database-damaged.exception.js";
@@ -92,7 +93,7 @@ export class ModuleHost {
   private readonly dependencyStates: DependencyStates = new DependencyStates(t => this.statuses.get(t));
   private readonly modulesChanged: EventChannel;
   private readonly switchedListeners: Set<() => void> = new Set();
-  private restoreDatabaseAsync: (moduleId: string, migrations: readonly Migration[]) => Promise<void> = () => Promise.resolve();
+  private restoreDatabaseAsync: (moduleId: string, migrations: readonly Migration[], settles: boolean) => Promise<void> = () => Promise.resolve();
   private findRestorableAsync: (moduleId: string) => Promise<string | null> = () => Promise.resolve(null);
   private readonly settling: Set<string> = new Set();
   private switchListener: Disposable | null = null;
@@ -191,7 +192,7 @@ export class ModuleHost {
   }
 
   public restoreDatabasesWith(
-    restoreDatabaseAsync: (moduleId: string, migrations: readonly Migration[]) => Promise<void>,
+    restoreDatabaseAsync: (moduleId: string, migrations: readonly Migration[], settles: boolean) => Promise<void>,
     findRestorableAsync: (moduleId: string) => Promise<string | null>): void {
     this.restoreDatabaseAsync = restoreDatabaseAsync;
     this.findRestorableAsync = findRestorableAsync;
@@ -392,9 +393,12 @@ export class ModuleHost {
       this.settling.add(declaration.id);
     if (!Object.isUndefined(part.migrations))
       try {
-        await this.restoreDatabaseAsync(declaration.id, part.migrations);
+        const settles = part.settlesRestore === true;
+        await this.restoreDatabaseAsync(declaration.id, part.migrations, settles);
         database = await ModuleDatabase.openAsync(this.dataDirectory, declaration.id, part.migrations, new Date(), this.diagnostics, this.madeBackups, this.progress,
           declaration.displayName, t => this.onDatabaseDamaged(declaration.id, t));
+        if (!settles)
+          ModuleHost.requireSettled(database, this.dataDirectory.locateModuleDatabase(declaration.id));
       }
       catch (error) {
         if (error instanceof StartupCancelledException)
@@ -452,9 +456,20 @@ export class ModuleHost {
     return Object.isString(message) && !String.isNullOrWhitespace(message) ? message : Resources.moduleActivationFailed;
   }
 
+  private static requireSettled(database: ModuleDatabase, file: string): void {
+    try {
+      if (!Object.isNull(database.restoredFrom))
+        throw new RestoreUnsettledException(file);
+    }
+    catch (error) {
+      database.close();
+      throw error;
+    }
+  }
+
   private static causeOfDatabase(error: unknown): string {
     if (error instanceof DatabaseDamagedException || error instanceof BackupSpaceException || error instanceof MigrationSpaceException
-      || error instanceof RestoreUnfinishedException)
+      || error instanceof RestoreUnfinishedException || error instanceof RestoreUnsettledException)
       return error.message;
     return error instanceof UnknownSchemaException ? Resources.moduleDatabaseUnknown : Resources.moduleDatabaseFailed;
   }

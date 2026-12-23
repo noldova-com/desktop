@@ -9,16 +9,19 @@
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { mock } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { FailureCode, ModuleState, Request, RestoreDatabaseRequest, ShellMethods, StopPolicy } from "@noldova/desktop.protocol";
+import { FailureCode, ModuleState, Request, RestoreDatabaseRequest, ShellMethods } from "@noldova/desktop.protocol";
 import { type DataDirectory, Migration, ModuleDatabase, RequestContext, RuntimeBuild, RuntimeEntry, type RuntimeHost } from "@noldova/desktop.runtime";
 
 import { MethodFailureException } from "../../../src/exceptions/method-failure.exception.js";
+import type { WorkItem } from "../../../src/models/work-item.js";
 import { BackupRecord } from "../../../src/services/database/backup-record.js";
 import { RestoreDatabaseMethod } from "../../../src/services/database/restore-database-method.js";
+import { FileFlush } from "../../../src/services/files/file-flush.js";
 import { WorkTracker } from "../../../src/services/work/work-tracker.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { ModuleSourceFixture } from "../../fixtures/module-source.fixture.js";
@@ -58,6 +61,30 @@ export class RestoreDatabaseMethodTests {
       Assert.areEqual("restore", reason);
       Assert.areEqual(`${ModuleState.Active} null`, restored);
       Assert.isTrue(existsSync(path.join(directory.backupsFolder, RestoreDatabaseMethodTests.BACKUP)));
+    });
+  }
+
+  @TestMethod
+  public restoresAlsoWhenTheRequestsFolderCannotBeFlushed(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RestoreDatabaseMethodTests.createPart(true))]);
+      await RestoreDatabaseMethodTests.damageAsync(fixture.dataDirectory);
+      const first = await fixture.startAsync(30_000, declarations);
+      const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      const flush = mock.method(FileFlush, "flushFolderAsync", () => Promise.reject(new Error("the drive is busy")));
+
+      connection.sendMessages(RestoreDatabaseMethodTests.createRequest("main:1", RestoreDatabaseMethodTests.MADE_AT));
+      const reason = await first.waitForStopAsync();
+      flush.mock.restore();
+      const log = await readFile(fixture.dataDirectory.runtimeLog, "utf8");
+      const second = await fixture.startAsync(30_000, declarations);
+      const restored = second.modules.report.modules.map(t => t.state).join();
+      second.requestStop("test");
+      await second.waitForStopAsync();
+
+      Assert.areEqual("restore", reason);
+      Assert.areEqual(ModuleState.Active, restored);
+      Assert.isTrue(log.includes("the drive is busy"));
     });
   }
 
@@ -114,31 +141,61 @@ export class RestoreDatabaseMethodTests {
     const method = RestoreDatabaseMethodTests.create(new WorkTracker(() => undefined), asked);
 
     const exception = await Assert.throwsAsync(
-      () => method.handleAsync(RestoreDatabaseMethodTests.createContext(StopPolicy.StopWork, client, window)), MethodFailureException);
+      () => method.handleAsync(RestoreDatabaseMethodTests.createContext([], client, window)), MethodFailureException);
 
     Assert.areEqual(FailureCode.Unauthorized, exception.failure.code);
     Assert.areEqual(String.empty, asked.join());
   }
 
   @TestMethod
-  public async asksFirstWhenSomethingRunsAndThenEndsIt(): Promise<void> {
+  @TestData("", "Ticking", false)
+  @TestData("Ticking", "Ticking", true)
+  @TestData("Ticking,Indexing", "Ticking", true)
+  @TestData("Ticking", "Ticking,Ticking", false)
+  @TestData("Ticking", "Ticking,Indexing", false)
+  public async stopsOnlyWorkThePersonAgreedToStop(confirmed: string, running: string, isStopped: boolean): Promise<void> {
     const asked: string[] = [];
     const work = new WorkTracker(() => undefined);
-    const running = work.begin("Ticking");
+    const items = running.split(",").map(t => work.begin(t));
     const method = RestoreDatabaseMethodTests.create(work, asked);
 
-    const exception = await Assert.throwsAsync(
-      () => method.handleAsync(RestoreDatabaseMethodTests.createContext(StopPolicy.IfIdle)), MethodFailureException);
-    const before = asked.join();
-    await method.handleAsync(RestoreDatabaseMethodTests.createContext(StopPolicy.StopWork));
-    await new Promise<void>(resolve => {
-      setImmediate(resolve);
-    });
+    const answer = await RestoreDatabaseMethodTests.answerAsync(method, confirmed.split(",").filter(t => t.length > 0));
 
-    Assert.areEqual(`${FailureCode.Conflict} {"descriptions":["Ticking"]}`, `${exception.failure.code} ${JSON.stringify(exception.failure.details)}`);
-    Assert.areEqual(String.empty, before);
-    Assert.isTrue(running.signal.aborted);
-    Assert.areEqual(`notes ${RestoreDatabaseMethodTests.MADE_AT},restore`, asked.join());
+    Assert.areEqual(isStopped ? "null" : `Conflict ${JSON.stringify({ descriptions: running.split(",") })}`, answer);
+    Assert.areEqual(isStopped, items.every(t => t.signal.aborted));
+    Assert.areEqual(isStopped ? `notes ${RestoreDatabaseMethodTests.MADE_AT},restore` : String.empty, asked.join());
+  }
+
+  @TestMethod
+  public async asksAgainWhenWorkBeganWhileTheRestoreWasPrepared(): Promise<void> {
+    const work = new WorkTracker(() => undefined);
+    const stops: string[] = [];
+    const items: WorkItem[] = [];
+    const method = new RestoreDatabaseMethod(work, async (_module, _madeAt, confirm, accept) => {
+      items.push(work.begin("Indexing"));
+      await Promise.resolve();
+      confirm();
+      accept();
+      return true;
+    }, t => void stops.push(t));
+
+    const answer = await RestoreDatabaseMethodTests.answerAsync(method, []);
+
+    Assert.areEqual("Conflict {\"descriptions\":[\"Indexing\"]}", answer);
+    Assert.areEqual("false", items.map(t => t.signal.aborted).join());
+    Assert.areEqual(String.empty, stops.join());
+  }
+
+  @TestMethod
+  public async letsNothingBeginOnceItHasAccepted(): Promise<void> {
+    const asked: string[] = [];
+    const work = new WorkTracker(() => undefined);
+    const method = RestoreDatabaseMethodTests.create(work, asked);
+
+    await method.handleAsync(RestoreDatabaseMethodTests.createContext([]));
+    const late = work.begin("Indexing");
+
+    Assert.isTrue(late.signal.aborted);
   }
 
   private static describeActions(host: RuntimeHost): string {
@@ -147,19 +204,37 @@ export class RestoreDatabaseMethodTests {
   }
 
   private static create(work: WorkTracker, asked: string[]): RestoreDatabaseMethod {
-    return new RestoreDatabaseMethod(work, (moduleId, madeAt) => {
+    return new RestoreDatabaseMethod(work, (moduleId, madeAt, confirm, accept) => {
+      confirm();
+      accept();
       asked.push(`${moduleId} ${madeAt.toISOString()}`);
       return Promise.resolve(true);
     }, t => void asked.push(t));
   }
 
-  private static createContext(policy: StopPolicy, client: string = "main", window: number | null = 1): RequestContext {
-    const request = new RestoreDatabaseRequest("notes", RestoreDatabaseMethodTests.MADE_AT, policy);
+  private static async answerAsync(method: RestoreDatabaseMethod, confirmedWork: readonly string[]): Promise<string> {
+    let answer: string;
+    try {
+      answer = String(await method.handleAsync(RestoreDatabaseMethodTests.createContext(confirmedWork)));
+    }
+    catch (error) {
+      if (!(error instanceof MethodFailureException))
+        throw error;
+      answer = `${error.failure.code} ${JSON.stringify(error.failure.details)}`;
+    }
+    await new Promise<void>(resolve => {
+      setImmediate(resolve);
+    });
+    return answer;
+  }
+
+  private static createContext(confirmedWork: readonly string[], client: string = "main", window: number | null = 1): RequestContext {
+    const request = new RestoreDatabaseRequest("notes", RestoreDatabaseMethodTests.MADE_AT, confirmedWork);
     return new RequestContext(client, request.toJson(), new AbortController().signal, 1, window);
   }
 
   private static createRequest(id: string, madeAt: string, moduleId: string = "notes"): Request {
-    return new Request(id, ShellMethods.restoreDatabase, new RestoreDatabaseRequest(moduleId, madeAt, StopPolicy.IfIdle).toJson(), undefined, 1);
+    return new Request(id, ShellMethods.restoreDatabase, new RestoreDatabaseRequest(moduleId, madeAt, []).toJson(), undefined, 1);
   }
 
   private static async askAsync(connection: RawConnectionFixture, id: string, madeAt: string, moduleId: string = "notes"): Promise<string> {

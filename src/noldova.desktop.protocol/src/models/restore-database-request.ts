@@ -11,25 +11,23 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
 
-import { StopPolicy } from "../enums/stop-policy.js";
 import { Resources } from "../resources.js";
 import { WireContract } from "../services/wire-contract.js";
 
 export class RestoreDatabaseRequest {
-  private static readonly FIELDS: readonly string[] = [Resources.moduleField, Resources.backupMadeAtField, Resources.policyField];
-  private static readonly POLICIES: readonly StopPolicy[] = Object.values(StopPolicy);
+  private static readonly FIELDS: readonly string[] = [Resources.moduleField, Resources.backupMadeAtField, Resources.confirmedWorkField];
 
   public readonly module: string;
   public readonly backupMadeAt: string;
-  public readonly policy: StopPolicy;
+  public readonly confirmedWork: readonly string[];
 
-  public constructor(module: string, backupMadeAt: string, policy: StopPolicy) {
+  public constructor(module: string, backupMadeAt: string, confirmedWork: readonly string[]) {
     ArgumentException.throwIfNullOrWhitespace(module, Resources.moduleField);
     if (Number.isNaN(Date.parse(backupMadeAt)))
       throw new ArgumentException(Resources.backupMadeAtInvalid, Resources.backupMadeAtField);
     this.module = module;
     this.backupMadeAt = backupMadeAt;
-    this.policy = policy;
+    this.confirmedWork = [...confirmedWork];
   }
 
   public static fromJson(value: unknown, path?: string): RestoreDatabaseRequest {
@@ -38,10 +36,10 @@ export class RestoreDatabaseRequest {
     return WireContract.create(reader, () => new RestoreDatabaseRequest(
       reader.readString(Resources.moduleField),
       reader.readString(Resources.backupMadeAtField),
-      reader.readOneOf(Resources.policyField, RestoreDatabaseRequest.POLICIES)));
+      reader.readStringArray(Resources.confirmedWorkField)));
   }
 
   public toJson(): JsonObject {
-    return { [Resources.moduleField]: this.module, [Resources.backupMadeAtField]: this.backupMadeAt, [Resources.policyField]: this.policy };
+    return { [Resources.moduleField]: this.module, [Resources.backupMadeAtField]: this.backupMadeAt, [Resources.confirmedWorkField]: [...this.confirmedWork] };
   }
 }

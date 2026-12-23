@@ -278,6 +278,8 @@ export class RuntimeLauncher {
       return StartActivity.none;
     if (match[2] === Resources.migrateActivity)
       return new StartActivity(Resources.migratingDatabase);
+    if (match[2] === Resources.restoreActivity)
+      return new StartActivity(Resources.restoringBackup);
     const description = match[2] === Resources.copyActivity ? Resources.copyingDatabase : Resources.checkingBackup;
     return new StartActivity(description, `${this.settings.dataDirectory.startProgressFile}.${match[3]}`);
   }

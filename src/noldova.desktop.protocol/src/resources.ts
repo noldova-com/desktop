@@ -79,6 +79,7 @@ export class Resources {
   public static readonly reasonField: string = "reason";
   public static readonly executablePathField: string = "executablePath";
   public static readonly policyField: string = "policy";
+  public static readonly confirmedWorkField: string = "confirmedWork";
   public static readonly keepsWhileSharedField: string = "keepsWhileShared";
   public static readonly quitsAllField: string = "quitsAll";
   public static readonly keptForField: string = "keptFor";

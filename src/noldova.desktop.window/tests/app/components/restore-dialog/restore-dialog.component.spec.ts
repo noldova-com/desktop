@@ -67,7 +67,7 @@ describe("RestoreDialogComponent", () => {
       ["Restore Notes?"],
       ["Notes goes back to its backup of Dec 22, 2026, 9:05 AM. Anything saved after that will be missing. The damaged file stays in the data folder."],
       ["Restore", "Cancel"], []]);
-    expect(bridge.requests).toEqual([["desktop.restoreDatabase", { module: "notes", backupMadeAt: madeAt, policy: "IfIdle" }]]);
+    expect(bridge.requests).toEqual([["desktop.restoreDatabase", { module: "notes", backupMadeAt: madeAt, confirmedWork: [] }]]);
     expect([restores.question(), restores.isAsking(), errors]).toEqual([null, false, []]);
   });
 
@@ -84,7 +84,8 @@ describe("RestoreDialogComponent", () => {
     await vi.waitFor(() => expect(document.querySelector("nol-restore-dialog")).toBeNull());
     expect(asked).toEqual(["This is still running, and restoring stops it:", ["Stop the work and restore", "Cancel"]]);
     expect(bridge.requests.map(t => t[1])).toEqual([
-      { module: "notes", backupMadeAt: madeAt, policy: "IfIdle" }, { module: "notes", backupMadeAt: madeAt, policy: "StopWork" }]);
+      { module: "notes", backupMadeAt: madeAt, confirmedWork: [] },
+      { module: "notes", backupMadeAt: madeAt, confirmedWork: ["One", "Two", "Three", "Four", "Five", "Six"] }]);
   });
 
   it("closes without a request on Cancel and on Escape", async () => {
@@ -100,20 +101,27 @@ describe("RestoreDialogComponent", () => {
     expect([restores.question(), bridge.requests]).toEqual([null, []]);
   });
 
-  it("sends one request while the first is unanswered, and stays closed when it was cancelled meanwhile", async () => {
+  it("sends one request while the first is unanswered, and stays open on Cancel, Escape and Close until the answer comes", async () => {
     let resolve: (value: unknown) => void = () => undefined;
     bridge.responses.set("desktop.restoreDatabase", new Promise(t => { resolve = t; }));
     await askAsync();
     const restoring = restores.restoreAsync();
-    await vi.waitFor(() => expect(button("Restore").disabled).toBe(true));
+    await vi.waitFor(() => expect([button("Restore").disabled, button("Cancel").disabled]).toEqual([true, true]));
+    const asked = restores.question();
     await restores.restoreAsync();
-    restores.cancel();
+    button("Cancel").click();
+    DomFixture.oneOf(document, ".nol-dialog-close", HTMLButtonElement).focus();
+    await userEvent.keyboard("{Escape}");
+    DomFixture.oneOf(document, ".nol-dialog-close", HTMLButtonElement).click();
     restores.ask("notes", madeAt);
+    const held = [restores.question() === asked, document.querySelectorAll("nol-restore-dialog").length, bridge.requests.length];
 
     resolve(answer(["Indexing the project"]));
     await restoring;
 
-    expect([restores.question(), restores.isAsking(), bridge.requests.length, errors]).toEqual([null, false, 1, []]);
+    expect(held).toEqual([true, 1, 1]);
+    expect([restores.question()?.work, restores.isAsking(), errors]).toEqual([["Indexing the project"], false, []]);
+    await vi.waitFor(() => expect(button("Cancel").disabled).toBe(false));
   });
 
   it("closes and reports any other failure", async () => {

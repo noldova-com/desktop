@@ -38,6 +38,7 @@ export class DataDirectoryInspectorTests {
     "notes-app-daily-20261001T120000Z.sqlite-held",
     "notes-app-daily-20261001T120000Z.sqlite",
     "notes-app-daily-20261001T120000Z.sqlite-record",
+    "notes-app-daily-20261001T120000Z.sqlite-restored",
     "notes-app-before-update-20261002T120000Z.sqlite.tmp-journal"
   ];
 

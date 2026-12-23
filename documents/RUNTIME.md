@@ -157,6 +157,7 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   During startup the runtime writes its process id, a count and the current operation to `logs/start-progress.txt`, and removes the file after publishing discovery or stopping.
   It renames the file before deleting it: Windows refuses to open a file that is being deleted, and the launcher would take that for a failure.
   The launcher checks at least once a second.
+  A restore of a backup reports once a second as long as it runs, through its copy and its full checks, so it is waited for however large the database is.
   A copy reports each 1,024 pages, writing at most once a second except when the operation changes.
   A separate worker runs the full SQLite integrity check on the read-only temporary online copy; a clone is checked after the start instead.
   The launcher waits without a deadline while the runtime owns the directory, its process is alive and the check has its own permission file beside the progress file.
@@ -479,13 +480,28 @@ SQLite holds every durable record.
   A daily backup that passes leaves an empty `<name>-covered` file beside each such copy that was there when it began, so a clock set back or ahead can't change which one came first.
   While the runtime stops, no such copy goes; the next good start decides again.
 - A person can restore a damaged module's newest checked backup, of any kind, when the module's part sets `settlesRestore`; only a window can ask for it, with `desktop.restoreDatabase`, never another module, the command line or an agent's tool.
-  While something runs, the request fails with `Conflict` and lists it, unless it says to stop the work.
+  While something runs, the request fails with `Conflict` and lists it, until a request names all of it as what the person agreed to stop.
+  The runtime looks once more in the moment it publishes the request, and nothing begins between that and its stop, so nobody's work ends unasked.
   The runtime then writes the request beside the database, as `<module>.sqlite-restore`, and stops; the main process starts it again.
   - Before the module opens its database, that start copies the backup beside the database, notes in the copy when the backup was made, checks the copy in full in a process of its own and flushes it to the disk.
     Only then does it move the damaged database with its logs to the folder `<module>.sqlite-damaged-<timestamp>`, which it never removes, and give the copy the database's name.
-    The restore leaves the backup where it is; it goes later as any other of its kind does.
-  - A start that was cut off at any step goes on where the last one stopped, and until that is done nothing opens the module's database.
-    It checks the copy it finds in full again first, so a file that fails the check never gets the database's name.
+    The restore leaves the backup where it is, with a `<name>-restored` file beside it that keeps it until the app has started well with the restored database on seven other days, counted as above.
+    After that it goes as any other of its kind does, since a daily backup that passed its check later holds everything it had.
+  - The request says how far the restore is, and each state is flushed to the disk before anything depends on it:
+
+    | State | What is where | The way on |
+    |---|---|---|
+    | `Asked` | The database and its logs are in place. | Make and check the copy, `<module>.sqlite-restoring`; when that fails, `Done`. |
+    | `Moving` | The copy is ready; each file of the old database is in place or in the damaged folder. | Move the rest to the folder. |
+    | `Placing` | The old database is in the folder with all its logs; the copy is ready or already has the database's name. | Give the copy the name. |
+    | `Returning` | The copy doesn't have the database's name; each file of the old database is in place or in the folder. | Move the old files back. |
+    | `Done` | The right database has the name, with only its own logs beside it. | Remove the copy and the request. |
+
+    When `Moving` or `Placing` fails, the copy first loses the database's name, and the restore goes on as `Returning`.
+  - A start that was cut off at any step goes on from the state it finds, and until that is `Done` nothing opens the module's database.
+    It checks the copy it finds in full again first: its migrations, the note of when its backup was made, and its content.
+    A new request while a restore is in `Moving`, `Placing` or `Returning` changes nothing: the next start finishes the one under way.
+  - A module whose part doesn't set `settlesRestore` stays closed, and says so, while a restore waits or a restored database isn't settled.
   - A restore that fails, for too little space, a damaged backup, a file another program holds or any other reason, puts everything back, posts `desktop.databaseNotRestored` with the reason and lets the module open the database it had.
   - The restored database's `restoredFrom` says when its backup was made until the module calls `settleRestored()`, in the same transaction as its own changes for a restore.
 - Related writes and their change records commit together in one database.

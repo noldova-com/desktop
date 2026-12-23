@@ -381,6 +381,8 @@ export class Resources {
     "This main process shows no tray icons right now, so the icon appears once it does. On GNOME, turning on the AppIndicator extension adds them.";
   public static readonly settingErrorIdPrefix: string = "nol-setting-error-";
   public static readonly settingDescriptionIdPrefix: string = "nol-setting-description-";
+  public static readonly checkboxInputSelector: string = "input";
+  public static readonly describedByAttribute: string = "aria-describedby";
   public static readonly settingNoteIdPrefix: string = "nol-setting-note-";
   public static readonly settingListErrorIdPrefix: string = "nol-setting-list-error-";
   public static readonly settingListItemIdSeparator: string = "-";

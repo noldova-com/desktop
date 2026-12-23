@@ -88,7 +88,7 @@ export class BackupRetention {
     }
     try {
       const status = await BackupRetention.findOwnAsync(file);
-      if (Object.isNull(status))
+      if (Object.isNull(status) || await FilePresence.existsAsync(`${file}${Resources.restoredSuffix}`))
         return;
       await BackupRetention.removeAsync(file, [String.empty, ...Resources.backupSideSuffixes], diagnostics);
       if (!await FilePresence.existsAsync(file))
@@ -153,7 +153,7 @@ export class BackupRetention {
     const verified: BackupFileName[] = [];
     for (const name of names) {
       const parsed = BackupFileName.parse(name, series);
-      if (Object.isNull(parsed) || parsed.stamp > through || [Resources.unreportedSuffix, Resources.heldSuffix].some(t => names.includes(`${name}${t}`)))
+      if (Object.isNull(parsed) || parsed.stamp > through || BackupRetention.isKept(names, name))
         continue;
       const file = path.join(folder, name);
       const status = await lstat(file, { bigint: true });
@@ -172,6 +172,10 @@ export class BackupRetention {
       t.endsWith(u) && !names.includes(t.slice(0, -u.length)) && !Object.isNull(BackupFileName.parse(t.slice(0, -u.length), series))));
     for (const orphan of orphans)
       await BackupRetention.removeAsync(path.join(folder, orphan), [String.empty], diagnostics);
+  }
+
+  private static isKept(names: readonly string[], name: string): boolean {
+    return [Resources.unreportedSuffix, Resources.heldSuffix, Resources.restoredSuffix].some(t => names.includes(`${name}${t}`));
   }
 
   private static async isVerifiedAsync(file: string): Promise<boolean> {

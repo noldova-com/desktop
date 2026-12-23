@@ -8430,7 +8430,8 @@ export interface IRuntimePart {
   /**
    * Whether the part settles a restored database, as {@link IModuleDatabase.restoredFrom} describes: nothing that was
    * waiting when the backup was made may start again by itself. The runtime offers the person a restore of the
-   * module's database only when this is true.
+   * module's database only when this is true, and a part without it never gets a database whose restore is waiting or
+   * not settled yet: the module stays closed and says so.
    */
   readonly settlesRestore?: boolean;
 
@@ -13143,6 +13144,24 @@ export declare class StartProgress {
   public report(activity?: string): void;
 
   /**
+   * Counts a step at every interval while work runs whose own steps can't be counted, such as a check in another
+   * process, so a launcher keeps waiting for it.
+   *
+   * @param activity The operation being reported.
+   * @param action The work, which must not hold up the event loop.
+   * @returns Resolves or rejects as the work does.
+   * @example
+   * ```ts
+   * import type { StartProgress } from "@noldova/desktop.runtime";
+   *
+   * export function followAsync(progress: StartProgress, checkAsync: () => Promise<void>): Promise<void> {
+   *   return progress.reportWhileAsync("restore", checkAsync);
+   * }
+   * ```
+   */
+  public reportWhileAsync(activity: string, action: () => Promise<void>): Promise<void>;
+
+  /**
    * Counts one step of progress and writes at once, whatever the interval,
    * the count with 900,000 after it: the milliseconds, 15 minutes, a launcher
    * waits for the next write, since the step that follows, such as a
@@ -15283,7 +15302,8 @@ export declare class ModuleHost {
    * finishes a restore a person asked for there. Also sets what finds the backup a damaged database can be restored
    * from, for the status of a module that failed for it.
    *
-   * @param restoreDatabaseAsync Called with the module's id and its migrations; an error keeps the module from starting.
+   * @param restoreDatabaseAsync Called with the module's id, its migrations and whether its part settles a restore, as
+   * {@link IRuntimePart.settlesRestore} says; an error keeps the module from starting.
    * @param findRestorableAsync Called with the id of a module whose part settles a restore; returns when its newest
    * checked backup was made, as an ISO 8601 date and time, or null without one.
    * @example
@@ -15296,7 +15316,7 @@ export declare class ModuleHost {
    * ```
    */
   public restoreDatabasesWith(
-    restoreDatabaseAsync: (moduleId: string, migrations: readonly Migration[]) => Promise<void>,
+    restoreDatabaseAsync: (moduleId: string, migrations: readonly Migration[], settles: boolean) => Promise<void>,
     findRestorableAsync: (moduleId: string) => Promise<string | null>): void;
 
   /**
@@ -16243,6 +16263,21 @@ export declare class WorkTracker {
    * ```
    */
   public wait(item: WaitingItem, owner?: string): WaitingHandle;
+
+  /**
+   * Asks all work in progress to stop, as {@link WorkTracker.cancelAll} does, and lets none begin any more: the signal
+   * of an item that begins later is already aborted. The runtime calls it right before it stops.
+   *
+   * @example
+   * ```ts
+   * import type { WorkTracker } from "@noldova/desktop.runtime";
+   *
+   * export function endWork(work: WorkTracker): void {
+   *   work.close();
+   * }
+   * ```
+   */
+  public close(): void;
 
   /**
    * Asks all work in progress to stop by aborting each item's signal.
