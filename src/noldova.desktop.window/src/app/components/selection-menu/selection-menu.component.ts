@@ -7,7 +7,7 @@
  */
 
 import { DOCUMENT } from "@angular/common";
-import { Component, DestroyRef, type Signal, type WritableSignal, computed, inject, signal, viewChild } from "@angular/core";
+import { ChangeDetectorRef, Component, DestroyRef, type Signal, type WritableSignal, computed, inject, signal, viewChild } from "@angular/core";
 
 import "@noldova/context.core";
 import { ContextMenuTriggerDirective } from "@noldova/ui.components.angular";
@@ -33,6 +33,7 @@ export class SelectionMenuComponent {
   private readonly document: Document = inject(DOCUMENT);
   private readonly menus: MenuService = inject(MenuService);
   private readonly edits: EditTargetService = inject(EditTargetService);
+  private readonly changes: ChangeDetectorRef = inject(ChangeDetectorRef);
   private readonly request: WritableSignal<SelectionMenuRequest | null> = signal(null);
 
   protected readonly resources: typeof Resources = Resources;
@@ -88,6 +89,7 @@ export class SelectionMenuComponent {
     const { length } = selection.readText().trim();
     const link = target?.closest(Resources.linkSelector) ?? null;
     this.request.set(length === 0 ? null : new SelectionMenuRequest(length, link?.getAttribute(Resources.hrefAttribute) ?? null));
+    this.changes.detectChanges();
     return this.sections().length > 0;
   }
 }
