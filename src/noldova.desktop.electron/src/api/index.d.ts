@@ -9360,6 +9360,7 @@ export declare class UpdateBarrierWatch {
    * @param isConnected Whether the main process has a runtime connection, which tells it about an update itself.
    * @param onChange Called on each change in the folder, before the barrier is read, as {@link RuntimeStartup.barrierChanged} takes it.
    * @param log Writes a line to the main process's log, such as a folder that can't be watched.
+   * @param platform The platform it runs on, as `process.platform` names it.
    * @param now The time in milliseconds, which bounds how long the watch checks again by itself; `Date.now` by default.
    * @param schedule Runs a check again after a delay in milliseconds and returns what cancels it; a timer that doesn't keep
    * the process running by default.
@@ -9368,17 +9369,17 @@ export declare class UpdateBarrierWatch {
    * import { type IUpdateHost, type RuntimeStartup, UpdateBarrierWatch } from "@noldova/desktop.electron";
    *
    * export function watch(updates: IUpdateHost, folder: string, isConnected: () => boolean, startup: RuntimeStartup): UpdateBarrierWatch {
-   *   return new UpdateBarrierWatch(updates, folder, isConnected, () => startup.barrierChanged(), console.error);
+   *   return new UpdateBarrierWatch(updates, folder, isConnected, () => startup.barrierChanged(), console.error, process.platform);
    * }
    * ```
    */
   public constructor(updates: Pick<IUpdateHost, "processId" | "readBarrierAsync" | "hasUpdateEndedAsync" | "quit">, folder: string, isConnected: () => boolean,
-    onChange: () => void, log: (text: string) => void, now?: () => number, schedule?: (wait: number, run: () => void) => () => void);
+    onChange: () => void, log: (text: string) => void, platform: string, now?: () => number, schedule?: (wait: number, run: () => void) => () => void);
 
   /**
-   * Starts watching the installation's folder and checks the barrier once, then on each change in the folder; starting it again
-   * changes nothing. A folder that can't be watched, or a watch that fails later, is written to the log and leaves the watch
-   * stopped.
+   * Checks the barrier once and, while the main process has no runtime connection, follows the installation's folder and checks
+   * the barrier on each change in it; starting it again changes nothing. A folder that can't be followed is written to the log
+   * once, and is tried again after the next {@link UpdateBarrierWatch.pause}.
    *
    * @example
    * ```ts
@@ -9390,6 +9391,21 @@ export declare class UpdateBarrierWatch {
    * ```
    */
   public start(): void;
+
+  /**
+   * Leaves the installation's folder alone, for when the main process has a runtime connection, until
+   * {@link UpdateBarrierWatch.checkAsync} finds that connection lost.
+   *
+   * @example
+   * ```ts
+   * import type { UpdateBarrierWatch } from "@noldova/desktop.electron";
+   *
+   * export function connect(watch: UpdateBarrierWatch): void {
+   *   watch.pause();
+   * }
+   * ```
+   */
+  public pause(): void;
 
   /**
    * Stops watching the installation's folder, and cancels a check waiting to run again. A check still running when the watch

@@ -6,10 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type FSWatcher, watch } from "node:fs";
-
 import "@noldova/context.core";
-import { RuntimeBuild, type UpdateBarrier, UpdateBarrierState } from "@noldova/desktop.runtime";
+import { FolderChanges, RuntimeBuild, type UpdateBarrier, UpdateBarrierState } from "@noldova/desktop.runtime";
 
 import type { IUpdateHost } from "../interfaces/i-update-host.js";
 import { ErrorCode } from "../models/error-code.js";
@@ -22,9 +20,12 @@ export class UpdateBarrierWatch {
   private readonly isConnected: () => boolean;
   private readonly onChange: () => void;
   private readonly log: (text: string) => void;
+  private readonly platform: string;
   private readonly now: () => number;
   private readonly schedule: (wait: number, run: () => void) => () => void;
-  private watcher: FSWatcher | null = null;
+  private changes: Disposable | null = null;
+  private isStarted: boolean = false;
+  private hasFailed: boolean = false;
   private isChecking: boolean = false;
   private isStale: boolean = false;
   private isStaleLost: boolean = false;
@@ -35,37 +36,35 @@ export class UpdateBarrierWatch {
   private firstFailure: number = 0;
 
   public constructor(updates: Pick<IUpdateHost, "processId" | "readBarrierAsync" | "hasUpdateEndedAsync" | "quit">, folder: string, isConnected: () => boolean,
-    onChange: () => void, log: (text: string) => void, now: () => number = Date.now,
+    onChange: () => void, log: (text: string) => void, platform: string, now: () => number = Date.now,
     schedule: (wait: number, run: () => void) => () => void = UpdateBridge.schedule) {
     this.updates = updates;
     this.folder = folder;
     this.isConnected = isConnected;
     this.onChange = onChange;
     this.log = log;
+    this.platform = platform;
     this.now = now;
     this.schedule = schedule;
   }
 
   public start(): void {
     this.isStopped = false;
-    if (!Object.isNull(this.watcher))
+    if (this.isStarted)
       return;
-    let watcher: FSWatcher;
-    try {
-      watcher = watch(this.folder, { persistent: false }, () => this.change());
-    }
-    catch (error) {
-      this.log(Resources.formatBarrierUnwatched(String(error)));
-      return;
-    }
-    watcher.once(Resources.errorEvent, (error: Error) => this.fail(error));
-    this.watcher = watcher;
+    this.isStarted = true;
     void this.checkAsync();
+  }
+
+  public pause(): void {
+    this.unfollow();
+    this.hasFailed = false;
   }
 
   public stop(): void {
     this.isStopped = true;
-    this.closeWatcher();
+    this.isStarted = false;
+    this.pause();
     if (!Object.isNull(this.recheck))
       this.recheck();
     this.recheck = null;
@@ -73,6 +72,8 @@ export class UpdateBarrierWatch {
 
   public async checkAsync(): Promise<boolean> {
     let isLost = !this.isConnected();
+    if (isLost)
+      this.follow();
     if (this.isChecking) {
       this.isStale = true;
       this.isStaleLost ||= isLost;
@@ -152,17 +153,29 @@ export class UpdateBarrierWatch {
     });
   }
 
-  private closeWatcher(): void {
-    this.watcher?.close();
-    this.watcher = null;
+  private follow(): void {
+    if (!this.isStarted || this.hasFailed || !Object.isNull(this.changes))
+      return;
+    try {
+      this.changes = FolderChanges.follow(this.folder, () => this.change(), t => this.fail(t), this.platform);
+    }
+    catch (error) {
+      this.fail(error);
+    }
+  }
+
+  private unfollow(): void {
+    this.changes?.[Symbol.dispose]();
+    this.changes = null;
   }
 
   private static isReplacing(barrier: UpdateBarrier): boolean {
     return barrier.state === UpdateBarrierState.Closing || (barrier.state === UpdateBarrierState.HandedOff && barrier.version !== RuntimeBuild.identity.productVersion);
   }
 
-  private fail(error: Error): void {
-    this.closeWatcher();
+  private fail(error: unknown): void {
+    this.unfollow();
+    this.hasFailed = true;
     this.log(Resources.formatBarrierUnwatched(String(error)));
   }
 }

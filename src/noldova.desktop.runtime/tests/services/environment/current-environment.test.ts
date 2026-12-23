@@ -18,6 +18,7 @@ import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
+import { WatchPatchFixture } from "../../fixtures/watch-patch.fixture.js";
 
 @TestClass
 export class CurrentEnvironmentTests {
@@ -116,6 +117,28 @@ export class CurrentEnvironmentTests {
       Assert.areEqual("first", first[CurrentEnvironmentTests.PROFILE_VARIABLE], diagnostics.text);
       Assert.isTrue(isReread, diagnostics.text);
       Assert.isUndefined(first["ELECTRON_RUN_AS_NODE"]);
+    }
+    finally {
+      environment.end();
+    }
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  public async readsAChangedProfileAgainOnMacOSWithoutWatchingAnyFolder(): Promise<void> {
+    await using home = await TemporaryFolderFixture.createAsync();
+    const diagnostics = new TextOutputFixture();
+    using watches = new WatchPatchFixture();
+    await CurrentEnvironmentTests.writeProfilesAsync(home.path, "first");
+    const environment = CurrentEnvironment.create("darwin", { ...process.env, HOME: home.path, ZDOTDIR: undefined }, diagnostics);
+
+    try {
+      const first = await environment.readAsync();
+      await CurrentEnvironmentTests.writeProfilesAsync(home.path, "changed");
+      const changed = await environment.readAsync();
+
+      Assert.areEqual("first|changed", `${first[CurrentEnvironmentTests.PROFILE_VARIABLE]}|${changed[CurrentEnvironmentTests.PROFILE_VARIABLE]}`, diagnostics.text);
+      Assert.areEqual(0, watches.folders.length);
     }
     finally {
       environment.end();

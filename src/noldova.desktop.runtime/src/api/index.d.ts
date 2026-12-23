@@ -3095,6 +3095,55 @@ export declare class FileIdentity {
 }
 
 /**
+ * Tells when a small folder's entries change, without ever holding the process:
+ * a folder watch on Windows and Linux, and on macOS, where closing a folder
+ * watch waits for the system's answer, a comparison of the entries every 100 ms.
+ * Follow only one small folder this way, for as long as its changes matter.
+ */
+export declare class FolderChanges implements Disposable {
+  private constructor();
+
+  /**
+   * Follows the folder's own entries, not those of the folders in it, until
+   * the result is disposed; it doesn't keep the process running.
+   *
+   * @param folder The folder to follow, which must exist.
+   * @param onChange Called after an entry was added, removed, replaced or
+   * written; several changes close together can come as one call.
+   * @param onFail Called once when the folder can't be followed any longer,
+   * which ends the following.
+   * @param platform The platform it runs on, as `process.platform` names it.
+   * @returns What ends the following when disposed.
+   * @throws Error When the folder can't be followed, such as one that is
+   * missing.
+   * @example
+   * ```ts
+   * import { FolderChanges } from "@noldova/desktop.runtime";
+   *
+   * export function follow(folder: string, onChange: () => void): Disposable {
+   *   return FolderChanges.follow(folder, onChange, console.error, process.platform);
+   * }
+   * ```
+   */
+  public static follow(folder: string, onChange: () => void, onFail: (error: unknown) => void, platform: string): Disposable;
+
+  /**
+   * Ends the following; ending it again changes nothing.
+   *
+   * @example
+   * ```ts
+   * import { FolderChanges } from "@noldova/desktop.runtime";
+   *
+   * export function look(folder: string): void {
+   *   using changes = FolderChanges.follow(folder, console.log, console.error, process.platform);
+   *   console.log(changes);
+   * }
+   * ```
+   */
+  public [Symbol.dispose](): void;
+}
+
+/**
  * Creates a folder and the folders above it, keeping any that already exist.
  * On Windows, a Dev Drive can answer `EPERM` for a folder that exists and was
  * just created; such a folder is kept as well, without trying again.

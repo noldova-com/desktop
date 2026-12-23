@@ -453,22 +453,17 @@ Each such parameter defaults to the real value or operation, and no production c
 Tests type their fakes like any other code; these casts and Object calls stay because no typed form compiles.
 A patch of an overloaded function needs a cast because TypeScript checks a plain function against every overload, and a fake returns one type for all of them.
 
-- `src/noldova.desktop.cli/tests/fixtures/watch-limit.fixture.ts:18`: `fs.watch` is overloaded, and its second argument is options in some overloads and a listener in another.
-- `src/noldova.desktop.cli/tests/fixtures/watch-patch.fixture.ts:33`: `fs.watch` is overloaded, and its second argument is options in some overloads and a listener in another.
 - `src/noldova.desktop.runtime/tests/fixtures/archive-switch.fixture.ts:17`: `Object.defineProperty` puts a setter on `process.noAsar`, the only way to see when the runtime sets it, and Node's types don't declare the property.
 - `src/noldova.desktop.runtime/tests/fixtures/archive-switch.fixture.ts:27`: `Reflect.deleteProperty` removes that setter, since `delete` refuses a property the types don't declare.
 - `src/noldova.desktop.runtime/tests/fixtures/descriptor-folder-patch.fixture.ts:36`: `fs.readdirSync` is overloaded, and the fake's string names don't match the overloads that return buffers or entries.
 - `src/noldova.desktop.runtime/tests/fixtures/descriptor-folder-patch.fixture.ts:44`: `fs.readlinkSync` is overloaded, and the fake's string link doesn't match the overload that returns a buffer.
 - `src/noldova.desktop.runtime/tests/fixtures/file-reads.fixture.ts:24`: `fs.promises.readFile` is overloaded, and the fake passes on the original's text or buffer.
 - `src/noldova.desktop.runtime/tests/fixtures/file-system-patch.fixture.ts:40`: `fs.promises.readFile` is overloaded, and the fake returns text or the original's buffer.
-- `src/noldova.desktop.runtime/tests/fixtures/folder-watch.fixture.ts:24`: `fs.watch` is overloaded, and its second argument is options in some overloads and a listener in another.
 - `src/noldova.desktop.runtime/tests/fixtures/held-read.fixture.ts:36`: `fs.promises.readFile` is overloaded, and the fake passes on the original's text or buffer.
 - `src/noldova.desktop.runtime/tests/fixtures/unreadable-file.fixture.ts:25`: `fs.promises.readFile` is overloaded, and the fake passes on the original's text or buffer.
-- `src/noldova.desktop.runtime/tests/fixtures/watch-patch.fixture.ts:33`: `fs.watch` is overloaded, and its second argument is options in some overloads and a listener in another.
 - `src/noldova.desktop.runtime/tests/models/tool-descriptor.test.ts:113`: the test passes risks outside the `ToolRisk` enum, as a JavaScript module can, and an enum type admits no other value.
 - `src/noldova.desktop.window/tests/app/models/live-view.spec.ts:34`: `LiveView` takes the `ComponentRef` of a tab's content component, which renders a part through the window part host; the spec gives a ref whose instance holds only the element `LiveView` reads, so it measures scrolling and focus on an element it builds.
 - `src/noldova.desktop.electron/tests/e2e/module-menus.spec.ts:32`: `Object.defineProperty` puts an accessor on the page's timer functions, so the fake clock's replacements still clear the native timers; only an accessor sees that assignment.
-- `src/noldova.desktop.electron/tests/fixtures/folder-watch.fixture.ts:28`: `fs.watch` is overloaded, and its second argument is options in some overloads and a listener in another.
 - `src/noldova.desktop.electron/tests/fixtures/linux-launch.fixture.ts:22`: `fs.promises.readdir` is overloaded, and the fake passes on the original's names, buffers or entries.
 - `src/noldova.desktop.electron/tests/fixtures/spawn-patch.fixture.ts:25`: `child_process.spawn` is overloaded, its second argument is options in some overloads, and the fake child process has no typed streams for the overloads that promise them.
 

@@ -281,6 +281,7 @@ export { ShellMigrations } from "../services/database/shell-migrations.js";
 export { UpdateBackup } from "../services/database/update-backup.js";
 export { FileGrantTable } from "../services/files/file-grant-table.js";
 export { FileIdentity } from "../services/files/file-identity.js";
+export { FolderChanges } from "../services/files/folder-changes.js";
 export { FolderCreation } from "../services/files/folder-creation.js";
 export { SettingsService } from "../services/settings/settings.service.js";
 export { ShellCommands } from "../services/commands/shell-commands.js";

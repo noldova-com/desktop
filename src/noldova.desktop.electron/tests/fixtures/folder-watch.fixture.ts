@@ -6,47 +6,51 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import fs from "node:fs";
-import { syncBuiltinESMExports } from "node:module";
 import { mock } from "node:test";
+
+import { FolderChanges } from "@noldova/desktop.runtime";
 
 export class FolderWatchFixture implements Disposable {
   private readonly restore: () => void;
-  private readonly watchers: fs.FSWatcher[] = [];
+  private readonly changes: (() => void)[] = [];
+  private readonly failures: ((error: unknown) => void)[] = [];
 
   public closed: number = 0;
 
   public constructor(folder: string) {
-    const watch = fs.watch;
-    const watching = mock.method(fs, "watch", (...values: Parameters<typeof fs.watch>): fs.FSWatcher => {
-      const watcher = watch(...values);
-      const [target] = values;
-      if (String(target) === folder) {
-        this.watchers.push(watcher);
-        watcher.once("close", () => this.closed++);
-      }
-      return watcher;
+    const follow = FolderChanges.follow.bind(FolderChanges);
+    const following = mock.method(FolderChanges, "follow", (target: string, onChange: () => void, onFail: (error: unknown) => void, platform: string): Disposable => {
+      const followed = follow(target, onChange, onFail, platform);
+      if (target !== folder)
+        return followed;
+      this.changes.push(onChange);
+      this.failures.push(onFail);
+      return {
+        [Symbol.dispose]: () => {
+          followed[Symbol.dispose]();
+          this.closed++;
+        }
+      };
     });
-    this.restore = () => watching.mock.restore();
-    syncBuiltinESMExports();
+    this.restore = () => following.mock.restore();
   }
 
   public get count(): number {
-    return this.watchers.length;
+    return this.changes.length;
   }
 
-  public change(): void {
-    for (const watcher of this.watchers)
-      watcher.emit("change", "rename", "barrier.json");
+  public change(times: number = 1): void {
+    for (const change of this.changes)
+      for (let time = 0; time < times; time++)
+        change();
   }
 
   public fail(message: string): void {
-    for (const watcher of this.watchers)
-      watcher.emit("error", new Error(message));
+    for (const fail of this.failures)
+      fail(new Error(message));
   }
 
   public [Symbol.dispose](): void {
     this.restore();
-    syncBuiltinESMExports();
   }
 }
