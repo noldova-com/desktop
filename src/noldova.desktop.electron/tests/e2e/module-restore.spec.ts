@@ -24,7 +24,7 @@ const workMarkerOf = (dataDirectory: string): string => path.join(dataDirectory,
 const recordAsync = async (mainProcess: MainProcessFixture): Promise<number> =>
   (await PageBridgeFixture.answerAsync(mainProcess.window, "clock.record", null)).readObject("payload").readNumber("readings");
 
-const backUpAndDamageAsync = async (dataDirectory: string): Promise<void> => {
+const backUpAndDamageAsync = async (dataDirectory: string): Promise<string> => {
   const database = path.join(dataDirectory, "modules", "clock", "clock.sqlite");
   const folder = path.join(dataDirectory, "backups");
   const backup = path.join(folder, `clock-daily-${new Date().toISOString().replace(/[-:]|\.\d+/gu, String.empty)}.sqlite`);
@@ -37,13 +37,27 @@ const backUpAndDamageAsync = async (dataDirectory: string): Promise<void> => {
   await writeFile(database, bytes);
   await mkdir(path.dirname(workMarkerOf(dataDirectory)), { recursive: true });
   await writeFile(workMarkerOf(dataDirectory), works.join("\n"));
+  return backup;
+};
+
+const interruptRestoreAsync = async (dataDirectory: string): Promise<void> => {
+  const stamp = "20261002T080000Z";
+  const database = path.join(dataDirectory, "modules", "clock", "clock.sqlite");
+  const backup = await backUpAndDamageAsync(dataDirectory);
+  await rm(workMarkerOf(dataDirectory));
+  const copy = `${database}-restoring-${stamp}`;
+  await copyFile(backup, copy);
+  const status = await lstat(copy, { bigint: true });
+  await writeFile(`${database}-restore`, `${path.basename(backup)}\n${stamp}\nMoving\n\n${[status.ino, status.size, status.mtimeNs].join(" ")}\n|||\n\n`);
 };
 
 test.describe("restoring a module's backup", () => {
   test("a module whose database is damaged offers its backup on its card, its page and its notice, and works again once it is restored", async ({ mainProcess }) => {
     await expect(mainProcess.window.locator("[data-fixture-content=clock-face]")).toBeVisible();
     const before = await recordAsync(mainProcess);
-    await mainProcess.restartAsync(() => backUpAndDamageAsync(mainProcess.dataDirectory));
+    await mainProcess.restartAsync(async () => {
+      await backUpAndDamageAsync(mainProcess.dataDirectory);
+    });
     const window = mainProcess.window;
     const card = window.locator("nol-module-failure-card");
     const dialog = window.getByRole("dialog", { name: "Restore Clock?" });
@@ -84,5 +98,26 @@ test.describe("restoring a module's backup", () => {
 
     expect([before, after]).toEqual([1, 2]);
     await mainProcess.checkpointAsync("module-restore-restored");
+  });
+
+  test("a restore that finds another file in the database's place moves it aside, finishes and says where the file is", async ({ mainProcess }) => {
+    await expect(mainProcess.window.locator("[data-fixture-content=clock-face]")).toBeVisible();
+    const before = await recordAsync(mainProcess);
+    await mainProcess.restartAsync(() => interruptRestoreAsync(mainProcess.dataDirectory));
+    const window = mainProcess.window;
+    const row = window.locator(".nol-notifications-row").filter({ hasText: "Restoring Clock's backup moved a file" });
+
+    await expect(window.locator("[data-fixture-content=clock-face]")).toBeVisible();
+    const after = await recordAsync(mainProcess);
+    await window.locator("nol-notifications .nol-notifications-item").click();
+    await expect(row).toContainText(/Another file was in the database's place\. It is now in .*clock\.sqlite-found-20261002T080000Z\./);
+    for (const mode of WindowModeFixture.modes) {
+      await WindowModeFixture.setAsync(window, mode);
+      await mainProcess.checkpointAsync(`module-restore-found-${mode.toLowerCase()}`);
+    }
+
+    expect([before, after]).toEqual([1, 2]);
+    const found = await readFile(path.join(mainProcess.dataDirectory, "modules", "clock", "clock.sqlite-found-20261002T080000Z", "clock.sqlite"));
+    expect(found.subarray(0, 16).every(t => t === 0xff)).toBe(true);
   });
 });

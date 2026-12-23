@@ -7,18 +7,22 @@
  */
 
 import { renameSync } from "node:fs";
-import { readFile, rm, writeFile } from "node:fs/promises";
-import path from "node:path";
+import { rm, writeFile } from "node:fs/promises";
+import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
 
 import { RestoreState } from "../../enums/restore-state.js";
 import { RestoreUnfinishedException } from "../../exceptions/restore-unfinished.exception.js";
+import type { IRestoreDrive } from "../../interfaces/i-restore-drive.js";
+import { DatabaseSet } from "../../models/database-set.js";
+import { FoundSet } from "../../models/found-set.js";
 import { Resources } from "../../resources.js";
 import { FileFlush } from "../files/file-flush.js";
 import { FilePresence } from "../files/file-presence.js";
 import { FileRenamer } from "../files/file-renamer.js";
-import { BackupFileName } from "./backup-file-name.js";
+import { DatabaseFiles } from "./database-files.js";
+import { RestoreDrive } from "./restore-drive.js";
 
 export class RestoreRequest {
   private static readonly STATES: readonly RestoreState[] = Object.values(RestoreState);
@@ -26,24 +30,35 @@ export class RestoreRequest {
   public readonly backup: string;
   public readonly stamp: string;
   public readonly state: RestoreState;
+  public readonly origin: string | null;
   public readonly copy: string | null;
+  public readonly old: DatabaseSet;
+  public readonly damagedPlace: string | null;
+  public readonly found: readonly FoundSet[];
 
-  public constructor(backup: string, stamp: string, state: RestoreState = RestoreState.Asked, copy: string | null = null) {
+  public constructor(backup: string, stamp: string, state: RestoreState = RestoreState.Asked, origin: string | null = null, copy: string | null = null,
+    old: DatabaseSet = DatabaseSet.none, damagedPlace: string | null = null, found: readonly FoundSet[] = []) {
     this.backup = backup;
     this.stamp = stamp;
     this.state = state;
+    this.origin = origin;
     this.copy = copy;
+    this.old = old;
+    this.damagedPlace = damagedPlace;
+    this.found = [...found];
   }
 
-  public static async readAsync(database: string): Promise<RestoreRequest | null> {
-    const text = await FilePresence.unlessMissingAsync(readFile(RestoreRequest.locate(database), Resources.utf8Encoding));
+  public static async readAsync(database: string, drive: IRestoreDrive = new RestoreDrive()): Promise<RestoreRequest | null> {
+    const text = await drive.readAsync(RestoreRequest.locate(database));
     if (Object.isNull(text))
       return null;
     const match = Resources.restoreRequestPattern.exec(text);
     const state = RestoreRequest.STATES.find(t => t === match?.[3]);
     if (Object.isNull(match) || Object.isUndefined(state))
       throw new RestoreUnfinishedException(database);
-    const request = new RestoreRequest(String(match[1]), String(match[2]), state, match[4] ?? null);
+    const request = new RestoreRequest(String(match[1]), String(match[2]), state, RestoreRequest.unlessEmpty(match[4]), RestoreRequest.unlessEmpty(match[5]),
+      DatabaseSet.parse(String(match[6])), RestoreRequest.unlessEmpty(match[7]),
+      String(match[8]).split(Resources.lineSeparator).filter(t => t.length > 0).map(t => FoundSet.parse(t)));
     if (request.isUnderWay && Object.isNull(request.copy))
       throw new RestoreUnfinishedException(database);
     return request;
@@ -53,31 +68,73 @@ export class RestoreRequest {
     return FilePresence.existsAsync(RestoreRequest.locate(database));
   }
 
-  public get madeAt(): Date {
-    return BackupFileName.parseStamp(String(Resources.backupStampPattern.exec(this.backup)?.[1]));
+  public static locate(database: string): string {
+    return `${database}${Resources.restoreRequestSuffix}`;
   }
 
   public get isUnderWay(): boolean {
-    return this.state !== RestoreState.Asked && this.state !== RestoreState.Done;
+    return this.state !== RestoreState.Asked;
   }
 
-  public withState(state: RestoreState): RestoreRequest {
-    return new RestoreRequest(this.backup, this.stamp, state, this.copy);
+  public askedAgain(backup: string = this.backup): RestoreRequest {
+    return new RestoreRequest(backup, this.stamp, RestoreState.Asked, this.origin, null, DatabaseSet.none, null, this.found);
   }
 
-  public withCopy(copy: string | null): RestoreRequest {
-    return new RestoreRequest(this.backup, this.stamp, this.state, copy);
+  public withOrigin(origin: string | null): RestoreRequest {
+    return new RestoreRequest(this.backup, this.stamp, this.state, origin, this.copy, this.old, this.damagedPlace, this.found);
   }
 
-  public async askAsync(database: string, protectAsync: () => Promise<void>, confirm: () => void, accept: () => void): Promise<void> {
-    if (await RestoreRequest.isUnderWayAsync(database)) {
+  public withFound(found: readonly FoundSet[]): RestoreRequest {
+    return new RestoreRequest(this.backup, this.stamp, this.state, this.origin, this.copy, this.old, this.damagedPlace, found);
+  }
+
+  public moving(copy: string, old: DatabaseSet, damagedPlace: string | null): RestoreRequest {
+    return new RestoreRequest(this.backup, this.stamp, RestoreState.Moving, null, copy, old, damagedPlace, this.found);
+  }
+
+  public returning(): RestoreRequest {
+    return new RestoreRequest(this.backup, this.stamp, RestoreState.Returning, this.origin, this.copy, this.old, this.damagedPlace, this.found);
+  }
+
+  public async askAsync(database: string, protectAsync: () => Promise<void>, confirm: () => void, accept: () => void, diagnostics: Writable): Promise<boolean> {
+    let earlier: RestoreRequest | null = null;
+    try {
+      earlier = await RestoreRequest.readAsync(database);
+    }
+    catch (error) {
+      if (!(error instanceof RestoreUnfinishedException))
+        throw error;
+      const present = await new DatabaseFiles(new RestoreDrive()).readAsync(database);
+      if (!present.isEmpty && !present.hasDatabase) {
+        diagnostics.write(Resources.formatRestoreNotReplaced(database));
+        return false;
+      }
+    }
+    if (earlier?.isUnderWay === true) {
       confirm();
       accept();
-      return;
+      return true;
     }
     await protectAsync();
-    const temporary = await this.prepareAsync(database);
+    await (earlier?.askedAgain(this.backup) ?? this).publishAsync(database, confirm, accept);
+    return true;
+  }
+
+  public writeAsync(database: string, drive: IRestoreDrive = new RestoreDrive()): Promise<void> {
+    return drive.replaceAsync(RestoreRequest.locate(database), this.toString());
+  }
+
+  public toString(): string {
+    const own = [this.backup, this.stamp, this.state, this.origin ?? String.empty, this.copy ?? String.empty, this.old, this.damagedPlace ?? String.empty];
+    return [...own, ...this.found]
+      .map(t => `${String(t)}${Resources.lineSeparator}`).join(String.empty);
+  }
+
+  private async publishAsync(database: string, confirm: () => void, accept: () => void): Promise<void> {
+    const temporary = `${RestoreRequest.locate(database)}${Resources.temporarySuffix}`;
+    await writeFile(temporary, this.toString(), { mode: Resources.privateFileMode });
     try {
+      await FileFlush.flushAsync(temporary);
       await new FileRenamer((from, to) => {
         confirm();
         renameSync(from, to);
@@ -90,37 +147,7 @@ export class RestoreRequest {
     }
   }
 
-  public async writeAsync(
-    database: string,
-    renamer: FileRenamer = new FileRenamer(),
-    flushFolderAsync: (folder: string) => Promise<void> = t => FileFlush.flushFolderAsync(t)): Promise<void> {
-    await renamer.renameAsync(await this.prepareAsync(database), RestoreRequest.locate(database));
-    await flushFolderAsync(path.dirname(database));
-  }
-
-  public static removeAsync(database: string): Promise<void> {
-    return rm(RestoreRequest.locate(database), { force: true });
-  }
-
-  private static async isUnderWayAsync(database: string): Promise<boolean> {
-    try {
-      return (await RestoreRequest.readAsync(database))?.isUnderWay ?? false;
-    }
-    catch (error) {
-      if (error instanceof RestoreUnfinishedException)
-        return false;
-      throw error;
-    }
-  }
-
-  private async prepareAsync(database: string): Promise<string> {
-    const temporary = `${RestoreRequest.locate(database)}${Resources.temporarySuffix}`;
-    await writeFile(temporary, Resources.formatRestoreRequest(this.backup, this.stamp, this.state, this.copy), { mode: Resources.privateFileMode });
-    await FileFlush.flushAsync(temporary);
-    return temporary;
-  }
-
-  private static locate(database: string): string {
-    return `${database}${Resources.restoreRequestSuffix}`;
+  private static unlessEmpty(text: string | undefined): string | null {
+    return Object.isUndefined(text) || text.length === 0 ? null : text;
   }
 }

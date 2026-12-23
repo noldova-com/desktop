@@ -436,7 +436,9 @@ SQLite holds every durable record.
   While a backup still holds the guard, it removes nothing and says so in the log.
   The one to keep is the backup this start made for that database when its record matches it, or else the newest whose record still matches its file, by the time and then the position in its name; without such a backup, nothing of that kind is removed.
   Each verified backup gets a `-record` file beside it with its file's file system id, size and modification and change times, so a backup changed, cut short or put in its place since then never counts as the one to keep.
-  A backup whose record is there but can't be read is never removed, and neither is one with a `-restored` or `-unreported` file, whatever its record says.
+  The record is written to a temporary file, `<name>-record.<uuid>.tmp`, flushed and only then put in its place in one step, never over another record.
+  A crash or a power loss therefore leaves no record or a whole one, and a temporary file left behind goes with the other leftovers of an interrupted backup.
+  A backup whose record is there but can't be read, as on a damaged drive, is never removed, and neither is one with a `-restored` or `-unreported` file, whatever its record says.
   When this start made none, a backup dated after the one to keep and without a matching record stays, and backups from before records existed go once a newer recorded one is kept.
   Only regular files count, so a folder or a link with a backup's name is never removed and never takes the place of a real backup.
   Backups dated ahead by a clock set wrong stay, except daily ones, which go once a later daily backup has passed its check.
@@ -467,8 +469,8 @@ SQLite holds every durable record.
   It is always SQLite's online copy, never a clone, since a copy that shares its blocks with the database is lost with them.
   The copy reads in one transaction, so it holds the database as it was when the copy began while the app goes on writing, and the write-ahead log grows meanwhile.
   The copy is flushed to the drive, and then the full integrity check runs on it, in a process of its own and one at a time with the other checks.
-  Only a copy that passes, and that nothing changed since the check began, gets its name and its record; once the record and the folder are flushed too, the other daily backups go, whatever date they have.
-  A daily backup without a whole record is one that a quit or a crash left unfinished: the next try removes it before it looks for room.
+  Only a copy that passes, and that nothing changed since the check began, gets its name and its record; once both are flushed too, the other daily backups go, whatever date they have.
+  A daily backup without a record is one that a quit or a crash left unfinished: the next try removes it before it looks for room.
   A daily backup never pushes out a migration's or an update's copy, nor they a daily one, and the seven days above never remove it.
   Before the copy, the drive needs room for the database and its log plus a tenth and 100 MB, on every system; between its steps, for what is left to copy plus 100 MB.
   When there is less, the copy stops, the older backup stays, the module can read why, and the next try comes an hour later, as after any other failure.
@@ -486,24 +488,33 @@ SQLite holds every durable record.
   - Before the module opens its database, that start copies the backup beside the database, notes in the copy when the backup was made, checks the copy in full in a process of its own and flushes it to the disk.
     Only then does it move the damaged database with its logs to the folder `<module>.sqlite-damaged-<timestamp>`, which it never removes, and give the copy the database's name.
     The restore leaves the backup where it is, and its `<name>-restored` file keeps it, whether or not its record can be read, until the app has started well with the restored database on seven other days, counted as above.
+    Those days count from the moment the restore ended, which that file keeps, and none counts until 24 hours have passed since then.
     After that it goes as any other of its kind does, since a daily backup that passed its check later holds everything it had.
   - The request says how far the restore is, and each state is flushed to the disk before anything depends on it:
 
     | State | What is where | The way on |
     |---|---|---|
-    | `Asked` | The database and its logs are in place. | Protect the backup, then make and check the copy, `<module>.sqlite-restoring-<timestamp>`; when that fails, `Done`. |
-    | `Moving` | The copy is ready; each file of the old database is in place or in the damaged folder. | Move the rest to the folder. |
-    | `Placing` | The old database is in the folder with all its logs; the copy is ready or already has the database's name. | Give the copy the name. |
-    | `Returning` | The copy doesn't have the database's name; each file of the old database is in place or in the folder. | Move the old files back. |
-    | `Done` | The right database has the name, with only its own logs beside it. | Remove the copy and the request. |
+    | `Asked` | The database and its side files are in place. | Protect the backup, make and check the copy, `<module>.sqlite-restoring-<timestamp>`, then record the old files and the copy as `Moving`; when that fails, leave the database as it is. |
+    | `Moving` | Each old file is in place or in the damaged folder; the copy is ready or already has the database's name. | Move the old files to the folder and give the copy the name; when that fails, `Returning`. |
+    | `Returning` | Each old file is in place or in the folder. | Remove the copy and move the old files back. |
 
-    From `Moving` on, the request holds the copy's inode, size and time of its last change, and only a file that still has all three counts as the restore's own.
-    The restore never deletes or overwrites another file: it moves it, with its name, to the folder `<module>.sqlite-found-<timestamp>`, goes on, and tells the person where the file is with `desktop.databaseNotRestored`, before it removes the request.
-    A request that can't be read keeps the module closed, and nothing is moved or removed.
-    When `Moving` or `Placing` fails, the copy first loses the database's name, and the restore goes on as `Returning`.
-  - A start that was cut off at any step goes on from the state it finds, and until that is `Done` nothing opens the module's database.
-    It checks the copy it finds in full again first: that the copy is its own and unchanged, its migrations and its content.
-    A new request while a restore is in `Moving`, `Placing` or `Returning` changes nothing: the next start finishes the one under way.
+  - A database and its `-wal`, `-shm` and `-journal` files are one set.
+    From `Moving` on, the request holds the inode, size and time of the last change of every file of the old set and of the copy, and only a file with all three counts as that file.
+    Every other file in the database's place, at the copy's name or in the damaged folder goes with the others beside it to a folder of its own, `<module>.sqlite-found-<timestamp>`, so files of two databases are never put together.
+    The request names that folder and those files before the first of them moves, so a start after a cut-off finishes the move.
+    The person is told where they are with `desktop.databaseNotRestored`, before the request goes.
+  - A move gives the file a second name with a hard link, which fails when something has that name already, flushes the folder and then removes the first name.
+    Every try checks first that the old name still belongs to the same file.
+  - The request goes only once exactly the restored set, or exactly the old one, was seen in the database's place; until then nothing opens the module's database.
+    The runtime looks once more after the request went, and writes it again when anything else is there by then.
+    When a file that belongs to a set in a found folder is still at its old place, the module stays closed too, and the next start brings the set together.
+    When an old file can't be found any more on the way back, the old files stay in the damaged folder and the next start tries the restore again.
+  - A start that was cut off at any step goes on from the state it finds.
+    It checks the copy it finds in full again first: that it is its own and unchanged, its migrations and its content.
+    A new request while a restore is in `Moving` or `Returning` changes nothing: the next start finishes the one under way.
+    A new request in `Asked` keeps the earlier one's timestamp and what it knows of its copy and of the files it moved.
+  - A request that can't be read keeps the module closed, and nothing is moved or removed.
+    A new one takes its place, except while a side file is there without its database, since the rest of its set is then in a folder beside it.
   - A module whose part doesn't set `settlesRestore` stays closed, and says so, while a restore waits or a restored database isn't settled.
   - A restore that fails, for too little space, a damaged backup, a file another program holds or any other reason, puts everything back, posts `desktop.databaseNotRestored` with the reason and lets the module open the database it had.
   - The restored database's `restoredFrom` says when its backup was made until the module calls `settleRestored()`, in the same transaction as its own changes for a restore.

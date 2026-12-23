@@ -366,8 +366,10 @@ The time is the highest of the latest Linux and macOS runs of these files alone,
 
 | File | Time | Why |
 |---|---|---|
+| `tests/services/database/restore-states.test.ts` | 70.8 s | One test makes every combination of files a restore can meet in each of its states and disturbs every single step of each, over 300,000 cases on a drive in memory. |
 | `tests/services/client/runtime-launcher.test.ts` | 47.6 s | 68 tests, many starting a real runtime process and stopping it, some two of them for a takeover or a handover; one waits past the launch timeout for an older runtime to stop, and three wait out a 1 s limit. |
 | `tests/services/process/process-supervisor.test.ts` | 44.4 s | 59 tests start and end real programs and real pseudo-terminals. |
+| `tests/services/database/database-restore.test.ts` | 40.8 s | Two cases of one test end the app at, and fail, every single step of a restore of a real database, with real flushes, for which macOS empties the drive's cache; on Linux the file takes 14.3 s. |
 | `tests/services/process/posix-process-ender.test.ts` | 27.4 s | 36 tests start and end real programs; one waits out a 1 s grace before the kill. |
 | `tests/services/runtime-program.test.ts` | 25.9 s | One test waits out the 3 s after which a stopped runtime's process is ended, which proves that default; one lets a module take 3.5 s to stop and then ends by itself within those 3 s. The others wait out a limit of 1 s: one lets a module save for 1.6 s as it stops first, one holds a save's flush for 1.6 s first, and two only wait. |
 | `tests/services/process/windows-process-ender.test.ts` | 19.6 s | 26 tests start and end real programs. |

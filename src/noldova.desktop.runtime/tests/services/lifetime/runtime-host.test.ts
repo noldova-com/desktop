@@ -32,10 +32,9 @@ import { BackupChecks } from "../../../src/services/database/backup-checks.js";
 import { BackupRecord } from "../../../src/services/database/backup-record.js";
 import { BackupRetention } from "../../../src/services/database/backup-retention.js";
 import { DailyBackups } from "../../../src/services/database/daily-backups.js";
-import { RestoreState } from "../../../src/enums/restore-state.js";
 import { DatabaseRestore } from "../../../src/services/database/database-restore.js";
 import { RestoreRequest } from "../../../src/services/database/restore-request.js";
-import { FileRenamer } from "../../../src/services/files/file-renamer.js";
+import { RestoreSource } from "../../../src/services/database/restore-source.js";
 import { ModuleHost } from "../../../src/services/modules/module-host.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { EventAndResponseFixture } from "../../fixtures/event-and-response.fixture.js";
@@ -439,25 +438,27 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
-  @TestData(RestoreState.Done, "Restoring notes's backup moved a file|Warning", "")
-  @TestData(RestoreState.Asked, "notes's backup wasn't restored|Error",
-    "The backup couldn't be put in its place. The database is as it was, and the log says why. ")
-  public tellsWhereItMovedAFileThatWasNotPartOfTheRestore(restoreState: RestoreState, title: string, failure: string): Promise<void> {
+  @TestData(true, "Restoring notes's backup moved a file|Warning", "")
+  @TestData(false, "notes's backup wasn't restored|Error", "The backup couldn't be put in its place. The database is as it was, and the log says why. ")
+  public tellsWhereItMovedAFileThatWasNotPartOfTheRestore(hasBackup: boolean, title: string, failure: string): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const directory = fixture.dataDirectory;
       const database = directory.locateModuleDatabase("notes");
       const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDailyPart(true))]);
       (await ModuleDatabase.openAsync(directory, "notes", [new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"])])).close();
-      const found = `${database}-found-20261002T080000Z`;
-      await mkdir(found);
-      await writeFile(path.join(found, "notes.sqlite"), "theirs");
-      await new RestoreRequest("notes-daily-20261001T080000Z.sqlite", "20261002T080000Z", restoreState).writeAsync(database);
+      const backup = "notes-daily-20261001T080000Z.sqlite";
+      await mkdir(directory.backupsFolder, { recursive: true });
+      if (hasBackup)
+        await copyFile(database, path.join(directory.backupsFolder, backup));
+      await writeFile(`${database}-restoring-20261002T080000Z`, "theirs");
+      await new RestoreRequest(backup, "20261002T080000Z").writeAsync(database);
 
       const host = await fixture.startAsync(30_000, declarations);
       const posts = host.notifications.list.notifications.map(t => t.post);
       host.requestStop("test");
       await host.waitForStopAsync();
 
+      const found = `${database}-found-20261002T080000Z`;
       Assert.areEqual(title, posts.map(t => `${t.title}|${t.severity}`).join());
       Assert.areEqual(`${failure}Another file was in the database's place. It is now in ${found}.`, String(posts[0]?.text));
       Assert.areEqual("theirs", await readFile(path.join(found, "notes.sqlite"), "utf8"));
@@ -497,9 +498,9 @@ export class RuntimeHostTests {
       await copyFile(database, path.join(directory.backupsFolder, backup));
       await new RestoreRequest(backup, "20261002T080000Z").writeAsync(database);
       if (when !== "the restore is waiting") {
-        const restore = new DatabaseRestore(
-          database, "notes", directory.backupsFolder, new FileRenamer(), () => Promise.resolve(null), new AbortController().signal, new PassThrough());
-        await restore.runAsync(migrations);
+        const source = new RestoreSource("notes", directory.backupsFolder, path.dirname(database), migrations, () => Promise.resolve(null));
+        const restore = new DatabaseRestore(database, source, new AbortController().signal, new PassThrough());
+        await restore.runAsync();
         await restore.finishAsync();
       }
       const isWaiting = existsSync(`${database}-restore`);

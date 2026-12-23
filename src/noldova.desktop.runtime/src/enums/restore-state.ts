@@ -9,7 +9,5 @@
 export enum RestoreState {
   Asked = "Asked",
   Moving = "Moving",
-  Placing = "Placing",
-  Returning = "Returning",
-  Done = "Done"
+  Returning = "Returning"
 }

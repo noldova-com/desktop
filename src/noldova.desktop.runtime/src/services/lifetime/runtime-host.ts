@@ -63,6 +63,7 @@ import { DatabaseRestore } from "../database/database-restore.js";
 import { RestoreDatabaseMethod } from "../database/restore-database-method.js";
 import { RestoreFailureText } from "../database/restore-failure-text.js";
 import { RestoreRequest } from "../database/restore-request.js";
+import { RestoreSource } from "../database/restore-source.js";
 import { RestoreSources } from "../database/restore-sources.js";
 import { ShellDatabase } from "../database/shell-database.js";
 import { ShellMigrations } from "../database/shell-migrations.js";
@@ -74,7 +75,6 @@ import { EndFileGrantsMethod } from "../files/end-file-grants-method.js";
 import { FileFlush } from "../files/file-flush.js";
 import { FileGrantTable } from "../files/file-grant-table.js";
 import { FilePresence } from "../files/file-presence.js";
-import { FileRenamer } from "../files/file-renamer.js";
 import { GrantFileMethod } from "../files/grant-file-method.js";
 import { ResolveFileShareMethod } from "../files/resolve-file-share-method.js";
 import { Installation } from "../installation/installation.js";
@@ -650,11 +650,11 @@ export class RuntimeHost implements IIdleParticipant {
       return;
     if (!settles)
       throw new RestoreUnsettledException(file);
-    const restore = new DatabaseRestore(file, moduleId, directory.backupsFolder, new FileRenamer(), t => checks.checkCopyAsync(t, checks.signal), checks.signal,
-      this.log.diagnostics);
+    const source = new RestoreSource(moduleId, directory.backupsFolder, path.dirname(file), migrations, t => checks.checkCopyAsync(t, checks.signal));
+    const restore = new DatabaseRestore(file, source, checks.signal, this.log.diagnostics);
     let outcome = new RestoreOutcome(null, []);
     await this.progress.reportWhileAsync(Resources.restoreActivity, async () => {
-      outcome = await restore.runAsync(migrations);
+      outcome = await restore.runAsync();
     });
     this.tellRestoreOutcome(moduleId, outcome);
     await restore.finishAsync();
@@ -697,8 +697,9 @@ export class RuntimeHost implements IIdleParticipant {
         return;
       const request = new RestoreRequest(backup.name, Resources.formatTimestamp(new Date()));
       const protectAsync = (): Promise<void> => RestoreSources.markAsync(path.join(directory.backupsFolder, backup.name), request.stamp);
-      await request.askAsync(database, protectAsync, confirm, accept);
-      isAsked = true;
+      isAsked = await request.askAsync(database, protectAsync, confirm, accept, this.log.diagnostics);
+      if (!isAsked)
+        return;
       await FileFlush.flushFolderAsync(path.dirname(database)).catch((error: unknown) => {
         this.log.diagnostics.write(Resources.formatRestoreRequestNotFlushed(database, String(error)));
       });

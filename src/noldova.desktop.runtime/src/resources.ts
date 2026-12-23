@@ -193,8 +193,22 @@ export class Resources {
   public static readonly foundFolderInfix: string = "-found-";
   public static readonly folderListSeparator: string = ", ";
   public static readonly textSeparator: string = " ";
-  public static readonly restoreRequestPattern: RegExp =
-    /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily)-\d{8}T\d{6}Z\.sqlite)\n(\d{8}T\d{6}Z)\n([A-Za-z]+)\n(?:(\d+ \d+ \d+)\n)?$/u;
+  public static readonly irregularFilePrint: string = "-";
+  public static readonly emptyFilePrintPattern: RegExp = /^\d+ 0 \d+$/u;
+  public static readonly databaseSetSeparator: string = "|";
+  public static readonly foundSetSeparator: string = ":";
+  public static readonly placeSeparator: string = ",";
+  public static readonly placeNumberSeparator: string = "-";
+  public static readonly firstPlaceNumber: string = "1";
+  public static readonly livePlace: string = "live";
+  public static readonly copyPlace: string = "copy";
+  public static readonly damagedPlace: string = "damaged";
+  public static readonly foundPlace: string = "found";
+  public static readonly restoreRequestPattern: RegExp = new RegExp([
+    /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily)-\d{8}T\d{6}Z\.sqlite)\n(\d{8}T\d{6}Z)\n([A-Za-z]+)\n/u,
+    /((?:\d+ \d+)?)\n((?:\d+ \d+ \d+|-)?)\n((?:(?:\d+ \d+ \d+|-)?\|){3}(?:\d+ \d+ \d+|-)?)\n((?:damaged-\d+)?)\n/u,
+    /((?:found-\d+:(?:live|copy|(?:damaged|found)-\d+)(?:,(?:damaged|found)-\d+)*:(?:(?:\d+ \d+ \d+|-)?\|){3}(?:\d+ \d+ \d+|-)?\n)*)$/u
+  ].map(t => t.source).join(String.empty), "u");
   public static readonly backupStampPattern: RegExp = /-(\d{8}T\d{6}Z)\.sqlite$/u;
   public static readonly existingWriteFlag: string = "r+";
   public static readonly createRestoredStatement: string = "CREATE TABLE IF NOT EXISTS desktop_restored (backup_made_at TEXT NOT NULL) STRICT";
@@ -205,6 +219,7 @@ export class Resources {
   public static readonly dropRestoredStatement: string = "DROP TABLE IF EXISTS desktop_restored";
   public static readonly backupMadeAtColumn: string = "backup_made_at";
   public static readonly rollbackJournalStatement: string = "PRAGMA journal_mode = DELETE";
+  public static readonly memoryJournalStatement: string = "PRAGMA journal_mode = MEMORY";
   public static readonly databaseFileSuffixes: readonly string[] = [String.empty, "-wal", "-shm", "-journal"];
   public static readonly recordSuffix: string = "-record";
   public static readonly uncheckedSuffix: string = "-unchecked";
@@ -507,6 +522,7 @@ export class Resources {
   public static readonly missingFileErrorCode: string = "ENOENT";
   public static readonly deniedFolderCode: string = "EPERM";
   public static readonly existingFileErrorCode: string = "EEXIST";
+  public static readonly keptFolderErrorCodes: readonly string[] = ["ENOENT", "ENOTEMPTY", "EEXIST", "ENOTDIR"];
   public static readonly utf8ContinuationMask: number = 0xC0;
   public static readonly utf8ContinuationBits: number = 0x80;
   public static readonly privateFolderMode: number = 0o700;
@@ -534,9 +550,9 @@ export class Resources {
   public static readonly pageSizeColumn: string = "page_size";
   public static readonly backupExtension: string = ".sqlite";
   public static readonly backupGuardFileName: string = ".backup-guard";
-  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-unchecked|-unreported|-damaged|-days|-covered|-restored|-clone)?$/u;
+  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record(?:\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)?|-source|-unchecked|-unreported|-damaged|-days|-covered|-restored(?:\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)?|-clone)?$/u;
   public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-(?:before-(?:migration|update)|daily)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
-  public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-(?:[2-9]|[1-9]\d+)|update)|daily)-(\d{8}T\d{6}Z)\.sqlite\.tmp(?:-journal|-wal|-shm|-clone)?$/u;
+  public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-(?:[2-9]|[1-9]\d+)|update)|daily)-(\d{8}T\d{6}Z)\.sqlite(?:\.tmp(?:-journal|-wal|-shm|-clone)?|-(?:record|restored)\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)$/u;
   public static readonly timestampPattern: RegExp = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/u;
   public static readonly timestampReplacement: string = "$1-$2-$3T$4:$5:$6Z";
   public static readonly uncheckedBackupPattern: RegExp = /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-before-migration-\d+-\d{8}T\d{6}Z\.sqlite$/u;
@@ -661,6 +677,7 @@ export class Resources {
   public static readonly checkedBackupReady: string = "A backup that passed its check is ready.";
   public static readonly restoreUnfinished: string = "Restoring its backup didn't finish.";
   public static readonly restoreUnsettled: string = "This version of the module can't finish restoring its backup.";
+  public static readonly restoredFilesUnknown: string = "The database in place is not the one this restore put there.";
   public static readonly restoredCopyUnknown: string = "The copy changed after this restore made it.";
   public static readonly restoredCopyEmpty: string = "The backup holds no database of this module.";
   public static readonly restoreWithoutDatabase: string = "There is no database to go back to.";
@@ -2484,16 +2501,18 @@ export class Resources {
     return `${file}${Resources.unreadableFolderInfix}${timestamp}`;
   }
 
-  public static formatDamagedFolderName(file: string, timestamp: string): string {
-    return `${file}${Resources.damagedFolderInfix}${timestamp}`;
+  public static formatNumberedPlace(kind: string, attempt: number): string {
+    return `${kind}-${attempt}`;
   }
 
   public static formatRestoringName(file: string, timestamp: string): string {
     return `${file}${Resources.restoringInfix}${timestamp}`;
   }
 
-  public static formatFoundFolderName(file: string, timestamp: string, attempt: number): string {
-    return `${file}${Resources.foundFolderInfix}${timestamp}${attempt === 1 ? String.empty : `-${attempt}`}`;
+  public static formatRestoreFolder(file: string, place: string, timestamp: string): string {
+    const [kind, attempt] = place.split(Resources.placeNumberSeparator);
+    const infix = kind === Resources.damagedPlace ? Resources.damagedFolderInfix : Resources.foundFolderInfix;
+    return `${file}${infix}${timestamp}${attempt === Resources.firstPlaceNumber ? String.empty : `-${String(attempt)}`}`;
   }
 
   public static formatFoundFilesMoved(file: string, folder: string): string {
@@ -2508,32 +2527,30 @@ export class Resources {
     return `Another file was in the database's place. It is now in ${folders.join(Resources.folderListSeparator)}.`;
   }
 
-  public static formatRestoreRequest(backup: string, timestamp: string, state: string, copy: string | null): string {
-    return `${backup}\n${timestamp}\n${state}\n${Object.isNull(copy) ? String.empty : `${copy}\n`}`;
-  }
-
   public static formatRestoreBlocked(file: string): string {
     return `${file} is there already.`;
   }
 
-  public static formatRestoreNotCleanedUp(file: string, reason: string): string {
-    return `The runtime could not remove what a restore of ${file} left beside it, so the next start tries again: ${reason}\n`;
+  public static formatRestoreNotReplaced(file: string): string {
+    return `The restore request of ${file} can't be read and the database's log is without its database, so a new restore can't begin. `
+      + "The rest is in a folder beside it.\n";
+  }
+
+  public static formatRestoreNotFinished(file: string, reason: string): string {
+    return `The runtime could not finish restoring ${file}, so its module stays closed until the restore is finished: ${reason}\n`;
   }
 
   public static formatRestoreRequestNotFlushed(file: string, reason: string): string {
     return `The runtime could not flush the restore request of ${file} to the drive: ${reason}\n`;
   }
 
-  public static formatDatabaseRestored(file: string, backup: string, folder: string): string {
-    return `The runtime restored ${file} from the backup ${backup} and moved the database that was there to ${folder}.\n`;
+  public static formatDatabaseRestored(file: string, backup: string, folder: string | null): string {
+    return `The runtime restored ${file} from the backup ${backup}`
+      + `${Object.isNull(folder) ? String.empty : ` and moved the database that was there to ${folder}`}.\n`;
   }
 
   public static formatDatabaseNotRestored(file: string, backup: string, reason: string): string {
     return `The runtime could not restore ${file} from the backup ${backup}, so the database is as it was: ${reason}\n`;
-  }
-
-  public static formatDatabaseNotPutBack(file: string, folder: string, reason: string): string {
-    return `The runtime could not put ${file} back from ${folder}, so its module stays closed until the restore is finished: ${reason}\n`;
   }
 
   public static formatUnreadableDatabaseMoved(file: string, folder: string): string {

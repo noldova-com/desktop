@@ -375,7 +375,7 @@ export class DailyBackupsTests {
     };
     const flushAsync = FileFlush.flushAsync.bind(FileFlush);
     const flushing = mock.method(FileFlush, "flushAsync", (file: string) =>
-      (what === "its flush fails" && file === temporary) || (what === "the flush of its record fails" && file.endsWith("-record"))
+      (what === "its flush fails" && file === temporary) || (what === "the flush of its record fails" && file.includes("-record."))
         ? Promise.reject(new TypeError("Fixture could not flush")) : flushAsync(file));
     const entry = daily.open("notes");
     entry.turn(true);

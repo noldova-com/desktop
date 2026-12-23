@@ -114,6 +114,25 @@ export class RestoreSourcesTests {
   }
 
   @TestMethod
+  public async countsNoDayUntilADayHasPassedSinceTheRestoreEnded(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const output = new TextOutputFixture();
+    const backup = path.join(folder.path, RestoreSourcesTests.DAILY);
+    await RestoreSourcesTests.writeBackupAsync(backup);
+    await RestoreSources.markAsync(backup, "20261002T235000Z");
+    const kept: boolean[] = [];
+    const starts = ["03T00:10", "03T23:40", "04T00:10", "05T00:10", "06T00:10", "07T00:10", "08T00:10", "09T00:10", "10T00:10"];
+
+    for (const start of starts) {
+      const days = await BackupDays.takeAsync(folder.path, output);
+      await days.countAsync(RestoreSourcesTests.NOTES, RestoreSourcesTests.NONE, new Date(`2026-10-${start}:00Z`));
+      kept.push(existsSync(`${backup}-restored`));
+    }
+
+    Assert.areEqual([...Array.from({ length: 8 }, () => true), false].join(), kept.join());
+  }
+
+  @TestMethod
   public async saysWhenItCannotCount(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const output = new TextOutputFixture();
