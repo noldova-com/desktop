@@ -377,6 +377,7 @@ The time is the higher of the latest Linux and macOS runs, on x64 and arm64 alik
 | `tests/services/environment/login-shell-environment.test.ts` | 4.2 s | Real login shells read profiles under a real file-system watch; one waits out a 1.5 s limit for a shell that never answers. |
 | `tests/services/ownership/ownership-lock.test.ts` | 3.6 s | Real processes load, then race together for the data directory's lock, and one owner is killed so the lock passes on. |
 | `tests/services/modules/module-host.test.ts` | 3.2 s | 35 tests activate modules, most on a fresh SQLite database; one ends real programs that ignore the first signal, after the grace. |
+| `tests/services/runtime-entry.test.ts` | 2.8 s | 20 tests run the entry, most of them in the test's own process; two run it as a real program, one of them until its 300 ms launch timeout, and one makes a second try to take the data directory over. |
 | `tests/services/environment/line-process.test.ts` | 2.7 s | Real programs in their own process groups, started and ended. |
 | `tests/services/endpoint/runtime-server.test.ts` | 2.6 s | 34 tests over real local sockets; one waits out the server's real 2 s close grace for a connection that does not end. |
 | `tests/fixtures/rename-retry.fixture.test.ts` | 2.3 s | One test retries a held rename 40 times, 50 ms apart, as the runtime does. |
@@ -386,7 +387,6 @@ The time is the higher of the latest Linux and macOS runs, on x64 and arm64 alik
 | `tests/services/files/file-renamer.test.ts` | 2.1 s | One test retries a held rename 40 times, 50 ms apart, as the runtime does. |
 | `tests/services/tools/tool-registry.test.ts` | 2.1 s | 73 tests, many waiting out a real 50 ms end grace or a call's deadline. |
 | `tests/services/discovery/discovery-publisher.test.ts` | 2.1 s | One test retries a failing rename 40 times, 50 ms apart, as the runtime does. |
-| `tests/services/runtime-entry.test.ts` | 1.9 s | 20 tests run the entry, most of them in the test's own process; two run it as a real program, one of them until its 300 ms launch timeout, and one makes a second try to take the data directory over. |
 | `tests/models/process-ending.test.ts` | 1.9 s | Real programs whose group outlasts them, ended by a signal and, past the grace, a kill. |
 | `tests/services/modules/module-context.test.ts` | 1.6 s | 25 tests on a fresh SQLite database each, and real programs and pseudo-terminals started in a module's name. |
 | `tests/models/watched-pseudo-terminal-handle.test.ts` | 1.3 s | Each test waits out a real 200 ms report window. |
