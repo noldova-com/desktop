@@ -366,7 +366,7 @@ The time is the highest of the latest Linux and macOS runs of these files alone,
 
 | File | Time | Why |
 |---|---|---|
-| `tests/services/database/restore-states.test.ts` | 92.1 s | One test makes every combination of files a restore can meet in each of its states and disturbs every single step of each, hundreds of thousands of cases on a drive in memory; in CI, beside the other tests, up to 177 s. |
+| `tests/services/database/restore-states.test.ts` | 92.1 s | One test makes every combination of files a restore can meet in each of its states and disturbs every single step of each, hundreds of thousands of cases on a drive in memory; in CI, beside the other tests, up to 214 s. |
 | `tests/services/client/runtime-launcher.test.ts` | 47.6 s | 68 tests, many starting a real runtime process and stopping it, some two of them for a takeover or a handover; one waits past the launch timeout for an older runtime to stop, and three wait out a 1 s limit. |
 | `tests/services/process/process-supervisor.test.ts` | 44.4 s | 58 tests start and end real programs and real pseudo-terminals. |
 | `tests/services/database/database-restore.test.ts` | 42.4 s | Two cases of one test end the app at, and fail, every single step of a restore of a real database, with real flushes. |
