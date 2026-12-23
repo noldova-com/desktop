@@ -302,6 +302,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The call rejects with what the loading rejects with, or with what the component throws as it is created, and leaves no palette open.
   A palette closes on a pointer outside it, on Escape that it doesn't handle itself, when the window row moves away or is hidden, when its part is withdrawn, or when asked; its `closed` resolves once, and focus goes back where it was when that is still there.
 - A window part asks the person to confirm something with its context's `confirmAsync`, which opens a dialog with the module's title, its text, a button that says what it does, and Cancel, which has the focus.
+  A screen reader reads the text with the title, and a confirmation that destroys something says so with `isDestructive`, which gives its button the danger look.
   It answers true only once the person presses that button: Cancel, Escape, closing the dialog and withdrawing the part all answer false.
   The window asks one such question at a time, and answers false to another one meanwhile.
 - While any agent session is open, the main process takes the stop key system-wide: the person's binding of `desktop.stopAgentControl`, `Ctrl+Shift+Period` by default.

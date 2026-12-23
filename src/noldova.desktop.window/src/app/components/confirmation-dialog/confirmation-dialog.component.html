@@ -8,8 +8,10 @@ LICENSE file in the root directory of this source tree.
 
 @if (confirmations.question(); as question) {
   <nol-dialog [title]="question.title" (dismissed)="confirmations.answer(false)">
-    <p class="nol-confirmation-text">{{ question.text }}</p>
-    <button nol-button nolDialogAction type="button" data-nol-confirmation="Confirm" (click)="confirmations.answer(true)">{{ question.confirmLabel }}</button>
+    <p class="nol-confirmation-text" nolDialogDescription>{{ question.text }}</p>
+    <button nol-button nolDialogAction type="button" [danger]="question.isDestructive" data-nol-confirmation="Confirm" (click)="confirmations.answer(true)">
+      {{ question.confirmLabel }}
+    </button>
     <button nol-button nolDialogAction type="button" [variant]="secondary" data-nol-confirmation="Cancel" (click)="confirmations.answer(false)">
       {{ resources.cancel }}
     </button>

@@ -17,6 +17,10 @@ describe("Confirmation", () => {
     expect([question.title, question.text, question.confirmLabel]).toEqual(["Delete this note?", "It is deleted for good.", "Delete the note"]);
   });
 
+  it.each([[true, true], [false, false], [undefined, false]])("destroys something only when it says so: %s", (isDestructive, expected) => {
+    expect(new Confirmation("Delete this note?", "It is deleted for good.", "Delete the note", isDestructive).isDestructive).toBe(expected);
+  });
+
   it.each([
     [" ", "It is deleted for good.", "Delete the note"],
     ["Delete this note?", " ", "Delete the note"],

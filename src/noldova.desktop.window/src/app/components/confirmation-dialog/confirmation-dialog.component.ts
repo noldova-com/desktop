@@ -8,14 +8,14 @@
 
 import { Component, inject } from "@angular/core";
 
-import { ButtonComponent, ButtonVariant, DialogComponent } from "@noldova/ui.components.angular";
+import { ButtonComponent, ButtonVariant, DialogComponent, DialogDescriptionDirective } from "@noldova/ui.components.angular";
 
 import { ConfirmationService } from "../../services/confirmation.service.js";
 import { Resources } from "../../../resources.js";
 
 @Component({
   selector: "nol-confirmation-dialog",
-  imports: [ButtonComponent, DialogComponent],
+  imports: [ButtonComponent, DialogComponent, DialogDescriptionDirective],
   templateUrl: "./confirmation-dialog.component.html",
   styleUrl: "./confirmation-dialog.component.css"
 })

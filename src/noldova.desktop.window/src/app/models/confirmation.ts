@@ -15,8 +15,9 @@ export class Confirmation {
   public readonly title: string;
   public readonly text: string;
   public readonly confirmLabel: string;
+  public readonly isDestructive: boolean;
 
-  public constructor(title: string, text: string, confirmLabel: string) {
+  public constructor(title: string, text: string, confirmLabel: string, isDestructive: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(title, Resources.titleParameter);
     ArgumentException.throwIfNullOrWhitespace(text, Resources.textParameter);
     ArgumentException.throwIfNullOrWhitespace(confirmLabel, Resources.confirmLabelParameter);
@@ -24,5 +25,6 @@ export class Confirmation {
     this.title = title;
     this.text = text;
     this.confirmLabel = confirmLabel;
+    this.isDestructive = isDestructive;
   }
 }

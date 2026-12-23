@@ -58,6 +58,23 @@ describe("ConfirmationDialogComponent", () => {
     expect(confirmations.question()).toBeNull();
   });
 
+  it("describes the dialog with the text, so a screen reader says what will happen", async () => {
+    void confirmations.confirmAsync(question, closing.signal);
+    await openedAsync();
+    const text = DomFixture.oneOf(document, ".nol-confirmation-text", HTMLParagraphElement);
+
+    expect(text.id).not.toBe(String.empty);
+    expect(text.closest("[aria-describedby]")?.getAttribute("aria-describedby")).toBe(text.id);
+  });
+
+  it.each([[true], [false]])("gives the confirming button the danger look only when it destroys something: %s", async isDestructive => {
+    void confirmations.confirmAsync(new Confirmation("Delete this note?", "It is deleted for good.", "Delete the note", isDestructive), closing.signal);
+    await openedAsync();
+
+    const looks = ["Confirm", "Cancel"].map(t => button(t).classList.contains("nol-button-danger"));
+    expect(looks).toEqual([isDestructive, false]);
+  });
+
   it.each<[string, () => Promise<void>]>([
     ["Cancel", async () => button("Cancel").click()],
     ["Enter, which presses the focused Cancel", async () => userEvent.keyboard("{Enter}")],

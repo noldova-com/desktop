@@ -3718,7 +3718,7 @@ export interface IWindowPartContext {
    * import { Confirmation, type IWindowPartContext } from "@noldova/desktop.window";
    *
    * export async function deleteNoteAsync(context: IWindowPartContext, title: string): Promise<void> {
-   *   if (await context.confirmAsync(new Confirmation("Delete this note?", `${title} is deleted for good.`, "Delete the note")))
+   *   if (await context.confirmAsync(new Confirmation("Delete this note?", `${title} is deleted for good.`, "Delete the note", true)))
    *     await context.runCommandAsync("notes.delete");
    * }
    * ```
@@ -5555,23 +5555,31 @@ export declare class Confirmation {
   public readonly confirmLabel: string;
 
   /**
+   * Whether confirming destroys something, which gives the confirming button
+   * the danger look.
+   */
+  public readonly isDestructive: boolean;
+
+  /**
    * Creates the question.
    *
    * @param title The dialog's title, not blank.
    * @param text What happens once the person confirms, not blank.
    * @param confirmLabel The confirming button's text, not blank, such as
    * "Delete the note" rather than "OK".
+   * @param isDestructive Whether confirming destroys something; false when
+   * left out.
    * @throws ArgumentException synchronously when any of them is blank.
    * @example
    * ```ts
    * import { Confirmation } from "@noldova/desktop.window";
    *
    * export function deleteQuestion(title: string): Confirmation {
-   *   return new Confirmation("Delete this note?", `${title} is deleted for good.`, "Delete the note");
+   *   return new Confirmation("Delete this note?", `${title} is deleted for good.`, "Delete the note", true);
    * }
    * ```
    */
-  public constructor(title: string, text: string, confirmLabel: string);
+  public constructor(title: string, text: string, confirmLabel: string, isDestructive?: boolean);
 }
 
 /**
