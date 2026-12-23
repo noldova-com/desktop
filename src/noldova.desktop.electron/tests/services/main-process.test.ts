@@ -432,6 +432,31 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  public async keepsItsConnectionUntilTheLastChangeOfASettingIsAnsweredWhenTheRuntimeIsKeptForAnotherClient(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const saved = Promise.withResolvers<Response>();
+    connection.deferred.set("desktop.setSetting", () => saved.promise);
+    connection.answers.set("desktop.stop", Response.success("r", { keptFor: 1 }));
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connection));
+    const window = MainProcessStartFixture.firstWindow(electron);
+
+    const change = MainProcessTests.requestAsync(electron, MainProcessStartFixture.trustedEvent("linux"), "desktop.setSetting", { name: "desktop.mode", value: "Dark" });
+    await Condition.waitAsync(() => connection.calls.includes("desktop.setSetting"));
+    window.close();
+    await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 1);
+    await Condition.waitAsync(() => MainProcessTests.stops(connection).length === 1);
+    await setImmediate();
+    const isClosedBefore = connection.isClosed;
+    saved.resolve(Response.success("r", null));
+    const answer = await change;
+    await Condition.waitAsync(() => window.isGone);
+
+    Assert.isFalse(isClosedBefore);
+    Assert.isFalse(answer.hasFailed);
+    Assert.isTrue(connection.isClosed);
+  }
+
+  @TestMethod
   public async endsARuntimeThatDoesNotStopAsItQuitsUnlessItIsKeptOrGoneAndLogsOneThatCannotBeEnded(): Promise<void> {
     const process = new FakeMainProcessEnvironment("linux");
     const start = async (stop: Response, onEnd: () => Promise<boolean>): Promise<readonly [FakeElectron, FakeRuntimeLauncher]> => {
