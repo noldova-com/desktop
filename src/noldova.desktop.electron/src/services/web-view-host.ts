@@ -532,7 +532,24 @@ export class WebViewHost {
       refuse();
       this.findByContents(contentsId)?.refuse(Resources.permissionRequest);
     });
-    session.onBeforeRequest((request, callback) => {
+    const probe = (stage: string, request: IWebViewRequest, callback: (answer: never) => void): (answer: { readonly cancel?: boolean }) => void => answer => {
+      const events: unknown = Reflect.get(globalThis, "probeEvents");
+      if (Array.isArray(events) && request.url.includes("marked-") && !request.url.includes("marked-place")) {
+        const raw: unknown = Reflect.get(request, "frame");
+        const frame = raw as { origin: string; url: string; routingId: number; processId: number; parent: unknown; detached: boolean } | null | undefined;
+        let told: string;
+        try {
+          told = frame === null || frame === undefined ? String(frame) : `${frame.processId}:${frame.routingId} ${frame.url} ${frame.origin} detached=${frame.detached}`;
+        }
+        catch (error) {
+          told = String(error);
+        }
+        events.push(`${Date.now()} RULE ${stage} ${answer.cancel === true ? "CANCEL" : "ok"} #${request.id} ${request.resourceType} contents=${request.webContentsId} status=${request.statusCode} ${request.url} frame=${told}`);
+      }
+      callback(answer as never);
+    };
+    session.onBeforeRequest((request, reply) => {
+      const callback = probe("request", request, reply);
       if (this.isStoragePage(request)) {
         callback({ cancel: false });
         return;
@@ -550,8 +567,9 @@ export class WebViewHost {
       else
         void open.judgeRequestAsync(request).then(callback);
     });
-    session.onBeforeSendHeaders((request, callback) => callback(this.judgeHeaders(partition, request)));
-    session.onHeadersReceived((request, callback) => {
+    session.onBeforeSendHeaders((request, reply) => probe("headers", request, reply)(this.judgeHeaders(partition, request)));
+    session.onHeadersReceived((request, reply) => {
+      const callback = probe("response", request, reply);
       const popUp = this.findPopUp(request.webContentsId);
       const open = this.findByContents(request.webContentsId);
       if (!Object.isNull(popUp))
