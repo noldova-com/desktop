@@ -21,7 +21,7 @@ import {
   type IPseudoTerminalHandle, type IPseudoTerminalLibrary, ModuleStoppingException, PosixProcessApi, ProcessClock, ProcessRequest,
   ProcessSettings, ProcessStartException,
   ProcessStartFailedException, ProcessSupervisor, type PseudoTerminal, PseudoTerminalBatchRefusedException, PseudoTerminalCommandLineBatchRefusedException,
-  PseudoTerminalCommandLineRefusedException, PseudoTerminalCommandLineWithArgumentsException, PseudoTerminalRequest, SecretInput,
+  PseudoTerminalCommandLineRefusedException, PseudoTerminalCommandLineWithArgumentsException, PseudoTerminalRequest, PseudoTerminalStopOutcome, SecretInput,
   SecretInputRefusedException, SecretInputSpentException, UpdatePreparingException, WindowsProcessApi,
   WorkingFolderChangedException
 } from "@noldova/desktop.runtime";
@@ -685,6 +685,27 @@ export class NodePtyTerminalsTests {
   }
 
   @TestMethod
+  public async tellsAForcedEndFromAnEndItCannotTellAboutWhenATerminalStops(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.createWith(settings, new ProcessSettings(300));
+    const deaf = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, NodePtyTerminalsTests.request(folder.path, [ProgramFixture.DEAF]));
+    const other = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, NodePtyTerminalsTests.request(folder.path, [ProgramFixture.DEAF]));
+    const output = NodePtyTerminalsTests.collect(deaf);
+    const otherOutput = NodePtyTerminalsTests.collect(other);
+    await Promise.all([ProcessSupervisorFixture.printedAsync(deaf, output, ProgramFixture.READY), ProcessSupervisorFixture.printedAsync(other, otherOutput, ProgramFixture.READY)]);
+
+    const isEnded = await deaf.stopAsync();
+    const stopping = processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
+    const isOtherEnded = await other.stopAsync();
+    const otherOutcome = other.stopOutcome;
+    await stopping;
+
+    Assert.areEqual("false Forced", `${isEnded} ${deaf.stopOutcome}`);
+    Assert.areEqual("true MayStillRun", `${isOtherEnded} ${otherOutcome}`);
+  }
+
+  @TestMethod
   public async endsARunningProgramItsOwnWayAndWhatAnEarlierRuntimeLeftRunning(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
@@ -1257,6 +1278,7 @@ export class ProcessSupervisorTerminalsTests {
     const ended = await terminal.stopAsync();
 
     Assert.areEqual("resize 132x43,pause,resume", calls);
+    Assert.areEqual(PseudoTerminalStopOutcome.Ended, terminal.stopOutcome);
     Assert.isTrue(ended, settings.diagnostics.text);
   }
 
@@ -1300,6 +1322,7 @@ export class ProcessSupervisorTerminalsTests {
 
     Assert.areEqual(first, second);
     Assert.areEqual("false,false", answers.join(","));
+    Assert.areEqual(PseudoTerminalStopOutcome.Forced, terminal.stopOutcome);
     Assert.areEqual("SIGKILL", exit.signal);
     Assert.isTrue(
       ProcessSupervisorFixture.endsTheTree(settings.diagnostics.text, terminal, "It did not end within the grace period, so processes", "were ended forcefully."),
@@ -1321,6 +1344,7 @@ export class ProcessSupervisorTerminalsTests {
 
     Assert.areEqual("3 null", `${exit.code} ${exit.signal}`);
     Assert.isTrue(ended, settings.diagnostics.text);
+    Assert.areEqual(PseudoTerminalStopOutcome.Ended, terminal.stopOutcome);
     Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 

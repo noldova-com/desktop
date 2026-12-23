@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { Event } from "@noldova/desktop.protocol";
 
+import { PseudoTerminalStopOutcome } from "../../enums/pseudo-terminal-stop-outcome.js";
 import type { IPseudoTerminalExit } from "../../interfaces/i-pseudo-terminal-exit.js";
 import type { IPseudoTerminalHandle } from "../../interfaces/i-pseudo-terminal-handle.js";
 import { HeldTerminalAttachment } from "../../models/held-terminal-attachment.js";
@@ -38,6 +39,7 @@ export class HeldTerminal {
   public readonly program: string;
   public readonly started: Date;
   public readonly libraryFolder: string;
+  public stopOutcome: PseudoTerminalStopOutcome = PseudoTerminalStopOutcome.MayStillRun;
 
   public constructor(name: HeldTerminalName, program: string, handle: IPseudoTerminalHandle, columns: number, rows: number, libraryFolder: string,
     platform: string, attached: number, started: Date, send: (event: Event, connection: number) => boolean) {

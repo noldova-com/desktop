@@ -12581,6 +12581,28 @@ export declare class RunningProgram {
 }
 
 /**
+ * How a pseudo-terminal's stop ended, for {@link PseudoTerminal.stopOutcome}.
+ */
+export declare enum PseudoTerminalStopOutcome {
+  /**
+   * Everything the stop ends had ended within the grace period.
+   */
+  Ended = "Ended",
+
+  /**
+   * Something had to be ended by force, and nothing the stop ends is left
+   * running.
+   */
+  Forced = "Forced",
+
+  /**
+   * A process may still run: the stop failed, a process still ran after the
+   * forced end, or the runtime can't tell.
+   */
+  MayStillRun = "MayStillRun"
+}
+
+/**
  * How a program's leftover came to its end, for {@link LeftProgram.ended}.
  */
 export declare enum LeftProgramEnd {
@@ -13179,6 +13201,9 @@ export declare class PseudoTerminal {
    * @param readFolderAsync Reads the folder of the Command Prompt that waits for
    * input in the terminal of the process with the given id and start, or null;
    * by default it answers null.
+   * @param readStopOutcome Tells how the stop ended, once `stop` has resolved, or
+   * null to go by its answer, as by default: `Ended` for true and `MayStillRun`
+   * for false.
    * @example
    * ```ts
    * import { type IPseudoTerminalHandle, PseudoTerminal } from "@noldova/desktop.runtime";
@@ -13196,7 +13221,8 @@ export declare class PseudoTerminal {
     readForegroundAsync?: (processId: number, started: Date) => Promise<ForegroundProcess | null>,
     lastingKey?: string | null,
     detached?: Promise<void>,
-    readFolderAsync?: (processId: number, started: Date) => Promise<string | null>);
+    readFolderAsync?: (processId: number, started: Date) => Promise<string | null>,
+    readStopOutcome?: (terminal: PseudoTerminal) => PseudoTerminalStopOutcome | null);
 
   /**
    * The program's process id, which on Windows node-pty knows only once the
@@ -13208,6 +13234,28 @@ export declare class PseudoTerminal {
    * Whether the program has exited.
    */
   public get hasExited(): boolean;
+
+  /**
+   * How the stop ended, once the promise of {@link PseudoTerminal.stopAsync}
+   * has settled; null before that. It is `MayStillRun` whenever the runtime
+   * can't tell: when the stop was rejected, when another stop, such as the
+   * module's, was already ending the terminal, when the program had exited by
+   * itself and left something running, and for a lasting pseudo-terminal the
+   * terminal host no longer holds. What a stop leaves running on purpose, such
+   * as an app with a window of its own on Windows or a job that ignores the
+   * hangup on macOS and Linux, doesn't count.
+   *
+   * @example
+   * ```ts
+   * import { type PseudoTerminal, PseudoTerminalStopOutcome } from "@noldova/desktop.runtime";
+   *
+   * export async function closeAsync(terminal: PseudoTerminal): Promise<boolean> {
+   *   await terminal.stopAsync();
+   *   return terminal.stopOutcome !== PseudoTerminalStopOutcome.MayStillRun;
+   * }
+   * ```
+   */
+  public get stopOutcome(): PseudoTerminalStopOutcome | null;
 
   /**
    * Reads the terminal's foreground process group: on Linux and macOS, the id
@@ -13391,7 +13439,9 @@ export declare class PseudoTerminal {
    * forgotten instead: the terminal host ends its program, and the promise
    * resolves once the program has exited or the runtime has let go of it.
    *
-   * @returns A promise of whether everything ended within the grace period.
+   * @returns A promise of whether everything ended within the grace period;
+   * {@link PseudoTerminal.stopOutcome} then tells a forced end from one that
+   * may have left a process running.
    * @example
    * ```ts
    * import type { PseudoTerminal } from "@noldova/desktop.runtime";

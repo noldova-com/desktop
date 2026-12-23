@@ -311,6 +311,8 @@ A runtime part starts a program only through its context, and the runtime, not t
   What the program itself started is still found as its child, a windowed app included, and is ended after the grace period; an app that a nested shell or another program launched before it exited keeps running.
   A shell that exits by itself isn't asked, since its console's host can't be told for certain any more.
   After a crash the system closes the program's own job, which ends the program, and the closing pseudo console ends the console programs attached to it; what the program started without the pseudo console, a windowed or detached app or a program given a hidden console of its own, as Node's `windowsHide` gives one, keeps running.
+  `stopAsync` answers whether everything ended within the grace period, and `stopOutcome` then says how the stop ended, in one of three cases: `Ended`, `Forced` when something had to be killed and nothing the stop ends is left running, and `MayStillRun`.
+  `MayStillRun` stands for a stop that failed, a process that still ran after the kill, and every case the runtime can't tell, as when another stop was already ending the terminal; what a stop leaves running on purpose, such as an app with a window of its own, doesn't count.
   Once the program exits, the runtime closes its pseudo console on Windows and stops node-pty's output worker.
   On Windows node-pty reports the exit when the program's output closes, and that close can come before node-pty has the program's exit code, so the exit it reports may have none.
   The runtime keeps a handle to the program's process with the program's job, until the job closes, so it then waits for that process to end, up to five seconds, and reads its exit code from Windows, as the signed number node-pty gives; `exited` resolves with that code.
@@ -339,6 +341,7 @@ A runtime part starts a program only through its context, and the runtime, not t
   When the shell has exited by itself, what it left on the terminal ends as after any pseudo-terminal's exit: at once after an exit with an error, and only when the terminal is forgotten or the app quits after a clean one.
   What had to be ended by force, and why an end failed, is in the terminal host's log.
   A program that couldn't be ended keeps its terminal held, and the call that asked for its end is rejected.
+  The terminal host answers how the end went, so `stopOutcome` tells a forced end for a lasting pseudo-terminal too; it is `MayStillRun` when the call was rejected or the terminal host no longer held the terminal.
   Listing, attaching and forgetting never start a terminal host: with none running, a module holds none.
   When the runtime stops, it lets go of its lasting pseudo-terminals and they keep running, except that quitting the whole app ends them all and stops the terminal host, unless the device setting `desktop.keepTerminalsOnQuit` keeps them, and an update always does, whatever the setting, since the terminal host runs the installed program.
   The app's own Quit, from its menu, its tray or its last window, and `noldova-desktop quit` both quit the whole app: the main process's stop request carries `quitsAll`, and the runtime ends the terminals at the stop that request starts; a main process that connects again before the runtime stops cancels it, so a later restart keeps them.

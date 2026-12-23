@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 
+import { PseudoTerminalStopOutcome } from "../enums/pseudo-terminal-stop-outcome.js";
 import type { IPseudoTerminalHandle } from "../interfaces/i-pseudo-terminal-handle.js";
 import { ProcessSignals } from "../services/process/process-signals.js";
 import type { ForegroundProcess } from "./foreground-process.js";
@@ -23,11 +24,13 @@ export class PseudoTerminal {
   private readonly readForegroundGroupAsync: (processId: number, started: Date) => Promise<number | null>;
   private readonly readForegroundAsync: (processId: number, started: Date) => Promise<ForegroundProcess | null>;
   private readonly readFolderAsync: (processId: number, started: Date) => Promise<string | null>;
+  private readonly readStopOutcome: (terminal: PseudoTerminal) => PseudoTerminalStopOutcome | null;
   private readonly listeners: Set<(text: string) => void> = new Set();
   private readonly early: string[] = [];
   private hasListened: boolean = false;
   private hasExitedValue: boolean = false;
   private stopping: Promise<boolean> | null = null;
+  private outcome: PseudoTerminalStopOutcome | null = null;
 
   public readonly program: string;
   public readonly started: Date;
@@ -38,12 +41,14 @@ export class PseudoTerminal {
   public constructor(handle: IPseudoTerminalHandle, program: string, started: Date, stop: (terminal: PseudoTerminal) => Promise<boolean>,
     readForegroundGroupAsync: (processId: number, started: Date) => Promise<number | null> = async () => null,
     readForegroundAsync: (processId: number, started: Date) => Promise<ForegroundProcess | null> = async () => null, lastingKey: string | null = null,
-    detached: Promise<void> = PseudoTerminal.NEVER, readFolderAsync: (processId: number, started: Date) => Promise<string | null> = async () => null) {
+    detached: Promise<void> = PseudoTerminal.NEVER, readFolderAsync: (processId: number, started: Date) => Promise<string | null> = async () => null,
+    readStopOutcome: (terminal: PseudoTerminal) => PseudoTerminalStopOutcome | null = () => null) {
     this.handle = handle;
     this.stop = stop;
     this.readForegroundGroupAsync = readForegroundGroupAsync;
     this.readForegroundAsync = readForegroundAsync;
     this.readFolderAsync = readFolderAsync;
+    this.readStopOutcome = readStopOutcome;
     this.program = program;
     this.started = started;
     this.lastingKey = lastingKey;
@@ -61,6 +66,10 @@ export class PseudoTerminal {
 
   public get hasExited(): boolean {
     return this.hasExitedValue;
+  }
+
+  public get stopOutcome(): PseudoTerminalStopOutcome | null {
+    return this.outcome;
   }
 
   public onOutput(listener: (text: string) => void): Registration {
@@ -109,8 +118,20 @@ export class PseudoTerminal {
   }
 
   public stopAsync(): Promise<boolean> {
-    this.stopping ??= this.stop(this);
+    this.stopping ??= this.endAsync();
     return this.stopping;
+  }
+
+  private async endAsync(): Promise<boolean> {
+    try {
+      const isEnded = await this.stop(this);
+      this.outcome = this.readStopOutcome(this) ?? (isEnded ? PseudoTerminalStopOutcome.Ended : PseudoTerminalStopOutcome.MayStillRun);
+      return isEnded;
+    }
+    catch (error) {
+      this.outcome = PseudoTerminalStopOutcome.MayStillRun;
+      throw error;
+    }
   }
 
   private unlessEnded(action: () => void): void {
