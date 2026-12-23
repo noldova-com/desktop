@@ -160,7 +160,12 @@ export class MainProcess {
     const updateHost: IUpdateHost = {
       processId: process.processId,
       readBarrierAsync: () => installation.readAsync(),
-      hasUpdateEndedAsync: () => installation.hasEndedAsync(),
+      hasUpdateEndedAsync: async () => {
+        const hasEnded = await installation.hasEndedAsync();
+        if (hasEnded)
+          await this.updates.restart.whenRestartedAsync();
+        return hasEnded;
+      },
       saveAsync: () => this.saveForUpdateAsync(),
       passBarrierAsync: t => this.updates.askAsync(t),
       quit: () => this.exitNow()
@@ -250,6 +255,7 @@ export class MainProcess {
       actOnUpdate: t => this.updates.bridge.act(t),
       answerQuit: (open, choice) => this.updates.restart.answer(open, choice) || this.quits.coordinator.answer(open, choice),
       openWindowFrom: t => this.openFrom(t),
+      quit: () => electron.app.quit(),
       takeOpenPath: (open, hasOpener) => this.takeOpenPath(open, hasOpener)
     });
     this.events = new RuntimeEvents(this.windows, this.device, {

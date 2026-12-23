@@ -9,7 +9,7 @@
 import { mock } from "node:test";
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { PosixProcessApi, ProcessClock, ProcessExit, ProcessSettings, ProcessStartException } from "@noldova/desktop.runtime";
+import { PosixProcessApi, ProcessClock, ProcessExit, ProcessSettings } from "@noldova/desktop.runtime";
 
 import { ProcessClockFixture } from "../../fixtures/process-clock.fixture.js";
 import { ProcessSupervisorFixture } from "../../fixtures/process-supervisor.fixture.js";
@@ -18,6 +18,7 @@ import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 import { SimulatedProcessesFixture } from "../../fixtures/simulated-processes.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
+import { TerminalConsoleFixture } from "../../fixtures/terminal-console.fixture.js";
 import { TestStepFixture } from "../../fixtures/test-step.fixture.js";
 import { VirtualTimeFixture } from "../../fixtures/virtual-time.fixture.js";
 import { WindowsProcessApiFixture } from "../../fixtures/windows-process-api.fixture.js";
@@ -56,29 +57,6 @@ export class WindowsProcessEnderTests {
   }
 
   @TestMethod
-  @TestData(0)
-  @TestData(8)
-  public async closesTheJobOfAProgramItCannotRecordOnWindows(assignmentError: number): Promise<void> {
-    await using settings = await SettingsFixture.createAsync();
-    await using folder = await TemporaryFolderFixture.createAsync();
-    const program = await ProgramFixture.locateWindowsProgramAsync(folder.path);
-    const windows = new WindowsProcessApiFixture();
-    windows.assignmentError = assignmentError;
-    settings.database.run("DROP TABLE owned_processes");
-    const processes = ProcessSupervisorFixture.createWindows(settings, windows);
-
-    const failure = await Assert.throwsAsync(
-      () => processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT], undefined, program)),
-      Error);
-
-    Assert.isFalse(failure instanceof ProcessStartException);
-    Assert.areEqual(1, windows.opened.filter(t => t.endsWith(` ${WindowsProcessApiFixture.JOB}`)).length);
-    Assert.areEqual(0, windows.openHandles);
-    Assert.areEqual(0, processes.programs.length);
-    Assert.areEqual(String.empty, settings.diagnostics.text);
-  }
-
-  @TestMethod
   public async readsTheTableOnceWithoutStartingAProgramForAProgramThatExitsWhenItsInputClosesAndLeftNothingOnWindows(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
@@ -99,7 +77,7 @@ export class WindowsProcessEnderTests {
     Assert.areEqual(String.empty, simulated.signals.join(","));
     Assert.areEqual(0, windows.openHandles);
     Assert.areEqual(String.empty, settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -119,7 +97,7 @@ export class WindowsProcessEnderTests {
     const processes = ProcessSupervisorFixture.createWindows(settings, windows);
     const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.STUBBORN], undefined, program));
     leader = owned.processId;
-    started = ProcessSupervisorFixture.readStarted(settings);
+    started = await ProcessSupervisorFixture.readStartedAsync(settings);
     simulated.own(leader);
     simulated.add(900_201, 0);
     await ProgramFixture.readLineAsync(owned);
@@ -152,7 +130,7 @@ export class WindowsProcessEnderTests {
     const processes = ProcessSupervisorFixture.createWindows(settings, windows, undefined, ProcessSupervisorFixture.CLEAN_EXIT_LIMITS);
     const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT], undefined, program));
     leader = owned.processId;
-    started = ProcessSupervisorFixture.readStarted(settings);
+    started = await ProcessSupervisorFixture.readStartedAsync(settings);
     simulated.own(leader);
     simulated.add(900_201, 0);
     await ProgramFixture.readLineAsync(owned);
@@ -187,7 +165,7 @@ export class WindowsProcessEnderTests {
       processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.STUBBORN], undefined, program)),
       () => "Starting the program: it did not start."));
     leader = owned.processId;
-    started = ProcessSupervisorFixture.readStarted(settings);
+    started = await ProcessSupervisorFixture.readStartedAsync(settings);
     simulated.add(leader, 0, true);
     simulated.add(900_201, 0, true);
     simulated.add(900_202, 0, true);
@@ -226,7 +204,7 @@ export class WindowsProcessEnderTests {
     const processes = ProcessSupervisorFixture.createWindows(settings, windows, new ProcessTableFixture([]), new ProcessSettings(300, 5_000));
     const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.STUBBORN], undefined, program));
     leader = owned.processId;
-    started = ProcessSupervisorFixture.readStarted(settings);
+    started = await ProcessSupervisorFixture.readStartedAsync(settings);
     simulated.endLate(leader, 100);
     await ProgramFixture.readLineAsync(owned);
 
@@ -306,7 +284,7 @@ export class WindowsProcessEnderTests {
     Assert.areEqual(
       "The module notes's program tool (process 900701): An earlier runtime left processes 900702 running, so they were ended.\n",
       settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -336,7 +314,7 @@ export class WindowsProcessEnderTests {
     Assert.areEqual(
       "The module notes's program tool (process 900502): It was no longer running, and nothing showed that processes 900504 were what it started, so they were left running.\n",
       settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -382,7 +360,7 @@ export class WindowsProcessEnderTests {
     Assert.areEqual(exit, stopped);
     Assert.areEqual(0, windows.listings);
     Assert.areEqual(0, windows.openHandles);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -456,7 +434,7 @@ export class WindowsProcessEnderTests {
     Assert.areEqual("900301 SIGKILL", simulated.signals.join(","));
     Assert.isTrue(simulated.isAlive(900_302) && simulated.isAlive(900_305) && simulated.isAlive(900_306));
     Assert.areEqual("The module notes's program tool (process 900301): An earlier runtime left processes 900301 running, so they were ended.\n", settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -472,7 +450,7 @@ export class WindowsProcessEnderTests {
 
     Assert.areEqual(1, windows.listings);
     Assert.isTrue(settings.diagnostics.text.startsWith("The module notes's program tool (process 900901): Error: The process snapshot failed with Windows error 8."), settings.diagnostics.text);
-    Assert.areEqual(1, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(1, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -493,7 +471,7 @@ export class WindowsProcessEnderTests {
     const processes = ProcessSupervisorFixture.createWindows(settings, windows);
     const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.STUBBORN], undefined, program));
     leader = owned.processId;
-    started = ProcessSupervisorFixture.readStarted(settings);
+    started = await ProcessSupervisorFixture.readStartedAsync(settings);
     simulated.own(leader);
     simulated.add(900_302, 0);
     await ProgramFixture.readLineAsync(owned);
@@ -534,7 +512,7 @@ export class WindowsProcessEnderTests {
     Assert.areEqual(0, windows.openHandles);
     Assert.areEqual(0, processes.programs.length);
     Assert.areEqual(ProcessSupervisorFixture.line(owned, "It did not end within the grace period, so processes 900303 were ended forcefully."), settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -589,7 +567,7 @@ export class WindowsProcessEnderTests {
     Assert.areEqual("900310 SIGKILL", simulated.signals.join(","));
     Assert.areEqual(0, processes.programs.length);
     Assert.areEqual(0, windows.openHandles);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
     Assert.areEqual(ProcessSupervisorFixture.line(owned, "It did not end within the grace period, so processes 900310 were ended forcefully."), settings.diagnostics.text);
   }
 
@@ -623,7 +601,7 @@ export class WindowsProcessEnderTests {
       mock.timers.reset();
     }
     const kept = processes.programs.map(t => `${t.processId} ${t.hasExited}`).join(",");
-    const records = settings.database.readAll(ProcessSupervisorFixture.RECORDS).length;
+    const records = (await ProcessSupervisorFixture.recordsAsync(settings)).length;
     await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
 
     Assert.areEqual(`${owned.processId} true`, kept);
@@ -631,7 +609,7 @@ export class WindowsProcessEnderTests {
     Assert.areEqual("900311 SIGKILL", simulated.signals.join(","));
     Assert.areEqual(0, processes.programs.length);
     Assert.areEqual(0, windows.openHandles);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -659,7 +637,7 @@ export class WindowsProcessEnderTests {
     Assert.areEqual("900309 SIGKILL", simulated.signals.join(","));
     Assert.areEqual(0, processes.programs.length);
     Assert.areEqual(0, windows.openHandles);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -704,7 +682,7 @@ export class WindowsProcessEnderTests {
     Assert.isTrue(
       settings.diagnostics.text.includes(`Process ${owned.processId} could not be put in a job of its own, with Windows error 8, so what it starts is found only by its parent.`),
       settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -727,5 +705,114 @@ export class WindowsProcessEnderTests {
     Assert.areEqual(0, windows.openHandles);
     Assert.areEqual(0, processes.programs.length);
     Assert.isTrue(settings.diagnostics.text.includes("with Windows error 8"), settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async endsOnlyTheProgramsOfATerminalsOwnConsoleThatOutliveItOnWindows(): Promise<void> {
+    using terminal = new TerminalConsoleFixture();
+    terminal.add(TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.HOST, 2);
+    terminal.add(TerminalConsoleFixture.WINDOWED, TerminalConsoleFixture.ENDED_PARENT, 2);
+    terminal.add(TerminalConsoleFixture.OTHER_WINDOW, TerminalConsoleFixture.OTHER_HOST, 2);
+    terminal.add(TerminalConsoleFixture.DETACHED, null, 2);
+    terminal.add(TerminalConsoleFixture.EARLIER, TerminalConsoleFixture.HOST, -1);
+
+    const ending = await terminal.stopAsync();
+
+    Assert.areEqual(String(TerminalConsoleFixture.PROGRAM), ending.forced.join(","));
+    Assert.areEqual(`${TerminalConsoleFixture.PROGRAM} SIGKILL`, terminal.signals);
+    Assert.areEqual(0, terminal.windows.openHandles);
+  }
+
+  @TestMethod
+  public async letsAProgramOfATerminalsConsoleEndByItselfWithinTheGraceOnWindows(): Promise<void> {
+    using terminal = new TerminalConsoleFixture();
+    terminal.add(TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.HOST, 2);
+    terminal.onListing = count => {
+      if (count === 2) {
+        terminal.remove(TerminalConsoleFixture.PROGRAM);
+        terminal.remove(TerminalConsoleFixture.HOST);
+      }
+    };
+
+    const ending = await terminal.stopAsync();
+
+    Assert.areEqual(0, ending.forced.length);
+    Assert.areEqual(String.empty, terminal.signals);
+    Assert.areEqual(2, terminal.windows.listings);
+  }
+
+  @TestMethod
+  public async leavesAnAppAProgramOfATerminalsConsoleLaunchedButEndsWhatItStartsWhileItIsEndedOnWindows(): Promise<void> {
+    using terminal = new TerminalConsoleFixture();
+    terminal.add(TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.HOST, 2);
+    terminal.add(TerminalConsoleFixture.LAUNCHED, null, 3, TerminalConsoleFixture.PROGRAM);
+    terminal.onListing = () => {
+      if (terminal.signals !== String.empty)
+        terminal.add(TerminalConsoleFixture.LATE, null, 4, TerminalConsoleFixture.PROGRAM);
+    };
+
+    const ending = await terminal.stopAsync();
+
+    Assert.areEqual(`${TerminalConsoleFixture.PROGRAM},${TerminalConsoleFixture.LATE}`, ending.forced.join(","));
+    Assert.areEqual(`${TerminalConsoleFixture.PROGRAM} SIGKILL,${TerminalConsoleFixture.LATE} SIGKILL`, terminal.signals);
+  }
+
+  @TestMethod
+  public async endsAProgramThatReachesATerminalsConsoleOnlyAfterItsShellHasEndedOnWindows(): Promise<void> {
+    using terminal = new TerminalConsoleFixture();
+    terminal.add(TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.ENDED_PARENT, 2);
+    terminal.onListing = count => {
+      if (count === 2)
+        terminal.add(TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.HOST, 2);
+    };
+
+    const ending = await terminal.stopAsync();
+
+    Assert.areEqual(String(TerminalConsoleFixture.PROGRAM), ending.forced.join(","));
+    Assert.areEqual(`${TerminalConsoleFixture.PROGRAM} SIGKILL`, terminal.signals);
+  }
+
+  @TestMethod
+  public async leavesAProcessThatTookTheIdOfAProgramOfATerminalsConsoleOnWindows(): Promise<void> {
+    using terminal = new TerminalConsoleFixture();
+    terminal.add(TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.HOST, 2);
+    terminal.windows.replaced.set(TerminalConsoleFixture.PROGRAM, WindowsProcessApiFixture.END);
+
+    const ending = await terminal.stopAsync();
+
+    Assert.areEqual(0, ending.forced.length);
+    Assert.areEqual(String.empty, terminal.signals);
+    Assert.areEqual(0, terminal.windows.openHandles);
+  }
+
+  @TestMethod
+  @TestData("the host has ended")
+  @TestData("another process took the host's id")
+  @TestData("the host is older than the terminal")
+  @TestData("the host can't be opened")
+  @TestData("the shell has no console")
+  @TestData("the shell has ended")
+  @TestData("the program isn't a terminal's")
+  public async endsNothingByAConsoleItCannotBeSureOfOnWindows(reason: string): Promise<void> {
+    using terminal = new TerminalConsoleFixture();
+    terminal.add(TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.HOST, 2);
+    if (reason === "the host has ended")
+      terminal.onClose = () => terminal.remove(TerminalConsoleFixture.HOST);
+    if (reason === "another process took the host's id")
+      terminal.onClose = () => terminal.add(TerminalConsoleFixture.HOST, null, 2);
+    if (reason === "the host is older than the terminal")
+      terminal.add(TerminalConsoleFixture.HOST, null, -1_000);
+    if (reason === "the host can't be opened")
+      terminal.windows.denied.set(TerminalConsoleFixture.HOST, WindowsProcessApiFixture.QUERY);
+    if (reason === "the shell has no console")
+      terminal.windows.consoleHosts.delete(TerminalConsoleFixture.SHELL);
+    if (reason === "the shell has ended")
+      terminal.endsShellFirst = true;
+
+    const ending = await terminal.stopAsync(reason === "the program isn't a terminal's");
+
+    Assert.areEqual(0, ending.forced.length);
+    Assert.areEqual(String.empty, terminal.signals);
+    Assert.areEqual(0, terminal.windows.openHandles);
   }
 }

@@ -43,6 +43,31 @@ export class WindowsProcessJobTests {
   }
 
   @TestMethod
+  public tellsTheConsoleHostOfARunningProcessThatHoldsNoneOfItsDescendantsOnly(): void {
+    using simulated = new SimulatedProcessesFixture();
+    const windows = new WindowsProcessApiFixture(["900411\t1\t5000\n900412\t1\t4000"]);
+    windows.listProcesses();
+    windows.consoleHosts.set(900_411, 900_412);
+    simulated.add(900_411, 0);
+    const terminal = WindowsProcessJob.open(windows, 900_411, false);
+    const program = WindowsProcessJob.open(windows, 900_411, true);
+
+    const host = terminal.findConsoleHost();
+    const ofProgram = program.findConsoleHost();
+    simulated.remove(900_411);
+    const ofExited = terminal.findConsoleHost();
+    terminal.close();
+    program.close();
+    const ofClosed = terminal.findConsoleHost();
+
+    Assert.areEqual("900412 4000", `${host?.processId} ${host?.started}`);
+    Assert.isNull(ofProgram);
+    Assert.isNull(ofExited);
+    Assert.isNull(ofClosed);
+    Assert.areEqual(0, windows.openHandles);
+  }
+
+  @TestMethod
   public leavesOutItsOwnProcessOnceItExitedThoughWindowsStillListsIt(): void {
     using simulated = new SimulatedProcessesFixture();
     const windows = new WindowsProcessApiFixture();

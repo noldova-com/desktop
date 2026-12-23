@@ -98,11 +98,15 @@ export class Resources {
     ["desktop.modules", ["desktop.view"]],
     ["desktop.docks", ["desktop.view"]],
     ["desktop.maximizeDock", ["desktop.view"]],
+    ["desktop.viewPanels", ["desktop.view"]],
+    ["desktop.panelList", ["desktop.panels"]],
     ["desktop.bottomDock", ["desktop.view"]],
     ["desktop.groups", ["desktop.view"]],
     ["desktop.viewToolbars", ["desktop.view"]],
     ["desktop.layout", ["desktop.view"]],
     ["desktop.support", ["desktop.help"]],
+    ["desktop.quit", ["desktop.file"]],
+    ["desktop.about", ["desktop.help"]],
     ["desktop.settings", ["desktop.app"]],
     ["desktop.commandLine", ["desktop.app"]],
     ["desktop.tabArrange", ["desktop.tab"]],
@@ -1194,7 +1198,8 @@ export class Resources {
     ["desktop.toggleRightDock", ["Mod+Alt+B"], ["Mod+Alt+B"]],
     ["desktop.maximizeDock", ["Mod+Shift+Quote"], ["Mod+Shift+Quote"]],
     ["desktop.focusNextRegion", ["Mod+F6"], ["Mod+F6"]],
-    ["desktop.focusPreviousRegion", ["Mod+Shift+F6"], ["Mod+Shift+F6"]]
+    ["desktop.focusPreviousRegion", ["Mod+Shift+F6"], ["Mod+Shift+F6"]],
+    ["desktop.quit", ["Mod+Q"], []]
   ];
   public static readonly webViewStopAgentControlKey: string = "Ctrl+Shift+Period";
   public static readonly webViewKeysLimit: number = 32;
@@ -1363,13 +1368,14 @@ export class Resources {
   public static readonly failureExitCode: number = 1;
   public static readonly githubErrorPrefix: string = "::error::";
   public static readonly outputOption: string = "--output";
-  public static readonly buildUsage: string = `Usage: ${Resources.commandName} ${Resources.buildCommand} [--test [--without <module id>]... [--output <folder> [--update-feed <URL>] [--document-tabs]] | --packaged [--with-fixture <fixture module id>]... [--output <folder> [--update-feed <URL>]] | --shard=<1 or 2>/2 | --list-copies], where a URL is an https URL, or an http URL of localhost, ending in /\n`;
+  public static readonly buildUsage: string = `Usage: ${Resources.commandName} ${Resources.buildCommand} [--test [--without <module id>]... [--output <folder> [--update-feed <URL>] [--document-tabs | --browser-tabs]] | --packaged [--with-fixture <fixture module id>]... [--output <folder> [--update-feed <URL>]] | --shard=<1 or 2>/2 | --list-copies], where a URL is an https URL, or an http URL of localhost, ending in /\n`;
   public static readonly buildNoPackages: string = "No packages under src/; there is nothing to build.\n";
   public static readonly buildTestOption: string = "--test";
   public static readonly buildPackagedOption: string = "--packaged";
   public static readonly buildWithoutOption: string = "--without";
   public static readonly withFixtureOption: string = "--with-fixture";
   public static readonly buildDocumentTabsOption: string = "--document-tabs";
+  public static readonly buildBrowserTabsOption: string = "--browser-tabs";
   public static readonly buildListCopiesOption: string = "--list-copies";
   public static readonly buildEndOfCopies: string = "end of copies\n";
   public static readonly installUsage: string = `Usage: ${Resources.commandName} ${Resources.installCommand} [--shard=<1 or 2>/2]\n`;
@@ -1455,6 +1461,11 @@ export class Resources {
   public static readonly productTitleBarIconField: string = "titleBarIcon";
   public static readonly productTitleBarDocumentTabsField: string = "titleBarDocumentTabs";
   public static readonly productHiddenMenuGroupsField: string = "hiddenMenuGroups";
+  public static readonly productTitleBarTabStyleField: string = "titleBarTabStyle";
+  public static readonly productTitleBarPanelActionsField: string = "titleBarPanelActions";
+  public static readonly panelTabStyle: string = "panel";
+  public static readonly browserTabStyle: string = "browser";
+  public static readonly productHideMacLayoutButtonField: string = "hideMacLayoutButton";
   public static readonly productManyWindowsField: string = "manyWindows";
   public static readonly productWindowOpacityField: string = "windowOpacity";
   public static readonly productLayoutField: string = "layout";
@@ -2131,6 +2142,9 @@ export class Resources {
   public static readonly productTitleBarIconExpected: string = "a PNG or SVG file's path from the app's root, such as assets/title-bar.svg, or a data: URL of a PNG or SVG image";
   public static readonly productTitleBarDocumentTabsExpected: string = "true or false";
   public static readonly productHiddenMenuGroupsExpected: string = `a list of Noldova Desktop's menu groups, each named once, among ${[...Resources.shellMenuGroups.keys()].join(", ")}`;
+  public static readonly productTitleBarTabStyleExpected: string = "\"panel\" or \"browser\", and \"browser\" only with titleBarDocumentTabs true";
+  public static readonly productTitleBarPanelActionsExpected: string = "true or false";
+  public static readonly productHideMacLayoutButtonExpected: string = "true or false";
   public static readonly productManyWindowsExpected: string = "true or false";
   public static readonly productWindowOpacityExpected: string = "true or false";
   public static readonly productLayoutExpected: string = "an object with the app's views and collapsedDocks, each optional";
@@ -4082,6 +4096,10 @@ export class Resources {
 
   public static formatProductHiddenMenuGroupsLine(groups: readonly string[]): string {
     return `export const productHiddenMenuGroups: readonly string[] = ${JSON.stringify(groups)};`;
+  }
+
+  public static formatProductHideMacLayoutButtonLine(isHidden: boolean): string {
+    return `export const productHideMacLayoutButton: boolean = ${isHidden};`;
   }
 
   public static formatProductLayoutLine(layout: Readonly<Record<string, unknown>>): string {

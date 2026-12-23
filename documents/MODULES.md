@@ -16,7 +16,7 @@ The names a module registers are in [ARCHITECTURE.md](ARCHITECTURE.md#names); ho
 
 A module's tests use Noldova Desktop's fakes of the interfaces Noldova Desktop hands the module's window and runtime parts, never fakes of their own, so a member Noldova Desktop adds to such an interface breaks no module's tests:
 - `@noldova/desktop.window/testing` has `FakeWindowPartContext`, with the fakes of its web views and secrets;
-- `@noldova/desktop.runtime/testing` has `FakeRuntimePartContext`, with the fakes of its database, settings, log, secrets, trash, tools, permissions, web views and their relay, files, app windows and shortcuts, and `TemporaryFolderFixture`, a folder of the test's own under the operating system's temporary folder, made with `FolderCreation.createTemporaryAsync` and removed with everything in it when the test disposes of it, as `await using` does;
+- `@noldova/desktop.runtime/testing` has `FakeRuntimePartContext`, with the fakes of its database, daily backup, settings, log, secrets, trash, tools, permissions, web views and their relay, files, app windows and shortcuts, and `TemporaryFolderFixture`, a folder of the test's own under the operating system's temporary folder, made with `FolderCreation.createTemporaryAsync` and removed with everything in it when the test disposes of it, as `await using` does;
 - `@noldova/desktop.protocol/testing` has their base, `Fake`, for a module that fakes an interface of its own the same way.
 
 Noldova Desktop ships no fake of what those fakes answer with, such as the `IWebViewHandle` that `openAsync` of `FakeWindowWebViews` returns or the `IWindowPalette` that `openBelowWindowRowAsync` of `FakeWindowPartContext` returns: a module's test gives the fake that answer itself, built on `Fake` when it records calls; Noldova Desktop's own fakes of them stay in the Window package's `tests/fixtures`.
@@ -299,6 +299,7 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
 - A runtime part saves, reads, replaces, removes and checks its module's values with its context's `secrets`: `saveAsync(name, value)`, `readAsync(name)`, which answers `null` when none is saved on this machine, `removeAsync(name)` and `isSetAsync(name)`.
 - A window part and a command-line part save, replace, remove and check them with their contexts' `secrets`, and never read one back: only the module's runtime part reads a value, which the main process decrypts and sends to the runtime over the runtime's connection to the main process, as `desktop.secretAnswered`, and the runtime hands to that part alone, in its own process.
 - A value is 1 to 16,384 characters with no lone surrogate, so a read gives back the value saved, and is kept for this machine alone.
+- A save or a removal resolves once it is on the disk; one that can't be written fails as `Internal`, and the value saved before stays.
 - Saving and removing one name take effect in the order they were asked, so a removal asked while a save waits for the main process is never undone by it.
 - Each part refuses a name that is another module's, Noldova Desktop's or not a qualified name, and a value it can't keep, before it asks.
   The runtime enforces a runtime part's refusal, but the runtime's methods take any module's name from a window or the command line, so a window part's and a command-line part's refusal is the part's own: with the app's privileges, a window part could claim another module's name, save over its value or remove it, though it can't read one.
@@ -309,6 +310,13 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
   - `NoDevice`: every call, when the main process has no device identity;
   - `Unprotected`: a save, when the system has no keyring that protects the value, and nothing is saved, and a read then too, naming the secret it didn't read;
   - `Undecryptable`: a read, when the keyring can't decrypt the value, which the module then saves again.
+
+## The daily backup
+
+- A runtime part whose module has a database asks for a daily backup of it with its context's `dailyBackup.turn(true)`, and stops it with `turn(false)`, as the module's own setting says; it is off until the part turns it on at each start.
+  [RUNTIME.md](RUNTIME.md#state) says how the runtime makes and checks it.
+- `dailyBackup.readStatusAsync()` gives the last good daily backup's file, time and size, and why the last try made none, in words for the person; `dailyBackup.onChanged(listener)` tells when a try has ended.
+- Turning it off keeps the backups that are there.
 
 ## The system's trash
 
@@ -463,6 +471,7 @@ Noldova Desktop registers its own entries, such as the default theme, through th
 - A module adds groups to its own places, Noldova Desktop's and those of its dependencies, and its items run its own commands and its dependencies'.
   It never adds items to another owner's group.
 - A place shows Noldova Desktop's groups first, then each module's in module order, each group's items in declared order, with separators between groups; an empty place or group is left out.
+  On Windows and Linux, `desktop.quit` stands last in `desktop.file` and `desktop.about` last in `desktop.help`, after the modules' groups, and a group that asks to stand after one of them stands right before it.
   A group that names another stands right next to it instead, also where the app hides the one it names, and several after or before the same group keep their own order; one whose named group's module is off stands last.
 - A row whose command doesn't apply to its arguments, or that no module registered, is left out, and so is a group left with no rows, with its separator; the row shows once its command registers and goes again when it's withdrawn.
 - A view with instances, or a document, may show one of the module's plain menu places in the tab row of each group that holds its tabs, with `{ "tabGroup": "<group id>" }` merged into each item's arguments, submenus included, and, for a document's place, `"document"` and `"instance"` while the group's active tab is one of the module's own documents; the place is never a toolbar, so it stays out of the toolbar band and the Toolbars list.
@@ -515,6 +524,8 @@ A module adds settings only through `settings.json`, whose field `settings` list
   The service writes a time, a date and time, each also with its seconds after the minutes, in the pattern's own separator and clock, or a colon where the pattern's is letters or quoted text, such as `2:04:07 PM` and `Nov 30, 2026, 2:04:07 PM`, for moments within the same minute, such as saved copies of a folder, and the shorter forms, the date and time without its year or weekday, the date without its time, the day and month alone, and the weekday with the time, in the date-and-time pattern's order; it reads the patterns as signals, so a template or a `computed` that calls it redraws on a change.
   A module's tests give it formats with `FakeTimeFormats` from `@noldova/desktop.window/testing`, and the kit's messages and permission cards follow the patterns without it.
   A pattern's letters that are no token, such as `Q` or a third `y`, show as text, as quoted text does.
+- A change a runtime part makes is in effect at once and saved after the call; `context.settings.savedAsync()` resolves once the part's changes are on the disk, and rejects while the latest change of one isn't because it failed.
+  A change that can't be saved goes back to the last saved value, and `onChanged` hears that value.
 - Setting a value equal to the default where the setting would otherwise take its default removes the stored value.
 - A stored value that the setting's type no longer accepts is kept but ignored, and logged once.
 - A module that owns a kind of object, such as a project, contributes a setting scope for it and says which object encloses each one; an object with none falls under the app.

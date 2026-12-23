@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { type IPseudoTerminalHandle, type IPseudoTerminalLibrary, ProcessSettings, ProcessStartException, type ProcessSupervisor, type PseudoTerminal, PseudoTerminalRequest } from "@noldova/desktop.runtime";
+import { type IPseudoTerminalHandle, type IPseudoTerminalLibrary, ProcessSettings, type ProcessSupervisor, type PseudoTerminal, PseudoTerminalRequest } from "@noldova/desktop.runtime";
 
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { ProcessSupervisorFixture } from "../../fixtures/process-supervisor.fixture.js";
@@ -47,25 +47,7 @@ export class PosixProcessEnderTests {
 
     Assert.areEqual(3, exit.code);
     Assert.isTrue(await ProgramFixture.waitForEndAsync(child, 1_000));
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
-  }
-
-  @TestMethod
-  public async endsAProgramItCannotRecordWithoutReadingTheTableOnPosix(): Promise<void> {
-    await using settings = await SettingsFixture.createAsync();
-    await using folder = await TemporaryFolderFixture.createAsync();
-    const table = new ProcessTableFixture([]);
-    settings.database.run("DROP TABLE owned_processes");
-    const processes = ProcessSupervisorFixture.createLinux(settings, table);
-
-    const failure = await Assert.throwsAsync(
-      () => processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT])),
-      Error);
-
-    Assert.isFalse(failure instanceof ProcessStartException);
-    Assert.areEqual(0, table.reads);
-    Assert.areEqual(0, processes.programs.length);
-    Assert.areEqual(String.empty, settings.diagnostics.text);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -92,7 +74,7 @@ export class PosixProcessEnderTests {
     Assert.areEqual(2, table.reads);
     Assert.areEqual(String.empty, settings.diagnostics.text);
     Assert.areEqual(0, processes.programs.length);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -118,7 +100,7 @@ export class PosixProcessEnderTests {
     Assert.areEqual(
       ProcessSupervisorFixture.line(owned, "It was no longer running, and nothing showed that processes 900013 were what it started, so they were left running."),
       settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -146,7 +128,7 @@ export class PosixProcessEnderTests {
     Assert.areEqual(`-${running.processId} SIGTERM,-${clean.processId} SIGTERM`, simulated.signals.join(","));
     Assert.isFalse(simulated.isAlive(900_021));
     Assert.areEqual(ProcessSupervisorFixture.line(running, "'denied'"), settings.diagnostics.text);
-    Assert.areEqual(String(running.processId), settings.database.readAll(ProcessSupervisorFixture.RECORDS).map(t => t["process_id"]).join(","));
+    Assert.areEqual(String(running.processId), (await ProcessSupervisorFixture.recordsAsync(settings)).map(t => t["process_id"]).join(","));
   }
 
   @TestMethod
@@ -167,7 +149,7 @@ export class PosixProcessEnderTests {
 
     Assert.areEqual(`-${running.processId} SIGTERM,-${running.processId} SIGTERM`, simulated.signals.join(","));
     Assert.areEqual(String.empty, settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -191,7 +173,7 @@ export class PosixProcessEnderTests {
     Assert.isTrue(isRunning);
     Assert.areEqual(`-${running.processId} SIGTERM,-${running.processId} SIGTERM`, simulated.signals.join(","));
     Assert.isTrue(settings.diagnostics.text.startsWith(ProcessSupervisorFixture.line(running, "Error: kill EPERM").slice(0, -1)), settings.diagnostics.text);
-    Assert.areEqual(String(running.processId), settings.database.readAll(ProcessSupervisorFixture.RECORDS).map(t => t["process_id"]).join(","));
+    Assert.areEqual(String(running.processId), (await ProcessSupervisorFixture.recordsAsync(settings)).map(t => t["process_id"]).join(","));
   }
 
   @TestMethod
@@ -216,7 +198,7 @@ export class PosixProcessEnderTests {
     Assert.areEqual(`-${running.processId} SIGTERM,-${running.processId} SIGTERM`, simulated.signals.join(","));
     Assert.areEqual(1, table.reads);
     Assert.areEqual(String.empty, settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -240,7 +222,7 @@ export class PosixProcessEnderTests {
     Assert.areEqual(`-${leader} SIGTERM,-${leader} SIGTERM`, simulated.signals.join(","));
     Assert.areEqual(1, table.reads);
     Assert.areEqual(String.empty, settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -260,7 +242,7 @@ export class PosixProcessEnderTests {
     await stopping;
 
     Assert.isTrue(settings.diagnostics.text.startsWith(ProcessSupervisorFixture.line(running, "Error: kill EPERM").slice(0, -1)), settings.diagnostics.text);
-    Assert.areEqual(String(running.processId), settings.database.readAll(ProcessSupervisorFixture.RECORDS).map(t => t["process_id"]).join(","));
+    Assert.areEqual(String(running.processId), (await ProcessSupervisorFixture.recordsAsync(settings)).map(t => t["process_id"]).join(","));
   }
 
   @TestMethod
@@ -319,7 +301,7 @@ export class PosixProcessEnderTests {
     Assert.areEqual(`-${kept.processId} SIGTERM`, simulated.signals.join(","));
     Assert.isTrue(simulated.isAlive(900_022));
     Assert.isTrue(settings.diagnostics.text.startsWith(ProcessSupervisorFixture.line(kept, "Error: kill EPERM").slice(0, -1)), settings.diagnostics.text);
-    Assert.areEqual(String(kept.processId), settings.database.readAll(ProcessSupervisorFixture.RECORDS).map(t => t["process_id"]).join(","));
+    Assert.areEqual(String(kept.processId), (await ProcessSupervisorFixture.recordsAsync(settings)).map(t => t["process_id"]).join(","));
   }
 
   @TestMethod
@@ -344,7 +326,7 @@ export class PosixProcessEnderTests {
       "The module notes's program tool (process 900095): An earlier runtime left processes 900095 running, so they were ended.\n" +
       "The module notes's program tool (process 900091): 'denied'\n",
       settings.diagnostics.text);
-    Assert.areEqual("900091", settings.database.readAll(ProcessSupervisorFixture.RECORDS).map(t => t["process_id"]).join(","));
+    Assert.areEqual("900091", (await ProcessSupervisorFixture.recordsAsync(settings)).map(t => t["process_id"]).join(","));
   }
 
   @TestMethod
@@ -363,7 +345,7 @@ export class PosixProcessEnderTests {
       Assert.isFalse(ProgramFixture.isRunning(terminal.processId));
       await terminal.exited;
       Assert.areEqual(0, processes.programs.length);
-      Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+      Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
     }
     finally {
       ProgramFixture.endIfRunning(terminal.processId);
@@ -392,7 +374,7 @@ export class PosixProcessEnderTests {
       Assert.isFalse(ProgramFixture.isRunning(terminal.processId));
       await terminal.exited;
       Assert.isTrue(settings.diagnostics.text.includes(`processes ${terminal.processId} were ended forcefully`));
-      Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+      Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
     }
     finally {
       ProgramFixture.endIfRunning(terminal.processId);
@@ -675,7 +657,7 @@ export class PosixProcessEnderTests {
     Assert.areEqual(
       "The module notes's program tool (process 900621): An earlier runtime left processes 900621 running, so they were ended.\n",
       settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -697,7 +679,7 @@ export class PosixProcessEnderTests {
     Assert.areEqual(`-${running.processId} SIGTERM`, simulated.signals.join(","));
     Assert.areEqual(0, table.reads);
     Assert.areEqual(String.empty, settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -717,7 +699,7 @@ export class PosixProcessEnderTests {
     Assert.areEqual(String.empty, simulated.signals.join(","));
     Assert.isTrue(simulated.isAlive(900_041) && simulated.isAlive(900_042));
     Assert.areEqual(String.empty, settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -742,7 +724,7 @@ export class PosixProcessEnderTests {
     Assert.areEqual(
       "The module notes's program tool (process 900051): It was no longer running, and nothing showed that processes 900052 were what it started, so they were left running.\n",
       settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -763,7 +745,7 @@ export class PosixProcessEnderTests {
     Assert.areEqual(
       "The module notes's program tool (process 900081): An earlier runtime left processes 900082, 900083 running, so they were ended.\n",
       settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -782,7 +764,7 @@ export class PosixProcessEnderTests {
     Assert.areEqual("-900061 SIGKILL", simulated.signals.join(","));
     Assert.isFalse(simulated.isAlive(900_061) || simulated.isAlive(900_062));
     Assert.areEqual("The module notes's program tool (process 900061): An earlier runtime left processes 900061, 900062 running, so they were ended.\n", settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -801,7 +783,7 @@ export class PosixProcessEnderTests {
     Assert.areEqual(String.empty, simulated.signals.join(","));
     Assert.isTrue(simulated.isAlive(900_071));
     Assert.areEqual(String.empty, settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -829,7 +811,7 @@ export class PosixProcessEnderTests {
     Assert.isTrue(simulated.isAlive(900_304));
     Assert.areEqual(2, table.reads);
     Assert.areEqual(String.empty, settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -918,6 +900,6 @@ export class PosixProcessEnderTests {
     Assert.isTrue(lines.includes(ProcessSupervisorFixture.line(refusedTerminal, "'refused'")), settings.diagnostics.text);
     Assert.isTrue(simulated.isAlive(900_322));
     Assert.isFalse(simulated.isAlive(900_333));
-    Assert.areEqual("900341", settings.database.readAll(ProcessSupervisorFixture.RECORDS).map(t => t["process_id"]).join(","));
+    Assert.areEqual("900341", (await ProcessSupervisorFixture.recordsAsync(settings)).map(t => t["process_id"]).join(","));
   }
 }

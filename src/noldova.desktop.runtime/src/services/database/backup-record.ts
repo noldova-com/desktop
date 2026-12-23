@@ -34,6 +34,15 @@ export class BackupRecord {
     return BackupRecord.describe(status) === BackupRecord.describe(other);
   }
 
+  public static haveSameContent(status: BigIntStats, other: BigIntStats): boolean {
+    return status.dev === other.dev && status.ino === other.ino && status.size === other.size && status.mtimeNs === other.mtimeNs;
+  }
+
+  public static async isWholeAsync(file: string): Promise<boolean> {
+    const text = await FilePresence.unlessMissingAsync(readFile(`${file}${Resources.recordSuffix}`, Resources.utf8Encoding));
+    return !Object.isNull(text) && Resources.recordPattern.test(text);
+  }
+
   private static describe(status: BigIntStats): string {
     return [status.dev, status.ino, status.size, status.mtimeNs, status.ctimeNs].join(Resources.recordSeparator);
   }

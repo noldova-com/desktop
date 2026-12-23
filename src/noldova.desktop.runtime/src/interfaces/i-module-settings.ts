@@ -25,4 +25,6 @@ export interface IModuleSettings {
   setScopeParent(scope: SettingScope, parent: SettingScope | null): void;
 
   removeScope(scope: SettingScope): void;
+
+  savedAsync(): Promise<void>;
 }

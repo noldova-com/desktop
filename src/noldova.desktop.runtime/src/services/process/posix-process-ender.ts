@@ -35,32 +35,47 @@ export class PosixProcessEnder implements IProcessEnder {
   public claim(): void {
   }
 
-  public release(): void {
-  }
-
   public readExitCodeAsync(): Promise<number | undefined> {
     return Promise.resolve(undefined);
   }
 
   public async stopAsync(running: readonly RunningProcess[], kept: readonly KeptProgram[]): Promise<readonly ProcessEnding[]> {
     const table = kept.length === 0 ? new ProcessTable([]) : await this.reader.readAsync();
-    const claimed = kept.filter(t => t.members.some(u => table.includes(u)));
+    const claimed = kept.filter(t => PosixProcessEnder.isProven(table, t.members));
     const left = kept.filter(t => !claimed.includes(t)).map(t => PosixProcessEnder.leave(table, t.record));
     const shells = running.filter(t => t.signal === Resources.hangupSignal).map(t => t.record);
     const jobs = await this.listJobsAsync(shells);
     for (const item of running)
       item.beginEnd();
     const targets = [...running.map(t => [t.record, t.signal] as const), ...claimed.map(t => [t.record, Resources.terminateSignal] as const)];
-    const endings = await this.endGroupsAsync(targets, new Map(running.map(t => [t.record, t.exitTime])));
+    const proofs = new Map(claimed.map(t => [t.record, table.listGroup(t.record.processId)]));
+    const endings = await this.endGroupsAsync(targets, new Map(running.map(t => [t.record, t.exitTime])), proofs);
     return [...await this.hangUpJobsAsync(endings, jobs), ...left];
   }
 
-  public async endAfterExitAsync(record: ProcessRecord, isClean: boolean): Promise<readonly ProcessEnding[] | KeptProgram> {
+  public async endAfterExitAsync(record: ProcessRecord, isClean: boolean, exited: number): Promise<readonly ProcessEnding[] | KeptProgram> {
     if (!ProcessSignals.isRunning(-record.processId))
       return [new ProcessEnding(record)];
     if (!isClean)
       return await this.endGroupsAsync([[record, Resources.terminateSignal]], new Map([[record, Promise.resolve()]]));
-    return new KeptProgram(record, (await this.reader.readAsync()).listGroup(record.processId));
+    const table = await this.reader.readAsync();
+    if (PosixProcessEnder.holdsOnlyZombies(table, record))
+      return [new ProcessEnding(record)];
+    const members = table.listGroup(record.processId);
+    return new KeptProgram(record, members.some(t => t.started <= exited) ? members : []);
+  }
+
+  public async followAsync(kept: readonly KeptProgram[]): Promise<readonly ProcessEnding[]> {
+    const running = kept.filter(t => ProcessSignals.isRunning(-t.record.processId));
+    const ended = kept.filter(t => !running.includes(t)).map(t => new ProcessEnding(t.record));
+    if (running.length === 0)
+      return ended;
+    const [table, failure] = await this.tryReadAsync();
+    return [...ended, ...running.flatMap(t => Object.isUndefined(failure) ? PosixProcessEnder.check(table, t) : [new ProcessEnding(t.record, [], [], [], failure)])];
+  }
+
+  public stopKeptAsync(kept: KeptProgram): Promise<readonly ProcessEnding[]> {
+    return this.stopAsync([], [kept]);
   }
 
   public releaseKeptAsync(): Promise<readonly ProcessEnding[] | null> {
@@ -100,6 +115,20 @@ export class PosixProcessEnder implements IProcessEnder {
       }
     }
     return failures[0];
+  }
+
+  private static check(table: ProcessTable, kept: KeptProgram): readonly ProcessEnding[] {
+    const members = table.listGroup(kept.record.processId);
+    if (members.every(t => t.isZombie))
+      return [new ProcessEnding(kept.record)];
+    if (!PosixProcessEnder.isProven(table, kept.members))
+      return [PosixProcessEnder.leave(table, kept.record)];
+    kept.prove(members);
+    return [];
+  }
+
+  private static isProven(table: ProcessTable, members: readonly ProcessTableEntry[]): boolean {
+    return members.some(t => table.holds(t));
   }
 
   private static isEnded(record: ProcessRecord, ungrouped: readonly ProcessRecord[]): boolean {
@@ -175,7 +204,8 @@ export class PosixProcessEnder implements IProcessEnder {
     return alone.filter(t => PosixProcessEnder.isUngrouped(table, t));
   }
 
-  private async endGroupsAsync(targets: readonly (readonly [ProcessRecord, NodeJS.Signals])[], exits: ReadonlyMap<ProcessRecord, Promise<unknown>>): Promise<readonly ProcessEnding[]> {
+  private async endGroupsAsync(targets: readonly (readonly [ProcessRecord, NodeJS.Signals])[], exits: ReadonlyMap<ProcessRecord, Promise<unknown>>,
+    proofs: ReadonlyMap<ProcessRecord, readonly ProcessTableEntry[]> = new Map()): Promise<readonly ProcessEnding[]> {
     const ungrouped = await this.findUngroupedAsync(targets.map(([t]) => t));
     const first = PosixProcessEnder.signal(targets, ungrouped);
     const refused = first.filter(t => ProcessSignals.isRefused(t.failure) && exits.has(t.record));
@@ -211,7 +241,13 @@ export class PosixProcessEnder implements IProcessEnder {
       return [...signalled().map(t => new ProcessEnding(t)), ...failures, ...await this.confirmRefusalsAsync(refusals)];
     const table = await this.reader.readAsync();
     const gone = signalled().filter(isGone);
-    return [...gone.map(t => new ProcessEnding(t)), ...await this.killGroupsAsync(signalled().filter(t => !gone.includes(t)), table), ...failures,
+    const isStranger = (record: ProcessRecord): boolean => {
+      const members = proofs.get(record);
+      return !Object.isUndefined(members) && !PosixProcessEnder.isProven(table, members);
+    };
+    const strangers = signalled().filter(isStranger);
+    const targeted = signalled().filter(t => !gone.includes(t) && !strangers.includes(t));
+    return [...gone.map(t => new ProcessEnding(t)), ...strangers.map(t => PosixProcessEnder.leave(table, t)), ...await this.killGroupsAsync(targeted, table), ...failures,
       ...PosixProcessEnder.confirmRefusals(refusals, table, undefined)];
   }
 

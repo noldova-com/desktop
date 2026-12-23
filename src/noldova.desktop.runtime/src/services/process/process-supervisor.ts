@@ -11,15 +11,17 @@ import { addAbortListener, once } from "node:events";
 import { realpathSync } from "node:fs";
 import path from "node:path";
 import type { Writable } from "node:stream";
+import { setTimeout as delay } from "node:timers/promises";
 import { inspect } from "node:util";
 
 import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 import { ProgramStatusList, UpdateProcess } from "@noldova/desktop.protocol";
 
+import { LeftProgramEnd } from "../../enums/left-program-end.js";
 import { ModuleStoppingException } from "../../exceptions/module-stopping.exception.js";
+import { ProcessStartException } from "../../exceptions/process-start.exception.js";
 import { ProcessStartFailedException } from "../../exceptions/process-start-failed.exception.js";
-import { PseudoTerminalKeyTakenException } from "../../exceptions/pseudo-terminal-key-taken.exception.js";
 import { PseudoTerminalNotFoundException } from "../../exceptions/pseudo-terminal-not-found.exception.js";
 import { PseudoTerminalBatchRefusedException } from "../../exceptions/pseudo-terminal-batch-refused.exception.js";
 import { PseudoTerminalCommandLineBatchRefusedException } from "../../exceptions/pseudo-terminal-command-line-batch-refused.exception.js";
@@ -41,6 +43,7 @@ import { HeldTerminalStart } from "../../models/held-terminal-start.js";
 import { KeptProgram } from "../../models/kept-program.js";
 import type { LastingPseudoTerminalOptions } from "../../models/lasting-pseudo-terminal-options.js";
 import { LastingPseudoTerminalRecord } from "../../models/lasting-pseudo-terminal-record.js";
+import { LeftProgram } from "../../models/left-program.js";
 import { OwnedProcess } from "../../models/owned-process.js";
 import type { ProcessEnding } from "../../models/process-ending.js";
 import { ProcessExit } from "../../models/process-exit.js";
@@ -62,6 +65,7 @@ import type { ShellDatabase } from "../database/shell-database.js";
 import { CurrentEnvironment } from "../environment/current-environment.js";
 import { HeldTerminalLink } from "../terminal-host/held-terminal-link.js";
 import type { RemoteTerminalHandle } from "../terminal-host/remote-terminal-handle.js";
+import { CommandPromptFolderReader } from "./command-prompt-folder.reader.js";
 import { ForegroundProcessGroupReader } from "./foreground-process-group.reader.js";
 import { ProcessClock } from "./process-clock.js";
 import { ProcessEnderFactory } from "./process-ender-factory.js";
@@ -84,19 +88,22 @@ export class ProcessSupervisor {
   private readonly diagnostics: Writable;
   private readonly seenMilliseconds: number;
   private readonly endMilliseconds: number;
+  private readonly followMilliseconds: number;
   private readonly terminalWatchMilliseconds: number;
   private readonly terminalReportMilliseconds: number;
   private readonly currentEnvironment: CurrentEnvironment;
   private readonly readForegroundGroupAsync: (processId: number, started: Date) => Promise<number | null>;
   private readonly readForegroundAsync: (processId: number, started: Date) => Promise<ForegroundProcess | null>;
+  private readonly readFolderAsync: (processId: number, started: Date) => Promise<string | null>;
   private readonly lasting: HeldTerminalLink | null;
   private readonly running: Map<OwnedProcess | PseudoTerminal, RunningProcess> = new Map();
   private readonly kept: Map<KeptProgram, Date> = new Map();
+  private readonly followed: Set<KeptProgram> = new Set();
   private readonly pending: Map<Promise<void>, string> = new Map();
   private readonly stopping: Set<string> = new Set();
-  private readonly unrenewed: Set<ProcessRecord> = new Set();
   private readonly listeners: Set<() => void> = new Set();
   private isStopping: boolean = false;
+  private isFollowing: boolean = false;
   private sequence: number = 0;
   private isPaused: boolean = false;
   private seeing: NodeJS.Timeout | undefined;
@@ -113,7 +120,7 @@ export class ProcessSupervisor {
     terminalHost: ITerminalHostConnector | null = null) {
     this.platform = platform;
     this.environment = environment;
-    this.records = new ProcessRecordStore(database);
+    this.records = new ProcessRecordStore(database, database.shellSaves, (t, u) => this.reportUnsaved(t, u));
     this.locator = new ProgramLocator(platform);
     this.resolver = new ProgramLaunchResolver(platform, environment);
     this.clock = clock;
@@ -121,12 +128,15 @@ export class ProcessSupervisor {
     this.diagnostics = diagnostics;
     this.seenMilliseconds = settings.seenMilliseconds;
     this.endMilliseconds = settings.endMilliseconds;
+    this.followMilliseconds = settings.followMilliseconds;
     this.terminalWatchMilliseconds = settings.terminalWatchMilliseconds;
     this.terminalReportMilliseconds = settings.terminalReportMilliseconds;
     this.currentEnvironment = CurrentEnvironment.create(platform, environment, diagnostics);
     const foregroundGroups = new ForegroundProcessGroupReader(platform);
     this.readForegroundGroupAsync = (t, u) => foregroundGroups.readAsync(t, u);
     this.readForegroundAsync = (t, u) => foregroundGroups.readProcessAsync(t, u);
+    const folders = CommandPromptFolderReader.create(platform, environment);
+    this.readFolderAsync = (t, u) => folders.readAsync(t, u);
     this.lasting = Object.isNull(terminalHost) ? null : new HeldTerminalLink(terminalHost, diagnostics);
   }
 
@@ -259,6 +269,10 @@ export class ProcessSupervisor {
     await this.lasting?.closeAsync();
   }
 
+  public saveRecordsAsync(): Promise<void> {
+    return this.records.saveOwedAsync();
+  }
+
   public async cleanUpAsync(): Promise<void> {
     const records = this.records.readAll();
     for (const record of records.filter(t => !this.clock.isSameBoot(t.boot)))
@@ -302,14 +316,14 @@ export class ProcessSupervisor {
       await once(child, Resources.spawnEvent);
     }
     catch (error) {
-      this.ender.release(Number(child.pid));
       throw new ProcessStartFailedException(program, new ExceptionOptions(error));
     }
 
     const started = new Date();
-    const record = this.record(child, moduleId, program, launch.executable, requested, created);
+    const record = this.records.add(moduleId, Number(child.pid), program, launch.executable, this.clock.boot, requested, created, this.clock.offset());
     this.claim(record);
-    const owned = new OwnedProcess(child, program, started, exited, t => this.stopAsync(t));
+    const left = Promise.withResolvers<LeftProgram | null>();
+    const owned = new OwnedProcess(child, program, started, exited, t => this.stopAsync(t), left.promise);
     child.stdin.on(Resources.errorEvent, (error: Error) => this.report(record, error));
     const askToEnd = (): void => {
       if (this.platform === Resources.windowsPlatform && !child.stdin.writableEnded)
@@ -322,7 +336,7 @@ export class ProcessSupervisor {
       const listener = addAbortListener(request.signal, () => void owned.stopAsync());
       void exited.then(() => listener[Symbol.dispose]());
     }
-    void exited.then(t => this.track(moduleId, this.handleExitAsync(owned, record, started, t.isClean)));
+    void ending.then(([t, u]) => this.track(moduleId, this.handleExitAsync(owned, record, started, t.isClean, u).then(v => left.resolve(Object.isNull(v) ? null : this.leaveAsync(v)))));
     if (Object.isNull(secret))
       return owned;
     const stream = child.stdio[Resources.secretInputDescriptor];
@@ -339,7 +353,8 @@ export class ProcessSupervisor {
   }
 
   private async launchTerminalAsync(moduleId: string, request: PseudoTerminalRequest): Promise<PseudoTerminal> {
-    this.checkStart(moduleId, request.program, request.signal);
+    const signal = Object.isNull(request.lasting) ? request.signal : undefined;
+    this.checkStart(moduleId, request.program, signal);
     this.checkCommandLine(request);
     const environment = ProcessEnvironment.whole(this.platform, request.environment);
     const program = await this.locator.locateAsync(request.program, environment);
@@ -348,12 +363,14 @@ export class ProcessSupervisor {
     const launch = await this.resolver.resolveAsync(program, request.arguments, environment);
     if (launch.isVerbatim)
       throw new PseudoTerminalBatchRefusedException(program);
+    this.checkStart(moduleId, request.program, signal);
     if (!Object.isNull(request.lasting))
       return this.launchLastingAsync(moduleId, program, launch, request, request.lasting);
     const requested = this.clock.now();
     const library = this.spawnTerminal(program, launch, request);
     const handle = new WatchedPseudoTerminalHandle(library, this.terminalWatchMilliseconds, this.terminalReportMilliseconds, () => this.readExitCodeAsync(moduleId, program, library.pid));
-    const terminal = new PseudoTerminal(handle, program, new Date(), t => this.stopTerminalAsync(t), this.readForegroundGroupAsync, this.readForegroundAsync);
+    const terminal = new PseudoTerminal(handle, program, new Date(), t => this.stopTerminalAsync(t), this.readForegroundGroupAsync, this.readForegroundAsync,
+      null, undefined, this.readFolderAsync);
     const terminalConsole = new PseudoTerminalConsole(library, this.platform);
     const exitTime = terminal.exited.then(() => this.clock.now());
     await ProcessSupervisor.waitForProcessAsync(handle, terminal, request.signal);
@@ -366,15 +383,7 @@ export class ProcessSupervisor {
     this.ender.adopt(handle.pid, false);
     if (this.platform !== Resources.windowsPlatform)
       handle.watch(t => this.diagnostics.write(Resources.formatProcessDiagnostic(moduleId, program, handle.pid, t)));
-    let record: ProcessRecord;
-    try {
-      record = this.records.add(moduleId, handle.pid, program, launch.executable, this.clock.boot, requested, created, this.clock.offset());
-    }
-    catch (error) {
-      this.ender.release(handle.pid);
-      this.abandon(moduleId, program, handle, terminal, terminalConsole);
-      throw error;
-    }
+    const record = this.records.add(moduleId, handle.pid, program, launch.executable, this.clock.boot, requested, created, this.clock.offset());
     this.claim(record);
     const askToEnd = (): void => {
       terminal.resume();
@@ -390,8 +399,9 @@ export class ProcessSupervisor {
       void terminal.exited.then(() => listener[Symbol.dispose]());
     }
     void terminal.exited.then(t => {
+      const exitedAt = this.clock.now();
       this.releaseConsole(terminalConsole, record);
-      this.track(moduleId, this.handleExitAsync(terminal, record, terminal.started, t.isClean));
+      this.track(moduleId, this.handleExitAsync(terminal, record, terminal.started, t.isClean, exitedAt).then(() => undefined));
     });
     return terminal;
   }
@@ -405,10 +415,10 @@ export class ProcessSupervisor {
     let handle: RemoteTerminalHandle;
     try {
       handle = await link.startAsync(new HeldTerminalStart(name, lasting.libraryUrl, launch.executable, [...launch.arguments], request.commandLine ?? null,
-        request.columns, request.rows, request.workingFolder, request.environment, request.inheritsCursor));
+        request.columns, request.rows, request.workingFolder, request.environment, request.inheritsCursor), () => this.checkStart(moduleId, request.program, undefined));
     }
     catch (error) {
-      if (error instanceof PseudoTerminalKeyTakenException)
+      if (error instanceof ProcessStartException)
         throw error;
       throw new ProcessStartFailedException(program, new ExceptionOptions(error));
     }
@@ -417,7 +427,7 @@ export class ProcessSupervisor {
 
   private createLasting(link: HeldTerminalLink, name: HeldTerminalName, handle: RemoteTerminalHandle, program: string, started: Date): PseudoTerminal {
     return new PseudoTerminal(handle, program, started, t => ProcessSupervisor.endLastingAsync(link, name, t), this.readForegroundGroupAsync, this.readForegroundAsync,
-      name.key, handle.detached);
+      name.key, handle.detached, this.readFolderAsync);
   }
 
   private async endAllLastingAsync(): Promise<void> {
@@ -598,17 +608,6 @@ export class ProcessSupervisor {
     }
   }
 
-  private record(child: ChildProcessWithoutNullStreams, moduleId: string, program: string, executable: string, requested: number, created: number): ProcessRecord {
-    try {
-      return this.records.add(moduleId, Number(child.pid), program, executable, this.clock.boot, requested, created, this.clock.offset());
-    }
-    catch (error) {
-      this.ender.release(Number(child.pid));
-      child.kill(Resources.killSignal);
-      throw error;
-    }
-  }
-
   private stopAsync(owned: OwnedProcess): Promise<void> {
     const running = this.running.get(owned);
     if (Object.isUndefined(running))
@@ -618,15 +617,17 @@ export class ProcessSupervisor {
     return stop;
   }
 
-  private async handleExitAsync(owned: OwnedProcess | PseudoTerminal, record: ProcessRecord, started: Date, isClean: boolean): Promise<void> {
+  private async handleExitAsync(owned: OwnedProcess | PseudoTerminal, record: ProcessRecord, started: Date, isClean: boolean,
+    exited: number): Promise<KeptProgram | null> {
     if (!this.running.delete(owned))
-      return;
-    this.unrenewed.delete(record);
+      return null;
     this.watch();
+    let left: KeptProgram | null = null;
     try {
-      const ended = await this.ender.endAfterExitAsync(record, isClean);
+      const ended = await this.ender.endAfterExitAsync(record, isClean, exited);
       if (ended instanceof KeptProgram) {
         this.kept.set(ended, started);
+        left = ended.members.length > 0 ? ended : null;
         void this.releaseAsync(ended);
       }
       else
@@ -637,15 +638,97 @@ export class ProcessSupervisor {
       this.report(record, error);
     }
     this.publish();
+    return left;
+  }
+
+  private async leaveAsync(kept: KeptProgram): Promise<LeftProgram | null> {
+    if (this.platform === Resources.windowsPlatform && await ProcessSignals.waitForAsync(kept.ended, Resources.processSettleMilliseconds) === LeftProgramEnd.Ended)
+      return null;
+    this.follow(kept);
+    return new LeftProgram(kept.ended, () => this.stopLeftAsync(kept));
+  }
+
+  private follow(kept: KeptProgram): void {
+    this.followed.add(kept);
+    if (this.isFollowing)
+      return;
+    this.isFollowing = true;
+    void this.followAllAsync();
+  }
+
+  private async followAllAsync(): Promise<void> {
+    let unread: readonly ProcessRecord[] = [];
+    while (this.followed.size > 0) {
+      await delay(this.followMilliseconds, undefined, { ref: false });
+      for (const kept of [...this.followed].filter(t => !this.kept.has(t)))
+        this.followed.delete(kept);
+      const followed = [...this.followed];
+      const endings = await this.ender.followAsync(followed);
+      const failed = endings.filter(t => !Object.isUndefined(t.failure));
+      for (const ending of failed.filter(t => !unread.includes(t.record)))
+        this.report(ending.record, ending.failure);
+      unread = failed.map(t => t.record);
+      for (const kept of followed.filter(t => endings.some(u => u.record === t.record) && !unread.includes(t.record)))
+        this.finishKept(kept, endings);
+    }
+    this.isFollowing = false;
+  }
+
+  private stopLeftAsync(kept: KeptProgram): Promise<readonly number[]> {
+    const stop = this.endLeftAsync(kept);
+    this.track(kept.record.moduleId, stop.then(() => undefined));
+    return stop;
+  }
+
+  private async endLeftAsync(kept: KeptProgram): Promise<readonly number[]> {
+    if (!this.kept.has(kept))
+      return await ProcessSupervisor.leftOfAsync(kept);
+    try {
+      const endings = await this.ender.stopKeptAsync(kept);
+      const failed = endings.filter(t => !Object.isUndefined(t.failure));
+      const remaining = endings.flatMap(t => t.remaining);
+      for (const ending of failed)
+        this.report(kept.record, ending.failure);
+      if (failed.length > 0)
+        return kept.members.map(t => t.processId);
+      if (remaining.length > 0) {
+        this.write(kept.record, Resources.formatProcessesRemaining(remaining));
+        return remaining;
+      }
+      this.finishKept(kept, endings);
+      return await ProcessSupervisor.leftOfAsync(kept);
+    }
+    catch (error) {
+      this.report(kept.record, error);
+      return kept.members.map(t => t.processId);
+    }
+  }
+
+  private static async leftOfAsync(kept: KeptProgram): Promise<readonly number[]> {
+    await kept.ended;
+    return kept.left;
+  }
+
+  private static settle(kept: KeptProgram, endings: readonly ProcessEnding[]): void {
+    const own = endings.filter(t => t.record === kept.record);
+    const isUnsure = own.length === 0 || own.some(t => !Object.isUndefined(t.failure));
+    const left = isUnsure ? kept.members.map(t => t.processId) : own.flatMap(t => [...t.remaining, ...t.left]);
+    kept.finish(isUnsure || left.length > 0 ? LeftProgramEnd.Lost : LeftProgramEnd.Ended, left);
+  }
+
+  private finishKept(kept: KeptProgram, endings: readonly ProcessEnding[]): void {
+    if (!this.kept.delete(kept))
+      return;
+    this.finishAll(endings.filter(t => t.record === kept.record));
+    ProcessSupervisor.settle(kept, endings);
+    this.publish();
   }
 
   private async releaseAsync(kept: KeptProgram): Promise<void> {
     try {
       const endings = await this.ender.releaseKeptAsync(kept);
-      if (Object.isNull(endings) || !this.kept.delete(kept))
-        return;
-      this.finishAll(endings);
-      this.publish();
+      if (!Object.isNull(endings))
+        this.finishKept(kept, endings);
     }
     catch (error) {
       this.report(kept.record, error);
@@ -655,16 +738,15 @@ export class ProcessSupervisor {
   private async endAsync(running: readonly RunningProcess[], kept: readonly KeptProgram[]): Promise<readonly ProcessEnding[] | null> {
     if (running.length === 0 && kept.length === 0)
       return [];
-    for (const [key, item] of [...this.running].filter(([, t]) => running.includes(t))) {
+    for (const [key] of [...this.running].filter(([, t]) => running.includes(t)))
       this.running.delete(key);
-      this.unrenewed.delete(item.record);
-    }
     this.watch();
     for (const item of kept)
       this.kept.delete(item);
     this.publish();
+    let endings: readonly ProcessEnding[] = [];
     try {
-      const endings = await this.ender.stopAsync(running, kept);
+      endings = await this.ender.stopAsync(running, kept);
       this.finishAll(endings);
       return endings;
     }
@@ -674,6 +756,8 @@ export class ProcessSupervisor {
       return null;
     }
     finally {
+      for (const item of kept)
+        ProcessSupervisor.settle(item, endings);
       await Promise.all(running.map(t => ProcessSignals.waitForAsync(t.exitTime, this.endMilliseconds)));
     }
   }
@@ -685,7 +769,7 @@ export class ProcessSupervisor {
   }
 
   private watch(): void {
-    if (this.running.size > 0) {
+    if (this.running.size > 0 || this.records.isOwed) {
       this.seeing ??= setInterval(() => this.markSeen(), this.seenMilliseconds).unref();
       return;
     }
@@ -694,16 +778,14 @@ export class ProcessSupervisor {
   }
 
   private markSeen(): void {
-    const records = [...this.running.values()].map(t => t.record);
-    try {
-      this.records.markSeen(records, this.clock.now(), this.clock.offset());
-    }
-    catch (error) {
-      for (const record of records.filter(t => !this.unrenewed.has(t))) {
-        this.unrenewed.add(record);
-        this.report(record, error);
-      }
-    }
+    this.watch();
+    this.records.markSeen([...this.running.values()].map(t => t.record), this.clock.now(), this.clock.offset());
+  }
+
+  private reportUnsaved(reason: string, isFirst: boolean): void {
+    this.watch();
+    if (isFirst)
+      this.diagnostics.write(Resources.formatProcessRecordsNotSaved(reason));
   }
 
   private finishAll(endings: readonly ProcessEnding[]): void {

@@ -268,6 +268,13 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The group's actions follow its last tab, as in a title bar's tab group, and the row stays a drag region from them to the search field.
   The row stays a drag region between and around the tabs, and only the tabs and buttons leave it: on Windows the row ends before the system's controls, on macOS it starts after the traffic lights and the app's name and icon, and on Linux the window's own controls stay at its end.
   Every other document group keeps its tab row, and a module that needs something else in the row than tabs has no place for it yet.
+- An app whose `titleBar` also sets `tabStyle` to `"browser"` draws that row as a browser's: every tab takes an equal share of the row up to the kit's tab width, 16rem, and shrinks down to 4.5rem, and only then does the row overflow and scroll, with the overflow list.
+  Every tab shows its close button at rest too, except where a marker, such as unsaved, waiting for an answer or a view at work, takes the button's place until the tab is hovered or focused.
+  The new-tab button and the group's other row commands follow the last tab, and stay in sight at the row's end while it overflows, instead of folding into the overflow list; the tabs scroll only up to them, never under them.
+  The search field leaves the row, and the command list still opens with its key and from the menu; in its place the row keeps 6rem of drag region after the group's actions, before the row's own actions and the window's controls, that the tabs never cover, and the empty part of the tab row after the new-tab button drags the window too.
+- An app whose `titleBar` sets `panelActions` to false leaves the Panel actions, the group's menu button and its place in the overflow list, out of the window row's tab group, whichever tab is active; the tab's actions stay on its context menu and in the View menu, and every other group keeps its Panel actions.
+- The View menu lists every panel the layout button lists, each view without instances, in the same order and checked while it is open, so opening or closing a panel anywhere changes the check in both.
+  They stand under the docks' rows, in a submenu, Panels, or in View itself, as the shared setting `desktop.viewPanels`, Panels in the View menu, chooses: `Submenu`, the default, or `List`.
 - On Windows and Linux the menus show at the start of the window row, as a menu bar or a menu button, or not at all, as the shared setting `desktop.menuBar` chooses.
   F10 or a lone Alt focuses the first menu or the menu button, and Alt with a menu's access letter opens that menu with its first row focused, or its checked row as ArrowDown does, from the menu button's list when the bar is folded or a button, from anywhere in the window, a field in a document's page included; Escape closes the menu, and Escape again gives the focus back to where it was.
   A `&` before a letter or digit in a menu place's title marks its access letter, `&&` shows one `&` and any other `&` stays as it is; a menu without a mark, or whose letter a menu before it in the bar already marks, takes the first letter or digit of its title that no marked menu and no menu before it holds, and Desktop's own menus mark the F of File, the E of Edit, the V of View, the W of Window and the H of Help.
@@ -306,15 +313,16 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 
 - An app hides any of Noldova Desktop's own menu groups with `desktop.product.hiddenMenuGroups` in the root `package.json`, as [BUILD.md](BUILD.md) says, and a module places its own groups next to those in the places it may add to with `after` and `before`, as [MODULES.md](MODULES.md#menus-and-toolbars) says.
   These names are public; they are, place by place:
-  - `desktop.file`: `desktop.new` and `desktop.close`.
+  - `desktop.file`: `desktop.new` and `desktop.close`, and on Windows and Linux `desktop.quit`.
   - `desktop.edit`, on Windows and Linux, since macOS gives its own Edit menu: `desktop.editing`.
-  - `desktop.view`: `desktop.search`, `desktop.modules`, `desktop.docks` with the docks' switches, `desktop.maximizeDock`, `desktop.bottomDock`, `desktop.groups`, `desktop.viewToolbars` and `desktop.layout`.
-  - `desktop.help`: `desktop.support`, and on Windows and Linux `desktop.updates`.
+  - `desktop.view`: `desktop.search`, `desktop.modules`, `desktop.docks` with the docks' switches, `desktop.maximizeDock`, `desktop.viewPanels` with the panels, `desktop.bottomDock`, `desktop.groups`, `desktop.viewToolbars` and `desktop.layout`.
+  - `desktop.help`: `desktop.support`, and on Windows and Linux `desktop.updates` and `desktop.about`.
   - The macOS application menu, `desktop.app`: `desktop.updates`, `desktop.settings` and `desktop.commandLine`.
   - `desktop.tab`: `desktop.tabArrange`, `desktop.tabToolbars` and `desktop.tabClose`; its submenus `desktop.tabMoveTo`, `desktop.tabSplit` and `desktop.tabDock`: `desktop.tabDestinations`, `desktop.tabSplitEdges` and `desktop.tabDockSides`.
   - `desktop.field`: `desktop.fieldSpelling` and `desktop.fieldEditing`.
   - `desktop.link`: `desktop.linkOpen`.
-  - `desktop.layoutMenu`: `desktop.layoutDocks`, `desktop.layoutViews` and `desktop.layoutReset`; the window row shows no layout button when the menu has no rows.
+  - `desktop.layoutMenu`: `desktop.layoutDocks`, `desktop.layoutViews` and `desktop.layoutReset`; the window row shows no layout button when the menu has no rows, and none on macOS when the app sets `hideMacLayoutButton`, as [BUILD.md](BUILD.md#an-apps-inputs) says.
+  - `desktop.panels`, the View menu's Panels: `desktop.panelList`.
   - `desktop.toolbars`: `desktop.toolbarList`; `desktop.toolbar`: `desktop.toolbarMove`, `desktop.toolbarHide` and `desktop.toolbarsSubmenu`.
 - A command that only hidden groups run also loses its default keys, which go to the next command that asks for them, and its row in the command list; it stays registered, so a key the person gives it, a button or a module that may run it still does.
   A command that a shown group also runs keeps both: the docks' switches stand in `desktop.docks` and in `desktop.layoutDocks`, so an app that wants them gone hides both.
@@ -412,6 +420,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   An item the module's check refuses keeps the field open with the typed text and the message under the field; a stored item it refuses shows the message under that item, which describes the item's Edit.
 - About shows the app's logo left of its name and version, the icon drawn dark in light mode and the one drawn light in dark mode, then the one-line description the app gives, the platform and processor, the links to the app's website, named by its host, and to its Releases, the update's state, and under Licenses the text the app gives and **Show license files**; it shows only what the app gives in `desktop.product.about`, as [BUILD.md](BUILD.md#an-apps-inputs) says, and its links open in the system's browser through the window's one path for links.
   **Show license files** asks the main process to open the `licenses` folder an installed app ships in its resources, its own license and the third-party notices; a development build has none, and About then says the files didn't open.
+  On Windows and Linux, `desktop.openAbout`, About with the app's name, is Help's last row and opens Settings on it, enabled while Settings is registered; macOS has its own About in the app's menu, so the command isn't offered there.
+  On Windows and Linux, `desktop.quit` is File's last row, Exit on Windows and Quit on Linux, where its key is Ctrl+Q; it quits the app as macOS's own Quit does, asking first about work that still runs and unsaved text, and isn't offered on macOS.
 - Keyboard shortcuts lists every command with its owner and key; each change writes `desktop.keyBindings` whole, in one write.
   Reading `desktop.keyBindings` keeps every valid entry and skips the rest: a value that isn't an object reads as no bindings, and an entry whose command isn't a qualified name or whose key isn't a key chord it can bind or `null` is left out, so one bad entry the person wrote never loses the others.
   Each skipped value or entry goes to the window's error log with its command and the reason, each time the setting is read.
@@ -447,6 +457,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   When a dialog opens or closes while the runtime starts again and the startup card moves above it or back, focus on one of the card's buttons, such as Try again, moves with the card, even when the browser has already taken focus off the button, which the opening dialog made inert.
 - When the runtime is ready again, the window asks each window part it keeps, in module order, whether it continues, with `reconnectAsync`.
   A part that continues keeps its views and their unsaved input, and first reads again everything it took from the runtime, since the events sent meanwhile are lost.
+  While it decides, `listOpenDocumentsAsync` answers it at once, so it can tell the runtime which of its documents are open; only a part that activates waits for the saved layout.
+  When the runtime went away before the window had read the saved layout, that answer is `null`, never a list without the saved documents; what the part asked while it activated is still answered once the layout is in place.
   A part that answers false, or fails, is built again with every part that depends on it, and only their tabs load again.
   The window tells each part that continued that a module it optionally depends on turned off right after that module's part deactivates, or, for a module without a window part, once the parts that stop have deactivated, and, once every part is active, which turned on, through `onDependencyChanged`, as [MODULES.md](MODULES.md#optional-dependencies) says; so a part never reads a withdrawn dependency as active while later parts activate.
 - A request that fails with `Disconnected` while the runtime is away changes nothing and reports nothing; the window reads again once the runtime is ready.

@@ -11,6 +11,7 @@ import type { Readable, Writable } from "node:stream";
 
 import "@noldova/context.core";
 
+import type { LeftProgram } from "./left-program.js";
 import type { ProcessExit } from "./process-exit.js";
 
 export class OwnedProcess {
@@ -22,14 +23,17 @@ export class OwnedProcess {
   public readonly program: string;
   public readonly started: Date;
   public readonly exited: Promise<ProcessExit>;
+  public readonly left: Promise<LeftProgram | null>;
 
-  public constructor(child: ChildProcessWithoutNullStreams, program: string, started: Date, exited: Promise<ProcessExit>, stop: (process: OwnedProcess) => Promise<void>) {
+  public constructor(child: ChildProcessWithoutNullStreams, program: string, started: Date, exited: Promise<ProcessExit>, stop: (process: OwnedProcess) => Promise<void>,
+    left: Promise<LeftProgram | null> = exited.then(() => null)) {
     this.child = child;
     this.stop = stop;
     this.processId = Number(child.pid);
     this.program = program;
     this.started = started;
     this.exited = exited;
+    this.left = left;
   }
 
   public get input(): Writable {

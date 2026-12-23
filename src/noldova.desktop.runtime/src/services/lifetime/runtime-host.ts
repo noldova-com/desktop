@@ -32,6 +32,7 @@ import { ClientSettings } from "../../models/client-settings.js";
 import type { Endpoint } from "../../models/endpoint.js";
 import type { EventChannel } from "../../models/event-channel.js";
 import type { ModuleDeclaration } from "../../models/module-declaration.js";
+import type { PermissionRevocation } from "../../models/permission-revocation.js";
 import { ProcessSettings } from "../../models/process-settings.js";
 import { ProductInfo } from "../../models/product-info.js";
 import { Refusal } from "../../models/refusal.js";
@@ -55,6 +56,7 @@ import { StartupTimeline } from "../diagnostics/startup-timeline.js";
 import { BackupChecks } from "../database/backup-checks.js";
 import { BackupDays } from "../database/backup-days.js";
 import { BackupRetention } from "../database/backup-retention.js";
+import { DailyBackups } from "../database/daily-backups.js";
 import { ShellDatabase } from "../database/shell-database.js";
 import { ShellMigrations } from "../database/shell-migrations.js";
 import type { UncheckedBackup } from "../database/unchecked-backup.js";
@@ -129,7 +131,6 @@ import { WindowStateForgetMethod } from "../window-state/window-state-forget-met
 import { WindowStateReadMethod } from "../window-state/window-state-read-method.js";
 import { WindowStateStore } from "../window-state/window-state-store.js";
 import { WindowStateWriteMethod } from "../window-state/window-state-write-method.js";
-import { WindowStateWriter } from "../window-state/window-state-writer.js";
 import { WorkMethod } from "../work/work-method.js";
 import { WorkTracker } from "../work/work-tracker.js";
 import { AppImageCopyCleanup } from "./app-image-copy-cleanup.js";
@@ -170,7 +171,10 @@ export class RuntimeHost implements IIdleParticipant {
   private checks: BackupChecks | null = null;
   private readonly damagedOwners: Set<string> = new Set();
   private readonly days: BackupDays;
+  private readonly daily: DailyBackups;
   private backupWork: Promise<void> = Promise.resolve();
+  private owedNotice: string = String.empty;
+  private owedCount: number = 0;
   private discovery: RuntimeDiscovery | null = null;
   private movingAside: Promise<void> | null = null;
   private isStopping: boolean = false;
@@ -256,11 +260,13 @@ export class RuntimeHost implements IIdleParticipant {
     const notificationsChanged = this.events.declare(ShellEvents.notifications);
     this.notifications = new NotificationCenter(
       t => notificationsChanged.publish(new NotificationBroadcast(t.notifications, this.notificationSettings.quietDevices, this.notificationSettings.mutedModules, this.notifications.sequence).toJson()), () => new Date(), randomUUID);
+    this.daily = new DailyBackups(lock.dataDirectory, log.diagnostics,
+      (t, u, v) => this.meetDamage(t, new DatabaseDamagedException(this.nameOf(t), u, Resources.sqliteCorruptCode, v)));
     this.modules = new ModuleHost(
       declarations, lock.dataDirectory, this.methods, this.events, this.commands, this.notifications, new PackageRuntimePartLoader(), log.diagnostics,
       this.work, new DiagnosticRedactor(homedir(), [ProductInfo.current.name]), this.server.closures, this.webViews, new PermissionCenter(ProductInfo.current.permissionsModule),
       this.grants, this.secrets, appSurface, platform, noldovaDesktop, this.server.windowKeys, this.awake, progress, this.trash,
-      (t, u) => this.meetDamage(t, u), this.updates);
+      (t, u) => this.meetDamage(t, u), this.updates, t => this.daily.open(t));
     this.quit = new QuitRelay(this.server, this.events.declare(ShellEvents.quitting));
     this.methods.register(ShellMethods.stop, new StopMethod(this.work, t => this.server.countOtherClients(t) - this.quit.countWaiting(t), (t, u) => this.quit.recordStop(t.connection, u.quitsAll), t => this.requestStop(t)));
     this.methods.register(ShellMethods.quit, new QuitMethod(this.quit));
@@ -497,6 +503,7 @@ export class RuntimeHost implements IIdleParticipant {
       await this.trimBackupsAsync(this.database);
       await this.countDayAsync(this.checks);
       this.checks.start();
+      this.daily.start(this.checks);
     }
     this.checkIdle();
   }
@@ -521,7 +528,8 @@ export class RuntimeHost implements IIdleParticipant {
 
   private finishDaysAsync(backup: UncheckedBackup, file: string, problem: string | null): Promise<void> {
     if (Object.isNull(problem))
-      this.backupWork = this.backupWork.then(() => this.days.removeAsync(backup));
+      this.backupWork = this.backupWork.then(() => this.modules.runBetweenSwitchesAsync(
+        () => this.days.removeAsync(backup, (t, u) => this.daily.isAwaitedAsync(t, u))));
     else
       this.meetDamage(backup.owner, new DatabaseDamagedException(this.nameOf(backup.owner), file, Resources.sqliteCorruptCode, problem));
     return this.backupWork;
@@ -557,6 +565,22 @@ export class RuntimeHost implements IIdleParticipant {
       Resources.formatDatabaseDamagedText(checked), NotificationSeverity.Error, null, [], null));
   }
 
+  private tellPermissionsOwed(owed: readonly PermissionRevocation[]): void {
+    const isMore = owed.length > this.owedCount;
+    this.owedCount = owed.length;
+    if (owed.length === 0) {
+      this.notifications.dismiss(this.owedNotice);
+      return;
+    }
+    const names = new Set(owed.map(t => Resources.formatOwedPermission(this.nameOf(t.action.slice(0, t.action.indexOf(Resources.permissionActionSeparator))), t.action, t.subject)));
+    const post = new NotificationPost(ShellNotifications.permissionNotSaved, Resources.permissionsOwedKey, Resources.permissionsOwedTitle,
+      Resources.formatPermissionsOwedText([...names]), NotificationSeverity.Error, null, [], null);
+    if (isMore)
+      this.owedNotice = this.notifications.post(post);
+    else
+      this.notifications.update(this.owedNotice, post);
+  }
+
   private nameOf(owner: string): string {
     return owner === Resources.reservedModuleId ? ProductInfo.current.name : this.declarations.find(t => t.id === owner)?.displayName ?? owner;
   }
@@ -573,11 +597,11 @@ export class RuntimeHost implements IIdleParticipant {
   private async performMoveAsideAsync(): Promise<void> {
     await DataDirectoryInspector.moveAsideAsync(this.lock);
     this.database = await ShellDatabase.openAsync(this.lock, ShellMigrations.all, new Date(), this.log.diagnostics);
-    await this.activateModulesAsync(this.database, this.registerShellFacilities(this.database));
+    this.daily.start(await this.activateModulesAsync(this.database, this.registerShellFacilities(this.database)));
     setImmediate(() => this.server.admit());
   }
 
-  private async activateModulesAsync(database: ShellDatabase, settings: SettingsService): Promise<void> {
+  private async activateModulesAsync(database: ShellDatabase, settings: SettingsService): Promise<BackupChecks> {
     const diagnostics = this.log.diagnostics;
     const terminalHost = new TerminalHostConnector(this.lock.dataDirectory, this.platform, this.environment, ChildProcessStarter.create(this.platform), this.identity,
       new ClientSettings(), diagnostics.write.bind(diagnostics));
@@ -588,7 +612,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.programs, new ProgramsMethod(() => processes.status));
     const preparation = new UpdatePreparation(
       this.server, this.presence, processes, this.updating, this.updateEnded, this.updates,
-      this.serverSettings.updateSaveWait, this.serverSettings.updateBarrierHolderCheckInterval, this.installationFolder);
+      this.serverSettings.updateSaveWait, this.serverSettings.updateBarrierHolderCheckInterval, this.installationFolder, this.platform);
     this.preparation = preparation;
     this.methods.register(ShellMethods.update, new UpdateMethod(preparation));
     this.methods.register(ShellMethods.updateSaved, new UpdateSavedMethod(preparation));
@@ -609,10 +633,12 @@ export class RuntimeHost implements IIdleParticipant {
     await processes.cleanUpAsync();
     await this.modules.activateAsync(settings, processes, this.timeline);
     await processes.endLastingExceptAsync(this.modules.activeModuleIds);
+    return checks;
   }
 
   private registerShellFacilities(database: ShellDatabase): SettingsService {
-    const store = new WindowStateStore(database, new WindowStateWriter(this.lock.dataDirectory.shellDatabase), this.log.diagnostics);
+    database.shellSaves.start();
+    const store = new WindowStateStore(database, this.log.diagnostics);
     this.windowStates = store;
     const settings = new SettingsService(database, [...ShellSettings.definitionsFor(this.platform), ...this.modules.settingDefinitions.map(t => ProductInfo.current.withAppDefault(t))], this.log.diagnostics);
     KeyBindingMoves.move(settings, this.declarations);
@@ -639,12 +665,12 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.dismissNotification, new DismissNotificationMethod(this.notifications));
     this.methods.register(ShellMethods.markNotificationsRead, new MarkNotificationsReadMethod(this.notifications));
     this.methods.register(ShellMethods.clearNotifications, new ClearNotificationsMethod(this.notifications));
-    this.modules.tools.permissions.open(new RememberedPermissionStore(database));
-    this.secrets.open(new SecretTable(database));
+    this.modules.tools.permissions.open(new RememberedPermissionStore(database, randomUUID, () => new Date(), this.log.diagnostics, t => this.tellPermissionsOwed(t)));
+    this.secrets.open(new SecretTable(database, this.log.diagnostics));
     this.methods.register(ShellMethods.saveSecret, new SaveSecretMethod(this.secrets));
     this.methods.register(ShellMethods.removeSecret, new RemoveSecretMethod(this.secrets));
     this.methods.register(ShellMethods.secretStatus, new SecretStatusMethod(this.secrets));
-    const recent = new RecentCommandsStore(database);
+    const recent = new RecentCommandsStore(database, this.log.diagnostics);
     this.methods.register(ShellMethods.recentCommands, new RecentCommandsMethod(recent));
     this.methods.register(ShellMethods.recordCommand, new RecordCommandMethod(recent, this.events.declare(ShellEvents.recentCommandsChanged)));
     return settings;
@@ -675,12 +701,16 @@ export class RuntimeHost implements IIdleParticipant {
       endsLasting = this.preparation?.isUpdating === true || (this.quit.hasQuit && !this.keepsTerminalsOnQuit);
     });
     await steps.runAsync(() => this.server.closeAsync());
+    await steps.runAsync(() => this.daily.end());
     await steps.runAsync(() => this.modules.deactivateAsync());
     await steps.runAsync(() => this.checks?.endAsync());
     await steps.runAsync(() => this.backupWork);
     await steps.runAsync(() => this.processes?.stopAllAsync(endsLasting));
     await steps.runAsync(() => Object.isNull(this.discovery) ? null : this.publisher.withdrawAsync(this.discovery));
+    await steps.runAsync(() => this.modules.tools.permissions.end());
     await steps.runAsync(() => this.windowStates?.[Symbol.asyncDispose]());
+    await steps.runAsync(() => this.processes?.saveRecordsAsync());
+    await steps.runAsync(() => this.database?.shellSaves.endAsync());
     await steps.runAsync(() => this.database?.close());
     await steps.runAsync(() => RuntimeHost.closeAsync(this.log, this.copyRecord));
     await steps.runAsync(() => this.lock.release());

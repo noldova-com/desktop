@@ -276,6 +276,30 @@ export declare class SaveNotFlushedException extends RuntimeException {
 }
 
 /**
+ * The exception thrown when changes are in effect but can't be saved, such as while the disk is full.
+ */
+export declare class ChangesNotSavedException extends RuntimeException {
+  /**
+   * Why they weren't saved, in SQLite's or the runtime's words.
+   */
+  public readonly reason: string;
+
+  /**
+   * Creates the exception, with its message from the package's own text.
+   *
+   * @param reason Why they weren't saved.
+   * @param options The failure that caused it, if any.
+   * @example
+   * ```ts
+   * import { ChangesNotSavedException } from "@noldova/desktop.runtime";
+   *
+   * export const failure: ChangesNotSavedException = new ChangesNotSavedException("database or disk is full");
+   * ```
+   */
+  public constructor(reason: string, options?: ExceptionOptions);
+}
+
+/**
  * The exception thrown when SQLite fails to read or write a database's files,
  * its "disk I/O error", so the failure names the file and SQLite's extended
  * code, such as 266 for a failed read. It keeps the SQLite error as its cause,
@@ -1368,6 +1392,47 @@ export declare class SystemCommand {
 }
 
 /**
+ * How the daily backup of a module's database stands, as {@link IModuleDailyBackup.readStatusAsync} answers.
+ */
+export declare class DailyBackupStatus {
+  /**
+   * The newest daily backup that passed its check, or `null` when there is none.
+   */
+  public readonly file: string | null;
+
+  /**
+   * When that backup was made, as an ISO 8601 time, or `null` when there is none.
+   */
+  public readonly madeAt: string | null;
+
+  /**
+   * That backup's size in bytes, or `null` when there is none.
+   */
+  public readonly size: number | null;
+
+  /**
+   * Why the last try since the runtime started made no backup, in words for the person, or `null` when it made one or there was no try.
+   */
+  public readonly problem: string | null;
+
+  /**
+   * Describes how a daily backup stands.
+   *
+   * @param file The newest daily backup that passed its check, or `null`.
+   * @param madeAt When it was made, or `null`.
+   * @param size Its size in bytes, or `null`.
+   * @param problem Why the last try made none, or `null`.
+   * @example
+   * ```ts
+   * import { DailyBackupStatus } from "@noldova/desktop.runtime";
+   *
+   * export const none: DailyBackupStatus = new DailyBackupStatus(null, null, null, null);
+   * ```
+   */
+  public constructor(file: string | null, madeAt: string | null, size: number | null, problem: string | null);
+}
+
+/**
  * The layout of a data directory: where the ownership database, the shell
  * database, the discovery file, backups and module folders live.
  */
@@ -2216,6 +2281,75 @@ export declare class ShellDatabase extends MigratedDatabase {
    * ```
    */
   public static openAsync(lock: OwnershipLock, migrations: readonly Migration[], moment?: Date, diagnostics?: Writable, progress?: StartProgress): Promise<ShellDatabase>;
+
+  private constructor();
+
+  /**
+   * Saves changes on a thread of the runtime's, so the calling thread never waits for another connection or the disk.
+   * The programs' records and window state are saved this way.
+   *
+   * @example
+   * ```ts
+   * import type { ShellDatabase } from "@noldova/desktop.runtime";
+   *
+   * export function start(database: ShellDatabase): void {
+   *   database.shellSaves.start();
+   * }
+   * ```
+   */
+  public get shellSaves(): IShellSaves;
+
+  /**
+   * Runs a statement as {@link MigratedDatabase.run} does, its commit flushed to disk before it returns, and counts it
+   * for the thread that copies the write-ahead log into the file.
+   *
+   * @param statement The SQL statement, with `?` placeholders.
+   * @param values The placeholders' values, in order.
+   * @returns How many rows changed and the last inserted row id.
+   * @throws Error synchronously when the statement fails, the database is closed, or the first write's flush fails; the
+   *   statement then changed nothing.
+   * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
+   * @example
+   * ```ts
+   * import type { ShellDatabase } from "@noldova/desktop.runtime";
+   *
+   * export function forget(database: ShellDatabase): number {
+   *   return Number(database.run("DELETE FROM window_states WHERE device = ?", "device-1").changes);
+   * }
+   * ```
+   */
+  public override run(statement: string, ...values: SQLInputValue[]): StatementResultingChanges;
+}
+
+/**
+ * One statement that changes the shell's database, for {@link IShellSaves.saveAsync}.
+ */
+export declare class ShellChange {
+  /**
+   * The SQL statement, with `?` placeholders.
+   */
+  public readonly statement: string;
+
+  /**
+   * The placeholders' values, in order.
+   */
+  public readonly values: readonly SQLInputValue[];
+
+  /**
+   * Creates a change.
+   *
+   * @param statement The SQL statement, with `?` placeholders.
+   * @param values The placeholders' values, in order.
+   * @example
+   * ```ts
+   * import { ShellChange } from "@noldova/desktop.runtime";
+   *
+   * export function forget(device: string): ShellChange {
+   *   return new ShellChange("DELETE FROM window_states WHERE device = ?", device);
+   * }
+   * ```
+   */
+  public constructor(statement: string, ...values: readonly SQLInputValue[]);
 }
 
 /**
@@ -3092,6 +3226,61 @@ export declare class FileIdentity {
    * ```
    */
   public static of(stats: BigIntStats): string;
+}
+
+/**
+ * Tells when a small folder's entries change: a folder watch on Windows and
+ * Linux, and on macOS, where closing a folder watch waits for the system's
+ * answer, a comparison of the entries every 100 ms. The comparisons read the
+ * folder asynchronously and never two at once, so a slow disk delays a change's
+ * notice and not the process; only the first read, as the following starts, is
+ * synchronous. Follow only one small local folder this way, for as long as its
+ * changes matter.
+ */
+export declare class FolderChanges implements Disposable {
+  private constructor();
+
+  /**
+   * Follows the folder's own entries, not those of the folders in it, until
+   * the result is disposed; its watch or timer doesn't keep the process
+   * running.
+   *
+   * @param folder The folder to follow, which must exist.
+   * @param onChange Called after an entry was added, removed, replaced or
+   * written; several changes close together can come as one call. On macOS it
+   * tells what differs between two comparisons, so a file made and removed
+   * between them isn't seen. It isn't called once the following has ended.
+   * @param onFail Called once when the folder can't be followed any longer,
+   * which ends the following.
+   * @param platform The platform it runs on, as `process.platform` names it.
+   * @returns What ends the following when disposed.
+   * @throws Error When the folder can't be followed, such as one that is
+   * missing.
+   * @example
+   * ```ts
+   * import { FolderChanges } from "@noldova/desktop.runtime";
+   *
+   * export function follow(folder: string, onChange: () => void): Disposable {
+   *   return FolderChanges.follow(folder, onChange, console.error, process.platform);
+   * }
+   * ```
+   */
+  public static follow(folder: string, onChange: () => void, onFail: (error: unknown) => void, platform: string): Disposable;
+
+  /**
+   * Ends the following; ending it again changes nothing.
+   *
+   * @example
+   * ```ts
+   * import { FolderChanges } from "@noldova/desktop.runtime";
+   *
+   * export function look(folder: string): void {
+   *   using changes = FolderChanges.follow(folder, console.log, console.error, process.platform);
+   *   console.log(changes);
+   * }
+   * ```
+   */
+  public [Symbol.dispose](): void;
 }
 
 /**
@@ -7546,6 +7735,26 @@ export interface IWindowsProcessApi {
   readCreationTime(handle: bigint): bigint | null;
 
   /**
+   * Reads which process hosts the console a process is attached to, as `NtQueryInformationProcess` tells it.
+   *
+   * Windows doesn't document this value.
+   * A process that isn't attached to a console, such as a windowed app, can answer the id of the process that started it, so compare the answer with a console host you know.
+   *
+   * @param handle A handle from {@link IWindowsProcessApi.openProcess}.
+   * @returns The console host's process id, or `null` when the process has none or it could not be read.
+   * @example
+   * ```ts
+   * import type { IWindowsProcessApi } from "@noldova/desktop.runtime";
+   *
+   * export function sharesConsole(api: IWindowsProcessApi, first: bigint, second: bigint): boolean {
+   *   const host = api.readConsoleHost(first);
+   *   return host !== null && api.readConsoleHost(second) === host;
+   * }
+   * ```
+   */
+  readConsoleHost(handle: bigint): number | null;
+
+  /**
    * Reads the full path of the executable a process runs, as `QueryFullProcessImageNameW` does.
    *
    * @param handle A handle from {@link IWindowsProcessApi.openProcess}.
@@ -7734,6 +7943,158 @@ export interface IWindowsProcessApi {
    * ```
    */
   verifySignatureAsync(file: string): Promise<IWindowsSignature>;
+}
+
+/**
+ * The functions of the runtime's folder watch addon,
+ * `native/<platform>-<arch>/folder-watch.node`, as a {@link NativeAddon} loads
+ * it. Only the macOS builds export them; {@link MacFolderWatch} calls them.
+ */
+export interface IFolderWatchAddon {
+  /**
+   * Starts watching a folder, and returns before the system has started the
+   * watch.
+   *
+   * @param folder The folder's path; a link is followed.
+   * @param isRecursive Whether to report what is below the folder's own entries.
+   * @param listener Called on the thread that asked, with 0 and no names once
+   * the watch runs, 1 and no names when the system refused it, and 2 with the
+   * names of each batch of changes.
+   * @returns The watch, which only {@link IFolderWatchAddon.closeWatch} takes.
+   * @throws {Error} When the folder can't be found; its `code` is the system's,
+   * such as `ENOENT`, or `UNKNOWN` for one the addon doesn't name.
+   * @example
+   * ```ts
+   * import type { IFolderWatchAddon } from "@noldova/desktop.runtime";
+   *
+   * export function start(addon: IFolderWatchAddon, folder: string): unknown {
+   *   return addon.watchFolder(folder, true, (kind, names) => console.log(kind, names));
+   * }
+   * ```
+   */
+  watchFolder(folder: string, isRecursive: boolean, listener: (kind: number, names: unknown) => void): unknown;
+
+  /**
+   * Closes a watch, and returns before the system has stopped it. The listener
+   * is not called again.
+   *
+   * @param watch What {@link IFolderWatchAddon.watchFolder} returned.
+   * @returns Nothing.
+   * @example
+   * ```ts
+   * import type { IFolderWatchAddon } from "@noldova/desktop.runtime";
+   *
+   * export function stop(addon: IFolderWatchAddon, watch: object): void {
+   *   addon.closeWatch(watch);
+   * }
+   * ```
+   */
+  closeWatch(watch: object): unknown;
+}
+
+/**
+ * What a {@link MacFolderWatch} tells its owner, on the thread that opened it.
+ */
+export interface IMacFolderWatchListener {
+  /**
+   * The watch runs. Read the folder now: a change from before this call may
+   * not be reported.
+   */
+  onStarted(): void;
+
+  /**
+   * Something changed.
+   *
+   * @param names The changed files, in the system's order, each relative to the
+   * folder; the folder itself comes under its own base name. `null` says that
+   * the system lost events, so anything in the folder may have changed.
+   */
+  onChanged(names: readonly (string | null)[]): void;
+
+  /**
+   * The system refused to start the watch, so nothing will be reported. The
+   * watch still has to be closed.
+   */
+  onFailed(): void;
+}
+
+/**
+ * Watches a folder on macOS with a file system event stream of its own.
+ * Unlike `fs.watch`, neither closing it nor ending the process waits for the
+ * system's file service, which can take seconds to answer. It never keeps
+ * the process running.
+ */
+export declare class MacFolderWatch implements Disposable {
+  /**
+   * Opens a watch through an addon.
+   *
+   * @param addon The addon, as {@link MacFolderWatch.wrap} wraps it.
+   * @param folder The folder's path; a link is followed.
+   * @param isRecursive Whether to report what is below the folder's own entries.
+   * @param listener Is told that the watch runs, or that it can't, and each
+   * change after that.
+   * @throws {AddonLoadException} When the addon can't be loaded or lacks a
+   * function, as on Windows and Linux.
+   * @throws {Error} When the folder can't be found; its `code` is the system's,
+   * such as `ENOENT`, or `UNKNOWN` for one the addon doesn't name.
+   * @example
+   * ```ts
+   * import { type IMacFolderWatchListener, MacFolderWatch, NativeAddon } from "@noldova/desktop.runtime";
+   *
+   * export function watch(folder: string, listener: IMacFolderWatchListener): MacFolderWatch {
+   *   return new MacFolderWatch(MacFolderWatch.wrap(NativeAddon.locate("folder-watch.node")), folder, true, listener);
+   * }
+   * ```
+   */
+  public constructor(addon: NativeAddon<IFolderWatchAddon>, folder: string, isRecursive: boolean, listener: IMacFolderWatchListener);
+
+  /**
+   * Opens a watch through the package's own addon.
+   *
+   * @param folder The folder's path; a link is followed.
+   * @param isRecursive Whether to report what is below the folder's own entries.
+   * @param listener Is told that the watch runs, or that it can't, and each
+   * change after that.
+   * @returns The watch, to be closed once it isn't needed.
+   * @throws {AddonLoadException} On Windows and Linux.
+   * @throws {Error} When the folder can't be found; its `code` is the system's,
+   * such as `ENOENT`, or `UNKNOWN` for one the addon doesn't name.
+   * @example
+   * ```ts
+   * import { MacFolderWatch } from "@noldova/desktop.runtime";
+   *
+   * export function watch(folder: string, onChanged: () => void): MacFolderWatch {
+   *   return MacFolderWatch.open(folder, true, { onStarted: onChanged, onChanged, onFailed: () => console.error("Not watched.") });
+   * }
+   * ```
+   */
+  public static open(folder: string, isRecursive: boolean, listener: IMacFolderWatchListener): MacFolderWatch;
+
+  /**
+   * Wraps a build of the folder watch addon without loading it.
+   *
+   * @param file The addon's absolute path.
+   * @returns The addon.
+   * @example
+   * ```ts
+   * import { type IFolderWatchAddon, MacFolderWatch, NativeAddon } from "@noldova/desktop.runtime";
+   *
+   * export const addon: NativeAddon<IFolderWatchAddon> = MacFolderWatch.wrap(NativeAddon.locate("folder-watch.node"));
+   * ```
+   */
+  public static wrap(file: string): NativeAddon<IFolderWatchAddon>;
+
+  /**
+   * Closes the watch at once: the listener is not called again, and the system
+   * stops the stream later. Closed streams are stopped one after another, so
+   * at most one thread waits for the system. Closing it again does nothing.
+   */
+  public close(): void;
+
+  /**
+   * Closes the watch, as {@link MacFolderWatch.close} does.
+   */
+  public [Symbol.dispose](): void;
 }
 
 /**
@@ -8091,6 +8452,67 @@ export declare class WindowsElevation {
 }
 
 /**
+ * Tells what the name of a Windows drive stands for, without opening the
+ * drive, so a module can tell a local drive from a network one before it
+ * reads from it.
+ */
+export declare class WindowsDriveReader {
+  /**
+   * Creates the reader for a Windows addon file, without loading it.
+   *
+   * @param platform The platform, as `process.platform` names it; on any but
+   * `win32` the reader answers null without loading the addon.
+   * @param file The addon's absolute path.
+   * @example
+   * ```ts
+   * import { WindowsDriveReader } from "@noldova/desktop.runtime";
+   *
+   * export function createReader(file: string): WindowsDriveReader {
+   *   return new WindowsDriveReader("win32", file);
+   * }
+   * ```
+   */
+  public constructor(platform: string, file: string);
+
+  /**
+   * Creates the reader for this system and the package's own addon, without
+   * loading it.
+   *
+   * @returns The reader, which loads the addon on its first call on Windows.
+   * @example
+   * ```ts
+   * import { WindowsDriveReader } from "@noldova/desktop.runtime";
+   *
+   * export function readSystemDrive(): string | null {
+   *   return WindowsDriveReader.create().readTarget("C:");
+   * }
+   * ```
+   */
+  public static create(): WindowsDriveReader;
+
+  /**
+   * Reads what a drive's name stands for, with Windows' `QueryDosDevice`,
+   * which asks no server.
+   *
+   * @param drive The drive's letter and a colon, such as `C:`.
+   * @returns The device, such as `\Device\HarddiskVolume3` for a local
+   * volume, a name with `\Device\LanmanRedirector` for a share, or
+   * `\??\C:\work` for a drive `subst` made; null for a name that isn't a
+   * drive's, for a drive that doesn't exist, and on macOS and Linux.
+   * @throws {AddonLoadException} When the addon cannot be loaded.
+   * @example
+   * ```ts
+   * import type { WindowsDriveReader } from "@noldova/desktop.runtime";
+   *
+   * export function isLocal(reader: WindowsDriveReader, drive: string): boolean {
+   *   return reader.readTarget(drive)?.startsWith("\\Device\\HarddiskVolume") === true;
+   * }
+   * ```
+   */
+  public readTarget(drive: string): string | null;
+}
+
+/**
  * The runtime's Windows addon, `native/<platform>-<arch>/windows-process.node`,
  * loaded on the first call. Each method is {@link IWindowsProcessApi}'s, and
  * each throws {@link AddonLoadException} when the addon cannot be loaded, lacks
@@ -8176,6 +8598,22 @@ export declare class WindowsProcessApi implements IWindowsProcessApi {
    * ```
    */
   public readCreationTime(handle: bigint): bigint | null;
+
+  /**
+   * Reads which process hosts a process's console; see {@link IWindowsProcessApi.readConsoleHost}.
+   *
+   * @param handle The process's handle.
+   * @returns The console host's process id, or `null` when the process has none or it cannot be read.
+   * @example
+   * ```ts
+   * import type { WindowsProcessApi } from "@noldova/desktop.runtime";
+   *
+   * export function readHost(api: WindowsProcessApi, handle: bigint): number | null {
+   *   return api.readConsoleHost(handle);
+   * }
+   * ```
+   */
+  public readConsoleHost(handle: bigint): number | null;
 
   /**
    * Reads the executable a process runs; see {@link IWindowsProcessApi.readImagePath}.
@@ -8429,6 +8867,135 @@ export interface IRuntimePart {
 }
 
 /**
+ * What a change of the shell's database matters for, which decides its turn and when it counts as saved.
+ */
+export declare enum ShellSaveKind {
+  /**
+   * What must not wait, such as a revoked permission: it goes ahead of every other change and is on the disk before it
+   * counts as saved.
+   */
+  Urgent = "Urgent",
+
+  /**
+   * A program's record, which matters only until the system restarts: it goes ahead of `State` and `Kept`, but after
+   * them as the runtime stops, and the log isn't flushed for it.
+   */
+  Record = "Record",
+
+  /**
+   * What a power loss may undo, such as a window's place: it counts as saved once written, and the log is flushed soon
+   * after it.
+   */
+  State = "State",
+
+  /**
+   * What a person or a module chose to keep, such as a setting or a secret: it is on the disk before it counts as
+   * saved. It keeps its order with `State`.
+   */
+  Kept = "Kept"
+}
+
+/**
+ * Saves changes of the shell's database on two threads of the runtime's, each with its own connection, so a disk that
+ * hangs doesn't hold the calling thread. One writes the changes, and flushes the write-ahead log for the kinds that
+ * need it; the other flushes the log after the rest and copies it into the file.
+ */
+export interface IShellSaves {
+  /**
+   * Whether {@link IShellSaves.endAsync} was called and the last change was written or given up; every later change is
+   * then refused.
+   */
+  readonly hasEnded: boolean;
+
+  /**
+   * Starts the thread that writes, and stops the database's own connection from copying the log into the file; the
+   * other thread starts with the first change that needs it. {@link IShellSaves.saveAsync} calls it too. Calling it
+   * again does nothing. When the thread that writes can't start, the first change tries again and answers why. When the
+   * thread that flushes can't start or ends by a failure, the diagnostics say why and the database's own connection
+   * copies the log again.
+   *
+   * @throws Error synchronously when the database is closed.
+   * @example
+   * ```ts
+   * import type { IShellSaves } from "@noldova/desktop.runtime";
+   *
+   * export function start(saves: IShellSaves): void {
+   *   saves.start();
+   * }
+   * ```
+   */
+  start(): void;
+
+  /**
+   * Writes changes in one transaction, after the changes of their kind given before. A change that fails isn't saved
+   * and doesn't stop the ones after it. When the flush itself failed, the log may still hold the change until the next
+   * write, which the runtime makes by itself within seconds; only a crash before it could bring the change back.
+   *
+   * @param changes The changes, in order.
+   * @param kind What the changes matter for.
+   * @returns A promise of null once the changes are saved, as their kind says, or of why they aren't. It never rejects.
+   * @example
+   * ```ts
+   * import { type IShellSaves, ShellChange, ShellSaveKind } from "@noldova/desktop.runtime";
+   *
+   * export async function forgetAsync(saves: IShellSaves, device: string): Promise<boolean> {
+   *   return await saves.saveAsync([new ShellChange("DELETE FROM window_states WHERE device = ?", device)], ShellSaveKind.State) === null;
+   * }
+   * ```
+   */
+  saveAsync(changes: readonly ShellChange[], kind: ShellSaveKind): Promise<string | null>;
+
+  /**
+   * Waits until no change waits to be written.
+   *
+   * @returns A promise that resolves once each change was written or failed.
+   * @example
+   * ```ts
+   * import type { IShellSaves } from "@noldova/desktop.runtime";
+   *
+   * export function waitAsync(saves: IShellSaves): Promise<void> {
+   *   return saves.settledAsync();
+   * }
+   * ```
+   */
+  settledAsync(): Promise<void>;
+
+  /**
+   * Waits as {@link IShellSaves.settledAsync} does, as the runtime stops: from now on the first change that fails, but
+   * for a program's record, gives up the changes after it, so their waits don't add up; urgent ones already waiting are
+   * still tried unless the failed one was urgent too.
+   *
+   * @returns A promise that resolves once each change was written, failed or was given up.
+   * @example
+   * ```ts
+   * import type { IShellSaves } from "@noldova/desktop.runtime";
+   *
+   * export function finishAsync(saves: IShellSaves): Promise<void> {
+   *   return saves.finishAsync();
+   * }
+   * ```
+   */
+  finishAsync(): Promise<void>;
+
+  /**
+   * Finishes the changes as {@link IShellSaves.finishAsync} does, flushes the log and ends both threads. Close the
+   * database only after it, so the database's own connection is the last one.
+   *
+   * @returns A promise that resolves once both threads have ended; it waits without a limit for a disk that hangs.
+   * @example
+   * ```ts
+   * import type { ShellDatabase } from "@noldova/desktop.runtime";
+   *
+   * export async function closeAsync(database: ShellDatabase): Promise<void> {
+   *   await database.shellSaves.endAsync();
+   *   database.close();
+   * }
+   * ```
+   */
+  endAsync(): Promise<void>;
+}
+
+/**
  * Saves a database's changes in the background: `run` and `transaction` return once SQLite has written the change to
  * its write-ahead log, which outlives a crash of the process, and a thread of the runtime's makes it outlive a power
  * loss. {@link IBackgroundSaves.savedAsync} says when it does; until then a power loss may undo the change, whole.
@@ -8497,6 +9064,60 @@ export interface IBackgroundSaves {
    * ```
    */
   savedAsync(): Promise<void>;
+}
+
+/**
+ * The daily backup of a module's own database: a checked copy, made once a day while the module leaves it on, as `documents/MODULES.md` says.
+ */
+export interface IModuleDailyBackup {
+  /**
+   * Turns the daily backup on or off, as the person's choice says. It is off at each start until the part turns it on. Turning it on makes a
+   * backup soon when the last one is a day old, and turning it off stops one being made and keeps those already there. It turns off when the
+   * part deactivates.
+   *
+   * @param isOn Whether the runtime makes a backup each day.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export function follow(context: IRuntimePartContext): void {
+   *   context.dailyBackup.turn(context.settings.read("notes.dailyBackup") === true);
+   *   context.settings.onChanged("notes.dailyBackup", t => context.dailyBackup.turn(t.value === true));
+   * }
+   * ```
+   */
+  turn(isOn: boolean): void;
+
+  /**
+   * Reads the last good daily backup from the disk, and why the last try made none.
+   *
+   * @returns A promise of how the daily backup stands, which rejects when the backups can't be read.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export async function findLastAsync(context: IRuntimePartContext): Promise<string | null> {
+   *   return (await context.dailyBackup.readStatusAsync()).file;
+   * }
+   * ```
+   */
+  readStatusAsync(): Promise<DailyBackupStatus>;
+
+  /**
+   * Listens for the end of each try, whether it made a backup or not. It stops when the part deactivates.
+   *
+   * @param listener Called after each try.
+   * @returns What stops the listener when called.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export function watch(context: IRuntimePartContext, refresh: () => void): () => void {
+   *   return context.dailyBackup.onChanged(refresh);
+   * }
+   * ```
+   */
+  onChanged(listener: () => void): () => void;
 }
 
 /**
@@ -8634,8 +9255,11 @@ export interface IModuleDatabase {
 /**
  * A runtime part's access to settings: it reads its own settings, its
  * dependencies' and the shell's, changes only its own, and describes the
- * setting scopes its declaration lists. Calls are synchronous; values live
- * in the shell's database.
+ * setting scopes its declaration lists. Calls are synchronous: a change is in
+ * effect at once and saved in the shell's database after the call, and
+ * {@link IModuleSettings.savedAsync} says when it is on the disk. When it can't
+ * be saved, the last saved value is in effect again and the listeners receive
+ * it.
  */
 export interface IModuleSettings {
   /**
@@ -8691,7 +9315,8 @@ export interface IModuleSettings {
 
   /**
    * Sets one of the module's own settings for the application, a scope
-   * object or, for a device setting, a device.
+   * object or, for a device setting, a device. It is in effect at once;
+   * {@link IModuleSettings.savedAsync} says whether it was saved.
    *
    * @param name The setting's name.
    * @param value The value; one the setting accepts.
@@ -8713,7 +9338,8 @@ export interface IModuleSettings {
 
   /**
    * Removes one of the module's own setting values, so the enclosing value
-   * or the default takes effect.
+   * or the default takes effect at once; {@link IModuleSettings.savedAsync} says
+   * whether the removal was saved.
    *
    * @param name The setting's name.
    * @param scope The scope object; `null` by default, the application.
@@ -8742,7 +9368,8 @@ export interface IModuleSettings {
    * device's value. It stops when the part deactivates.
    *
    * @param name The setting's name.
-   * @param listener Called after each change commits.
+   * @param listener Called with each change as it takes effect, before it is saved, and with the last saved value when
+   * a change couldn't be saved.
    * @throws {RegistrationException} As `read` does.
    * @throws {SettingException} When no such setting is declared.
    * @example
@@ -8823,6 +9450,27 @@ export interface IModuleSettings {
    * ```
    */
   removeScope(scope: SettingScope): void;
+
+  /**
+   * Waits until the changes the part made before are on the disk. Without it,
+   * a crash right after a change may undo it.
+   *
+   * @returns A promise that resolves once the latest change of each setting and
+   * scope object is saved.
+   * @throws {ChangesNotSavedException} asynchronously while the latest change of
+   * one isn't saved because it failed; a later change of the same that is saved
+   * ends that.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export async function slowDownAsync(context: IRuntimePartContext): Promise<void> {
+   *   context.settings.write("clock.tickStep", 1);
+   *   await context.settings.savedAsync();
+   * }
+   * ```
+   */
+  savedAsync(): Promise<void>;
 }
 
 /**
@@ -8854,6 +9502,8 @@ export interface IModuleSecrets {
    * the main process is not connected (`NotConnected`), the app has no device
    * identity (`NoDevice`), or this machine has no keyring to protect the value
    * (`Unprotected`); nothing is saved.
+   * @throws {MethodFailureException} asynchronously, as `Internal`, when the
+   * value can't be written to the disk; the value saved before stays.
    * @example
    * ```ts
    * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
@@ -8903,6 +9553,8 @@ export interface IModuleSecrets {
    * the runtime doesn't know the device's identity because the main process
    * hasn't connected since it started, or has gone before giving it
    * (`NotConnected`), or when the app has no device identity (`NoDevice`).
+   * @throws {MethodFailureException} asynchronously, as `Internal`, when the
+   * removal can't be written to the disk; the value is then still saved.
    * @example
    * ```ts
    * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
@@ -9109,6 +9761,13 @@ export interface IRuntimePartContext {
    * @throws {ModuleDatabaseException} When the part declares no migrations.
    */
   readonly database: IModuleDatabase;
+
+  /**
+   * The daily backup of the module's own database, off until the part turns it on, as `documents/MODULES.md` says.
+   *
+   * @throws {ModuleDatabaseException} When the part declares no migrations.
+   */
+  readonly dailyBackup: IModuleDailyBackup;
 
   /**
    * The module's access to settings: its own, its dependencies' and the
@@ -11481,6 +12140,11 @@ export declare class ProcessSettings {
   public readonly terminalReportMilliseconds: number;
 
   /**
+   * How often the runtime reads what an ended program left running.
+   */
+  public readonly followMilliseconds: number;
+
+  /**
    * The longest a stop of the runtime's programs takes, in milliseconds,
    * when each of its waits takes as long as it may: the grace, the wait for
    * killed programs to end, on Windows the wait for what they started
@@ -11505,6 +12169,8 @@ export declare class ProcessSettings {
    * @param terminalReportMilliseconds On macOS and Linux, how long the
    * pseudo-terminal library may take to report the exit of a program found
    * gone; 1 second by default.
+   * @param followMilliseconds How often the runtime reads what an ended program
+   * left running; 2 seconds by default.
    * @throws {ArgumentOutOfRangeException} When a time is not a positive
    * integer.
    * @example
@@ -11516,7 +12182,8 @@ export declare class ProcessSettings {
    * }
    * ```
    */
-  public constructor(graceMilliseconds?: number, endMilliseconds?: number, seenMilliseconds?: number, terminalWatchMilliseconds?: number, terminalReportMilliseconds?: number);
+  public constructor(graceMilliseconds?: number, endMilliseconds?: number, seenMilliseconds?: number, terminalWatchMilliseconds?: number, terminalReportMilliseconds?: number,
+    followMilliseconds?: number);
 }
 
 /**
@@ -11914,6 +12581,76 @@ export declare class RunningProgram {
 }
 
 /**
+ * How a program's leftover came to its end, for {@link LeftProgram.ended}.
+ */
+export declare enum LeftProgramEnd {
+  /**
+   * Nothing of it runs any more.
+   */
+  Ended = "Ended",
+
+  /**
+   * The runtime can no longer prove that what runs is the program's, or its
+   * end failed, so something may still run; the runtime leaves it alone.
+   */
+  Lost = "Lost"
+}
+
+/**
+ * What a program that exited cleanly left running: on macOS and Linux the
+ * processes of its process group, and on Windows those of its job. The runtime
+ * follows them until they end.
+ */
+export declare class LeftProgram {
+  /**
+   * Resolves once nothing of it runs any more, or once the runtime can no
+   * longer follow it.
+   */
+  public readonly ended: Promise<LeftProgramEnd>;
+
+  /**
+   * Creates the leftover; the runtime creates them for
+   * {@link OwnedProcess.left}.
+   *
+   * @param ended Resolves when it ends or is lost.
+   * @param stop Ends it, and returns the process ids that still run.
+   * @example
+   * ```ts
+   * import { LeftProgram, LeftProgramEnd } from "@noldova/desktop.runtime";
+   *
+   * export const left: LeftProgram = new LeftProgram(Promise.resolve(LeftProgramEnd.Ended), () => Promise.resolve([]));
+   * ```
+   */
+  public constructor(ended: Promise<LeftProgramEnd>, stop: () => Promise<readonly number[]>);
+
+  /**
+   * Ends what the program left: on macOS and Linux with SIGTERM, then SIGKILL
+   * for what still runs after the grace period, 3 seconds in the runtime, and
+   * on Windows at once. Before each signal the runtime proves again that the
+   * processes are the program's, and leaves them alone when it can't. What
+   * survives stays followed, so it can be stopped again; a call during a stop
+   * returns that stop's promise. Once {@link LeftProgram.ended} has resolved, a
+   * call ends nothing: it returns no ids after {@link LeftProgramEnd.Ended},
+   * and after {@link LeftProgramEnd.Lost} those of the processes the runtime
+   * left alone. A call while the module's programs are being ended waits for
+   * that end.
+   *
+   * @returns A promise of the ids of the processes that still run or were left
+   * alone; none when everything ended.
+   * @example
+   * ```ts
+   * import type { OwnedProcess } from "@noldova/desktop.runtime";
+   *
+   * export async function endLeftAsync(process: OwnedProcess): Promise<boolean> {
+   *   const left = await process.left;
+   *   return left === null || (await left.stopAsync()).length === 0;
+   * }
+   * ```
+   */
+  public stopAsync(): Promise<readonly number[]>;
+}
+
+/**
  * A program the runtime started for a module, with its standard streams.
  */
 export declare class OwnedProcess {
@@ -11938,6 +12675,15 @@ export declare class OwnedProcess {
   public readonly exited: Promise<ProcessExit>;
 
   /**
+   * Resolves after the program exits, once the runtime has read what it left
+   * running: `null` when it left nothing, when it failed or was stopped, since
+   * the runtime then ends what it left, and when the read failed. On Windows it
+   * first gives what ends by itself just after the program, such as its console
+   * host, up to half a second to go.
+   */
+  public readonly left: Promise<LeftProgram | null>;
+
+  /**
    * Creates the process; {@link ProcessSupervisor.startAsync} creates them.
    *
    * @param child The started child process.
@@ -11945,6 +12691,8 @@ export declare class OwnedProcess {
    * @param started When the program started.
    * @param exited Resolves when the program exits.
    * @param stop Ends the program and what it started.
+   * @param left Resolves with what the program left running; `null` once it
+   * exits by default.
    * @example
    * ```ts
    * import { once } from "node:events";
@@ -11959,7 +12707,8 @@ export declare class OwnedProcess {
    * }
    * ```
    */
-  public constructor(child: ChildProcessWithoutNullStreams, program: string, started: Date, exited: Promise<ProcessExit>, stop: (process: OwnedProcess) => Promise<void>);
+  public constructor(child: ChildProcessWithoutNullStreams, program: string, started: Date, exited: Promise<ProcessExit>, stop: (process: OwnedProcess) => Promise<void>,
+    left?: Promise<LeftProgram | null>);
 
   /**
    * The program's standard input.
@@ -11987,7 +12736,8 @@ export declare class OwnedProcess {
    * Ends the program and what it started: on Windows it closes the program's
    * input, and elsewhere it sends its process group SIGTERM; whatever still
    * runs after the grace period, 3 seconds in the runtime, is killed. Calling
-   * it again returns the same promise.
+   * it again returns the same promise. It does nothing once the program has
+   * exited; {@link OwnedProcess.left} then ends what it left.
    *
    * @returns A promise of how the program exited.
    * @example
@@ -12426,6 +13176,9 @@ export declare class PseudoTerminal {
    * default.
    * @param detached Resolves when the runtime lets go of a lasting
    * pseudo-terminal; by default it never resolves.
+   * @param readFolderAsync Reads the folder of the Command Prompt that waits for
+   * input in the terminal of the process with the given id and start, or null;
+   * by default it answers null.
    * @example
    * ```ts
    * import { type IPseudoTerminalHandle, PseudoTerminal } from "@noldova/desktop.runtime";
@@ -12442,7 +13195,8 @@ export declare class PseudoTerminal {
     readForegroundGroupAsync?: (processId: number, started: Date) => Promise<number | null>,
     readForegroundAsync?: (processId: number, started: Date) => Promise<ForegroundProcess | null>,
     lastingKey?: string | null,
-    detached?: Promise<void>);
+    detached?: Promise<void>,
+    readFolderAsync?: (processId: number, started: Date) => Promise<string | null>);
 
   /**
    * The program's process id, which on Windows node-pty knows only once the
@@ -12528,6 +13282,39 @@ export declare class PseudoTerminal {
    * ```
    */
   public readForegroundProcessAsync(): Promise<ForegroundProcess | null>;
+
+  /**
+   * Reads the current folder of the Command Prompt that waits for input in
+   * the terminal, on Windows. It asks Windows for the folder of the process
+   * itself, never the printed prompt. It starts at the terminal's program and
+   * goes on to its only child while that is a Command Prompt too; with any
+   * other child, such as a running program or one `start` opened, it answers
+   * null. Only `cmd.exe` in Windows' own `System32` and `SysWOW64` folders
+   * counts. A batch file runs inside `cmd.exe` without a child, so a folder
+   * alone doesn't tell that the prompt waits.
+   *
+   * The folder can be on a network drive or a share, and opening it can wait
+   * or send the person's sign-in to that server; see
+   * {@link WindowsDriveReader.readTarget}.
+   *
+   * @returns The folder's full path, without a backslash at its end except
+   * for a drive's root; null on macOS and Linux, once the program has exited,
+   * when the terminal runs anything but a Command Prompt, when a process
+   * can't be opened, such as one with administrator rights, when the folder
+   * can't be read whole, and for a pseudo-terminal built without the reader.
+   * @throws {AddonLoadException} When the runtime's Windows addon cannot be
+   * loaded.
+   * @example
+   * ```ts
+   * import type { PseudoTerminal } from "@noldova/desktop.runtime";
+   *
+   * export async function isAtPromptAsync(terminal: PseudoTerminal, line: string): Promise<boolean> {
+   *   const folder = await terminal.readCommandPromptFolderAsync();
+   *   return folder !== null && line.startsWith(`${folder}>`);
+   * }
+   * ```
+   */
+  public readCommandPromptFolderAsync(): Promise<string | null>;
 
   /**
    * Calls the listener with each piece of the program's output. The first
@@ -13815,6 +14602,7 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * default.
    * @param updates Whether an update is being prepared, which its `updates`
    * reads; a state in which none ever is, by default.
+   * @param openDailyBackup Opens the daily backup of a module's database; one that is never made by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -13859,7 +14647,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
     windowKeys?: WindowKeys,
     awake?: WorkTracker,
     trash?: IModuleTrash,
-    updates?: AppUpdates);
+    updates?: AppUpdates,
+    openDailyBackup?: (moduleId: string) => IModuleDailyBackup & Disposable);
 
   /**
    * The module's id.
@@ -13872,6 +14661,13 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * @throws {ModuleDatabaseException} When the module's runtime part declares no migrations.
    */
   public get database(): IModuleDatabase;
+
+  /**
+   * See {@link IRuntimePartContext.dailyBackup}.
+   *
+   * @throws {ModuleDatabaseException} When the module's runtime part declares no migrations.
+   */
+  public get dailyBackup(): IModuleDailyBackup;
 
   /**
    * The module's access to settings.
@@ -14444,6 +15240,11 @@ export declare class ShellSettings {
   public static readonly menuBar: QualifiedName;
 
   /**
+   * How the View menu shows the panels, in a submenu or as a list, `desktop.viewPanels`.
+   */
+  public static readonly viewPanels: QualifiedName;
+
+  /**
    * Whether opening a document previews it in a tab, `desktop.previewTabs`.
    */
   public static readonly previewTabs: QualifiedName;
@@ -14707,10 +15508,12 @@ export declare class SettingsService {
   public snapshot(device: string | null): SettingsSnapshot;
 
   /**
-   * Sets a value and tells the listeners. A shared setting ignores the
-   * key's device.
+   * Sets a value, in effect at once, tells the listeners and saves it. A shared setting ignores the
+   * key's device. When it can't be saved, the last saved value is back in effect, the listeners receive it and the
+   * diagnostics say why. A value equal to the default, where the default would be in effect anyway, is saved as a reset.
    *
    * @param write The key and the value.
+   * @returns A promise of null once the value is on the disk, or of why it isn't. It never rejects.
    * @throws {SettingException} When the setting is unknown, does not accept
    * the value or the scope, or is a device setting given no device or a
    * scope.
@@ -14724,13 +15527,14 @@ export declare class SettingsService {
    * }
    * ```
    */
-  public write(write: SettingValue): void;
+  public write(write: SettingValue): Promise<string | null>;
 
   /**
    * Removes a value, so the enclosing value or the default takes effect,
-   * and tells the listeners the value now in effect.
+   * and tells the listeners the value now in effect. When it can't be saved, it undoes it as `write` does.
    *
    * @param key Which value.
+   * @returns A promise of null once the removal is on the disk, or of why it isn't. It never rejects.
    * @throws {SettingException} As `write` does.
    * @example
    * ```ts
@@ -14742,13 +15546,14 @@ export declare class SettingsService {
    * }
    * ```
    */
-  public reset(key: SettingKey): void;
+  public reset(key: SettingKey): Promise<string | null>;
 
   /**
    * Records which scope object encloses another, or that none does.
    *
    * @param scope The enclosed object.
    * @param parent The enclosing object, or `null` for the application.
+   * @returns A promise of null once the enclosure, in effect at once, is on the disk, or of why it isn't. It never rejects.
    * @example
    * ```ts
    * import { QualifiedName, SettingScope } from "@noldova/desktop.protocol";
@@ -14759,12 +15564,13 @@ export declare class SettingsService {
    * }
    * ```
    */
-  public setScopeParent(scope: SettingScope, parent: SettingScope | null): void;
+  public setScopeParent(scope: SettingScope, parent: SettingScope | null): Promise<string | null>;
 
   /**
    * Removes a scope object's values and its enclosure, in one transaction.
    *
    * @param scope The object.
+   * @returns A promise of null once the removal, in effect at once, is on the disk, or of why it isn't. It never rejects.
    * @example
    * ```ts
    * import { QualifiedName, SettingScope } from "@noldova/desktop.protocol";
@@ -14775,7 +15581,7 @@ export declare class SettingsService {
    * }
    * ```
    */
-  public removeScope(scope: SettingScope): void;
+  public removeScope(scope: SettingScope): Promise<string | null>;
 
   /**
    * Follows every change: each value set or reset, with the value then in
@@ -14951,6 +15757,7 @@ export declare class ModuleHost {
    * @param onDatabaseDamaged Called with a module's id and each error that shows its database is damaged; nothing by default.
    * @param updates Whether an update is being prepared, which every module's `updates` reads; a state in which none ever
    * is, by default.
+   * @param openDailyBackup Opens the daily backup of a module's database; one that is never made by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -14992,7 +15799,8 @@ export declare class ModuleHost {
     progress?: StartProgress,
     trash?: IModuleTrash,
     onDatabaseDamaged?: (moduleId: string, damage: DatabaseDamagedException) => void,
-    updates?: AppUpdates);
+    updates?: AppUpdates,
+    openDailyBackup?: (moduleId: string) => IModuleDailyBackup & Disposable);
 
   /**
    * Where every module stands, in activation order, as `desktop.modules`
@@ -16162,7 +16970,9 @@ export declare class ProcessClock {
  * program leads its own process group. Each program's record in the shell's
  * database lets the next runtime end what a crashed one left running; while
  * the program runs, the record's time it was last seen running is renewed at
- * the settings' interval.
+ * the settings' interval. The records are saved through
+ * {@link ShellDatabase.shellSaves}, so a start or an end never waits for them;
+ * a record that couldn't be saved is written again at the next renewal.
  */
 export declare class ProcessSupervisor {
   /**
@@ -16542,6 +17352,23 @@ export declare class ProcessSupervisor {
    * ```
    */
   public stopAllAsync(endsLasting?: boolean): Promise<void>;
+
+  /**
+   * Tries once more to save the records that still wait, as the runtime
+   * stops; a removed record counts too.
+   *
+   * @returns A promise that resolves once no record is being saved.
+   * @example
+   * ```ts
+   * import type { ProcessSupervisor } from "@noldova/desktop.runtime";
+   *
+   * export async function stopAsync(processes: ProcessSupervisor): Promise<void> {
+   *   await processes.stopAllAsync();
+   *   await processes.saveRecordsAsync();
+   * }
+   * ```
+   */
+  public saveRecordsAsync(): Promise<void>;
 
   /**
    * Kills what the recorded programs of an earlier runtime left running and
@@ -17713,7 +18540,8 @@ export interface IPermissionsContext {
   /**
    * Removes one remembered answer, so the next request with its module, action, subject and scope goes to the
    * answerer; a call that already has its decision keeps it. The module whose answer it was learns of it through
-   * {@link onRevoked}.
+   * {@link onRevoked}. It is revoked at once, also while the disk hasn't saved that yet: a failed save is tried again
+   * until it succeeds and once more as the runtime stops, and {@link savedAsync} says whether it is saved.
    *
    * @param id The answer's id.
    * @returns Whether there was such an answer.
@@ -17730,6 +18558,26 @@ export interface IPermissionsContext {
    * ```
    */
   revoke(id: string): boolean;
+
+  /**
+   * Waits until every revocation and every "deny always" is on the disk. One that isn't still counts while the runtime
+   * runs, but a restart could bring back the answer before it.
+   *
+   * @returns A promise that resolves once all are saved.
+   * @throws {PermissionAccessException} asynchronously when the module isn't the app's permissions module, or Noldova
+   * Desktop's database isn't open.
+   * @throws {ChangesNotSavedException} asynchronously when one couldn't be saved now; the runtime keeps trying.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export async function revokeAsync(context: IRuntimePartContext, id: string): Promise<void> {
+   *   context.permissions.revoke(id);
+   *   await context.permissions.savedAsync();
+   * }
+   * ```
+   */
+  savedAsync(): Promise<void>;
 
   /**
    * Listens for the revocation of the module's own remembered answers, so the part brings what it shows up to
@@ -17992,7 +18840,9 @@ export declare class RememberedPermission {
 }
 
 /**
- * Keeps remembered answers in the shell's database, by module, action, subject and scope.
+ * Keeps remembered answers in the shell's database, by module, action, subject and scope. An "allow always" counts once
+ * it is on the disk; a "deny always" and a removal count at once, and one that can't be saved is owed: the store tries
+ * it again until it succeeds.
  */
 export declare class RememberedPermissionStore {
   /**
@@ -18001,6 +18851,10 @@ export declare class RememberedPermissionStore {
    * @param database The shell's database, migrated with {@link ShellMigrations.all}.
    * @param createId Creates each answer's id; a random UUID by default.
    * @param now Gives the time an answer is kept; the clock by default.
+   * @param diagnostics Where it writes why the answers can't be read or saved; the process's standard error by default.
+   * @param onOwed Called with the action, subject and scope of every denial and removal that couldn't be saved, each
+   * time one more can't be or one of them is saved; with none once all are.
+   * @param pauseMilliseconds How long it waits before it tries an owed one again; 5 seconds by default.
    * @example
    * ```ts
    * import { RememberedPermissionStore, type ShellDatabase } from "@noldova/desktop.runtime";
@@ -18010,7 +18864,13 @@ export declare class RememberedPermissionStore {
    * }
    * ```
    */
-  public constructor(database: ShellDatabase, createId?: () => string, now?: () => Date);
+  public constructor(
+    database: ShellDatabase,
+    createId?: () => string,
+    now?: () => Date,
+    diagnostics?: Writable,
+    onOwed?: (owed: readonly PermissionRevocation[]) => void,
+    pauseMilliseconds?: number);
 
   /**
    * Finds the answer with exactly these four; a `null` subject matches only an answer without one.
@@ -18032,6 +18892,25 @@ export declare class RememberedPermissionStore {
   public find(module: string, action: string, subject: string | null, scope: string): PermissionDecision | null;
 
   /**
+   * Gives the "allow always" with exactly these four that is still being saved.
+   *
+   * @param module The module's id.
+   * @param action The action.
+   * @param subject The subject, or `null`.
+   * @param scope The scope.
+   * @returns What {@link remember} gave for it, or `null` when none is being saved.
+   * @example
+   * ```ts
+   * import type { RememberedPermissionStore } from "@noldova/desktop.runtime";
+   *
+   * export function isSaving(store: RememberedPermissionStore): boolean {
+   *   return store.findSaving("notes", "notes.deleteItem", "item-1", "conversation-1") !== null;
+   * }
+   * ```
+   */
+  public findSaving(module: string, action: string, subject: string | null, scope: string): Promise<string | null> | null;
+
+  /**
    * Keeps an answer in place of any with the same four.
    *
    * @param module The module's id.
@@ -18039,19 +18918,20 @@ export declare class RememberedPermissionStore {
    * @param subject The subject, or `null`.
    * @param scope The scope.
    * @param decision `AllowedAlways` or `DeniedAlways`.
+   * @returns A promise of null once the answer is on the disk, or of why it isn't. It never rejects.
    * @example
    * ```ts
    * import { PermissionDecision, type RememberedPermissionStore } from "@noldova/desktop.runtime";
    *
-   * export function allow(store: RememberedPermissionStore): void {
-   *   store.remember("notes", "notes.deleteItem", "item-1", "conversation-1", PermissionDecision.AllowedAlways);
+   * export function allowAsync(store: RememberedPermissionStore): Promise<string | null> {
+   *   return store.remember("notes", "notes.deleteItem", "item-1", "conversation-1", PermissionDecision.AllowedAlways);
    * }
    * ```
    */
-  public remember(module: string, action: string, subject: string | null, scope: string, decision: PermissionDecision): void;
+  public remember(module: string, action: string, subject: string | null, scope: string, decision: PermissionDecision): Promise<string | null>;
 
   /**
-   * Lists the answers it can read.
+   * Lists the answers it can read that are on the disk.
    *
    * @returns The answers, oldest first.
    * @example
@@ -18080,6 +18960,36 @@ export declare class RememberedPermissionStore {
    * ```
    */
   public forget(id: string): RememberedPermission | null;
+
+  /**
+   * Tries every owed denial and removal at once and waits for them.
+   *
+   * @returns A promise that resolves once all are saved.
+   * @throws {ChangesNotSavedException} asynchronously when one still can't be saved.
+   * @example
+   * ```ts
+   * import type { RememberedPermissionStore } from "@noldova/desktop.runtime";
+   *
+   * export function waitAsync(store: RememberedPermissionStore): Promise<void> {
+   *   return store.savedAsync();
+   * }
+   * ```
+   */
+  public savedAsync(): Promise<void>;
+
+  /**
+   * Tries every owed denial and removal a last time, as the runtime stops.
+   *
+   * @example
+   * ```ts
+   * import type { RememberedPermissionStore } from "@noldova/desktop.runtime";
+   *
+   * export function stop(store: RememberedPermissionStore): void {
+   *   store.end();
+   * }
+   * ```
+   */
+  public end(): void;
 }
 
 /**
@@ -18093,6 +19003,8 @@ export declare class PermissionCenter {
    * @param permissionsModule The id of the module that may answer and manage remembered answers, from
    * `desktop.product.permissionsModule`; `null` by default, so that every request is denied.
    * @param waitMilliseconds How long a request waits for its answer before it expires; 5 minutes by default.
+   * @param saveWaitMilliseconds How long an "allow always" waits to be saved before it allows this call only; 30
+   * seconds by default.
    * @example
    * ```ts
    * import { PermissionCenter } from "@noldova/desktop.runtime";
@@ -18100,7 +19012,7 @@ export declare class PermissionCenter {
    * export const center = new PermissionCenter("notes");
    * ```
    */
-  public constructor(permissionsModule?: string | null, waitMilliseconds?: number);
+  public constructor(permissionsModule?: string | null, waitMilliseconds?: number, saveWaitMilliseconds?: number);
 
   /**
    * True while a registered answerer supports person-only requests.
@@ -18238,6 +19150,38 @@ export declare class PermissionCenter {
    * ```
    */
   public revoke(module: string, id: string): boolean;
+
+  /**
+   * See {@link IPermissionsContext.savedAsync}.
+   *
+   * @param module The id of the asking module.
+   * @returns A promise that resolves once every denial and revocation is on the disk.
+   * @throws {PermissionAccessException} asynchronously when the module isn't the permissions module, or no store is open.
+   * @throws {ChangesNotSavedException} asynchronously when one couldn't be saved now.
+   * @example
+   * ```ts
+   * import type { PermissionCenter } from "@noldova/desktop.runtime";
+   *
+   * export function waitAsync(center: PermissionCenter): Promise<void> {
+   *   return center.savedAsync("notes");
+   * }
+   * ```
+   */
+  public savedAsync(module: string): Promise<void>;
+
+  /**
+   * Tries what the store still owes a last time, as the runtime stops.
+   *
+   * @example
+   * ```ts
+   * import type { PermissionCenter } from "@noldova/desktop.runtime";
+   *
+   * export function stop(center: PermissionCenter): void {
+   *   center.end();
+   * }
+   * ```
+   */
+  public end(): void;
 
   /**
    * See {@link IPermissionsContext.onRevoked}.

@@ -92,7 +92,7 @@ export class SecretAnsweredMethodTests {
 
   private static createBackend(database: ShellDatabase, published: JsonValue[]): MachineSecretBackend {
     const backend = new MachineSecretBackend(new EventChannel(t => published.push(t), () => undefined));
-    backend.open(new SecretTable(database));
+    backend.open(new SecretTable(database, process.stderr));
     backend.check(SecretAnsweredMethodTests.MAIN);
     return backend;
   }

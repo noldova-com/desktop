@@ -9,7 +9,7 @@
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { SettingChange, WebViewEvent } from "@noldova/desktop.protocol";
 import { Fake, type UnansweredCallException } from "@noldova/desktop.protocol/testing";
-import type { ClientClosure, FolderCreation, IAppShortcuts, IAppUpdates, IAppWindows, IModuleDatabase, IModuleLog, IModuleSecrets, IModuleSettings, IModuleTrash, IPermissionsContext, IRuntimeFiles,
+import type { ClientClosure, FolderCreation, IAppShortcuts, IAppUpdates, IAppWindows, IModuleDailyBackup, IModuleDatabase, IModuleLog, IModuleSecrets, IModuleSettings, IModuleTrash, IPermissionsContext, IRuntimeFiles,
   IRuntimePartContext, IRuntimeWebViews, IToolsContext, IWebViewRelay, PermissionRevocation, Registration, RegistrationException,
   WebViewFailureException, WebViewProtocolEvent } from "@noldova/desktop.runtime";
 
@@ -62,6 +62,12 @@ export declare class FakeRuntimePartContext extends Fake<IRuntimePartContext> im
    * calls and answers of its own.
    */
   public readonly database: FakeModuleDatabase;
+
+  /**
+   * The fake that stands in for {@link IRuntimePartContext.dailyBackup}, with
+   * calls and answers of its own.
+   */
+  public readonly dailyBackup: FakeModuleDailyBackup;
 
   /**
    * The fake that stands in for {@link IRuntimePartContext.settings}, with
@@ -684,6 +690,100 @@ export declare class FakeRuntimePartContext extends Fake<IRuntimePartContext> im
 }
 
 /**
+ * A fake of {@link IRuntimePartContext.dailyBackup}, the daily backup of the
+ * module's database, for a module's tests: it records every call and makes no
+ * backup, and a test answers each member that returns a value with
+ * {@link Fake.answer}.
+ *
+ * @example
+ * ```ts
+ * import { DailyBackupStatus } from "@noldova/desktop.runtime";
+ * import { FakeModuleDailyBackup } from "@noldova/desktop.runtime/testing";
+ *
+ * export function hasNone(): FakeModuleDailyBackup {
+ *   const daily = new FakeModuleDailyBackup();
+ *   daily.answer("readStatusAsync", () => Promise.resolve(new DailyBackupStatus(null, null, null, null)));
+ *   return daily;
+ * }
+ * ```
+ */
+export declare class FakeModuleDailyBackup extends Fake<IModuleDailyBackup> implements IModuleDailyBackup {
+  /**
+   * Stands in for {@link IModuleDailyBackup.turn}. Records each call, which
+   * {@link Fake.callsOf} reads, and calls the answer that {@link Fake.answer}
+   * gives; while unanswered, it only records the call.
+   *
+   * @example
+   * ```ts
+   * import type { FakeModuleDailyBackup } from "@noldova/desktop.runtime/testing";
+   *
+   * export function countTurns(fake: FakeModuleDailyBackup): number {
+   *   return fake.callsOf("turn").length;
+   * }
+   * ```
+   */
+  public readonly turn: IModuleDailyBackup["turn"];
+
+  /**
+   * Stands in for {@link IModuleDailyBackup.readStatusAsync}. Records each
+   * call, which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IModuleDailyBackup } from "@noldova/desktop.runtime";
+   * import type { FakeModuleDailyBackup } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerReadStatusAsync(fake: FakeModuleDailyBackup, value: ReturnType<IModuleDailyBackup["readStatusAsync"]>): void {
+   *   fake.answer("readStatusAsync", () => value);
+   * }
+   * ```
+   */
+  public readonly readStatusAsync: IModuleDailyBackup["readStatusAsync"];
+
+  /**
+   * Stands in for {@link IModuleDailyBackup.onChanged}. Records each listener, which
+   * {@link FakeModuleDailyBackup.raiseChanged} calls and {@link Fake.activeCallsOf}
+   * lists until the disposer it returns runs; it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeModuleDailyBackup } from "@noldova/desktop.runtime/testing";
+   *
+   * export function activeOnChanged(fake: FakeModuleDailyBackup): number {
+   *   return fake.activeCallsOf("onChanged").length;
+   * }
+   * ```
+   */
+  public readonly onChanged: IModuleDailyBackup["onChanged"];
+
+  /**
+   * Tells each listener of {@link IModuleDailyBackup.onChanged} that a try
+   * ended.
+   *
+   * As Noldova Desktop's own dispatch does, it skips a listener that an earlier
+   * one removes during the call, and one that throws stops no other:
+   * {@link Fake.errors} keeps what it threw, where Noldova Desktop reports it in a
+   * place a test can't read.
+   *
+   * @example
+   * ```ts
+   * import { FakeModuleDailyBackup } from "@noldova/desktop.runtime/testing";
+   *
+   * export function change(daily: FakeModuleDailyBackup): void {
+   *   daily.raiseChanged();
+   * }
+   * ```
+   */
+  public raiseChanged(): void;
+}
+
+/**
  * A fake of {@link IRuntimePartContext.database}, the module's database, for a
  * module's tests: it records every call, and a test answers each member that
  * returns a value with {@link Fake.answer}.
@@ -1016,6 +1116,27 @@ export declare class FakeModuleSettings extends Fake<IModuleSettings> implements
    * ```
    */
   public readonly removeScope: IModuleSettings["removeScope"];
+
+  /**
+   * Stands in for {@link IModuleSettings.savedAsync}. Records each call, which
+   * {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { FakeModuleSettings } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerSavedAsync(fake: FakeModuleSettings): void {
+   *   fake.answer("savedAsync", () => Promise.resolve());
+   * }
+   * ```
+   */
+  public readonly savedAsync: IModuleSettings["savedAsync"];
 
   /**
    * Stands in for {@link IModuleSettings.isDeviceKnown}. Reads the value that
@@ -1811,6 +1932,27 @@ export declare class FakePermissionsContext extends Fake<IPermissionsContext> im
    * ```
    */
   public readonly revoke: IPermissionsContext["revoke"];
+
+  /**
+   * Stands in for {@link IPermissionsContext.savedAsync}. Records each call, which
+   * {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { FakePermissionsContext } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerSavedAsync(fake: FakePermissionsContext): void {
+   *   fake.answer("savedAsync", () => Promise.resolve());
+   * }
+   * ```
+   */
+  public readonly savedAsync: IPermissionsContext["savedAsync"];
 
   /**
    * Stands in for {@link IPermissionsContext.onRevoked}. Records each listener,

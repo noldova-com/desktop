@@ -17,6 +17,8 @@ import { PermissionDetailKind } from "./enums/permission-detail-kind.js";
 import { PermissionOption } from "./enums/permission-option.js";
 import { ToolRisk } from "./enums/tool-risk.js";
 import { WindowStateKind } from "./enums/window-state-kind.js";
+import type { IWindowsDriveAddon } from "./interfaces/i-windows-drive-addon.js";
+import type { IWindowsFolderAddon } from "./interfaces/i-windows-folder-addon.js";
 import type { IWindowsPeerAddon } from "./interfaces/i-windows-peer-addon.js";
 import type { IWindowsProcessAddon } from "./interfaces/i-windows-process-addon.js";
 
@@ -172,6 +174,8 @@ export class Resources {
   public static readonly flushWithoutWaitingStatement: string = "PRAGMA wal_checkpoint(PASSIVE)";
   public static readonly fullFlushStatement: string = "PRAGMA checkpoint_fullfsync = ON";
   public static readonly plainFlushStatement: string = "PRAGMA checkpoint_fullfsync = OFF";
+  public static readonly readFullFlushStatement: string = "PRAGMA checkpoint_fullfsync";
+  public static readonly fullFlushColumn: string = "checkpoint_fullfsync";
   public static readonly keepLogStatement: string = "PRAGMA wal_autocheckpoint = 0";
   public static readonly emptyLogAtTimesStatement: string = "PRAGMA wal_autocheckpoint = 1000";
   public static readonly fullLogFlushStatement: string = "PRAGMA fullfsync = ON";
@@ -187,6 +191,7 @@ export class Resources {
   public static readonly writeAheadLogSuffix: string = "-wal";
   public static readonly newDatabaseLimitBytes: number = 65_536;
   public static readonly unreadableFolderInfix: string = "-unreadable-";
+  public static readonly existingWriteFlag: string = "r+";
   public static readonly rollbackJournalStatement: string = "PRAGMA journal_mode = DELETE";
   public static readonly databaseFileSuffixes: readonly string[] = [String.empty, "-wal", "-shm", "-journal"];
   public static readonly recordSuffix: string = "-record";
@@ -194,11 +199,13 @@ export class Resources {
   public static readonly unreportedSuffix: string = "-unreported";
   public static readonly damagedSuffix: string = "-damaged";
   public static readonly daysSuffix: string = "-days";
+  public static readonly coveredSuffix: string = "-covered";
   public static readonly backupDaysPattern: RegExp = /^(?:\d{8}\n)+$/u;
   public static readonly backupDayLength: number = 8;
   public static readonly backupGoodDays: number = 7;
   public static readonly recordSeparator: string = " ";
-  public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record", "-source", "-unchecked", "-unreported", "-damaged", "-days"];
+  public static readonly recordPattern: RegExp = /^\d+(?: \d+){4}$/u;
+  public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record", "-source", "-unchecked", "-unreported", "-damaged", "-days", "-covered"];
   public static readonly backupSpaceMargin: number = 1.1;
   public static readonly minimumMigrationSpaceBytes: number = 100_000_000;
   public static readonly windowsTemporaryVariables: readonly string[] = ["TMP", "TEMP", "USERPROFILE"];
@@ -250,12 +257,9 @@ export class Resources {
     "INSERT INTO setting_values (name, scope_name, scope_id, device, value) SELECT 'desktop.doNotDisturb', '', '', device, 'true' FROM quiet_devices";
   public static readonly createSettingScopesStatement: string =
     "CREATE TABLE setting_scopes (scope_name TEXT NOT NULL, scope_id TEXT NOT NULL, parent_name TEXT NOT NULL, parent_id TEXT NOT NULL, PRIMARY KEY (scope_name, scope_id)) STRICT";
-  public static readonly readSettingStatement: string = "SELECT value FROM setting_values WHERE name = ? AND scope_name = ? AND scope_id = ? AND device = ?";
-  public static readonly readSettingDevicesStatement: string = "SELECT device, value FROM setting_values WHERE name = ? AND scope_name = '' AND scope_id = '' AND device <> ''";
   public static readonly writeSettingStatement: string =
     "INSERT INTO setting_values (name, scope_name, scope_id, device, value) VALUES (?, ?, ?, ?, ?) ON CONFLICT (name, scope_name, scope_id, device) DO UPDATE SET value = excluded.value";
   public static readonly resetSettingStatement: string = "DELETE FROM setting_values WHERE name = ? AND scope_name = ? AND scope_id = ? AND device = ?";
-  public static readonly readScopeParentStatement: string = "SELECT parent_name, parent_id FROM setting_scopes WHERE scope_name = ? AND scope_id = ?";
   public static readonly writeScopeParentStatement: string =
     "INSERT INTO setting_scopes (scope_name, scope_id, parent_name, parent_id) VALUES (?, ?, ?, ?) ON CONFLICT (scope_name, scope_id) DO UPDATE SET parent_name = excluded.parent_name, parent_id = excluded.parent_id";
   public static readonly removeScopeParentStatement: string = "DELETE FROM setting_scopes WHERE scope_name = ? AND scope_id = ?";
@@ -264,6 +268,9 @@ export class Resources {
   public static readonly settingsFromArgument: string = "--settings-from";
   public static readonly removeScopeValuesStatement: string = "DELETE FROM setting_values WHERE scope_name = ? AND scope_id = ?";
   public static readonly deviceColumn: string = "device";
+  public static readonly windowColumn: string = "window";
+  public static readonly scopeNameColumn: string = "scope_name";
+  public static readonly scopeIdColumn: string = "scope_id";
   public static readonly parentNameColumn: string = "parent_name";
   public static readonly parentIdColumn: string = "parent_id";
   public static readonly applicationScope: string = String.empty;
@@ -274,6 +281,7 @@ export class Resources {
     [WindowStateKind.Bounds]: "bounds",
     [WindowStateKind.Layout]: "layout"
   };
+  public static readonly readWindowStatesStatement: string = "SELECT device, window, bounds, layout FROM window_states";
   public static readonly forgetWindowStateStatement: string = "DELETE FROM window_states WHERE device = ? AND window = ?";
   public static readonly databaseBusyTimeout: number = 30_000;
   public static readonly flushRetryPause: number = 5;
@@ -369,7 +377,10 @@ export class Resources {
     "    fdatasyncSync(log);",
     "    return fstatSync(log).size >= workerData.logLimit;",
     "  };",
-    "  const restart = () => database.prepare(workerData.restart).get().busy !== workerData.busy;",
+    "  const restart = () => {",
+    "    const moved = database.prepare(workerData.move).get();",
+    "    return moved.checkpointed === moved.log && database.prepare(workerData.restart).get().busy !== workerData.busy;",
+    "  };",
     "  const begin = () => {",
     "    try {",
     "      database.exec(workerData.begin);",
@@ -390,25 +401,86 @@ export class Resources {
     "  });",
     "}"
   ].join("\n");
-  public static readonly windowStateWriterScript: string = [
+  public static readonly shellWriterScript: string = [
     "const { DatabaseSync } = require('node:sqlite');",
     "const { parentPort, workerData } = require('node:worker_threads');",
     "let database = null;",
+    "const close = () => {",
+    "  const open = database;",
+    "  database = null;",
+    "  open?.close();",
+    "};",
+    "const save = write => {",
+    "  if (database === null) {",
+    "    database = new DatabaseSync(workerData.file, { timeout: workerData.timeout });",
+    "    for (const setting of workerData.settings)",
+    "      database.exec(setting);",
+    "  }",
+    "  database.exec(write.synchronous);",
+    "  database.exec(workerData.begin);",
+    "  for (const change of write.changes)",
+    "    database.prepare(change.statement).run(...change.values);",
+    "  if (write.isRewriting)",
+    "    database.exec(`${workerData.version} = ${database.prepare(workerData.version).get().user_version}`);",
+    "  database.exec(workerData.commit);",
+    "};",
     "parentPort.on('message', write => {",
     "  if (write === null) {",
-    "    database?.close();",
+    "    close();",
     "    parentPort.close();",
     "    return;",
     "  }",
-    "  if (database === null) {",
-    "    database = new DatabaseSync(workerData.file, { timeout: workerData.timeout });",
-    "    database.exec(workerData.synchronous);",
+    "  let failure = null;",
+    "  try {",
+    "    save(write);",
+    "  } catch (error) {",
+    "    failure = error.message;",
+    "    close();",
     "  }",
-    "  database.prepare(write.statement).run(...write.values);",
-    "  parentPort.postMessage(null);",
+    "  parentPort.postMessage(failure);",
     "});"
   ].join("\n");
-  public static readonly windowStateWriterEnded: string = "the thread that saves window state ended before it saved this";
+  public static readonly shellWriterEnded: string = "the thread that writes the shell's database ended before it saved this";
+  public static readonly shellLogScript: string = [
+    "const { closeSync, fdatasyncSync, openSync } = require('node:fs');",
+    "const { DatabaseSync } = require('node:sqlite');",
+    "const { parentPort, workerData } = require('node:worker_threads');",
+    "let database = null;",
+    "let log = null;",
+    "process.on('exit', () => {",
+    "  if (log !== null)",
+    "    closeSync(log);",
+    "  database?.close();",
+    "});",
+    "database = new DatabaseSync(new URL(workerData.location));",
+    "for (const setting of workerData.settings)",
+    "  database.exec(setting);",
+    "database.prepare(workerData.version).get();",
+    "log = openSync(workerData.log, 'r+');",
+    "const copy = () => {",
+    "  const row = database.prepare(workerData.copy).get();",
+    "  return row.log === row.checkpointed;",
+    "};",
+    "const flush = () => {",
+    "  fdatasyncSync(log);",
+    "  return true;",
+    "};",
+    "parentPort.on('message', step => {",
+    "  if (step === null)",
+    "    parentPort.close();",
+    "  else",
+    "    parentPort.postMessage(step === workerData.flushStep ? flush() : copy());",
+    "});"
+  ].join("\n");
+  public static readonly shellLogWriteLimit: number = 250;
+  public static readonly shellLogPause: number = 1_000;
+  public static readonly shellRetryPause: number = 5_000;
+  public static readonly settingValuesTable: string = "settings";
+  public static readonly settingScopesTable: string = "settings' scopes";
+  public static readonly windowStatesTable: string = "windows' states";
+  public static readonly recentCommandsTable: string = "recent commands";
+  public static readonly rememberedPermissionsTable: string = "remembered permissions";
+  public static readonly secretsTable: string = "secrets";
   public static readonly errorCodeField: "errcode" = "errcode";
   public static readonly busyErrorCode: number = 5;
   public static readonly sqliteErrorCode: string = "ERR_SQLITE_ERROR";
@@ -494,14 +566,24 @@ export class Resources {
   public static readonly removalAttempts: number = 20;
   public static readonly backupInfix: string = "-before-migration-";
   public static readonly updateBackupInfix: string = "-before-update-";
+  public static readonly dailyBackupInfix: string = "-daily-";
+  public static readonly dailyBackupPeriod: number = 86_400_000;
+  public static readonly dailyBackupRetryPause: number = 3_600_000;
+  public static readonly dailyBackupCheckInterval: number = 900_000;
+  public static readonly dailyBackupSpaceReserve: number = 104_857_600;
+  public static readonly dailyBackupFailed: string = "The backup couldn't be made.";
+  public static readonly dailyBackupDatabaseDamaged: string = "The database is damaged.";
+  public static readonly pageSizeStatement: string = "PRAGMA page_size";
+  public static readonly pageSizeColumn: string = "page_size";
   public static readonly backupExtension: string = ".sqlite";
   public static readonly backupGuardFileName: string = ".backup-guard";
-  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-unchecked|-unreported|-damaged|-days|-clone)?$/u;
-  public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-before-(?:migration|update)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
-  public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-(?:[2-9]|[1-9]\d+)|update)-(\d{8}T\d{6}Z)\.sqlite\.tmp(?:-journal|-wal|-shm|-clone)?$/u;
+  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-unchecked|-unreported|-damaged|-days|-covered|-clone)?$/u;
+  public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-(?:before-(?:migration|update)|daily)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
+  public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-(?:[2-9]|[1-9]\d+)|update)|daily)-(\d{8}T\d{6}Z)\.sqlite\.tmp(?:-journal|-wal|-shm|-clone)?$/u;
   public static readonly timestampPattern: RegExp = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/u;
   public static readonly timestampReplacement: string = "$1-$2-$3T$4:$5:$6Z";
   public static readonly uncheckedBackupPattern: RegExp = /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-before-migration-\d+-\d{8}T\d{6}Z\.sqlite$/u;
+  public static readonly lastTimestamp: string = "99991231T235959Z";
   public static readonly backupTailPattern: RegExp = /^(?:(\d+)-)?(\d{8}T\d{6}Z)\.sqlite$/;
   public static readonly discoveryFormatVersion: number = 1;
   public static readonly declarationsFormatVersion: number = 2;
@@ -653,6 +735,7 @@ export class Resources {
   public static readonly rightDockStyleSetting: string = "rightDockStyle";
   public static readonly previewTabsSetting: string = "previewTabs";
   public static readonly menuBarSetting: string = "menuBar";
+  public static readonly viewPanelsSetting: string = "viewPanels";
   public static readonly doNotDisturbSetting: string = "doNotDisturb";
   public static readonly mutedModulesSetting: string = "mutedModules";
   public static readonly trayIconSetting: string = "trayIcon";
@@ -837,6 +920,10 @@ export class Resources {
   public static readonly menuBarDescription: string = "On Windows and Linux, show the menus as a bar in the window row, as a menu button, or not at all. A menu bar that does not fit the window row folds into the menu button. macOS keeps its menu bar.";
   public static readonly menuBarOptions: readonly SettingOption[] = [new SettingOption("Inline", "Menu bar"), new SettingOption("Button", "Menu button"), new SettingOption("Hidden", "Hidden")];
   public static readonly defaultMenuBar: string = "Inline";
+  public static readonly viewPanelsTitle: string = "Panels in the View menu";
+  public static readonly viewPanelsDescription: string = "Show the panels in a submenu of View, or list each one in View itself.";
+  public static readonly viewPanelsOptions: readonly SettingOption[] = [new SettingOption("Submenu", "Submenu"), new SettingOption("List", "List")];
+  public static readonly defaultViewPanels: string = "Submenu";
   public static readonly interfaceFontTitle: string = "Interface font";
   public static readonly interfaceFontDescription: string = "The font of menus, panels and prose.";
   public static readonly codeFontTitle: string = "Code font";
@@ -923,6 +1010,7 @@ export class Resources {
   public static readonly stopTimeoutMargin: number = 10_000;
   public static readonly exitLimit: number = 3_000;
   public static readonly launchCheckInterval: number = 100;
+  public static readonly folderCheckInterval: number = 100;
   public static readonly productVersionPattern: RegExp = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/;
   public static readonly positiveIntegerPattern: RegExp = /^[1-9]\d{0,9}$/;
   public static readonly versionSeparator: string = ".";
@@ -1093,7 +1181,7 @@ export class Resources {
   public static readonly mixedPartPattern: RegExp = /^(?=.*[0-9])(?=.*[a-z])(?=.*[A-Z])/;
   public static readonly tokenTextPattern: RegExp = /^[A-Za-z0-9+=]+$/;
   public static readonly identifierPattern: RegExp = /^[A-Z][a-z]{2,}(?:[A-Z][a-z]{2,})+$/;
-  public static readonly backupValuePattern: RegExp = /^[a-z][a-z0-9-]{0,30}-before-(?:migration-\d{1,6}|update)-\d{8}T\d{6}Z$/;
+  public static readonly backupValuePattern: RegExp = /^[a-z][a-z0-9-]{0,30}-(?:before-(?:migration-\d{1,6}|update)|daily)-\d{8}T\d{6}Z$/;
   public static readonly tokenPartAverageLength: number = 12;
   public static readonly urlCredentialsPattern: RegExp = /(?<=[A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\s/?#]+@/g;
   public static get urlCredentialsReplacement(): string {
@@ -1147,7 +1235,7 @@ export class Resources {
   public static readonly recentCommandsMigration: string = "recent-commands";
   public static readonly createRecentCommandsStatement: string =
     "CREATE TABLE recent_commands (device TEXT NOT NULL, id TEXT NOT NULL, used INTEGER NOT NULL, PRIMARY KEY (device, id)) STRICT";
-  public static readonly readRecentCommandsStatement: string = "SELECT id FROM recent_commands WHERE device = ? ORDER BY used DESC";
+  public static readonly readRecentCommandsStatement: string = "SELECT device, id FROM recent_commands ORDER BY device, used DESC";
   public static readonly recordRecentCommandStatement: string =
     "INSERT INTO recent_commands (device, id, used) SELECT ?1, ?2, COALESCE(MAX(used), 0) + 1 FROM recent_commands WHERE device = ?1 " +
     "ON CONFLICT (device, id) DO UPDATE SET used = excluded.used";
@@ -1158,22 +1246,18 @@ export class Resources {
     "CREATE TABLE remembered_permissions (id TEXT PRIMARY KEY, module TEXT NOT NULL, action TEXT NOT NULL, subject TEXT, scope TEXT NOT NULL, " +
     "decision TEXT NOT NULL, remembered INTEGER NOT NULL) STRICT";
   public static readonly indexRememberedPermissionsStatement: string = "CREATE INDEX remembered_permissions_match ON remembered_permissions (module, action, scope)";
-  public static readonly findRememberedPermissionStatement: string =
-    "SELECT decision FROM remembered_permissions WHERE module = ? AND action = ? AND subject IS ? AND scope = ? ORDER BY remembered DESC LIMIT 1";
   public static readonly forgetMatchingPermissionsStatement: string = "DELETE FROM remembered_permissions WHERE module = ? AND action = ? AND subject IS ? AND scope = ?";
   public static readonly rememberPermissionStatement: string =
     "INSERT INTO remembered_permissions (id, module, action, subject, scope, decision, remembered) VALUES (?, ?, ?, ?, ?, ?, ?)";
   public static readonly listRememberedPermissionsStatement: string =
     "SELECT id, module, action, subject, scope, decision, remembered FROM remembered_permissions ORDER BY remembered, id";
-  public static readonly readRememberedPermissionStatement: string =
-    "SELECT id, module, action, subject, scope, decision, remembered FROM remembered_permissions WHERE id = ?";
   public static readonly forgetRememberedPermissionStatement: string = "DELETE FROM remembered_permissions WHERE id = ?";
   public static readonly secretsMigration: string = "secrets";
   public static readonly createSecretsStatement: string =
     "CREATE TABLE secrets (device TEXT NOT NULL, module TEXT NOT NULL, name TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (device, module, name)) STRICT";
+  public static readonly readSecretsStatement: string = "SELECT device, module, name, value FROM secrets";
   public static readonly saveSecretStatement: string =
     "INSERT INTO secrets (device, module, name, value) VALUES (?, ?, ?, ?) ON CONFLICT (device, module, name) DO UPDATE SET value = excluded.value";
-  public static readonly readSecretStatement: string = "SELECT value FROM secrets WHERE device = ? AND module = ? AND name = ?";
   public static readonly removeSecretStatement: string = "DELETE FROM secrets WHERE device = ? AND module = ? AND name = ?";
   public static readonly actionColumn: string = "action";
   public static readonly subjectColumn: string = "subject";
@@ -1184,9 +1268,10 @@ export class Resources {
   public static readonly createOwnedProcessesStatement: string =
     "CREATE TABLE owned_processes (id INTEGER PRIMARY KEY, module TEXT NOT NULL, process_id INTEGER NOT NULL, program TEXT NOT NULL, executable TEXT NOT NULL, " +
     "boot TEXT NOT NULL, requested INTEGER NOT NULL, started INTEGER NOT NULL, seen INTEGER NOT NULL, clock_offset INTEGER NOT NULL) STRICT";
-  public static readonly insertOwnedProcessStatement: string =
-    "INSERT INTO owned_processes (module, process_id, program, executable, boot, requested, started, seen, clock_offset) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
-  public static readonly updateOwnedProcessSeenStatement: string = "UPDATE owned_processes SET seen = ?, clock_offset = ? WHERE id = ?";
+  public static readonly writeOwnedProcessStatement: string =
+    "INSERT INTO owned_processes (id, module, process_id, program, executable, boot, requested, started, seen, clock_offset) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+    "ON CONFLICT (id) DO UPDATE SET seen = excluded.seen, clock_offset = excluded.clock_offset";
+  public static readonly readLastOwnedProcessStatement: string = "SELECT max(id) AS id FROM owned_processes";
   public static readonly deleteOwnedProcessStatement: string = "DELETE FROM owned_processes WHERE id = ?";
   public static readonly readOwnedProcessesStatement: string =
     "SELECT id, module, process_id, program, executable, boot, requested, started, seen, clock_offset FROM owned_processes ORDER BY id";
@@ -1222,6 +1307,7 @@ export class Resources {
   public static readonly seenMillisecondsParameterName: string = "seenMilliseconds";
   public static readonly terminalWatchMillisecondsParameterName: string = "terminalWatchMilliseconds";
   public static readonly terminalReportMillisecondsParameterName: string = "terminalReportMilliseconds";
+  public static readonly followMillisecondsParameterName: string = "followMilliseconds";
   public static readonly workingFolderNotAbsolute: string = "The working folder must be an absolute path.";
   public static readonly expectedFolderNotAbsolute: string = "The expected folder must be an absolute path.";
   public static readonly processExitInvalid: string = "A process exit has either an exit code or a signal, not both.";
@@ -1367,11 +1453,17 @@ export class Resources {
   public static readonly windowsGoneError: number = 87;
   public static readonly addonFolder: string = "../../native/";
   public static readonly addonTargetSeparator: string = "-";
+  public static readonly folderWatchAddonFile: string = "folder-watch.node";
+  public static readonly watchFolderFunction: "watchFolder" = "watchFolder";
+  public static readonly closeWatchFunction: "closeWatch" = "closeWatch";
+  public static readonly folderWatchStartedKind: number = 0;
+  public static readonly folderWatchFailedKind: number = 1;
   public static readonly posixAddonFile: string = "posix-process.node";
   public static readonly startDetachedFunction: "startDetached" = "startDetached";
   public static readonly clockTicksFunction: "clockTicks" = "clockTicks";
   public static readonly windowsAddonFile: string = "windows-process.node";
   public static readonly listProcessesFunction: "listProcesses" = "listProcesses";
+  public static readonly listProcessTimesFunction: "listProcessTimes" = "listProcessTimes";
   public static readonly openProcessFunction: "openProcess" = "openProcess";
   public static readonly readCreationTimeFunction: "readCreationTime" = "readCreationTime";
   public static readonly readImagePathFunction: "readImagePath" = "readImagePath";
@@ -1395,6 +1487,9 @@ export class Resources {
   public static readonly environmentKeyReads: number = 10;
   public static readonly readProcessPathFunction: "readProcessPath" = "readProcessPath";
   public static readonly readEnvironmentFunction: "readEnvironment" = "readEnvironment";
+  public static readonly readConsoleHostFunction: "readConsoleHost" = "readConsoleHost";
+  public static readonly readCurrentFolderFunction: "readCurrentFolder" = "readCurrentFolder";
+  public static readonly readDriveTargetFunction: "readDriveTarget" = "readDriveTarget";
   public static readonly readVolumeFunction: "readVolume" = "readVolume";
   public static readonly cloneFileFunction: "cloneFile" = "cloneFile";
   public static readonly readResponsibleProcessIdFunction: "readResponsibleProcessId" = "readResponsibleProcessId";
@@ -1415,6 +1510,22 @@ export class Resources {
     Resources.closeHandleFunction
   ];
   public static readonly windowsReadAccess: number = 0x0400 | 0x0010;
+  public static readonly windowsFolderFunctions: readonly (keyof IWindowsFolderAddon)[] = [
+    Resources.listProcessTimesFunction,
+    Resources.openProcessFunction,
+    Resources.readCreationTimeFunction,
+    Resources.readImagePathFunction,
+    Resources.hasExitedFunction,
+    Resources.readCurrentFolderFunction,
+    Resources.closeHandleFunction
+  ];
+  public static readonly windowsDriveFunctions: readonly (keyof IWindowsDriveAddon)[] = [Resources.readDriveTargetFunction];
+  public static readonly windowsProcessTimeRowLength: number = 3;
+  public static readonly windowsFolderAccess: number = 0x0400 | 0x0010 | 0x100000;
+  public static readonly commandPromptFolders: readonly string[] = [Resources.systemFolderName, "SysWOW64"];
+  public static readonly windowsDrivePattern: RegExp = /^[A-Za-z]:$/u;
+  public static readonly windowsDriveRootPattern: RegExp = /^[A-Za-z]:\\$/u;
+  public static readonly pseudoTerminalStartMilliseconds: number = 30_000;
   public static readonly socketHandleField: "_handle" = "_handle";
   public static readonly socketDescriptorField: "fd" = "fd";
   public static readonly environmentFile: string = "environ";
@@ -1448,6 +1559,7 @@ export class Resources {
     Resources.listProcessesFunction,
     Resources.openProcessFunction,
     Resources.readCreationTimeFunction,
+    Resources.readConsoleHostFunction,
     Resources.readImagePathFunction,
     Resources.terminateProcessFunction,
     Resources.hasExitedFunction,
@@ -1468,6 +1580,8 @@ export class Resources {
   public static readonly processGraceMilliseconds: number = 3_000;
   public static readonly processEndMilliseconds: number = 5_000;
   public static readonly processSeenMilliseconds: number = 5_000;
+  public static readonly processFollowMilliseconds: number = 2_000;
+  public static readonly processSettleMilliseconds: number = 500;
   public static readonly processPollMilliseconds: number = 50;
   public static readonly windowsStartMargin: number = 50;
   public static readonly posixStartMargin: number = 1_000;
@@ -1619,6 +1733,14 @@ export class Resources {
   public static readonly resumeAgentControlIcon: string = "play_circle";
   public static readonly personStoppedAgents: string = "The person stopped agent control.";
   public static readonly permissionWaitMilliseconds: number = 5 * 60_000;
+  public static readonly permissionSaveWait: number = 30_000;
+  public static readonly permissionSaveUnfinished: string = "the disk hasn't saved it yet";
+  public static readonly permissionsOwedTitle: string = "Couldn't save a permission change";
+  public static readonly permissionsOwedKey: string = "owed";
+  public static readonly maximumOwedPermissionsNamed: number = 3;
+  public static readonly maximumOwedSubjectLength: number = 60;
+  public static readonly unshownCharacterPattern: RegExp = /[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
+  public static readonly actionWordPattern: RegExp = /(?=[A-Z])/u;
   public static readonly maximumPermissionSubjectLength: number = 1024;
   public static readonly maximumPermissionTitleLength: number = 200;
   public static readonly maximumPermissionDetails: number = 64;
@@ -1930,6 +2052,38 @@ export class Resources {
 
   public static formatUpdateBackupSeries(owner: string): string {
     return `${owner}${Resources.updateBackupInfix}`;
+  }
+
+  public static formatDailyBackupName(owner: string, timestamp: string): string {
+    return `${Resources.formatDailyBackupSeries(owner)}${timestamp}${Resources.backupExtension}`;
+  }
+
+  public static formatDailyBackupSeries(owner: string): string {
+    return `${owner}${Resources.dailyBackupInfix}`;
+  }
+
+  public static formatDailyBackupNotMade(file: string, reason: string): string {
+    return `The runtime made no daily backup of ${file}, so the older one stays: ${reason}\n`;
+  }
+
+  public static formatDailyBackupListenerFailed(owner: string, reason: string): string {
+    return `The module ${owner} failed to hear of its daily backup: ${reason}\n`;
+  }
+
+  public static formatDailyBackupChanged(file: string): string {
+    return `The daily backup ${file} changed after its check.`;
+  }
+
+  public static formatBackupNotCovered(file: string, reason: string): string {
+    return `The runtime could not note that a daily backup came after ${file}, so it stays longer: ${reason}\n`;
+  }
+
+  public static formatDailyBackupUnrecorded(file: string): string {
+    return `The daily backup ${file} could not be recorded.`;
+  }
+
+  public static formatDailyBackupCheckUnfinished(file: string, reason: string): string {
+    return `The check of the daily backup ${file} ended without a result: ${reason}\n`;
   }
 
   public static formatMovedFolderName(root: string, timestamp: string): string {
@@ -2409,6 +2563,14 @@ export class Resources {
     return `The thread that saves the database ${file} in the background ended, so the saves that waited for it failed, and until the next start each save waits for the disk itself: ${reason}\n`;
   }
 
+  public static formatShellLogEnded(file: string, reason: string): string {
+    return `The thread that flushes the log of the database ${file} ended, so until the next start the runtime's own saves flush the log and copy it into the file: ${reason}\n`;
+  }
+
+  public static formatProcessRecordsNotSaved(reason: string): string {
+    return `The runtime could not save the records of its programs, so it keeps them and tries again; if it ends abruptly before that, the next start may leave programs running: ${reason}\n`;
+  }
+
   public static formatSaveNotFlushed(file: string, reason: string): string {
     return `A save in the database ${file} isn't known to be on the disk: ${reason}`;
   }
@@ -2529,6 +2691,22 @@ export class Resources {
 
   public static formatDamageNotSettled(file: string, reason: string): string {
     return `The runtime could not note that the damage of the backup ${file} was seen, so the next start reports it again: ${reason}\n`;
+  }
+
+  public static formatOwedPermission(module: string, action: string, subject: string | null): string {
+    const words = action.slice(action.indexOf(Resources.permissionActionSeparator) + 1).split(Resources.actionWordPattern).join(" ").toLowerCase();
+    if (Object.isNull(subject))
+      return `${module}: ${words}`;
+    const characters = [...subject];
+    const shown = characters.slice(0, Resources.maximumOwedSubjectLength).join(String.empty)
+      .replace(Resources.unshownCharacterPattern, t => `\\u{${Number(t.codePointAt(0)).toString(16).toUpperCase()}}`);
+    return `${module}: ${words} (${shown}${characters.length > Resources.maximumOwedSubjectLength ? "\u2026" : String.empty})`;
+  }
+
+  public static formatPermissionsOwedText(names: readonly string[]): string {
+    const more = names.length - Resources.maximumOwedPermissionsNamed;
+    const named = [...names.slice(0, Resources.maximumOwedPermissionsNamed), ...more > 0 ? [`${more} more`] : []].join("; ");
+    return `Removed or denied now, but may be allowed again after a restart: ${named}. Saving is tried again every few seconds.`;
   }
 
   public static formatDatabaseDamagedTitle(name: string): string {
@@ -2917,9 +3095,40 @@ export class Resources {
     return `The module ${module} already registered an answerer for permission requests.`;
   }
 
-  public static formatReadWindowState(kind: WindowStateKind): string {
-    const column = Resources.windowStateColumns[kind];
-    return `SELECT ${column} AS value FROM window_states WHERE device = ? AND window = ?`;
+  public static formatShellTableNotRead(name: string, reason: string): string {
+    return `The runtime could not read the ${name} as it started, so it reads them once they are asked for: ${reason}\n`;
+  }
+
+  public static formatChangesNotSaved(reason: string): string {
+    return `Not everything could be saved: ${reason}`;
+  }
+
+  public static formatSettingNotSaved(name: string, reason: string): string {
+    return `The setting ${name} could not be saved, so it is as it was last saved: ${reason}`;
+  }
+
+  public static formatScopeNotSaved(scope: string, reason: string): string {
+    return `The change of the scope ${scope} could not be saved, so its settings are as they were last saved: ${reason}`;
+  }
+
+  public static formatSettingListenerFailed(name: string, reason: string): string {
+    return `A listener failed to hear that the setting ${name} is as it was last saved: ${reason}`;
+  }
+
+  public static formatSecretNotSaved(name: string, reason: string): string {
+    return `The secret ${name} could not be saved, so nothing changed: ${reason}`;
+  }
+
+  public static formatSecretNotRemoved(name: string, reason: string): string {
+    return `The secret ${name} could not be removed, so it is still saved: ${reason}`;
+  }
+
+  public static formatRecentCommandNotSaved(command: string, reason: string): string {
+    return `The runtime could not save the use of the command ${command}: ${reason}\n`;
+  }
+
+  public static formatPermissionsOwed(reason: string): string {
+    return `The runtime could not save that a permission was removed or denied; it counts, and saving is tried again: ${reason}\n`;
   }
 
   public static formatWindowStateNotSaved(window: string, reason: string): string {

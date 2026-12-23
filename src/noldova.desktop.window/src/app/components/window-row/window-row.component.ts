@@ -55,6 +55,7 @@ import { WindowControlsComponent } from "../window-controls/window-controls.comp
     "[class.nol-window-row-drawn-controls]": "isDrawingControls",
     "[class.nol-window-row-full-screen]": "isFullScreen()",
     "[class.nol-window-row-with-tabs]": "documentTabs.isEnabled",
+    "[class.nol-window-row-browser-tabs]": "documentTabs.isBrowserStyle",
     "(document:keydown)": "pressed($event)",
     "(document:keyup)": "released($event)",
     "(document:pointerdown)": "pointed()"
@@ -72,6 +73,7 @@ export class WindowRowComponent {
   private readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
+  private readonly isLayoutButtonHidden: boolean = this.bridge.isMac && inject(BuildTokens.hideMacLayoutButton);
   private readonly foldedValue: WritableSignal<boolean> = signal(false);
   private readonly shiftValue: WritableSignal<number> = signal(0);
   private readonly iconShownValue: WritableSignal<boolean> = signal(true);
@@ -141,7 +143,7 @@ export class WindowRowComponent {
     const value = this.settings.values().get(Resources.menuBarSetting);
     return value === MenuBarStyle.Button || value === MenuBarStyle.Hidden ? value : MenuBarStyle.Inline;
   });
-  protected readonly hasLayoutMenu: Signal<boolean> = computed(() => this.menus.resolve(Resources.layoutMenu).length > 0);
+  protected readonly hasLayoutMenu: Signal<boolean> = computed(() => !this.isLayoutButtonHidden && this.menus.resolve(Resources.layoutMenu).length > 0);
   protected readonly isBarShown: Signal<boolean> = computed(() => !this.isMac && this.style() === MenuBarStyle.Inline && this.menuBar.shownPlaces().length > 0);
   protected readonly isButtonShown: Signal<boolean> = computed(() =>
     !this.isMac && this.menuBar.shownPlaces().length > 0 && (this.style() === MenuBarStyle.Button || (this.style() === MenuBarStyle.Inline && this.isFolded())));
@@ -349,11 +351,12 @@ export class WindowRowComponent {
     const room = inner - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - start.getBoundingClientRect().width - end.getBoundingClientRect().width
       - controlsWidth - Resources.windowRowMinimumDragRem * rem - (this.documentTabs.isEnabled ? Resources.windowRowTabsMinimumRem * rem : 0);
     const bar = this.bar()?.nativeElement;
-    const isFolded = !Object.isUndefined(bar) && WindowRowComponent.outerWidth(bar) > room - Resources.searchFieldMinimumRem * rem;
+    const search = this.documentTabs.isBrowserStyle ? 0 : Resources.searchFieldMinimumRem * rem;
+    const isFolded = !Object.isUndefined(bar) && WindowRowComponent.outerWidth(bar) > room - search;
     this.foldedValue.set(isFolded);
     const menuButton = this.menuButton()?.nativeElement;
     const menu = isFolded || Object.isUndefined(bar) ? (Object.isUndefined(menuButton) ? 0 : WindowRowComponent.outerWidth(menuButton)) : WindowRowComponent.outerWidth(bar);
-    this.placeIdentity(room - menu - Resources.searchFieldMinimumRem * rem, rem);
+    this.placeIdentity(room - menu - search, rem);
     this.shiftValue.set(this.documentTabs.isEnabled ? 0 : this.centringShift());
   }
 

@@ -20,5 +20,7 @@ export interface IPermissionsContext {
 
   revoke(id: string): boolean;
 
+  savedAsync(): Promise<void>;
+
   onRevoked(listener: (revocation: PermissionRevocation) => void): Registration;
 }

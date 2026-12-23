@@ -201,3 +201,18 @@
 :host(.nol-window-row-with-tabs) .nol-window-row-search {
   min-width: var(--nol-window-row-search-minimum);
 }
+
+:host(.nol-window-row-browser-tabs) .nol-window-row-tabs {
+  flex: 1 1 0;
+  margin-inline-end: 0;
+}
+
+:host(.nol-window-row-browser-tabs) .nol-window-row-middle {
+  flex: 0 0 var(--nol-window-row-drag);
+  min-width: var(--nol-window-row-drag);
+  padding-inline: 0;
+}
+
+:host(.nol-window-row-browser-tabs) .nol-window-row-search {
+  display: none;
+}

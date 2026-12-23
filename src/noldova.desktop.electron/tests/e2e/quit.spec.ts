@@ -35,6 +35,25 @@ async function waitForExitAsync(mainProcess: MainProcessFixture): Promise<number
   });
 }
 
+test.describe("quitting on macOS while the system doesn't answer a closed folder watch", () => {
+  test.skip(process.platform !== "darwin", "Only on macOS does closing a folder watch wait for the system.");
+
+  test("quits all the same", async ({ mainProcess }) => {
+    await expect(mainProcess.window.locator("nol-tab[data-tab-key=\"document/notes.note/2\"]")).toBeVisible();
+    await mainProcess.application.evaluate(() => {
+      const watcher = process.getBuiltinModule("node:fs").watch(process.execPath, { persistent: false });
+      watcher.close();
+      Object.assign(Object.getPrototypeOf(watcher), {
+        close: () => {
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+        }
+      });
+    });
+
+    expect(await mainProcess.closeAsync()).toBe(0);
+  });
+});
+
 test.describe("quitting while a module works", () => {
   const startProgramAsync = async (dataDirectory: string): Promise<number[]> => {
     const started = JsonReader.parse(await CliFixture.runAsync("run", "clock.startProgram", "--json", "--data-dir", dataDirectory));
@@ -74,6 +93,36 @@ test.describe("quitting while a module works", () => {
 
     expect(await exited).toBe(0);
     expect(existsSync(path.join(mainProcess.dataDirectory, "work", "clock", "stopped"))).toBe(false);
+  });
+
+  test("File ends with Exit on Windows, and with Quit and Ctrl+Q on Linux, each asking about the work as the app's own Quit does", async ({ mainProcess }) => {
+    test.skip(process.platform === "darwin", "macOS keeps Quit in the app's menu.");
+    const window = mainProcess.window;
+    const isLinux = process.platform === "linux";
+    await expect(window.locator("nol-tab[data-tab-key=\"document/notes.note/2\"]")).toBeVisible();
+    await ClockWorkFixture.beginAsync(mainProcess);
+    const asking = window.getByRole("dialog", { name: "Work is still running" });
+
+    await window.locator("nol-menu-bar").getByRole("menuitem", { name: "File" }).click();
+    const row = window.locator(".cdk-overlay-container nol-menu[data-place=\"desktop.file\"] button[nol-menu-item]").last();
+    await expect(row).toHaveAttribute("data-command", "desktop.quit");
+    await expect(row).toContainText(isLinux ? "Quit" : "Exit");
+    await expect(row.locator(".nol-menu-item-shortcut")).toHaveText(isLinux ? ["Ctrl+Q"] : []);
+    await mainProcess.checkpointAsync("file-menu");
+    await row.click();
+    await expect(asking).toBeVisible();
+    await window.keyboard.press("Escape");
+    await expect(asking).toHaveCount(0);
+
+    if (isLinux) {
+      await window.keyboard.press("Control+KeyQ");
+      await expect(asking).toBeVisible();
+      await window.keyboard.press("Escape");
+      await expect(asking).toHaveCount(0);
+    }
+    expect(await mainProcess.isVisibleAsync()).toBe(true);
+    await ClockWorkFixture.finishAsync(mainProcess.dataDirectory);
+    await expect.poll(() => ClockWorkFixture.readAsync(mainProcess.dataDirectory), { timeout: ClockWorkFixture.TIMEOUT, intervals: [ClockWorkFixture.INTERVAL] }).toEqual([]);
   });
 
   test("keeps the focus in the question on F10 or a lone Alt with the window behind it inert, and F10 reaches the menus again once the person cancels", async ({ mainProcess }) => {

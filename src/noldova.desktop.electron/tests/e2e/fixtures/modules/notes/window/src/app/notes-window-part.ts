@@ -74,7 +74,7 @@ export class NotesWindowPart implements IWindowPart {
     context.registerView(new ViewContribution("notes.outline", "Outline", "toc", DockSide.Left, true,
       () => import("./components/notes-outline/notes-outline.component").then(t => t.NotesOutlineComponent), ContentPadding.None));
     context.registerDocument(new DocumentContribution("notes.note",
-      () => import("./components/note/note.component").then(t => t.NoteComponent)));
+      () => import("./components/note/note.component").then(t => t.NoteComponent), undefined, { tabRowPlace: "notes.tabRow" }));
     context.registerSave(() => NotesWindowPart.saveAsync());
     context.openDocument("notes.note", "1", "Note 1", { breadcrumb: ["Notes", "Drafts"] });
     context.openDocument("notes.note", "2", "Note 2", { breadcrumb: ["Notes"] });
@@ -110,10 +110,12 @@ export class NotesWindowPart implements IWindowPart {
         return null;
       }));
     context.provideMenuGroup("notes.mainRecent", () => [1, 2].map(week => new MenuRowContribution("notes.openNote", { week, title: `Week ${week}` }, `Week ${week}`, week === 2 ? "calendar_month" : null)));
+    context.provideMenuGroup("notes.tabRowCreate", () => NotesState.hasTabRow() ? [new MenuRowContribution("notes.newNote", { source: "tabRow" }, "New tab", "add")] : []);
     context.registerTopBarAction(new TopBarActionContribution("notes.compose", new TopBarActionState("note_add", "New note", "notes.newNote")));
     context.registerTopBarAction(new TopBarActionContribution("notes.back", new TopBarActionState("arrow_back", "Back", "notes.sortByWeek"), TopBarSide.Start));
     await context.postNotificationAsync(NotesWindowPart.SAVE_FAILED);
     const options = await NotesWindowPart.readOptionsAsync(context, counter);
+    NotesState.hasTabRow.set(options.readBoolean("hasTabRow"));
     if (options.readBoolean("hasSessions")) {
       context.registerView(new ViewContribution("notes.session", "Session", "terminal", DockSide.Bottom, false,
         () => import("./components/notes-outline/notes-outline.component").then(t => t.NotesOutlineComponent), ContentPadding.None, { hasInstances: true }));

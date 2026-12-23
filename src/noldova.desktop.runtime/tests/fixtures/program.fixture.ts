@@ -27,6 +27,7 @@ export class ProgramFixture {
   public static readonly STUBBORN: string = "stubborn";
   public static readonly EXIT: string = "exit";
   public static readonly PARENT: string = "parent";
+  public static readonly LEAVER: string = "leaver";
   public static readonly CONSOLE_CHILD: string = "console-child";
   public static readonly FOREVER: string = "forever";
   public static readonly ENVIRONMENT: string = "environment";
@@ -136,6 +137,9 @@ export class ProgramFixture {
       case ProgramFixture.PARENT:
         ProgramFixture.startChild(launchArguments[0] ?? ProgramFixture.WAIT);
         break;
+      case ProgramFixture.LEAVER:
+        ProgramFixture.leaveServer();
+        break;
       case ProgramFixture.CONSOLE_CHILD:
         ProgramFixture.connectThenReport(launchArguments[0]);
         setInterval(() => undefined, 1_000);
@@ -179,6 +183,8 @@ export class ProgramFixture {
           path: process.env["PATH"] ?? null,
           kept: Object.entries(process.env).filter(([t]) => t.startsWith(ProgramFixture.KEPT_PREFIX)).sort(([t], [u]) => t.localeCompare(u))
         })}\n`);
+        if (launchArguments[0] === ProgramFixture.WAIT)
+          process.stdin.resume();
         break;
       case ProgramFixture.SECRET:
         process.stdout.write(`${JSON.stringify(readFileSync(3, "utf8"))}\n`);
@@ -253,6 +259,12 @@ export class ProgramFixture {
     const app = spawn(process.execPath, [ProgramFixture.file, ProgramFixture.FOREVER], { stdio: "ignore", detached: true, windowsHide: true });
     app.unref();
     process.stdout.write(`${app.pid}\n`);
+  }
+
+  private static leaveServer(): void {
+    const server = spawn(process.execPath, [ProgramFixture.file, ProgramFixture.FOREVER], { stdio: "ignore", detached: process.platform === "win32", windowsHide: true });
+    server.unref();
+    process.stdout.write(`${server.pid}\n`);
   }
 
   private static startChild(then: string): void {

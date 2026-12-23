@@ -20,83 +20,102 @@ LICENSE file in the root directory of this source tree.
     <ng-container [ngTemplateOutlet]="bar" />
   }
   <ng-template #bar>
-    <div #barElement class="nol-tab-group-bar nol-tab-group-tabs" [class.nol-tab-group-in-window-row]="isInWindowRow()" data-drop-tabs [attr.data-drop-group]="group().id"
+    <div #barElement class="nol-tab-group-bar nol-tab-group-tabs" [class.nol-tab-group-in-window-row]="isInWindowRow()" [class.nol-tab-group-browser]="isBrowserStyle()" data-drop-tabs [attr.data-drop-group]="group().id"
       (focusin)="layout.focusGroup(group().id)">
-      <div #scroller="nolTabScroller" class="nol-tab-group-scroller" [nolTabScroller]="actionBar" [nolTabScrollerThumb]="thumb" [nolTabScrollerFrame]="frame()" [nolTabScrollerRows]="rowActions().length">
-        <div class="nol-tab-group-strip" role="tablist" (keydown)="onStripKey($event)">
-          @for (tab of group().tabs; track tab.key; let index = $index) {
-            @let label = labels.of(tab);
-            <nol-place-menu #menu [place]="resources.tabMenu" [context]="{ tab: tab.key }" />
-            @let badge = labels.badgeOf(tab);
-            @let look = labels.lookOf(tab);
-            <nol-tab [label]="label.title" [icon]="label.icon" [badge]="badge?.description ?? null" [badgeCount]="badge?.count ?? null" [selected]="tab.equals(group().active)" [preview]="tab.equals(group().preview)" [working]="labels.isWorking(tab)" [waiting]="labels.isWaiting(tab)" [editing]="tab.equals(renames.editing())" [attr.data-tab-index]="index"
-              [image]="look.image" [imageGlyph]="look.imageGlyph" [status]="look.status" [marker]="look.marker" [leadingSpinner]="tab.leadsSpinner" [workDot]="tab.showsWorkDot(layout.registry())" [note]="labels.noteOf(tab)"
-              [attr.id]="tabId(index)" [attr.data-tab-key]="tab.key" [class.nol-drop-line-before]="drag.isDropBefore(group().id, index)" [class.nol-tab-dragged]="tab.equals(drag.dragging())"
-              [nolTooltip]="look.tooltip ?? label.title" [nolTooltipSide]="below" [nolTooltipTruncated]="look.tooltip === null"
-              [nolContextMenuTriggerFor]="menu.menu()" (activate)="layout.activate(tab)" (click)="onTabClick(tab, $event)" (close)="close(tab)" (pointerdown)="onTabPointerDown(tab, $event)" (dblclick)="onTabDoubleClick(tab)"
-              (labelKept)="renames.keep($event)" (labelCancelled)="renames.cancel()" />
-          }
-          <span class="nol-tab-group-end" [class.nol-drop-line-before]="isDropAtEnd() && !scroller.isOverflowing()"></span>
+      @if (isBrowserStyle()) {
+        <div class="nol-tab-group-scroller" [style.--nol-tab-group-count]="group().tabs.length" [nolTabScroller]="actionBar" [nolTabScrollerThumb]="thumb" [nolTabScrollerFrame]="frame()"
+          [nolTabScrollerRows]="rowActions().length" [nolTabScrollerShrinks]="true">
+          <ng-container [ngTemplateOutlet]="strip" />
         </div>
-        <div #actionBar class="nol-tab-group-actions" [class.nol-tab-group-actions-shell]="isShell()" [class.nol-drop-line-before]="isDropAtEnd() && scroller.isOverflowing()">
-          @if (!scroller.isOverflowing()) {
-            <nol-tab-row-actions [group]="group()" />
-          }
-          @if (scroller.isOverflowing()) {
-            <button #overflowTrigger="nolMenuTriggerFor" type="button" nol-icon-button class="nol-tab-group-overflow" [icon]="resources.overflowGlyph"
-              [label]="resources.overflowLabel" [nolTooltip]="resources.overflowLabel" [nolTooltipSide]="below" [nolMenuTriggerFor]="overflow" [nolMenuAlignment]="end"></button>
-            <ng-template #overflow>
-              <nol-menu class="nol-tab-group-overflow-menu">
-                @for (row of rowActions(); track $index) {
-                  @if (row.isSubmenu) {
-                    <nol-place-menu #nested [place]="row.place" [context]="row.context" />
-                    <button nol-menu-item class="nol-tab-row-menu-submenu" [attr.data-submenu]="row.place" [icon]="row.icon ?? resources.tabRowSubmenuGlyph" [label]="row.title" [nolMenuTriggerFor]="nested.menu()"></button>
-                  } @else {
-                    <button nol-menu-item class="nol-tab-row-menu-command" [attr.data-command]="row.command" [icon]="row.icon ?? resources.tabRowCommandGlyph" [label]="row.title"
-                      [shortcut]="row.key" [disabled]="!row.isEnabled" (triggered)="tabRows.run(row)"></button>
-                  }
-                }
-                @if (group().active; as active) {
-                  <nol-place-menu #folded [place]="resources.tabMenu" [context]="{ tab: active.key }" />
-                  <button nol-menu-item class="nol-tab-group-overflow-actions" [icon]="resources.panelActionsGlyph" [label]="resources.panelActionsLabel" [nolMenuTriggerFor]="folded.menu()"></button>
-                  <nol-menu-separator />
-                }
-                @if (hideSide(); as side) {
-                  <button nol-menu-item class="nol-tab-group-overflow-maximize" [icon]="isMaximized() ? resources.restoreDockGlyph : resources.maximizeDockGlyph"
-                    [label]="isMaximized() ? resources.restoreDockLabels[side] : resources.maximizeDockLabels[side]" (triggered)="layout.toggleMaximized(side)"></button>
-                }
-                <button nol-menu-item class="nol-tab-group-overflow-close-all" [icon]="resources.closeAllGlyph" [label]="resources.closeAllLabel" (triggered)="closeAll()"></button>
-                <nol-menu-separator />
-                @for (tab of group().tabs; track tab.key) {
-                  @let label = labels.of(tab);
-                  @let tooltip = labels.lookOf(tab).tooltip;
-                  @let showsWorkDot = tab.showsWorkDot(layout.registry());
-                  @let isWaiting = labels.isWaiting(tab);
-                  @let isWorking = labels.isWorking(tab) && !isWaiting;
-                  @let note = isWaiting ? null : labels.noteOf(tab);
-                  @let hasDot = note !== null || showsWorkDot && (isWaiting || isWorking);
-                  @let state = showsWorkDot && isWaiting ? resources.waitingTabText : note;
-                  <button nol-menu-item class="nol-tab-group-overflow-tab" [attr.data-tab]="tab.key" [attr.aria-current]="tab.equals(group().active) ? 'true' : null"
-                    [attr.aria-label]="state === null ? null : resources.formatNotedTab(label.title, state)" [attr.aria-busy]="hasDot && isWorking ? 'true' : null"
-                    [icon]="hasDot ? null : label.icon" [label]="label.title" [nolTooltip]="tooltip ?? label.title" [nolTooltipSide]="besides" [nolTooltipTruncated]="tooltip === null"
-                    (triggered)="choose(tab)">
-                    @if (hasDot) {
-                      <span nolMenuItemLead class="nol-tab-group-overflow-dot" [class.nol-tab-group-overflow-dot-waiting]="isWaiting"
-                        [class.nol-tab-group-overflow-dot-noted]="note !== null" [class.nol-tab-group-overflow-dot-still]="!isWorking" aria-hidden="true"></span>
-                    }
-                  </button>
-                }
-              </nol-menu>
-            </ng-template>
-          }
-          <ng-container [ngTemplateOutlet]="groupActions" [ngTemplateOutletContext]="{ $implicit: scroller.isOverflowing() }" />
+        <span class="nol-tab-group-row-end" [class.nol-drop-line-before]="isDropAtEnd()">
+          <nol-tab-row-actions [group]="group()" />
+        </span>
+        <div #actionBar class="nol-tab-group-actions">
+          <ng-container [ngTemplateOutlet]="barActions" />
         </div>
-      </div>
-      <div #thumb class="nol-tab-group-thumb" hidden aria-hidden="true" (pointerdown)="scroller.grab($event)" (pointermove)="scroller.drag($event)" (lostpointercapture)="scroller.release()"></div>
+      } @else {
+        <div class="nol-tab-group-scroller" [nolTabScroller]="actionBar" [nolTabScrollerThumb]="thumb" [nolTabScrollerFrame]="frame()" [nolTabScrollerRows]="rowActions().length">
+          <ng-container [ngTemplateOutlet]="strip" />
+          <div #actionBar class="nol-tab-group-actions" [class.nol-tab-group-actions-shell]="isShell()" [class.nol-drop-line-before]="isDropAtEnd() && isOverflowing()">
+            @if (!isOverflowing()) {
+              <nol-tab-row-actions [group]="group()" />
+            }
+            <ng-container [ngTemplateOutlet]="barActions" />
+          </div>
+        </div>
+      }
+      <div #thumb class="nol-tab-group-thumb" hidden aria-hidden="true" (pointerdown)="scroller()?.grab($event)" (pointermove)="scroller()?.drag($event)" (lostpointercapture)="scroller()?.release()"></div>
     </div>
   </ng-template>
+  <ng-template #strip>
+    <div class="nol-tab-group-strip" role="tablist" (keydown)="onStripKey($event)">
+      @for (tab of group().tabs; track tab.key; let index = $index) {
+        @let label = labels.of(tab);
+        <nol-place-menu #menu [place]="resources.tabMenu" [context]="{ tab: tab.key }" />
+        @let badge = labels.badgeOf(tab);
+        @let look = labels.lookOf(tab);
+        <nol-tab [label]="label.title" [icon]="label.icon" [badge]="badge?.description ?? null" [badgeCount]="badge?.count ?? null" [selected]="tab.equals(group().active)" [preview]="tab.equals(group().preview)" [working]="labels.isWorking(tab)" [waiting]="labels.isWaiting(tab)" [editing]="tab.equals(renames.editing())" [attr.data-tab-index]="index"
+          [image]="look.image" [imageGlyph]="look.imageGlyph" [status]="look.status" [marker]="look.marker" [closeShown]="isBrowserStyle()" [leadingSpinner]="tab.leadsSpinner" [workDot]="tab.showsWorkDot(layout.registry())" [note]="labels.noteOf(tab)"
+          [attr.id]="tabId(index)" [attr.data-tab-key]="tab.key" [class.nol-drop-line-before]="drag.isDropBefore(group().id, index)" [class.nol-tab-dragged]="tab.equals(drag.dragging())"
+          [nolTooltip]="look.tooltip ?? label.title" [nolTooltipSide]="below" [nolTooltipTruncated]="look.tooltip === null"
+          [nolContextMenuTriggerFor]="menu.menu()" (activate)="layout.activate(tab)" (click)="onTabClick(tab, $event)" (close)="close(tab)" (pointerdown)="onTabPointerDown(tab, $event)" (dblclick)="onTabDoubleClick(tab)"
+          (labelKept)="renames.keep($event)" (labelCancelled)="renames.cancel()" />
+      }
+      <span class="nol-tab-group-end" [class.nol-drop-line-before]="isDropAtEnd() && !isOverflowing() && !isBrowserStyle()"></span>
+    </div>
+  </ng-template>
+  <ng-template #barActions>
+    @if (isOverflowing()) {
+      <button #overflowTrigger="nolMenuTriggerFor" type="button" nol-icon-button class="nol-tab-group-overflow" [icon]="resources.overflowGlyph"
+        [label]="resources.overflowLabel" [nolTooltip]="resources.overflowLabel" [nolTooltipSide]="below" [nolMenuTriggerFor]="overflow" [nolMenuAlignment]="end"></button>
+      <ng-template #overflow>
+        <nol-menu class="nol-tab-group-overflow-menu">
+          @for (row of foldedRows(); track $index) {
+            @if (row.isSubmenu) {
+              <nol-place-menu #nested [place]="row.place" [context]="row.context" />
+              <button nol-menu-item class="nol-tab-row-menu-submenu" [attr.data-submenu]="row.place" [icon]="row.icon ?? resources.tabRowSubmenuGlyph" [label]="row.title" [nolMenuTriggerFor]="nested.menu()"></button>
+            } @else {
+              <button nol-menu-item class="nol-tab-row-menu-command" [attr.data-command]="row.command" [icon]="row.icon ?? resources.tabRowCommandGlyph" [label]="row.title"
+                [shortcut]="row.key" [disabled]="!row.isEnabled" (triggered)="tabRows.run(row)"></button>
+            }
+          }
+          @if (hasPanelActions() && group().active; as active) {
+            <nol-place-menu #folded [place]="resources.tabMenu" [context]="{ tab: active.key }" />
+            <button nol-menu-item class="nol-tab-group-overflow-actions" [icon]="resources.panelActionsGlyph" [label]="resources.panelActionsLabel" [nolMenuTriggerFor]="folded.menu()"></button>
+            <nol-menu-separator />
+          }
+          @if (hideSide(); as side) {
+            <button nol-menu-item class="nol-tab-group-overflow-maximize" [icon]="isMaximized() ? resources.restoreDockGlyph : resources.maximizeDockGlyph"
+              [label]="isMaximized() ? resources.restoreDockLabels[side] : resources.maximizeDockLabels[side]" (triggered)="layout.toggleMaximized(side)"></button>
+          }
+          <button nol-menu-item class="nol-tab-group-overflow-close-all" [icon]="resources.closeAllGlyph" [label]="resources.closeAllLabel" (triggered)="closeAll()"></button>
+          <nol-menu-separator />
+          @for (tab of group().tabs; track tab.key) {
+            @let label = labels.of(tab);
+            @let tooltip = labels.lookOf(tab).tooltip;
+            @let showsWorkDot = tab.showsWorkDot(layout.registry());
+            @let isWaiting = labels.isWaiting(tab);
+            @let isWorking = labels.isWorking(tab) && !isWaiting;
+            @let note = isWaiting ? null : labels.noteOf(tab);
+            @let hasDot = note !== null || showsWorkDot && (isWaiting || isWorking);
+            @let state = showsWorkDot && isWaiting ? resources.waitingTabText : note;
+            <button nol-menu-item class="nol-tab-group-overflow-tab" [attr.data-tab]="tab.key" [attr.aria-current]="tab.equals(group().active) ? 'true' : null"
+              [attr.aria-label]="state === null ? null : resources.formatNotedTab(label.title, state)" [attr.aria-busy]="hasDot && isWorking ? 'true' : null"
+              [icon]="hasDot ? null : label.icon" [label]="label.title" [nolTooltip]="tooltip ?? label.title" [nolTooltipSide]="besides" [nolTooltipTruncated]="tooltip === null"
+              (triggered)="choose(tab)">
+              @if (hasDot) {
+                <span nolMenuItemLead class="nol-tab-group-overflow-dot" [class.nol-tab-group-overflow-dot-waiting]="isWaiting"
+                  [class.nol-tab-group-overflow-dot-noted]="note !== null" [class.nol-tab-group-overflow-dot-still]="!isWorking" aria-hidden="true"></span>
+              }
+            </button>
+          }
+        </nol-menu>
+      </ng-template>
+    }
+    <ng-container [ngTemplateOutlet]="groupActions" [ngTemplateOutletContext]="{ $implicit: isOverflowing() }" />
+  </ng-template>
   <ng-template #groupActions let-folded>
-    @if (!folded && group().active; as active) {
+    @if (!folded && hasPanelActions() && group().active; as active) {
       <nol-place-menu #actions [place]="resources.tabMenu" [context]="{ tab: active.key }" />
       <button type="button" nol-icon-button class="nol-tab-group-menu" [icon]="resources.panelActionsGlyph" [label]="resources.panelActionsLabel"
         [nolTooltip]="resources.panelActionsLabel" [nolTooltipSide]="below" [nolMenuTriggerFor]="actions.menu()" [nolMenuAlignment]="end"></button>

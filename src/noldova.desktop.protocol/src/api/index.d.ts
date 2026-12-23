@@ -474,7 +474,13 @@ export declare enum WindowAction {
    * Opens another window of the app, with an empty workspace, at the window's
    * size and shifted down and right of it.
    */
-  NewWindow = "NewWindow"
+  NewWindow = "NewWindow",
+
+  /**
+   * Quits the app as its Quit does, asking first about work that still runs
+   * and unsaved text.
+   */
+  Quit = "Quit"
 }
 
 /**
@@ -6743,6 +6749,13 @@ export declare class ShellNotifications {
    * the runtime runs, once until the runtime starts again.
    */
   public static readonly databaseDamaged: QualifiedName;
+
+  /**
+   * `desktop.permissionNotSaved`: a revoked permission or a "deny always"
+   * could not be saved; one error that names all of them and goes away once
+   * every one is saved, as a restart could bring back the permission until then.
+   */
+  public static readonly permissionNotSaved: QualifiedName;
 
   /**
    * Every kind above, in this order.

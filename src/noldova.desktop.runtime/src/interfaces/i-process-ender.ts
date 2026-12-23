@@ -16,13 +16,15 @@ export interface IProcessEnder {
 
   claim(record: ProcessRecord): void;
 
-  release(processId: number): void;
-
   readExitCodeAsync(processId: number): Promise<number | undefined>;
 
   stopAsync(running: readonly RunningProcess[], kept: readonly KeptProgram[]): Promise<readonly ProcessEnding[]>;
 
-  endAfterExitAsync(record: ProcessRecord, isClean: boolean): Promise<readonly ProcessEnding[] | KeptProgram>;
+  endAfterExitAsync(record: ProcessRecord, isClean: boolean, exited: number): Promise<readonly ProcessEnding[] | KeptProgram>;
+
+  followAsync(kept: readonly KeptProgram[]): Promise<readonly ProcessEnding[]>;
+
+  stopKeptAsync(kept: KeptProgram): Promise<readonly ProcessEnding[]>;
 
   releaseKeptAsync(kept: KeptProgram): Promise<readonly ProcessEnding[] | null>;
 
