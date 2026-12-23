@@ -362,40 +362,37 @@ No package excludes any other file from coverage.
 ### Test files over 1 second
 
 These runtime test files, under `src/noldova.desktop.runtime`, take over a second on Linux and macOS, each for the reason given, and the maintainers accept them.
-The time is the higher of the latest Linux and macOS runs, the sum of the file's tests; the pauses some of them hold on purpose are in the Fixed pauses table below.
+The time is the highest of the latest Linux and macOS runs of these files alone, on x64 and arm64 alike, which is macOS x64 for most of them, the sum of the file's tests; the pauses some of them hold on purpose are in the Fixed pauses table below.
 
 | File | Time | Why |
 |---|---|---|
-| `tests/services/client/runtime-launcher.test.ts` | 24.2 s | 43 tests, nearly each starting a real runtime process and stopping it, some two of them for a takeover or a handover. |
-| `tests/services/process/posix-process-ender.test.ts` | 23.5 s | 34 tests start and end real programs; one waits out a 1 s grace before the kill. |
-| `tests/services/process/process-supervisor.test.ts` | 20.7 s | 46 tests start and end real programs and real pseudo-terminals. |
-| `tests/services/client/hung-runtime-ender.test.ts` | 10.0 s | 7 tests start real runtime processes and end them; one waits out a 3 s stop timeout while a flush that never ends holds the close, and one waits out the client's real 1 s handshake limit twice for a runtime that never answers. |
-| `tests/services/runtime-program.test.ts` | 20.0 s | One test waits out the 3 s after which a stopped runtime's process is ended, which proves that default; one lets a module take 3.5 s to stop and then ends by itself within those 3 s. The others wait out a limit of 1 s: one lets a module save for 1.6 s as it stops first, one holds a save's flush for 1.6 s first, and two only wait. |
-| `tests/services/runtime-entry.test.ts` | 7.1 s | One test waits out the runtime's 5 s takeover time while another holder owns the data directory without publishing discovery. |
-| `tests/services/process/windows-process-ender.test.ts` | 6.4 s | 19 tests start and end real programs. |
-| `tests/services/database/background-saves.test.ts` | 5.4 s | 21 tests on a fresh SQLite database each, with real flushes, for which macOS empties the drive's cache; on Linux they take 1.2 s. |
-| `tests/services/lifetime/runtime-host.test.ts` | 7.7 s | 49 tests start a real runtime host with its database, lock and local socket, and wait for another holder to let go of the data directory. |
-| `tests/services/environment/login-shell-environment.test.ts` | 4.2 s | Real login shells read profiles under a real file-system watch; one waits out a 1.5 s limit for a shell that never answers. |
-| `tests/services/ownership/ownership-lock.test.ts` | 3.6 s | Real processes load, then race together for the data directory's lock, and one owner is killed so the lock passes on. |
-| `tests/services/modules/module-host.test.ts` | 3.2 s | 35 tests activate modules, most on a fresh SQLite database; one ends real programs that ignore the first signal, after the grace. |
-| `tests/services/environment/line-process.test.ts` | 2.7 s | Real programs in their own process groups, started and ended. |
-| `tests/services/endpoint/runtime-server.test.ts` | 2.6 s | 34 tests over real local sockets; one waits out the server's real 2 s close grace for a connection that does not end. |
-| `tests/fixtures/rename-retry.fixture.test.ts` | 2.3 s | One test retries a held rename 40 times, 50 ms apart, as the runtime does. |
-| `tests/fixtures/started-programs.fixture.test.ts` | 2.3 s | Real programs started, written to and ended. |
+| `tests/services/client/runtime-launcher.test.ts` | 47.6 s | 68 tests, many starting a real runtime process and stopping it, some two of them for a takeover or a handover; one waits past the launch timeout for an older runtime to stop, and three wait out a 1 s limit. |
+| `tests/services/process/process-supervisor.test.ts` | 44.4 s | 59 tests start and end real programs and real pseudo-terminals. |
+| `tests/services/process/posix-process-ender.test.ts` | 27.4 s | 36 tests start and end real programs; one waits out a 1 s grace before the kill. |
+| `tests/services/runtime-program.test.ts` | 25.9 s | One test waits out the 3 s after which a stopped runtime's process is ended, which proves that default; one lets a module take 3.5 s to stop and then ends by itself within those 3 s. The others wait out a limit of 1 s: one lets a module save for 1.6 s as it stops first, one holds a save's flush for 1.6 s first, and two only wait. |
+| `tests/services/process/windows-process-ender.test.ts` | 19.6 s | 26 tests start and end real programs. |
+| `tests/services/client/hung-runtime-ender.test.ts` | 15.1 s | 7 tests start real runtime processes and end them; one waits out a 3 s stop timeout while a flush that never ends holds the close, and one waits out the client's real 1 s handshake limit twice for a runtime that never answers. |
+| `tests/services/lifetime/runtime-host.test.ts` | 10.7 s | 51 tests start a real runtime host with its database, lock and local socket, and wait for another holder to let go of the data directory. |
+| `tests/services/ownership/ownership-lock.test.ts` | 10.0 s | Real processes load, then race together for the data directory's lock, and one owner is killed so the lock passes on. |
+| `tests/services/endpoint/runtime-server.test.ts` | 9.5 s | 43 tests over real local sockets; four wait out the server's real 2 s close grace for a connection that does not end. |
+| `tests/services/environment/line-process.test.ts` | 5.6 s | Real programs in their own process groups, started and ended. |
+| `tests/fixtures/started-programs.fixture.test.ts` | 5.1 s | Real programs started, written to and ended. |
+| `tests/services/runtime-entry.test.ts` | 4.5 s | 20 tests run the entry, most of them in the test's own process; two run it as a real program, one of them until its 300 ms launch timeout, and one makes a second try to take the data directory over. |
+| `tests/services/database/background-saves.test.ts` | 4.1 s | 21 tests on a fresh SQLite database each, with real flushes, for which macOS empties the drive's cache; on Linux they take 1.6 s. |
+| `tests/fixtures/rename-retry.fixture.test.ts` | 4.1 s | One test retries a held rename 40 times, 50 ms apart, as the runtime does. |
+| `tests/services/modules/module-host.test.ts` | 4.0 s | 47 tests activate modules, most on a fresh SQLite database; one ends real programs that ignore the first signal, after the grace. |
+| `tests/models/process-ending.test.ts` | 3.3 s | Real programs whose group outlasts them, ended by a signal and, past the grace, a kill. |
+| `tests/services/process/process-record-store.test.ts` | 3.2 s | Real programs run until the store has renewed when it last saw each. |
+| `tests/services/environment/login-shell-environment.test.ts` | 2.7 s | Real login shells read profiles under a real file-system watch; one waits out a 1.5 s limit for a shell that never answers. |
+| `tests/models/watched-pseudo-terminal-handle.test.ts` | 2.7 s | Each test waits out a real 200 ms report window. |
+| `tests/services/tools/tool-registry.test.ts` | 2.6 s | 81 tests, many waiting out a real 50 ms end grace or a call's deadline. |
+| `tests/models/runtime-build.test.ts` | 2.5 s | Copies the runtime package and imports it in a new Node process. |
+| `tests/services/modules/module-context.test.ts` | 2.4 s | 36 tests on a fresh SQLite database each, and real programs and pseudo-terminals started in a module's name. |
 | `tests/services/discovery/discovery.reader.test.ts` | 2.2 s | One test retries a held read 40 times, 50 ms apart, as the runtime does; others start the reader as a real program. |
-| `tests/services/endpoint/main-process-check.test.ts` | 2.2 s | Copies the Node executable and checks real child processes that connect over a local socket. |
-| `tests/services/files/file-renamer.test.ts` | 2.1 s | One test retries a held rename 40 times, 50 ms apart, as the runtime does. |
-| `tests/services/tools/tool-registry.test.ts` | 2.1 s | 73 tests, many waiting out a real 50 ms end grace or a call's deadline. |
-| `tests/services/discovery/discovery-publisher.test.ts` | 2.1 s | One test retries a failing rename 40 times, 50 ms apart, as the runtime does. |
-| `tests/models/process-ending.test.ts` | 1.9 s | Real programs whose group outlasts them, ended by a signal and, past the grace, a kill. |
-| `tests/services/modules/module-context.test.ts` | 1.6 s | 25 tests on a fresh SQLite database each, and real programs and pseudo-terminals started in a module's name. |
-| `tests/models/watched-pseudo-terminal-handle.test.ts` | 1.3 s | Each test waits out a real 200 ms report window. |
-| `tests/services/process/child-process-starter.test.ts` | 1.3 s | Real programs started through the native addon. |
-| `tests/services/process/process-record-store.test.ts` | 1.3 s | Real programs run until the store has renewed when it last saw each. |
-| `tests/services/permissions/permission-center.test.ts` | 1.2 s | 18 tests on a fresh SQLite database each. |
-| `tests/services/lifetime/update-preparation.test.ts` | 1.1 s | Each test starts a real runtime host and local socket, some a real program that holds the update. |
-| `tests/models/runtime-build.test.ts` | 1.1 s | Copies the runtime package and imports it in a new Node process. |
-| `tests/services/client/app-image-copy-launch.test.ts` | 1.1 s | Real programs stand in for the mounter and the runtime, started and ended. |
+| `tests/services/files/file-renamer.test.ts` | 2.2 s | One test retries a held rename 40 times, 50 ms apart, as the runtime does. |
+| `tests/services/discovery/discovery-publisher.test.ts` | 2.2 s | One test retries a failing rename 40 times, 50 ms apart, as the runtime does. |
+| `tests/services/process/child-process-starter.test.ts` | 2.1 s | Real programs started through the native addon. |
+| `tests/services/lifetime/update-preparation.test.ts` | 1.5 s | Each test starts a real runtime host and local socket, some a real program that holds the update. |
 
 This Electron test file, under `src/noldova.desktop.electron`, takes over a second on Linux for the reason given, and the maintainers accept it; its time is the latest Linux x64 CI run's.
 
