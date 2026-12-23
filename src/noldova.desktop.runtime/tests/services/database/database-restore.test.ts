@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rename, rm, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -190,6 +190,8 @@ export class DatabaseRestoreTests {
     const source = new RestoreSource("notes", directory.backupsFolder, path.dirname(file), DatabaseRestoreTests.MIGRATIONS, async copy => {
       changed = how === "emptied" ? Buffer.alloc(0) : (await readFile(copy)).fill(7, 5000, 5100);
       await writeFile(copy, changed);
+      const later = new Date(Date.now() + 60_000);
+      await utimes(copy, later, later);
       return null;
     });
 
