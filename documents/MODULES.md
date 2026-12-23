@@ -509,7 +509,7 @@ A module adds settings only through `settings.json`, whose field `settings` list
   Settings calls the provider synchronously while it renders, outside any reactive context, so the provider may read and write signals, and only the module's settings and `refreshSettingOptions` make Settings ask again.
   Noldova Desktop never has those options, so writing the setting accepts any string and reading it returns the stored value or the default.
   Settings keeps a value that isn't among the supplied options, marked unavailable and still selectable, and shows the value in a disabled field until the part supplies options, and while its provider returns `null` because its data is still loading.
-- A module's window part sets the line Settings shows under one of its settings with `setSettingNote`, such as when it last did what the setting asks for, and removes it with `null`; an app older than this member doesn't have it.
+- A module's window part sets the line Settings shows under one of its settings with `setSettingNote`, such as when it last did what the setting asks for, and removes it with `null`.
 - A checked text's or list's window part supplies its check through `provideSettingCheck`; a list's check gets one item at a time.
   Settings asks it when the person commits a value: a message refuses the value, which isn't saved, and the field keeps the refused text with the message under it until the person's next commit, even when an earlier save lands meanwhile.
   Settings shows the message for a stored value the check refuses too, without changing it, until the person commits a value the check accepts.

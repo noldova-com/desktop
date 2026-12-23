@@ -527,7 +527,7 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
    * }
    * ```
    */
-  public readonly setSettingNote: Required<IWindowPartContext>["setSettingNote"];
+  public readonly setSettingNote: IWindowPartContext["setSettingNote"];
 
   /**
    * Stands in for {@link IWindowPartContext.setViewBadge}. Records each call,

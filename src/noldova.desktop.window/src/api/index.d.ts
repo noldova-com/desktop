@@ -2650,8 +2650,7 @@ export interface IWindowPartContext {
    * Sets or removes the line Settings shows under one of the module's
    * settings, such as when it last did what the setting asks for. The line is
    * plain text, and assistive technology reads it as part of the field's
-   * description. Deactivation removes it. An app whose window is older than
-   * this member doesn't have it.
+   * description. Deactivation removes it.
    *
    * @param setting The setting's name, which the module's `settings.json`
    * declares.
@@ -2663,11 +2662,11 @@ export interface IWindowPartContext {
    * import type { IWindowPartContext } from "@noldova/desktop.window";
    *
    * export function showLastSync(context: IWindowPartContext, time: string | null): void {
-   *   context.setSettingNote?.("notes.sync", time === null ? null : `Last synced ${time}.`);
+   *   context.setSettingNote("notes.sync", time === null ? null : `Last synced ${time}.`);
    * }
    * ```
    */
-  setSettingNote?(setting: string, note: string | null): void;
+  setSettingNote(setting: string, note: string | null): void;
 
   /**
    * Sets or removes the badge of one of the module's views.
