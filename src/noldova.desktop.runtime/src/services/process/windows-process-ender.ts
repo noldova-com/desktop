@@ -111,9 +111,25 @@ export class WindowsProcessEnder implements IProcessEnder {
     }
   }
 
+  public followAsync(kept: KeptProgram): Promise<ProcessEnding | null> {
+    if (this.listMembers(kept.record).length > 0)
+      return Promise.resolve(null);
+    this.close(kept.record);
+    return Promise.resolve(new ProcessEnding(kept.record));
+  }
+
+  public async stopKeptAsync(kept: KeptProgram): Promise<ProcessEnding> {
+    const members = this.addMembers(await this.reader.readAsync(), kept.record, []);
+    const [ending] = await this.killTreesAsync([[kept.record, members, []]]);
+    await ProcessSignals.waitAsync(() => this.listMembers(kept.record).length === 0, this.settings.endMilliseconds);
+    const remaining = this.listMembers(kept.record);
+    if (remaining.length === 0)
+      this.close(kept.record);
+    return new ProcessEnding(kept.record, ending?.forced, remaining);
+  }
+
   public async releaseKeptAsync(kept: KeptProgram): Promise<readonly ProcessEnding[] | null> {
-    const isHeld = (): boolean => [...this.jobs].some(([record, job]) => record === kept.record && job.listProcessIds().length > 0);
-    if (!await ProcessSignals.waitAsync(() => !isHeld(), this.settings.endMilliseconds))
+    if (!await ProcessSignals.waitAsync(() => this.listMembers(kept.record).length === 0, this.settings.endMilliseconds))
       return null;
     this.close(kept.record);
     return [new ProcessEnding(kept.record)];
@@ -137,8 +153,12 @@ export class WindowsProcessEnder implements IProcessEnder {
     return !Object.isNull(leader.executable) && path.win32.normalize(leader.executable).toLowerCase() === path.win32.normalize(record.executable).toLowerCase();
   }
 
+  private listMembers(record: ProcessRecord): readonly number[] {
+    return this.jobs.get(record)?.listProcessIds() ?? [];
+  }
+
   private addMembers(table: ProcessTable, record: ProcessRecord, tree: readonly ProcessTableEntry[]): readonly ProcessTableEntry[] {
-    const members = this.jobs.get(record)?.listProcessIds() ?? [];
+    const members = this.listMembers(record);
     return [...tree, ...table.entries.filter(t => members.includes(t.processId) && !tree.some(u => u.processId === t.processId))];
   }
 
