@@ -92,8 +92,7 @@ class TestSlotComponent {
 
 @Component({
   selector: "nol-test-group",
-  template: "<nol-test-slot />",
-  imports: [TestSlotComponent],
+  template: "<ng-content />",
   host: { style: "display: flex; flex-direction: column", "[style.height.px]": "height" }
 })
 class TestGroupComponent {
@@ -102,10 +101,16 @@ class TestGroupComponent {
 
 @Component({
   selector: "nol-test-workspace",
-  template: "<nol-test-group />",
-  imports: [TestGroupComponent]
+  template: `<nol-test-group>
+    @if (hasTab) {
+      <nol-test-slot />
+    }
+  </nol-test-group>`,
+  imports: [TestGroupComponent, TestSlotComponent]
 })
-class TestWorkspaceComponent {}
+class TestWorkspaceComponent {
+  protected readonly hasTab: boolean = true;
+}
 
 class TestGate {
   private open: ((type: Type<unknown>) => void) | null = null;
