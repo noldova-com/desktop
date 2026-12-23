@@ -997,6 +997,18 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
+  public releasesOwnershipWhenItsStartFailsBeforeItHasADiscovery(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      await mkdir(fixture.dataDirectory.discoveryFile, { recursive: true });
+
+      await Assert.throwsAsync(() => fixture.startAsync(), Error);
+
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+      Assert.isTrue(existsSync(fixture.dataDirectory.discoveryFile), "the start leaves what it couldn't remove");
+    });
+  }
+
+  @TestMethod
   public leavesNoDiscoveryWhenAClientStopsItBeforeItsStartEnds(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const published = Promise.withResolvers<void>();
