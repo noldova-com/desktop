@@ -31,6 +31,10 @@ A module must act only in this case:
 - On Windows, stopping a terminal leaves the apps opened straight from its shell running, such as an editor, and doesn't wait for them (#1123, #1111).
   An app that attached itself to the terminal's console still ends with it, as `RUNTIME.md` says.
 
+**Runtime**
+
+- A runtime that is stopped just before its start ends removes its discovery file, and starts no backup work any more (#1126, #1136).
+
 **The window**
 
 - The settings' lists, a module's page, the search field in the title row and the search's filter pills use the kit's row and button sizes (#1086, #1078).
