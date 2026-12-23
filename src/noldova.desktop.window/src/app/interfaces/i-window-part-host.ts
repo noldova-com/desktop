@@ -10,7 +10,7 @@ import type { Signal, Type } from "@angular/core";
 
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
-  AgentControlState, NotificationPost, SettingChange, SettingEntry, SettingOption, SettingScope, WebViewDownloads, WebViewPane
+  AgentControlState, NotificationPost, SettingChange, SettingEntry, SettingOption, SettingScope, WebViewDownloadRules, WebViewPane
 } from "@noldova/desktop.protocol";
 
 import type { AccentEdgeReach } from "../enums/accent-edge-reach.js";
@@ -124,7 +124,7 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
   openFileAsync(path: string): Promise<void>;
 
   openWebViewAsync(context: IWindowPartContext, moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null,
-    downloads: WebViewDownloads, sessionKey: string | null): Promise<IOwnedWebView>;
+    downloads: WebViewDownloadRules, sessionKey: string | null): Promise<IOwnedWebView>;
 
   chooseFolderAsync(options: IFolderChoiceOptions): Promise<string | null>;
 

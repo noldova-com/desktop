@@ -29,5 +29,6 @@ export enum WebViewEventKind {
   Controlled = "Controlled",
   FullScreen = "FullScreen",
   Download = "Download",
+  DownloadsRunning = "DownloadsRunning",
   ContextMenu = "ContextMenu"
 }

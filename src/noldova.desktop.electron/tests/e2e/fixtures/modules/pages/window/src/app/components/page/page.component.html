@@ -16,8 +16,10 @@ LICENSE file in the root directory of this source tree.
   <p class="nol-pages-page-view" [attr.data-fixture-content]="'pages-view-' + $index" [attr.data-view]="view.id" [attr.data-event]="view.event" [attr.data-address]="view.address" [attr.data-keys]="view.keys" [attr.data-requests]="view.requests" [attr.data-zoom]="view.zoom" [attr.data-found]="view.found" [attr.data-icons]="view.icons" [attr.data-icon]="view.icon">{{ view.title }}</p>
 }
 @for (download of downloads(); track download.id) {
-  <p [attr.data-fixture-content]="'pages-download-' + download.id" [attr.data-state]="download.state" [attr.data-received]="download.received" [attr.data-resumes]="download.canResume" [attr.data-path]="download.path" [attr.data-acts]="acts()">
+  <p [attr.data-fixture-content]="'pages-download-' + download.id" [attr.data-state]="download.state" [attr.data-received]="download.received" [attr.data-resumes]="download.canResume" [attr.data-failure]="download.failure" [attr.data-path]="download.path" [attr.data-acts]="acts()">
     {{ download.name }}
+    <button type="button" (click)="act(download.id, 'allow')">Allow</button>
+    <button type="button" (click)="act(download.id, 'remove')">Remove</button>
     <button type="button" (click)="act(download.id, 'pause')">Pause</button>
     <button type="button" (click)="act(download.id, 'resume')">Resume</button>
     <button type="button" (click)="act(download.id, 'cancel')">Cancel</button>
@@ -26,4 +28,5 @@ LICENSE file in the root directory of this source tree.
   </p>
 }
 <button type="button" data-fixture-button="pages-watch" [attr.data-dismissals]="dismissals()" (click)="watch()">Watch</button>
+<input #address type="url" aria-label="Address" data-fixture-content="pages-address" (change)="goTo(address.value)">
 <p class="nol-pages-page-failure" data-fixture-content="pages-failure" [attr.data-layer]="layer()">{{ failure() }}</p>

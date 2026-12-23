@@ -9,15 +9,18 @@
 import { basename } from "node:path";
 
 import "@noldova/context.core";
-import { WebViewDownload, WebViewDownloadState } from "@noldova/desktop.protocol";
+import { WebViewDownload, WebViewDownloadFailure, WebViewDownloadState } from "@noldova/desktop.protocol";
 
 import type { IWebViewDownloadItem } from "../interfaces/i-web-view-download-item.js";
 import { Resources } from "../resources.js";
 import type { WebViewDownloadStore } from "../services/web-view-download-store.js";
 import { WebViewDownloadName } from "./web-view-download-name.js";
+import { WebViewDownloadPlace } from "./web-view-download-place.js";
 
 export class WebViewDownloadEntry {
+  private readonly place: PromiseWithResolvers<WebViewDownloadPlace | null> = Promise.withResolvers();
   private finished: WebViewDownload | null = null;
+  private isWaiting: boolean;
 
   public readonly id: string;
   public readonly windowId: number;
@@ -25,21 +28,36 @@ export class WebViewDownloadEntry {
   public readonly view: string;
   public readonly item: IWebViewDownloadItem;
   public readonly store: WebViewDownloadStore | null;
+  public readonly asks: boolean;
   public sentAt: number = 0;
   public sentState: WebViewDownloadState | null = null;
+  public sentFailure: WebViewDownloadFailure | null = null;
   public isReportWaiting: boolean = false;
+  public isAsking: boolean = false;
+  public isDiskFull: boolean = false;
+  public interruptions: number = 0;
 
-  public constructor(id: string, windowId: number, module: string, view: string, item: IWebViewDownloadItem, store: WebViewDownloadStore | null) {
+  public constructor(id: string, windowId: number, module: string, view: string, item: IWebViewDownloadItem, store: WebViewDownloadStore | null,
+    asks: boolean, isWaiting: boolean) {
     this.id = id;
     this.windowId = windowId;
     this.module = module;
     this.view = view;
     this.item = item;
     this.store = store;
+    this.asks = asks;
+    this.isWaiting = isWaiting;
+    if (!isWaiting)
+      this.place.resolve(new WebViewDownloadPlace(null));
   }
 
   public get download(): WebViewDownload {
-    return this.finished ?? this.read(false);
+    const download = this.finished ?? this.read(false);
+    return this.isWaiting && download.isActive ? WebViewDownloadEntry.change(download, null, WebViewDownloadState.Waiting) : download;
+  }
+
+  public get placed(): Promise<WebViewDownloadPlace | null> {
+    return this.place.promise;
   }
 
   public get isEnded(): boolean {
@@ -48,14 +66,49 @@ export class WebViewDownloadEntry {
 
   public finish(): WebViewDownload {
     const finished = this.read(true);
-    this.finished = finished;
+    this.finished = finished.state === WebViewDownloadState.Failed
+      ? WebViewDownloadEntry.change(finished, finished.path, WebViewDownloadState.Progressing) : finished;
     return finished;
   }
 
-  public settle(finished: WebViewDownload, path: string | null): void {
-    this.finished = Object.isNull(path)
-      ? WebViewDownloadEntry.change(finished, null, WebViewDownloadState.Failed, this.readFailure())
-      : WebViewDownloadEntry.change(finished, path, WebViewDownloadState.Completed, null);
+  public allow(): void {
+    this.isWaiting = false;
+  }
+
+  public put(place: WebViewDownloadPlace): void {
+    this.place.resolve(place);
+  }
+
+  public cancel(): void {
+    const isWaiting = this.isWaiting;
+    const finished = this.finished;
+    this.isWaiting = false;
+    this.place.resolve(null);
+    if (Object.isNull(finished))
+      this.item.cancel();
+    else if (isWaiting)
+      this.settleCancelled(finished);
+  }
+
+  public settle(finished: WebViewDownload, path: string | null, isDiskFull: boolean): void {
+    if (!Object.isNull(path)) {
+      this.finished = WebViewDownloadEntry.change(finished, path, WebViewDownloadState.Completed);
+      return;
+    }
+    const kept = this.store?.keptPath ?? null;
+    const reason = isDiskFull ? Resources.webViewDownloadDiskFull : this.asks ? Resources.webViewDownloadNotSavedThere : Resources.webViewDownloadNotSaved;
+    this.finished = Object.isNull(kept)
+      ? WebViewDownloadEntry.change(finished, null, WebViewDownloadState.Failed, reason, isDiskFull ? WebViewDownloadFailure.DiskFull : WebViewDownloadFailure.NotSaved)
+      : WebViewDownloadEntry.change(finished, kept, WebViewDownloadState.Failed, Resources.formatWebViewDownloadNotSavedButKept(reason, kept), WebViewDownloadFailure.Kept);
+  }
+
+  public settleCancelled(finished: WebViewDownload): void {
+    this.finished = WebViewDownloadEntry.change(finished, null, WebViewDownloadState.Cancelled);
+  }
+
+  public settleFailed(finished: WebViewDownload, isDiskFull: boolean): void {
+    this.finished = isDiskFull
+      ? WebViewDownloadEntry.change(finished, finished.path, WebViewDownloadState.Failed, Resources.webViewDownloadDiskFull, WebViewDownloadFailure.DiskFull) : finished;
   }
 
   private read(isDone: boolean): WebViewDownload {
@@ -65,13 +118,9 @@ export class WebViewDownloadEntry {
     const name = this.store?.name ?? WebViewDownloadName.of(isSaved ? path : item.getFilename());
     const state = this.readState(isDone);
     const reason = state === WebViewDownloadState.Failed ? Resources.webViewDownloadInterrupted : null;
+    const interruption = this.isDiskFull ? WebViewDownloadFailure.DiskFull : WebViewDownloadFailure.Stopped;
     return new WebViewDownload(this.id, this.view, item.getURL(), name.text, isSaved ? path : null, item.getMimeType(), item.getReceivedBytes(),
-      item.getTotalBytes(), item.canResume(), state, reason);
-  }
-
-  private readFailure(): string {
-    const kept = this.store?.keptPath ?? null;
-    return Object.isNull(kept) ? Resources.webViewDownloadNotSaved : Resources.formatWebViewDownloadNotSavedButKept(kept);
+      item.getTotalBytes(), item.canResume(), state, reason, state === WebViewDownloadState.Paused && item.getState() === Resources.downloadInterruptedState ? interruption : undefined);
   }
 
   private readState(isDone: boolean): WebViewDownloadState {
@@ -87,9 +136,10 @@ export class WebViewDownloadEntry {
     }
   }
 
-  private static change(download: WebViewDownload, path: string | null, state: WebViewDownloadState, reason: string | null): WebViewDownload {
+  private static change(download: WebViewDownload, path: string | null, state: WebViewDownloadState, reason: string | null = null,
+    failure?: WebViewDownloadFailure): WebViewDownload {
     const name = Object.isNull(path) ? download.name : basename(path);
     return new WebViewDownload(download.id, download.view, download.address, name, path, download.type, download.received, download.total, download.canResume,
-      state, reason);
+      state, reason, failure);
   }
 }

@@ -14,7 +14,7 @@ import { nameof } from "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import {
   AppShortcut, AppShortcutList, CommandRun, type EditAction, FailureCode, FileGrantsDiscard, type IKeyStroke, KeyChord, ShellMethods, type WebViewAction,
-  WebViewDownload, type WebViewDownloadAction, type WebViewDownloads, WebViewEvent, WebViewInfo, WebViewNavigation, type WebViewPane,
+  WebViewDownload, type WebViewDownloadAction, type WebViewDownloadRules, type WebViewDownloads, WebViewEvent, WebViewInfo, WebViewNavigation, type WebViewPane,
   type WindowAction
 } from "@noldova/desktop.protocol";
 
@@ -394,8 +394,8 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   public async openWebViewAsync(moduleId: string, pane: WebViewPane, profileKey: string, name: string | null,
-    downloads: WebViewDownloads, sessionKey: string | null): Promise<IOpenedWebView | null> {
-    const answer = await this.bridge.openWebView(moduleId, pane.toJson(), profileKey, name, downloads, sessionKey);
+    downloads: WebViewDownloadRules, sessionKey: string | null): Promise<IOpenedWebView | null> {
+    const answer = await this.bridge.openWebView(moduleId, pane.toJson(), profileKey, name, downloads.toJson(), sessionKey);
     if (Object.isNull(answer))
       return null;
     const json = JsonReader.fromValue(answer);
@@ -417,6 +417,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.actOnWebViewDownload(moduleId, id, action);
   }
 
+  public setWebViewDownloadsAsync(moduleId: string, view: string, choice: WebViewDownloads): Promise<boolean> {
+    return this.bridge.setWebViewDownloads(moduleId, view, choice);
+  }
+
   public async attachWebViewAsync(moduleId: string, view: string, contentsId: number): Promise<boolean> {
     const answer = await this.bridge.attachWebView(moduleId, view, contentsId);
     try {
@@ -427,8 +431,8 @@ export class PreloadBridgeService extends ClipboardWriter {
     }
   }
 
-  public async navigateWebViewAsync(moduleId: string, view: string, url: string, isOpening: boolean): Promise<WebViewNavigation | null> {
-    const answer = await this.bridge.navigateWebView(moduleId, view, url, isOpening);
+  public async navigateWebViewAsync(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress: boolean): Promise<WebViewNavigation | null> {
+    const answer = await this.bridge.navigateWebView(moduleId, view, url, isOpening, countsAsPress);
     return Object.isNull(answer) ? null : WebViewNavigation.fromJson(answer);
   }
 
@@ -750,6 +754,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.takeCommand))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.takeOpenPath))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.openWebView))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.setWebViewDownloads))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.attachWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.navigateWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.actOnWebView))) &&

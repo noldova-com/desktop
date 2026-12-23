@@ -16,16 +16,17 @@ The window part reaches its views through `context.webViews`.
 
 | Call | Does |
 |---|---|
-| `openAsync(pane, profileKey, { name, downloads, sessionKey })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads). `sessionKey`, optional too, keeps the view's [session](#a-kept-session) for the next start. |
+| `openAsync(pane, profileKey, { name, downloads, downloadsWait, downloadsNeedPermit, sessionKey })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads), with `downloadsWait` and `downloadsNeedPermit` for [who else decides](#who-decides-on-a-download). `sessionKey`, optional too, keeps the view's [session](#a-kept-session) for the next start. |
 | `onDownload(listener)` | Reports each change of a [download](#downloads) the module's views in this window started, also once its view closed, and returns a release. |
 | `downloadsAsync()` | Lists those downloads, the ended ones too, in the order they started. |
-| `pauseDownloadAsync(id)`, `resumeDownloadAsync(id)`, `cancelDownloadAsync(id)`, `openDownloadAsync(id)`, `showDownloadAsync(id)` | Pause, resume, cancel, open or show one in its folder; return whether the host did it. |
+| `allowDownloadAsync(id)`, `pauseDownloadAsync(id)`, `resumeDownloadAsync(id)`, `cancelDownloadAsync(id)`, `openDownloadAsync(id)`, `showDownloadAsync(id)`, `removeDownloadAsync(id)` | Let one that waits start, pause, resume, cancel, open or show one in its folder, or take an ended one out of the list; return whether the host did it. |
 | `handle.mount(host)` | Puts the view in the part's element, which it fills, so that element is positioned, such as with `position: relative`; views mounted in one element lie over each other, and mounting a view in another element moves it there. |
 | `handle.show()`, `handle.hide()` | Shows or hides the view, at once; showing it hides the pane's other views, and the host also hides it while its pane is hidden, with its tab, in the frame that draws the tab chosen next ([WINDOW.md](WINDOW.md#workspace)). |
 | `handle.openLayerAsync(load)` | Shows the part's component over the live view, in the view's [layer](#layers-over-a-view); returns `{ componentRef, closed, close() }`. |
-| `handle.navigateAsync(url, { isOpening })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin. An address overtaken by a later one that has loaded loads nothing and returns `Started`. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. |
+| `handle.navigateAsync(url, { isOpening, countsAsPress })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin. An address overtaken by a later one that has loaded loads nothing and returns `Started`. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. `countsAsPress`, optional too, says that the person asked for the address, for a [file](#who-decides-on-a-download) it leads to. |
 | `handle.goBackAsync()`, `handle.goForwardAsync()`, `handle.reloadAsync()`, `handle.stopAsync()` | Move through the view's history, reload or stop it; returns `Started`, `Refused` with the origin, or `NoHistory`. |
 | `handle.isFullScreen`, `handle.leaveFullScreenAsync()` | Tells whether the view's page is in [full screen](#full-screen), and ends it; does nothing when it isn't. |
+| `handle.setDownloadsAsync(choice)` | Changes what the host does with the files the view's page [downloads](#downloads). |
 | `handle.getZoomAsync()`, `handle.setZoomAsync(factor)` | Read or set the view's zoom as a factor, 1 for 100%, held between 0.25 and 5; returns the zoom the view took. |
 | `handle.zoomInAsync()`, `handle.zoomOutAsync()` | Step the zoom to the next or previous of 25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400 and 500%; returns the zoom. |
 | `handle.findAsync(text, { matchCase })` | Searches the page for the text, ending any running search, and marks the first match; returns `{ matches, active, isTimedOut, isEnded }`, `active` 1-based and 0 when nothing matches. |
@@ -248,6 +249,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `navigateAsync(id, url)`, `actAsync(id, action)` | Load an address, or go back, go forward, reload or stop, with the same answers as the bridge. |
 | `setAllowedOriginsAsync(id, origins, allowPublicNavigation?)` | Sets the origins the view may load; the module sets them from the person's answers and the app's settings, never from a tool's arguments alone. |
 | `setControlledAsync(id, isControlled)` | Marks whether an agent controls the view, so the window [keeps it painted](#a-controlled-view-keeps-painting) while hidden and no page of it [opens the print dialog](#printing); it ends once the engine has the print rule in the open page and its frames, and closing the view ends the mark. When the engine refuses the rule or takes longer than 2 seconds, the view stays the person's and the call fails as `Unavailable`; a page that waits for its next page's answer [needs no such confirmation](#printing). |
+| `setDownloadsAsync(id, permit)` | Says whether the view may [download](#who-decides-on-a-download), beside the window part's choice. |
 | `leaveFullScreenAsync(id)` | Ends the [full screen](#full-screen) of the view's page; does nothing when it isn't in it. |
 | `filter(filter)` | Registers the module's [filter](#the-filter) for its views' pages, in place of any it had, and returns a release. |
 | `setFilteredAsync(id, isFiltered)` | Turns the filter on or off for one view, such as for a site the person trusts; it is on when a view opens. |
@@ -281,6 +283,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `NavigationRefused` | The address, its origin, whether a redirect led there, and `fromPress`, as [A refused page navigation](#a-refused-page-navigation) says; the main frame's only, and the page stays where it was. |
 | `FrameNavigationRefused` | The same for one of the page's frames, with its `frameId`, as [A frame's refused navigation](#a-frames-refused-navigation) says. |
 | `Download` | A [download](#downloads) the view's page started, as it starts, moves on, pauses, resumes and ends; only the window part gets it. |
+| `DownloadsRunning` | How many of the view's [downloads](#downloads) run or are paused, as `running`, each time it changes, once more for each view that has some when the runtime comes back, and 0 when the main process goes; only the runtime part gets it. |
 | `ContextMenu` | The [menu](#a-views-context-menu) the person asked for in the view and what can be done there; only the window part gets it. |
 | `Crashed` | That the view's page stopped; the view stays closed until it is navigated again, and sends no `State` until then, even when a load the crash cut short ends after it. |
 | `ProfileCleared` | The profile key. |
@@ -406,6 +409,7 @@ A view is opened with one of three choices for the files its page downloads, a `
 | `Ask` | Asks the person where to save each file, in the system's save dialog, which starts in their downloads folder with the file's name. |
 | `ToDownloads` | Saves each file in the person's downloads folder without asking, under a free name, such as `report (1).pdf`, so it never replaces a file. When the system names no downloads folder, or the folder can't take a file, the download is refused. |
 
+- `handle.setDownloadsAsync(choice)` changes the choice while the view is open, from its next download on.
 - With `ToDownloads`, the engine writes into a folder of the download's own inside the downloads folder, whose name starts with `.download-`.
   The host puts the finished file under its final name only when that name is free at that moment, and tries the next number otherwise.
   It does so with a hard link, which never replaces a file, even one another program creates meanwhile; a folder that takes none, such as on an exFAT drive, gets the file moved instead, never copied, so a file under its final name is always whole.
@@ -417,7 +421,7 @@ A view is opened with one of three choices for the files its page downloads, a `
   A file the system was already putting in place at that moment stays, since another program may already be using it.
   When the file can't be put in place, the download is `Failed`, and the app's log says why.
   The downloaded file then stays in the download's own folder, and both the download's `reason` and the log say where it is.
-  Otherwise the folder goes once the download ends, and at the latest when the app quits; only a crash, or a file the system won't let go, leaves one behind.
+  Otherwise the folder goes once the download ends, and at the latest when the app quits; only a crash, a file the system won't let go, or a quit in a download's first moments, before the engine put its file there, leaves one behind, the last one empty.
   The host removes only the download's own file by its name, then the folder only when it's empty, so whatever else is in it stays.
   It remembers the folder it made by its device, file number and creation time, and touches nothing once another folder, or a link to one, is in its place; the download then is `Failed`.
 - A page starts up to 5 downloads a second, and up to 3 in all without a press of the person's in its view, a key, mouse button or touch.
@@ -430,14 +434,44 @@ A view is opened with one of three choices for the files its page downloads, a `
   Until then the download stays `Progressing` in events and in the list, and `Open` and `ShowInFolder` answer false; when the mark can't be written, the download still completes and the app's log says why.
   On Windows the engine writes the `Zone.Identifier` mark itself.
   Linux has no such mark.
-- A `Download` event holds the `download`: its `id`, the `view`, the `address`, the file's `name`, its `path` once it has one, which with `ToDownloads` is when it is `Completed`, its `type`, the bytes `received` and in `total`, 0 when the total isn't known, `canResume`, its `state` and, for a failed one, the `reason`.
-  The `state` is `Progressing`, `Paused`, `Completed`, `Cancelled` or `Failed`; each change of it raises an event, and progress alone raises at most one every 250 ms, and the last progress before a stall still raises one.
-- The host takes `Pause`, `Resume`, `Cancel`, `Open` and `ShowInFolder` for a download only from the window and the module whose view started it, and answers whether it did it.
-  `Open` and `ShowInFolder` work only on a completed download, through the same checks as the window's other files, so a program is shown in its folder but never opened.
+- A `Download` event holds the `download`: its `id`, the `view`, the `address`, the file's `name`, its `path` once it has one, which with `ToDownloads` is when it is `Completed`, its `type`, the bytes `received` and in `total`, 0 when the total isn't known, `canResume`, its `state`, for a failed one the `reason` and the `failure`, and for a `Paused` one that nobody paused the `failure` alone.
+  The `state` is `Waiting`, `Progressing`, `Paused`, `Completed`, `Cancelled` or `Failed`; each change of it or of the `failure` raises an event, and progress alone raises at most one every 250 ms, and the last progress before a stall still raises one.
+- A `failure` is one of four, a `WebViewDownloadFailure`, so a module can write its own text.
+  `DiskFull` is said only when the disk's free space at the failure shows it, or the system says so as the file is put in place; `Kept` when the whole file stays in the download's own folder, which is then its `path`; `NotSaved` when the file couldn't be put in place and none is left; and `Stopped` for everything else, such as a lost connection, since the engine doesn't say which it was.
+  A download that breaks off but can go on is `Paused` with a `failure`, `Stopped` or `DiskFull`, and `Resume` tries again; if that breaks off too, it is `Paused` with a `failure` again.
+  One the module paused has none, so a module can tell the two apart.
+- The host takes `Allow`, `Pause`, `Resume`, `Cancel`, `Open`, `ShowInFolder` and `Remove` for a download only from the window and the module whose view started it, and answers whether it did it.
+  `Open` and `ShowInFolder` work only on a completed download, `ShowInFolder` also on a `Kept` one, through the same checks as the window's other files, so a program is shown in its folder but never opened.
+  `Remove` takes an ended download out of the window's list and leaves its file.
 - A cancelled download, or one unfinished when its window closes or the app quits, leaves no file, unless the system was already putting it in place.
 - The page never learns where a file was saved, and the runtime part gets no `Download` event.
+  It gets `DownloadsRunning` with the count of a view's downloads that run or are paused, each time it changes, so it can report them as [work](RUNTIME.md#work-and-quitting) before the app quits; one that waits isn't counted.
 - A download goes on after its view closes; closing its window, or quitting the app, cancels the window's unfinished downloads.
   The host keeps a window's list of downloads until that window closes, and nothing of it after.
+
+### Who decides on a download
+
+Without the options below, the window part's choice and the limits above decide alone.
+
+- With `downloadsWait`, a download that has no press behind it, or comes after the third for one press, waits for the person instead: its state is `Waiting`, and only `Allow` starts it.
+  One waits per view, and the host refuses further ones with `RequestRefused` until it's answered.
+  The view's next page, its close, a crash, and `Refuse` from either part cancel it.
+- While a download waits, its file is named `waiting`, in the download's own folder, and gets its name only once it's allowed and whole.
+  The host pauses it, but the engine still writes what already arrived, which can be the whole file; one that's whole meanwhile stays `Waiting` until it's answered, and one that was interrupted for good becomes `Failed` at once.
+  How long it can wait depends on the server: when one gives up, a download that can go on from where it stopped waits on, and any other is `Failed`.
+- With `Ask`, the system's save dialog comes after `Allow`, and the host then puts the file where the person chose, replacing a file there once the dialog asked about it.
+  A place on another drive gets a copy in a folder of its own beside it first, so a file under the chosen name is always whole; it's marked as from the web too, and the copy and its folder go when the app quits meanwhile.
+- `handle.navigateAsync(url, { countsAsPress: true })` says that the person asked for that address.
+  A file that load leads to, through its redirects too, then counts as pressed for: one file, until the view goes elsewhere.
+  Reload, Back, a restored session and a navigation from the runtime part never count.
+- With `downloadsNeedPermit`, the view's runtime part decides too, with `setDownloadsAsync`, and the stricter of the two holds.
+  Until its first call, and again once the runtime is gone, the view downloads nothing.
+
+| Permit | Does |
+|---|---|
+| `Refuse` | Refuses each download and cancels one that waits; those that run go on. |
+| `Wait` | Makes each download wait, also one with a press, until the view's next document, from which on it is `Allow`. An agent's module uses it when the agent leaves a page, so a late answer to the agent's click can't pass as the person's. |
+| `Allow` | Leaves it to the window part's choice. |
 
 ## A view's context menu
 
@@ -852,7 +886,7 @@ The print dialog blocks its page until the person answers it, so the host decide
 | A view's event backlog | At most 256 events; an overflow drops the oldest and marks the drop. |
 | Declared keys | Up to 32 names, each with up to 4 keys on each platform. |
 | New-window requests | Up to 5 a second per view; the host refuses the rest. |
-| Downloads | Up to 5 a second per view, up to 3 in all without a press of the person's and 3 more within 5 seconds of each press, and one save dialog at a time; the host refuses the rest. |
+| Downloads | Up to 5 a second per view, up to 3 in all without a press of the person's and 3 more within 5 seconds of each press, one that waits for the person, and one save dialog at a time; the host refuses the rest. |
 | A menu's link text and selection | At most 16,384 characters each; a longer one is cut. |
 | A downloaded file's name | At most 255 bytes; a longer one is cut before its extension. |
 | `RequestRefused` | One a second per view for each request and origin; the host refuses the rest without the event. |

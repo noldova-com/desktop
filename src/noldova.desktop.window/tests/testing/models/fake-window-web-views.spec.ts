@@ -17,11 +17,13 @@ const MEMBERS: Readonly<Record<keyof IWindowWebViews, FakeMember<IWindowWebViews
   openAsync: FakeMember.answered(t => t.openAsync(new WebViewPane(QualifiedName.parse("notes.list")), "workspace-1")),
   onDownload: FakeMember.listened(t => t.onDownload(() => undefined)),
   downloadsAsync: FakeMember.answered(t => t.downloadsAsync()),
+  allowDownloadAsync: FakeMember.answered(t => t.allowDownloadAsync("1")),
   pauseDownloadAsync: FakeMember.answered(t => t.pauseDownloadAsync("1")),
   resumeDownloadAsync: FakeMember.answered(t => t.resumeDownloadAsync("1")),
   cancelDownloadAsync: FakeMember.answered(t => t.cancelDownloadAsync("1")),
   openDownloadAsync: FakeMember.answered(t => t.openDownloadAsync("1")),
-  showDownloadAsync: FakeMember.answered(t => t.showDownloadAsync("1"))
+  showDownloadAsync: FakeMember.answered(t => t.showDownloadAsync("1")),
+  removeDownloadAsync: FakeMember.answered(t => t.removeDownloadAsync("1"))
 };
 
 describe("FakeWindowWebViews", () => {

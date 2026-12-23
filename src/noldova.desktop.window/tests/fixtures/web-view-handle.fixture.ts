@@ -7,7 +7,7 @@
  */
 
 import type { Type } from "@angular/core";
-import { type WebViewEvent, WebViewNavigation, WebViewNavigationKind, type WebViewPane } from "@noldova/desktop.protocol";
+import { type WebViewDownloads, type WebViewEvent, WebViewNavigation, WebViewNavigationKind, type WebViewPane } from "@noldova/desktop.protocol";
 
 import type { WebViewDismissal } from "../../src/app/enums/web-view-dismissal";
 import type { IOwnedWebView } from "../../src/app/interfaces/i-owned-web-view";
@@ -72,6 +72,11 @@ export class WebViewHandleFixture implements IOwnedWebView {
 
   public leaveFullScreenAsync(): Promise<void> {
     this.calls.push("leave full screen");
+    return Promise.resolve();
+  }
+
+  public setDownloadsAsync(choice: WebViewDownloads): Promise<void> {
+    this.calls.push(`downloads ${choice}`);
     return Promise.resolve();
   }
 

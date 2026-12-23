@@ -18,12 +18,14 @@ export class WebViewNavigationRequest {
   public readonly isOpening: boolean;
   public readonly policy: WebViewNavigationPolicy;
   public readonly ask: number;
+  public readonly countsAsPress: boolean;
 
-  public constructor(url: string, isOpening: boolean, policy: WebViewNavigationPolicy, ask: number) {
+  public constructor(url: string, isOpening: boolean, policy: WebViewNavigationPolicy, ask: number, countsAsPress: boolean) {
     this.url = url;
     this.isOpening = isOpening;
     this.policy = policy;
     this.ask = ask;
+    this.countsAsPress = countsAsPress;
   }
 
   public get answered(): Promise<JsonObject | null> {

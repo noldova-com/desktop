@@ -12,7 +12,7 @@ import { ApplicationRef, DestroyRef, ErrorHandler, Injectable, Injector, type Si
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import {
-  WebViewAction, WebViewDownload, type WebViewDownloads, type WebViewEvent, WebViewEventKind, type WebViewNavigation, type WebViewPane
+  WebViewAction, WebViewDownload, type WebViewDownloadRules, type WebViewDownloads, type WebViewEvent, WebViewEventKind, type WebViewNavigation, type WebViewPane
 } from "@noldova/desktop.protocol";
 
 import { WebViewInputKind } from "../enums/web-view-input-kind.js";
@@ -108,7 +108,7 @@ export class WebViewService {
     });
   }
 
-  public async openAsync(moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null, downloads: WebViewDownloads, sessionKey: string | null,
+  public async openAsync(moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null, downloads: WebViewDownloadRules, sessionKey: string | null,
     injector: Injector): Promise<WebViewHandle> {
     if (!this.layout.layout().isOpen(tab))
       throw new WebViewNotOpenedException();
@@ -173,8 +173,13 @@ export class WebViewService {
     return layer;
   }
 
-  public async navigateAsync(handle: WebViewHandle, url: string, isOpening: boolean): Promise<WebViewNavigation> {
-    return WebViewService.require(handle.isClosed ? null : await this.bridge.navigateWebViewAsync(handle.moduleId, handle.id, url, isOpening));
+  public async setDownloadsAsync(handle: WebViewHandle, choice: WebViewDownloads): Promise<void> {
+    const isSet = !handle.isClosed && await this.bridge.setWebViewDownloadsAsync(handle.moduleId, handle.id, choice);
+    WebViewService.require(isSet ? handle : null);
+  }
+
+  public async navigateAsync(handle: WebViewHandle, url: string, isOpening: boolean, countsAsPress: boolean): Promise<WebViewNavigation> {
+    return WebViewService.require(handle.isClosed ? null : await this.bridge.navigateWebViewAsync(handle.moduleId, handle.id, url, isOpening, countsAsPress));
   }
 
   public async actAsync(handle: WebViewHandle, action: WebViewAction): Promise<WebViewNavigation> {

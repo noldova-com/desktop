@@ -59,6 +59,7 @@ import { WebViewCommit } from "./web-view-commit.js";
 import { WebViewContentsRules } from "./web-view-contents-rules.js";
 import { WebViewDismissal } from "./web-view-dismissal.js";
 import { WebViewEventCut } from "./web-view-event-cut.js";
+import { WebViewDownloadGate } from "./web-view-download-gate.js";
 import { WebViewFavicon } from "./web-view-favicon.js";
 import { WebViewFiltering } from "./web-view-filtering.js";
 import { WebViewFrameCommits } from "./web-view-frame-commits.js";
@@ -115,10 +116,6 @@ export class OpenWebView {
   private readonly menu: WebViewMenu;
   private readonly dismissal: WebViewDismissal;
   private windowRequests: readonly number[] = [];
-  private downloadRequests: readonly number[] = [];
-  private unpressedDownloads: number = 0;
-  private pressedDownloads: number = 0;
-  private downloadPress: number | undefined;
   private refusals: ReadonlyMap<string, number> = new Map();
   private lastInput: number | undefined;
   private lastPress: number | undefined;
@@ -199,6 +196,7 @@ export class OpenWebView {
   public readonly info: WebViewInfo;
   public readonly windowId: number;
   public readonly partition: string;
+  public readonly downloads: WebViewDownloadGate;
 
   public constructor(
     info: WebViewInfo,
@@ -237,6 +235,7 @@ export class OpenWebView {
     this.platform = platform;
     this.waitAsync = waitAsync;
     this.now = now;
+    this.downloads = new WebViewDownloadGate(now);
     this.lost = lost;
     this.input = input;
     this.refusedPage = refusedPage;
@@ -474,19 +473,20 @@ export class OpenWebView {
     this.emit(WebViewEventKind.Controlled, { [Resources.isControlledField]: isControlled });
   }
 
-  public navigateAsync(url: string, isOpening: boolean = false, policy: WebViewNavigationPolicy = this.policy): Promise<JsonObject | null> {
+  public navigateAsync(url: string, isOpening: boolean = false, policy: WebViewNavigationPolicy = this.policy, countsAsPress: boolean = false): Promise<JsonObject | null> {
     if (!isOpening)
       this.askedCount += 1;
-    return this.loadAskedAsync(url, isOpening, policy, isOpening ? this.loadedAsk : this.askedCount);
+    return this.loadAskedAsync(url, isOpening, policy, isOpening ? this.loadedAsk : this.askedCount, countsAsPress);
   }
 
-  private async loadAskedAsync(url: string, isOpening: boolean, policy: WebViewNavigationPolicy, ask: number): Promise<JsonObject | null> {
+  private async loadAskedAsync(url: string, isOpening: boolean, policy: WebViewNavigationPolicy, ask: number,
+    countsAsPress: boolean): Promise<JsonObject | null> {
     if (this.isClosed)
       return null;
     if (isOpening && this.isStarted)
       return OpenWebView.started();
     if (Object.isNull(this.guest) || this.isSavedPending) {
-      const request = new WebViewNavigationRequest(url, isOpening, policy, ask);
+      const request = new WebViewNavigationRequest(url, isOpening, policy, ask, countsAsPress);
       this.waiting.push(request);
       this.asked.resolve(policy);
       return request.answered;
@@ -496,7 +496,7 @@ export class OpenWebView {
     const guest = this.guest;
     if (!allows || this.isClosed || Object.isNull(guest)) {
       this.endLookup();
-      return allows ? this.loadAskedAsync(url, isOpening, policy, ask) : OpenWebView.refused(url);
+      return allows ? this.loadAskedAsync(url, isOpening, policy, ask, countsAsPress) : OpenWebView.refused(url);
     }
     if (isOpening && this.isStarted || ask < this.loadedAsk) {
       this.endLookup();
@@ -509,6 +509,7 @@ export class OpenWebView {
     this.endLookup();
     this.loadingPolicy = policy;
     this.askedLoad = new WebViewAskedLoad(guest, url, policy, this.navigationCount);
+    this.downloads.expect(countsAsPress ? this.askedLoad : null);
     void guest.loadURL(url).catch(() => undefined);
     const failure = this.isAttached ? null : await this.attachAsync(guest);
     if (!Object.isNull(failure) && this.guest === guest)
@@ -520,6 +521,7 @@ export class OpenWebView {
     const contents = this.guest;
     if (Object.isNull(contents) || contents.isDestroyed())
       return null;
+    this.downloads.expect(null);
     switch (action) {
       case WebViewAction.Back:
         return this.moveAsync(contents, policy, action, -1, () => contents.goBack());
@@ -899,21 +901,6 @@ export class OpenWebView {
     this.setFullScreen(false);
   }
 
-  public takeDownload(): boolean {
-    const now = this.now();
-    this.downloadRequests = this.downloadRequests.filter(t => now - t < Resources.downloadRequestMilliseconds);
-    const isPressed = !Object.isUndefined(this.downloadPress) && now - this.downloadPress <= Resources.recentInputMilliseconds
-      && this.pressedDownloads < Resources.pressedDownloadLimit;
-    if (this.downloadRequests.length >= Resources.downloadRequestLimit || (!isPressed && this.unpressedDownloads >= Resources.unpressedDownloadLimit))
-      return false;
-    this.downloadRequests = [...this.downloadRequests, now];
-    if (isPressed)
-      this.pressedDownloads += 1;
-    else
-      this.unpressedDownloads += 1;
-    return true;
-  }
-
   public clearProfile(): void {
     this.saved = null;
     const guest = this.guest;
@@ -1119,6 +1106,7 @@ export class OpenWebView {
         this.noteShown(guest, url);
       }
       if (this.isBound(guest) && isMainFrame && code !== Resources.webViewAbortedLoadCode && !OpenWebView.isSourceDocument(url)) {
+        this.downloads.noteFailure(url);
         const committed = guest.getURL() === url;
         if (committed) {
           this.siteUse.forgetDocument();
@@ -1143,6 +1131,7 @@ export class OpenWebView {
       if (Object.isNull(this.popUp))
         this.popUpAddresses.clear();
       this.documentCount += 1;
+      this.downloads.noteDocument(guest.getURL());
       this.sizeWait.end(guest);
       this.endCommits();
       this.filtering.noteNavigation(guest);
@@ -1471,7 +1460,7 @@ export class OpenWebView {
   }
 
   private goToAsync(url: string | undefined, policy: WebViewNavigationPolicy): Promise<JsonObject | null> {
-    return Object.isUndefined(url) ? Promise.resolve(null) : this.loadAskedAsync(url, false, policy, this.loadedAsk);
+    return Object.isUndefined(url) ? Promise.resolve(null) : this.loadAskedAsync(url, false, policy, this.loadedAsk, false);
   }
 
   private static latestAddress(requests: readonly WebViewNavigationRequest[]): WebViewNavigationRequest | undefined {
@@ -1489,7 +1478,7 @@ export class OpenWebView {
 
   private goToRequestAsync(address: WebViewNavigationRequest | undefined, requests: readonly WebViewNavigationRequest[]): Promise<JsonObject | null> {
     const target = address ?? requests.find(t => t.isOpening);
-    return Object.isUndefined(target) ? Promise.resolve(null) : this.loadAskedAsync(target.url, target.isOpening, target.policy, target.ask);
+    return Object.isUndefined(target) ? Promise.resolve(null) : this.loadAskedAsync(target.url, target.isOpening, target.policy, target.ask, target.countsAsPress);
   }
 
   private async goToNewerAsync(requests: readonly WebViewNavigationRequest[]): Promise<JsonObject> {
@@ -1741,6 +1730,7 @@ export class OpenWebView {
       this.lastPress = undefined;
       this.pressedLink = null;
       this.askedLoad = null;
+      this.downloads.expect(null);
     }
     if (navigation.isMainFrame ? this.permits(navigation.url, this.policy) : this.permitsFrame(navigation.url, this.policy)) {
       if (navigation.isMainFrame) {
@@ -1995,10 +1985,8 @@ export class OpenWebView {
     else if (this.relayedInputs === 0 && isPersonInput) {
       const now = this.now();
       this.lastInput = now;
-      if (!isHeld) {
-        this.downloadPress = now;
-        this.pressedDownloads = 0;
-      }
+      if (!isHeld)
+        this.downloads.notePress();
       if (Object.isUndefined(input.key) || !Resources.nonActivatingKeys.includes(input.key)) {
         this.lastPress = now;
         this.pressRelays = this.relays;
@@ -2038,6 +2026,7 @@ export class OpenWebView {
     this.favicon.cancel();
     this.isCrashed = true;
     this.askedLoad = null;
+    this.downloads.noteCrash();
     this.siteUse.forgetDocument();
     this.menu.clear();
     this.endCommits();

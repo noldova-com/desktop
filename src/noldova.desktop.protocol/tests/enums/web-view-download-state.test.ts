@@ -13,6 +13,6 @@ import { WebViewDownloadState } from "@noldova/desktop.protocol";
 export class WebViewDownloadStateTests {
   @TestMethod
   public namesEveryValueByItsMember(): void {
-    Assert.areEqual("Progressing,Paused,Completed,Cancelled,Failed", Object.values(WebViewDownloadState).join(","));
+    Assert.areEqual("Waiting,Progressing,Paused,Completed,Cancelled,Failed", Object.values(WebViewDownloadState).join(","));
   }
 }

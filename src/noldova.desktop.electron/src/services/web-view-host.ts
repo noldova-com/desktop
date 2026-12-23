@@ -15,6 +15,8 @@ import {
   KeyChord,
   WebViewAction,
   WebViewAnswered,
+  WebViewDownloadPermit,
+  WebViewDownloadRules,
   WebViewDownloads,
   WebViewEvent,
   WebViewEventKind,
@@ -30,6 +32,7 @@ import {
   type WebViewCommand,
   type WebViewDeclaration
 } from "@noldova/desktop.protocol";
+import { WebViewDownloadVerdict } from "../enums/web-view-download-verdict.js";
 import { ProfileNotClearedException } from "../exceptions/profile-not-cleared.exception.js";
 import type { ISpellCheckHost } from "../interfaces/i-spell-check-host.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
@@ -66,6 +69,7 @@ import { WebViewStoredSites } from "./web-view-stored-sites.js";
 export class WebViewHost {
   private static readonly MOVES: readonly WebViewAction[] = [WebViewAction.Back, WebViewAction.Forward, WebViewAction.Reload, WebViewAction.Stop];
   private static readonly DOWNLOADS: readonly WebViewDownloads[] = Object.values(WebViewDownloads);
+  private static readonly PERMITS: readonly WebViewDownloadPermit[] = Object.values(WebViewDownloadPermit);
   private static readonly RUNTIME_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Protocol, WebViewEventKind.PageUsed];
   private static readonly WINDOW_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Key, WebViewEventKind.WatchedKey, WebViewEventKind.Zoom, WebViewEventKind.Found, WebViewEventKind.Favicon,
     WebViewEventKind.Controlled, WebViewEventKind.ContextMenu];
@@ -89,7 +93,6 @@ export class WebViewHost {
   private readonly store: WebViewSessionStore;
   private readonly readWindowKey: (windowId: number) => string | undefined;
   private readonly views: Map<string, OpenWebView> = new Map();
-  private readonly downloadChoices: Map<OpenWebView, WebViewDownloads> = new Map();
   private readonly kept: OpenWebView[] = [];
   private readonly expected: OpenWebView[] = [];
   private readonly closedContents: Set<number> = new Set();
@@ -151,9 +154,9 @@ export class WebViewHost {
   }
 
   public async openAsync(windowId: number, module: unknown, pane: unknown, profileKey: unknown, name?: unknown,
-    downloads: unknown = WebViewDownloads.Refuse, sessionKey: unknown = null, allowInspect: unknown = false): Promise<JsonObject | null> {
-    const choice = WebViewHost.DOWNLOADS.find(t => t === downloads);
-    if (!Object.isString(module) || !Object.isString(profileKey) || Object.isUndefined(choice) || !WebViewHost.isSessionKey(sessionKey) || !Object.isBoolean(allowInspect))
+    downloads: unknown = new WebViewDownloadRules().toJson(), sessionKey: unknown = null, allowInspect: unknown = false): Promise<JsonObject | null> {
+    const rules = WebViewHost.read(() => WebViewDownloadRules.fromJson(downloads));
+    if (!Object.isString(module) || !Object.isString(profileKey) || Object.isNull(rules) || !WebViewHost.isSessionKey(sessionKey) || !Object.isBoolean(allowInspect))
       return null;
     const owner: string = module;
     const key: string = profileKey;
@@ -181,7 +184,7 @@ export class WebViewHost {
     if (this.clearsOf(partition) !== clears)
       open.clearProfile();
     this.views.set(info.id, open);
-    this.downloadChoices.set(open, choice);
+    open.downloads.open(rules, () => this.downloads.cancelWaiting(info.id));
     this.report(open, WebViewHost.createEvent(open, WebViewEventKind.Opened, { [Resources.paneField]: info.pane.toJson(), [Resources.profileKeyField]: profileKey }));
     return { [Resources.viewField]: info.toJson(), [Resources.partitionField]: partition, [Resources.keysField]: declaration.keys.flatMap(t => t.keysOn(this.platform).map(u => u.text)) };
   }
@@ -221,9 +224,18 @@ export class WebViewHost {
     return true;
   }
 
-  public async navigateAsync(windowId: number, module: unknown, view: unknown, url: unknown, isOpening: unknown = false): Promise<JsonObject | null> {
+  public async navigateAsync(windowId: number, module: unknown, view: unknown, url: unknown, isOpening: unknown = false, countsAsPress: unknown = false): Promise<JsonObject | null> {
     const open = this.find(windowId, module, view);
-    return Object.isNull(open) || !Object.isString(url) ? null : open.navigateAsync(url, isOpening === true);
+    return Object.isNull(open) || !Object.isString(url) ? null : open.navigateAsync(url, isOpening === true, undefined, countsAsPress === true);
+  }
+
+  public setDownloads(windowId: number, module: unknown, view: unknown, downloads: unknown): boolean {
+    const open = this.find(windowId, module, view);
+    const choice = WebViewHost.DOWNLOADS.find(t => t === downloads);
+    if (Object.isNull(open) || Object.isUndefined(choice))
+      return false;
+    open.downloads.choose(choice);
+    return true;
   }
 
   public async actAsync(windowId: number, module: unknown, view: unknown, action: unknown): Promise<JsonObject | null> {
@@ -341,6 +353,7 @@ export class WebViewHost {
   public revokePublicNavigation(): void {
     for (const open of this.views.values()) {
       try {
+        open.downloads.forgetPermit();
         open.revokePublicNavigation();
       }
       catch (error) {
@@ -358,7 +371,7 @@ export class WebViewHost {
 
   public async commandAsync(command: WebViewCommand): Promise<WebViewAnswered> {
     if (command.action === WebViewAction.List)
-      return new WebViewAnswered(command.call, [...this.views.values()].filter(t => t.info.module === command.module).map(t => t.info.toJson()));
+      return this.list(command);
     if (command.action === WebViewAction.ClearProfile)
       return this.clearProfileAsync(command);
     if (command.action === WebViewAction.FindStoredSites)
@@ -391,6 +404,9 @@ export class WebViewHost {
       case WebViewAction.LeaveFullScreen:
         open.leaveFullScreen();
         return new WebViewAnswered(command.call);
+      case WebViewAction.SetDownloads:
+        open.downloads.setPermit(JsonReader.fromValue(command.toJson()).readOneOf(Resources.valueField, WebViewHost.PERMITS));
+        return new WebViewAnswered(command.call);
       case WebViewAction.SetFiltered:
         return open.setFiltered(command.value === true) ? new WebViewAnswered(command.call) : WebViewHost.fail(command.call, WebViewFailureKind.NotAllowed);
       case WebViewAction.Send: {
@@ -410,6 +426,17 @@ export class WebViewHost {
     const events = this.backlog.take();
     for (let start = 0; start < events.length; start += Resources.webViewBatchLimit)
       this.deliver(new WebViewEvents(events.slice(start, start + Resources.webViewBatchLimit)));
+  }
+
+  public tellRuntime(event: WebViewEvent): void {
+    this.backlog.push(event);
+    if (this.isFlushing)
+      return;
+    this.isFlushing = true;
+    queueMicrotask(() => {
+      this.isFlushing = false;
+      this.flush();
+    });
   }
 
   private async clearProfileAsync(command: WebViewCommand): Promise<WebViewAnswered> {
@@ -545,9 +572,9 @@ export class WebViewHost {
     session.on(Resources.willDownloadEvent, (event, item, contentsId) => {
       const open = this.findByContents(contentsId);
       (open ?? this.findPopUp(contentsId))?.noteDownload(item.getURL());
-      const choice = Object.isNull(open) ? undefined : this.downloadChoices.get(open);
-      if (!Object.isNull(open) && !Object.isUndefined(choice) && open.takeDownload()
-        && this.downloads.start(open.windowId, open.info.module, open.info.id, item, choice))
+      const verdict = open?.downloads.take(item.getURL()) ?? WebViewDownloadVerdict.Refuse;
+      if (!Object.isNull(open) && verdict !== WebViewDownloadVerdict.Refuse
+        && this.downloads.start(open.windowId, open.info.module, open.info.id, item, open.downloads.choice, verdict === WebViewDownloadVerdict.Wait))
         return;
       event.preventDefault();
       open?.refuse(Resources.downloadRequest);
@@ -710,16 +737,14 @@ export class WebViewHost {
       this.sendToWindow(open.windowId, event);
     if (event.kind === WebViewEventKind.FullScreen)
       this.fillScreen(open.windowId, [...this.views.values()].some(t => t.windowId === open.windowId && t.isFullScreen));
-    if (WebViewHost.WINDOW_EVENTS.includes(event.kind))
-      return;
-    this.backlog.push(event);
-    if (this.isFlushing)
-      return;
-    this.isFlushing = true;
-    queueMicrotask(() => {
-      this.isFlushing = false;
-      this.flush();
-    });
+    if (!WebViewHost.WINDOW_EVENTS.includes(event.kind))
+      this.tellRuntime(event);
+  }
+
+  private list(command: WebViewCommand): WebViewAnswered {
+    for (const event of this.downloads.listRunning(command.module))
+      this.tellRuntime(event);
+    return new WebViewAnswered(command.call, [...this.views.values()].filter(t => t.info.module === command.module).map(t => t.info.toJson()));
   }
 
   private remember(contents: IWebViewContents): void {
@@ -732,7 +757,7 @@ export class WebViewHost {
 
   private end(open: OpenWebView): void {
     this.views.delete(open.info.id);
-    this.downloadChoices.delete(open);
+    this.downloads.cancelWaiting(open.info.id);
     this.unbound.delete(open);
     for (const press of [...this.shortcutPresses.keys()])
       if (this.shortcutPresses.get(press)?.view === open)

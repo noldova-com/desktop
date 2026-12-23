@@ -7,9 +7,9 @@
  */
 
 import { ArgumentException } from "@noldova/context.exceptions";
-import { JsonException } from "@noldova/context.json";
+import { JsonException, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { WebViewDownload, WebViewDownloadState } from "@noldova/desktop.protocol";
+import { WebViewDownload, WebViewDownloadFailure, WebViewDownloadState } from "@noldova/desktop.protocol";
 
 @TestClass
 export class WebViewDownloadTests {
@@ -24,17 +24,17 @@ export class WebViewDownloadTests {
     Assert.areEqual("{\"id\":\"1\",\"view\":\"7\",\"address\":\"https://example.com/report.pdf\",\"name\":\"report.pdf\",\"type\":\"application/pdf\","
       + "\"received\":10,\"total\":0,\"canResume\":true,\"state\":\"Progressing\"}", JSON.stringify(progressing.toJson()));
     Assert.areEqual("{\"id\":\"2\",\"view\":\"7\",\"address\":\"https://example.com/report.pdf\",\"name\":\"report.pdf\",\"path\":\"/downloads/report.pdf\",\"type\":\"\","
-      + "\"received\":10,\"total\":40,\"canResume\":false,\"state\":\"Failed\",\"reason\":\"interrupted\"}", JSON.stringify(failed.toJson()));
+      + "\"received\":10,\"total\":40,\"canResume\":false,\"state\":\"Failed\",\"reason\":\"interrupted\",\"failure\":\"Stopped\"}", JSON.stringify(failed.toJson()));
     Assert.areEqual(JSON.stringify(failed.toJson()), JSON.stringify(WebViewDownload.fromJson(failed.toJson()).toJson()));
     Assert.areEqual(JSON.stringify(progressing.toJson()), JSON.stringify(WebViewDownload.fromJson(progressing.toJson()).toJson()));
   }
 
   @TestMethod
-  public isActiveOnlyWhileProgressingOrPaused(): void {
+  public isActiveUntilItEnds(): void {
     const states = Object.values(WebViewDownloadState).filter(t => new WebViewDownload("1", "7", WebViewDownloadTests.ADDRESS, "a.txt", "/a.txt", "text/plain", 0, 0, false, t,
       t === WebViewDownloadState.Failed ? "failed" : null).isActive);
 
-    Assert.areEqual("Progressing,Paused", states.join(","));
+    Assert.areEqual("Waiting,Progressing,Paused", states.join(","));
   }
 
   @TestMethod
@@ -51,6 +51,23 @@ export class WebViewDownloadTests {
     Assert.areEqual("reason", Assert.throws(() => create("1", "7", "a.txt", null, 0, 0, WebViewDownloadState.Failed, null), ArgumentException).parameterName);
     Assert.areEqual("reason", Assert.throws(() => create("1", "7", "a.txt", null, 0, 0, progressing, "failed"), ArgumentException).parameterName);
     Assert.areEqual("path", Assert.throws(() => create("1", "7", "a.txt", null, 0, 0, WebViewDownloadState.Completed, null), ArgumentException).parameterName);
+  }
+
+  @TestMethod
+  public saysWhatFailed(): void {
+    const create = (state: WebViewDownloadState, failure?: WebViewDownloadFailure | null): WebViewDownload => new WebViewDownload("1", "7", WebViewDownloadTests.ADDRESS, "a.txt",
+      "/kept/a.txt", String.empty, 0, 0, false, state, state === WebViewDownloadState.Failed ? "failed" : null, failure);
+    const kept = create(WebViewDownloadState.Failed, WebViewDownloadFailure.Kept);
+    const unnamed = JsonReader.parse(JSON.stringify(kept.toJson()).replace(",\"failure\":\"Kept\"", String.empty)).toJson();
+
+    Assert.areEqual(WebViewDownloadFailure.Kept, WebViewDownload.fromJson(kept.toJson()).failure);
+    Assert.areEqual(WebViewDownloadFailure.Stopped, WebViewDownload.fromJson(unnamed).failure);
+    Assert.isNull(create(WebViewDownloadState.Completed).failure);
+    Assert.isNull(WebViewDownload.fromJson(create(WebViewDownloadState.Paused).toJson()).failure);
+    Assert.areEqual(WebViewDownloadFailure.Stopped, WebViewDownload.fromJson(create(WebViewDownloadState.Paused, WebViewDownloadFailure.Stopped).toJson()).failure);
+    Assert.areEqual("failure", Assert.throws(() => create(WebViewDownloadState.Failed, null), ArgumentException).parameterName);
+    Assert.areEqual("failure", Assert.throws(() => create(WebViewDownloadState.Completed, WebViewDownloadFailure.Kept), ArgumentException).parameterName);
+    Assert.areEqual("$.failure", Assert.throws(() => WebViewDownload.fromJson({ ...kept.toJson(), failure: "Lost" }), JsonException).path);
   }
 
   @TestMethod
