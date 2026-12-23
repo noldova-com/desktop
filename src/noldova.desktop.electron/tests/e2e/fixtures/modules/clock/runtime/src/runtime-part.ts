@@ -21,6 +21,7 @@ import { Resources } from "./resources.js";
 
 export class RuntimePart implements IRuntimePart {
   public readonly migrations: readonly Migration[] = [new Migration(Resources.readingsMigration, [Resources.createReadingsStatement])];
+  public readonly settlesRestore: boolean = true;
   private ticks: number = 0;
   private isPaused: boolean = false;
   private readonly work: WorkItem[] = [];
@@ -33,6 +34,8 @@ export class RuntimePart implements IRuntimePart {
 
     context.registerMethod(Resources.timeMethod, { handleAsync: async () => ({ time: new Date().toISOString() }) });
     const database = context.database;
+    if (!Object.isNull(database.restoredFrom ?? null))
+      database.transaction(() => database.settleRestored?.());
     context.registerMethod(Resources.recordMethod, {
       handleAsync: async () => {
         database.run(Resources.insertReadingStatement, new Date().toISOString());
