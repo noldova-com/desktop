@@ -88,13 +88,13 @@ describe("The browser-style document tabs in the window row", () => {
     return Array.from({ length: count }, (_, index) => new DocumentTab("notes.note", `note ${index}`)).reduce((current, t) => current.openDocument(t), Layout.createDefault(registry));
   }
 
-  async function renderAsync(platform: string, initial: Layout): Promise<void> {
+  async function renderAsync(platform: string, initial: Layout, typography: Typography = new Typography()): Promise<void> {
     PreloadBridgeFixture.install(platform);
     AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
     const appearance = TestBed.inject(AppearanceService);
     appearance.setTheme(DefaultTheme.theme);
     appearance.setModePreference(ModePreference.Light);
-    appearance.setTypography(new Typography());
+    appearance.setTypography(typography);
     TestBed.inject(CommandService).setCommands([new CommandContribution("notes.new", "New note", "add", null, () => Promise.resolve(null))]);
     TestBed.inject(MenuService).setActiveModules(["notes"]);
     await LayoutServiceFixture.prepareAsync(registry, initial);
@@ -304,10 +304,11 @@ describe("The browser-style document tabs in the window row", () => {
   });
 
   for (const from of [1600, 700])
-    it(`keeps the overflow as it is over several frames at widths a fraction of a pixel around its start, resized from ${from}px`, async () => {
+    it(`keeps the overflow as it is over several frames at widths a fraction of a pixel around its start, its button 24.75px wide, resized from ${from}px`, async () => {
       useTitleBar("browser", false);
-      await renderAsync("win32", notes(12));
-      const fitting = 1600 - box(".nol-window-row-tabs .nol-tab-group-scroller").width + 12 * AppearanceFixture.toPixels(4.5);
+      const typography = new Typography(14.625);
+      await renderAsync("win32", notes(12), typography);
+      const fitting = 1600 - box(".nol-window-row-tabs .nol-tab-group-scroller").width + 12 * AppearanceFixture.toPixels(4.5, typography.panelSize);
       const isShown = (): boolean => !Object.isNull(tabs().querySelector(".nol-tab-group-overflow"));
       const seen = new Map<number, readonly boolean[]>();
       const missing = [1, 0.875, 0.75, 0.625, 0.375, 0.25, 0.125, 0];
@@ -322,7 +323,9 @@ describe("The browser-style document tabs in the window row", () => {
         }
         seen.set(width, states);
       }
+      await widenAsync(700);
 
+      expect(box(".nol-window-row-tabs .nol-tab-group-overflow").width).toBe(24.75);
       expect([...seen.values()]).toEqual(missing.map(t => Array.from({ length: 5 }, () => t > 0.5)));
     });
 
