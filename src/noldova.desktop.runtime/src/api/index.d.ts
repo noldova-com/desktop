@@ -1368,6 +1368,47 @@ export declare class SystemCommand {
 }
 
 /**
+ * How the daily backup of a module's database stands, as {@link IModuleDailyBackup.readStatusAsync} answers.
+ */
+export declare class DailyBackupStatus {
+  /**
+   * The newest daily backup that passed its check, or `null` when there is none.
+   */
+  public readonly file: string | null;
+
+  /**
+   * When that backup was made, as an ISO 8601 time, or `null` when there is none.
+   */
+  public readonly madeAt: string | null;
+
+  /**
+   * That backup's size in bytes, or `null` when there is none.
+   */
+  public readonly size: number | null;
+
+  /**
+   * Why the last try since the runtime started made no backup, in words for the person, or `null` when it made one or there was no try.
+   */
+  public readonly problem: string | null;
+
+  /**
+   * Describes how a daily backup stands.
+   *
+   * @param file The newest daily backup that passed its check, or `null`.
+   * @param madeAt When it was made, or `null`.
+   * @param size Its size in bytes, or `null`.
+   * @param problem Why the last try made none, or `null`.
+   * @example
+   * ```ts
+   * import { DailyBackupStatus } from "@noldova/desktop.runtime";
+   *
+   * export const none: DailyBackupStatus = new DailyBackupStatus(null, null, null, null);
+   * ```
+   */
+  public constructor(file: string | null, madeAt: string | null, size: number | null, problem: string | null);
+}
+
+/**
  * The layout of a data directory: where the ownership database, the shell
  * database, the discovery file, backups and module folders live.
  */
@@ -7806,6 +7847,158 @@ export interface IWindowsProcessApi {
 }
 
 /**
+ * The functions of the runtime's folder watch addon,
+ * `native/<platform>-<arch>/folder-watch.node`, as a {@link NativeAddon} loads
+ * it. Only the macOS builds export them; {@link MacFolderWatch} calls them.
+ */
+export interface IFolderWatchAddon {
+  /**
+   * Starts watching a folder, and returns before the system has started the
+   * watch.
+   *
+   * @param folder The folder's path; a link is followed.
+   * @param isRecursive Whether to report what is below the folder's own entries.
+   * @param listener Called on the thread that asked, with 0 and no names once
+   * the watch runs, 1 and no names when the system refused it, and 2 with the
+   * names of each batch of changes.
+   * @returns The watch, which only {@link IFolderWatchAddon.closeWatch} takes.
+   * @throws {Error} When the folder can't be found; its `code` is the system's,
+   * such as `ENOENT`, or `UNKNOWN` for one the addon doesn't name.
+   * @example
+   * ```ts
+   * import type { IFolderWatchAddon } from "@noldova/desktop.runtime";
+   *
+   * export function start(addon: IFolderWatchAddon, folder: string): unknown {
+   *   return addon.watchFolder(folder, true, (kind, names) => console.log(kind, names));
+   * }
+   * ```
+   */
+  watchFolder(folder: string, isRecursive: boolean, listener: (kind: number, names: unknown) => void): unknown;
+
+  /**
+   * Closes a watch, and returns before the system has stopped it. The listener
+   * is not called again.
+   *
+   * @param watch What {@link IFolderWatchAddon.watchFolder} returned.
+   * @returns Nothing.
+   * @example
+   * ```ts
+   * import type { IFolderWatchAddon } from "@noldova/desktop.runtime";
+   *
+   * export function stop(addon: IFolderWatchAddon, watch: object): void {
+   *   addon.closeWatch(watch);
+   * }
+   * ```
+   */
+  closeWatch(watch: object): unknown;
+}
+
+/**
+ * What a {@link MacFolderWatch} tells its owner, on the thread that opened it.
+ */
+export interface IMacFolderWatchListener {
+  /**
+   * The watch runs. Read the folder now: a change from before this call may
+   * not be reported.
+   */
+  onStarted(): void;
+
+  /**
+   * Something changed.
+   *
+   * @param names The changed files, in the system's order, each relative to the
+   * folder; the folder itself comes under its own base name. `null` says that
+   * the system lost events, so anything in the folder may have changed.
+   */
+  onChanged(names: readonly (string | null)[]): void;
+
+  /**
+   * The system refused to start the watch, so nothing will be reported. The
+   * watch still has to be closed.
+   */
+  onFailed(): void;
+}
+
+/**
+ * Watches a folder on macOS with a file system event stream of its own.
+ * Unlike `fs.watch`, neither closing it nor ending the process waits for the
+ * system's file service, which can take seconds to answer. It never keeps
+ * the process running.
+ */
+export declare class MacFolderWatch implements Disposable {
+  /**
+   * Opens a watch through an addon.
+   *
+   * @param addon The addon, as {@link MacFolderWatch.wrap} wraps it.
+   * @param folder The folder's path; a link is followed.
+   * @param isRecursive Whether to report what is below the folder's own entries.
+   * @param listener Is told that the watch runs, or that it can't, and each
+   * change after that.
+   * @throws {AddonLoadException} When the addon can't be loaded or lacks a
+   * function, as on Windows and Linux.
+   * @throws {Error} When the folder can't be found; its `code` is the system's,
+   * such as `ENOENT`, or `UNKNOWN` for one the addon doesn't name.
+   * @example
+   * ```ts
+   * import { type IMacFolderWatchListener, MacFolderWatch, NativeAddon } from "@noldova/desktop.runtime";
+   *
+   * export function watch(folder: string, listener: IMacFolderWatchListener): MacFolderWatch {
+   *   return new MacFolderWatch(MacFolderWatch.wrap(NativeAddon.locate("folder-watch.node")), folder, true, listener);
+   * }
+   * ```
+   */
+  public constructor(addon: NativeAddon<IFolderWatchAddon>, folder: string, isRecursive: boolean, listener: IMacFolderWatchListener);
+
+  /**
+   * Opens a watch through the package's own addon.
+   *
+   * @param folder The folder's path; a link is followed.
+   * @param isRecursive Whether to report what is below the folder's own entries.
+   * @param listener Is told that the watch runs, or that it can't, and each
+   * change after that.
+   * @returns The watch, to be closed once it isn't needed.
+   * @throws {AddonLoadException} On Windows and Linux.
+   * @throws {Error} When the folder can't be found; its `code` is the system's,
+   * such as `ENOENT`, or `UNKNOWN` for one the addon doesn't name.
+   * @example
+   * ```ts
+   * import { MacFolderWatch } from "@noldova/desktop.runtime";
+   *
+   * export function watch(folder: string, onChanged: () => void): MacFolderWatch {
+   *   return MacFolderWatch.open(folder, true, { onStarted: onChanged, onChanged, onFailed: () => console.error("Not watched.") });
+   * }
+   * ```
+   */
+  public static open(folder: string, isRecursive: boolean, listener: IMacFolderWatchListener): MacFolderWatch;
+
+  /**
+   * Wraps a build of the folder watch addon without loading it.
+   *
+   * @param file The addon's absolute path.
+   * @returns The addon.
+   * @example
+   * ```ts
+   * import { type IFolderWatchAddon, MacFolderWatch, NativeAddon } from "@noldova/desktop.runtime";
+   *
+   * export const addon: NativeAddon<IFolderWatchAddon> = MacFolderWatch.wrap(NativeAddon.locate("folder-watch.node"));
+   * ```
+   */
+  public static wrap(file: string): NativeAddon<IFolderWatchAddon>;
+
+  /**
+   * Closes the watch at once: the listener is not called again, and the system
+   * stops the stream later. Closed streams are stopped one after another, so
+   * at most one thread waits for the system. Closing it again does nothing.
+   */
+  public close(): void;
+
+  /**
+   * Closes the watch, as {@link MacFolderWatch.close} does.
+   */
+  public [Symbol.dispose](): void;
+}
+
+/**
  * One of the runtime's native addons in the package's `native` folder, loaded
  * once, on the first {@link NativeAddon.load}, and checked for the functions
  * the runtime calls, which its type `T` declares.
@@ -8668,6 +8861,60 @@ export interface IBackgroundSaves {
 }
 
 /**
+ * The daily backup of a module's own database: a checked copy, made once a day while the module leaves it on, as `documents/MODULES.md` says.
+ */
+export interface IModuleDailyBackup {
+  /**
+   * Turns the daily backup on or off, as the person's choice says. It is off at each start until the part turns it on. Turning it on makes a
+   * backup soon when the last one is a day old, and turning it off stops one being made and keeps those already there. It turns off when the
+   * part deactivates.
+   *
+   * @param isOn Whether the runtime makes a backup each day.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export function follow(context: IRuntimePartContext): void {
+   *   context.dailyBackup.turn(context.settings.read("notes.dailyBackup") === true);
+   *   context.settings.onChanged("notes.dailyBackup", t => context.dailyBackup.turn(t.value === true));
+   * }
+   * ```
+   */
+  turn(isOn: boolean): void;
+
+  /**
+   * Reads the last good daily backup from the disk, and why the last try made none.
+   *
+   * @returns A promise of how the daily backup stands, which rejects when the backups can't be read.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export async function findLastAsync(context: IRuntimePartContext): Promise<string | null> {
+   *   return (await context.dailyBackup.readStatusAsync()).file;
+   * }
+   * ```
+   */
+  readStatusAsync(): Promise<DailyBackupStatus>;
+
+  /**
+   * Listens for the end of each try, whether it made a backup or not. It stops when the part deactivates.
+   *
+   * @param listener Called after each try.
+   * @returns What stops the listener when called.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export function watch(context: IRuntimePartContext, refresh: () => void): () => void {
+   *   return context.dailyBackup.onChanged(refresh);
+   * }
+   * ```
+   */
+  onChanged(listener: () => void): () => void;
+}
+
+/**
  * A module's own database as its runtime part uses it: queries, changes and
  * transactions. The runtime owns its lifetime.
  */
@@ -9277,6 +9524,13 @@ export interface IRuntimePartContext {
    * @throws {ModuleDatabaseException} When the part declares no migrations.
    */
   readonly database: IModuleDatabase;
+
+  /**
+   * The daily backup of the module's own database, off until the part turns it on, as `documents/MODULES.md` says.
+   *
+   * @throws {ModuleDatabaseException} When the part declares no migrations.
+   */
+  readonly dailyBackup: IModuleDailyBackup;
 
   /**
    * The module's access to settings: its own, its dependencies' and the
@@ -13983,6 +14237,7 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * default.
    * @param updates Whether an update is being prepared, which its `updates`
    * reads; a state in which none ever is, by default.
+   * @param openDailyBackup Opens the daily backup of a module's database; one that is never made by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -14027,7 +14282,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
     windowKeys?: WindowKeys,
     awake?: WorkTracker,
     trash?: IModuleTrash,
-    updates?: AppUpdates);
+    updates?: AppUpdates,
+    openDailyBackup?: (moduleId: string) => IModuleDailyBackup & Disposable);
 
   /**
    * The module's id.
@@ -14040,6 +14296,13 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * @throws {ModuleDatabaseException} When the module's runtime part declares no migrations.
    */
   public get database(): IModuleDatabase;
+
+  /**
+   * See {@link IRuntimePartContext.dailyBackup}.
+   *
+   * @throws {ModuleDatabaseException} When the module's runtime part declares no migrations.
+   */
+  public get dailyBackup(): IModuleDailyBackup;
 
   /**
    * The module's access to settings.
@@ -15124,6 +15387,7 @@ export declare class ModuleHost {
    * @param onDatabaseDamaged Called with a module's id and each error that shows its database is damaged; nothing by default.
    * @param updates Whether an update is being prepared, which every module's `updates` reads; a state in which none ever
    * is, by default.
+   * @param openDailyBackup Opens the daily backup of a module's database; one that is never made by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -15165,7 +15429,8 @@ export declare class ModuleHost {
     progress?: StartProgress,
     trash?: IModuleTrash,
     onDatabaseDamaged?: (moduleId: string, damage: DatabaseDamagedException) => void,
-    updates?: AppUpdates);
+    updates?: AppUpdates,
+    openDailyBackup?: (moduleId: string) => IModuleDailyBackup & Disposable);
 
   /**
    * Where every module stands, in activation order, as `desktop.modules`

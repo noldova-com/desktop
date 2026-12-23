@@ -17,6 +17,7 @@ export class RuntimeTestingApiTests {
       "FakeAppShortcuts",
       "FakeAppUpdates",
       "FakeAppWindows",
+      "FakeModuleDailyBackup",
       "FakeModuleDatabase",
       "FakeModuleLog",
       "FakeModuleSecrets",

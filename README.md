@@ -393,6 +393,7 @@ The time is the highest of the latest Linux and macOS runs of these files alone,
 | `tests/services/discovery/discovery-publisher.test.ts` | 2.2 s | One test retries a failing rename 40 times, 50 ms apart, as the runtime does. |
 | `tests/services/process/child-process-starter.test.ts` | 2.1 s | Real programs started through the native addon. |
 | `tests/services/lifetime/update-preparation.test.ts` | 1.5 s | Each test starts a real runtime host and local socket, some a real program that holds the update. |
+| `tests/services/files/mac-folder-watch.test.ts` | 1.5 s | On macOS alone, 13 tests: one compiles the folder watch's source for all with a header that stands in for the system's stream calls, about 0.5 s, and the others wait for real watches and programs to start and report. |
 
 This Electron test file, under `src/noldova.desktop.electron`, takes over a second on Linux for the reason given, and the maintainers accept it; its time is the latest Linux x64 CI run's.
 

@@ -32,11 +32,19 @@ export class BackupFileName {
     const stamp = Resources.backupLeftoverPattern.exec(name)?.[1];
     if (Object.isUndefined(stamp))
       return false;
-    const moment = new Date(stamp.replace(Resources.timestampPattern, Resources.timestampReplacement));
+    const moment = BackupFileName.parseStamp(stamp);
     return !Number.isNaN(moment.getTime()) && Resources.formatTimestamp(moment) === stamp;
+  }
+
+  public get moment(): Date {
+    return BackupFileName.parseStamp(this.stamp);
   }
 
   public compare(other: BackupFileName): number {
     return this.stamp === other.stamp ? this.position - other.position : this.stamp < other.stamp ? -1 : 1;
+  }
+
+  private static parseStamp(stamp: string): Date {
+    return new Date(stamp.replace(Resources.timestampPattern, Resources.timestampReplacement));
   }
 }

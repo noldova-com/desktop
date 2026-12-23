@@ -11,6 +11,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import type { Writable } from "node:stream";
 import { mock } from "node:test";
 import { pathToFileURL } from "node:url";
 
@@ -26,7 +27,11 @@ import {
 } from "@noldova/desktop.runtime";
 
 import { ProductInfo } from "../../../src/models/product-info.js";
+import { BackupChecks } from "../../../src/services/database/backup-checks.js";
 import { BackupRecord } from "../../../src/services/database/backup-record.js";
+import { BackupRetention } from "../../../src/services/database/backup-retention.js";
+import { DailyBackups } from "../../../src/services/database/daily-backups.js";
+import { ModuleHost } from "../../../src/services/modules/module-host.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { EventAndResponseFixture } from "../../fixtures/event-and-response.fixture.js";
 import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
@@ -333,6 +338,139 @@ export class RuntimeHostTests {
       RuntimeHostTests.checkItems(directory.locateModuleDatabase("notes"), 3, "added");
       const log = await readFile(directory.runtimeLog, "utf8");
       Assert.isTrue(log.includes(`${path.basename(copy)} (1 MB), since the app started well with the changed database on 7 days after it was made and the database passed a full check.`), log);
+    });
+  }
+
+  @TestMethod
+  public makesADailyBackupForAModuleThatAsksAndOnlyThenRemovesTheCopyMadeBeforeAMigration(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDailyPart())]);
+      await mkdir(directory.backupsFolder, { recursive: true });
+      const copy = await RuntimeHostTests.writeCountedCopyAsync(directory, "notes");
+      const found: string[] = [];
+
+      for (let round = 0; round < 2; round++) {
+        const host = await fixture.startAsync(30_000, declarations);
+        await host.backupChecks;
+        host.requestStop("test");
+        await host.waitForStopAsync();
+        const daily = (await readdir(directory.backupsFolder)).filter(t => t.startsWith("notes-daily-"));
+        found.push(`${String(existsSync(copy))} ${daily.map(t => t.slice(t.indexOf(".sqlite"))).join()}`);
+      }
+
+      Assert.areEqual("true .sqlite,.sqlite-record|false .sqlite,.sqlite-record", found.join("|"));
+    });
+  }
+
+  @TestMethod
+  public removesNoBackupWhileAModuleIsSwitched(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDailyPart())]);
+      await mkdir(directory.backupsFolder, { recursive: true });
+      const copy = await RuntimeHostTests.writeCountedCopyAsync(directory, "notes");
+      const seen: string[] = [];
+      let isTurn = false;
+      const { runBetweenSwitchesAsync } = ModuleHost.prototype;
+      const removeUnfinishedAsync = BackupRetention.removeUnfinishedAsync.bind(BackupRetention);
+      const keepOnlyAsync = BackupRetention.keepOnlyAsync.bind(BackupRetention);
+      const removeUnneededAsync = BackupRetention.removeUnneededAsync.bind(BackupRetention);
+      const mocks = [
+        mock.method(ModuleHost.prototype, "runBetweenSwitchesAsync", function(this: ModuleHost, action: () => Promise<void>): Promise<void> {
+          return runBetweenSwitchesAsync.call(this, async () => {
+            isTurn = true;
+            await action();
+            isTurn = false;
+          });
+        }),
+        mock.method(BackupRetention, "removeUnfinishedAsync", (folder: string, series: string, diagnostics: Writable) => {
+          seen.push(`unfinished ${String(isTurn)}`);
+          return removeUnfinishedAsync(folder, series, diagnostics);
+        }),
+        mock.method(BackupRetention, "keepOnlyAsync", (file: string, series: string, diagnostics: Writable) => {
+          seen.push(`older ${String(isTurn)}`);
+          return keepOnlyAsync(file, series, diagnostics);
+        }),
+        mock.method(BackupRetention, "removeUnneededAsync", (file: string, days: number, diagnostics: Writable) => {
+          seen.push(`unneeded ${String(isTurn)}`);
+          return removeUnneededAsync(file, days, diagnostics);
+        })
+      ];
+      try {
+        for (let round = 0; round < 2; round++) {
+          const host = await fixture.startAsync(30_000, declarations);
+          await host.backupChecks;
+          host.requestStop("test");
+          await host.waitForStopAsync();
+        }
+      }
+      finally {
+        for (const entry of mocks)
+          entry.mock.restore();
+      }
+
+      Assert.areEqual("unfinished true,older true,unneeded true", seen.join());
+      Assert.isFalse(existsSync(copy));
+    });
+  }
+
+  @TestMethod
+  public keepsTheCopyMadeBeforeAMigrationWhenItsCheckEndsWhileTheAppQuits(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDailyPart())]);
+      await mkdir(directory.backupsFolder, { recursive: true });
+      const copy = await RuntimeHostTests.writeCountedCopyAsync(directory, "notes");
+      const ended = Promise.withResolvers<void>();
+      const found: (string | null)[] = [];
+      const checked = Promise.withResolvers<void>();
+      const { checkDatabase } = BackupChecks.prototype;
+      const { end } = DailyBackups.prototype;
+      const checking = mock.method(BackupChecks.prototype, "checkDatabase",
+        function(this: BackupChecks, file: string, finishAsync: (problem: string | null) => Promise<void>): void {
+          checkDatabase.call(this, file, async problem => {
+            found.push(problem);
+            checked.resolve();
+            await ended.promise;
+            await finishAsync(problem);
+          });
+        });
+      const ending = mock.method(DailyBackups.prototype, "end", function(this: DailyBackups): void {
+        end.call(this);
+        ended.resolve();
+      });
+      try {
+        const host = await fixture.startAsync(30_000, declarations);
+        await checked.promise;
+        host.requestStop("test");
+        await host.waitForStopAsync();
+      }
+      finally {
+        checking.mock.restore();
+        ending.mock.restore();
+      }
+
+      Assert.areEqual(JSON.stringify([null]), JSON.stringify(found));
+      Assert.isTrue(existsSync(copy));
+    });
+  }
+
+  @TestMethod
+  public tellsOfDamageThatADailyBackupFinds(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDailyPart())]);
+      (await ModuleDatabase.openAsync(directory, "notes", [new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"])])).close();
+      await CorruptDatabaseFixture.damageAsync(directory.locateModuleDatabase("notes"));
+
+      const host = await fixture.startAsync(30_000, declarations);
+      await host.backupChecks;
+      host.requestStop("test");
+      await host.waitForStopAsync();
+
+      Assert.areEqual("notes's database is damaged", host.notifications.list.notifications.map(t => t.post.title).join());
+      Assert.isFalse((await readdir(directory.backupsFolder)).some(t => t.startsWith("notes-daily-")));
     });
   }
 
@@ -1165,6 +1303,21 @@ export class RuntimeHostTests {
     await BackupRecord.writeAsync(copy, new TextOutputFixture());
     await writeFile(`${copy}-days`, RuntimeHostTests.SIX_DAYS);
     return copy;
+  }
+
+  private static createDailyPart(): string {
+    const api = pathToFileURL(path.join(path.dirname(RuntimeEntry.entryPath), "..", "api", "index.js")).href;
+    return [
+      `import { Migration } from ${JSON.stringify(api)};`,
+      "export class RuntimePart {",
+      "  migrations = [new Migration(\"create-items\", [\"CREATE TABLE items (name TEXT) STRICT\"])];",
+      "  async activateAsync(context) {",
+      "    context.dailyBackup.turn(true);",
+      "  }",
+      "  async deactivateAsync() {}",
+      "}",
+      String.empty
+    ].join("\n");
   }
 
   private static createRetryingMigrationPart(): string {
