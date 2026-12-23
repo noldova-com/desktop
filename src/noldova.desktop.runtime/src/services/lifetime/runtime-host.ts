@@ -116,6 +116,7 @@ import { SettingsCopy } from "../settings/settings-copy.js";
 import { SettingsReadMethod } from "../settings/settings-read-method.js";
 import { SettingsService } from "../settings/settings.service.js";
 import { ShellSettings } from "../settings/shell-settings.js";
+import { UnsavedSettings } from "../settings/unsaved-settings.js";
 import { AgentControl } from "../tools/agent-control.js";
 import { ReadWebViewBlockedPortsMethod } from "../web-views/read-web-view-blocked-ports-method.js";
 import { WebViewAnsweredMethod } from "../web-views/web-view-answered-method.js";
@@ -651,8 +652,9 @@ export class RuntimeHost implements IIdleParticipant {
     });
     this.methods.register(ShellMethods.settings, new SettingsReadMethod(settings));
     this.methods.register(ShellMethods.readSetting, new SettingReadMethod(settings));
-    this.methods.register(ShellMethods.setSetting, new SettingWriteMethod(settings));
-    this.methods.register(ShellMethods.resetSetting, new SettingResetMethod(settings));
+    const unsaved = new UnsavedSettings(this.notifications, this.platform);
+    this.methods.register(ShellMethods.setSetting, new SettingWriteMethod(settings, unsaved));
+    this.methods.register(ShellMethods.resetSetting, new SettingResetMethod(settings, unsaved));
     this.settings = settings;
     this.learnDevice();
     this.methods.register(ShellMethods.readWindowBounds, new WindowStateReadMethod(store, WindowStateKind.Bounds));
@@ -685,6 +687,14 @@ export class RuntimeHost implements IIdleParticipant {
     return this.server.listenSocketAsync(path.join(folder, Resources.socketFileName));
   }
 
+  private async answerSettingsAsync(): Promise<void> {
+    if (!this.server.isChangingSettings)
+      return;
+    this.modules.tools.permissions.end();
+    void this.database?.shellSaves.finishAsync();
+    await this.server.settingsAnsweredAsync();
+  }
+
   private async stopAsync(): Promise<void> {
     this.isStopping = true;
     const steps = new CleanupSteps(this.log);
@@ -700,6 +710,7 @@ export class RuntimeHost implements IIdleParticipant {
     await steps.runAsync(() => {
       endsLasting = this.preparation?.isUpdating === true || (this.quit.hasQuit && !this.keepsTerminalsOnQuit);
     });
+    await steps.runAsync(() => this.answerSettingsAsync());
     await steps.runAsync(() => this.server.closeAsync());
     await steps.runAsync(() => this.daily.end());
     await steps.runAsync(() => this.modules.deactivateAsync());

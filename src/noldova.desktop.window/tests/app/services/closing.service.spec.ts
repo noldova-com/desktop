@@ -15,7 +15,7 @@ import { WindowPartFailureException } from "../../../src/app/exceptions/window-p
 import { ClosingService } from "../../../src/app/services/closing.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
 import { ModuleStatusService } from "../../../src/app/services/module-status.service";
-import { PendingSettingsService } from "../../../src/app/services/pending-settings.service";
+import { ModuleSwitchService } from "../../../src/app/services/module-switch.service";
 import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
 import { FailureFixture } from "../../fixtures/failure.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
@@ -27,6 +27,7 @@ describe("ClosingService", () => {
   let saveLayoutAsync: () => Promise<void>;
 
   const posts = (): unknown[] => bridge.requests.filter(t => t[0] === "desktop.postNotification").map(t => t[1]);
+  const changes = (): unknown[] => bridge.requests.filter(t => t[0] === "desktop.setSetting").map(t => t[1]);
   const failed = (moduleId: string, title: string, text: string): unknown =>
     new NotificationPost(ShellNotifications.saveFailed, moduleId, title, text, NotificationSeverity.Error, null, [], null).toJson();
 
@@ -40,7 +41,7 @@ describe("ClosingService", () => {
         { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } },
         { provide: WindowPartHostService, useValue: { listSaves: () => saves } },
         { provide: LayoutService, useValue: { saveAsync: () => saveLayoutAsync() } },
-        { provide: ModuleStatusService, useValue: { nameOf: (owner: string) => `${owner[0]?.toUpperCase()}${owner.slice(1)}` } }
+        { provide: ModuleStatusService, useValue: { modules: () => [], nameOf: (owner: string) => `${owner[0]?.toUpperCase()}${owner.slice(1)}` } }
       ]
     });
   });
@@ -147,45 +148,6 @@ describe("ClosingService", () => {
     expect(bridge.errorsLogged).toEqual([["notes", logged], ["drafts", logged]]);
   });
 
-  it("lets Noldova Desktop Sample close only once the changed settings are answered, those a part changes as it saves included, also when one fails", async () => {
-    const settings = TestBed.inject(PendingSettingsService);
-    let failChange: (error: Error) => void = () => undefined;
-    let confirmLate: () => void = () => undefined;
-    const failed = settings.trackAsync(new Promise<void>((_, reject) => {
-      failChange = reject;
-    })).catch(() => undefined);
-    saves.set("notes", [() => {
-      void settings.trackAsync(new Promise<void>(resolve => {
-        confirmLate = resolve;
-      }));
-      return Promise.resolve();
-    }]);
-    let isSettled = false;
-
-    const saving = TestBed.inject(ClosingService).saveAsync().finally(() => {
-      isSettled = true;
-    });
-    failChange(new Error("The disk is full."));
-    await failed;
-    const before = isSettled;
-    confirmLate();
-
-    expect([before, await saving, errors, bridge.errorsLogged]).toEqual([false, true, [], []]);
-  });
-
-  it("lets Noldova Desktop Sample close after 4 seconds without a changed setting that is not answered, and logs it", async () => {
-    vi.useFakeTimers();
-    void TestBed.inject(PendingSettingsService).trackAsync(new Promise<void>(() => undefined));
-
-    const saving = TestBed.inject(ClosingService).saveAsync();
-    await vi.advanceTimersByTimeAsync(3999);
-    const isSettled = await Promise.race([saving.then(() => true), Promise.resolve(false)]);
-    await vi.advanceTimersByTimeAsync(1);
-
-    expect([isSettled, await saving, posts()]).toEqual([false, true, []]);
-    expect(bridge.errorsLogged).toEqual([[null, "The runtime did not confirm every changed setting within 4 seconds; Noldova Desktop Sample stopped waiting for it."]]);
-  });
-
   it("answers from the saves alone, without waiting for the notifications it posts", async () => {
     vi.useFakeTimers();
     bridge.responses.set("desktop.postNotification", new Promise(() => undefined));
@@ -232,6 +194,31 @@ describe("ClosingService", () => {
       .toEqual([["notes", "Its window part failed to save while Noldova Desktop Sample was preparing to install an update.", full]]);
     expect(bridge.errorsLogged).toEqual([["tasks", "Its window part did not finish saving within 4 seconds while Noldova Desktop Sample was preparing to install an update; the update stopped."]]);
     expect(posts()).toEqual([]);
+  });
+
+  it("sends the last of a setting's changes before it lets Noldova Desktop Sample close, though the runtime has not confirmed the first", async () => {
+    bridge.responses.set("desktop.setSetting", new Promise<unknown>(() => undefined));
+    const switches = TestBed.inject(ModuleSwitchService);
+    for (const value of [1, 2, 3])
+      void switches.setAsync("clock.step", value);
+    await Promise.resolve();
+
+    const canClose = await TestBed.inject(ClosingService).saveAsync();
+
+    expect([canClose, changes()]).toEqual([true, [{ name: "clock.step", value: 1 }, { name: "clock.step", value: 3 }]]);
+  });
+
+  it("keeps a setting's changes in turn when a part's save fails, since Noldova Desktop Sample stays open", async () => {
+    bridge.responses.set("desktop.setSetting", new Promise<unknown>(() => undefined));
+    const switches = TestBed.inject(ModuleSwitchService);
+    saves.set("notes", [() => Promise.reject(new Error("The disk is full."))]);
+    for (const value of [1, 2])
+      void switches.setAsync("clock.step", value);
+    await Promise.resolve();
+
+    const canClose = await TestBed.inject(ClosingService).saveAsync();
+
+    expect([canClose, changes()]).toEqual([false, [{ name: "clock.step", value: 1 }]]);
   });
 
   it("names nothing for an update when every part saved", async () => {

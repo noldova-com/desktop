@@ -19,7 +19,7 @@ import { Resources } from "../../resources.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { LayoutService } from "./layout.service.js";
 import { ModuleStatusService } from "./module-status.service.js";
-import { PendingSettingsService } from "./pending-settings.service.js";
+import { ModuleSwitchService } from "./module-switch.service.js";
 import { WindowPartHostService } from "./window-part-host.service.js";
 
 @Injectable({ providedIn: "root" })
@@ -27,7 +27,7 @@ export class ClosingService implements IModuleSaver {
   private readonly parts: WindowPartHostService = inject(WindowPartHostService);
   private readonly layout: LayoutService = inject(LayoutService);
   private readonly statuses: ModuleStatusService = inject(ModuleStatusService);
-  private readonly settings: PendingSettingsService = inject(PendingSettingsService);
+  private readonly switches: ModuleSwitchService = inject(ModuleSwitchService);
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
 
@@ -57,22 +57,13 @@ export class ClosingService implements IModuleSaver {
   }
 
   private async saveAllAsync(isUpdate: boolean): Promise<readonly (readonly [string, PartSaveOutcome])[]> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const unconfirmed = new Promise<boolean>(resolve => {
-      timer = setTimeout(() => resolve(false), Resources.partSaveTimeout);
-    });
-    try {
-      const [outcomes] = await Promise.all([
-        Promise.all([...this.parts.listSaves()].map(async ([moduleId, saves]): Promise<readonly [string, PartSaveOutcome]> => [moduleId, await this.savePartAsync(moduleId, saves, isUpdate)])),
-        this.saveLayoutAsync()
-      ]);
-      if (!await Promise.race([this.settings.settledAsync().then(() => true), unconfirmed]))
-        this.bridge.logError(null, Resources.formatSettingsNotConfirmed(ProductName.current));
-      return outcomes;
-    }
-    finally {
-      clearTimeout(timer);
-    }
+    const [outcomes] = await Promise.all([
+      Promise.all([...this.parts.listSaves()].map(async ([moduleId, saves]): Promise<readonly [string, PartSaveOutcome]> => [moduleId, await this.savePartAsync(moduleId, saves, isUpdate)])),
+      this.saveLayoutAsync()
+    ]);
+    if (outcomes.every(([, outcome]) => outcome !== PartSaveOutcome.Failed))
+      this.switches.sendQueued();
+    return outcomes;
   }
 
   private async saveLayoutAsync(): Promise<void> {

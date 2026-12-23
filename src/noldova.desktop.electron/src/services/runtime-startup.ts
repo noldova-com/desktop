@@ -100,9 +100,14 @@ export class RuntimeStartup {
     return true;
   }
 
-  public endUnstoppedAsync(): Promise<boolean> {
-    this.close();
-    return this.launcher.endUnstoppedAsync();
+  public async endUnstoppedAsync(): Promise<boolean> {
+    this.stopAttaching();
+    try {
+      return await this.launcher.endUnstoppedAsync();
+    }
+    finally {
+      this.close();
+    }
   }
 
   public barrierChanged(): void {
@@ -110,15 +115,19 @@ export class RuntimeStartup {
   }
 
   public close(): void {
-    this.closing.abort();
-    this.cancelBackup?.();
-    this.cancelBackup = undefined;
+    this.stopAttaching();
     this.connectionValue?.close();
     this.connectionValue = null;
   }
 
   private get isClosed(): boolean {
     return this.closing.signal.aborted;
+  }
+
+  private stopAttaching(): void {
+    this.closing.abort();
+    this.cancelBackup?.();
+    this.cancelBackup = undefined;
   }
 
   private listen(): IRuntimeClientListener {

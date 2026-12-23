@@ -46,6 +46,30 @@ async function chooseAsync(window: Page, name: string, option: string): Promise<
   await row(window, name).getByRole("radio", { name: option, exact: true }).click();
 }
 
+async function switchModesAsync(window: Page, closesWindow: boolean = false): Promise<void> {
+  await row(window, "desktop.mode").evaluate((t, isClosing) => {
+    const options = [...t.querySelectorAll<HTMLElement>("[role=radio]")];
+    const [light, dark] = ["Light", "Dark"].map(name => options.find(u => u.textContent?.trim() === name));
+    for (let i = 0; i < 20; i++) {
+      light?.click();
+      dark?.click();
+    }
+    if (isClosing)
+      close();
+  }, closesWindow);
+}
+
+async function dragBackAndForthAsync(slider: Locator): Promise<void> {
+  await slider.locator(".nol-slider-track").evaluate(track => {
+    const box = track.getBoundingClientRect();
+    for (let sweep = 1; sweep <= 10; sweep++)
+      for (let step = 1; step <= 20; step++) {
+        const share = sweep % 2 === 0 ? step / 20 : 1 - step / 20;
+        track.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, pointerType: "mouse", buttons: 1, clientX: box.left + share * box.width, clientY: box.top }));
+      }
+  });
+}
+
 async function rootFontSizeAsync(window: Page): Promise<string> {
   return await window.evaluate(() => getComputedStyle(document.documentElement).fontSize);
 }
@@ -661,19 +685,45 @@ test.describe("settings", () => {
 
   test("the last of many changes of one setting is kept when the app closes right after it, without an error in the log", async ({ mainProcess }) => {
     await SettingsFixture.openPageAsync(mainProcess.window, "Appearance");
-    const mode = row(mainProcess.window, "desktop.mode");
 
-    await mode.evaluate(t => {
-      const options = [...t.querySelectorAll<HTMLElement>("[role=radio]")];
-      const [light, dark] = ["Light", "Dark"].map(name => options.find(u => u.textContent?.trim() === name));
-      for (let i = 0; i < 20; i++) {
-        light?.click();
-        dark?.click();
-      }
-    });
+    await switchModesAsync(mainProcess.window);
     await mainProcess.restartAsync();
 
     await SettingsFixture.openPageAsync(mainProcess.window, "Appearance");
+    await expect(row(mainProcess.window, "desktop.mode").getByRole("radio", { name: "Dark", exact: true })).toBeChecked();
+  });
+
+  test("a slider dragged back and forth, last to its end, is kept there when the app closes right after it", async ({ mainProcess }) => {
+    await SettingsFixture.openPageAsync(mainProcess.window, "Clock");
+    const thumb = (): Locator => row(mainProcess.window, "clock.volume").getByRole("slider");
+    const slider = row(mainProcess.window, "clock.volume").locator("nol-slider");
+    const start = await thumb().boundingBox();
+    const track = await slider.locator(".nol-slider-track").boundingBox();
+    if (start === null || track === null)
+      throw new TypeError("The slider isn't shown.");
+
+    await mainProcess.window.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+    await mainProcess.window.mouse.down();
+    await mainProcess.window.mouse.move(track.x + track.width + 20, start.y + start.height / 2, { steps: 20 });
+    await dragBackAndForthAsync(slider);
+    await mainProcess.window.mouse.up();
+    await mainProcess.restartAsync();
+
+    await SettingsFixture.openPageAsync(mainProcess.window, "Clock");
+    await expect(thumb()).toHaveAttribute("aria-valuenow", "100");
+  });
+
+  test("the last of many changes made in a window that closes right after them is kept, and shows in the window that stays open", async ({ mainProcess }) => {
+    await SettingsFixture.openPageAsync(mainProcess.window, "Appearance");
+    const opened = mainProcess.application.waitForEvent("window");
+    await mainProcess.window.keyboard.press("ControlOrMeta+Shift+N");
+    const second = await opened;
+    await SettingsFixture.openPageAsync(second, "Appearance");
+    const closed = second.waitForEvent("close");
+
+    await switchModesAsync(second, true);
+    await closed;
+
     await expect(row(mainProcess.window, "desktop.mode").getByRole("radio", { name: "Dark", exact: true })).toBeChecked();
   });
 
