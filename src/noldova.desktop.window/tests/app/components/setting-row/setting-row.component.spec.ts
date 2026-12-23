@@ -673,6 +673,23 @@ describe("SettingRowComponent", () => {
         expect(measured).toEqual(formats.flatMap(t => AppearanceFixture.panelSizes.map(size => [t[0].title, size, { gap: 0, baseline: 0 }])));
       });
 
+      it(`puts a checkbox's note under the checkbox's text, the space-1 gap below it, in a wide and a narrow row in the ${theme.id} theme in ${mode} mode`, () => {
+        const measured = ["40rem", "14rem"].map(width => {
+          const row = render(SettingsFixture.trayIcon, true, false, String.empty, theme, mode);
+          fixture.componentRef.setInput("note", "Last backup: Dec 22, 2026, 8:45 PM, 588 KB.");
+          fixture.detectChanges();
+          row.style.width = width;
+          const control = DomFixture.one(row, ".nol-setting-row-control").getBoundingClientRect();
+          const text = DomFixture.one(row, ".nol-checkbox-text").getBoundingClientRect();
+          const note = DomFixture.one(row, ".nol-setting-row-note");
+          const box = note.getBoundingClientRect();
+          return [Math.round(box.left + parseFloat(getComputedStyle(note).paddingInlineStart) - text.left), Math.round(box.top - text.bottom - AppearanceFixture.measureLook("space-1")),
+            box.right <= control.right];
+        });
+
+        expect(measured).toEqual([[0, 0, true], [0, 0, true]]);
+      });
+
       it(`wraps a long preview under itself beside its field while the row has room for it in the ${theme.id} theme in ${mode} mode`, () => {
         const row = renderFormat(dateTimeFormat, "Shows as Saturday 31 October 2026, 23:49:05 Pacific Daylight Time", theme, mode);
         row.style.width = "32rem";
