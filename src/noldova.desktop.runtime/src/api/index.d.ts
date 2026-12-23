@@ -7711,6 +7711,26 @@ export interface IWindowsProcessApi {
   readCreationTime(handle: bigint): bigint | null;
 
   /**
+   * Reads which process hosts the console a process is attached to, as `NtQueryInformationProcess` tells it.
+   *
+   * Windows doesn't document this value.
+   * A process that isn't attached to a console, such as a windowed app, can answer the id of the process that started it, so compare the answer with a console host you know.
+   *
+   * @param handle A handle from {@link IWindowsProcessApi.openProcess}.
+   * @returns The console host's process id, or `null` when the process has none or it could not be read.
+   * @example
+   * ```ts
+   * import type { IWindowsProcessApi } from "@noldova/desktop.runtime";
+   *
+   * export function sharesConsole(api: IWindowsProcessApi, first: bigint, second: bigint): boolean {
+   *   const host = api.readConsoleHost(first);
+   *   return host !== null && api.readConsoleHost(second) === host;
+   * }
+   * ```
+   */
+  readConsoleHost(handle: bigint): number | null;
+
+  /**
    * Reads the full path of the executable a process runs, as `QueryFullProcessImageNameW` does.
    *
    * @param handle A handle from {@link IWindowsProcessApi.openProcess}.
@@ -8554,6 +8574,22 @@ export declare class WindowsProcessApi implements IWindowsProcessApi {
    * ```
    */
   public readCreationTime(handle: bigint): bigint | null;
+
+  /**
+   * Reads which process hosts a process's console; see {@link IWindowsProcessApi.readConsoleHost}.
+   *
+   * @param handle The process's handle.
+   * @returns The console host's process id, or `null` when the process has none or it cannot be read.
+   * @example
+   * ```ts
+   * import type { WindowsProcessApi } from "@noldova/desktop.runtime";
+   *
+   * export function readHost(api: WindowsProcessApi, handle: bigint): number | null {
+   *   return api.readConsoleHost(handle);
+   * }
+   * ```
+   */
+  public readConsoleHost(handle: bigint): number | null;
 
   /**
    * Reads the executable a process runs; see {@link IWindowsProcessApi.readImagePath}.

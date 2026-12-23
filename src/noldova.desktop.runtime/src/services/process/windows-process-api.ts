@@ -49,6 +49,10 @@ export class WindowsProcessApi implements IWindowsProcessApi {
     return this.addon.expect(this.addon.load().readCreationTime(handle), (t): t is bigint | null => Object.isBigInt(t) || Object.isNull(t));
   }
 
+  public readConsoleHost(handle: bigint): number | null {
+    return this.addon.expect(this.addon.load().readConsoleHost(handle), (t): t is number | null => (Object.isNumber(t) && Number.isInteger(t) && t > 0) || Object.isNull(t));
+  }
+
   public readImagePath(handle: bigint): string | null {
     return this.addon.expect(this.addon.load().readImagePath(handle), (t): t is string | null => Object.isString(t) || Object.isNull(t));
   }
