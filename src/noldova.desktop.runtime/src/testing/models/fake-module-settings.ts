@@ -26,6 +26,7 @@ export class FakeModuleSettings extends Fake<IModuleSettings> implements IModule
   };
   public readonly setScopeParent: IModuleSettings["setScopeParent"] = (...args) => this.tell("setScopeParent", args, this.answers.setScopeParent);
   public readonly removeScope: IModuleSettings["removeScope"] = (...args) => this.tell("removeScope", args, this.answers.removeScope);
+  public readonly savedAsync: IModuleSettings["savedAsync"] = (...args) => this.respondAsync("savedAsync", args, this.answers.savedAsync);
 
   public get isDeviceKnown(): boolean {
     return this.propertyOf("isDeviceKnown", this.answers.isDeviceKnown);

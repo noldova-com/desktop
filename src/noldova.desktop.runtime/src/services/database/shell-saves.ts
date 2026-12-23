@@ -11,6 +11,7 @@ import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
 
+import type { ShellSaveKind } from "../../enums/shell-save-kind.js";
 import type { IShellSaves } from "../../interfaces/i-shell-saves.js";
 import type { ShellChange } from "../../models/shell-change.js";
 import { ShellLog } from "./shell-log.js";
@@ -43,9 +44,9 @@ export class ShellSaves implements IShellSaves {
     this.log.note(false);
   }
 
-  public saveAsync(changes: readonly ShellChange[], isLasting: boolean): Promise<string | null> {
+  public saveAsync(changes: readonly ShellChange[], kind: ShellSaveKind): Promise<string | null> {
     this.start();
-    return this.writer.saveAsync(changes, isLasting);
+    return this.writer.saveAsync(changes, kind);
   }
 
   public settledAsync(): Promise<void> {

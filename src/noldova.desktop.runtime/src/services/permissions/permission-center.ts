@@ -33,14 +33,16 @@ import type { RememberedPermissionStore } from "./remembered-permission-store.js
 export class PermissionCenter {
   private readonly permissionsModule: string | null;
   private readonly waitMilliseconds: number;
+  private readonly saveWaitMilliseconds: number;
   private readonly waiting: Map<(decision: PermissionDecision) => void, { readonly owner: object; readonly log: IModuleLog; readonly action: string }> = new Map();
   private readonly revokedListeners: Map<string, Set<(revocation: PermissionRevocation) => void>> = new Map();
   private store: RememberedPermissionStore | null = null;
   private answerer: RegisteredAnswerer | null = null;
 
-  public constructor(permissionsModule: string | null = null, waitMilliseconds: number = Resources.permissionWaitMilliseconds) {
+  public constructor(permissionsModule: string | null = null, waitMilliseconds: number = Resources.permissionWaitMilliseconds, saveWaitMilliseconds: number = Resources.permissionSaveWait) {
     this.permissionsModule = permissionsModule;
     this.waitMilliseconds = waitMilliseconds;
+    this.saveWaitMilliseconds = saveWaitMilliseconds;
   }
 
   public get supportsPersonOnly(): boolean {
@@ -74,8 +76,15 @@ export class PermissionCenter {
     const subject = request.subject ?? null;
     const requiresPerson = request.requiresPerson === true;
     if (!requiresPerson) {
+      const isHighRisk = PermissionRequestChecker.isNamedHighRisk(request);
+      const saving = isHighRisk ? null : this.store?.findSaving(moduleId, request.action, subject, session.scope) ?? null;
+      if (!Object.isNull(saving)) {
+        await this.waitForSaveAsync(saving, signal);
+        if (signal.aborted)
+          return new PermissionOutcome(PermissionDecision.Withdrawn, false, id);
+      }
       const remembered = this.findRemembered(moduleId, log, request.action, subject, session.scope);
-      if (!Object.isNull(remembered) && !(remembered === PermissionDecision.AllowedAlways && PermissionRequestChecker.isNamedHighRisk(request)))
+      if (!Object.isNull(remembered) && !(remembered === PermissionDecision.AllowedAlways && isHighRisk))
         return new PermissionOutcome(remembered, true, id);
       if (request.isRememberedOnly === true)
         return new PermissionOutcome(PermissionDecision.Denied, false, id);
@@ -92,7 +101,8 @@ export class PermissionCenter {
       const late = this.answerer !== answerer || (signal.aborted && decision !== PermissionDecision.Withdrawn);
       return new PermissionOutcome(late ? PermissionDecision.Denied : decision, false, id);
     }
-    return new PermissionOutcome(this.keep(moduleId, log, request.action, subject, session.scope, decision), false, id);
+    const kept = await this.keepAsync(moduleId, log, request.action, subject, session.scope, decision, signal);
+    return new PermissionOutcome(signal.aborted ? PermissionDecision.Withdrawn : kept, false, id);
   }
 
   public withdrawAll(): void {
@@ -136,6 +146,15 @@ export class PermissionCenter {
     for (const listener of [...this.revokedListeners.get(revoked.module) ?? []])
       listener(revocation);
     return true;
+  }
+
+  public async savedAsync(module: string): Promise<void> {
+    this.requirePermissionsModule(module);
+    await this.requireStore().savedAsync();
+  }
+
+  public end(): void {
+    this.store?.end();
   }
 
   public onRevoked(module: string, listener: (revocation: PermissionRevocation) => void, log: IModuleLog): Registration {
@@ -194,12 +213,37 @@ export class PermissionCenter {
     }
   }
 
-  private keep(moduleId: string, log: IModuleLog, action: string, subject: string | null, scope: string, decision: PermissionDecision): PermissionDecision {
+  private async waitForSaveAsync(saving: Promise<string | null>, signal: AbortSignal): Promise<string | null> {
+    const ended = Promise.withResolvers<string>();
+    const end = (): void => ended.resolve(Resources.permissionSaveUnfinished);
+    const timer = setTimeout(end, this.saveWaitMilliseconds);
+    signal.addEventListener(Resources.abortEvent, end, { once: true });
+    try {
+      return await Promise.race([saving, ended.promise]);
+    }
+    finally {
+      clearTimeout(timer);
+      signal.removeEventListener(Resources.abortEvent, end);
+    }
+  }
+
+  private async keepAsync(
+    moduleId: string,
+    log: IModuleLog,
+    action: string,
+    subject: string | null,
+    scope: string,
+    decision: PermissionDecision,
+    signal: AbortSignal): Promise<PermissionDecision> {
     if (!Resources.rememberedDecisions.includes(decision))
       return decision;
     try {
-      this.requireStore().remember(moduleId, action, subject, scope, decision);
-      return decision;
+      const saving = this.requireStore().remember(moduleId, action, subject, scope, decision);
+      const failure = decision === PermissionDecision.AllowedAlways ? await this.waitForSaveAsync(saving, signal) : null;
+      if (Object.isNull(failure))
+        return decision;
+      log.write(Resources.formatPermissionKeepFailed(action, failure));
+      return PermissionDecision.AllowedOnce;
     }
     catch (error) {
       log.write(Resources.formatPermissionKeepFailed(action, inspect(error)));

@@ -160,7 +160,12 @@ export class MainProcess {
     const updateHost: IUpdateHost = {
       processId: process.processId,
       readBarrierAsync: () => installation.readAsync(),
-      hasUpdateEndedAsync: () => installation.hasEndedAsync(),
+      hasUpdateEndedAsync: async () => {
+        const hasEnded = await installation.hasEndedAsync();
+        if (hasEnded)
+          await this.updates.restart.whenRestartedAsync();
+        return hasEnded;
+      },
       saveAsync: () => this.saveForUpdateAsync(),
       passBarrierAsync: t => this.updates.askAsync(t),
       quit: () => this.exitNow()

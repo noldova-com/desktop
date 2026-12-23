@@ -12,12 +12,12 @@ import type { Writable } from "node:stream";
 import "@noldova/context.core";
 import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
 import {
-  QualifiedName,
+  type QualifiedName,
   SettingChange,
   SettingEntry,
   SettingKey,
   SettingLocality,
-  SettingScope,
+  type SettingScope,
   SettingsSnapshot,
   type SettingValue,
   type SettingDefinition
@@ -32,9 +32,10 @@ import { SettingColumns } from "../../models/setting-columns.js";
 import { StoredSetting } from "../../models/stored-setting.js";
 import { Resources } from "../../resources.js";
 import type { ShellDatabase } from "../database/shell-database.js";
+import { SettingsTable } from "./settings-table.js";
 
 export class SettingsService {
-  private readonly database: ShellDatabase;
+  private readonly table: SettingsTable;
   private readonly diagnostics: Writable;
   private readonly definitions: ReadonlyMap<string, SettingDefinition>;
   private readonly listeners: Set<(change: SettingChange) => void> = new Set();
@@ -43,7 +44,7 @@ export class SettingsService {
   private ownDevice: string | null = null;
 
   public constructor(database: ShellDatabase, definitions: readonly SettingDefinition[], diagnostics: Writable) {
-    this.database = database;
+    this.table = new SettingsTable(database, diagnostics);
     this.diagnostics = diagnostics;
     this.definitions = new Map(definitions.map(t => [t.name.text, t]));
   }
@@ -85,10 +86,9 @@ export class SettingsService {
 
   public readDevices(name: QualifiedName): ReadonlyMap<string, JsonValue> {
     const definition = this.define(name);
-    const rows = this.database.readAll(Resources.readSettingDevicesStatement, name.text);
-    return new Map(rows.flatMap(t => {
-      const device = String(t[Resources.deviceColumn]);
-      const value = this.accept(definition, String(t[Resources.valueColumn]), Resources.applicationScope, device);
+    return new Map(this.table.readDevices(name.text).flatMap(t => {
+      const device = t.columns.device;
+      const value = Object.isNull(t.text) ? undefined : this.accept(definition, t.text, Resources.applicationScope, device);
       return Object.isUndefined(value) ? [] : [[device, value] as const];
     }));
   }
@@ -101,38 +101,33 @@ export class SettingsService {
     }));
   }
 
-  public write(write: SettingValue): void {
+  public write(write: SettingValue): Promise<string | null> {
     const definition = this.define(write.key.name);
     const key = this.normalize(definition, write.key);
     if (!definition.type.accepts(write.value))
       throw new SettingValueInvalidException(key.name.text);
 
-    if (isDeepStrictEqual(write.value, definition.defaultValue) && isDeepStrictEqual(SettingsService.valueOf(definition, this.resolve(definition, key, true)), write.value)) {
-      this.reset(key);
-      return;
-    }
-    this.database.run(Resources.writeSettingStatement, ...SettingsService.columns(key).values, JSON.stringify(write.value));
+    if (isDeepStrictEqual(write.value, definition.defaultValue) && isDeepStrictEqual(SettingsService.valueOf(definition, this.resolve(definition, key, true)), write.value))
+      return this.reset(key);
+    const saving = this.saveAsync(definition, key, JSON.stringify(write.value));
     this.notify(new SettingChange(key, write.value, true));
+    return saving;
   }
 
-  public reset(key: SettingKey): void {
-    const normalized = this.normalize(this.define(key.name), key);
-    this.database.run(Resources.resetSettingStatement, ...SettingsService.columns(normalized).values);
+  public reset(key: SettingKey): Promise<string | null> {
+    const definition = this.define(key.name);
+    const normalized = this.normalize(definition, key);
+    const saving = this.saveAsync(definition, normalized, null);
     this.notify(new SettingChange(normalized, this.read(normalized), false));
+    return saving;
   }
 
-  public setScopeParent(scope: SettingScope, parent: SettingScope | null): void {
-    if (Object.isNull(parent))
-      this.database.run(Resources.removeScopeParentStatement, scope.name.text, scope.id);
-    else
-      this.database.run(Resources.writeScopeParentStatement, scope.name.text, scope.id, parent.name.text, parent.id);
+  public setScopeParent(scope: SettingScope, parent: SettingScope | null): Promise<string | null> {
+    return this.reportAsync(t => Resources.formatScopeNotSaved(Resources.formatScopeName(scope.name.text, scope.id), t), this.table.saveParentAsync(scope, parent));
   }
 
-  public removeScope(scope: SettingScope): void {
-    this.database.transaction(() => {
-      this.database.run(Resources.removeScopeValuesStatement, scope.name.text, scope.id);
-      this.database.run(Resources.removeScopeParentStatement, scope.name.text, scope.id);
-    });
+  public removeScope(scope: SettingScope): Promise<string | null> {
+    return this.reportAsync(t => Resources.formatScopeNotSaved(Resources.formatScopeName(scope.name.text, scope.id), t), this.table.removeScopeAsync(scope));
   }
 
   public onChanged(listener: (change: SettingChange) => void): Disposable {
@@ -158,6 +153,27 @@ export class SettingsService {
       throw new SettingScopeNotAllowedException(key.name.text, key.scope.name.text);
   }
 
+  private saveAsync(definition: SettingDefinition, key: SettingKey, text: string | null): Promise<string | null> {
+    return this.reportAsync(t => Resources.formatSettingNotSaved(key.name.text, t), this.table.saveAsync(SettingsService.columns(key), text, () => this.revert(definition, key)));
+  }
+
+  private async reportAsync(format: (reason: string) => string, saving: Promise<string | null>): Promise<string | null> {
+    const failure = await saving;
+    if (!Object.isNull(failure))
+      this.diagnostics.write(`${format(failure)}\n`);
+    return failure;
+  }
+
+  private revert(definition: SettingDefinition, key: SettingKey): void {
+    try {
+      const stored = this.resolve(definition, key);
+      this.notify(new SettingChange(key, SettingsService.valueOf(definition, stored), stored?.isOwn === true));
+    }
+    catch (error) {
+      this.diagnostics.write(`${Resources.formatSettingListenerFailed(key.name.text, String(error))}\n`);
+    }
+  }
+
   private normalize(definition: SettingDefinition, key: SettingKey): SettingKey {
     SettingsService.requireListedScope(definition, key);
     if (definition.locality === SettingLocality.Shared)
@@ -175,8 +191,8 @@ export class SettingsService {
       if (!Object.isNull(scope) && !definition.isScopedBy(scope.name))
         continue;
       const columns = SettingsService.columns(new SettingKey(definition.name, scope, device));
-      const text = this.database.read(Resources.readSettingStatement, ...columns.values)?.[Resources.valueColumn];
-      const value = Object.isString(text) ? this.accept(definition, text, Object.isNull(scope) ? Resources.applicationScope : Resources.formatScopeName(scope.name.text, scope.id), columns.device) : undefined;
+      const text = this.table.read(columns);
+      const value = Object.isNull(text) ? undefined : this.accept(definition, text, Object.isNull(scope) ? Resources.applicationScope : Resources.formatScopeName(scope.name.text, scope.id), columns.device);
       if (!Object.isUndefined(value))
         return new StoredSetting(value, !inherited && index === 0);
     }
@@ -188,14 +204,9 @@ export class SettingsService {
     let current = scope;
     while (!Object.isNull(current) && !chain.some(t => t.equals(current))) {
       chain.push(current);
-      current = this.parentOf(current);
+      current = this.table.parentOf(current);
     }
     return [...chain, null];
-  }
-
-  private parentOf(scope: SettingScope): SettingScope | null {
-    const row = this.database.read(Resources.readScopeParentStatement, scope.name.text, scope.id);
-    return Object.isUndefined(row) ? null : new SettingScope(QualifiedName.parse(String(row[Resources.parentNameColumn])), String(row[Resources.parentIdColumn]));
   }
 
   private accept(definition: SettingDefinition, text: string, scope: string, device: string): JsonValue | undefined {

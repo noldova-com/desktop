@@ -10,7 +10,7 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ShellChange } from "@noldova/desktop.runtime";
+import { ShellChange, ShellSaveKind } from "@noldova/desktop.runtime";
 
 import { HeldLogFixture } from "../../fixtures/held-log.fixture.js";
 import { LoggedNotesFixture } from "../../fixtures/logged-notes.fixture.js";
@@ -33,9 +33,9 @@ export class ShellSavesTests {
     using held = new HeldLogFixture();
     const saves = settings.database.shellSaves;
 
-    const first = await saves.saveAsync([ShellSavesTests.insert("first")], true);
+    const first = await saves.saveAsync([ShellSavesTests.insert("first")], ShellSaveKind.State);
     const isHeld = await WaitFixture.untilAsync(() => held.isHeld, ShellSavesTests.WAIT_LIMIT_MILLISECONDS);
-    const second = await saves.saveAsync([ShellSavesTests.insert("second")], true);
+    const second = await saves.saveAsync([ShellSavesTests.insert("second")], ShellSaveKind.State);
     settings.database.run("INSERT INTO notes (title) VALUES (?)", "own");
     const isStillHeld = held.isHeld;
     held.release();
@@ -60,7 +60,7 @@ export class ShellSavesTests {
         settings.database.run("DELETE FROM notes WHERE title = ?", String(i));
     });
     const isHeld = await WaitFixture.untilAsync(() => held.isHeld, ShellSavesTests.WAIT_LIMIT_MILLISECONDS);
-    const saved = await saves.saveAsync([ShellSavesTests.insert("saved")], true);
+    const saved = await saves.saveAsync([ShellSavesTests.insert("saved")], ShellSaveKind.State);
     settings.database.run("INSERT INTO notes (title) VALUES (?)", "own");
     const isStillHeld = held.isHeld;
     held.release();
@@ -79,8 +79,8 @@ export class ShellSavesTests {
     const output = new TextOutputFixture();
     const saves = new ShellSaves(notes.database, notes.file, output);
 
-    const first = await saves.saveAsync([ShellSavesTests.insert("first")], true);
-    const second = await saves.saveAsync([ShellSavesTests.insert("second")], true);
+    const first = await saves.saveAsync([ShellSavesTests.insert("first")], ShellSaveKind.State);
+    const second = await saves.saveAsync([ShellSavesTests.insert("second")], ShellSaveKind.State);
     saves.note();
     await saves.endAsync();
 
@@ -94,7 +94,7 @@ export class ShellSavesTests {
   public async keepsFlushingEachSaveOfTheDatabasesOwnConnection(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
 
-    await settings.database.shellSaves.saveAsync([], false);
+    await settings.database.shellSaves.saveAsync([], ShellSaveKind.Record);
     settings.database.run("CREATE TABLE notes (title TEXT NOT NULL) STRICT");
 
     Assert.areEqual("2,0,1", ["synchronous", "wal_autocheckpoint", "checkpoint_fullfsync"].map(t => String(settings.database.read(`PRAGMA ${t}`)?.[t])).join(","));
@@ -107,9 +107,9 @@ export class ShellSavesTests {
     const saves = settings.database.shellSaves;
     const before = saves.hasEnded;
 
-    const last = saves.saveAsync([ShellSavesTests.insert("last")], true);
+    const last = saves.saveAsync([ShellSavesTests.insert("last")], ShellSaveKind.State);
     await saves.endAsync();
-    const refused = await saves.saveAsync([ShellSavesTests.insert("refused")], true);
+    const refused = await saves.saveAsync([ShellSavesTests.insert("refused")], ShellSaveKind.State);
 
     Assert.isFalse(before);
     Assert.isTrue(saves.hasEnded);

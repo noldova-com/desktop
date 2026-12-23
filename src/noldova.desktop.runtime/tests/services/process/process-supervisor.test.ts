@@ -483,6 +483,7 @@ export class ProcessSupervisorTests {
       ProcessSupervisorTests.expectingRequest(link, expected, ProgramFixture.ENVIRONMENT));
     const shown = await ProgramFixture.readLineAsync(located);
     await located.exited;
+    await located.left;
     await ProcessSupervisorFixture.changedAsync(processes, () => processes.programs.length === 0);
     Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length, "Ownership records after the programs ended");
     const pending = processes.startAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTests.expectingRequest(link, expected));
@@ -636,7 +637,7 @@ export class NodePtyTerminalsTests {
     const [printed, failed] = await Promise.all([printing.exited, failing.exited]);
     const output = NodePtyTerminalsTests.collect(printing);
     await ProcessSupervisorFixture.outputAsync(printing, output, () => output().includes(JSON.stringify(["printed"])));
-    await ProcessSupervisorFixture.changedAsync(processes, () => processes.programs.length === 0);
+    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.length === 0 && ProcessSupervisorFixture.recordCountOf(settings) === 0);
 
     Assert.isTrue(printed.isClean, `The printing program exited with ${printed.code} ${printed.signal}.`);
     Assert.areEqual("3 null", `${failed.code} ${failed.signal}`);
@@ -1208,7 +1209,7 @@ export class ProcessSupervisorTerminalsTests {
     const output = ProcessSupervisorTerminalsTests.collect(terminal);
     const exit = await terminal.exited;
     await ProcessSupervisorFixture.outputAsync(terminal, output, () => output().includes("\n"));
-    await ProcessSupervisorFixture.changedAsync(processes, () => processes.programs.length === 0);
+    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.length === 0 && ProcessSupervisorFixture.recordCountOf(settings) === 0);
     const [options] = library.options;
 
     Assert.isTrue(exit.isClean);
@@ -1313,7 +1314,7 @@ export class ProcessSupervisorTerminalsTests {
     const library = new PseudoTerminalLibraryFixture();
 
     const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTerminalsTests.request(library, folder.path, [ProgramFixture.EXIT, "3"]));
-    await ProcessSupervisorFixture.changedAsync(processes, () => processes.programs.length === 0);
+    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.length === 0 && ProcessSupervisorFixture.recordCountOf(settings) === 0);
     await ProcessSupervisorFixture.waitForAsync(() => terminal.hasExited);
     const exit = await terminal.exited;
     const ended = await terminal.stopAsync();
@@ -1745,7 +1746,7 @@ export class ProcessSupervisorTerminalsTests {
     const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTerminalsTests.request(library, folder.path, [ProgramFixture.EXIT, "0"]));
     terminal.pause();
     const exit = await ProcessSupervisorFixture.exitedAsync(terminal, () => `The diagnostics said ${JSON.stringify(settings.diagnostics.text)}; the library was called with ${library.calls.join(",")}.`);
-    await ProcessSupervisorFixture.changedAsync(processes, () => processes.programs.length === 0, () => `The diagnostics said ${JSON.stringify(settings.diagnostics.text)}.`);
+    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.length === 0 && ProcessSupervisorFixture.recordCountOf(settings) === 0, () => `The diagnostics said ${JSON.stringify(settings.diagnostics.text)}.`);
 
     Assert.areEqual("null null", `${exit.code} ${exit.signal}`);
     Assert.areEqual("pause,destroy,terminate", library.calls.join(","));

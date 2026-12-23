@@ -26,6 +26,7 @@ export class FakeModuleSettingsTests {
     onDeviceKnown: ["kept", t => t.onDeviceKnown(() => undefined)],
     setScopeParent: ["told", t => t.setScopeParent(FakeModuleSettingsTests.FOLDER, null)],
     removeScope: ["told", t => t.removeScope(FakeModuleSettingsTests.FOLDER)],
+    savedAsync: ["answered", t => t.savedAsync()],
     isDeviceKnown: ["property", t => t.isDeviceKnown]
   };
 

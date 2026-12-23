@@ -8,13 +8,36 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { QualifiedName, Request, SettingKey, SettingValue, ShellMethods } from "@noldova/desktop.protocol";
+import { FailureCode, QualifiedName, Request, SettingKey, SettingValue, ShellMethods } from "@noldova/desktop.protocol";
 import { RuntimeBuild } from "@noldova/desktop.runtime";
 
+import { HeldWriterFixture } from "../../fixtures/held-writer.fixture.js";
 import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
 
 @TestClass
 export class SettingResetMethodTests {
+  @TestMethod
+  public answersTheFailureOfASaveThatFailsAndPublishesTheValueThatIsBack(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      using held = new HeldWriterFixture();
+      await fixture.startAsync(30_000, await fixture.writeModulesAsync([]));
+      const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      const mode = new SettingKey(QualifiedName.parse("desktop.mode"));
+      await RuntimeHostFixture.callAsync(connection, "main:1", ShellMethods.setSetting, new SettingValue(mode, "Light").toJson());
+      held.fail();
+
+      connection.sendMessages(new Request("main:2", ShellMethods.resetSetting, mode.toJson()));
+      const { responses, events } = await RuntimeHostFixture.readMessagesAsync(connection, 4);
+      held.recover();
+
+      const failure = responses.get("main:2")?.failure;
+      Assert.areEqual(FailureCode.Internal, failure?.code);
+      Assert.isTrue(failure?.message.includes("desktop.mode") === true && failure.message.includes(HeldWriterFixture.REASON), failure?.message);
+      Assert.areEqual("{\"name\":\"desktop.mode\",\"value\":\"Light\",\"isSet\":true}", JSON.stringify(events.at(-1)?.payload));
+      Assert.areEqual("desktop.settingsChanged,desktop.settingsChanged,desktop.settingsChanged", events.map(t => t.name.text).join(","));
+    });
+  }
+
   @TestMethod
   public resetsASettingToItsDefaultAndPublishesTheChangeButRefusesADeviceSettingWithoutItsDevice(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {

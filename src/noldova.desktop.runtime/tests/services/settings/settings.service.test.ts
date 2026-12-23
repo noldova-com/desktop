@@ -100,8 +100,9 @@ export class SettingsServiceTests {
     await using settings = await SettingsFixture.createAsync([volume, clear]);
     for (const definition of [volume, clear])
       settings.database.run("INSERT INTO setting_values (name, scope_name, scope_id, device, value) VALUES (?, '', '', '', ?)", definition.name.text, "null");
+    const service = new SettingsService(settings.database, [volume, clear], settings.diagnostics);
 
-    const read = [volume, clear].map(t => settings.service.readEntry(new SettingKey(t.name)));
+    const read = [volume, clear].map(t => service.readEntry(new SettingKey(t.name)));
 
     Assert.areEqual("[[5,false],[null,true]]", JSON.stringify(read.map(t => [t.value, t.isSet])));
   }
@@ -124,6 +125,7 @@ export class SettingsServiceTests {
       Assert.areEqual(JSON.stringify({ name: definition.name.text, value: standard, isSet: false }), changes.at(-1));
     }
     Assert.isFalse(settings.service.snapshot(null).entries.some(t => t.isSet));
+    await settings.database.shellSaves.settledAsync();
     Assert.areEqual(0, settings.database.readAll("SELECT name FROM setting_values").length);
     Assert.areEqual(14, changes.length);
 
@@ -244,10 +246,11 @@ export class SettingsServiceTests {
     const conversation = new SettingScope(SettingsServiceTests.CONVERSATION, "c1");
     const thread = new SettingScope(QualifiedName.parse("chat.thread"), "t1");
     settings.service.setScopeParent(conversation, thread);
-    settings.service.setScopeParent(thread, conversation);
+    await settings.service.setScopeParent(thread, conversation);
     settings.database.run("INSERT INTO setting_values (name, scope_name, scope_id, device, value) VALUES (?, ?, ?, ?, ?)", SettingsServiceTests.SEND.text, "chat.thread", "t1", String.empty, "false");
+    const service = new SettingsService(settings.database, SettingsServiceTests.DEFINITIONS, settings.diagnostics);
 
-    Assert.areEqual(true, settings.service.read(new SettingKey(SettingsServiceTests.SEND, conversation)));
+    Assert.areEqual(true, service.read(new SettingKey(SettingsServiceTests.SEND, conversation)));
   }
 
   @TestMethod
@@ -295,10 +298,11 @@ export class SettingsServiceTests {
     insert(SettingsServiceTests.SEND, String.empty, "\"yes\"");
     insert(SettingsServiceTests.QUIET, "d1", "{not json");
     insert(SettingsServiceTests.QUIET, "d2", "true");
+    const service = new SettingsService(settings.database, SettingsServiceTests.DEFINITIONS, settings.diagnostics);
 
-    const shared = settings.service.read(new SettingKey(SettingsServiceTests.SEND));
-    settings.service.read(new SettingKey(SettingsServiceTests.SEND));
-    const devices = [...settings.service.readDevices(SettingsServiceTests.QUIET).keys()];
+    const shared = service.read(new SettingKey(SettingsServiceTests.SEND));
+    service.read(new SettingKey(SettingsServiceTests.SEND));
+    const devices = [...service.readDevices(SettingsServiceTests.QUIET).keys()];
 
     Assert.areEqual(true, shared);
     Assert.areEqual("d2", devices.join(","));

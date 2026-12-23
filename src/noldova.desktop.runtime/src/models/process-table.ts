@@ -31,8 +31,8 @@ export class ProcessTable {
     return this.entries.some(t => t.processId === member.processId && t.groupId === member.groupId && t.earliest <= member.latest && member.earliest <= t.latest);
   }
 
-  public holds(entry: ProcessTableEntry): boolean {
-    return this.entries.some(t => t.processId === entry.processId && t.started === entry.started);
+  public holds(member: ProcessTableEntry): boolean {
+    return this.entries.some(t => t.processId === member.processId && t.groupId === member.groupId && t.started === member.started);
   }
 
   public findAttached(host: ProcessTableEntry): readonly ProcessTableEntry[] {
