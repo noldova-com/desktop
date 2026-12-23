@@ -44,9 +44,10 @@ export class BackupRetention {
       return;
     }
     try {
-      for (const name of (await readdir(folder)).filter(t => !Object.isNull(BackupFileName.parse(t, series)))) {
+      const names = await readdir(folder);
+      for (const name of names.filter(t => !Object.isNull(BackupFileName.parse(t, series)) && !BackupRetention.isKept(names, t))) {
         const file = path.join(folder, name);
-        if ((await lstat(file)).isFile() && !await BackupRecord.isWholeAsync(file))
+        if ((await lstat(file)).isFile() && !await BackupRecord.isRecordedAsync(file))
           await BackupRetention.removeAsync(file, [String.empty, ...Resources.backupSideSuffixes], diagnostics);
       }
     }
@@ -153,11 +154,11 @@ export class BackupRetention {
     const verified: BackupFileName[] = [];
     for (const name of names) {
       const parsed = BackupFileName.parse(name, series);
-      if (Object.isNull(parsed) || parsed.stamp > through || [Resources.unreportedSuffix, Resources.restoredSuffix].some(t => names.includes(`${name}${t}`)))
+      if (Object.isNull(parsed) || parsed.stamp > through || BackupRetention.isKept(names, name))
         continue;
       const file = path.join(folder, name);
       const status = await lstat(file, { bigint: true });
-      if (!status.isFile())
+      if (!status.isFile() || await BackupRecord.isUnreadableAsync(file))
         continue;
       files.push(parsed);
       if (await BackupRecord.matchesAsync(file, status))
@@ -172,6 +173,10 @@ export class BackupRetention {
       t.endsWith(u) && !names.includes(t.slice(0, -u.length)) && !Object.isNull(BackupFileName.parse(t.slice(0, -u.length), series))));
     for (const orphan of orphans)
       await BackupRetention.removeAsync(path.join(folder, orphan), [String.empty], diagnostics);
+  }
+
+  private static isKept(names: readonly string[], name: string): boolean {
+    return [Resources.unreportedSuffix, Resources.restoredSuffix].some(t => names.includes(`${name}${t}`));
   }
 
   private static async isVerifiedAsync(file: string): Promise<boolean> {

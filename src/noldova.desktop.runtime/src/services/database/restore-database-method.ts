@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { Failure, FailureCode, RestoreDatabaseRequest, RunningWork, ShellClients } from "@noldova/desktop.protocol";
+import { Failure, FailureCode, RestoreDatabaseRequest, ShellClients, WorkToStop } from "@noldova/desktop.protocol";
 
 import { MethodFailureException } from "../../exceptions/method-failure.exception.js";
 import type { IMethodHandler } from "../../interfaces/i-method-handler.js";
@@ -43,12 +43,8 @@ export class RestoreDatabaseMethod implements IMethodHandler {
   }
 
   private confirm(confirmedWork: readonly string[]): void {
-    const left = [...confirmedWork];
-    for (const description of this.work.descriptions) {
-      const index = left.indexOf(description);
-      if (index < 0)
-        throw new MethodFailureException(new Failure(FailureCode.Conflict, Resources.workInProgress, new RunningWork(this.work.descriptions).toJson()));
-      left.splice(index, 1);
-    }
+    const ids = this.work.ids;
+    if (!ids.every(t => confirmedWork.includes(t)))
+      throw new MethodFailureException(new Failure(FailureCode.Conflict, Resources.workInProgress, new WorkToStop(ids, this.work.descriptions).toJson()));
   }
 }

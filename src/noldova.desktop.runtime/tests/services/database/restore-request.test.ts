@@ -28,7 +28,7 @@ export class RestoreRequestTests {
   public async leavesARestoreThatIsUnderWayAsItIs(state: RestoreState): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const database = path.join(folder.path, "notes.sqlite");
-    await new RestoreRequest(RestoreRequestTests.OLDER, "20261002T080000Z", state).writeAsync(database);
+    await new RestoreRequest(RestoreRequestTests.OLDER, "20261002T080000Z", state, "7 4096 1").writeAsync(database);
     const calls: string[] = [];
 
     await RestoreRequestTests.askAsync(database, calls);
@@ -51,7 +51,7 @@ export class RestoreRequestTests {
 
     await RestoreRequestTests.askAsync(database, calls);
 
-    Assert.areEqual("confirm,accept", calls.join());
+    Assert.areEqual("protect,confirm,accept", calls.join());
     Assert.areEqual(`${RestoreRequestTests.BACKUP} 20261003T080000Z Asked`, await RestoreRequestTests.describeAsync(database));
     Assert.areEqual("notes.sqlite-restore", (await readdir(folder.path)).join());
   }
@@ -70,12 +70,26 @@ export class RestoreRequestTests {
     };
 
     const error = await Assert.throwsAsync(
-      () => new RestoreRequest(RestoreRequestTests.BACKUP, "20261003T080000Z").askAsync(database, refuse, () => calls.push("accept")), Error);
+      () => new RestoreRequest(RestoreRequestTests.BACKUP, "20261003T080000Z")
+        .askAsync(database, () => Promise.resolve(), refuse, () => calls.push("accept")), Error);
 
     Assert.areEqual("Something runs.", error.message);
     Assert.areEqual(String.empty, calls.join());
     Assert.areEqual(Object.isNull(earlier) ? String.empty : "notes.sqlite-restore", (await readdir(folder.path)).join());
     Assert.areEqual(earlier, Object.isNull(earlier) ? null : await readFile(`${database}-restore`, "utf8"));
+  }
+
+  @TestMethod
+  public async publishesNothingWhenTheBackupCannotBeProtected(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const database = path.join(folder.path, "notes.sqlite");
+    const calls: string[] = [];
+
+    await Assert.throwsAsync(() => new RestoreRequest(RestoreRequestTests.BACKUP, "20261003T080000Z")
+      .askAsync(database, () => Promise.reject(new Error("The drive refused.")), () => calls.push("confirm"), () => calls.push("accept")), Error);
+
+    Assert.areEqual(String.empty, calls.join());
+    Assert.areEqual(String.empty, (await readdir(folder.path)).join());
   }
 
   @TestMethod
@@ -91,7 +105,10 @@ export class RestoreRequestTests {
   }
 
   private static askAsync(database: string, calls: string[]): Promise<void> {
-    return new RestoreRequest(RestoreRequestTests.BACKUP, "20261003T080000Z").askAsync(database, () => calls.push("confirm"), () => calls.push("accept"));
+    return new RestoreRequest(RestoreRequestTests.BACKUP, "20261003T080000Z").askAsync(database, () => {
+      calls.push("protect");
+      return Promise.resolve();
+    }, () => calls.push("confirm"), () => calls.push("accept"));
   }
 
   private static async describeAsync(database: string): Promise<string> {

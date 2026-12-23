@@ -26,11 +26,13 @@ export class RestoreRequest {
   public readonly backup: string;
   public readonly stamp: string;
   public readonly state: RestoreState;
+  public readonly copy: string | null;
 
-  public constructor(backup: string, stamp: string, state: RestoreState = RestoreState.Asked) {
+  public constructor(backup: string, stamp: string, state: RestoreState = RestoreState.Asked, copy: string | null = null) {
     this.backup = backup;
     this.stamp = stamp;
     this.state = state;
+    this.copy = copy;
   }
 
   public static async readAsync(database: string): Promise<RestoreRequest | null> {
@@ -41,7 +43,10 @@ export class RestoreRequest {
     const state = RestoreRequest.STATES.find(t => t === match?.[3]);
     if (Object.isNull(match) || Object.isUndefined(state))
       throw new RestoreUnfinishedException(database);
-    return new RestoreRequest(String(match[1]), String(match[2]), state);
+    const request = new RestoreRequest(String(match[1]), String(match[2]), state, match[4] ?? null);
+    if (request.isUnderWay && Object.isNull(request.copy))
+      throw new RestoreUnfinishedException(database);
+    return request;
   }
 
   public static isWaitingAsync(database: string): Promise<boolean> {
@@ -52,16 +57,25 @@ export class RestoreRequest {
     return BackupFileName.parseStamp(String(Resources.backupStampPattern.exec(this.backup)?.[1]));
   }
 
-  public withState(state: RestoreState): RestoreRequest {
-    return new RestoreRequest(this.backup, this.stamp, state);
+  public get isUnderWay(): boolean {
+    return this.state !== RestoreState.Asked && this.state !== RestoreState.Done;
   }
 
-  public async askAsync(database: string, confirm: () => void, accept: () => void): Promise<void> {
+  public withState(state: RestoreState): RestoreRequest {
+    return new RestoreRequest(this.backup, this.stamp, state, this.copy);
+  }
+
+  public withCopy(copy: string | null): RestoreRequest {
+    return new RestoreRequest(this.backup, this.stamp, this.state, copy);
+  }
+
+  public async askAsync(database: string, protectAsync: () => Promise<void>, confirm: () => void, accept: () => void): Promise<void> {
     if (await RestoreRequest.isUnderWayAsync(database)) {
       confirm();
       accept();
       return;
     }
+    await protectAsync();
     const temporary = await this.prepareAsync(database);
     try {
       await new FileRenamer((from, to) => {
@@ -90,8 +104,7 @@ export class RestoreRequest {
 
   private static async isUnderWayAsync(database: string): Promise<boolean> {
     try {
-      const request = await RestoreRequest.readAsync(database);
-      return !Object.isNull(request) && request.state !== RestoreState.Asked && request.state !== RestoreState.Done;
+      return (await RestoreRequest.readAsync(database))?.isUnderWay ?? false;
     }
     catch (error) {
       if (error instanceof RestoreUnfinishedException)
@@ -102,7 +115,7 @@ export class RestoreRequest {
 
   private async prepareAsync(database: string): Promise<string> {
     const temporary = `${RestoreRequest.locate(database)}${Resources.temporarySuffix}`;
-    await writeFile(temporary, Resources.formatRestoreRequest(this.backup, this.stamp, this.state), { mode: Resources.privateFileMode });
+    await writeFile(temporary, Resources.formatRestoreRequest(this.backup, this.stamp, this.state, this.copy), { mode: Resources.privateFileMode });
     await FileFlush.flushAsync(temporary);
     return temporary;
   }

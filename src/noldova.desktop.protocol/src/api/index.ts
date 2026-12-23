@@ -144,6 +144,7 @@ export { WireMessage } from "../models/wire-message.js";
 export { WorkCount } from "../models/work-count.js";
 export { WorkKind } from "../models/work-kind.js";
 export { WorkReport } from "../models/work-report.js";
+export { WorkToStop } from "../models/work-to-stop.js";
 export { FrameWriter } from "../services/frame-writer.js";
 export { FrameReader } from "../services/frame.reader.js";
 export { LinkPolicy } from "../services/link-policy.js";

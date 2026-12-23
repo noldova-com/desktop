@@ -84,6 +84,7 @@ export class Resources {
   public static readonly quitsAllField: string = "quitsAll";
   public static readonly keptForField: string = "keptFor";
   public static readonly descriptionsField: string = "descriptions";
+  public static readonly workDescriptionsInvalid: string = "Each piece of work must have one id and one description.";
   public static readonly installationField: string = "installation";
   public static readonly problemsField: string = "problems";
   public static readonly processesField: string = "processes";

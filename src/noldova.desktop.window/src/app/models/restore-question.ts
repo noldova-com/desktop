@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { WorkToStop } from "@noldova/desktop.protocol";
+
 import { Resources } from "../../resources.js";
 
 export class RestoreQuestion {
@@ -13,12 +15,14 @@ export class RestoreQuestion {
   public readonly displayName: string;
   public readonly backupMadeAt: string;
   public readonly work: readonly string[];
+  public readonly workIds: readonly string[];
 
-  public constructor(moduleId: string, displayName: string, backupMadeAt: string, work: readonly string[]) {
+  public constructor(moduleId: string, displayName: string, backupMadeAt: string, work: readonly string[], workIds: readonly string[]) {
     this.moduleId = moduleId;
     this.displayName = displayName;
     this.backupMadeAt = backupMadeAt;
     this.work = [...work];
+    this.workIds = [...workIds];
   }
 
   public get shown(): readonly string[] {
@@ -29,7 +33,7 @@ export class RestoreQuestion {
     return Math.max(0, this.work.length - Resources.quitListLimit);
   }
 
-  public withWork(work: readonly string[]): RestoreQuestion {
-    return new RestoreQuestion(this.moduleId, this.displayName, this.backupMadeAt, work);
+  public withWork(work: WorkToStop): RestoreQuestion {
+    return new RestoreQuestion(this.moduleId, this.displayName, this.backupMadeAt, work.descriptions, work.ids);
   }
 }

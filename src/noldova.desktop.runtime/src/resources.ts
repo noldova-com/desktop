@@ -189,9 +189,12 @@ export class Resources {
   public static readonly unreadableFolderInfix: string = "-unreadable-";
   public static readonly damagedFolderInfix: string = "-damaged-";
   public static readonly restoreRequestSuffix: string = "-restore";
-  public static readonly restoringSuffix: string = "-restoring";
+  public static readonly restoringInfix: string = "-restoring-";
+  public static readonly foundFolderInfix: string = "-found-";
+  public static readonly folderListSeparator: string = ", ";
+  public static readonly textSeparator: string = " ";
   public static readonly restoreRequestPattern: RegExp =
-    /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily)-\d{8}T\d{6}Z\.sqlite)\n(\d{8}T\d{6}Z)\n([A-Za-z]+)\n$/u;
+    /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily)-\d{8}T\d{6}Z\.sqlite)\n(\d{8}T\d{6}Z)\n([A-Za-z]+)\n(?:(\d+ \d+ \d+)\n)?$/u;
   public static readonly backupStampPattern: RegExp = /-(\d{8}T\d{6}Z)\.sqlite$/u;
   public static readonly existingWriteFlag: string = "r+";
   public static readonly createRestoredStatement: string = "CREATE TABLE IF NOT EXISTS desktop_restored (backup_made_at TEXT NOT NULL) STRICT";
@@ -658,7 +661,7 @@ export class Resources {
   public static readonly checkedBackupReady: string = "A backup that passed its check is ready.";
   public static readonly restoreUnfinished: string = "Restoring its backup didn't finish.";
   public static readonly restoreUnsettled: string = "This version of the module can't finish restoring its backup.";
-  public static readonly restoredCopyUnknown: string = "The copy isn't the one this restore made.";
+  public static readonly restoredCopyUnknown: string = "The copy changed after this restore made it.";
   public static readonly restoredCopyEmpty: string = "The backup holds no database of this module.";
   public static readonly restoreWithoutDatabase: string = "There is no database to go back to.";
   public static readonly backupUnverified: string = "The database backup did not pass its integrity check.";
@@ -2485,8 +2488,28 @@ export class Resources {
     return `${file}${Resources.damagedFolderInfix}${timestamp}`;
   }
 
-  public static formatRestoreRequest(backup: string, timestamp: string, state: string): string {
-    return `${backup}\n${timestamp}\n${state}\n`;
+  public static formatRestoringName(file: string, timestamp: string): string {
+    return `${file}${Resources.restoringInfix}${timestamp}`;
+  }
+
+  public static formatFoundFolderName(file: string, timestamp: string, attempt: number): string {
+    return `${file}${Resources.foundFolderInfix}${timestamp}${attempt === 1 ? String.empty : `-${attempt}`}`;
+  }
+
+  public static formatFoundFilesMoved(file: string, folder: string): string {
+    return `A restore of ${file} found files it did not make and moved them to ${folder}.\n`;
+  }
+
+  public static formatRestoreFoundTitle(name: string): string {
+    return `Restoring ${name}'s backup moved a file`;
+  }
+
+  public static formatRestoreFoundText(folders: readonly string[]): string {
+    return `Another file was in the database's place. It is now in ${folders.join(Resources.folderListSeparator)}.`;
+  }
+
+  public static formatRestoreRequest(backup: string, timestamp: string, state: string, copy: string | null): string {
+    return `${backup}\n${timestamp}\n${state}\n${Object.isNull(copy) ? String.empty : `${copy}\n`}`;
   }
 
   public static formatRestoreBlocked(file: string): string {

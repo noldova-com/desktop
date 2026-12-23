@@ -1675,8 +1675,9 @@ export declare class RestoreDatabaseRequest {
   public readonly backupMadeAt: string;
 
   /**
-   * What the person agreed to stop, as {@link RunningWork.descriptions} of the last answer listed it; empty when nothing was
-   * running. The runtime stops and restores at its next start, and while anything else runs it refuses with `Conflict`.
+   * What the person agreed to stop, as {@link WorkToStop.ids} of the last answer listed it; empty when nothing was
+   * running. The runtime stops and restores at its next start, and while anything else runs it refuses with `Conflict`,
+   * whose details are a {@link WorkToStop}.
    */
   public readonly confirmedWork: readonly string[];
 
@@ -1685,7 +1686,7 @@ export declare class RestoreDatabaseRequest {
    *
    * @param module The module's id.
    * @param backupMadeAt When the backup was made, as an ISO 8601 date and time.
-   * @param confirmedWork What the person agreed to stop; empty when nothing was running.
+   * @param confirmedWork The ids of the work the person agreed to stop; empty when nothing was running.
    * @throws ArgumentException synchronously when the id is blank or the time is not one.
    *
    * @example
@@ -1711,7 +1712,7 @@ export declare class RestoreDatabaseRequest {
    * import { RestoreDatabaseRequest } from "@noldova/desktop.protocol";
    *
    * export const request: RestoreDatabaseRequest = RestoreDatabaseRequest.fromJson({
-   *   module: "notes", backupMadeAt: "2026-10-01T08:00:00.000Z", confirmedWork: ["Indexing notes"]
+   *   module: "notes", backupMadeAt: "2026-10-01T08:00:00.000Z", confirmedWork: ["0f8a52c1"]
    * });
    * ```
    */
@@ -2865,6 +2866,73 @@ export declare class WindowStateValue {
    * import { WindowStateValue } from "@noldova/desktop.protocol";
    *
    * export const json: JsonObject = new WindowStateValue({ width: 1280 }).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The work a restore would stop, as a `Conflict` answer to
+ * `desktop.restoreDatabase` carries it in its details. The ids tell the work
+ * the person agreed to stop from work that began later with the same
+ * description.
+ */
+export declare class WorkToStop {
+  /**
+   * The id of each piece of work.
+   */
+  public readonly ids: readonly string[];
+
+  /**
+   * What each piece of work is, in the order of {@link ids}.
+   */
+  public readonly descriptions: readonly string[];
+
+  /**
+   * Creates the list.
+   *
+   * @param ids At least one id, none blank. The list keeps its own copy.
+   * @param descriptions One description for each id, none blank.
+   * @throws ArgumentException synchronously when the ids are empty, an item is
+   * blank or the lists differ in length.
+   *
+   * @example
+   * ```ts
+   * import { WorkToStop } from "@noldova/desktop.protocol";
+   *
+   * export const work: WorkToStop = new WorkToStop(["0f8a52c1"], ["A reply in Planning"]);
+   * ```
+   */
+  public constructor(ids: readonly string[], descriptions: readonly string[]);
+
+  /**
+   * Reads the list from its wire form.
+   *
+   * @param value The untrusted value.
+   * @param path The path a failure reports; `$` by default.
+   * @returns The list.
+   * @throws JsonException synchronously when a field is missing or invalid, or
+   * another field is present; its path names the field.
+   *
+   * @example
+   * ```ts
+   * import { WorkToStop } from "@noldova/desktop.protocol";
+   *
+   * export const work: WorkToStop = WorkToStop.fromJson({ ids: ["0f8a52c1"], descriptions: ["A reply in Planning"] });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WorkToStop;
+
+  /**
+   * Returns the wire form.
+   *
+   * @returns The `ids` and `descriptions` fields.
+   *
+   * @example
+   * ```ts
+   * import { WorkToStop } from "@noldova/desktop.protocol";
+   *
+   * export const text: string = JSON.stringify(new WorkToStop(["0f8a52c1"], ["A reply in Planning"]).toJson());
    * ```
    */
   public toJson(): JsonObject;

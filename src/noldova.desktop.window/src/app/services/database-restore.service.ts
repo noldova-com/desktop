@@ -10,7 +10,7 @@ import type { DialogRef } from "@angular/cdk/dialog";
 import { ErrorHandler, Injectable, type Signal, type WritableSignal, inject, signal } from "@angular/core";
 
 import "@noldova/context.core";
-import { FailureCode, RestoreDatabaseRequest, RunningWork, ShellMethods } from "@noldova/desktop.protocol";
+import { FailureCode, RestoreDatabaseRequest, ShellMethods, WorkToStop } from "@noldova/desktop.protocol";
 import { DialogService } from "@noldova/ui.components.angular";
 
 import { RestoreDialogComponent } from "../components/restore-dialog/restore-dialog.component.js";
@@ -36,7 +36,7 @@ export class DatabaseRestoreService {
   public ask(moduleId: string, backupMadeAt: string): void {
     if (this.isAskingValue())
       return;
-    this.questionValue.set(new RestoreQuestion(moduleId, this.moduleStatus.nameOf(moduleId), backupMadeAt, []));
+    this.questionValue.set(new RestoreQuestion(moduleId, this.moduleStatus.nameOf(moduleId), backupMadeAt, [], []));
     this.dialog ??= this.dialogs.open(RestoreDialogComponent, Resources.restoreCancelFocusSelector);
   }
 
@@ -51,13 +51,13 @@ export class DatabaseRestoreService {
       return;
     this.isAskingValue.set(true);
     try {
-      const request = new RestoreDatabaseRequest(question.moduleId, question.backupMadeAt, question.work);
+      const request = new RestoreDatabaseRequest(question.moduleId, question.backupMadeAt, question.workIds);
       await this.bridge.requestAsync(ShellMethods.restoreDatabase.text, request.toJson());
       this.close();
     }
     catch (error) {
       const work = DatabaseRestoreService.workOf(error);
-      if (work.length > 0)
+      if (!Object.isNull(work))
         this.questionValue.set(question.withWork(work));
       else {
         this.close();
@@ -75,9 +75,9 @@ export class DatabaseRestoreService {
     this.questionValue.set(null);
   }
 
-  private static workOf(error: unknown): readonly string[] {
+  private static workOf(error: unknown): WorkToStop | null {
     return error instanceof RuntimeRequestException && error.code === FailureCode.Conflict && !Object.isUndefined(error.details)
-      ? RunningWork.fromJson(error.details).descriptions
-      : [];
+      ? WorkToStop.fromJson(error.details)
+      : null;
   }
 }

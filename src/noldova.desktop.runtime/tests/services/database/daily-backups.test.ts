@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, readdir, truncate, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, truncate, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { mock } from "node:test";
@@ -395,9 +395,7 @@ export class DailyBackupsTests {
   }
 
   @TestMethod
-  @TestData("without a record", null)
-  @TestData("with half a record", "1 2 3")
-  public async removesABackupAnEndedAppLeftUnfinishedBeforeItLooksForRoom(name: string, record: string | null): Promise<void> {
+  public async removesABackupAnEndedAppLeftUnfinishedBeforeItLooksForRoom(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
@@ -406,8 +404,6 @@ export class DailyBackupsTests {
     await mkdir(path.join(directory.backupsFolder, "notes-daily-20261001T210000Z.sqlite"));
     await writeFile(left, "unfinished");
     await writeFile(other, "another module's");
-    if (!Object.isNull(record))
-      await writeFile(`${left}-record`, record);
     using _space = new FolderSpaceFixture(() => existsSync(left) ? 1 : DailyBackupsTests.MANY);
     const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW));
     const checks = DailyBackupsTests.createChecks(directory, settings);
@@ -418,8 +414,41 @@ export class DailyBackupsTests {
     daily.end();
 
     const names = ["notes-daily-20261001T210000Z.sqlite", DailyBackupsTests.NEWER, path.basename(other)];
-    Assert.areEqual(names.join(), await DailyBackupsTests.listAsync(directory), name);
+    Assert.areEqual(names.join(), await DailyBackupsTests.listAsync(directory));
     Assert.areEqual(String.empty, settings.diagnostics.text);
+  }
+
+  @TestMethod
+  @TestData("whose record is gone though a restore used it", null, true)
+  @TestData("whose record is cut off though a restore used it", "1 2 3", true)
+  @TestData("whose record is cut off", "1 2 3", false)
+  public async neverRemovesABackup(name: string, record: string | null, isRestored: boolean): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
+    const kept = path.join(directory.backupsFolder, "notes-daily-20261001T200000Z.sqlite");
+    await writeFile(kept, "the source");
+    if (!Object.isNull(record))
+      await writeFile(`${kept}-record`, record);
+    if (isRestored)
+      await writeFile(`${kept}-restored`, "20261001T210000Z\n");
+    let room = 1;
+    using _space = new FolderSpaceFixture(() => room);
+    const lists: string[] = [];
+    for (const next of [DailyBackupsTests.MANY, 0]) {
+      const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW));
+      const checks = DailyBackupsTests.createChecks(directory, settings);
+      daily.open("notes").turn(true);
+      daily.start(checks);
+      await checks.running;
+      daily.end();
+      lists.push(await DailyBackupsTests.listAsync(directory));
+      room = next;
+    }
+
+    Assert.areEqual([DailyBackupsTests.OLDER, path.basename(kept)].join(), String(lists[0]), name);
+    Assert.areEqual([path.basename(kept), DailyBackupsTests.NEWER].join(), String(lists[1]), name);
+    Assert.areEqual("the source", await readFile(kept, "utf8"));
   }
 
   @TestMethod
