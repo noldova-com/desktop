@@ -8,7 +8,7 @@
 
 import { execFile, execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, symlinkSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { mock } from "node:test";
 import { promisify } from "node:util";
@@ -1033,6 +1033,22 @@ export class NodePtyTerminalsTests {
       await terminal.stopAsync();
       process.stderr.write(`STEP stopped in ${Math.round(performance.now() - stopping)} ms\n`);
       clearInterval(watch);
+    }
+    const cleaning = performance.now();
+    for (let reported = 0; reported < 4;) {
+      try {
+        await rm(inner, { recursive: true, force: true });
+        process.stderr.write(`STEP folder removed after ${Math.round(performance.now() - cleaning)} ms\n`);
+        break;
+      }
+      catch (error) {
+        if (performance.now() - cleaning > [1_500, 8_000, 16_000, 25_000][reported]!) {
+          reported++;
+          const { stdout } = await promisify(execFile)("powershell.exe", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'cmd|conhost|OpenConsole|node|WerFault' } | ForEach-Object { \"$($_.ProcessId) parent $($_.ParentProcessId) $($_.CreationDate.ToString('HH:mm:ss.fff')) $($_.Name) $($_.CommandLine)\" }"], { encoding: "utf8" });
+          process.stderr.write(`STEP folder held after ${Math.round(performance.now() - cleaning)} ms by terminal ${terminal.processId}: ${String(error)}\n${stdout.split("\n").map(u => `STEP process ${u}`).join("\n")}\n`);
+        }
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
     }
 
     Assert.isNull(await terminal.readCommandPromptFolderAsync());
