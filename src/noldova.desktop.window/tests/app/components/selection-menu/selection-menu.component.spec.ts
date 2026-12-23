@@ -59,7 +59,10 @@ describe("SelectionMenuComponent", () => {
         })]
       }]
     });
-    TestBed.inject(CommandService).setCommands([new CommandContribution("notes.quote", "Quote", "format_quote", null, t => Promise.resolve(void pressed.push(t) ?? null), () => true, null, t => {
+    TestBed.inject(CommandService).setCommands([new CommandContribution("notes.quote", "Quote", "format_quote", null, t => {
+      pressed.push(t);
+      return Promise.resolve(null);
+    }, () => true, null, t => {
       asked.push(t);
       return true;
     })]);
