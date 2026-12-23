@@ -1394,9 +1394,16 @@ export declare class DailyBackupStatus {
 
   /**
    * The older backups that are kept because the database lacks something they have, or because they couldn't be compared, the oldest first.
-   * Only a repair that worked, a restore of the backup or {@link IModuleDailyBackup.letGoAsync} ends that.
+   * Each new daily backup is compared with them anew, and one goes once a new backup has everything it has, or with
+   * {@link IModuleDailyBackup.letGoAsync}.
    */
   public readonly held: readonly HeldBackup[];
+
+  /**
+   * When the last daily backup was made, as an ISO 8601 time, while no newer one can be made because too many older ones are kept, or `null`.
+   * It stays the same from day to day, so a module can tell the person once.
+   */
+  public readonly stoppedSince: string | null;
 
   /**
    * Describes how a daily backup stands.
@@ -1406,6 +1413,7 @@ export declare class DailyBackupStatus {
    * @param size Its size in bytes, or `null`.
    * @param problem What the person should know, or `null`.
    * @param held The older backups that are kept; none unless given.
+   * @param stoppedSince When the last one was made while no newer one can be made; `null` unless given.
    * @example
    * ```ts
    * import { DailyBackupStatus } from "@noldova/desktop.runtime";
@@ -1413,7 +1421,8 @@ export declare class DailyBackupStatus {
    * export const none: DailyBackupStatus = new DailyBackupStatus(null, null, null, null);
    * ```
    */
-  public constructor(file: string | null, madeAt: string | null, size: number | null, problem: string | null, held?: readonly HeldBackup[]);
+  public constructor(file: string | null, madeAt: string | null, size: number | null, problem: string | null, held?: readonly HeldBackup[],
+    stoppedSince?: string | null);
 }
 
 /**
@@ -1421,7 +1430,13 @@ export declare class DailyBackupStatus {
  */
 export declare class HeldBackup {
   /**
-   * When the backup was made, as an ISO 8601 time, which {@link IModuleDailyBackup.letGoAsync} takes.
+   * What the person is shown: this backup's content and what the database lacks of it, as digests, which {@link IModuleDailyBackup.letGoAsync}
+   * takes.
+   */
+  public readonly id: string;
+
+  /**
+   * When the backup was made, as an ISO 8601 time.
    */
   public readonly madeAt: string;
 
@@ -1433,16 +1448,17 @@ export declare class HeldBackup {
   /**
    * Describes a kept backup.
    *
+   * @param id What {@link IModuleDailyBackup.letGoAsync} takes for it.
    * @param madeAt When it was made, as an ISO 8601 time.
    * @param size Its size in bytes.
    * @example
    * ```ts
    * import { HeldBackup } from "@noldova/desktop.runtime";
    *
-   * export const held: HeldBackup = new HeldBackup("2026-10-01T08:00:00.000Z", 4096);
+   * export const held: HeldBackup = new HeldBackup("content loss", "2026-10-01T08:00:00.000Z", 4096);
    * ```
    */
-  public constructor(madeAt: string, size: number);
+  public constructor(id: string, madeAt: string, size: number);
 }
 
 /**
@@ -8973,8 +8989,10 @@ export interface IBackgroundSaves {
 export interface IDailyBackupRepair {
   /**
    * JavaScript source that compares two backups. It runs in a process of its own, as `node -e` runs it, with the new backup's path in
-   * `process.argv[1]` and the older one's in `process.argv[2]`, and writes what the new one lacks to standard output, in the module's own
-   * words, or nothing when it lacks nothing. It opens both files only to read, and an exit code other than zero counts as a failed try.
+   * `process.argv[1]` and the older one's in `process.argv[2]`, and writes what the new one lacks to standard output, or nothing when it lacks
+   * nothing: one line for each missing piece, naming the row and its content or a digest of it, never a count, since the runtime tells by the
+   * lines, in any order, whether two losses are the same. It opens both files only to read, and an exit code other than zero counts as not
+   * compared.
    */
   readonly script: string;
 
@@ -8984,11 +9002,10 @@ export interface IDailyBackupRepair {
    * @param backup The older backup's path, to open only to read.
    * @param missing What the script wrote.
    * @param signal Aborted when the daily backup is turned off or the runtime stops.
-   * @returns A promise of whether everything is back; the older backup then goes once the next daily backup has all of it. With `false`, when
-   * it rejects or when something is still missing then, the older backup stays and the next daily backup tries again, up to seven times.
-   * After that the backup still stays, until the person lets it go or restores it.
+   * @returns A promise that resolves when it is done. Neither that nor a rejection decides anything: the older backup goes once a later daily
+   * backup has everything it has, and until then the module is asked again after each daily backup.
    */
-  repairAsync(backup: string, missing: string, signal: AbortSignal): Promise<boolean>;
+  repairAsync(backup: string, missing: string, signal: AbortSignal): Promise<void>;
 }
 
 /**
@@ -9046,22 +9063,22 @@ export interface IModuleDailyBackup {
   readStatusAsync(): Promise<DailyBackupStatus>;
 
   /**
-   * Deletes kept backups, once the person was asked and agreed. It deletes only those whose times are given, so one that is kept only after the
-   * question stays. A backup the database was restored from is no longer held then, but stays until the restored database has proven itself.
-   * The runtime keeps no backup for the same loss again.
+   * Deletes kept backups, once the person was asked and agreed. It deletes one only when its content is what the person was shown and the
+   * database lacks no more of it now, so one that is kept only after the question, or for more than was shown, stays and is listed as it is
+   * now. A backup the database was restored from is no longer listed then, but stays until the restored database has proven itself.
    *
-   * @param madeAt The {@link HeldBackup.madeAt} of each backup the question named.
-   * @returns A promise of whether all of them are gone, which is `false` when one couldn't be deleted.
+   * @param ids The {@link HeldBackup.id} of each backup the question named.
+   * @returns A promise of whether all of them are gone, which is `false` when one couldn't be deleted or lacks more now.
    * @example
    * ```ts
    * import type { DailyBackupStatus, IRuntimePartContext } from "@noldova/desktop.runtime";
    *
    * export function letGoAsync(context: IRuntimePartContext, asked: DailyBackupStatus): Promise<boolean> {
-   *   return context.dailyBackup.letGoAsync(asked.held.map(t => t.madeAt));
+   *   return context.dailyBackup.letGoAsync(asked.held.map(t => t.id));
    * }
    * ```
    */
-  letGoAsync(madeAt: readonly string[]): Promise<boolean>;
+  letGoAsync(ids: readonly string[]): Promise<boolean>;
 
   /**
    * Listens for the end of each try, whether it made a backup or not, and for kept backups that were let go. It stops when the part deactivates.

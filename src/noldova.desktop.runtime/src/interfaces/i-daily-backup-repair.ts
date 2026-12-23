@@ -9,5 +9,5 @@
 export interface IDailyBackupRepair {
   readonly script: string;
 
-  repairAsync(backup: string, missing: string, signal: AbortSignal): Promise<boolean>;
+  repairAsync(backup: string, missing: string, signal: AbortSignal): Promise<void>;
 }

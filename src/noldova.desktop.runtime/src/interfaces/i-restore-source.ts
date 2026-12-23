@@ -14,6 +14,4 @@ export interface IRestoreSource {
   fillAsync(backup: string, copy: string, origin: string): Promise<void>;
 
   checkAsync(file: string): Promise<void>;
-
-  releaseAsync(backup: string): Promise<void>;
 }

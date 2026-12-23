@@ -373,6 +373,7 @@ The time is the highest of the latest Linux and macOS runs of these files alone,
 | `tests/services/process/posix-process-ender.test.ts` | 27.4 s | 35 tests start and end real programs; one waits out a 1 s grace before the kill. |
 | `tests/services/runtime-program.test.ts` | 25.9 s | One test waits out the 3 s after which a stopped runtime's process is ended, which proves that default; one lets a module take 3.5 s to stop and then ends by itself within those 3 s. The others wait out a limit of 1 s: one lets a module save for 1.6 s as it stops first, one holds a save's flush for 1.6 s first, and two only wait. |
 | `tests/services/process/windows-process-ender.test.ts` | 19.6 s | 24 tests start and end real programs. |
+| `tests/services/database/daily-judgement-states.test.ts` | 15.6 s | Its tests play every order of three events, such as a loss, a damaged backup or a restore, day by day on real databases, and end the app at every file step of a daily backup. |
 | `tests/services/client/hung-runtime-ender.test.ts` | 15.1 s | 7 tests start real runtime processes and end them; one waits out a 3 s stop timeout while a flush that never ends holds the close, and one waits out the client's real 1 s handshake limit twice for a runtime that never answers. |
 | `tests/services/lifetime/runtime-host.test.ts` | 10.7 s | 51 tests start a real runtime host with its database, lock and local socket, and wait for another holder to let go of the data directory. |
 | `tests/services/ownership/ownership-lock.test.ts` | 10.0 s | Real processes load, then race together for the data directory's lock, and one owner is killed so the lock passes on. |
@@ -380,6 +381,7 @@ The time is the highest of the latest Linux and macOS runs of these files alone,
 | `tests/services/environment/line-process.test.ts` | 5.6 s | Real programs in their own process groups, started and ended. |
 | `tests/fixtures/started-programs.fixture.test.ts` | 5.1 s | Real programs started, written to and ended. |
 | `tests/services/runtime-entry.test.ts` | 4.5 s | 20 tests run the entry, most of them in the test's own process; two run it as a real program, one of them until its 300 ms launch timeout, and one makes a second try to take the data directory over. |
+| `tests/services/database/daily-judgement.test.ts` | 4.3 s | Each test makes several days of real backups, and one runs the check, the comparison and the digest in processes of their own. |
 | `tests/services/database/background-saves.test.ts` | 4.1 s | 21 tests on a fresh SQLite database each, with real flushes, for which macOS empties the drive's cache; on Linux they take 1.6 s. |
 | `tests/fixtures/rename-retry.fixture.test.ts` | 4.1 s | One test retries a held rename 40 times, 50 ms apart, as the runtime does. |
 | `tests/services/modules/module-host.test.ts` | 4.0 s | 47 tests activate modules, most on a fresh SQLite database; one ends real programs that ignore the first signal, after the grace. |

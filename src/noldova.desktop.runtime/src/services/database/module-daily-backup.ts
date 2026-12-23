@@ -18,14 +18,15 @@ import { DailyBackupStatus } from "../../models/daily-backup-status.js";
 import { HeldBackup } from "../../models/held-backup.js";
 import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
+import type { BackupFileName } from "./backup-file-name.js";
 import { BackupHold } from "./backup-hold.js";
 import { BackupRetention } from "./backup-retention.js";
-import { LetGoLosses } from "./let-go-losses.js";
 
 export class ModuleDailyBackup implements IModuleDailyBackup, Disposable {
   private readonly folder: string;
   private readonly diagnostics: Writable;
   private readonly wake: (entry: ModuleDailyBackup) => void;
+  private readonly readDigestAsync: (file: string) => Promise<string | null>;
   private readonly listeners: Set<() => void> = new Set();
   private stopping: AbortController = new AbortController();
   private triedAt: Date | null = null;
@@ -33,14 +34,19 @@ export class ModuleDailyBackup implements IModuleDailyBackup, Disposable {
   private problem: string | null = null;
   private isDamaged: boolean = false;
   private repairValue: IDailyBackupRepair | null = null;
+  private isStopped: boolean = false;
+  private hasFinishedLettingGo: boolean = false;
+  private turns: Promise<void> = Promise.resolve();
 
   public readonly owner: string;
 
-  public constructor(owner: string, folder: string, diagnostics: Writable, wake: (entry: ModuleDailyBackup) => void) {
+  public constructor(owner: string, folder: string, diagnostics: Writable, wake: (entry: ModuleDailyBackup) => void,
+    readDigestAsync: (file: string) => Promise<string | null>) {
     this.owner = owner;
     this.folder = folder;
     this.diagnostics = diagnostics;
     this.wake = wake;
+    this.readDigestAsync = readDigestAsync;
     this.stopping.abort();
   }
 
@@ -74,27 +80,44 @@ export class ModuleDailyBackup implements IModuleDailyBackup, Disposable {
 
   public async readStatusAsync(): Promise<DailyBackupStatus> {
     const holds = await this.listHoldsAsync();
-    const held = holds.map(t => new HeldBackup(t.madeAt, t.size));
-    const problem = this.problem ?? BackupHold.describeProblem(holds);
-    const newest = (await BackupRetention.listCheckedAsync(this.folder, [Resources.formatDailyBackupSeries(this.owner)])).at(0);
+    const shown = holds.filter(t => !t.isLetGo);
+    const held = shown.map(t => new HeldBackup(t.id, t.madeAt, t.size));
+    const problem = this.problem ?? BackupHold.describeProblem(shown);
+    const newest = (await this.listCurrentAsync(holds)).at(0) ?? (await this.listCurrentAsync([])).at(0);
     const file = Object.isUndefined(newest) ? null : path.join(this.folder, newest.name);
     const status = Object.isNull(file) ? null : await FilePresence.unlessMissingAsync(lstat(file));
     if (Object.isUndefined(newest) || Object.isNull(status))
       return new DailyBackupStatus(null, null, null, problem, held);
-    return new DailyBackupStatus(file, newest.moment.toISOString(), status.size, problem, held);
+    const madeAt = newest.moment.toISOString();
+    return new DailyBackupStatus(file, madeAt, status.size, problem, held, this.isStopped ? madeAt : null);
   }
 
-  public async letGoAsync(madeAt: readonly string[]): Promise<boolean> {
-    const losses = new LetGoLosses(this.folder, Resources.formatDailyBackupSeries(this.owner));
+  public async letGoAsync(ids: readonly string[]): Promise<boolean> {
     let isGone = true;
-    for (const hold of (await this.listHoldsAsync()).filter(t => madeAt.includes(t.madeAt))) {
-      await losses.addAsync([path.basename(hold.file), ...Object.isNull(hold.loss) ? [] : [hold.loss]]);
-      isGone = await BackupRetention.removeHeldAsync(hold.file, this.diagnostics) && isGone;
-    }
+    await this.takeTurnAsync(async () => {
+      for (const hold of (await this.listHoldsAsync()).filter(t => ids.some(u => t.isSameFileAs(u))))
+        isGone = ids.some(t => hold.isMeantBy(t)) && await this.removeAsync(hold, () => hold.letGoAsync()) && isGone;
+    });
     this.triedAt = null;
     this.tell();
     this.wake(this);
     return isGone;
+  }
+
+  public async finishLettingGoAsync(): Promise<void> {
+    if (this.hasFinishedLettingGo)
+      return;
+    this.hasFinishedLettingGo = true;
+    await this.takeTurnAsync(async () => {
+      for (const hold of (await this.listHoldsAsync()).filter(t => t.isLetGo))
+        await this.removeAsync(hold, () => Promise.resolve());
+    });
+  }
+
+  public async takeTurnAsync(actionAsync: () => Promise<void>): Promise<void> {
+    const turn = this.turns.then(() => actionAsync());
+    this.turns = turn.catch(() => {});
+    await turn;
   }
 
   public onChanged(listener: () => void): () => void {
@@ -108,7 +131,7 @@ export class ModuleDailyBackup implements IModuleDailyBackup, Disposable {
   public async isDueAsync(moment: Date): Promise<boolean> {
     if (!this.isOn || this.isDamaged || (!Object.isNull(this.triedAt) && ModuleDailyBackup.isWithin(this.triedAt, moment, this.pause)))
       return false;
-    const made = await BackupRetention.listCheckedAsync(this.folder, [Resources.formatDailyBackupSeries(this.owner)]);
+    const made = await this.listCurrentAsync(await this.listHoldsAsync());
     return !made.some(t => ModuleDailyBackup.isWithin(t.moment, moment, Resources.dailyBackupPeriod));
   }
 
@@ -117,6 +140,17 @@ export class ModuleDailyBackup implements IModuleDailyBackup, Disposable {
     this.problem = problem;
     this.isDamaged = isDamaged;
     this.pause = pause;
+    this.isStopped = false;
+    this.hasFinishedLettingGo = false;
+    this.tell();
+  }
+
+  public stop(moment: Date, heldCount: number): void {
+    this.triedAt = moment;
+    this.problem = Resources.formatDailyBackupsHeldFull(heldCount);
+    this.pause = Resources.dailyBackupPeriod;
+    this.isStopped = true;
+    this.hasFinishedLettingGo = false;
     this.tell();
   }
 
@@ -136,8 +170,20 @@ export class ModuleDailyBackup implements IModuleDailyBackup, Disposable {
       }
   }
 
-  private async listHoldsAsync(): Promise<readonly BackupHold[]> {
-    return (await BackupHold.listAsync(this.folder, Resources.formatDailyBackupSeries(this.owner))).filter(t => t.isShown);
+  private listHoldsAsync(): Promise<readonly BackupHold[]> {
+    return BackupHold.listAsync(this.folder, Resources.formatDailyBackupSeries(this.owner));
+  }
+
+  private async listCurrentAsync(holds: readonly BackupHold[]): Promise<readonly BackupFileName[]> {
+    const checked = await BackupRetention.listCheckedAsync(this.folder, [Resources.formatDailyBackupSeries(this.owner)]);
+    return checked.filter(t => !holds.some(u => u.file === path.join(this.folder, t.name)));
+  }
+
+  private async removeAsync(hold: BackupHold, noteAsync: () => Promise<void>): Promise<boolean> {
+    if ((await this.readDigestAsync(hold.file) ?? Resources.heldUnreadable) !== hold.content)
+      return false;
+    await noteAsync();
+    return BackupRetention.removeHeldAsync(hold.file, this.diagnostics);
   }
 
   private static isWithin(earlier: Date, moment: Date, period: number): boolean {

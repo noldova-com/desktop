@@ -28,11 +28,6 @@ export class MemoryRestoreSourceFixture implements IRestoreSource {
     await this.drive.flushFolderAsync();
   }
 
-  public async releaseAsync(): Promise<void> {
-    this.drive.hasEnded = true;
-    await this.drive.flushFolderAsync();
-  }
-
   public async fillAsync(_backup: string, copy: string, origin: string): Promise<void> {
     for (const text of ["half", "copy"]) {
       await this.drive.flushFolderAsync();

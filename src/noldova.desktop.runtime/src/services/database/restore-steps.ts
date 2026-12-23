@@ -69,21 +69,10 @@ export class RestoreSteps {
     if (!Object.isNull(print))
       await this.drive.removeAsync(request, print, () => this.requireSettledAsync());
     await this.drive.flushFolderAsync(path.dirname(this.file));
-    if (!(await this.files.readAsync(this.file)).equals(this.settled)) {
-      await this.enterAsync(this.request);
-      throw new RestoreUnfinishedException(this.file, new ExceptionOptions(Resources.restoredFilesUnknown));
-    }
-    if (this.isRestored)
-      await this.releaseBackupAsync();
-  }
-
-  private async releaseBackupAsync(): Promise<void> {
-    try {
-      await this.source.releaseAsync(this.request.backup);
-    }
-    catch (error) {
-      this.diagnostics.write(Resources.formatBackupNotReleased(this.request.backup, String(error)));
-    }
+    if ((await this.files.readAsync(this.file)).equals(this.settled))
+      return;
+    await this.enterAsync(this.request);
+    throw new RestoreUnfinishedException(this.file, new ExceptionOptions(Resources.restoredFilesUnknown));
   }
 
   private async requireSettledAsync(): Promise<void> {

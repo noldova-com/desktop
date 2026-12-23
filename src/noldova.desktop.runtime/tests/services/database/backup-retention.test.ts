@@ -256,7 +256,7 @@ export class BackupRetentionTests {
 
     Assert.areEqual(`${BackupRetentionTests.HEADER}${stuck}`, await readFile(file, "utf8"), which);
     Assert.isTrue(existsSync(`${file}-record`) && existsSync(`${file}-restored`));
-    Assert.isFalse(existsSync(`${file}-held`));
+    Assert.areEqual(which === "the person lets go", existsSync(`${file}-held`));
     Assert.areEqual(which === "the person lets go", isGone);
     Assert.areEqual(String.empty, output.text);
   }

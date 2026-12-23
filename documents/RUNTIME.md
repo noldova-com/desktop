@@ -487,25 +487,26 @@ SQLite holds every durable record.
   It is always SQLite's online copy, never a clone, since a copy that shares its blocks with the database is lost with them.
   The copy reads in one transaction, so it holds the database as it was when the copy began while the app goes on writing, and the write-ahead log grows meanwhile.
   The copy is flushed to the drive, and then the full integrity check runs on it, in a process of its own and one at a time with the other checks.
-  Only a copy that passes, and that nothing changed since the check began, gets its name and its record; once both are flushed too, the other daily backups go, whatever date they have.
+  Only a copy that passes, and that nothing changed since the check began, gets its name and its record; once both are flushed too, the other daily backups go, whatever date they have, unless one is held.
   A daily backup without a record is one that a quit or a crash left unfinished: the next try removes it before it looks for room.
   A daily backup never pushes out a migration's or an update's copy, nor they a daily one, and the seven days above never remove it.
   A module can have each new daily backup compared with the older one, for a loss SQLite's check doesn't see: its script runs in a process of its own on both files, and what it writes goes to the module, which brings the missing data back into the running database.
-  The older backup stays beside the daily ones, marked `-held` before the new copy is made, until a later daily backup that passed its check has everything it has; a crash or an update in between doesn't let it go.
-  When the module says that its repair worked, the backup is no longer named to the person, but it stays until the next daily backup shows that everything is back.
-  When something is still missing then, that counts as a try that didn't work.
-  A held backup that fails the full check itself is never used for a repair, and stays.
-  The mark gets a flushed line for each daily backup whose repair didn't work, with the day and a digest of what is missing, never the values, so a restart knows the loss and says it once.
-  After seven such days the module is no longer asked, and the backup still stays: it may be the only copy of what the person lost.
-  Nothing deletes a held backup by itself, not a cleanup, a lack of space or a module that no longer repairs.
-  It ends when a later backup has everything it has, when the person restores that backup, or when the person lets it go in the module's settings.
-  A restore ends it as its very last step, once the request is gone, the folder is flushed and the database was looked at again, so a restore that didn't work, or was cut, leaves the backup held.
-  Letting a backup go deletes it, unless its `-restored` file still protects it: then only the hold ends.
-  Before that, `<owner>-daily-let-go` notes the backup's name and the digest of its loss, and nothing is held again for either.
-  Each loss holds one backup: an older one for the same loss goes only once the held one passed the full check again and still has all of what is missing.
-  At most three are held, because each is a full copy of the database on the person's drive; with three, no new daily backup is made until one of them goes, and the module can read that as the reason.
-  A backup whose comparison was cut short counts too: before a fourth would stay, the waiting ones are compared with the last backup, and no new copy is made until that is done.
-  Only while a repair of one of three waits for its proof is a further copy made beside them.
+  Each day judges anew, before the new copy gets its name: every older daily backup first passes the full check itself and is then compared with the copy.
+  One of which nothing is missing goes; one of which something is missing, or that couldn't be checked or compared, is held.
+  Nothing is judged and nothing goes on a day when the drive is full or the new copy fails its check.
+  A held backup gets a `-held` file, written in one step and flushed before the new copy gets its name: digests of its content and of each missing piece, never the values.
+  Only then is the new copy published, and only after that do the others go, so a crash at any moment leaves too many files, never too few; the next run removes an unfinished copy whose name is exactly one the runtime gives.
+  A loss is the set of its missing pieces, whatever their order: of two backups with the same loss, the other goes only when the held one passed its full check in the same run.
+  The missing pieces go to the module after each daily backup, and what it answers decides nothing: only the next day's comparison does.
+  After a restore of a held backup, the next daily backup has everything it has, so it is no longer held.
+  Nothing else deletes a held backup, not a cleanup, a lack of space or a module that no longer compares.
+  When the person lets one go, the runtime compares its content and its newest known loss with what the person was shown: it goes when the content is the same and the loss the same or smaller, and stays, shown with its new loss, when the loss has grown.
+  A `-let-go` file beside it, with both digests, finishes that after a crash, and means nothing for another backup that gets the same name.
+  A backup a restore protects stays then, and is no longer shown.
+  At most three are held, because each is a full copy of the database on the person's drive.
+  When a fourth would be needed, the new copy is thrown away and the last daily backup stays; the module can read since when, and how many are held, and the next day tries again.
+  A new copy that lacks nothing the last one has replaces it also while three are held.
+  Backups a restore protects count too, so there can be more than three.
   Each try to delete a backup first looks whether a restore protects it, and a restore looks that the backup is still there once it protects it.
   Before the copy, the drive needs room for the database and its log plus a tenth and 100 MB, on every system; between its steps, for what is left to copy plus 100 MB.
   When there is less, the copy stops, the older backup stays, the module can read why, and the next try comes an hour later, as after any other failure.

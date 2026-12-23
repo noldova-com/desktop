@@ -87,6 +87,10 @@ export class BackupChecks {
     return this.readAsync([script, copy, older], older, t => Resources.formatDailyBackupNotCompared(t), AbortSignal.any([this.ending.signal, signal]), true);
   }
 
+  public digestAsync(file: string, signal: AbortSignal = this.ending.signal): Promise<string | null> {
+    return this.readAsync([Resources.contentDigestScript, file], file, Resources.formatDailyBackupNotRead, AbortSignal.any([this.ending.signal, signal]), false);
+  }
+
   public get settling(): Promise<void> {
     return this.settlingValue;
   }

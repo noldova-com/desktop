@@ -7,10 +7,12 @@
  */
 
 export class HeldBackup {
+  public readonly id: string;
   public readonly madeAt: string;
   public readonly size: number;
 
-  public constructor(madeAt: string, size: number) {
+  public constructor(id: string, madeAt: string, size: number) {
+    this.id = id;
     this.madeAt = madeAt;
     this.size = size;
   }

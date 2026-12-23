@@ -528,7 +528,7 @@ export class RuntimeHostTests {
       let isTurn = false;
       const { runBetweenSwitchesAsync } = ModuleHost.prototype;
       const removeUnfinishedAsync = BackupRetention.removeUnfinishedAsync.bind(BackupRetention);
-      const keepOnlyAsync = BackupRetention.keepOnlyAsync.bind(BackupRetention);
+      const removeCoveredAsync = BackupRetention.removeCoveredAsync.bind(BackupRetention);
       const removeUnneededAsync = BackupRetention.removeUnneededAsync.bind(BackupRetention);
       const mocks = [
         mock.method(ModuleHost.prototype, "runBetweenSwitchesAsync", function(this: ModuleHost, action: () => Promise<void>): Promise<void> {
@@ -542,9 +542,9 @@ export class RuntimeHostTests {
           seen.push(`unfinished ${String(isTurn)}`);
           return removeUnfinishedAsync(folder, series, diagnostics);
         }),
-        mock.method(BackupRetention, "keepOnlyAsync", (file: string, series: string, diagnostics: Writable) => {
+        mock.method(BackupRetention, "removeCoveredAsync", (folder: string, files: readonly string[], diagnostics: Writable) => {
           seen.push(`older ${String(isTurn)}`);
-          return keepOnlyAsync(file, series, diagnostics);
+          return removeCoveredAsync(folder, files, diagnostics);
         }),
         mock.method(BackupRetention, "removeUnneededAsync", (file: string, days: number, diagnostics: Writable) => {
           seen.push(`unneeded ${String(isTurn)}`);

@@ -7,6 +7,8 @@
  */
 
 import { existsSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -48,5 +50,27 @@ export class ModuleActivationTests {
     using reopened = await ModuleDatabase.openAsync(new DataDirectory(folder.path), "notes", migrations);
     Assert.areEqual("Plan", reopened.read("SELECT title FROM notes")?.["title"]);
     Assert.isFalse(existsSync(new DataDirectory(folder.path).locateModuleDatabase("tasks")));
+  }
+
+  @TestMethod
+  public async letsNoHeldBackupGoWithoutTheRuntimesDailyBackups(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const { backupsFolder } = new DataDirectory(folder.path);
+    const backup = path.join(backupsFolder, "notes-daily-20261001T080000Z.sqlite");
+    const digest = "0".repeat(64);
+    await mkdir(backupsFolder);
+    await writeFile(backup, "backup");
+    await writeFile(`${backup}-held`, `${digest}\nunknown\n`);
+    const notes = new RuntimePartFixture("notes", [], undefined, null, [new Migration("create-notes", ["CREATE TABLE notes (title TEXT NOT NULL) STRICT"])]);
+    const host = ModuleHostFixture.create([ModuleHostFixture.declare("notes", [], "notes-runtime")],
+      new Map<string, IRuntimePart>([["notes-runtime", notes]]), new MethodRegistry(), new TextOutputFixture(), folder.path);
+    await host.activateAsync(settings.service, settings.processes);
+
+    const isGone = await notes.context?.dailyBackup.letGoAsync([`${digest} unknown`]);
+    await host.deactivateAsync();
+
+    Assert.areEqual("false", String(isGone));
+    Assert.isTrue(existsSync(backup));
   }
 }

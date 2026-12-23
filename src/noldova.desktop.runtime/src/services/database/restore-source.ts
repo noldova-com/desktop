@@ -23,7 +23,6 @@ import { Resources } from "../../resources.js";
 import { FileFlush } from "../files/file-flush.js";
 import { BackupFileName } from "./backup-file-name.js";
 import { BackupGuard } from "./backup-guard.js";
-import { BackupHold } from "./backup-hold.js";
 import { BackupSpace } from "./backup-space.js";
 import { DatabaseIo } from "./database-io.js";
 import { MigrationHistory } from "./migration-history.js";
@@ -88,10 +87,6 @@ export class RestoreSource implements IRestoreSource {
     const problem = await this.verifyAsync(file);
     if (!Object.isNull(problem))
       throw new BackupVerificationException(new ExceptionOptions(problem));
-  }
-
-  public releaseAsync(backup: string): Promise<void> {
-    return BackupHold.releaseAsync(this.locate(backup));
   }
 
   private mark(copy: string, origin: string, madeAt: Date): void {

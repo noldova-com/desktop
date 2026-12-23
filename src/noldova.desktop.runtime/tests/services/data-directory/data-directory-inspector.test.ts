@@ -40,8 +40,9 @@ export class DataDirectoryInspectorTests {
     "notes-app-daily-20261001T120000Z.sqlite",
     "notes-app-daily-20261001T120000Z.sqlite-record",
     "notes-app-daily-20261001T120000Z.sqlite-restored",
-    "notes-app-daily-let-go",
-    "notes-app-daily-let-go.0f8b2c1e-6a4d-4e2b-9c3f-1a2b3c4d5e6f.tmp",
+    "notes-app-daily-20261001T120000Z.sqlite-held.0f8b2c1e-6a4d-4e2b-9c3f-1a2b3c4d5e6f.tmp",
+    "notes-app-daily-20261001T120000Z.sqlite-let-go",
+    "notes-app-daily-20261001T120000Z.sqlite-let-go.0f8b2c1e-6a4d-4e2b-9c3f-1a2b3c4d5e6f.tmp",
     "notes-app-before-update-20261002T120000Z.sqlite.tmp-journal"
   ];
 

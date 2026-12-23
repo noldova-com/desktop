@@ -25,6 +25,7 @@ import { BackupGuard } from "./backup-guard.js";
 import { BackupRecord } from "./backup-record.js";
 import { BackupRetention } from "./backup-retention.js";
 import { BackupSpace } from "./backup-space.js";
+import { DatabaseBackup } from "./database-backup.js";
 import { DatabaseIo } from "./database-io.js";
 import { DatabaseSnapshot } from "./database-snapshot.js";
 import { UncheckedBackup } from "./unchecked-backup.js";
@@ -42,19 +43,23 @@ export class DailyCopy {
     this.diagnostics = diagnostics;
   }
 
-  public async makeAsync(owner: string, target: string, checks: BackupChecks): Promise<string | null> {
+  public async makeAsync(owner: string, target: string, checks: BackupChecks, judgeAsync: (copy: string) => Promise<boolean>): Promise<string | null> {
     await FolderCreation.createAsync(this.folder);
-    await checks.runInTurnAsync(() => BackupRetention.removeUnfinishedAsync(this.folder, Resources.formatDailyBackupSeries(owner), this.diagnostics));
+    await checks.runInTurnAsync(async () => {
+      await DatabaseBackup.removeLeftoversAsync(this.folder, this.diagnostics);
+      await BackupRetention.removeUnfinishedAsync(this.folder, Resources.formatDailyBackupSeries(owner), this.diagnostics);
+    });
     if (await FilePresence.existsAsync(target))
       throw new RuntimeException(Resources.formatDailyBackupNameTaken(target));
     this.requireFree(await BackupSpace.measureNeededAsync(this.source));
     const earlier = (await readdir(this.folder)).filter(t => UncheckedBackup.parse(t)?.owner === owner);
     const guard = await BackupGuard.holdAsync(this.folder);
     try {
-      const problem = await this.publishAsync(target, checks);
+      const problem = await this.publishAsync(target, checks, judgeAsync);
       if (!Object.isNull(problem))
         return problem;
-      await this.coverAsync(earlier);
+      if (await FilePresence.existsAsync(target))
+        await this.coverAsync(earlier);
     }
     finally {
       guard.release();
@@ -62,7 +67,7 @@ export class DailyCopy {
     return null;
   }
 
-  private async publishAsync(target: string, checks: BackupChecks): Promise<string | null> {
+  private async publishAsync(target: string, checks: BackupChecks, judgeAsync: (copy: string) => Promise<boolean>): Promise<string | null> {
     const temporary = `${target}${Resources.temporarySuffix}`;
     await (await open(temporary, Resources.exclusiveWriteFlag, Resources.privateFileMode)).close();
     try {
@@ -73,6 +78,8 @@ export class DailyCopy {
       if (!Object.isNull(problem))
         return problem;
       this.signal.throwIfAborted();
+      if (!await judgeAsync(temporary))
+        return null;
       await DailyCopy.discardAsync(target, Resources.backupSideSuffixes);
       await link(temporary, target);
       try {

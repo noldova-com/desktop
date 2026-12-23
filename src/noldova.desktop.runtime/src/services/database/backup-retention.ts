@@ -33,10 +33,6 @@ export class BackupRetention {
       await BackupRetention.removeOlderAsync(path.dirname(file), () => [series], [file], name.stamp, diagnostics);
   }
 
-  public static keepOnlyAsync(file: string, series: string, diagnostics: Writable): Promise<void> {
-    return BackupRetention.removeOlderAsync(path.dirname(file), () => [series], [file], Resources.lastTimestamp, diagnostics);
-  }
-
   public static async removeUnfinishedAsync(folder: string, series: string, diagnostics: Writable): Promise<void> {
     const guard = await BackupGuard.holdAloneAsync(folder);
     if (Object.isNull(guard)) {
@@ -100,13 +96,39 @@ export class BackupRetention {
     }
   }
 
+  public static async listRecordedAsync(folder: string, series: string): Promise<readonly string[]> {
+    const names = await readdir(folder);
+    const files: string[] = [];
+    for (const backup of names.map(t => BackupFileName.parse(t, series)).filter(t => !Object.isNull(t)).sort((a, b) => a.compare(b))) {
+      const file = path.join(folder, backup.name);
+      if ((await FilePresence.unlessMissingAsync(lstat(file)))?.isFile() === true && await BackupRecord.isRecordedAsync(file) && !await BackupRecord.isUnreadableAsync(file))
+        files.push(file);
+    }
+    return files;
+  }
+
+  public static async removeCoveredAsync(folder: string, files: readonly string[], diagnostics: Writable): Promise<void> {
+    if (files.length === 0)
+      return;
+    const guard = await BackupGuard.holdAloneAsync(folder);
+    if (Object.isNull(guard)) {
+      diagnostics.write(Resources.formatOlderBackupsBusy(folder));
+      return;
+    }
+    try {
+      for (const file of files) {
+        await BackupRetention.removeAsync(file, [Resources.heldSuffix, Resources.letGoSuffix], diagnostics);
+        await BackupRetention.removeAsync(file, [String.empty, ...Resources.backupSideSuffixes], diagnostics);
+      }
+    }
+    finally {
+      guard.release();
+    }
+  }
+
   public static async removeHeldAsync(file: string, diagnostics: Writable): Promise<boolean> {
     await BackupRetention.removeAsync(file, [String.empty, ...Resources.backupSideSuffixes], diagnostics);
-    if (!await FilePresence.existsAsync(file))
-      return true;
-    if (await FilePresence.existsAsync(`${file}${Resources.restoredSuffix}`))
-      await BackupRetention.removeAsync(file, [Resources.heldSuffix], diagnostics);
-    return !await FilePresence.existsAsync(`${file}${Resources.heldSuffix}`);
+    return !await FilePresence.existsAsync(file) || await FilePresence.existsAsync(`${file}${Resources.restoredSuffix}`);
   }
 
   private static async removeOlderAsync(

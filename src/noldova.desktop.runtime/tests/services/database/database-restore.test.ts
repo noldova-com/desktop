@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync } from "node:fs";
 import { copyFile, mkdir, readdir, readFile, rename, rm, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -305,66 +304,6 @@ export class DatabaseRestoreTests {
     await Assert.throwsAsync(() => DatabaseRestoreTests.runAsync(restore), RestoreUnfinishedException);
 
     Assert.areEqual("notes.sqlite-restore", await DatabaseRestoreTests.listAsync(directory));
-  }
-
-  @TestMethod
-  @TestData("the restore works", null, false)
-  @TestData("the restore fails", "row 1 missing", true)
-  public async letsAHeldBackupGoOnlyOnceItIsRestored(name: string, problem: string | null, isHeld: boolean): Promise<void> {
-    await using settings = await SettingsFixture.createAsync();
-    await using folder = await TemporaryFolderFixture.createAsync();
-    const directory = await DatabaseRestoreTests.prepareAsync(folder.path);
-    await DatabaseRestoreTests.requestAsync(directory);
-    const mark = path.join(directory.backupsFolder, `${DatabaseRestoreTests.BACKUP}-held`);
-    await writeFile(mark, "\n20261002T080000Z unknown\n");
-
-    await DatabaseRestoreTests.runAsync(DatabaseRestoreTests.create(directory, settings, new RestoreDrive(), problem));
-
-    Assert.areEqual(isHeld, existsSync(mark), name);
-  }
-
-  @TestMethod
-  @TestData("the request stays", false)
-  @TestData("the folder isn't on the drive", true)
-  @TestData("the last look at the database finds another log", false)
-  public async keepsTheHoldWhileTheRestoreHasNotEnded(what: string, isHeldAfter: boolean): Promise<void> {
-    await using settings = await SettingsFixture.createAsync();
-    await using folder = await TemporaryFolderFixture.createAsync();
-    const directory = await DatabaseRestoreTests.prepareAsync(folder.path);
-    await DatabaseRestoreTests.requestAsync(directory);
-    const mark = path.join(directory.backupsFolder, `${DatabaseRestoreTests.BACKUP}-held`);
-    await writeFile(mark, "\n20261002T080000Z unknown\n");
-    const file = directory.locateModuleDatabase("notes");
-    let isRequestGone = false;
-    const drive: SteppingRestoreDriveFixture = new SteppingRestoreDriveFixture((_step, name) => {
-      const isLastFlush = isRequestGone && name.startsWith("flush ");
-      isRequestGone ||= name === "remove notes.sqlite-restore";
-      if (what === "the request stays" ? isRequestGone : what === "the folder isn't on the drive" && isLastFlush)
-        return Promise.reject(new Error("The step failed."));
-      return isLastFlush ? writeFile(`${file}-wal`, "theirs") : Promise.resolve();
-    });
-
-    await Assert.throwsAsync(() => DatabaseRestoreTests.runAsync(DatabaseRestoreTests.create(directory, settings, drive)), RestoreUnfinishedException);
-    const isHeld = existsSync(mark);
-    await DatabaseRestoreTests.runAsync(DatabaseRestoreTests.create(directory, settings));
-
-    Assert.isTrue(isHeld, what);
-    Assert.areEqual(isHeldAfter, existsSync(mark), what);
-  }
-
-  @TestMethod
-  public async restoresAlsoWhenItCannotLetTheHeldBackupGo(): Promise<void> {
-    await using settings = await SettingsFixture.createAsync();
-    await using folder = await TemporaryFolderFixture.createAsync();
-    const directory = await DatabaseRestoreTests.prepareAsync(folder.path);
-    await DatabaseRestoreTests.requestAsync(directory);
-    await mkdir(path.join(directory.backupsFolder, `${DatabaseRestoreTests.BACKUP}-held`));
-
-    const failure = await DatabaseRestoreTests.runAsync(DatabaseRestoreTests.create(directory, settings));
-
-    Assert.isNull(failure);
-    Assert.areEqual("restored", await DatabaseRestoreTests.describeWholeAsync(directory));
-    Assert.isTrue(settings.diagnostics.text.includes("is still marked as kept, because its mark could not be removed: "), settings.diagnostics.text);
   }
 
   @TestMethod

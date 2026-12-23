@@ -18,7 +18,7 @@ import { FilePresence } from "../files/file-presence.js";
 import type { BackupChecks } from "./backup-checks.js";
 import { BackupRetention } from "./backup-retention.js";
 import { DailyCopy } from "./daily-copy.js";
-import { DailyRepair } from "./daily-repair.js";
+import { DailyJudgement } from "./daily-judgement.js";
 import { DatabaseDamage } from "./database-damage.js";
 import { ModuleDailyBackup } from "./module-daily-backup.js";
 
@@ -45,7 +45,8 @@ export class DailyBackups {
   }
 
   public open(owner: string): ModuleDailyBackup {
-    const entry = new ModuleDailyBackup(owner, this.directory.backupsFolder, this.diagnostics, t => this.check(t));
+    const entry = new ModuleDailyBackup(owner, this.directory.backupsFolder, this.diagnostics, t => this.check(t),
+      async t => await this.checks?.digestAsync(t) ?? null);
     this.entries.set(owner, entry);
     return entry;
   }
@@ -98,23 +99,23 @@ export class DailyBackups {
     const moment = this.now();
     const target = path.join(this.directory.backupsFolder, Resources.formatDailyBackupName(entry.owner, Resources.formatTimestamp(moment)));
     try {
+      await entry.finishLettingGoAsync();
       if (!await entry.isDueAsync(moment))
         return;
       signal.throwIfAborted();
-      const series = Resources.formatDailyBackupSeries(entry.owner);
-      const repair = new DailyRepair(this.directory.backupsFolder, series, entry.repair, moment, signal, this.diagnostics);
-      if (!await repair.prepareAsync(checks)) {
-        entry.settle(moment, null, false, Resources.dailyBackupPeriod);
-        return;
-      }
-      const problem = await new DailyCopy(file, this.directory.backupsFolder, signal, this.diagnostics).makeAsync(entry.owner, target, checks);
+      const judgement = new DailyJudgement(entry, this.directory.backupsFolder, checks, signal, this.diagnostics);
+      const problem = await new DailyCopy(file, this.directory.backupsFolder, signal, this.diagnostics).makeAsync(entry.owner, target, checks, t => judgement.judgeAsync(t));
       if (!Object.isNull(problem)) {
         this.settleDamaged(entry, file, moment, problem);
         return;
       }
-      await repair.runAsync(target, checks);
-      await checks.runInTurnAsync(() => BackupRetention.keepOnlyAsync(target, series, this.diagnostics));
-      entry.settle(moment, null);
+      if (Object.isNull(judgement.fullCount)) {
+        await judgement.removeCoveredAsync();
+        entry.settle(moment, null);
+      }
+      else
+        entry.stop(moment, judgement.fullCount);
+      await judgement.repairAsync();
     }
     catch (error) {
       if (signal.aborted)

@@ -163,7 +163,7 @@ export class RestoreSourcesTests {
 
   private static trimAsync(folder: string, name: string, newer: string, output: TextOutputFixture): Promise<void> {
     return name.startsWith(RestoreSourcesTests.SERIES)
-      ? BackupRetention.keepOnlyAsync(path.join(folder, newer), RestoreSourcesTests.SERIES, output)
+      ? BackupRetention.removeCoveredAsync(folder, [path.join(folder, name)], output)
       : BackupRetention.trimAsync(folder, [path.join(folder, newer)], new Date("2026-10-20T12:00:00Z"), output, RestoreSourcesTests.NOTES);
   }
 

@@ -6,44 +6,41 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { constants } from "node:fs";
-import { lstat, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { lstat, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 
+import type { DailyLoss } from "../../models/daily-loss.js";
 import { Resources } from "../../resources.js";
-import { FileFlush } from "../files/file-flush.js";
 import { FilePresence } from "../files/file-presence.js";
+import { OneStepFile } from "../files/one-step-file.js";
 import { BackupFileName } from "./backup-file-name.js";
 
 export class BackupHold {
   public readonly file: string;
   public readonly madeAt: string;
   public readonly size: number;
-  public readonly isSettled: boolean;
-  public readonly loss: string | null;
-  public readonly repairedLoss: string | null;
-  public readonly repairedFrom: string | null;
-  public readonly tries: number;
+  public readonly isWhole: boolean;
+  public readonly isLetGo: boolean;
+  public readonly content: string;
 
-  private readonly triedAt: Date | null;
+  private readonly losses: readonly string[];
+  private readonly pieces: readonly string[];
+  private readonly letGo: string | null;
 
-  private constructor(file: string, backup: BackupFileName, size: number, text: string) {
+  private constructor(file: string, backup: BackupFileName, size: number, text: string, letGo: string | null) {
     this.file = file;
     this.madeAt = backup.moment.toISOString();
     this.size = size;
-    const lines = [...text.matchAll(Resources.heldLinePattern)];
-    const known = lines.filter(t => t[2] !== Resources.heldUnknownLoss && !BackupHold.isRepair(t));
-    const last = known.at(-1);
-    const newest = lines.at(-1);
-    const repair = !Object.isUndefined(newest) && BackupHold.isRepair(newest) ? newest : null;
-    this.isSettled = lines.length > 0;
-    this.repairedLoss = Object.isNull(repair) ? null : String(repair[2]).slice(Resources.heldRepairedPrefix.length);
-    this.repairedFrom = Object.isNull(repair) ? null : String(repair[1]);
-    this.tries = known.length;
-    this.loss = Object.isUndefined(last) ? null : String(last[2]);
-    this.triedAt = Object.isUndefined(last) ? null : BackupFileName.parseStamp(String(last[1]));
+    this.isWhole = Resources.heldPattern.test(text);
+    const known = this.isWhole ? text : Resources.formatHeld(Resources.heldUnreadable, [Resources.heldUnknownLoss], []);
+    const [content, losses, ...pieces] = known.trimEnd().split(Resources.lineSeparator);
+    this.content = String(content);
+    this.losses = String(losses).split(Resources.recordSeparator);
+    this.pieces = pieces;
+    this.letGo = letGo?.trimEnd() ?? null;
+    this.isLetGo = !Object.isNull(this.letGo) && this.isMeantBy(this.letGo);
   }
 
   public static async listAsync(folder: string, series: string): Promise<readonly BackupHold[]> {
@@ -53,66 +50,60 @@ export class BackupHold {
     for (const backup of held.sort((a, b) => a.compare(b))) {
       const file = path.join(folder, backup.name);
       const status = await FilePresence.unlessMissingAsync(lstat(file));
-      const text = await FilePresence.unlessMissingAsync(readFile(`${file}${Resources.heldSuffix}`, Resources.utf8Encoding));
+      const text = await BackupHold.readAsync(`${file}${Resources.heldSuffix}`);
       if (!Object.isNull(status) && !Object.isNull(text))
-        holds.push(new BackupHold(file, backup, status.size, text));
+        holds.push(new BackupHold(file, backup, status.size, text, await BackupHold.readAsync(`${file}${Resources.letGoSuffix}`)));
     }
     return holds;
   }
 
-  public get isRepaired(): boolean {
-    return !Object.isNull(this.repairedLoss);
-  }
-
-  public get isShown(): boolean {
-    return this.isSettled && !this.isRepaired;
-  }
-
-  public static async markAsync(file: string): Promise<void> {
-    await writeFile(`${file}${Resources.heldSuffix}`, String.empty, { mode: Resources.privateFileMode });
-    await FileFlush.flushAsync(`${file}${Resources.heldSuffix}`);
-    await FileFlush.flushFolderAsync(path.dirname(file));
+  public static async writeAsync(file: string, previous: BackupHold | null, content: string, loss: DailyLoss | null): Promise<void> {
+    const losses = previous?.listLosses(loss) ?? [loss?.id ?? Resources.heldUnknownLoss];
+    await OneStepFile.replaceAsync(`${file}${Resources.heldSuffix}`, Resources.formatHeld(content, losses, loss?.pieces ?? []));
   }
 
   public static describeProblem(holds: readonly BackupHold[]): string | null {
-    if (holds.length >= Resources.heldBackupLimit)
-      return Resources.dailyBackupsHeldFull;
-    if (holds.some(t => Object.isNull(t.loss)))
+    if (holds.some(t => !t.isCompared))
       return Resources.dailyBackupNotCompared;
     return holds.length > 0 ? Resources.dailyBackupOlderHeld : null;
   }
 
-  public isTriedAgainAt(moment: Date): boolean {
-    return this.tries < Resources.dailyBackupRepairTries
-      && (Object.isNull(this.triedAt) || Math.abs(moment.getTime() - this.triedAt.getTime()) >= Resources.dailyBackupPeriod);
+  public get id(): string {
+    return Resources.formatHeldId(this.content, this.loss);
   }
 
-  public noteAsync(moment: Date, loss: string | null): Promise<void> {
-    return this.appendAsync(Resources.formatHeldLine(Resources.formatTimestamp(moment), loss ?? Resources.heldUnknownLoss));
+  public get loss(): string {
+    return String(this.losses[0]);
   }
 
-  public noteRepairAsync(copyStamp: string, loss: string): Promise<void> {
-    return this.appendAsync(Resources.formatHeldLine(copyStamp, `${Resources.heldRepairedPrefix}${loss}`));
+  public get isCompared(): boolean {
+    return this.loss !== Resources.heldUnknownLoss;
   }
 
-  public static releaseAsync(file: string): Promise<void> {
-    return rm(`${file}${Resources.heldSuffix}`, { force: true });
+  public isMeantBy(id: string): boolean {
+    return this.losses.some(t => Resources.formatHeldId(this.content, t) === id);
   }
 
-  private async appendAsync(text: string): Promise<void> {
-    const handle = await FilePresence.unlessMissingAsync(open(`${this.file}${Resources.heldSuffix}`, constants.O_WRONLY | constants.O_APPEND));
-    if (Object.isNull(handle))
-      return;
-    try {
-      await handle.writeFile(text);
-    }
-    finally {
-      await handle.close();
-    }
-    await FilePresence.unlessMissingAsync(FileFlush.flushAsync(`${this.file}${Resources.heldSuffix}`));
+  public isStillLetGo(content: string, loss: DailyLoss | null): boolean {
+    return this.listLosses(loss).some(t => Resources.formatHeldId(content, t) === this.letGo);
   }
 
-  private static isRepair(line: RegExpExecArray): boolean {
-    return String(line[2]).startsWith(Resources.heldRepairedPrefix);
+  public isSameFileAs(id: string): boolean {
+    return id.startsWith(Resources.formatHeldId(this.content, String.empty));
+  }
+
+  public letGoAsync(): Promise<void> {
+    return OneStepFile.replaceAsync(`${this.file}${Resources.letGoSuffix}`, `${this.id}${Resources.lineSeparator}`);
+  }
+
+  private listLosses(loss: DailyLoss | null): readonly string[] {
+    if (Object.isNull(loss))
+      return [Resources.heldUnknownLoss];
+    const isSmaller = this.isCompared && loss.pieces.every(t => this.pieces.includes(t));
+    return [loss.id, ...isSmaller ? this.losses.filter(t => t !== loss.id) : []];
+  }
+
+  private static readAsync(file: string): Promise<string | null> {
+    return FilePresence.unlessMissingAsync(readFile(file, Resources.utf8Encoding));
   }
 }

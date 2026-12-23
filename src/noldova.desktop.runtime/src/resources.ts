@@ -234,7 +234,7 @@ export class Resources {
   public static readonly recordSeparator: string = " ";
   public static readonly recordPattern: RegExp = /^\d+(?: \d+){4}$/u;
   public static readonly backupSideSuffixes: readonly string[] =
-    ["-wal", "-shm", "-journal", "-record", "-source", "-unchecked", "-unreported", "-damaged", "-days", "-covered", "-held", "-restored"];
+    ["-wal", "-shm", "-journal", "-record", "-source", "-unchecked", "-unreported", "-damaged", "-days", "-covered", "-held", "-let-go", "-restored"];
   public static readonly restoredSuffix: string = "-restored";
   public static readonly restoreSourcePattern: RegExp =
     /^(([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-(?:before-(?:migration-\d+|update)|daily)-(\d{8}T\d{6}Z)\.sqlite)-restored$/u;
@@ -330,6 +330,12 @@ export class Resources {
     "} finally {",
     "  database.close();",
     "}"
+  ].join("\n");
+  public static readonly contentDigestScript: string = [
+    "const { createHash } = require('node:crypto');",
+    "const { createReadStream } = require('node:fs');",
+    "const hash = createHash('sha256');",
+    "createReadStream(process.argv[1]).on('data', chunk => hash.update(chunk)).on('end', () => process.stdout.write(hash.digest('hex')));"
   ].join("\n");
   public static readonly backupCheckScript: string = [
     "const { DatabaseSync } = require('node:sqlite');",
@@ -597,25 +603,23 @@ export class Resources {
   public static readonly dailyBackupCheckInterval: number = 900_000;
   public static readonly dailyBackupSpaceReserve: number = 104_857_600;
   public static readonly heldSuffix: string = "-held";
-  public static readonly heldLinePattern: RegExp = /^(\d{8}T\d{6}Z) ((?:repaired-)?[0-9a-f]{64}|unknown)$/gmu;
+  public static readonly letGoSuffix: string = "-let-go";
+  public static readonly heldPattern: RegExp = /^(?:[0-9a-f]{64}|unreadable)\n(?:unknown|[0-9a-f]{64}(?: [0-9a-f]{64})*)\n(?:[0-9a-f]{64}\n)*$/u;
+  public static readonly heldUnreadable: string = "unreadable";
   public static readonly heldUnknownLoss: string = "unknown";
-  public static readonly heldRepairedPrefix: string = "repaired-";
-  public static readonly letGoFileEnd: string = "let-go";
-  public static readonly heldLossDigestAlgorithm: string = "sha256";
+  public static readonly heldDigestAlgorithm: string = "sha256";
   public static readonly heldBackupLimit: number = 3;
-  public static readonly dailyBackupRepairTries: number = 7;
   public static readonly dailyBackupOlderHeld: string = "Some saved data is missing, so an older backup that has it is kept.";
   public static readonly dailyBackupNotCompared: string = "The last backup couldn't be compared with an older one, so both are kept.";
-  public static readonly dailyBackupsHeldFull: string = "Three older backups are kept, so no new one is made.";
   public static readonly dailyBackupFailed: string = "The backup couldn't be made.";
   public static readonly dailyBackupDatabaseDamaged: string = "The database is damaged.";
   public static readonly pageSizeStatement: string = "PRAGMA page_size";
   public static readonly pageSizeColumn: string = "page_size";
   public static readonly backupExtension: string = ".sqlite";
   public static readonly backupGuardFileName: string = ".backup-guard";
-  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-daily-let-go(?:\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)?$|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record(?:\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)?|-source|-unchecked|-unreported|-damaged|-days|-covered|-held|-restored(?:\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)?|-clone)?$/u;
+  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record(?:\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)?|-source|-unchecked|-unreported|-damaged|-days|-covered|-(?:held|let-go|restored)(?:\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)?|-clone)?$/u;
   public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-(?:before-(?:migration|update)|daily)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
-  public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-(?:[2-9]|[1-9]\d+)|update)|daily)-(\d{8}T\d{6}Z)\.sqlite(?:\.tmp(?:-journal|-wal|-shm|-clone)?|-(?:record|restored)\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)$/u;
+  public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-(?:[2-9]|[1-9]\d+)|update)|daily)-(\d{8}T\d{6}Z)\.sqlite(?:\.tmp(?:-journal|-wal|-shm|-clone)?|-(?:record|held|let-go|restored)\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)$/u;
   public static readonly timestampPattern: RegExp = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/u;
   public static readonly timestampReplacement: string = "$1-$2-$3T$4:$5:$6Z";
   public static readonly uncheckedBackupPattern: RegExp = /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-before-migration-\d+-\d{8}T\d{6}Z\.sqlite$/u;
@@ -2106,16 +2110,24 @@ export class Resources {
     return `The older daily backup ${file} stays, because it has data the database lacks.\n`;
   }
 
-  public static formatDailyBackupGivenUp(file: string): string {
-    return `The module stops bringing back data from the older daily backup ${file} after ${Resources.dailyBackupRepairTries} tries, and the backup stays.\n`;
+  public static formatHeldBackupDamaged(file: string, problem: string): string {
+    return `The older daily backup ${file} is damaged, so it stays and is not used for a repair: ${problem}\n`;
   }
 
-  public static formatHeldLine(stamp: string, loss: string): string {
-    return `\n${stamp} ${loss}\n`;
+  public static formatDailyBackupNotRead(file: string, reason: string): string {
+    return `The daily backup ${file} could not be read whole: ${reason}\n`;
   }
 
-  public static formatBackupNotReleased(file: string, reason: string): string {
-    return `The restored backup ${file} is still marked as kept, because its mark could not be removed: ${reason}\n`;
+  public static formatDailyBackupsHeldFull(count: number): string {
+    return `${count} older backups are kept, so no new one is made.`;
+  }
+
+  public static formatHeld(content: string, losses: readonly string[], pieces: readonly string[]): string {
+    return [content, losses.join(Resources.recordSeparator), ...pieces].map(t => `${t}${Resources.lineSeparator}`).join(String.empty);
+  }
+
+  public static formatHeldId(content: string, loss: string): string {
+    return `${content}${Resources.recordSeparator}${loss}`;
   }
 
   public static formatDailyBackupNameTaken(file: string): string {

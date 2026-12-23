@@ -16,7 +16,7 @@ export interface IModuleDailyBackup {
 
   readStatusAsync(): Promise<DailyBackupStatus>;
 
-  letGoAsync(madeAt: readonly string[]): Promise<boolean>;
+  letGoAsync(ids: readonly string[]): Promise<boolean>;
 
   onChanged(listener: () => void): () => void;
 }
