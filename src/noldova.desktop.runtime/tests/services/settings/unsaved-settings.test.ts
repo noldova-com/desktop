@@ -34,14 +34,17 @@ export class UnsavedSettingsTests {
     unsaved.remove(new SettingKey(QualifiedName.parse("desktop.other")));
     keys.slice(0, 2).forEach(t => unsaved.remove(t));
     seen.push(describe());
+    keys.slice(2, 3).forEach(t => unsaved.remove(t));
+    seen.push(describe());
     keys.forEach(t => unsaved.remove(t));
     seen.push(describe());
 
     const error = "1 desktop.settingNotSaved Error";
     Assert.areEqual([
       `${error} false Couldn't save a setting: Back to the last saved value: The mode Ctrl+K (Appearance).`,
-      `${error} false Couldn't save a setting: Back to the last saved value: The mode Ctrl+K (Appearance), The size Ctrl+K (Appearance), The sound Ctrl+K (Appearance) and 1 more.`,
-      `${error} true Couldn't save a setting: Back to the last saved value: The sound Ctrl+K (Appearance) and The search Ctrl+K (Appearance).`,
+      `${error} false Couldn't save some settings: Back to the last saved value: The mode Ctrl+K (Appearance), The size Ctrl+K (Appearance), The sound Ctrl+K (Appearance) and 1 more.`,
+      `${error} true Couldn't save some settings: Back to the last saved value: The sound Ctrl+K (Appearance) and The search Ctrl+K (Appearance).`,
+      `${error} true Couldn't save a setting: Back to the last saved value: The search Ctrl+K (Appearance).`,
       String.empty
     ].join("\n"), seen.join("\n"));
   }

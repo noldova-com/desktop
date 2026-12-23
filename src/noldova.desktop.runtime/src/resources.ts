@@ -1739,7 +1739,8 @@ export class Resources {
   public static readonly permissionsOwedTitle: string = "Couldn't save a permission change";
   public static readonly permissionsOwedKey: string = "owed";
   public static readonly maximumOwedPermissionsNamed: number = 3;
-  public static readonly settingsUnsavedTitle: string = "Couldn't save a setting";
+  public static readonly settingUnsavedTitle: string = "Couldn't save a setting";
+  public static readonly settingsUnsavedTitle: string = "Couldn't save some settings";
   public static readonly settingsUnsavedKey: string = "unsaved";
   public static readonly maximumUnsavedSettingsNamed: number = 3;
   public static readonly maximumOwedSubjectLength: number = 60;

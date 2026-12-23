@@ -42,7 +42,8 @@ export class UnsavedSettings {
   }
 
   private describe(): NotificationPost {
-    return new NotificationPost(ShellNotifications.settingNotSaved, Resources.settingsUnsavedKey, Resources.settingsUnsavedTitle,
-      Resources.formatSettingsUnsavedText([...new Set(this.names.values())]), NotificationSeverity.Error, null, [], null);
+    const names = [...new Set(this.names.values())];
+    return new NotificationPost(ShellNotifications.settingNotSaved, Resources.settingsUnsavedKey, names.length > 1 ? Resources.settingsUnsavedTitle : Resources.settingUnsavedTitle,
+      Resources.formatSettingsUnsavedText(names), NotificationSeverity.Error, null, [], null);
   }
 }
