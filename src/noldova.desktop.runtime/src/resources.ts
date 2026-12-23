@@ -687,6 +687,7 @@ export class Resources {
   public static readonly rightDockStyleSetting: string = "rightDockStyle";
   public static readonly previewTabsSetting: string = "previewTabs";
   public static readonly menuBarSetting: string = "menuBar";
+  public static readonly viewPanelsSetting: string = "viewPanels";
   public static readonly doNotDisturbSetting: string = "doNotDisturb";
   public static readonly mutedModulesSetting: string = "mutedModules";
   public static readonly trayIconSetting: string = "trayIcon";
@@ -871,6 +872,10 @@ export class Resources {
   public static readonly menuBarDescription: string = "On Windows and Linux, show the menus as a bar in the window row, as a menu button, or not at all. A menu bar that does not fit the window row folds into the menu button. macOS keeps its menu bar.";
   public static readonly menuBarOptions: readonly SettingOption[] = [new SettingOption("Inline", "Menu bar"), new SettingOption("Button", "Menu button"), new SettingOption("Hidden", "Hidden")];
   public static readonly defaultMenuBar: string = "Inline";
+  public static readonly viewPanelsTitle: string = "Panels in the View menu";
+  public static readonly viewPanelsDescription: string = "Show the panels in a submenu of View, or list each one in View itself.";
+  public static readonly viewPanelsOptions: readonly SettingOption[] = [new SettingOption("Submenu", "Submenu"), new SettingOption("List", "List")];
+  public static readonly defaultViewPanels: string = "Submenu";
   public static readonly interfaceFontTitle: string = "Interface font";
   public static readonly interfaceFontDescription: string = "The font of menus, panels and prose.";
   public static readonly codeFontTitle: string = "Code font";

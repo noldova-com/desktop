@@ -134,9 +134,14 @@ export class IpcRouter {
 
   private actOnWindow(event: IIpcEvent, action: unknown): boolean {
     const open = this.findTrusted(event);
-    if (action !== WindowAction.NewWindow)
+    if (action === WindowAction.NewWindow)
+      return !Object.isNull(open) && this.owners.openWindowFrom(open);
+    if (action !== WindowAction.Quit)
       return this.owners.controls.actOnWindow(open, action);
-    return !Object.isNull(open) && this.owners.openWindowFrom(open);
+    if (Object.isNull(open))
+      return false;
+    this.owners.quit();
+    return true;
   }
 
   private takeCommand(event: IIpcEvent): JsonObject | null {

@@ -13,7 +13,8 @@ export class ShellKeys {
   public static readonly stopAgentControl: KeyChord = KeyChord.parse(Resources.stopAgentControlKey);
 
   public static list(platform: string): readonly (readonly [KeyChord, string])[] {
-    return ShellKeys.parse(Resources.shellKeys, platform);
+    const keys = ShellKeys.parse(Resources.shellKeys, platform);
+    return platform === Resources.linuxPlatform ? [...keys, ...ShellKeys.parse(Resources.linuxShellKeys, platform)] : keys;
   }
 
   public static pageFirst(platform: string): readonly (readonly [KeyChord, string])[] {

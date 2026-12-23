@@ -249,6 +249,7 @@ A runtime part starts a program only through its context, and the runtime, not t
   A program's job holds what the program starts even after the process that started it has exited, and nothing can leave it; only a pseudo-terminal's job lets what its program starts leave, as its bullet says.
   The runtime puts a program in its job as soon as Windows has started it, before it records the program; a process the program starts before then stays outside the job, and so does what that process starts, and the runtime finds them only through their parents, while those still run.
 - **When:** a part's programs end when it deactivates or fails to activate and when the runtime stops; once the runtime begins to stop, or to prepare for an update, no part starts a program.
+  A start already under way is checked again right before its program starts, and a lasting pseudo-terminal's once the terminal host is connected.
   When the runtime stops, each part's programs begin to end once it deactivates, without holding up the next part, so the programs of every part end together.
 - **After a crash:** on Windows the system closes a crashed runtime's jobs, which ends every process in them, so only what a program started before it was put in its job, and what a pseudo-terminal's program started without its pseudo console, can outlive the runtime.
   On every platform, before any module activates, a starting runtime ends the recorded programs that are certainly its own, and logs what it leaves running.

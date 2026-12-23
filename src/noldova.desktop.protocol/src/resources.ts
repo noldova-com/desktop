@@ -185,6 +185,7 @@ export class Resources {
   public static readonly appWindowProcessIdInvalid: string = "An app window's process id must be a whole number from 1.";
   public static readonly macPlatform: string = "darwin";
   public static readonly standardPlatform: string = "win32";
+  public static readonly linuxPlatform: string = "linux";
   public static readonly keySeparator: string = "+";
   public static readonly modToken: string = "Mod";
   public static readonly ctrlToken: string = "Ctrl";
@@ -268,6 +269,9 @@ export class Resources {
     ["desktop.maximizeDock", ["Mod+Shift+Quote"], ["Mod+Shift+Quote"]],
     ["desktop.focusNextRegion", ["Mod+F6"], ["Mod+F6"]],
     ["desktop.focusPreviousRegion", ["Mod+Shift+F6"], ["Mod+Shift+F6"]]
+  ];
+  public static readonly linuxShellKeys: readonly (readonly [string, readonly string[], readonly string[]])[] = [
+    ["desktop.quit", ["Mod+Q"], []]
   ];
   public static readonly declarableShellKeys: readonly (readonly [string, readonly string[], readonly string[]])[] = [
     ["desktop.focusNextRegion", ["F6"], ["F6"]],
