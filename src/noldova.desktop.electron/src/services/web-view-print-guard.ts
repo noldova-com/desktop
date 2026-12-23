@@ -195,7 +195,11 @@ export class WebViewPrintGuard {
       return reply.hasField(Resources.identifierField) ? reply.readString(Resources.identifierField) : null;
     }
     catch (error) {
-      if (!this.noteFailure(String(error)) && !Object.isNull(session))
+      const reason = String(error);
+      const isGone = !this.noteFailure(reason);
+      if (isGone && ask.isLate)
+        this.log(Resources.formatWebViewPrintGone(this.view, name, session, Date.now() - ask.askedAt, reason));
+      if (isGone && !Object.isNull(session))
         this.judges.delete(session);
       return undefined;
     }

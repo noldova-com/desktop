@@ -327,6 +327,32 @@ export class WebViewPrintGuardTests {
   }
 
   @TestMethod
+  @TestData(null, "page")
+  @TestData("frame-1", "frame")
+  public async saysThatTheSessionHasGoneWhenALateAnswerSaysSo(session: string | null, owner: string): Promise<void> {
+    if (!Object.isNull(session)) {
+      this.guard.start(this.guest);
+      await yieldTurn();
+    }
+    const answer = Promise.withResolvers<unknown>();
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => answer.promise);
+    if (Object.isNull(session))
+      this.guard.start(this.guest);
+    else
+      this.guard.startFrame(this.guest, session, "https://example.com/");
+
+    const asked = this.guard.isInPlaceAsync(this.guest, session);
+    this.clock.advance(WebViewPrintGuardTests.LIMIT);
+    await asked;
+    this.logs.length = 0;
+    answer.reject(new Error("Session with given id not found."));
+    await yieldTurn();
+
+    Assert.areEqual(["wrapper", "rule"].map(t => `Web view 1 lost the ${owner}'s session N ms after it asked for its print ${t}: Error: Session with given id not found.`).join("|"),
+      WebViewPrintGuardTests.withoutTimes(this.logs.join("|")));
+  }
+
+  @TestMethod
   @TestData(0)
   @TestData(1)
   public async isNotInPlaceWhenTheEngineRefusesEitherScript(refused: number): Promise<void> {

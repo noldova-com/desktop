@@ -2777,6 +2777,10 @@ export class Resources {
     return `Web view ${view} got the engine's late answer for the ${Object.isNull(session) ? "page" : "frame"}'s print ${name} after ${milliseconds} ms`;
   }
 
+  public static formatWebViewPrintGone(view: string, name: string, session: string | null, milliseconds: number, reason: string): string {
+    return `Web view ${view} lost the ${Object.isNull(session) ? "page" : "frame"}'s session ${milliseconds} ms after it asked for its print ${name}: ${reason}`;
+  }
+
   public static formatWebViewPageWithoutDialogs(view: string): string {
     return `Web view ${view} loads a page that opens no dialogs until it is loaded again: the engine has not confirmed the print rule`;
   }
