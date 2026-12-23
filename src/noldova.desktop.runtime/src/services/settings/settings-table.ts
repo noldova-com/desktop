@@ -53,30 +53,40 @@ export class SettingsTable {
     return Object.isNull(parent) ? null : new SettingScope(QualifiedName.parse(parent.name), parent.id);
   }
 
-  public async saveAsync(columns: SettingColumns, text: string | null, onReverted: () => void): Promise<string | null> {
+  public saveAsync(columns: SettingColumns, text: string | null, onReverted: () => void): Promise<string | null> {
+    return this.saveValueAsync(this.values.value, columns, text, onReverted);
+  }
+
+  public saveParentAsync(scope: SettingScope, parent: SettingScope | null): Promise<string | null> {
+    return this.saveScopeParentAsync(this.parents.value, scope, parent);
+  }
+
+  public removeScopeAsync(scope: SettingScope): Promise<string | null> {
+    return this.removeValuesAndParentAsync(this.values.value, this.parents.value, scope);
+  }
+
+  private async saveValueAsync(values: SavedRows<SettingRow>, columns: SettingColumns, text: string | null, onReverted: () => void): Promise<string | null> {
     const key = SettingsTable.keyOf(columns);
-    const pending = this.values.value.set(key, new SettingRow(columns, text));
+    const pending = values.set(key, new SettingRow(columns, text));
     const failure = await this.saves.saveAsync([Object.isNull(text)
       ? new ShellChange(Resources.resetSettingStatement, ...columns.values)
       : new ShellChange(Resources.writeSettingStatement, ...columns.values, text)], ShellSaveKind.Kept);
-    if (this.values.value.settle(key, pending, Object.isNull(failure)))
+    if (values.settle(key, pending, Object.isNull(failure)))
       onReverted();
     return failure;
   }
 
-  public async saveParentAsync(scope: SettingScope, parent: SettingScope | null): Promise<string | null> {
+  private async saveScopeParentAsync(parents: SavedRows<ScopeParent | null>, scope: SettingScope, parent: SettingScope | null): Promise<string | null> {
     const key = SettingsTable.nameOf(scope.name.text, scope.id);
-    const pending = this.parents.value.set(key, Object.isNull(parent) ? null : new ScopeParent(parent.name.text, parent.id));
+    const pending = parents.set(key, Object.isNull(parent) ? null : new ScopeParent(parent.name.text, parent.id));
     const failure = await this.saves.saveAsync([Object.isNull(parent)
       ? new ShellChange(Resources.removeScopeParentStatement, scope.name.text, scope.id)
       : new ShellChange(Resources.writeScopeParentStatement, scope.name.text, scope.id, parent.name.text, parent.id)], ShellSaveKind.Kept);
-    this.parents.value.settle(key, pending, Object.isNull(failure));
+    parents.settle(key, pending, Object.isNull(failure));
     return failure;
   }
 
-  public async removeScopeAsync(scope: SettingScope): Promise<string | null> {
-    const values = this.values.value;
-    const parents = this.parents.value;
+  private async removeValuesAndParentAsync(values: SavedRows<SettingRow>, parents: SavedRows<ScopeParent | null>, scope: SettingScope): Promise<string | null> {
     const key = SettingsTable.nameOf(scope.name.text, scope.id);
     const removed = values.list().filter(t => t.columns.scopeName === scope.name.text && t.columns.scopeId === scope.id).map(t => {
       const name = SettingsTable.keyOf(t.columns);

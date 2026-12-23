@@ -165,8 +165,8 @@ export class SettingsService {
   }
 
   private revert(definition: SettingDefinition, key: SettingKey): void {
-    const stored = this.resolve(definition, key);
     try {
+      const stored = this.resolve(definition, key);
       this.notify(new SettingChange(key, SettingsService.valueOf(definition, stored), stored?.isOwn === true));
     }
     catch (error) {
