@@ -221,6 +221,30 @@ export class WindowsProcessApiTests {
     }
   }
 
+  @PlatformFixture.windowsOnly()
+  @TestMethod
+  public async readsWhetherAProgramWasBuiltAsAConsoleOrAWindowedOneOnWindows(): Promise<void> {
+    const api = WindowsProcessApi.create();
+    const windowed = spawn("charmap.exe", [], { stdio: "ignore", windowsHide: true });
+    await once(windowed, "spawn");
+    try {
+      const subsystems = [process.pid, Number(windowed.pid)].map(t => {
+        const handle = WindowsProcessApiTests.expectHandle(api.openProcess(t, 0x1000));
+        try {
+          return api.readSubsystem(handle);
+        }
+        finally {
+          api.closeHandle(handle);
+        }
+      });
+
+      Assert.areEqual("3,2", subsystems.join(","));
+    }
+    finally {
+      windowed.kill();
+    }
+  }
+
   private static expectHandle(handle: bigint | number): bigint {
     if (Object.isBigInt(handle))
       return handle;
