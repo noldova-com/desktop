@@ -382,6 +382,7 @@ The time is the highest of the latest Linux and macOS runs of these files alone,
 | `tests/fixtures/rename-retry.fixture.test.ts` | 4.1 s | One test retries a held rename 40 times, 50 ms apart, as the runtime does. |
 | `tests/services/modules/module-host.test.ts` | 4.0 s | 47 tests activate modules, most on a fresh SQLite database; one ends real programs that ignore the first signal, after the grace. |
 | `tests/models/process-ending.test.ts` | 3.3 s | Real programs whose group outlasts them, ended by a signal and, past the grace, a kill. |
+| `tests/services/files/mac-folder-watch.test.ts` | 3.3 s | On macOS alone, 6 of its 12 tests each compile the folder watch's source with a header that stands in for the system's stream calls. |
 | `tests/services/process/process-record-store.test.ts` | 3.2 s | Real programs run until the store has renewed when it last saw each. |
 | `tests/services/environment/login-shell-environment.test.ts` | 2.7 s | Real login shells read profiles under a real file-system watch; one waits out a 1.5 s limit for a shell that never answers. |
 | `tests/models/watched-pseudo-terminal-handle.test.ts` | 2.7 s | Each test waits out a real 200 ms report window. |
