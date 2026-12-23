@@ -28,21 +28,12 @@ export class WindowsProcessTableReader implements IProcessTableReader {
     return Number(fileTime / Resources.fileTimeUnitsPerMillisecond) - Resources.fileTimeEpochMilliseconds;
   }
 
-  public async readAsync(): Promise<ProcessTable> {
-    const taken = this.clock.now();
-    const listed = this.api.listProcesses();
-    return new ProcessTable(listed.flatMap(([processId, parentId]) => {
-      const entry = this.read(processId, parentId);
-      return Object.isNull(entry) || entry.earliest > taken ? [] : [entry];
-    }));
-  }
-
-  private read(processId: number, parentId: number): ProcessTableEntry | null {
-    const handle = this.api.openProcess(processId, Resources.windowsQueryAccess);
+  public static readEntry(api: IWindowsProcessApi, processId: number, parentId: number): ProcessTableEntry | null {
+    const handle = api.openProcess(processId, Resources.windowsQueryAccess);
     if (Object.isNumber(handle))
       return null;
     try {
-      const created = this.api.readCreationTime(handle);
+      const created = api.readCreationTime(handle);
       if (Object.isNull(created))
         return null;
       const started = WindowsProcessTableReader.toMilliseconds(created);
@@ -53,10 +44,20 @@ export class WindowsProcessTableReader implements IProcessTableReader {
         started,
         started - Resources.windowsStartMargin,
         started + Resources.windowsStartMargin,
-        this.api.readImagePath(handle));
+        api.readImagePath(handle),
+        api.readConsoleHost(handle) ?? 0);
     }
     finally {
-      this.api.closeHandle(handle);
+      api.closeHandle(handle);
     }
+  }
+
+  public async readAsync(): Promise<ProcessTable> {
+    const taken = this.clock.now();
+    const listed = this.api.listProcesses();
+    return new ProcessTable(listed.flatMap(([processId, parentId]) => {
+      const entry = WindowsProcessTableReader.readEntry(this.api, processId, parentId);
+      return Object.isNull(entry) || entry.earliest > taken ? [] : [entry];
+    }));
   }
 }

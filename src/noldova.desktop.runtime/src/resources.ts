@@ -1487,6 +1487,7 @@ export class Resources {
   public static readonly environmentKeyReads: number = 10;
   public static readonly readProcessPathFunction: "readProcessPath" = "readProcessPath";
   public static readonly readEnvironmentFunction: "readEnvironment" = "readEnvironment";
+  public static readonly readConsoleHostFunction: "readConsoleHost" = "readConsoleHost";
   public static readonly readCurrentFolderFunction: "readCurrentFolder" = "readCurrentFolder";
   public static readonly readDriveTargetFunction: "readDriveTarget" = "readDriveTarget";
   public static readonly readVolumeFunction: "readVolume" = "readVolume";
@@ -1558,6 +1559,7 @@ export class Resources {
     Resources.listProcessesFunction,
     Resources.openProcessFunction,
     Resources.readCreationTimeFunction,
+    Resources.readConsoleHostFunction,
     Resources.readImagePathFunction,
     Resources.terminateProcessFunction,
     Resources.hasExitedFunction,
