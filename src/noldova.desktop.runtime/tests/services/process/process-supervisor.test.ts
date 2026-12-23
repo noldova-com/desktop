@@ -596,10 +596,21 @@ export class NodePtyTerminalsTests {
     if (!Object.isNull(line))
       terminal.write(`${line}\r`);
     let read: string | null = null;
+    let reads = 0;
+    let slowest = 0;
+    const before = performance.now();
     const isReached = await WaitFixture.untilAsync(async () => {
+      const asked = performance.now();
       read = await terminal.readCommandPromptFolderAsync();
+      slowest = Math.max(slowest, performance.now() - asked);
+      reads++;
       return read === expected;
     }, ProgramFixture.LAUNCH_MILLISECONDS);
+    process.stderr.write(`STEP ${line} reached ${isReached} in ${Math.round(performance.now() - before)} ms, ${reads} reads, slowest ${Math.round(slowest)} ms, last ${read}, output ${JSON.stringify(output().slice(-300))}\n`);
+    if (!isReached) {
+      const { stdout } = await promisify(execFile)("powershell.exe", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'cmd|conhost|OpenConsole|node' } | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId) $($_.ExecutablePath) $($_.CommandLine)\" }"], { encoding: "utf8" });
+      process.stderr.write(`PROCESSES of ${terminal.processId}\n${stdout}\n`);
+    }
     Assert.isTrue(isReached, `After ${line}, expected ${expected}; the last read was ${read}; the terminal printed: ${JSON.stringify(output())}`);
   }
 
@@ -1015,7 +1026,10 @@ export class NodePtyTerminalsTests {
       await NodePtyTerminalsTests.reachesFolderAsync(terminal, output, `"${process.execPath}" "${ProgramFixture.file}" ${ProgramFixture.WAIT}`, null);
     }
     finally {
+      const stopping = performance.now();
+      process.stderr.write("STEP stop begins\n");
       await terminal.stopAsync();
+      process.stderr.write(`STEP stopped in ${Math.round(performance.now() - stopping)} ms\n`);
     }
 
     Assert.isNull(await terminal.readCommandPromptFolderAsync());
