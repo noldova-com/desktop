@@ -435,9 +435,9 @@ SQLite holds every durable record.
   Each verified backup gets a `-record` file beside it with its file's file system id, size and modification and change times, so a backup changed, cut short or put in its place since then never counts as the one to keep.
   When this start made none, a backup dated after the one to keep and without a matching record stays, and backups from before records existed go once a newer recorded one is kept.
   Only regular files count, so a folder or a link with a backup's name is never removed and never takes the place of a real backup.
-  Backups dated ahead by a clock set wrong stay.
+  Backups dated ahead by a clock set wrong stay, except daily ones, which go once a later daily backup has passed its check.
   If an older backup is busy, removal retries up to 40 attempts, 50 ms apart.
-  That removal is best effort: a backup's own file goes first and its `-wal`, `-shm`, `-journal`, `-record`, `-source`, `-unchecked`, `-unreported`, `-damaged` and `-days` files only after it, so a backup in use keeps every file and is tried again at a later start.
+  That removal is best effort: a backup's own file goes first and its `-wal`, `-shm`, `-journal`, `-record`, `-source`, `-unchecked`, `-unreported`, `-damaged`, `-days` and `-covered` files only after it, so a backup in use keeps every file and is tried again at a later start.
   Such side files whose backup is gone are removed at a later start, and publishing a backup first removes any its name's earlier backup left.
 - The copy made before a migration goes once the app has started well with the changed database on seven different days after the day of the copy, and the current database then passes a full check.
   A process of its own makes that check while the app runs, one at a time with those of the clones, and the copy goes only right after it passes.
@@ -462,13 +462,17 @@ SQLite holds every durable record.
   It is made soon after a start, or while the app runs, once no daily backup that passed its check is less than 24 hours from now by the computer's clock, so a clock set back or ahead makes at most one too many; the runtime looks every 15 minutes.
   It is always SQLite's online copy, never a clone, since a copy that shares its blocks with the database is lost with them.
   The copy reads in one transaction, so it holds the database as it was when the copy began while the app goes on writing, and the write-ahead log grows meanwhile.
-  Then the full integrity check runs on the copy, in a process of its own and one at a time with the other checks, and only a copy that passes gets its name and its record, and lets the older daily backup go.
+  The copy is flushed to the drive, and then the full integrity check runs on it, in a process of its own and one at a time with the other checks.
+  Only a copy that passes, and that nothing changed since the check began, gets its name and its record; once the record and the folder are flushed too, the other daily backups go, whatever date they have.
+  A daily backup without a whole record is one that a quit or a crash left unfinished: the next try removes it before it looks for room.
   A daily backup never pushes out a migration's or an update's copy, nor they a daily one, and the seven days above never remove it.
   Before the copy, the drive needs room for the database and its log plus a tenth and 100 MB, on every system; between its steps, for what is left to copy plus 100 MB.
   When there is less, the copy stops, the older backup stays, the module can read why, and the next try comes an hour later, as after any other failure.
   A quit, or turning it off, stops the copy or its check at once and leaves nothing behind.
   A copy that fails its check is removed, the older one stays, `desktop.databaseDamaged` is posted, and there is no other try until the next start.
   While a module's daily backup is on, the copy made before a migration goes only once a daily backup made after it has passed its check; while it is off, the seven days alone decide.
+  A daily backup that passes leaves an empty `<name>-covered` file beside each such copy that was there when it began, so a clock set back or ahead can't change which one came first.
+  While the runtime stops, no such copy goes; the next good start decides again.
 - A person can restore a damaged module's newest checked backup, of any kind, when the module's part sets `settlesRestore`; only a window can ask for it, with `desktop.restoreDatabase`, never another module, the command line or an agent's tool.
   While something runs, the request fails with `Conflict` and lists it, unless it says to stop the work.
   The runtime then writes the request beside the database, as `<module>.sqlite-restore`, and stops; the main process starts it again.

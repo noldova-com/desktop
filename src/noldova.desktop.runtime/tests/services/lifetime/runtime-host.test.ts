@@ -26,7 +26,9 @@ import {
 } from "@noldova/desktop.runtime";
 
 import { ProductInfo } from "../../../src/models/product-info.js";
+import { BackupChecks } from "../../../src/services/database/backup-checks.js";
 import { BackupRecord } from "../../../src/services/database/backup-record.js";
+import { DailyBackups } from "../../../src/services/database/daily-backups.js";
 import { RestoreRequest } from "../../../src/services/database/restore-request.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { EventAndResponseFixture } from "../../fixtures/event-and-response.fixture.js";
@@ -422,6 +424,47 @@ export class RuntimeHostTests {
 
       Assert.areEqual(`${ModuleState.Failed} Restoring its backup didn't finish.`, state);
       Assert.isFalse(existsSync(database));
+    });
+  }
+
+  @TestMethod
+  public keepsTheCopyMadeBeforeAMigrationWhenItsCheckEndsWhileTheAppQuits(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDailyPart())]);
+      await mkdir(directory.backupsFolder, { recursive: true });
+      const copy = await RuntimeHostTests.writeCountedCopyAsync(directory, "notes");
+      const ended = Promise.withResolvers<void>();
+      const found: (string | null)[] = [];
+      const checked = Promise.withResolvers<void>();
+      const { checkDatabase } = BackupChecks.prototype;
+      const { end } = DailyBackups.prototype;
+      const checking = mock.method(BackupChecks.prototype, "checkDatabase",
+        function(this: BackupChecks, file: string, finishAsync: (problem: string | null) => Promise<void>): void {
+          checkDatabase.call(this, file, async problem => {
+            found.push(problem);
+            checked.resolve();
+            await ended.promise;
+            await finishAsync(problem);
+          });
+        });
+      const ending = mock.method(DailyBackups.prototype, "end", function(this: DailyBackups): void {
+        end.call(this);
+        ended.resolve();
+      });
+      try {
+        const host = await fixture.startAsync(30_000, declarations);
+        await checked.promise;
+        host.requestStop("test");
+        await host.waitForStopAsync();
+      }
+      finally {
+        checking.mock.restore();
+        ending.mock.restore();
+      }
+
+      Assert.areEqual(JSON.stringify([null]), JSON.stringify(found));
+      Assert.isTrue(existsSync(copy));
     });
   }
 
