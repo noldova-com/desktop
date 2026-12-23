@@ -98,7 +98,7 @@ describe("MenuService", () => {
     }));
     menus.setActiveModules(["notes"]);
 
-    expect(menus.resolve("desktop.file").map(t => t.group)).toEqual(["notes.first", "notes.closing", "notes.last"]);
+    expect(menus.resolve("desktop.file").map(t => t.group)).toEqual(["notes.first", "notes.closing", "notes.last", "desktop.quit"]);
     const view = menus.resolve("desktop.view").map(t => t.group);
     expect(view.slice(0, 2)).toEqual(["desktop.search", "notes.look"]);
     expect(view).not.toContain("desktop.docks");
@@ -203,7 +203,7 @@ describe("MenuService", () => {
     const provided = menus.resolve("notes.recent", { by: "Alex" });
     withdraw();
 
-    expect(describeSections(menus.resolve("desktop.file"))).toEqual([["New"]]);
+    expect(describeSections(menus.resolve("desktop.file"))).toEqual([["New"], ["Exit"]]);
     expect([before, menus.resolve("notes.recent")]).toEqual([[], []]);
     expect(describeSections(provided)).toEqual([["Week 3 for Alex"]]);
   });
@@ -224,7 +224,7 @@ describe("MenuService", () => {
     const registered = file();
     commands.setCommands([newNote]);
 
-    expect([before, registered, file()]).toEqual([[["New"]], [["New"], ["Export"]], [["New"]]]);
+    expect([before, registered, file()]).toEqual([[["New"], ["Exit"]], [["New"], ["Export"], ["Exit"]], [["New"], ["Exit"]]]);
   });
 
   it("shows a row's own icon in place of its command's, and its command's when it has none", () => {
@@ -296,7 +296,7 @@ describe("MenuService", () => {
     })]);
     menus.setActiveModules(["notes"]);
 
-    expect(describeSections(menus.resolve("desktop.file"))).toEqual([["New note (disabled)"]]);
+    expect(describeSections(menus.resolve("desktop.file"))).toEqual([["New note (disabled)"], ["Exit"]]);
     expect(reported).toHaveBeenCalledOnce();
   });
 
@@ -317,7 +317,7 @@ describe("MenuService", () => {
       throw new Error("No recent notes.");
     });
 
-    expect(describeSections(menus.resolve("desktop.file"))).toEqual([["Wrap lines Checkbox:false", "New note"]]);
+    expect(describeSections(menus.resolve("desktop.file"))).toEqual([["Wrap lines Checkbox:false", "New note"], ["Exit"]]);
     expect(reported).toHaveBeenCalledTimes(2);
   });
 
@@ -395,8 +395,8 @@ describe("MenuService", () => {
     const current = menus.provideGroup("notes.recentNotes", () => [MenuItem.ofCommand("notes.newNote", {}, "Current")]);
     old();
 
-    expect(describeSections(menus.resolve("desktop.file"))).toEqual([["Current"]]);
+    expect(describeSections(menus.resolve("desktop.file"))).toEqual([["Current"], ["Exit"]]);
     current();
-    expect(menus.resolve("desktop.file")).toEqual([]);
+    expect(describeSections(menus.resolve("desktop.file"))).toEqual([["Exit"]]);
   });
 });

@@ -157,6 +157,21 @@ export class ProductIdentityTests {
   }
 
   @TestMethod
+  public readsWhetherTheAppHidesTheLayoutButtonOnMacosAndKeepsItWhenTheAppSaysNothing(): void {
+    const read = [true, false].map(hideMacLayoutButton => ProductIdentityTests.read({ hideMacLayoutButton }).hidesMacLayoutButton);
+
+    Assert.areEqual(JSON.stringify([true, false, false]), JSON.stringify([...read, ProductIdentityTests.read({}).hidesMacLayoutButton]));
+  }
+
+  @TestMethod
+  public refusesAHideMacLayoutButtonValueThatIsNotTrueOrFalse(): void {
+    for (const hideMacLayoutButton of ["true", 1, 0, null, String.empty, []]) {
+      const refusal = Assert.throws(() => ProductIdentityTests.read({ hideMacLayoutButton }), BuildException);
+      Assert.areEqual("The root package.json's desktop.product.hideMacLayoutButton must be true or false.", refusal.message, JSON.stringify(hideMacLayoutButton));
+    }
+  }
+
+  @TestMethod
   public refusesATitleBarDocumentTabsValueThatIsNotTrueOrFalse(): void {
     for (const titleBarDocumentTabs of ["true", 1, 0, null, String.empty, []]) {
       const refusal = Assert.throws(() => ProductIdentityTests.read({ titleBarDocumentTabs }), BuildException);

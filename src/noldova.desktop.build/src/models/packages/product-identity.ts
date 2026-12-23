@@ -55,6 +55,7 @@ export class ProductIdentity {
   public readonly hasWindowOpacity: boolean;
   public readonly layout: ProductLayout;
   public readonly hiddenMenuGroups: readonly string[];
+  public readonly hidesMacLayoutButton: boolean;
 
   public constructor(
     name: string,
@@ -79,7 +80,8 @@ export class ProductIdentity {
     iconsPackage: ProductIconsPackage | null = null,
     hasWindowOpacity: boolean = false,
     layout: ProductLayout = ProductLayout.NONE,
-    hiddenMenuGroups: readonly string[] = []) {
+    hiddenMenuGroups: readonly string[] = [],
+    hidesMacLayoutButton: boolean = false) {
     const titleBarName = titleBar.name;
     const titleBarIcon = titleBar.icon;
     ProductIdentity.require(name.trim().length > 0 && !Resources.productUnsafeNamePattern.test(name), Resources.productNameField, Resources.productNameExpected);
@@ -146,6 +148,7 @@ export class ProductIdentity {
     this.hasWindowOpacity = hasWindowOpacity;
     this.layout = layout;
     this.hiddenMenuGroups = [...hiddenMenuGroups];
+    this.hidesMacLayoutButton = hidesMacLayoutButton;
   }
 
   public static async readAsync(root: string): Promise<ProductIdentity> {
@@ -201,7 +204,8 @@ export class ProductIdentity {
       iconsPackage,
       ProductIdentity.readFlag(product, Resources.productWindowOpacityField, Resources.productWindowOpacityExpected),
       ProductLayout.read(product),
-      ProductIdentity.readHiddenMenuGroups(product));
+      ProductIdentity.readHiddenMenuGroups(product),
+      ProductIdentity.readFlag(product, Resources.productHideMacLayoutButtonField, Resources.productHideMacLayoutButtonExpected));
   }
 
   public get updateFeed(): string {
