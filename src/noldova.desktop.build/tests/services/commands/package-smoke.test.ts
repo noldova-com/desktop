@@ -699,7 +699,7 @@ export class PackageSmokeTests {
     await using parent = await PackageSmokeTests.createParentAsync();
     const manifest = await readFile(path.join(app.path, "package.json"), "utf8");
     await app.writeAppFileAsync("package.json", manifest.replace("\"version\":\"1.2.3\"", "\"version\":\"0.9.0\""));
-    const contents = new PackageContents("1.2.3", [], [new PackedModule("notes", null, [], null)]);
+    const contents = new PackageContents("1.2.3", [], [new PackedModule("notes", null, [], null)], false);
     const outputs: string[] = [];
     const exitCodes: number[] = [];
 
@@ -715,6 +715,38 @@ export class PackageSmokeTests {
 
     Assert.areEqual("0,1", exitCodes.join(), outputs.join("\n"));
     Assert.isTrue(outputs[1]?.includes(Resources.formatPackagedModuleMissing("notes")) === true, outputs[1]);
+  }
+
+  @TestMethod
+  public async checksAPackageOfAnAppThatListsAModulePackageWithoutItsInstalledPackagesAsync(): Promise<void> {
+    await using app = await InstalledAppFixture.createAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const manifest = path.join(app.path, "package.json");
+    const root = JsonReader.parse(await readFile(manifest, "utf8"));
+    await writeFile(manifest, JSON.stringify({
+      ...root.toJson(),
+      desktop: { ...root.readObject("desktop").toJson(), modules: [{ id: "browser", package: "@sample/browser" }] },
+      dependencies: { "@sample/browser": "1.0.0" }
+    }));
+    await rm(path.join(app.path, "node_modules"), { recursive: true });
+    const outputs: string[] = [];
+    const exitCodes: number[] = [];
+
+    for (const hasWebViews of [true, false]) {
+      const runner = new SmokeRunnerFixture();
+      runner.isCookieEncrypted = true;
+      runner.modules = [{ id: "browser", state: "Active", cause: null }];
+      const contents = new PackageContents("1.2.3", [], [new PackedModule("browser", null, [], null)], hasWebViews);
+      const output = new PassThrough();
+      const chunks: string[] = [];
+      output.on("data", (t: Buffer) => chunks.push(t.toString()));
+      exitCodes.push(await new PackageSmoke(app.path, "darwin", "x64", runner, new RecordingTemporaryFolderFixture(parent.path), "/proc", {}, output, contents).runAsync([]));
+      outputs.push(chunks.join(String.empty));
+    }
+
+    Assert.areEqual("0,1", exitCodes.join(), outputs.join("\n"));
+    Assert.isTrue(outputs[0]?.includes(Resources.formatSmokeCookieEncryption(true)) === true, outputs[0]);
+    Assert.isTrue(outputs[1]?.endsWith("although no module of the app declares web views, the only reason to turn it on.\n") === true, outputs[1]);
   }
 
   @TestMethod

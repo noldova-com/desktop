@@ -151,14 +151,16 @@ class Preload {
       actOnWindow: (action: string): Promise<unknown> => this.invokeAsync("windowAction", action),
       takeCommand: (): Promise<unknown> => this.invokeAsync("takeCommand"),
       takeOpenPath: (hasOpener: boolean): Promise<unknown> => this.invokeAsync("takeOpenPath", hasOpener),
-      openWebView: (moduleId: string, pane: unknown, profileKey: string, name: string | null, downloads?: string, sessionKey?: string | null,
+      openWebView: (moduleId: string, pane: unknown, profileKey: string, name: string | null, downloads?: unknown, sessionKey?: string | null,
         allowInspect?: boolean): Promise<unknown> =>
         this.invokeAsync("webViewOpen", moduleId, pane, profileKey, name, downloads, sessionKey, allowInspect),
       listWebViewDownloads: (moduleId: string): Promise<unknown> => this.invokeAsync("webViewDownloads", moduleId),
       actOnWebViewDownload: (moduleId: string, download: string, action: string): Promise<boolean> =>
         this.askAsync("webViewDownloadAct", moduleId, download, action),
+      setWebViewDownloads: (moduleId: string, view: string, choice: string): Promise<boolean> => this.askAsync("webViewDownloadsSet", moduleId, view, choice),
       attachWebView: (moduleId: string, view: string, contentsId: number): Promise<unknown> => this.invokeAsync("webViewAttach", moduleId, view, contentsId),
-      navigateWebView: (moduleId: string, view: string, url: string, isOpening: boolean): Promise<unknown> => this.invokeAsync("webViewNavigate", moduleId, view, url, isOpening),
+      navigateWebView: (moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress?: boolean): Promise<unknown> =>
+        this.invokeAsync("webViewNavigate", moduleId, view, url, isOpening, countsAsPress),
       actOnWebView: (moduleId: string, view: string, action: string): Promise<unknown> => this.invokeAsync("webViewAct", moduleId, view, action),
       actOnWebViewMenu: (moduleId: string, view: string, action: string, suggestion?: string): Promise<boolean> =>
         this.askAsync("webViewMenuAct", moduleId, view, action, suggestion),
@@ -176,6 +178,7 @@ class Preload {
       onWebViewInput: (listener: (input: unknown) => void): (() => void) => this.listen("webViewInput", listener),
       releaseWebViewFocus: (moduleId: string, view: string): void => this.send("webViewFocusRelease", moduleId, view),
       pressWebView: (moduleId: string, view: string, press: unknown): void => this.send("webViewPress", moduleId, view, press),
+      watchWebViewDismissal: (moduleId: string, view: string, watch: unknown): void => this.send("webViewDismissal", moduleId, view, watch),
       logModule: (moduleId: string, message: string): void => this.send("moduleLog", moduleId, message),
       logError: (moduleId: string | null, text: string): void => this.send("windowError", moduleId, text),
       writeStartupPhase: (phase: string, at: number): void => this.send("startupPhase", phase, at)

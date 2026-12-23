@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type Event, FailureCode, type QualifiedName } from "@noldova/desktop.protocol";
 
 import { MethodFailureException } from "../../../src/exceptions/method-failure.exception.js";
@@ -29,6 +29,8 @@ import { LibraryCopy } from "../../../src/models/library-copy.js";
 import { RequestContext } from "../../../src/models/request-context.js";
 import { MethodRegistry } from "../../../src/services/registry/method-registry.js";
 import { HeldTerminals } from "../../../src/services/terminal-host/held-terminals.js";
+import { HeldTerminalEnderFixture } from "../../fixtures/held-terminal-ender.fixture.js";
+import { RecordingProcessEnderFixture } from "../../fixtures/recording-process-ender.fixture.js";
 
 class SpawnCall {
   public readonly file: string;
@@ -132,7 +134,7 @@ export class HeldTerminalsTests {
   public async startsAHeldTerminalFromTheModulesLibraryCopyAndRefusesItsKeyAgain(): Promise<void> {
     const copies = new FakeCopies();
     let changes = 0;
-    const terminals = new HeldTerminals(copies, "linux", () => true, () => changes++);
+    const terminals = new HeldTerminals(copies, "linux", () => true, () => changes++, HeldTerminalEnderFixture.create());
 
     const processId = await terminals.startAsync(HeldTerminalsTests.start(["-l"]), 1);
     const taken = await Assert.throwsAsync(() => terminals.startAsync(HeldTerminalsTests.start(["-l"]), 1), MethodFailureException);
@@ -158,7 +160,7 @@ export class HeldTerminalsTests {
   public async namesTheModulesHoldingTerminalsAndEndsThemAll(): Promise<void> {
     const copies = new FakeCopies();
     let changes = 0;
-    const terminals = new HeldTerminals(copies, "linux", () => true, () => changes++);
+    const terminals = new HeldTerminals(copies, "linux", () => true, () => changes++, HeldTerminalEnderFixture.create());
     const methods = new MethodRegistry();
     terminals.register(methods);
     const first = copies.handle;
@@ -166,7 +168,7 @@ export class HeldTerminalsTests {
     await terminals.startAsync(HeldTerminalsTests.start([]), 1);
     const modules = await HeldTerminalsTests.callAsync(methods, HeldTerminalMethods.modules, null, 1);
     const changesBefore = changes;
-    terminals.endAll();
+    await terminals.endAllAsync();
     const left = await HeldTerminalsTests.callAsync(methods, HeldTerminalMethods.modules, null, 1);
 
     Assert.areEqual("[\"notes\"]", JSON.stringify(modules));
@@ -178,7 +180,7 @@ export class HeldTerminalsTests {
 
   @TestMethod
   public async refusesASecondStartOfAKeyWhileTheFirstIsStillStarting(): Promise<void> {
-    const terminals = new HeldTerminals(new FakeCopies(), "linux", () => true, () => undefined);
+    const terminals = new HeldTerminals(new FakeCopies(), "linux", () => true, () => undefined, HeldTerminalEnderFixture.create());
 
     const first = terminals.startAsync(HeldTerminalsTests.start([]), 1);
     const counted = terminals.count;
@@ -194,7 +196,7 @@ export class HeldTerminalsTests {
   public async releasesTheCopyAndReportsAStartTheLibraryRefuses(): Promise<void> {
     const copies = new FakeCopies();
     copies.isSpawnBroken = true;
-    const terminals = new HeldTerminals(copies, "linux", () => true, () => undefined);
+    const terminals = new HeldTerminals(copies, "linux", () => true, () => undefined, HeldTerminalEnderFixture.create());
 
     const refused = await Assert.throwsAsync(() => terminals.startAsync(HeldTerminalsTests.start([]), 1), MethodFailureException);
 
@@ -208,7 +210,7 @@ export class HeldTerminalsTests {
   public async answersAStartOnlyOnceTheProcessHasAnIdOrHasEnded(): Promise<void> {
     const copies = new FakeCopies();
     copies.handle = new FakeHandle(0);
-    const terminals = new HeldTerminals(copies, "win32", () => true, () => undefined);
+    const terminals = new HeldTerminals(copies, "win32", () => true, () => undefined, HeldTerminalEnderFixture.create());
 
     const first = copies.handle;
     const starting = terminals.startAsync(HeldTerminalsTests.start([]), 1);
@@ -233,7 +235,7 @@ export class HeldTerminalsTests {
   public async tellsTheConnectionThatHadATerminalWhenAnotherTakesItOver(): Promise<void> {
     const copies = new FakeCopies();
     const sent: string[] = [];
-    const terminals = new HeldTerminals(copies, "linux", (t, u) => sent.push(`${u} ${t.name.text} ${JSON.stringify(t.payload)}`) > 0, () => undefined);
+    const terminals = new HeldTerminals(copies, "linux", (t, u) => sent.push(`${u} ${t.name.text} ${JSON.stringify(t.payload)}`) > 0, () => undefined, HeldTerminalEnderFixture.create());
     await terminals.startAsync(HeldTerminalsTests.start([]), 1);
 
     terminals.attach(HeldTerminalsTests.NAME, 1);
@@ -257,7 +259,7 @@ export class HeldTerminalsTests {
       sent.push(`${connection} ${event.name.text} ${JSON.stringify(event.payload)}`);
       return isReachable;
     };
-    const terminals = new HeldTerminals(copies, "linux", send, () => undefined);
+    const terminals = new HeldTerminals(copies, "linux", send, () => undefined, HeldTerminalEnderFixture.create());
     await terminals.startAsync(HeldTerminalsTests.start([]), 1);
 
     copies.handle.emit("one\n");
@@ -287,8 +289,8 @@ export class HeldTerminalsTests {
   public async answersTheConsolesQueriesWhileDetachedOnWindowsOnly(): Promise<void> {
     const windows = new FakeCopies();
     const linux = new FakeCopies();
-    const onWindows = new HeldTerminals(windows, "win32", () => false, () => undefined);
-    const onLinux = new HeldTerminals(linux, "linux", () => false, () => undefined);
+    const onWindows = new HeldTerminals(windows, "win32", () => false, () => undefined, HeldTerminalEnderFixture.create());
+    const onLinux = new HeldTerminals(linux, "linux", () => false, () => undefined, HeldTerminalEnderFixture.create());
     await onWindows.startAsync(HeldTerminalsTests.start([]), 1);
     await onLinux.startAsync(HeldTerminalsTests.start([]), 1);
 
@@ -305,7 +307,7 @@ export class HeldTerminalsTests {
   @TestMethod
   public async writesResizesSignalsAndDetachesThroughItsMethods(): Promise<void> {
     const copies = new FakeCopies();
-    const terminals = new HeldTerminals(copies, "linux", () => true, () => undefined);
+    const terminals = new HeldTerminals(copies, "linux", () => true, () => undefined, HeldTerminalEnderFixture.create());
     const registry = new MethodRegistry();
     terminals.register(registry);
     const name = HeldTerminalsTests.NAME;
@@ -331,7 +333,7 @@ export class HeldTerminalsTests {
     const copies = new FakeCopies();
     const sent: string[] = [];
     let changes = 0;
-    const terminals = new HeldTerminals(copies, "linux", (t, u) => sent.push(`${u} ${t.name.text} ${JSON.stringify(t.payload)}`) > 0, () => changes++);
+    const terminals = new HeldTerminals(copies, "linux", (t, u) => sent.push(`${u} ${t.name.text} ${JSON.stringify(t.payload)}`) > 0, () => changes++, HeldTerminalEnderFixture.create());
     const name = HeldTerminalsTests.NAME;
     await terminals.startAsync(HeldTerminalsTests.start([]), 1);
     const handle = copies.handle;
@@ -363,7 +365,7 @@ export class HeldTerminalsTests {
   @TestMethod
   public async forgetsARunningTerminalByEndingItAndAnswersOnceItHasExited(): Promise<void> {
     const copies = new FakeCopies();
-    const terminals = new HeldTerminals(copies, "linux", () => false, () => undefined);
+    const terminals = new HeldTerminals(copies, "linux", () => false, () => undefined, HeldTerminalEnderFixture.create());
     copies.handle.killsToEnd = 1;
     await terminals.startAsync(HeldTerminalsTests.start([]), 1);
     const first = terminals.attach(HeldTerminalsTests.NAME, 1);
@@ -380,10 +382,11 @@ export class HeldTerminalsTests {
   }
 
   @TestMethod
-  public async forcesTheEndOfAProgramThatIgnoresTheHangupAndCountsItUntilItExits(): Promise<void> {
+  public async countsATerminalThatIsEndingUntilItsEndIsOverAndRefusesItsKey(): Promise<void> {
     const copies = new FakeCopies();
+    const ender = new RecordingProcessEnderFixture(30_000);
     let changes = 0;
-    const terminals = new HeldTerminals(copies, "linux", () => false, () => changes++, 1);
+    const terminals = new HeldTerminals(copies, "linux", () => false, () => changes++, HeldTerminalEnderFixture.create(ender));
     copies.handle.killsToEnd = 2;
     await terminals.startAsync(HeldTerminalsTests.start([]), 1);
     const registry = new MethodRegistry();
@@ -395,34 +398,52 @@ export class HeldTerminalsTests {
     const whileEnding = [terminals.count, terminals.list("notes").length];
     const taken = await Assert.throwsAsync(() => HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.attach, HeldTerminalsTests.NAME.toJson(), 1),
       MethodFailureException);
+    ender.release();
     await forgetting;
 
     Assert.areEqual(JSON.stringify([1, 0]), JSON.stringify(whileEnding));
     Assert.areEqual(FailureCode.NotFound, taken.failure.code);
-    Assert.areEqual("kill default,kill SIGKILL", copies.handle.calls.join(","));
+    Assert.areEqual("kill default", copies.handle.calls.join(","));
     Assert.areEqual(0, terminals.count);
     Assert.areEqual(2, changes);
   }
 
   @TestMethod
-  public async endsAProgramThatOutlivesItsFirstEndOnWindowsByEndingItAgain(): Promise<void> {
+  @TestData(false, "1 0")
+  @TestData(true, "1 1")
+  public async keepsATerminalItCouldNotEndUnlessItsKeyIsTakenAgain(isTaken: boolean, expected: string): Promise<void> {
     const copies = new FakeCopies();
-    const terminals = new HeldTerminals(copies, "win32", () => false, () => undefined, 1);
-    copies.handle.killsToEnd = 2;
+    const ender = new RecordingProcessEnderFixture();
+    const terminals = new HeldTerminals(copies, "linux", () => false, () => undefined, HeldTerminalEnderFixture.create(ender));
     await terminals.startAsync(HeldTerminalsTests.start([]), 1);
     const registry = new MethodRegistry();
     terminals.register(registry);
+    const forget = (): Promise<JsonValue> => HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.forget, HeldTerminalsTests.NAME.toJson(), 1);
 
-    await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.forget, HeldTerminalsTests.NAME.toJson(), 1);
+    const forgetting = Assert.throwsAsync(forget, MethodFailureException);
+    const unended = copies.handle;
+    copies.handle = new FakeHandle(43);
+    if (isTaken)
+      await terminals.startAsync(HeldTerminalsTests.start([]), 1);
+    const failure = await forgetting;
+    const kept = terminals.list("notes").map(t => t.processId).join();
+    const countKept = terminals.count;
+    unended.killsToEnd = 2;
+    copies.handle.killsToEnd = 1;
+    await forget();
 
-    Assert.areEqual("kill default,kill default", copies.handle.calls.join(","));
+    Assert.areEqual(FailureCode.Internal, failure.failure.code);
+    Assert.areEqual("The pseudo-terminal shell-1 could not be ended, so its program may still run.", failure.failure.message);
+    Assert.areEqual(isTaken ? "43" : "42", kept);
+    Assert.areEqual(expected, `${countKept} ${copies.handle.calls.length}`);
     Assert.areEqual(0, terminals.count);
   }
 
   @TestMethod
-  public async endsTheTerminalsBeingForgottenWithTheRest(): Promise<void> {
+  public async waitsForTheTerminalsBeingForgottenWhenItEndsAll(): Promise<void> {
     const copies = new FakeCopies();
-    const terminals = new HeldTerminals(copies, "linux", () => false, () => undefined, 60_000);
+    const ender = new RecordingProcessEnderFixture(30_000);
+    const terminals = new HeldTerminals(copies, "linux", () => false, () => undefined, HeldTerminalEnderFixture.create(ender));
     copies.handle.killsToEnd = 2;
     await terminals.startAsync(HeldTerminalsTests.start([]), 1);
     const registry = new MethodRegistry();
@@ -431,10 +452,16 @@ export class HeldTerminalsTests {
     const forgetting = HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.forget, HeldTerminalsTests.NAME.toJson(), 1);
     while (copies.handle.calls.length === 0)
       await Promise.resolve();
-    terminals.endAll();
+    const ending = terminals.endAllAsync();
+    const countWhileEnding = terminals.count;
+    ender.release();
+    await ending;
+    const countAfter = terminals.count;
     await forgetting;
 
-    Assert.areEqual("kill default,kill default", copies.handle.calls.join(","));
+    Assert.areEqual(1, countWhileEnding);
+    Assert.areEqual(0, countAfter);
+    Assert.areEqual("kill default", copies.handle.calls.join(","));
     Assert.areEqual(0, terminals.count);
   }
 

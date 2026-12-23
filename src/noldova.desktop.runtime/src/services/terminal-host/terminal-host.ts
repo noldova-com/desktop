@@ -21,12 +21,14 @@ import { HeldTerminalMethods } from "../../models/held-terminal-methods.js";
 import type { Endpoint } from "../../models/endpoint.js";
 import { RuntimeBuild } from "../../models/runtime-build.js";
 import { RuntimeDiscovery } from "../../models/runtime-discovery.js";
+import { ProcessSettings } from "../../models/process-settings.js";
 import type { TerminalHostOptions } from "../../models/terminal-host-options.js";
 import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
 import { FileRenamer } from "../files/file-renamer.js";
 import { IdleMonitor } from "../lifetime/idle-monitor.js";
 import { MethodRegistry } from "../registry/method-registry.js";
+import { HeldTerminalEnder } from "./held-terminal-ender.js";
 import { HeldTerminals } from "./held-terminals.js";
 import { LibraryCopies } from "./library-copies.js";
 import { TerminalHostServer } from "./terminal-host-server.js";
@@ -46,16 +48,16 @@ export class TerminalHost implements IIdleParticipant {
   public readonly identity: BuildIdentity;
   public readonly methods: MethodRegistry = new MethodRegistry();
 
-  private constructor(options: TerminalHostOptions, platform: string, peers: IRuntimePeerCheck, diagnostics: Writable, identity: BuildIdentity) {
+  private constructor(options: TerminalHostOptions, platform: string, peers: IRuntimePeerCheck, diagnostics: Writable, identity: BuildIdentity, ender: HeldTerminalEnder) {
     this.options = options;
     this.platform = platform;
     this.identity = identity;
     this.server = new TerminalHostServer(identity, this.token, this.methods, options.serverSettings, peers, () => this.idle.check(), diagnostics);
     this.idle = new IdleMonitor(options.idleGraceMilliseconds, this);
     this.copies = new LibraryCopies(path.join(options.dataDirectory.terminalHostFolder, Resources.libraryFolderName), diagnostics);
-    this.terminals = new HeldTerminals(this.copies, platform, (t, u) => this.server.send(t, u), () => this.idle.check(), options.endGraceMilliseconds);
+    this.terminals = new HeldTerminals(this.copies, platform, (t, u) => this.server.send(t, u), () => this.idle.check(), ender);
     this.terminals.register(this.methods);
-    this.methods.register(HeldTerminalMethods.end, { handleAsync: async () => this.end() });
+    this.methods.register(HeldTerminalMethods.end, { handleAsync: async () => await this.endAsync() });
   }
 
   public get isIdle(): boolean {
@@ -67,8 +69,9 @@ export class TerminalHost implements IIdleParticipant {
   }
 
   public static async startAsync(options: TerminalHostOptions, platform: string, peers: IRuntimePeerCheck, diagnostics: Writable,
-    identity: BuildIdentity = RuntimeBuild.identity): Promise<TerminalHost> {
-    const host = new TerminalHost(options, platform, peers, diagnostics, identity);
+    identity: BuildIdentity = RuntimeBuild.identity,
+    ender: HeldTerminalEnder = HeldTerminalEnder.create(platform, new ProcessSettings(), diagnostics)): Promise<TerminalHost> {
+    const host = new TerminalHost(options, platform, peers, diagnostics, identity, ender);
     try {
       await host.publishAsync(await host.listenAsync());
       await host.copies.clearAsync();
@@ -97,8 +100,8 @@ export class TerminalHost implements IIdleParticipant {
     return this.stopped.promise;
   }
 
-  private end(): null {
-    this.terminals.endAll();
+  private async endAsync(): Promise<null> {
+    await this.terminals.endAllAsync();
     setImmediate(() => this.requestStop());
     return null;
   }

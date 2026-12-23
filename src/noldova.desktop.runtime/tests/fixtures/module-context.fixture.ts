@@ -37,7 +37,7 @@ export class ModuleContextFixture {
     QualifiedName.parse(t), t, "A setting.", SettingType.text(20), "a", SettingLocality.Shared, t === "notes.sortBy" ? [QualifiedName.parse("notes.folder")] : [], "Page", "Group"));
 
   public static create(
-    settings: SettingsFixture,
+    settings: Pick<SettingsFixture, "processes" | "service">,
     methods: MethodRegistry,
     events: EventRegistry,
     services: ServiceRegistry,

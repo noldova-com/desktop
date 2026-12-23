@@ -22,13 +22,14 @@ import {
   UpdateProcess, WebViewBlockedPorts
 } from "@noldova/desktop.protocol";
 import {
-  AppImageCopyRecord, DataDirectory, DataDirectoryOwnedException, DeclarationsUnreadableException, Endpoint, IdleMonitor, Migration, ModuleDatabase,
-  OwnershipLock, ProcessPresence, RuntimeBuild, RuntimeEntry, RuntimeHost, RuntimeLog, RuntimeOptions, ServerSettings, ShellDatabase, ShellMigrations,
-  StartProgress
+  AppImageCopyRecord, ChangesNotSavedException, DataDirectory, DataDirectoryOwnedException, DeclarationsUnreadableException, Endpoint, IdleMonitor, type IPermissionRequest, Migration,
+  ModuleDatabase, OwnershipLock, PermissionDecision, PermissionOption, type PermissionOutcome, ProcessPresence, RuntimeBuild, RuntimeEntry, RuntimeHost, RuntimeLog, RuntimeOptions,
+  ServerSettings, ShellDatabase, ShellMigrations, ToolDescriptor, ToolRisk, ToolSession
 } from "@noldova/desktop.runtime";
 
 import { ProductInfo } from "../../../src/models/product-info.js";
 import { BackupChecks } from "../../../src/services/database/backup-checks.js";
+import { BackupDays } from "../../../src/services/database/backup-days.js";
 import { BackupRecord } from "../../../src/services/database/backup-record.js";
 import { BackupRetention } from "../../../src/services/database/backup-retention.js";
 import { DailyBackups } from "../../../src/services/database/daily-backups.js";
@@ -36,13 +37,18 @@ import { DatabaseBackup } from "../../../src/services/database/database-backup.j
 import { DatabaseRestore } from "../../../src/services/database/database-restore.js";
 import { RestoreRequest } from "../../../src/services/database/restore-request.js";
 import { RestoreSource } from "../../../src/services/database/restore-source.js";
+import type { UncheckedBackup } from "../../../src/services/database/unchecked-backup.js";
+import { StartProgress } from "../../../src/services/lifetime/start-progress.js";
 import { ModuleHost } from "../../../src/services/modules/module-host.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { EventAndResponseFixture } from "../../fixtures/event-and-response.fixture.js";
 import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
 import { HeldBackupCheckFixture } from "../../fixtures/held-backup-check.fixture.js";
+import { HeldWriterFixture } from "../../fixtures/held-writer.fixture.js";
 import { IdleParticipantFixture } from "../../fixtures/idle-participant.fixture.js";
+import { ModuleLogFixture } from "../../fixtures/module-log.fixture.js";
 import { ModuleSourceFixture } from "../../fixtures/module-source.fixture.js";
+import { PermissionAnswererFixture } from "../../fixtures/permission-answerer.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { RawConnectionFixture } from "../../fixtures/raw-connection.fixture.js";
@@ -60,6 +66,22 @@ export class RuntimeHostTests {
   private static readonly LAUNCH_PAST_TEST_LIMIT: number = 3_600_000;
   private static readonly SIX_DAYS: string = "20260902\n20260903\n20260904\n20260905\n20260906\n20260907\n";
   private static readonly OTHER: BuildIdentity = new BuildIdentity(RuntimeBuild.identity.productVersion, BuildIdentity.supportedProtocolVersion, "other-build");
+  private static readonly DELETE: ToolDescriptor = new ToolDescriptor({
+    name: "notes_delete",
+    description: "Deletes a note.",
+    inputSchema: { type: "object" },
+    risk: { default: ToolRisk.Medium, maximum: ToolRisk.Medium },
+    deadline: { default: 2_000, maximum: 5_000 },
+    isResumable: true
+  }, ["notes_delete"]);
+  private static readonly REQUEST: IPermissionRequest = {
+    action: "notes.deleteItem",
+    title: "Delete the note Plans",
+    details: [],
+    risk: ToolRisk.Medium,
+    options: [PermissionOption.AllowOnce, PermissionOption.DenyAlways]
+  };
+
   @TestMethod
   public publishesItselfAndStopsOnRequest(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
@@ -277,6 +299,53 @@ export class RuntimeHostTests {
       await last.backupChecks;
       Assert.areEqual(0, last.notifications.list.notifications.length);
       Assert.areEqual("older,clone,damaged", await RuntimeHostTests.describeBackupsAsync(folder, older));
+    });
+  }
+
+  @TestMethod
+  public tellsOfAPermissionChangeItCouldNotSaveUntilItIsSavedAndTriesOneStillOwedAsItStops(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      using held = new HeldWriterFixture();
+      const host = await fixture.startAsync();
+      const permissions = host.modules.tools.permissions;
+      mock.method(permissions, "requirePermissionsModule", () => undefined);
+      permissions.registerAnswerer("notes", new PermissionAnswererFixture(() => Promise.resolve(PermissionDecision.DeniedAlways)), new ModuleLogFixture());
+      const denyAsync = (scope: string, subject: string | undefined): Promise<PermissionOutcome> => permissions.requestAsync("notes", RuntimeHostTests.DELETE, new ModuleLogFixture(),
+        new ToolSession("session-1", scope, {}, host.modules.tools), { ...RuntimeHostTests.REQUEST, subject }, new AbortController().signal);
+      const describe = (): string => host.notifications.list.notifications.map(t => `${t.post.kind.text} ${t.post.severity} ${String(t.isRead)} ${String(t.post.text?.split(". ")[0])}`).join("|");
+      held.fail();
+
+      const first = await denyAsync("one", "Plans\u202E");
+      await Assert.throwsAsync(() => permissions.savedAsync("notes"), ChangesNotSavedException);
+      const owed = describe();
+      host.notifications.markAllRead();
+      for (const subject of ["b", undefined, "d".repeat(61)]) {
+        await denyAsync("one", subject);
+        await Assert.throwsAsync(() => permissions.savedAsync("notes"), ChangesNotSavedException);
+      }
+      const all = describe();
+      host.notifications.markAllRead();
+      held.fail(3, 1);
+      await Assert.throwsAsync(() => permissions.savedAsync("notes"), ChangesNotSavedException);
+      const fewer = describe();
+      held.recover();
+      await permissions.savedAsync("notes");
+      const saved = describe();
+      held.fail(1);
+      await denyAsync("two", "last");
+      host.requestStop("test");
+      await host.waitForStopAsync();
+
+      Assert.areEqual(PermissionDecision.DeniedAlways, first.decision);
+      const notice = "desktop.permissionNotSaved Error";
+      const others = "notes: delete item (b); notes: delete item";
+      Assert.areEqual(`${notice} false Removed or denied now, but may be allowed again after a restart: notes: delete item (Plans\\u{202E})`, owed);
+      Assert.areEqual(`${notice} false Removed or denied now, but may be allowed again after a restart: notes: delete item (Plans\\u{202E}); ${others}; 1 more`, all);
+      Assert.areEqual(`${notice} true Removed or denied now, but may be allowed again after a restart: ${others}; notes: delete item (${"d".repeat(60)}\u2026)`, fewer);
+      Assert.areEqual(String.empty, saved);
+      using database = new DatabaseSync(fixture.dataDirectory.shellDatabase, { readOnly: true });
+      Assert.areEqual("one DeniedAlways,one DeniedAlways,one DeniedAlways,one DeniedAlways,two DeniedAlways",
+        database.prepare("SELECT scope, decision FROM remembered_permissions ORDER BY scope").all().map(t => `${String(t["scope"])} ${String(t["decision"])}`).join(","));
     });
   }
 
@@ -1119,6 +1188,131 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
+  public releasesOwnershipWhenItsStartFailsBeforeItHasADiscovery(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      await mkdir(fixture.dataDirectory.discoveryFile, { recursive: true });
+
+      await Assert.throwsAsync(() => fixture.startAsync(), Error);
+
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+      Assert.isTrue(existsSync(fixture.dataDirectory.discoveryFile), "the start leaves what it couldn't remove");
+    });
+  }
+
+  @TestMethod
+  public leavesNoDiscoveryWhenAClientStopsItBeforeItsStartEnds(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const published = Promise.withResolvers<void>();
+      const released = Promise.withResolvers<void>();
+      const { endAsync } = StartProgress.prototype;
+      const { release } = OwnershipLock.prototype;
+      let isStarting = true;
+      const daily = mock.method(DailyBackups.prototype, "start");
+      const ending = mock.method(StartProgress.prototype, "endAsync", async function(this: StartProgress): Promise<void> {
+        const isStart = isStarting;
+        isStarting = false;
+        await endAsync.call(this);
+        if (isStart) {
+          published.resolve();
+          await released.promise;
+        }
+      });
+      const releasing = mock.method(OwnershipLock.prototype, "release", function(this: OwnershipLock): void {
+        release.call(this);
+        released.resolve();
+      });
+      try {
+        const starting = fixture.startAsync();
+        await published.promise;
+        await RuntimeHostTests.requestStopAsync(fixture);
+        const host = await starting;
+
+        Assert.areEqual("request", await host.waitForStopAsync());
+      }
+      finally {
+        daily.mock.restore();
+        ending.mock.restore();
+        releasing.mock.restore();
+      }
+
+      Assert.isFalse(existsSync(fixture.dataDirectory.discoveryFile));
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+      Assert.areEqual(1, releasing.mock.callCount(), "the runtime stops once");
+      Assert.areEqual(0, daily.mock.callCount(), "a stopped runtime starts no daily backups");
+    });
+  }
+
+  @TestMethod
+  public startsNoBackupWorkWhenAClientStopsItWhileItsStartTrimsTheBackups(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const trimming = Promise.withResolvers<void>();
+      const released = Promise.withResolvers<void>();
+      const { release } = OwnershipLock.prototype;
+      const trim = mock.method(BackupRetention, "trimAsync", async (): Promise<void> => {
+        trimming.resolve();
+        await released.promise;
+      });
+      const count = mock.method(BackupDays.prototype, "countAsync");
+      const daily = mock.method(DailyBackups.prototype, "start");
+      const releasing = mock.method(OwnershipLock.prototype, "release", function(this: OwnershipLock): void {
+        release.call(this);
+        released.resolve();
+      });
+      try {
+        const starting = fixture.startAsync();
+        await trimming.promise;
+        await RuntimeHostTests.requestStopAsync(fixture);
+        const host = await starting;
+
+        Assert.areEqual("request", await host.waitForStopAsync());
+      }
+      finally {
+        trim.mock.restore();
+        count.mock.restore();
+        daily.mock.restore();
+        releasing.mock.restore();
+      }
+
+      Assert.areEqual(0, count.mock.callCount(), "a stopped runtime counts no day");
+      Assert.areEqual(0, daily.mock.callCount(), "a stopped runtime starts no daily backups");
+    });
+  }
+
+  @TestMethod
+  public keepsDailyBackupsEndedWhenAClientStopsItWhileItsStartCountsTheDay(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const counting = Promise.withResolvers<void>();
+      const ended = Promise.withResolvers<void>();
+      const { end } = DailyBackups.prototype;
+      const count = mock.method(BackupDays.prototype, "countAsync", async (): Promise<readonly UncheckedBackup[]> => {
+        counting.resolve();
+        await ended.promise;
+        return [];
+      });
+      const daily = mock.method(DailyBackups.prototype, "start");
+      const ending = mock.method(DailyBackups.prototype, "end", function(this: DailyBackups): void {
+        end.call(this);
+        ended.resolve();
+      });
+      try {
+        const starting = fixture.startAsync();
+        await counting.promise;
+        await RuntimeHostTests.requestStopAsync(fixture);
+        const host = await starting;
+
+        Assert.areEqual("request", await host.waitForStopAsync());
+      }
+      finally {
+        count.mock.restore();
+        daily.mock.restore();
+        ending.mock.restore();
+      }
+
+      Assert.areEqual(0, daily.mock.callCount(), "a stopped runtime starts no daily backups");
+    });
+  }
+
+  @TestMethod
   public reportsAStopThatFails(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const host = await fixture.startAsync();
@@ -1487,6 +1681,11 @@ export class RuntimeHostTests {
   private static async describeBackupsAsync(folder: string, older: string): Promise<string> {
     const names = (await readdir(folder)).filter(t => t.startsWith("notes-before-migration-") && !t.startsWith(path.basename(older))).sort();
     return [...existsSync(older) ? ["older"] : [], ...names.map(t => t.endsWith(".sqlite") ? "clone" : t.slice(t.lastIndexOf("-") + 1))].join();
+  }
+
+  private static async requestStopAsync(fixture: RuntimeHostFixture): Promise<void> {
+    const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+    connection.sendMessages(new Request("main:1", ShellMethods.stop, new StopRequest(StopPolicy.IfIdle).toJson()));
   }
 
   private static async writeCountedCopyAsync(directory: DataDirectory, owner: string): Promise<string> {

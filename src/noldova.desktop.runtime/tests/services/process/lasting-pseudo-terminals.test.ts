@@ -24,6 +24,7 @@ import { FailingConnectorFixture } from "../../fixtures/failing-connector.fixtur
 import { HeldTerminalLinkFixture } from "../../fixtures/held-terminal-link.fixture.js";
 import { OutputCollectorFixture } from "../../fixtures/output-collector.fixture.js";
 import { ProcessSupervisorFixture } from "../../fixtures/process-supervisor.fixture.js";
+import { RecordingProcessEnderFixture } from "../../fixtures/recording-process-ender.fixture.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 
 @TestClass
@@ -290,6 +291,28 @@ export class LastingPseudoTerminalsTests {
   }
 
   @TestMethod
+  public async goesOnEndingLastingPseudoTerminalsPastOneThatCouldNotBeEnded(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using host = await HeldTerminalLinkFixture.createAsync();
+    const processes = LastingPseudoTerminalsTests.create(settings, host);
+    const failing = await HeldTerminalLinkFixture.writeLibraryAsync(host.folder,
+      "if (kills === 1) throw new Error(\"The program could not be ended.\"); ended({ exitCode: 0 });", "failing-pty");
+
+    await processes.startPseudoTerminalAsync("notes", LastingPseudoTerminalsTests.request(host, "shell-1", failing));
+    await processes.startPseudoTerminalAsync("notes", LastingPseudoTerminalsTests.request(host, "shell-2"));
+    await processes.startPseudoTerminalAsync("tasks", LastingPseudoTerminalsTests.request(host, "shell-1"));
+    await processes.endLastingExceptAsync(new Set());
+    const left = await processes.listLastingPseudoTerminalsAsync("notes");
+    const counts = await LastingPseudoTerminalsTests.countAsync(processes);
+    await processes.stopAllAsync();
+
+    Assert.areEqual("shell-1", left.map(t => t.key).join(", "));
+    Assert.areEqual("notes 1, tasks 0, mail 0", counts);
+    Assert.areEqual(1, settings.diagnostics.text.split("The lasting pseudo-terminals could not be ended:").length - 1);
+    Assert.isTrue(settings.diagnostics.text.includes("The pseudo-terminal shell-1 could not be ended"), settings.diagnostics.text);
+  }
+
+  @TestMethod
   public async endsEveryLastingPseudoTerminalAndTheTerminalHostWhenItStopsToEndThem(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using host = await HeldTerminalLinkFixture.createAsync();
@@ -306,12 +329,14 @@ export class LastingPseudoTerminalsTests {
   @TestMethod
   public async endsAStopStillWaitingWhenItStopsToEndTheTerminalHostQuietly(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
-    await using host = await HeldTerminalLinkFixture.createAsync(1);
+    const ender = new RecordingProcessEnderFixture(30_000);
+    await using host = await HeldTerminalLinkFixture.createAsync(ender);
     const processes = LastingPseudoTerminalsTests.create(settings, host);
     const lingering = await HeldTerminalLinkFixture.writeLibraryAsync(host.folder, String.empty, "lingering-pty");
 
     const started = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, LastingPseudoTerminalsTests.request(host, "shell-1", lingering));
     const stopping = started.stopAsync();
+    ender.release();
     await processes.stopAllAsync(true);
     const isEnded = await stopping;
     await host.host.waitForStopAsync();

@@ -8,4 +8,5 @@
 
 export interface IWebViewNavigateOptions {
   readonly isOpening?: boolean;
+  readonly countsAsPress?: boolean;
 }

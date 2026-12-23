@@ -12,6 +12,8 @@ export interface IWindowsProcessApi {
   listProcesses(): readonly (readonly [number, number])[];
   openProcess(processId: number, access: number): bigint | number;
   readCreationTime(handle: bigint): bigint | null;
+  readConsoleHost(handle: bigint): number | null;
+  readSubsystem(handle: bigint): number | null;
   readImagePath(handle: bigint): string | null;
   terminateProcess(handle: bigint): boolean;
   hasExited(handle: bigint): boolean;

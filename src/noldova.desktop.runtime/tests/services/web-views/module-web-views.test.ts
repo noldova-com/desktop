@@ -13,7 +13,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  ShellEvents, WebViewAction, WebViewAnswered, WebViewDeclaration, WebViewEvent, WebViewEventKind, WebViewEvents, WebViewFailure, WebViewFailureKind, WebViewPrivacy, WebViewRequest, WebViewResourceType, WebViewThirdPartyCookies, WebViewVerdict
+  ShellEvents, WebViewAction, WebViewAnswered, WebViewDeclaration, WebViewDownloadPermit, WebViewEvent, WebViewEventKind, WebViewEvents, WebViewFailure, WebViewFailureKind, WebViewPrivacy, WebViewRequest, WebViewResourceType, WebViewThirdPartyCookies, WebViewVerdict
 } from "@noldova/desktop.protocol";
 import {
   EventRegistry, MethodRegistry, type ModuleContext, ModuleDeclaration, PackageRuntimePartLoader, ServiceRegistry, WebViewCenter, WebViewFailureException, type WebViewProtocolEvent
@@ -40,17 +40,19 @@ export class ModuleWebViewsTests {
     const allowing = context.webViews.setAllowedOriginsAsync("1", ["https://example.com"]);
     const controlling = context.webViews.setControlledAsync("1", true);
     const leaving = context.webViews.leaveFullScreenAsync("1");
+    const permitting = context.webViews.setDownloadsAsync("1", WebViewDownloadPermit.Wait);
     const filtering = context.webViews.setFilteredAsync("1", false);
     const clearing = context.webViews.clearProfileAsync("workspace-1");
     const sending = context.webViews.relay.sendAsync("1", "Page.captureScreenshot", { format: "png" }, 5000);
     const browsing = context.webViews.setAllowedOriginsAsync("1", [], true);
-    const answers = [{ kind: "Refused", origin: "https://example.net" }, { kind: "NoHistory" }, null, null, null, null, null, { data: "AAAA" }, null];
+    const answers = [{ kind: "Refused", origin: "https://example.net" }, { kind: "NoHistory" }, null, null, null, null, null, null, { data: "AAAA" }, null];
     center.answer(7, new WebViewAnswered(1, [{ id: "1", module: "notes", pane: { name: "notes.note", instance: "plan" }, profileKey: "workspace-1" }]));
     answers.forEach((t, index) => center.answer(7, new WebViewAnswered(index + 2, t)));
     const moves = [await navigating, await moving];
     await allowing;
     await controlling;
     await leaving;
+    await permitting;
     await filtering;
     await clearing;
     const reply = await sending;
@@ -69,10 +71,11 @@ export class ModuleWebViewsTests {
       "{\"call\":4,\"module\":\"notes\",\"action\":\"SetAllowedOrigins\",\"view\":\"1\",\"value\":[\"https://example.com\"]}",
       "{\"call\":5,\"module\":\"notes\",\"action\":\"SetControlled\",\"view\":\"1\",\"value\":true}",
       "{\"call\":6,\"module\":\"notes\",\"action\":\"LeaveFullScreen\",\"view\":\"1\"}",
-      "{\"call\":7,\"module\":\"notes\",\"action\":\"SetFiltered\",\"view\":\"1\",\"value\":false}",
-      "{\"call\":8,\"module\":\"notes\",\"action\":\"ClearProfile\",\"value\":\"workspace-1\"}",
-      "{\"call\":9,\"module\":\"notes\",\"action\":\"Send\",\"view\":\"1\",\"value\":{\"method\":\"Page.captureScreenshot\",\"params\":{\"format\":\"png\"},\"timeoutMilliseconds\":5000}}",
-      JSON.stringify({ call: 10, module: "notes", action: "SetPublicNavigation", view: "1", value: [] })
+      "{\"call\":7,\"module\":\"notes\",\"action\":\"SetDownloads\",\"view\":\"1\",\"value\":\"Wait\"}",
+      "{\"call\":8,\"module\":\"notes\",\"action\":\"SetFiltered\",\"view\":\"1\",\"value\":false}",
+      "{\"call\":9,\"module\":\"notes\",\"action\":\"ClearProfile\",\"value\":\"workspace-1\"}",
+      "{\"call\":10,\"module\":\"notes\",\"action\":\"Send\",\"view\":\"1\",\"value\":{\"method\":\"Page.captureScreenshot\",\"params\":{\"format\":\"png\"},\"timeoutMilliseconds\":5000}}",
+      JSON.stringify({ call: 11, module: "notes", action: "SetPublicNavigation", view: "1", value: [] })
     ].join("\n"), sink.sent.map(([event]) => JSON.stringify(event.payload)).join("\n"));
   }
 

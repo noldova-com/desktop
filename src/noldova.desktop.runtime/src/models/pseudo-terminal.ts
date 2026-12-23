@@ -22,6 +22,7 @@ export class PseudoTerminal {
   private readonly stop: (terminal: PseudoTerminal) => Promise<boolean>;
   private readonly readForegroundGroupAsync: (processId: number, started: Date) => Promise<number | null>;
   private readonly readForegroundAsync: (processId: number, started: Date) => Promise<ForegroundProcess | null>;
+  private readonly readFolderAsync: (processId: number, started: Date) => Promise<string | null>;
   private readonly listeners: Set<(text: string) => void> = new Set();
   private readonly early: string[] = [];
   private hasListened: boolean = false;
@@ -37,11 +38,12 @@ export class PseudoTerminal {
   public constructor(handle: IPseudoTerminalHandle, program: string, started: Date, stop: (terminal: PseudoTerminal) => Promise<boolean>,
     readForegroundGroupAsync: (processId: number, started: Date) => Promise<number | null> = async () => null,
     readForegroundAsync: (processId: number, started: Date) => Promise<ForegroundProcess | null> = async () => null, lastingKey: string | null = null,
-    detached: Promise<void> = PseudoTerminal.NEVER) {
+    detached: Promise<void> = PseudoTerminal.NEVER, readFolderAsync: (processId: number, started: Date) => Promise<string | null> = async () => null) {
     this.handle = handle;
     this.stop = stop;
     this.readForegroundGroupAsync = readForegroundGroupAsync;
     this.readForegroundAsync = readForegroundAsync;
+    this.readFolderAsync = readFolderAsync;
     this.program = program;
     this.started = started;
     this.lastingKey = lastingKey;
@@ -99,6 +101,11 @@ export class PseudoTerminal {
   public async readForegroundProcessAsync(): Promise<ForegroundProcess | null> {
     const foreground = this.hasExitedValue ? null : await this.readForegroundAsync(this.handle.pid, this.started);
     return this.hasExitedValue ? null : foreground;
+  }
+
+  public async readCommandPromptFolderAsync(): Promise<string | null> {
+    const folder = this.hasExitedValue ? null : await this.readFolderAsync(this.handle.pid, this.started);
+    return this.hasExitedValue ? null : folder;
   }
 
   public stopAsync(): Promise<boolean> {

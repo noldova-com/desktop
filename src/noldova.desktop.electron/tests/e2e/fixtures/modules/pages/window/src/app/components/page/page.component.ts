@@ -27,8 +27,9 @@ export class PageComponent {
   private static readonly VIEW_COUNT: number = 2;
   private static readonly SEARCHES: ReadonlyMap<string, string> = new Map([["find", "Second"], ["findLetter", "e"], ["findMissing", "Nowhere"]]);
   private static readonly CHOICES: ReadonlyMap<string, WebViewDownloads> = new Map([
-    ["saving", WebViewDownloads.ToDownloads], ["asking", WebViewDownloads.Ask]
+    ["saving", WebViewDownloads.ToDownloads], ["asking", WebViewDownloads.Ask], ["waiting", WebViewDownloads.ToDownloads]
   ]);
+  private static readonly WAITING: string = "waiting";
   private static readonly KEEPING: string = "keeping";
   private static readonly STEPS: readonly string[] = ["next", "previous"];
 
@@ -40,6 +41,7 @@ export class PageComponent {
   protected readonly acts: WritableSignal<string> = signal(String.empty);
   protected readonly failure: WritableSignal<string> = signal(String.empty);
   protected readonly layer: WritableSignal<string> = signal("none");
+  protected readonly dismissals: WritableSignal<string> = signal(String.empty);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly content: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("content");
   private readonly handles: IWebViewHandle[] = [];
@@ -59,14 +61,27 @@ export class PageComponent {
     });
   }
 
+  protected watch(): void {
+    this.handles[0]?.watchDismissal(t => this.dismissals.update(heard => `${heard}${t} `));
+  }
+
   protected act(id: string, action: string): void {
     this.actAsync(id, action).then(t => this.acts.update(acts => `${acts}${action} ${t} `.trimStart()))
       .catch((error: unknown) => this.failure.set(`The download failed: ${String(error)}`));
   }
 
+  protected goTo(address: string): void {
+    this.handles[0]?.navigateAsync(address, { countsAsPress: true })
+      .catch((error: unknown) => this.failure.set(`The address failed: ${String(error)}`));
+  }
+
   private actAsync(id: string, action: string): Promise<boolean> {
     const views = this.context.webViews;
     switch (action) {
+      case "allow":
+        return views.allowDownloadAsync(id);
+      case "remove":
+        return this.removeAsync(id);
       case "pause":
         return views.pauseDownloadAsync(id);
       case "resume":
@@ -80,6 +95,12 @@ export class PageComponent {
     }
   }
 
+  private async removeAsync(id: string): Promise<boolean> {
+    const isRemoved = await this.context.webViews.removeDownloadAsync(id);
+    this.downloads.set(await this.context.webViews.downloadsAsync());
+    return isRemoved;
+  }
+
   private keep(download: WebViewDownload): void {
     this.downloads.update(list => list.some(t => t.id === download.id) ? list.map(t => t.id === download.id ? download : t) : [...list, download]);
   }
@@ -91,6 +112,7 @@ export class PageComponent {
     for (let index = 0; index < PageComponent.VIEW_COUNT; index++) {
       const handle = await this.context.webViews.openAsync(pane, PageComponent.PROFILE_KEY, {
         name: "Pages", downloads: PageComponent.CHOICES.get(this.instance()) ?? WebViewDownloads.Refuse,
+        ...this.instance() === PageComponent.WAITING ? { downloadsWait: true, downloadsNeedPermit: true } : {},
         ...this.instance() === PageComponent.KEEPING ? { sessionKey: `page-${index}` } : {}
       });
       if (this.isClosed) {

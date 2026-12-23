@@ -32,9 +32,9 @@ export class ProcessSupervisorFixture {
   public static readonly HOUR: number = 3_600_000;
   public static readonly HANG_MILLISECONDS: number = 20_000;
   public static readonly LIMITS: ProcessSettings = SettingsFixture.PROCESS_LIMITS;
-  public static readonly SIMULATED_LIMITS: ProcessSettings = new ProcessSettings(300, 500);
-  public static readonly CLEAN_EXIT_LIMITS: ProcessSettings = new ProcessSettings(3_500, 500);
-  public static readonly HANG_GUARD_LIMITS: ProcessSettings = new ProcessSettings(300, 60_000);
+  public static readonly SIMULATED_LIMITS: ProcessSettings = ProcessSupervisorFixture.unfollowed(300, 500);
+  public static readonly CLEAN_EXIT_LIMITS: ProcessSettings = ProcessSupervisorFixture.unfollowed(3_500, 500);
+  public static readonly HANG_GUARD_LIMITS: ProcessSettings = ProcessSupervisorFixture.unfollowed(300, 60_000);
   public static readonly SYSTEM_ROOT: string = process.env["SystemRoot"] ?? "C:\\Windows";
   public static readonly LINUX: ProcessClock = new ProcessClockFixture(24 * ProcessSupervisorFixture.HOUR, "boot", true);
   public static readonly WINDOWS: ProcessClock = ProcessClock.create("win32");
@@ -194,6 +194,10 @@ export class ProcessSupervisorFixture {
     finally {
       clearTimeout(limit);
     }
+  }
+
+  private static unfollowed(graceMilliseconds: number, endMilliseconds: number): ProcessSettings {
+    return new ProcessSettings(graceMilliseconds, endMilliseconds, undefined, undefined, undefined, ProcessSupervisorFixture.HOUR);
   }
 
   private static after(describe: () => string): string {

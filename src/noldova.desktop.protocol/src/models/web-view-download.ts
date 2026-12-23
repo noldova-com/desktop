@@ -10,13 +10,16 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
 
+import { WebViewDownloadFailure } from "../enums/web-view-download-failure.js";
 import { WebViewDownloadState } from "../enums/web-view-download-state.js";
 import { Resources } from "../resources.js";
 import { WireContract } from "../services/wire-contract.js";
 
 export class WebViewDownload {
   private static readonly FIELDS: readonly string[] = [Resources.idField, Resources.viewField, Resources.addressField, Resources.nameField, Resources.pathField,
-    Resources.typeField, Resources.receivedField, Resources.totalField, Resources.canResumeField, Resources.stateField, Resources.reasonField];
+    Resources.typeField, Resources.receivedField, Resources.totalField, Resources.canResumeField, Resources.stateField, Resources.reasonField, Resources.failureField];
+  private static readonly ACTIVE: readonly WebViewDownloadState[] = [WebViewDownloadState.Waiting, WebViewDownloadState.Progressing, WebViewDownloadState.Paused];
+  private static readonly FAILURES: readonly WebViewDownloadFailure[] = Object.values(WebViewDownloadFailure);
   private static readonly STATES: readonly WebViewDownloadState[] = Object.values(WebViewDownloadState);
 
   public readonly id: string;
@@ -30,9 +33,11 @@ export class WebViewDownload {
   public readonly canResume: boolean;
   public readonly state: WebViewDownloadState;
   public readonly reason: string | null;
+  public readonly failure: WebViewDownloadFailure | null;
 
   public constructor(id: string, view: string, address: string, name: string, path: string | null, type: string, received: number, total: number, canResume: boolean,
-    state: WebViewDownloadState, reason: string | null = null) {
+    state: WebViewDownloadState, reason: string | null = null,
+    failure: WebViewDownloadFailure | null = state === WebViewDownloadState.Failed ? WebViewDownloadFailure.Stopped : null) {
     if (String.isNullOrWhitespace(id))
       throw new ArgumentException(Resources.webViewDownloadIdInvalid, Resources.idField);
     if (String.isNullOrWhitespace(view))
@@ -43,6 +48,8 @@ export class WebViewDownload {
       throw new ArgumentException(Resources.webViewDownloadBytesInvalid, Resources.receivedField);
     if ((state === WebViewDownloadState.Failed) === Object.isNull(reason))
       throw new ArgumentException(Resources.webViewDownloadReasonInvalid, Resources.reasonField);
+    if (Object.isNull(failure) ? state === WebViewDownloadState.Failed : state !== WebViewDownloadState.Failed && state !== WebViewDownloadState.Paused)
+      throw new ArgumentException(Resources.webViewDownloadFailureInvalid, Resources.failureField);
     if (state === WebViewDownloadState.Completed && Object.isNull(path))
       throw new ArgumentException(Resources.webViewDownloadPathInvalid, Resources.pathField);
 
@@ -57,10 +64,11 @@ export class WebViewDownload {
     this.canResume = canResume;
     this.state = state;
     this.reason = reason;
+    this.failure = failure;
   }
 
   public get isActive(): boolean {
-    return this.state === WebViewDownloadState.Progressing || this.state === WebViewDownloadState.Paused;
+    return WebViewDownload.ACTIVE.includes(this.state);
   }
 
   public static fromJson(value: unknown, path?: string): WebViewDownload {
@@ -77,7 +85,8 @@ export class WebViewDownload {
       reader.readInteger(Resources.totalField),
       reader.readBoolean(Resources.canResumeField),
       reader.readOneOf(Resources.stateField, WebViewDownload.STATES),
-      reader.hasField(Resources.reasonField) ? reader.readString(Resources.reasonField) : null));
+      reader.hasField(Resources.reasonField) ? reader.readString(Resources.reasonField) : null,
+      reader.hasField(Resources.failureField) ? reader.readOneOf(Resources.failureField, WebViewDownload.FAILURES) : undefined));
   }
 
   public toJson(): JsonObject {
@@ -92,7 +101,8 @@ export class WebViewDownload {
       [Resources.totalField]: this.total,
       [Resources.canResumeField]: this.canResume,
       [Resources.stateField]: this.state,
-      ...Object.isNull(this.reason) ? {} : { [Resources.reasonField]: this.reason }
+      ...Object.isNull(this.reason) ? {} : { [Resources.reasonField]: this.reason },
+      ...Object.isNull(this.failure) ? {} : { [Resources.failureField]: this.failure }
     };
   }
 

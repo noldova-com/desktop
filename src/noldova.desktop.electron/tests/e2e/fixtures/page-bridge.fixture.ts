@@ -32,6 +32,7 @@ export interface IPageBridge {
   readTrayAvailable(): Promise<unknown>;
   readUpdate(): Promise<IUpdateState>;
   actOnUpdate(action: string): Promise<boolean>;
+  actOnWindow(action: string): Promise<unknown>;
   showInFolder(path: string): Promise<unknown>;
   openFile(path: string): Promise<unknown>;
   copyImage(bytes: Uint8Array): Promise<boolean>;

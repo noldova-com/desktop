@@ -47,7 +47,7 @@ test.describe("the empty window", () => {
       "edit", "expectWebView", "findInWebView", "grantFiles", "holdClose", "installCommand", "isElevated", "isManyWindows", "isTimingStartup", "keepAppearance", "keepSpelling", "keepWebViewPanes", "keepWebViews", "listWebViewDownloads", "logError", "logModule", "navigateWebView", "notifyAppearance", "notifyReady", "onCloseRequest", "onCommandWaiting", "onEvent", "onFieldMenu", "onFileDialogOpened",
       "onFullScreen", "onMaximized", "onMenuCommand", "onNotificationOpened", "onQuitQuestion", "onStartup", "onTrayAvailable", "onUpdate", "onUpdateSaveRequest", "onWebViewEvent", "onWebViewInput", "onWebViewShortcut", "openBackupsFolder", "openFile", "openLicenses", "openLink", "openLogFolder", "openWebView",
       "platform", "pressWebView", "processor", "readBuild", "readFullScreen", "readLayout", "readMaximized", "readSpelling", "readStartup", "readTrayAvailable", "readUpdate", "releaseWebViewFocus", "replaceMisspelling", "request", "saveFile",
-      "setAppShortcuts", "setMenuBar", "setUnsavedText", "setWebViewShortcuts", "showInFolder", "takeCommand", "takeOpenPath", "windowKey", "writeLayout", "writeStartupPhase", "zoomWebView"
+      "setAppShortcuts", "setMenuBar", "setUnsavedText", "setWebViewDownloads", "setWebViewShortcuts", "showInFolder", "takeCommand", "takeOpenPath", "watchWebViewDismissal", "windowKey", "writeLayout", "writeStartupPhase", "zoomWebView"
     ] });
     expect(windowKey).toBe("main");
   });

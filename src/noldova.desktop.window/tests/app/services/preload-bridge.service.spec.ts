@@ -11,7 +11,7 @@ import { TestBed } from "@angular/core/testing";
 
 import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
 import {
-  FileGrantsDiscard, KeyChord, QualifiedName, WebViewAction, WebViewDownload, WebViewDownloadAction, WebViewDownloads, WebViewDownloadState,
+  FileGrantsDiscard, KeyChord, QualifiedName, WebViewAction, WebViewDownload, WebViewDownloadAction, WebViewDownloadRules, WebViewDownloads, WebViewDownloadState,
   WebViewNavigationKind, WebViewPane, WindowAction
 } from "@noldova/desktop.protocol";
 
@@ -100,6 +100,7 @@ describe("PreloadBridgeService", () => {
     takeCommand: (): Promise<unknown> => Promise.resolve(null),
     takeOpenPath: (): Promise<unknown> => Promise.resolve(null),
     openWebView: (): Promise<unknown> => Promise.resolve(null),
+    setWebViewDownloads: (): Promise<boolean> => Promise.resolve(false),
     attachWebView: (): Promise<unknown> => Promise.resolve(null),
     navigateWebView: (): Promise<unknown> => Promise.resolve(null),
     actOnWebView: (): Promise<unknown> => Promise.resolve(null),
@@ -117,6 +118,7 @@ describe("PreloadBridgeService", () => {
     onWebViewInput: (): (() => void) => () => undefined,
     releaseWebViewFocus: (): void => undefined,
     pressWebView: (): void => undefined,
+    watchWebViewDismissal: (): void => undefined,
     logModule: (): void => undefined,
     logError: (): void => undefined,
     writeStartupPhase: (): void => undefined
@@ -187,6 +189,7 @@ describe("PreloadBridgeService", () => {
     ["no takeCommand", { ...complete, takeCommand: null }],
     ["no takeOpenPath", { ...complete, takeOpenPath: null }],
     ["no openWebView", { ...complete, openWebView: null }],
+    ["no setWebViewDownloads", { ...complete, setWebViewDownloads: null }],
     ["no attachWebView", { ...complete, attachWebView: null }],
     ["no navigateWebView", { ...complete, navigateWebView: null }],
     ["no actOnWebView", { ...complete, actOnWebView: null }],
@@ -204,6 +207,7 @@ describe("PreloadBridgeService", () => {
     ["no onWebViewInput", { ...complete, onWebViewInput: null }],
     ["no releaseWebViewFocus", { ...complete, releaseWebViewFocus: null }],
     ["no pressWebView", { ...complete, pressWebView: null }],
+    ["no watchWebViewDismissal", { ...complete, watchWebViewDismissal: null }],
     ["no logModule", { ...complete, logModule: null }],
     ["no logError", { ...complete, logError: null }],
     ["no logError member at all", Object.fromEntries(Object.entries(complete).filter(([t]) => t !== "logError"))],
@@ -831,25 +835,25 @@ describe("PreloadBridgeService", () => {
     const pane = new WebViewPane(QualifiedName.parse("notes.note"), "plan");
     const events: string[] = [];
 
-    const opened = await service.openWebViewAsync("notes", pane, "workspace-1", "Notes' browser", WebViewDownloads.Ask, "tab-1");
+    const opened = await service.openWebViewAsync("notes", pane, "workspace-1", "Notes' browser", new WebViewDownloadRules(WebViewDownloads.Ask, true), "tab-1");
     bridge.openedViewKeys = ["Mod+L", "F6"];
-    const withKeys = await service.openWebViewAsync("notes", pane, "workspace-1", null, WebViewDownloads.Refuse, null);
+    const withKeys = await service.openWebViewAsync("notes", pane, "workspace-1", null, new WebViewDownloadRules(), null);
     bridge.openedViewKeys = undefined;
     bridge.webViewPartition = "";
-    const blank = await service.openWebViewAsync("notes", pane, "workspace-1", null, WebViewDownloads.Refuse, null);
+    const blank = await service.openWebViewAsync("notes", pane, "workspace-1", null, new WebViewDownloadRules(), null);
     bridge.webViewPartition = 7;
-    const notText = await service.openWebViewAsync("notes", pane, "workspace-1", null, WebViewDownloads.Refuse, null).catch((error: unknown) => error);
+    const notText = await service.openWebViewAsync("notes", pane, "workspace-1", null, new WebViewDownloadRules(), null).catch((error: unknown) => error);
     bridge.isWebViewOpened = false;
-    const refused = await service.openWebViewAsync("notes", pane, "workspace-1", null, WebViewDownloads.Refuse, null);
+    const refused = await service.openWebViewAsync("notes", pane, "workspace-1", null, new WebViewDownloadRules(), null);
     const opens = bridge.webViewCalls.splice(0);
     const attached: boolean[] = [];
     for (const answer of [{ isAttached: true }, { isAttached: false }, { isAttached: "yes" }, {}, null]) {
       bridge.webViewAttached = Promise.resolve(answer);
       attached.push(await service.attachWebViewAsync("notes", "1", 7));
     }
-    const navigation = await service.navigateWebViewAsync("notes", "1", "https://example.com/", false);
+    const navigation = await service.navigateWebViewAsync("notes", "1", "https://example.com/", false, true);
     bridge.webViewAnswer = null;
-    const unknown = await Promise.all([service.actOnWebViewAsync("notes", "1", WebViewAction.Back), service.navigateWebViewAsync("notes", "1", "https://example.org/", false)]);
+    const unknown = await Promise.all([service.actOnWebViewAsync("notes", "1", WebViewAction.Back), service.navigateWebViewAsync("notes", "1", "https://example.org/", false, false)]);
     service.setWebViewShortcuts([KeyChord.parse("Mod+K"), KeyChord.parse("Mod+Shift+P")]);
     const stop = service.onWebViewEvent(t => events.push(`${t.view} ${t.kind}`));
     bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "Crashed" });
@@ -861,14 +865,14 @@ describe("PreloadBridgeService", () => {
     expect([opened?.keys, withKeys?.keys.map(t => t.text)]).toEqual([[], ["Mod+L", "F6"]]);
     expect([blank, notText instanceof Error, refused]).toEqual([null, true, null]);
     expect(opens.filter(t => !t.startsWith("open"))).toEqual(["close notes 3 keeping its session"]);
-    expect(opens.slice(0, 2)).toEqual(["open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1 as Notes' browser downloads Ask session tab-1",
+    expect(opens.slice(0, 2)).toEqual(["open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1 as Notes' browser downloads Ask true false session tab-1",
       "open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1"]);
     expect(attached).toEqual([true, false, false, false, false]);
     expect([navigation?.kind, ...unknown]).toEqual([WebViewNavigationKind.Started, null, null]);
     expect(bridge.webViewKeys).toEqual([["Mod+K", "Mod+Shift+P"]]);
     expect(events).toEqual(["1 Crashed"]);
     expect(bridge.webViewCalls).toEqual([...Array.from({ length: 5 }, () => "attach notes 1 7"),
-      "navigate notes 1 https://example.com/", "act notes 1 Back", "navigate notes 1 https://example.org/"]);
+      "navigate notes 1 https://example.com/ pressed", "act notes 1 Back", "navigate notes 1 https://example.org/"]);
   });
 
   it("zooms and finds in a web view through the main process, reading only a finite factor, whole counts and a timed-out search", async () => {
@@ -1082,6 +1086,24 @@ describe("PreloadBridgeService", () => {
 
     expect(inputs).toEqual(["browser 3 Start", "browser 3 Press"]);
     expect(bridge.webViewCalls).toEqual(["release browser 3", "press browser 3 {\"kind\":\"mouseDown\"}"]);
+  });
+
+  it("passes on what ended a wait for the person's click or Escape in a view with the wait's number, skipping one that isn't whole, and starts and ends a wait through the bridge", () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const heard: string[] = [];
+    const input = { module: "browser", view: "3", kind: "Dismissed", dismissal: { watch: 2, reason: "Escape" } };
+
+    service.onWebViewInput(t => heard.push(`${t.kind} ${t.dismissal?.watch ?? String.empty} ${t.dismissal?.reason ?? String.empty}`));
+    bridge.publishWebViewInput(input);
+    for (const dismissal of [undefined, null, {}, { watch: 2 }, { watch: "2", reason: "Click" }, { watch: 2, reason: "Key" }])
+      bridge.publishWebViewInput({ ...input, dismissal });
+    bridge.publishWebViewInput({ ...input, kind: "Press" });
+    service.watchWebViewDismissal("browser", "3", 2);
+    service.watchWebViewDismissal("browser", "3", null);
+
+    expect(heard).toEqual(["Dismissed 2 Escape", "Press  "]);
+    expect(bridge.webViewCalls).toEqual(["dismissal browser 3 2", "dismissal browser 3 null"]);
   });
 
   it("reads whether the window is in full screen, counting anything but a yes as no, and passes on each yes or no it reports", async () => {

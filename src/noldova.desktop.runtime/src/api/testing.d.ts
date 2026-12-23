@@ -1192,6 +1192,27 @@ export declare class FakeModuleSettings extends Fake<IModuleSettings> implements
   public readonly removeScope: IModuleSettings["removeScope"];
 
   /**
+   * Stands in for {@link IModuleSettings.savedAsync}. Records each call, which
+   * {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { FakeModuleSettings } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerSavedAsync(fake: FakeModuleSettings): void {
+   *   fake.answer("savedAsync", () => Promise.resolve());
+   * }
+   * ```
+   */
+  public readonly savedAsync: IModuleSettings["savedAsync"];
+
+  /**
    * Stands in for {@link IModuleSettings.isDeviceKnown}. Reads the value that
    * {@link Fake.answer} gives.
    *
@@ -1987,6 +2008,27 @@ export declare class FakePermissionsContext extends Fake<IPermissionsContext> im
   public readonly revoke: IPermissionsContext["revoke"];
 
   /**
+   * Stands in for {@link IPermissionsContext.savedAsync}. Records each call, which
+   * {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { FakePermissionsContext } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerSavedAsync(fake: FakePermissionsContext): void {
+   *   fake.answer("savedAsync", () => Promise.resolve());
+   * }
+   * ```
+   */
+  public readonly savedAsync: IPermissionsContext["savedAsync"];
+
+  /**
    * Stands in for {@link IPermissionsContext.onRevoked}. Records each listener,
    * which {@link FakePermissionsContext.raiseRevoked} calls and
    * {@link Fake.activeCallsOf} lists until the {@link Registration} it returns
@@ -2238,6 +2280,28 @@ export declare class FakeRuntimeWebViews extends Fake<IRuntimeWebViews> implemen
    * ```
    */
   public readonly leaveFullScreenAsync: IRuntimeWebViews["leaveFullScreenAsync"];
+
+  /**
+   * Stands in for {@link IRuntimeWebViews.setDownloadsAsync}. Records each
+   * call, which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IRuntimeWebViews } from "@noldova/desktop.runtime";
+   * import type { FakeRuntimeWebViews } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerSetDownloadsAsync(fake: FakeRuntimeWebViews, value: Awaited<ReturnType<IRuntimeWebViews["setDownloadsAsync"]>>): void {
+   *   fake.answer("setDownloadsAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly setDownloadsAsync: IRuntimeWebViews["setDownloadsAsync"];
 
   /**
    * Stands in for {@link IRuntimeWebViews.setPrivacyAsync}. Records each

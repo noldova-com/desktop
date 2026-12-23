@@ -17,7 +17,8 @@ import { Resources } from "../../resources.js";
 
 export class NotificationPolicy {
   private static readonly COMMANDLESS_KINDS: readonly QualifiedName[] = [
-    ShellNotifications.saveFailed, ShellNotifications.saveUnfinished, ShellNotifications.databaseNotRestored
+    ShellNotifications.saveFailed, ShellNotifications.saveUnfinished, ShellNotifications.databaseNotRestored, ShellNotifications.permissionNotSaved,
+    ShellNotifications.settingNotSaved
   ];
 
   private readonly declarations: readonly ModuleDeclaration[];

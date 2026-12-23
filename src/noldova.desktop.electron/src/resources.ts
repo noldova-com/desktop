@@ -102,9 +102,11 @@ export class Resources {
   public static readonly webViewInputChannel: string = "desktop:webViewInput";
   public static readonly webViewFocusReleaseChannel: string = "desktop:webViewFocusRelease";
   public static readonly webViewPressChannel: string = "desktop:webViewPress";
+  public static readonly webViewDismissalChannel: string = "desktop:webViewDismissal";
   public static readonly webViewZoomChannel: string = "desktop:webViewZoom";
   public static readonly webViewDownloadsChannel: string = "desktop:webViewDownloads";
   public static readonly webViewDownloadActChannel: string = "desktop:webViewDownloadAct";
+  public static readonly webViewDownloadsSetChannel: string = "desktop:webViewDownloadsSet";
   public static readonly webViewMenuActChannel: string = "desktop:webViewMenuAct";
   public static readonly webViewFindChannel: string = "desktop:webViewFind";
   public static readonly webViewZoomMode: string = "isolated";
@@ -520,6 +522,7 @@ export class Resources {
   public static readonly willDownloadEvent: "will-download" = "will-download";
   public static readonly downloadUpdatedEvent: "updated" = "updated";
   public static readonly downloadDoneEvent: "done" = "done";
+  public static readonly runningField: string = "running";
   public static readonly downloadCompletedState: string = "completed";
   public static readonly downloadCancelledState: string = "cancelled";
   public static readonly downloadInterruptedState: string = "interrupted";
@@ -530,8 +533,16 @@ export class Resources {
   public static readonly quarantineArguments: readonly string[] = ["-w", "com.apple.quarantine"];
   public static readonly webViewDownloadInterrupted: string = "The download was interrupted.";
   public static readonly webViewDownloadNotSaved: string = "The download couldn't be saved in the downloads folder.";
+  public static readonly webViewDownloadNotSavedThere: string = "The download couldn't be saved in the chosen folder.";
+  public static readonly webViewDownloadDiskFull: string = "The disk is full.";
+  public static readonly webViewDownloadHeldName: string = "waiting";
+  public static readonly webViewDownloadRoomFloor: number = 1024 * 1024;
+  public static readonly fullDiskErrorCode: string = "ENOSPC";
+  public static readonly windowsZoneStream: string = ":Zone.Identifier";
+  public static readonly otherDriveErrorCode: string = "EXDEV";
   public static readonly webViewDownloadFolderPrefix: string = ".download-";
   public static readonly webViewDownloadFileRemoval: RmOptions = { force: true };
+  public static readonly webViewDownloadCopyChunk: number = 1024 * 1024;
   public static readonly webViewDownloadMoveAttempts: number = 40;
   public static readonly webViewDownloadMoveDelay: number = 50;
   public static readonly webViewDownloadProgressInterval: number = 250;
@@ -617,6 +628,13 @@ export class Resources {
   public static readonly inputPressKind: string = "Press";
   public static readonly inputRefocusKind: string = "Refocus";
   public static readonly inputTopEdgeKind: string = "TopEdge";
+  public static readonly inputDismissedKind: string = "Dismissed";
+  public static readonly clickDismissal: string = "Click";
+  public static readonly escapeDismissal: string = "Escape";
+  public static readonly navigationDismissal: string = "Navigation";
+  public static readonly dismissalField: string = "dismissal";
+  public static readonly dismissalWatchField: string = "watch";
+  public static readonly dismissalReasonField: string = "reason";
   public static readonly fullScreenTopEdge: number = 4;
   public static readonly refreshZoomStep: number = 1.001;
   public static readonly windowReturnMilliseconds: number = 2000;
@@ -851,6 +869,7 @@ export class Resources {
   public static readonly deviceIdField: string = "id";
   public static readonly createOnlyFlag: string = "wx";
   public static readonly readWriteFlag: string = "r+";
+  public static readonly readOnlyFlag: string = "r";
   public static readonly textEncoding: BufferEncoding = "utf8";
   public static readonly appearanceFile: string = "appearance.json";
   public static readonly deviceStateFile: string = "device-state.json";
@@ -1077,8 +1096,10 @@ export class Resources {
     webViewAttach: Resources.webViewAttachChannel,
     webViewClose: Resources.webViewCloseChannel,
     webViewPanes: Resources.webViewPanesChannel,
+    webViewDismissal: Resources.webViewDismissalChannel,
     webViewDownloadAct: Resources.webViewDownloadActChannel,
     webViewDownloads: Resources.webViewDownloadsChannel,
+    webViewDownloadsSet: Resources.webViewDownloadsSetChannel,
     webViewKeep: Resources.webViewKeepChannel,
     webViewExpect: Resources.webViewExpectChannel,
     webViewEvent: Resources.webViewEventChannel,
@@ -1300,6 +1321,7 @@ export class Resources {
   public static readonly windowCascadeStep: number = 32;
   public static readonly closeAnswerTimeout: number = 5000;
   public static readonly layoutWriteTimeout: number = 5000;
+  public static readonly settingAnswerTimeout: number = 5000;
   public static readonly updateBarrierInterval: number = 1000;
   public static readonly barrierRecheckDelay: number = 100;
   public static readonly barrierRecheckLimit: number = 4;
@@ -2001,7 +2023,7 @@ export class Resources {
   }
 
   public static formatWebViewDownloadNotMarked(error: string): string {
-    return `A web view's download was saved without macOS's quarantine mark: ${error}`;
+    return `A web view's download was saved without the mark that it's from the web: ${error}`;
   }
 
   public static formatWebViewDownloadNotSaved(error: string): string {
@@ -2020,8 +2042,12 @@ export class Resources {
     return `The web view's download is kept at ${path}`;
   }
 
-  public static formatWebViewDownloadNotSavedButKept(path: string): string {
-    return `${Resources.webViewDownloadNotSaved} It's kept at ${path}`;
+  public static formatWebViewDownloadNotSavedButKept(reason: string, path: string): string {
+    return `${reason} It's kept at ${path}`;
+  }
+
+  public static formatWebViewDownloadNotAsked(error: string): string {
+    return `The save dialog of a web view's download could not be shown: ${error}`;
   }
 
   public static formatWebViewDownloadFolderLeft(error: string): string {

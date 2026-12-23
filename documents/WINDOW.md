@@ -651,6 +651,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A check that hasn't answered after 10 seconds, counted only while no dialog of the window is open, so never over the question the check itself shows, brings a notice naming the document: Keep open, the default, and Escape count as `false`, and Close anyway as `true`.
 - Closing a window, and quitting, then wait for each window to save: the window runs the save steps its parts register with its own layout save.
   A part whose save fails keeps the app open and is reported as `desktop.saveFailed`; a part whose save hasn't settled after 4 seconds doesn't block closing and is reported as `desktop.saveUnfinished`.
+  Changes of one setting made in quick succession go to the runtime in turn, each after the one before is saved.
+  Unless a part's save failed, the window doesn't wait for that as it closes: it sends the last change of each setting at once, leaves out those between, and then answers that it may close.
   The main process waits at most 5 seconds for each window's answer, unless a document is asking.
   A window part calls `registerUnsavedText()` for each draft and calls the returned function when it saves or discards that draft.
   Calling it again does nothing, and deactivating a part releases its remaining registrations.

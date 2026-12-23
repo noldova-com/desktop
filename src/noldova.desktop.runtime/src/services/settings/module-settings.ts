@@ -16,6 +16,7 @@ import { SettingScopeNotOwnedException } from "../../exceptions/setting-scope-no
 import type { IModuleSettings } from "../../interfaces/i-module-settings.js";
 import type { ModuleDeclaration } from "../../models/module-declaration.js";
 import { Resources } from "../../resources.js";
+import { SettingWrites } from "./setting-writes.js";
 import type { SettingsService } from "./settings.service.js";
 
 export class ModuleSettings implements IModuleSettings {
@@ -23,6 +24,7 @@ export class ModuleSettings implements IModuleSettings {
   private readonly settings: SettingsService;
   private readonly registrations: Disposable[];
   private readonly stopping: AbortSignal;
+  private readonly writes: SettingWrites = new SettingWrites();
 
   public constructor(declaration: ModuleDeclaration, settings: SettingsService, registrations: Disposable[], stopping: AbortSignal) {
     this.declaration = declaration;
@@ -40,11 +42,11 @@ export class ModuleSettings implements IModuleSettings {
   }
 
   public write(name: string, value: JsonValue, scope: SettingScope | null = null, device: string | null = null): void {
-    this.settings.write(new SettingValue(new SettingKey(this.requireOwn(name), scope, device), value));
+    this.writes.follow(name, scope, device, this.settings.write(new SettingValue(new SettingKey(this.requireOwn(name), scope, device), value)));
   }
 
   public reset(name: string, scope: SettingScope | null = null, device: string | null = null): void {
-    this.settings.reset(new SettingKey(this.requireOwn(name), scope, device));
+    this.writes.follow(name, scope, device, this.settings.reset(new SettingKey(this.requireOwn(name), scope, device)));
   }
 
   public onChanged(name: string, listener: (change: SettingChange) => void): void {
@@ -66,12 +68,16 @@ export class ModuleSettings implements IModuleSettings {
     this.requireOwnScope(scope);
     if (!Object.isNull(parent) && !this.isOwnOrDependency(parent.name))
       throw new SettingScopeNotOwnedException(this.declaration.id, parent.name.text);
-    this.settings.setScopeParent(scope, parent);
+    this.writes.followScope(scope, this.settings.setScopeParent(scope, parent));
   }
 
   public removeScope(scope: SettingScope): void {
     this.requireOwnScope(scope);
-    this.settings.removeScope(scope);
+    this.writes.followRemoval(scope, this.settings.removeScope(scope));
+  }
+
+  public savedAsync(): Promise<void> {
+    return this.writes.savedAsync();
   }
 
   private requireReadable(name: string): QualifiedName {

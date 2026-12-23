@@ -680,7 +680,12 @@ export declare enum WebViewAction {
   /**
    * Asks which of the sites it names still store something in a profile; it names no view, its value holds `profileKey` and `origins`, 1 to 100 of them, and its answer is those of the origins that do.
    */
-  FindStoredSites = "FindStoredSites"
+  FindStoredSites = "FindStoredSites",
+
+  /**
+   * Says whether the view may download files; its value is a `WebViewDownloadPermit`, and the stricter of it and the window part's choice holds.
+   */
+  SetDownloads = "SetDownloads"
 }
 
 /**
@@ -838,6 +843,13 @@ export declare enum WebViewEventKind {
    * and at most four times a second for progress, and keeps coming after the view closed. Only the window part gets it.
    */
   Download = "Download",
+
+  /**
+   * How many downloads the view started now run changed; its details are `running`, a count that leaves out those waiting for the person.
+   * It keeps coming after the view closed, and comes again for each view
+   * with running downloads when the runtime asks for the module's views. Only the runtime part gets it.
+   */
+  DownloadsRunning = "DownloadsRunning",
 
   /**
    * The person asked for a context menu in the view, with a right click or the keyboard, and the page didn't take it for a menu of its own;
@@ -1007,16 +1019,66 @@ export declare enum WebViewDownloads {
 }
 
 /**
+ * Whether a view's page may download files, as the module's runtime part decides beside the window part's choice; the stricter of the two holds.
+ */
+export declare enum WebViewDownloadPermit {
+  /**
+   * Refuses each download, whoever pressed, and cancels one that waits for the person; one already running goes on.
+   */
+  Refuse = "Refuse",
+
+  /**
+   * Makes each download wait for the person until the view shows its next page, and allows them from then on.
+   */
+  Wait = "Wait",
+
+  /**
+   * Leaves it to the window part's choice.
+   */
+  Allow = "Allow"
+}
+
+/**
+ * What made a download fail.
+ */
+export declare enum WebViewDownloadFailure {
+  /**
+   * The disk is full, as its free space showed when the download stopped.
+   */
+  DiskFull = "DiskFull",
+
+  /**
+   * The file couldn't be saved in its folder.
+   */
+  NotSaved = "NotSaved",
+
+  /**
+   * The file is whole but couldn't be moved into its folder, so it stays in the download's own one, where its path points.
+   */
+  Kept = "Kept",
+
+  /**
+   * It stopped for any other reason, such as a lost connection; the engine doesn't say which.
+   */
+  Stopped = "Stopped"
+}
+
+/**
  * Where a download stands.
  */
 export declare enum WebViewDownloadState {
+  /**
+   * It waits until the module allows or cancels it.
+   */
+  Waiting = "Waiting",
+
   /**
    * It is receiving bytes.
    */
   Progressing = "Progressing",
 
   /**
-   * It is paused and can be resumed.
+   * It is paused, by the module, or by itself when it carries a failure; it goes on once it is resumed, if it can be.
    */
   Paused = "Paused",
 
@@ -1051,7 +1113,7 @@ export declare enum WebViewDownloadAction {
   Resume = "Resume",
 
   /**
-   * Cancels a download that is progressing or paused.
+   * Cancels a download that is waiting, progressing or paused.
    */
   Cancel = "Cancel",
 
@@ -1061,9 +1123,19 @@ export declare enum WebViewDownloadAction {
   Open = "Open",
 
   /**
-   * Shows a completed download's file in the system's file manager.
+   * Shows a completed download's file, or the kept one of a download that failed as `Kept`, in the system's file manager.
    */
-  ShowInFolder = "ShowInFolder"
+  ShowInFolder = "ShowInFolder",
+
+  /**
+   * Lets a waiting download go on; with `Ask`, the save dialog comes first.
+   */
+  Allow = "Allow",
+
+  /**
+   * Takes an ended download off the list; it deletes no file.
+   */
+  Remove = "Remove"
 }
 
 /**
@@ -4927,6 +4999,74 @@ export declare class WebViewContextMenu {
 }
 
 /**
+ * How a view treats its page's downloads, as the window part chose when it opened the view.
+ */
+export declare class WebViewDownloadRules {
+  /**
+   * What the view does with a download.
+   */
+  public readonly choice: WebViewDownloads;
+
+  /**
+   * Whether a download the person didn't press for waits until the module allows it.
+   */
+  public readonly waitsWithoutPress: boolean;
+
+  /**
+   * Whether every download is refused until the module's runtime part has given its `WebViewDownloadPermit`.
+   */
+  public readonly needsPermit: boolean;
+
+  /**
+   * Creates the rules.
+   *
+   * @param choice What the view does with a download; `Refuse` by default.
+   * @param waitsWithoutPress Whether a download without a press waits; `false` by default.
+   * @param needsPermit Whether the runtime part decides too; `false` by default.
+   *
+   * @example
+   * ```ts
+   * import { WebViewDownloadRules, WebViewDownloads } from "@noldova/desktop.protocol";
+   *
+   * export const rules: WebViewDownloadRules = new WebViewDownloadRules(WebViewDownloads.ToDownloads, true, true);
+   * ```
+   */
+  public constructor(choice?: WebViewDownloads, waitsWithoutPress?: boolean, needsPermit?: boolean);
+
+  /**
+   * Reads the rules from their wire form.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The rules.
+   * @throws JsonException synchronously when the value isn't valid rules.
+   *
+   * @example
+   * ```ts
+   * import { WebViewDownloadRules } from "@noldova/desktop.protocol";
+   *
+   * export const rules: WebViewDownloadRules = WebViewDownloadRules.fromJson({ choice: "Ask", waitsWithoutPress: true, needsPermit: false });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewDownloadRules;
+
+  /**
+   * Writes the rules in their wire form.
+   *
+   * @returns Their JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { WebViewDownloadRules, WebViewDownloads } from "@noldova/desktop.protocol";
+   *
+   * export const json: JsonObject = new WebViewDownloadRules(WebViewDownloads.Ask).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * One download a web view's page started, as the host reports it in a `Download` event and lists it to the window part.
  */
 export declare class WebViewDownload {
@@ -4986,6 +5126,11 @@ export declare class WebViewDownload {
   public readonly reason: string | null;
 
   /**
+   * What made it fail, or, for a paused one, what stopped it by itself, `Stopped` or `DiskFull`; `null` for one that didn't fail and that nothing but the module paused.
+   */
+  public readonly failure: WebViewDownloadFailure | null;
+
+  /**
    * Creates the download.
    *
    * @param id The download's id.
@@ -4999,8 +5144,9 @@ export declare class WebViewDownload {
    * @param canResume Whether it can resume after a pause.
    * @param state Where it stands.
    * @param reason Why it failed, for a failed download only; `null` by default.
+   * @param failure What made it fail, or stopped a paused one by itself, for a failed or a paused download only; `Stopped` for a failed one by default, `null` for any other.
    * @throws ArgumentException synchronously when the id, view or name is blank, a byte count isn't a whole number of 0 or more, a failed download lacks its
-   * reason or another has one, or a completed download lacks its path.
+   * reason or its failure, another has a reason, one that is neither failed nor paused has a failure, or a completed download lacks its path.
    *
    * @example
    * ```ts
@@ -5011,10 +5157,10 @@ export declare class WebViewDownload {
    * ```
    */
   public constructor(id: string, view: string, address: string, name: string, path: string | null, type: string, received: number, total: number, canResume: boolean,
-    state: WebViewDownloadState, reason?: string | null);
+    state: WebViewDownloadState, reason?: string | null, failure?: WebViewDownloadFailure | null);
 
   /**
-   * Whether it is progressing or paused.
+   * Whether it hasn't ended: it is waiting, progressing or paused.
    */
   public get isActive(): boolean;
 
@@ -5037,7 +5183,7 @@ export declare class WebViewDownload {
   public static fromJson(value: unknown, path?: string): WebViewDownload;
 
   /**
-   * Writes the download in its wire form, without `path` or `reason` when they are `null`.
+   * Writes the download in its wire form, without `path`, `reason` or `failure` when they are `null`.
    *
    * @returns Its JSON object.
    *
@@ -6906,6 +7052,20 @@ export declare class ShellNotifications {
    * by the module; an error that says why.
    */
   public static readonly databaseNotRestored: QualifiedName;
+
+  /**
+   * `desktop.permissionNotSaved`: a revoked permission or a "deny always"
+   * could not be saved; one error that names all of them and goes away once
+   * every one is saved, as a restart could bring back the permission until then.
+   */
+  public static readonly permissionNotSaved: QualifiedName;
+
+  /**
+   * `desktop.settingNotSaved`: a changed or reset setting could not be saved,
+   * so it is back to its last saved value; one error that names every such
+   * setting and goes away once a later change of each is saved.
+   */
+  public static readonly settingNotSaved: QualifiedName;
 
   /**
    * Every kind above, in this order.

@@ -11,6 +11,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 
 import { WebViewAction } from "../enums/web-view-action.js";
+import { WebViewDownloadPermit } from "../enums/web-view-download-permit.js";
 import { Resources } from "../resources.js";
 import { WireContract } from "../services/wire-contract.js";
 import { WebViewPrivacy } from "./web-view-privacy.js";
@@ -19,6 +20,7 @@ export class WebViewCommand {
   private static readonly FIELDS: readonly string[] = [Resources.callField, Resources.moduleField, Resources.actionField, Resources.viewField, Resources.valueField];
   private static readonly SEND_FIELDS: readonly string[] = [Resources.methodField, Resources.paramsField, Resources.timeoutField];
   private static readonly ACTIONS: readonly WebViewAction[] = Object.values(WebViewAction);
+  private static readonly PERMITS: readonly WebViewDownloadPermit[] = Object.values(WebViewDownloadPermit);
   private static readonly WITHOUT_VIEW: readonly WebViewAction[] = [WebViewAction.List, WebViewAction.ClearProfile, WebViewAction.SetPrivacy, WebViewAction.ClearSiteData, WebViewAction.FindStoredSites];
 
   public readonly call: number;
@@ -79,6 +81,8 @@ export class WebViewCommand {
       case WebViewAction.SetControlled:
       case WebViewAction.SetFiltered:
         return Object.isBoolean(value);
+      case WebViewAction.SetDownloads:
+        return WebViewCommand.PERMITS.some(t => t === value);
       case WebViewAction.SetPrivacy:
         return WebViewCommand.isOfProfile(value, Resources.webViewPrivacyField, t => WebViewCommand.isPrivacy(t));
       case WebViewAction.ClearSiteData:

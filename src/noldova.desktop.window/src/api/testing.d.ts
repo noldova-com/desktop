@@ -2144,6 +2144,28 @@ export declare class FakeWindowWebViews extends Fake<IWindowWebViews> implements
   public readonly downloadsAsync: IWindowWebViews["downloadsAsync"];
 
   /**
+   * Stands in for {@link IWindowWebViews.allowDownloadAsync}. Records each call,
+   * which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowWebViews } from "@noldova/desktop.window";
+   * import type { FakeWindowWebViews } from "@noldova/desktop.window/testing";
+   *
+   * export function answerAllowDownloadAsync(fake: FakeWindowWebViews, value: Awaited<ReturnType<IWindowWebViews["allowDownloadAsync"]>>): void {
+   *   fake.answer("allowDownloadAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly allowDownloadAsync: IWindowWebViews["allowDownloadAsync"];
+
+  /**
    * Stands in for {@link IWindowWebViews.pauseDownloadAsync}. Records each call,
    * which {@link Fake.callsOf} reads, and returns what the answer that
    * {@link Fake.answer} gives returns; while unanswered, the promise it returns
@@ -2252,6 +2274,28 @@ export declare class FakeWindowWebViews extends Fake<IWindowWebViews> implements
    * ```
    */
   public readonly showDownloadAsync: IWindowWebViews["showDownloadAsync"];
+
+  /**
+   * Stands in for {@link IWindowWebViews.removeDownloadAsync}. Records each call,
+   * which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowWebViews } from "@noldova/desktop.window";
+   * import type { FakeWindowWebViews } from "@noldova/desktop.window/testing";
+   *
+   * export function answerRemoveDownloadAsync(fake: FakeWindowWebViews, value: Awaited<ReturnType<IWindowWebViews["removeDownloadAsync"]>>): void {
+   *   fake.answer("removeDownloadAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly removeDownloadAsync: IWindowWebViews["removeDownloadAsync"];
 
   /**
    * Tells each listener of {@link IWindowWebViews.onDownload} that a download

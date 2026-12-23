@@ -10,8 +10,9 @@ import { readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { PreShellData, WebViewPane } from "@noldova/desktop.protocol";
+import { PreShellData, WebViewDeclaration, WebViewPane } from "@noldova/desktop.protocol";
 import { FolderCreation, PreShellDataFoundException, RuntimeBuild } from "@noldova/desktop.runtime";
 
 import type { IIpcEvent } from "../../src/interfaces/i-ipc-event.js";
@@ -22,6 +23,7 @@ import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js"
 import { FakeDeviceFiles } from "../fixtures/fake-device-files.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.js";
+import { FakeWebViewDownloadItem } from "../fixtures/fake-web-view-download-item.fixture.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 
 @TestClass
@@ -178,6 +180,28 @@ export class IpcRouterTests {
     finally {
       await rm(profiles, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     }
+  }
+
+  @TestMethod
+  public async setsWhatAViewsDownloadsDoForItsOwnWindowOnly(): Promise<void> {
+    const environment = new FakeMainProcessEnvironment("linux");
+    environment.webViews = new Map([["browser", WebViewDeclaration.fromJson({ methods: [], events: [] })]]);
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), environment);
+    const trusted = MainProcessStartFixture.trustedEvent("linux");
+    const opened = JsonReader.fromValue(await electron.ipcMain.invoke("desktop:webViewOpen", trusted, "browser", { name: "browser.pane" }, "workspace-1", null,
+      { choice: "Refuse", waitsWithoutPress: false, needsPermit: false }));
+    const partition = opened.readString("partition");
+    const guest = electron.webViews.createGuest(MainProcessStartFixture.firstWindow(electron).webContents.id, partition);
+    await electron.ipcMain.invoke("desktop:webViewAttach", trusted, "browser", "1", guest.contents.id);
+    guest.contents.url = "https://example.com/page";
+    const isRefused = (): boolean => electron.webViews.session(partition).download(new FakeWebViewDownloadItem(), guest.contents.id);
+
+    const untrusted = electron.ipcMain.invoke("desktop:webViewDownloadsSet", { ...trusted, senderFrame: null }, "browser", "1", "Ask");
+    const isRefusedStill = isRefused();
+    const own = electron.ipcMain.invoke("desktop:webViewDownloadsSet", trusted, "browser", "1", "Ask");
+    const isRefusedAfter = isRefused();
+
+    Assert.areEqual("[false,true,true,false]", JSON.stringify([untrusted, isRefusedStill, own, isRefusedAfter]));
   }
 
   @TestMethod

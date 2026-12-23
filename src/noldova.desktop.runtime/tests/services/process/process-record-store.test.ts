@@ -11,7 +11,7 @@ import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DataDirectory, type OwnedProcess, OwnershipLock, ProcessSupervisor, ShellChange, ShellDatabase, ShellMigrations } from "@noldova/desktop.runtime";
+import { DataDirectory, type OwnedProcess, OwnershipLock, ProcessSupervisor, ShellChange, ShellDatabase, ShellMigrations, ShellSaveKind } from "@noldova/desktop.runtime";
 
 import { HeldLogFixture } from "../../fixtures/held-log.fixture.js";
 import { ProcessSupervisorFixture } from "../../fixtures/process-supervisor.fixture.js";
@@ -93,7 +93,7 @@ export class ProcessRecordStoreTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     using held = new HeldLogFixture();
     const processes = ProcessSupervisorFixture.createSeeing(settings);
-    await settings.database.shellSaves.saveAsync([new ShellChange("DELETE FROM window_states")], true);
+    await settings.database.shellSaves.saveAsync([new ShellChange("DELETE FROM window_states")], ShellSaveKind.State);
     await ProcessSupervisorFixture.waitForAsync(() => held.isHeld);
 
     const owned = await ProcessRecordStoreTests.startAsync(processes, folder.path);

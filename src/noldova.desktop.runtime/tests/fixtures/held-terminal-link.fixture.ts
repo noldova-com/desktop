@@ -27,6 +27,8 @@ import { DataDirectory } from "../../src/services/data-directory/data-directory.
 import { DiscoveryReader } from "../../src/services/discovery/discovery.reader.js";
 import { TerminalHost } from "../../src/services/terminal-host/terminal-host.js";
 import { AnsweringPeerCheckFixture } from "./answering-peer-check.fixture.js";
+import { HeldTerminalEnderFixture } from "./held-terminal-ender.fixture.js";
+import { RecordingProcessEnderFixture } from "./recording-process-ender.fixture.js";
 import { SocketFolderFixture } from "./socket-folder.fixture.js";
 import { TextOutputFixture } from "./text-output.fixture.js";
 
@@ -47,13 +49,14 @@ export class HeldTerminalLinkFixture implements AsyncDisposable, ITerminalHostCo
     this.libraryUrl = libraryUrl;
   }
 
-  public static async createAsync(endGraceMilliseconds?: number): Promise<HeldTerminalLinkFixture> {
+  public static async createAsync(ender: RecordingProcessEnderFixture = new RecordingProcessEnderFixture()): Promise<HeldTerminalLinkFixture> {
     const folder = await SocketFolderFixture.createAsync("nol-tl-");
     const dataDirectory = new DataDirectory(path.join(folder.path, "data"));
     await mkdir(dataDirectory.discoveryFolder, { recursive: true });
     await mkdir(dataDirectory.logsFolder, { recursive: true });
     const libraryUrl = await HeldTerminalLinkFixture.writeLibraryAsync(folder.path);
-    const host = await TerminalHost.startAsync(new TerminalHostOptions(dataDirectory, 60_000, undefined, endGraceMilliseconds), process.platform, HeldTerminalLinkFixture.ANY_RUNTIME, new TextOutputFixture());
+    const host = await TerminalHost.startAsync(new TerminalHostOptions(dataDirectory, 60_000), process.platform, HeldTerminalLinkFixture.ANY_RUNTIME, new TextOutputFixture(),
+      RuntimeBuild.identity, HeldTerminalEnderFixture.create(ender));
     return new HeldTerminalLinkFixture(folder, host, dataDirectory, libraryUrl);
   }
 

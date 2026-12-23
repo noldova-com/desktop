@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { QualifiedName, SettingDefinition, SettingKey, SettingLocality, SettingType, SettingValue } from "@noldova/desktop.protocol";
+import { SettingsService } from "@noldova/desktop.runtime";
 
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 
@@ -26,12 +27,13 @@ export class SettingsServiceListTests {
   public async readsAOneLineTextValueAsTheListsItemsAndKeepsItUntilTheNextWrite(): Promise<void> {
     await using settings = await SettingsFixture.createAsync(SettingsServiceListTests.DEFINITIONS);
     SettingsServiceListTests.store(settings, SettingsServiceListTests.IGNORED, "\" *.log; dist\\nbuild ;\"");
+    const service = SettingsServiceListTests.createService(settings);
     const key = new SettingKey(SettingsServiceListTests.IGNORED);
 
-    const read = settings.service.read(key);
-    const entry = settings.service.snapshot(null).entries.find(t => t.name.text === SettingsServiceListTests.IGNORED.text);
+    const read = service.read(key);
+    const entry = service.snapshot(null).entries.find(t => t.name.text === SettingsServiceListTests.IGNORED.text);
     const kept = settings.database.readAll("SELECT value FROM setting_values").map(t => t["value"]);
-    settings.service.write(new SettingValue(key, ["*.log", "dist"]));
+    await service.write(new SettingValue(key, ["*.log", "dist"]));
 
     Assert.areEqual(JSON.stringify(["*.log", "dist", "build"]), JSON.stringify(read));
     Assert.areEqual(JSON.stringify([["*.log", "dist", "build"], true]), JSON.stringify([entry?.value, entry?.isSet]));
@@ -45,12 +47,16 @@ export class SettingsServiceListTests {
     await using settings = await SettingsFixture.createAsync(SettingsServiceListTests.DEFINITIONS);
     SettingsServiceListTests.store(settings, SettingsServiceListTests.FOLDERS, "\"src;docs\"");
 
-    const folders = settings.service.read(new SettingKey(SettingsServiceListTests.FOLDERS));
+    const folders = SettingsServiceListTests.createService(settings).read(new SettingKey(SettingsServiceListTests.FOLDERS));
     SettingsServiceListTests.store(settings, SettingsServiceListTests.IGNORED, "\"a-pattern-longer-than-twenty;b\"");
-    const ignored = settings.service.read(new SettingKey(SettingsServiceListTests.IGNORED));
+    const ignored = SettingsServiceListTests.createService(settings).read(new SettingKey(SettingsServiceListTests.IGNORED));
 
     Assert.areEqual(JSON.stringify([[], ["*.log"]]), JSON.stringify([folders, ignored]));
     Assert.areEqual(2, settings.diagnostics.text.split("\n").filter(t => t.includes("no longer fits")).length);
+  }
+
+  private static createService(settings: SettingsFixture): SettingsService {
+    return new SettingsService(settings.database, SettingsServiceListTests.DEFINITIONS, settings.diagnostics);
   }
 
   private static store(settings: SettingsFixture, name: QualifiedName, value: string): void {

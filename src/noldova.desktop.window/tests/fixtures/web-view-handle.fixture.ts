@@ -7,8 +7,9 @@
  */
 
 import type { Type } from "@angular/core";
-import { type WebViewEvent, WebViewNavigation, WebViewNavigationKind, type WebViewPane } from "@noldova/desktop.protocol";
+import { type WebViewDownloads, type WebViewEvent, WebViewNavigation, WebViewNavigationKind, type WebViewPane } from "@noldova/desktop.protocol";
 
+import type { WebViewDismissal } from "../../src/app/enums/web-view-dismissal";
 import type { IOwnedWebView } from "../../src/app/interfaces/i-owned-web-view";
 import type { IWebViewFindOptions } from "../../src/app/interfaces/i-web-view-find-options";
 import type { IWebViewFound } from "../../src/app/interfaces/i-web-view-found";
@@ -21,6 +22,7 @@ export class WebViewHandleFixture implements IOwnedWebView {
   public readonly profileKey: string;
   public readonly calls: string[] = [];
   public readonly listeners: Set<(event: WebViewEvent) => void> = new Set();
+  public readonly dismissals: Set<(reason: WebViewDismissal) => void> = new Set();
   public isClosed: boolean = false;
   public isFullScreen: boolean = false;
 
@@ -73,6 +75,11 @@ export class WebViewHandleFixture implements IOwnedWebView {
     return Promise.resolve();
   }
 
+  public setDownloadsAsync(choice: WebViewDownloads): Promise<void> {
+    this.calls.push(`downloads ${choice}`);
+    return Promise.resolve();
+  }
+
   public getZoomAsync(): Promise<number> {
     return this.zoomAsync("zoom");
   }
@@ -108,6 +115,11 @@ export class WebViewHandleFixture implements IOwnedWebView {
   public subscribe(listener: (event: WebViewEvent) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  public watchDismissal(listener: (reason: WebViewDismissal) => void): () => void {
+    this.dismissals.add(listener);
+    return () => this.dismissals.delete(listener);
   }
 
   public withdraw(): void {

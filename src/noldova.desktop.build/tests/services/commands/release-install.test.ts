@@ -102,7 +102,7 @@ export class ReleaseInstallTests {
   }
 
   private static async writeContentsAsync(app: InstalledAppFixture): Promise<void> {
-    await new PackageContents(ReleaseInstallTests.VERSION, [], []).writeAsync(await app.writeAppFileAsync(`_build/package/${Resources.packageContentsFile}`, String.empty));
+    await new PackageContents(ReleaseInstallTests.VERSION, [], [], false).writeAsync(await app.writeAppFileAsync(`_build/package/${Resources.packageContentsFile}`, String.empty));
   }
 
   private static async runAsync(app: InstalledAppFixture, platform: string, runner: SmokeRunnerFixture = new SmokeRunnerFixture(), installArguments: readonly string[] = []):

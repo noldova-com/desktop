@@ -108,7 +108,15 @@ A late approval after the call ends or the registration changes cannot authorize
 - A remembered `allowedAlways` doesn't decide an ordinary `high` request that gives `labels` or offers `TakeOver`: the answerer is asked, so a remembered allow for a lower-risk action never stands in for one the person must take over; a remembered `deniedAlways` still decides it.
 - A remembered answer outlives the session and the runtime, and lasts until it is revoked.
 - `context.permissions.listRemembered()` lists the remembered answers, and `context.permissions.revoke(id)` removes one; only the app's permissions module and Noldova Desktop's own settings reach them, and Noldova Desktop's settings show them so the person can revoke each one.
-- An `allowedAlways` or `deniedAlways` that can't be kept holds for its call only, as `allowedOnce` or `denied`, and the module's log says why.
+- An `allowedAlways` counts once it is on the disk: the call waits for that, at most 30 seconds, and one that can't be saved, or not in that time, holds for its call only, as `allowedOnce`, and the module's log says why.
+  When a slow save succeeds later, the answer is remembered from then on.
+  The same question asked while the answer is being saved waits for it, for as long, and then follows the remembered answer or goes to the answerer; one that only the person may answer, or a `high` one that an `allowedAlways` never decides, doesn't wait.
+- A `deniedAlways` and a revocation count at once, before they are on the disk.
+  One that can't be saved still counts while the runtime runs, and is owed: the runtime tries it again every 5 seconds, when another permission was saved and as it stops.
+  Until it is saved, a restart could bring back the older answer, so the runtime posts `desktop.permissionNotSaved`, one error for all that are owed, and logs why.
+  It names each by its module, action and subject, three at most and then how many more, follows what is saved meanwhile, and is dismissed once all are.
+  `context.permissions.savedAsync()` tells the app's permissions module whether all are saved; it rejects while one can't be.
+- `listRemembered()` lists only the answers that are on the disk.
 - Revoking an answer affects the next request, and a call that already has its decision keeps it.
 - Any other module learns of a remembered answer only through a decision's `isRemembered`, and the app through a call's `requests`.
 
@@ -122,6 +130,7 @@ A late approval after the call ends or the registration changes cannot authorize
 | What | Limit |
 |---|---|
 | A request's wait | 5 minutes, then `expired`; the call's deadline doesn't run while it waits, as [TOOLS.md](TOOLS.md#calls) says. |
+| A save's wait | 30 seconds for an `allowedAlways` to reach the disk, then the call goes on as `allowedOnce`. |
 | A request's details | At most 80 KiB as JSON, as [TOOLS.md](TOOLS.md#limits) measures it, so any arguments the registry accepts fit with their labels, and at most 64 items. |
 | A request's title | At most 200 characters. |
 | A request's label | One line that isn't blank, at most 40 characters, with no control or bidirectional control characters, for an offered `AllowOnce`, `AllowAlways` or `TakeOver` only. |

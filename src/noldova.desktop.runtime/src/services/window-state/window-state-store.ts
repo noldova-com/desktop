@@ -13,29 +13,34 @@ import { JsonReader, type JsonObject } from "@noldova/context.json";
 import type { WindowStateKey } from "@noldova/desktop.protocol";
 
 import { WindowStateKind } from "../../enums/window-state-kind.js";
+import { ShellSaveKind } from "../../enums/shell-save-kind.js";
 import type { IShellSaves } from "../../interfaces/i-shell-saves.js";
-import { PendingWindowState } from "../../models/pending-window-state.js";
+import { SavedRows } from "../../models/saved-rows.js";
 import { ShellChange } from "../../models/shell-change.js";
 import { Resources } from "../../resources.js";
 import type { ShellDatabase } from "../database/shell-database.js";
+import { ShellTable } from "../database/shell-table.js";
 
 export class WindowStateStore implements AsyncDisposable {
-  private readonly database: ShellDatabase;
   private readonly saves: IShellSaves;
   private readonly diagnostics: Writable;
-  private readonly pending: Map<string, PendingWindowState> = new Map();
+  private readonly states: ShellTable<SavedRows<string | null>>;
 
   public constructor(database: ShellDatabase, diagnostics: Writable) {
-    this.database = database;
     this.saves = database.shellSaves;
     this.diagnostics = diagnostics;
+    this.states = new ShellTable(Resources.windowStatesTable, () => new SavedRows(database.readAll(Resources.readWindowStatesStatement).flatMap(t => {
+      const device = String(t[Resources.deviceColumn]);
+      const window = String(t[Resources.windowColumn]);
+      return Object.values(WindowStateKind).map(u => {
+        const text = t[Resources.windowStateColumns[u]];
+        return [WindowStateStore.nameOf(u, device, window), Object.isString(text) ? text : null] as const;
+      });
+    })), diagnostics);
   }
 
   public read(kind: WindowStateKind, key: WindowStateKey): JsonObject | null {
-    const pending = this.pending.get(WindowStateStore.nameOf(kind, key));
-    const text = Object.isUndefined(pending)
-      ? this.database.read(Resources.formatReadWindowState(kind), key.device, key.window)?.[Resources.valueColumn]
-      : pending.text;
+    const text = this.states.value.find(WindowStateStore.nameOf(kind, key.device, key.window));
     return Object.isString(text) ? JsonReader.parse(text).toJson() : null;
   }
 
@@ -53,20 +58,17 @@ export class WindowStateStore implements AsyncDisposable {
   }
 
   private save(key: WindowStateKey, kinds: readonly WindowStateKind[], text: string | null, change: ShellChange): void {
-    const state = new PendingWindowState(text);
-    const names = kinds.map(t => WindowStateStore.nameOf(t, key));
-    for (const name of names)
-      this.pending.set(name, state);
-    void this.saves.saveAsync([change], true).then(failure => {
-      for (const name of names)
-        if (this.pending.get(name) === state)
-          this.pending.delete(name);
+    const states = this.states.value;
+    const pending = kinds.map(t => WindowStateStore.nameOf(t, key.device, key.window)).map(t => [t, states.set(t, text)] as const);
+    void this.saves.saveAsync([change], ShellSaveKind.State).then(failure => {
+      for (const [name, state] of pending)
+        states.settle(name, state, Object.isNull(failure));
       if (!Object.isNull(failure))
         this.diagnostics.write(Resources.formatWindowStateNotSaved(key.window, failure));
     });
   }
 
-  private static nameOf(kind: WindowStateKind, key: WindowStateKey): string {
-    return JSON.stringify([kind, key.device, key.window]);
+  private static nameOf(kind: WindowStateKind, device: string, window: string): string {
+    return JSON.stringify([kind, device, window]);
   }
 }
