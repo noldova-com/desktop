@@ -57,7 +57,9 @@ export class LiveView {
   }
 
   public leave(): void {
-    if (!this.isConcealedValue)
+    if (this.isConcealedValue)
+      this.keepMoved();
+    else
       this.keepPlace();
     this.uncover();
     this.element.remove();
@@ -131,6 +133,12 @@ export class LiveView {
     const active = this.element.ownerDocument.activeElement;
     this.focused = active instanceof HTMLElement && this.element.contains(active) ? active : null;
     this.isInPlace = false;
+  }
+
+  private keepMoved(): void {
+    for (const [element, offset] of this.offsets)
+      if (!offset.isLost)
+        this.offsets.set(element, ScrollOffset.of(element));
   }
 
   private keep(event: Event): void {

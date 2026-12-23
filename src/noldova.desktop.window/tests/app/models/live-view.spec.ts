@@ -296,7 +296,7 @@ describe("LiveView", () => {
     expect([element.scrollTop, list.scrollTop]).toEqual([80, 0]);
   });
 
-  it("keeps the place it had when it was concealed, not the one it has when it leaves, and comes into its next slot in sight", () => {
+  it("keeps the focus it had when it was concealed and the place it has when it leaves, and comes into its next slot in sight", () => {
     const field = DomFixture.oneOf(element, "textarea", HTMLTextAreaElement);
     view.enter(first);
     field.focus();
@@ -314,7 +314,25 @@ describe("LiveView", () => {
     view.restore();
 
     expect(left).toEqual([null, false, false, false, false, false]);
-    expect([element.parentElement, element.scrollTop, document.activeElement]).toEqual([second, 80, field]);
+    expect([element.parentElement, element.scrollTop, document.activeElement]).toEqual([second, 10, field]);
+  });
+
+  it("puts back the place it had when it was concealed where the browser lost it before the view leaves", () => {
+    const list = DomFixture.one(element, ".list");
+    view.enter(first);
+    scroll(element, 80);
+    scroll(list, 120);
+    view.conceal();
+    first.remove();
+    document.body.append(first);
+    list.scrollTop = 240;
+
+    view.leave();
+    view.enter(second);
+    view.place();
+    view.restore();
+
+    expect([element.scrollTop, list.scrollTop]).toEqual([80, 240]);
   });
 
   it("leaves the place its content moves to once it has its place back in its next slot", () => {
