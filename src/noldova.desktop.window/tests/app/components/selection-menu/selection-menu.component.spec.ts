@@ -54,8 +54,8 @@ describe("SelectionMenuComponent", () => {
       providers: [{
         provide: BuildTokens.menus, useValue: [MenuDeclarations.fromJson("notes", {
           places: [{ name: "notes.more", title: "More", shows: "menu" }],
-          groups: [{ name: "notes.quote", place: "desktop.selection", exclusive: false, items: [{ command: "notes.quote" }, { submenu: "notes.more" }] },
-            { name: "notes.nested", place: "notes.more", exclusive: false, items: [{ command: "notes.quote", label: "Nested" }] }]
+          groups: [{ name: "notes.quote", place: "desktop.selection", exclusive: false, items: [{ command: "notes.quote", arguments: {} }, { submenu: "notes.more" }] },
+            { name: "notes.nested", place: "notes.more", exclusive: false, items: [{ command: "notes.quote", arguments: {}, label: "Nested" }] }]
         })]
       }]
     });
