@@ -46,6 +46,7 @@ import { LastingPseudoTerminalRecord } from "../../models/lasting-pseudo-termina
 import { LeftProgram } from "../../models/left-program.js";
 import { OwnedProcess } from "../../models/owned-process.js";
 import type { ProcessEnding } from "../../models/process-ending.js";
+import { ProcessEndingText } from "../../models/process-ending-text.js";
 import { ProcessExit } from "../../models/process-exit.js";
 import type { ProcessLaunch } from "../../models/process-launch.js";
 import type { ProcessRecord } from "../../models/process-record.js";
@@ -263,9 +264,7 @@ export class ProcessSupervisor {
     this.isStopping = true;
     this.currentEnvironment.end();
     await Promise.all(this.pending.keys());
-    await this.endAsync([...this.running.values()], [...this.kept.keys()]);
-    if (endsLasting)
-      await this.endAllLastingAsync();
+    await Promise.all([this.endAsync([...this.running.values()], [...this.kept.keys()]), endsLasting ? this.endAllLastingAsync() : undefined]);
     await this.lasting?.closeAsync();
   }
 
@@ -794,19 +793,10 @@ export class ProcessSupervisor {
   }
 
   private finish(ending: ProcessEnding, forced: string): void {
-    if (!Object.isUndefined(ending.failure)) {
-      this.report(ending.record, ending.failure);
-      return;
-    }
-    this.records.remove(ending.record);
-    if (ending.forced.length > 0)
-      this.write(ending.record, forced);
-    if (ending.remaining.length > 0)
-      this.write(ending.record, Resources.formatProcessesRemaining(ending.remaining));
-    if (ending.left.length > 0)
-      this.write(ending.record, Resources.formatProcessesLeft(ending.left));
-    if (!Object.isUndefined(ending.jobFailure))
-      this.write(ending.record, Resources.formatJobsNotHungUp(inspect(ending.jobFailure)));
+    if (Object.isUndefined(ending.failure))
+      this.records.remove(ending.record);
+    for (const text of ProcessEndingText.list(ending, forced))
+      this.write(ending.record, text);
   }
 
   private adopt(processId: number | undefined): void {

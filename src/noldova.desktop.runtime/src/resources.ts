@@ -1906,6 +1906,10 @@ export class Resources {
     return `No pseudo-terminal with the key ${key} is held.`;
   }
 
+  public static formatHeldTerminalNotEnded(key: string): string {
+    return `The pseudo-terminal ${key} could not be ended, so its program may still run.`;
+  }
+
   public static formatHeldTerminalNotStarted(reason: string): string {
     return `The held pseudo-terminal did not start: ${reason}`;
   }

@@ -24,6 +24,7 @@ import { FailingConnectorFixture } from "../../fixtures/failing-connector.fixtur
 import { HeldTerminalLinkFixture } from "../../fixtures/held-terminal-link.fixture.js";
 import { OutputCollectorFixture } from "../../fixtures/output-collector.fixture.js";
 import { ProcessSupervisorFixture } from "../../fixtures/process-supervisor.fixture.js";
+import { RecordingProcessEnderFixture } from "../../fixtures/recording-process-ender.fixture.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 
 @TestClass
@@ -306,12 +307,14 @@ export class LastingPseudoTerminalsTests {
   @TestMethod
   public async endsAStopStillWaitingWhenItStopsToEndTheTerminalHostQuietly(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
-    await using host = await HeldTerminalLinkFixture.createAsync(1);
+    const ender = new RecordingProcessEnderFixture(30_000);
+    await using host = await HeldTerminalLinkFixture.createAsync(ender);
     const processes = LastingPseudoTerminalsTests.create(settings, host);
     const lingering = await HeldTerminalLinkFixture.writeLibraryAsync(host.folder, String.empty, "lingering-pty");
 
     const started = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, LastingPseudoTerminalsTests.request(host, "shell-1", lingering));
     const stopping = started.stopAsync();
+    ender.release();
     await processes.stopAllAsync(true);
     const isEnded = await stopping;
     await host.host.waitForStopAsync();

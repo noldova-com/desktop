@@ -26,9 +26,9 @@ import { HeldTerminalStart } from "../../models/held-terminal-start.js";
 import { HeldTerminalText } from "../../models/held-terminal-text.js";
 import type { RequestContext } from "../../models/request-context.js";
 import { Resources } from "../../resources.js";
-import { ProcessSignals } from "../process/process-signals.js";
 import type { MethodRegistry } from "../registry/method-registry.js";
 import { HeldTerminal } from "./held-terminal.js";
+import type { HeldTerminalEnder } from "./held-terminal-ender.js";
 
 export class HeldTerminals {
   private static readonly MODULE_FIELDS: readonly string[] = [Resources.moduleField];
@@ -40,15 +40,16 @@ export class HeldTerminals {
   private readonly terminals: Map<string, Map<string, HeldTerminal>> = new Map();
   private readonly starting: Set<string> = new Set();
   private readonly ending: Set<HeldTerminal> = new Set();
-  private readonly endGraceMilliseconds: number;
+  private readonly ends: Set<Promise<readonly HeldTerminal[]>> = new Set();
+  private readonly ender: HeldTerminalEnder;
 
   public constructor(copies: ILibraryCopies, platform: string, send: (event: Event, connection: number) => boolean, changed: () => void,
-    endGraceMilliseconds: number = Resources.processGraceMilliseconds) {
+    ender: HeldTerminalEnder) {
     this.copies = copies;
     this.platform = platform;
     this.send = send;
     this.changed = changed;
-    this.endGraceMilliseconds = endGraceMilliseconds;
+    this.ender = ender;
   }
 
   public get count(): number {
@@ -80,6 +81,7 @@ export class HeldTerminals {
     this.starting.add(reserved);
     try {
       const copy = await this.copies.acquireAsync(name.moduleId, start.libraryUrl);
+      const requested = this.ender.now();
       let handle: IPseudoTerminalHandle;
       try {
         handle = copy.library.spawn(start.file, start.commandLine ?? [...start.arguments], {
@@ -99,6 +101,7 @@ export class HeldTerminals {
       const terminal = new HeldTerminal(name, start.file, handle, start.columns, start.rows, copy.folder, this.platform, connection, new Date(), this.send);
       this.hold(terminal);
       await HeldTerminals.waitForProcessAsync(handle, terminal);
+      this.ender.follow(terminal, requested);
       return terminal.processId;
     }
     finally {
@@ -107,11 +110,11 @@ export class HeldTerminals {
     }
   }
 
-  public endAll(): void {
-    for (const terminal of [...[...this.terminals.values()].flatMap(t => [...t.values()]), ...this.ending])
-      terminal.kill(null);
+  public async endAllAsync(): Promise<void> {
+    const terminals = [...this.terminals.values()].flatMap(t => [...t.values()]);
     this.terminals.clear();
-    this.changed();
+    void this.endAsync(terminals);
+    await Promise.all(this.ends);
   }
 
   public list(moduleId: string): HeldTerminalRecord[] {
@@ -123,11 +126,16 @@ export class HeldTerminals {
   }
 
   private hold(terminal: HeldTerminal): void {
+    this.keep(terminal);
+    void terminal.exited.then(() => this.copies.releaseAsync(terminal.libraryFolder));
+  }
+
+  private keep(terminal: HeldTerminal): void {
     const name = terminal.name;
     const module = this.terminals.get(name.moduleId) ?? new Map<string, HeldTerminal>();
-    module.set(name.key, terminal);
+    if (!module.has(name.key))
+      module.set(name.key, terminal);
     this.terminals.set(name.moduleId, module);
-    void terminal.exited.then(() => this.copies.releaseAsync(terminal.libraryFolder));
   }
 
   private write(text: HeldTerminalText): null {
@@ -144,22 +152,30 @@ export class HeldTerminals {
 
   private async forgetAsync(name: HeldTerminalName): Promise<null> {
     const terminal = this.find(name);
-    terminal.kill(null);
     const module = this.terminals.get(name.moduleId);
     module?.delete(name.key);
     if (module?.size === 0)
       this.terminals.delete(name.moduleId);
-    this.ending.add(terminal);
-    try {
-      if (Object.isUndefined(await ProcessSignals.waitForAsync(terminal.exited.then(() => true), this.endGraceMilliseconds)))
-        terminal.kill(this.platform === Resources.windowsPlatform ? null : Resources.killSignal);
-      await terminal.exited;
-    }
-    finally {
-      this.ending.delete(terminal);
+    const unended = await this.endAsync([terminal]);
+    if (unended.length > 0) {
+      this.keep(terminal);
       this.changed();
+      throw new MethodFailureException(new Failure(FailureCode.Internal, Resources.formatHeldTerminalNotEnded(name.key)));
     }
     return null;
+  }
+
+  private async endAsync(terminals: readonly HeldTerminal[]): Promise<readonly HeldTerminal[]> {
+    for (const terminal of terminals)
+      this.ending.add(terminal);
+    const end = this.ender.endAsync(terminals);
+    this.ends.add(end);
+    const unended = await end;
+    this.ends.delete(end);
+    for (const terminal of terminals)
+      this.ending.delete(terminal);
+    this.changed();
+    return unended;
   }
 
   private act(name: HeldTerminalName, action: (terminal: HeldTerminal) => void): null {
