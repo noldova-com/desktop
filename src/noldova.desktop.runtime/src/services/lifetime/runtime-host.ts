@@ -593,7 +593,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.programs, new ProgramsMethod(() => processes.status));
     const preparation = new UpdatePreparation(
       this.server, this.presence, processes, this.updating, this.updateEnded, this.updates,
-      this.serverSettings.updateSaveWait, this.serverSettings.updateBarrierHolderCheckInterval, this.installationFolder);
+      this.serverSettings.updateSaveWait, this.serverSettings.updateBarrierHolderCheckInterval, this.installationFolder, this.platform);
     this.preparation = preparation;
     this.methods.register(ShellMethods.update, new UpdateMethod(preparation));
     this.methods.register(ShellMethods.updateSaved, new UpdateSavedMethod(preparation));

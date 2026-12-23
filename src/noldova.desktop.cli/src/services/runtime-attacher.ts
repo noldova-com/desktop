@@ -60,7 +60,7 @@ export class RuntimeAttacher {
     const installation = this.createInstallation(deviceDirectory);
     const launcher = this.createLauncher(installation, directory);
     const deadline = Date.now() + this.context.updateWaitMilliseconds;
-    const watch = new InstallationWatch(installation.folder, t => this.context.error.write(`${t}${Resources.lineEnd}`));
+    const watch = new InstallationWatch(installation.folder, t => this.context.error.write(`${t}${Resources.lineEnd}`), this.context.platform);
     try {
       for (;;) {
         try {

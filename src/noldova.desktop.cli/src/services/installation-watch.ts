@@ -6,9 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type FSWatcher, watch } from "node:fs";
-
 import "@noldova/context.core";
+import { FolderChanges } from "@noldova/desktop.runtime";
 
 import { Resources } from "../resources.js";
 
@@ -16,20 +15,18 @@ export class InstallationWatch implements Disposable {
   private readonly folder: string;
   private readonly log: (text: string) => void;
   private readonly checkInterval: number;
-  private watcher: FSWatcher | null = null;
+  private changes: Disposable | null = null;
   private failure: string | null = null;
   private isLogged: boolean = false;
   private isChanged: boolean = false;
   private wake: (() => void) | null = null;
 
-  public constructor(folder: string, log: (text: string) => void, checkInterval: number = Resources.updateCheckInterval) {
+  public constructor(folder: string, log: (text: string) => void, platform: string, checkInterval: number = Resources.updateCheckInterval) {
     this.folder = folder;
     this.log = log;
     this.checkInterval = checkInterval;
     try {
-      const watcher = watch(folder, () => this.signal());
-      watcher.once(Resources.errorEvent, (error: Error) => this.fail(error));
-      this.watcher = watcher;
+      this.changes = FolderChanges.follow(folder, () => this.signal(), t => this.fail(t), platform);
     }
     catch (error) {
       this.failure = String(error);
@@ -58,8 +55,8 @@ export class InstallationWatch implements Disposable {
   }
 
   public [Symbol.dispose](): void {
-    this.watcher?.close();
-    this.watcher = null;
+    this.changes?.[Symbol.dispose]();
+    this.changes = null;
   }
 
   private signal(): void {
@@ -67,7 +64,7 @@ export class InstallationWatch implements Disposable {
     this.wake?.();
   }
 
-  private fail(error: Error): void {
+  private fail(error: unknown): void {
     this[Symbol.dispose]();
     this.failure = String(error);
     this.wake?.();
