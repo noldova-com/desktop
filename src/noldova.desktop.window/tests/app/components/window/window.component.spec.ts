@@ -376,10 +376,11 @@ describe("WindowComponent", () => {
     DomFixture.one(view, ".nol-test-opener").focus();
     const hadFocus = document.activeElement?.className;
 
-    const dialog = TestBed.inject(DialogService).open(TestDialogComponent);
+    TestBed.inject(DialogService).open(TestDialogComponent);
     await fixture.whenStable();
-    dialog.close();
+    TestBed.inject(Dialog).closeAll();
     await fixture.whenStable();
+    await vi.waitFor(() => expect(DomFixture.maybe(document, ".nol-dialog-backdrop")).toBeNull());
     DomFixture.one(view, ".nol-test-next").focus();
     DomFixture.one(view, ".nol-test-opener").remove();
     await MemoryFixture.collectTwiceAsync();
