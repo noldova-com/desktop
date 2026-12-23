@@ -31,6 +31,10 @@ export class ProcessTable {
     return this.entries.some(t => t.processId === member.processId && t.groupId === member.groupId && t.earliest <= member.latest && member.earliest <= t.latest);
   }
 
+  public holds(member: ProcessTableEntry): boolean {
+    return this.entries.some(t => t.processId === member.processId && t.groupId === member.groupId && t.started === member.started);
+  }
+
   public listGroup(groupId: number): readonly ProcessTableEntry[] {
     return this.entries.filter(t => t.groupId === groupId);
   }

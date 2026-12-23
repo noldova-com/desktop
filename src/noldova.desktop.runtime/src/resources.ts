@@ -1300,6 +1300,7 @@ export class Resources {
   public static readonly seenMillisecondsParameterName: string = "seenMilliseconds";
   public static readonly terminalWatchMillisecondsParameterName: string = "terminalWatchMilliseconds";
   public static readonly terminalReportMillisecondsParameterName: string = "terminalReportMilliseconds";
+  public static readonly followMillisecondsParameterName: string = "followMilliseconds";
   public static readonly workingFolderNotAbsolute: string = "The working folder must be an absolute path.";
   public static readonly expectedFolderNotAbsolute: string = "The expected folder must be an absolute path.";
   public static readonly processExitInvalid: string = "A process exit has either an exit code or a signal, not both.";
@@ -1570,6 +1571,8 @@ export class Resources {
   public static readonly processGraceMilliseconds: number = 3_000;
   public static readonly processEndMilliseconds: number = 5_000;
   public static readonly processSeenMilliseconds: number = 5_000;
+  public static readonly processFollowMilliseconds: number = 2_000;
+  public static readonly processSettleMilliseconds: number = 500;
   public static readonly processPollMilliseconds: number = 50;
   public static readonly windowsStartMargin: number = 50;
   public static readonly posixStartMargin: number = 1_000;

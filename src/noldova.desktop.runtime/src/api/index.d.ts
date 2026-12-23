@@ -12019,6 +12019,11 @@ export declare class ProcessSettings {
   public readonly terminalReportMilliseconds: number;
 
   /**
+   * How often the runtime reads what an ended program left running.
+   */
+  public readonly followMilliseconds: number;
+
+  /**
    * The longest a stop of the runtime's programs takes, in milliseconds,
    * when each of its waits takes as long as it may: the grace, the wait for
    * killed programs to end, on Windows the wait for what they started
@@ -12043,6 +12048,8 @@ export declare class ProcessSettings {
    * @param terminalReportMilliseconds On macOS and Linux, how long the
    * pseudo-terminal library may take to report the exit of a program found
    * gone; 1 second by default.
+   * @param followMilliseconds How often the runtime reads what an ended program
+   * left running; 2 seconds by default.
    * @throws {ArgumentOutOfRangeException} When a time is not a positive
    * integer.
    * @example
@@ -12054,7 +12061,8 @@ export declare class ProcessSettings {
    * }
    * ```
    */
-  public constructor(graceMilliseconds?: number, endMilliseconds?: number, seenMilliseconds?: number, terminalWatchMilliseconds?: number, terminalReportMilliseconds?: number);
+  public constructor(graceMilliseconds?: number, endMilliseconds?: number, seenMilliseconds?: number, terminalWatchMilliseconds?: number, terminalReportMilliseconds?: number,
+    followMilliseconds?: number);
 }
 
 /**
@@ -12452,6 +12460,76 @@ export declare class RunningProgram {
 }
 
 /**
+ * How a program's leftover came to its end, for {@link LeftProgram.ended}.
+ */
+export declare enum LeftProgramEnd {
+  /**
+   * Nothing of it runs any more.
+   */
+  Ended = "Ended",
+
+  /**
+   * The runtime can no longer prove that what runs is the program's, or its
+   * end failed, so something may still run; the runtime leaves it alone.
+   */
+  Lost = "Lost"
+}
+
+/**
+ * What a program that exited cleanly left running: on macOS and Linux the
+ * processes of its process group, and on Windows those of its job. The runtime
+ * follows them until they end.
+ */
+export declare class LeftProgram {
+  /**
+   * Resolves once nothing of it runs any more, or once the runtime can no
+   * longer follow it.
+   */
+  public readonly ended: Promise<LeftProgramEnd>;
+
+  /**
+   * Creates the leftover; the runtime creates them for
+   * {@link OwnedProcess.left}.
+   *
+   * @param ended Resolves when it ends or is lost.
+   * @param stop Ends it, and returns the process ids that still run.
+   * @example
+   * ```ts
+   * import { LeftProgram, LeftProgramEnd } from "@noldova/desktop.runtime";
+   *
+   * export const left: LeftProgram = new LeftProgram(Promise.resolve(LeftProgramEnd.Ended), () => Promise.resolve([]));
+   * ```
+   */
+  public constructor(ended: Promise<LeftProgramEnd>, stop: () => Promise<readonly number[]>);
+
+  /**
+   * Ends what the program left: on macOS and Linux with SIGTERM, then SIGKILL
+   * for what still runs after the grace period, 3 seconds in the runtime, and
+   * on Windows at once. Before each signal the runtime proves again that the
+   * processes are the program's, and leaves them alone when it can't. What
+   * survives stays followed, so it can be stopped again; a call during a stop
+   * returns that stop's promise. Once {@link LeftProgram.ended} has resolved, a
+   * call ends nothing: it returns no ids after {@link LeftProgramEnd.Ended},
+   * and after {@link LeftProgramEnd.Lost} those of the processes the runtime
+   * left alone. A call while the module's programs are being ended waits for
+   * that end.
+   *
+   * @returns A promise of the ids of the processes that still run or were left
+   * alone; none when everything ended.
+   * @example
+   * ```ts
+   * import type { OwnedProcess } from "@noldova/desktop.runtime";
+   *
+   * export async function endLeftAsync(process: OwnedProcess): Promise<boolean> {
+   *   const left = await process.left;
+   *   return left === null || (await left.stopAsync()).length === 0;
+   * }
+   * ```
+   */
+  public stopAsync(): Promise<readonly number[]>;
+}
+
+/**
  * A program the runtime started for a module, with its standard streams.
  */
 export declare class OwnedProcess {
@@ -12476,6 +12554,15 @@ export declare class OwnedProcess {
   public readonly exited: Promise<ProcessExit>;
 
   /**
+   * Resolves after the program exits, once the runtime has read what it left
+   * running: `null` when it left nothing, when it failed or was stopped, since
+   * the runtime then ends what it left, and when the read failed. On Windows it
+   * first gives what ends by itself just after the program, such as its console
+   * host, up to half a second to go.
+   */
+  public readonly left: Promise<LeftProgram | null>;
+
+  /**
    * Creates the process; {@link ProcessSupervisor.startAsync} creates them.
    *
    * @param child The started child process.
@@ -12483,6 +12570,8 @@ export declare class OwnedProcess {
    * @param started When the program started.
    * @param exited Resolves when the program exits.
    * @param stop Ends the program and what it started.
+   * @param left Resolves with what the program left running; `null` once it
+   * exits by default.
    * @example
    * ```ts
    * import { once } from "node:events";
@@ -12497,7 +12586,8 @@ export declare class OwnedProcess {
    * }
    * ```
    */
-  public constructor(child: ChildProcessWithoutNullStreams, program: string, started: Date, exited: Promise<ProcessExit>, stop: (process: OwnedProcess) => Promise<void>);
+  public constructor(child: ChildProcessWithoutNullStreams, program: string, started: Date, exited: Promise<ProcessExit>, stop: (process: OwnedProcess) => Promise<void>,
+    left?: Promise<LeftProgram | null>);
 
   /**
    * The program's standard input.
@@ -12525,7 +12615,8 @@ export declare class OwnedProcess {
    * Ends the program and what it started: on Windows it closes the program's
    * input, and elsewhere it sends its process group SIGTERM; whatever still
    * runs after the grace period, 3 seconds in the runtime, is killed. Calling
-   * it again returns the same promise.
+   * it again returns the same promise. It does nothing once the program has
+   * exited; {@link OwnedProcess.left} then ends what it left.
    *
    * @returns A promise of how the program exited.
    * @example
