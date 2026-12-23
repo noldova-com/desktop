@@ -46,6 +46,8 @@
 #define PROCESS_LIST_SIZE (1024 * 1024)
 #define PROCESS_LIST_MARGIN (64 * 1024)
 #define PROCESS_LIST_ATTEMPTS 8
+#define CONSOLE_HOST_INFORMATION ((PROCESSINFOCLASS)49)
+#define CONSOLE_HOST_FLAGS ((ULONG_PTR)3)
 #define LIST_TOO_SMALL ((NTSTATUS)0xC0000004L)
 
 #if !defined(_WIN64)
@@ -284,6 +286,18 @@ static napi_value read_creation_time(napi_env env, napi_callback_info info) {
   if (!GetProcessTimes(handle, &created, &exited, &kernel, &user))
     return to_null(env);
   return napi_create_bigint_uint64(env, ((uint64_t)created.dwHighDateTime << 32) | created.dwLowDateTime, &result) == napi_ok ? result : fail(env);
+}
+
+static napi_value read_console_host(napi_env env, napi_callback_info info) {
+  HANDLE handle;
+  ULONG_PTR host = 0;
+  napi_value result;
+  query_information_process query = (query_information_process)(void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationProcess");
+  if (!read_handle(env, info, &handle))
+    return NULL;
+  if (query == NULL || query(handle, CONSOLE_HOST_INFORMATION, &host, sizeof(host), NULL) < 0 || (host & ~CONSOLE_HOST_FLAGS) == 0)
+    return to_null(env);
+  return napi_create_uint32(env, (uint32_t)(host & ~CONSOLE_HOST_FLAGS), &result) == napi_ok ? result : fail(env);
 }
 
 static TOKEN_USER *read_token_user(HANDLE process) {
@@ -905,6 +919,7 @@ NAPI_MODULE_INIT() {
     { "listProcessTimes", NULL, list_process_times, NULL, NULL, NULL, napi_enumerable, NULL },
     { "openProcess", NULL, open_process, NULL, NULL, NULL, napi_enumerable, NULL },
     { "readCreationTime", NULL, read_creation_time, NULL, NULL, NULL, napi_enumerable, NULL },
+    { "readConsoleHost", NULL, read_console_host, NULL, NULL, NULL, napi_enumerable, NULL },
     { "readImagePath", NULL, read_image_path, NULL, NULL, NULL, napi_enumerable, NULL },
     { "isSameUser", NULL, is_same_user, NULL, NULL, NULL, napi_enumerable, NULL },
     { "isElevated", NULL, is_elevated, NULL, NULL, NULL, napi_enumerable, NULL },
