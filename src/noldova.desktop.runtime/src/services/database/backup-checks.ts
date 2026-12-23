@@ -72,6 +72,10 @@ export class BackupChecks {
     this.runningValue = this.runningValue.then(() => actionAsync());
   }
 
+  public runInTurnAsync(actionAsync: () => Promise<void>): Promise<void> {
+    return this.takeTurnAsync(actionAsync);
+  }
+
   public async checkCopyAsync(file: string, signal: AbortSignal): Promise<string | null> {
     const result = await this.readResultAsync(file, Resources.formatDailyBackupCheckUnfinished, AbortSignal.any([this.ending.signal, signal]));
     if (Object.isNull(result))

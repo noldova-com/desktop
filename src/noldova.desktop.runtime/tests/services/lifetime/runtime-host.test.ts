@@ -11,6 +11,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import type { Writable } from "node:stream";
 import { mock } from "node:test";
 import { pathToFileURL } from "node:url";
 
@@ -28,7 +29,9 @@ import {
 import { ProductInfo } from "../../../src/models/product-info.js";
 import { BackupChecks } from "../../../src/services/database/backup-checks.js";
 import { BackupRecord } from "../../../src/services/database/backup-record.js";
+import { BackupRetention } from "../../../src/services/database/backup-retention.js";
 import { DailyBackups } from "../../../src/services/database/daily-backups.js";
+import { ModuleHost } from "../../../src/services/modules/module-host.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { EventAndResponseFixture } from "../../fixtures/event-and-response.fixture.js";
 import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
@@ -357,6 +360,58 @@ export class RuntimeHostTests {
       }
 
       Assert.areEqual("true .sqlite,.sqlite-record|false .sqlite,.sqlite-record", found.join("|"));
+    });
+  }
+
+  @TestMethod
+  public removesNoBackupWhileAModuleIsSwitched(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDailyPart())]);
+      await mkdir(directory.backupsFolder, { recursive: true });
+      const copy = await RuntimeHostTests.writeCountedCopyAsync(directory, "notes");
+      const seen: string[] = [];
+      let isTurn = false;
+      const { runBetweenSwitchesAsync } = ModuleHost.prototype;
+      const removeUnfinishedAsync = BackupRetention.removeUnfinishedAsync.bind(BackupRetention);
+      const keepOnlyAsync = BackupRetention.keepOnlyAsync.bind(BackupRetention);
+      const removeUnneededAsync = BackupRetention.removeUnneededAsync.bind(BackupRetention);
+      const mocks = [
+        mock.method(ModuleHost.prototype, "runBetweenSwitchesAsync", function(this: ModuleHost, action: () => Promise<void>): Promise<void> {
+          return runBetweenSwitchesAsync.call(this, async () => {
+            isTurn = true;
+            await action();
+            isTurn = false;
+          });
+        }),
+        mock.method(BackupRetention, "removeUnfinishedAsync", (folder: string, series: string, diagnostics: Writable) => {
+          seen.push(`unfinished ${String(isTurn)}`);
+          return removeUnfinishedAsync(folder, series, diagnostics);
+        }),
+        mock.method(BackupRetention, "keepOnlyAsync", (file: string, series: string, diagnostics: Writable) => {
+          seen.push(`older ${String(isTurn)}`);
+          return keepOnlyAsync(file, series, diagnostics);
+        }),
+        mock.method(BackupRetention, "removeUnneededAsync", (file: string, days: number, diagnostics: Writable) => {
+          seen.push(`unneeded ${String(isTurn)}`);
+          return removeUnneededAsync(file, days, diagnostics);
+        })
+      ];
+      try {
+        for (let round = 0; round < 2; round++) {
+          const host = await fixture.startAsync(30_000, declarations);
+          await host.backupChecks;
+          host.requestStop("test");
+          await host.waitForStopAsync();
+        }
+      }
+      finally {
+        for (const entry of mocks)
+          entry.mock.restore();
+      }
+
+      Assert.areEqual("unfinished true,older true,unneeded true", seen.join());
+      Assert.isFalse(existsSync(copy));
     });
   }
 

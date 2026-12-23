@@ -44,7 +44,7 @@ export class DailyCopy {
   public async makeAsync(owner: string, moment: Date, checks: BackupChecks): Promise<string | null> {
     await FolderCreation.createAsync(this.folder);
     const series = Resources.formatDailyBackupSeries(owner);
-    await BackupRetention.removeUnfinishedAsync(this.folder, series, this.diagnostics);
+    await checks.runInTurnAsync(() => BackupRetention.removeUnfinishedAsync(this.folder, series, this.diagnostics));
     this.requireFree(await BackupSpace.measureNeededAsync(this.source));
     const earlier = (await readdir(this.folder)).filter(t => UncheckedBackup.parse(t)?.owner === owner);
     const target = path.join(this.folder, Resources.formatDailyBackupName(owner, Resources.formatTimestamp(moment)));
@@ -58,7 +58,7 @@ export class DailyCopy {
     finally {
       guard.release();
     }
-    await BackupRetention.keepOnlyAsync(target, series, this.diagnostics);
+    await checks.runInTurnAsync(() => BackupRetention.keepOnlyAsync(target, series, this.diagnostics));
     return null;
   }
 

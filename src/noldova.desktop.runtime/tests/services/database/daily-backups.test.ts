@@ -14,7 +14,7 @@ import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { DataDirectory } from "@noldova/desktop.runtime";
+import { DataDirectory, ProcessRequest } from "@noldova/desktop.runtime";
 
 import { BackupChecks } from "../../../src/services/database/backup-checks.js";
 import { BackupGuard } from "../../../src/services/database/backup-guard.js";
@@ -293,17 +293,21 @@ export class DailyBackupsTests {
   }
 
   @TestMethod
-  @TestData("its record can't be written")
-  @TestData("its check gives no result")
-  public async makesNoBackupWhenItCannotFinishOne(why: string): Promise<void> {
+  @TestData("its record can't be written", "could not be recorded")
+  @TestData("its check doesn't start", "Fixture did not start")
+  @TestData("its check ends without a result", "ended without a result: Fixture ended")
+  public async makesNoBackupWhenItCannotFinishOne(why: string, said: string): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
     const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW));
     const isChecked = why === "its record can't be written";
-    const checks = new BackupChecks(directory.backupsFolder, new BackupCheckStarterFixture((moduleId, request) =>
-      isChecked ? settings.processes.startAsync(moduleId, request) : Promise.reject(new TypeError("Fixture did not start"))), settings.diagnostics,
-      () => undefined, () => Promise.resolve());
+    const checks = new BackupChecks(directory.backupsFolder, new BackupCheckStarterFixture((moduleId, request) => {
+      if (why === "its check doesn't start")
+        return Promise.reject(new TypeError("Fixture did not start"));
+      return settings.processes.startAsync(moduleId, isChecked ? request : new ProcessRequest(request.program,
+        ["-e", "console.error('Fixture ended'); process.exitCode = 1;"], request.workingFolder, request.environment, request.inherit, request.signal));
+    }), settings.diagnostics, () => undefined, () => Promise.resolve());
     const entry = daily.open("notes");
     entry.turn(true);
     const recording = isChecked ? mock.method(BackupRecord, "writeAsync", () => Promise.resolve()) : null;
@@ -318,7 +322,34 @@ export class DailyBackupsTests {
 
     Assert.areEqual("The backup couldn't be made.", (await entry.readStatusAsync()).problem);
     Assert.areEqual(`.backup-guard,${DailyBackupsTests.OLDER},${DailyBackupsTests.OLDER}-record`, (await readdir(directory.backupsFolder)).sort().join());
-    Assert.isTrue(settings.diagnostics.text.includes(isChecked ? "could not be recorded" : "Fixture did not start"), settings.diagnostics.text);
+    Assert.isTrue(settings.diagnostics.text.includes(said), settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async takesATurnForEachRemovalButNotForTheCopyAndItsCheck(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
+    await writeFile(path.join(directory.backupsFolder, "notes-daily-20261001T200000Z.sqlite"), "unfinished");
+    const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW));
+    const seen: string[] = [];
+    const checks = new BackupChecks(directory.backupsFolder, new BackupCheckStarterFixture((moduleId, request) => {
+      seen.push("check");
+      return settings.processes.startAsync(moduleId, request);
+    }), settings.diagnostics, () => undefined, () => Promise.resolve(), async action => {
+      seen.push(`turn ${await DailyBackupsTests.listAsync(directory)}`);
+      await action();
+      seen.push(`done ${await DailyBackupsTests.listAsync(directory)}`);
+    });
+    daily.open("notes").turn(true);
+
+    daily.start(checks);
+    await checks.running;
+    daily.end();
+
+    const [older, newer] = [DailyBackupsTests.OLDER, DailyBackupsTests.NEWER];
+    const expected = [`turn ${older},notes-daily-20261001T200000Z.sqlite`, `done ${older}`, "check", `turn ${older},${newer}`, `done ${newer}`];
+    Assert.areEqual(expected.join("|"), seen.join("|"));
   }
 
   @TestMethod

@@ -526,7 +526,8 @@ export class RuntimeHost implements IIdleParticipant {
 
   private finishDaysAsync(backup: UncheckedBackup, file: string, problem: string | null): Promise<void> {
     if (Object.isNull(problem))
-      this.backupWork = this.backupWork.then(() => this.days.removeAsync(backup, (t, u) => this.daily.isAwaitedAsync(t, u)));
+      this.backupWork = this.backupWork.then(() => this.modules.runBetweenSwitchesAsync(
+        () => this.days.removeAsync(backup, (t, u) => this.daily.isAwaitedAsync(t, u))));
     else
       this.meetDamage(backup.owner, new DatabaseDamagedException(this.nameOf(backup.owner), file, Resources.sqliteCorruptCode, problem));
     return this.backupWork;
