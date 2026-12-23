@@ -8091,6 +8091,67 @@ export declare class WindowsElevation {
 }
 
 /**
+ * Tells what the name of a Windows drive stands for, without opening the
+ * drive, so a module can tell a local drive from a network one before it
+ * reads from it.
+ */
+export declare class WindowsDriveReader {
+  /**
+   * Creates the reader for a Windows addon file, without loading it.
+   *
+   * @param platform The platform, as `process.platform` names it; on any but
+   * `win32` the reader answers null without loading the addon.
+   * @param file The addon's absolute path.
+   * @example
+   * ```ts
+   * import { WindowsDriveReader } from "@noldova/desktop.runtime";
+   *
+   * export function createReader(file: string): WindowsDriveReader {
+   *   return new WindowsDriveReader("win32", file);
+   * }
+   * ```
+   */
+  public constructor(platform: string, file: string);
+
+  /**
+   * Creates the reader for this system and the package's own addon, without
+   * loading it.
+   *
+   * @returns The reader, which loads the addon on its first call on Windows.
+   * @example
+   * ```ts
+   * import { WindowsDriveReader } from "@noldova/desktop.runtime";
+   *
+   * export function readSystemDrive(): string | null {
+   *   return WindowsDriveReader.create().readTarget("C:");
+   * }
+   * ```
+   */
+  public static create(): WindowsDriveReader;
+
+  /**
+   * Reads what a drive's name stands for, with Windows' `QueryDosDevice`,
+   * which asks no server.
+   *
+   * @param drive The drive's letter and a colon, such as `C:`.
+   * @returns The device, such as `\Device\HarddiskVolume3` for a local
+   * volume, a name with `\Device\LanmanRedirector` for a share, or
+   * `\??\C:\work` for a drive `subst` made; null for a name that isn't a
+   * drive's, for a drive that doesn't exist, and on macOS and Linux.
+   * @throws {AddonLoadException} When the addon cannot be loaded.
+   * @example
+   * ```ts
+   * import type { WindowsDriveReader } from "@noldova/desktop.runtime";
+   *
+   * export function isLocal(reader: WindowsDriveReader, drive: string): boolean {
+   *   return reader.readTarget(drive)?.startsWith("\\Device\\HarddiskVolume") === true;
+   * }
+   * ```
+   */
+  public readTarget(drive: string): string | null;
+}
+
+/**
  * The runtime's Windows addon, `native/<platform>-<arch>/windows-process.node`,
  * loaded on the first call. Each method is {@link IWindowsProcessApi}'s, and
  * each throws {@link AddonLoadException} when the addon cannot be loaded, lacks
@@ -12426,6 +12487,9 @@ export declare class PseudoTerminal {
    * default.
    * @param detached Resolves when the runtime lets go of a lasting
    * pseudo-terminal; by default it never resolves.
+   * @param readFolderAsync Reads the folder of the Command Prompt that waits for
+   * input in the terminal of the process with the given id and start, or null;
+   * by default it answers null.
    * @example
    * ```ts
    * import { type IPseudoTerminalHandle, PseudoTerminal } from "@noldova/desktop.runtime";
@@ -12442,7 +12506,8 @@ export declare class PseudoTerminal {
     readForegroundGroupAsync?: (processId: number, started: Date) => Promise<number | null>,
     readForegroundAsync?: (processId: number, started: Date) => Promise<ForegroundProcess | null>,
     lastingKey?: string | null,
-    detached?: Promise<void>);
+    detached?: Promise<void>,
+    readFolderAsync?: (processId: number, started: Date) => Promise<string | null>);
 
   /**
    * The program's process id, which on Windows node-pty knows only once the
@@ -12528,6 +12593,39 @@ export declare class PseudoTerminal {
    * ```
    */
   public readForegroundProcessAsync(): Promise<ForegroundProcess | null>;
+
+  /**
+   * Reads the current folder of the Command Prompt that waits for input in
+   * the terminal, on Windows. It asks Windows for the folder of the process
+   * itself, never the printed prompt. It starts at the terminal's program and
+   * goes on to its only child while that is a Command Prompt too; with any
+   * other child, such as a running program or one `start` opened, it answers
+   * null. Only `cmd.exe` in Windows' own `System32` and `SysWOW64` folders
+   * counts. A batch file runs inside `cmd.exe` without a child, so a folder
+   * alone doesn't tell that the prompt waits.
+   *
+   * The folder can be on a network drive or a share, and opening it can wait
+   * or send the person's sign-in to that server; see
+   * {@link WindowsDriveReader.readTarget}.
+   *
+   * @returns The folder's full path, without a backslash at its end except
+   * for a drive's root; null on macOS and Linux, once the program has exited,
+   * when the terminal runs anything but a Command Prompt, when a process
+   * can't be opened, such as one with administrator rights, when the folder
+   * can't be read whole, and for a pseudo-terminal built without the reader.
+   * @throws {AddonLoadException} When the runtime's Windows addon cannot be
+   * loaded.
+   * @example
+   * ```ts
+   * import type { PseudoTerminal } from "@noldova/desktop.runtime";
+   *
+   * export async function isAtPromptAsync(terminal: PseudoTerminal, line: string): Promise<boolean> {
+   *   const folder = await terminal.readCommandPromptFolderAsync();
+   *   return folder !== null && line.startsWith(`${folder}>`);
+   * }
+   * ```
+   */
+  public readCommandPromptFolderAsync(): Promise<string | null>;
 
   /**
    * Calls the listener with each piece of the program's output. The first

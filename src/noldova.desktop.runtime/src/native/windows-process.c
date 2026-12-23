@@ -38,12 +38,23 @@
 #define PARAMETERS_ENVIRONMENT_OFFSET 0x80
 #define PARAMETERS_ENVIRONMENT_SIZE_OFFSET 0x3F0
 #define ENVIRONMENT_LIMIT (16 * 1024 * 1024)
+#define PARAMETERS_FOLDER_OFFSET 0x38
+#define PEB32_PARAMETERS_OFFSET 0x10
+#define PARAMETERS32_FOLDER_OFFSET 0x24
+#define FOLDER_LENGTH 4096
+#define DRIVE_TARGET_LENGTH 32768
 
 #if !defined(_WIN64)
 #error "The Windows process addon reads another process's environment only in 64-bit builds."
 #endif
 
 typedef NTSTATUS (NTAPI *query_information_process)(HANDLE, PROCESSINFOCLASS, PVOID, ULONG, PULONG);
+
+typedef struct {
+  USHORT Length;
+  USHORT MaximumLength;
+  ULONG Buffer;
+} unicode_string_32;
 
 typedef struct {
   napi_async_work work;
@@ -440,6 +451,64 @@ static napi_value read_environment(napi_env env, napi_callback_info info) {
   return result;
 }
 
+static const BYTE *find_current_folder(HANDLE handle, query_information_process query, bool *is_32_bit) {
+  PROCESS_BASIC_INFORMATION basic;
+  ULONG_PTR peb32 = 0;
+  ULONG parameters32;
+  BYTE *parameters;
+  if (query(handle, ProcessWow64Information, &peb32, sizeof(peb32), NULL) < 0)
+    return NULL;
+  *is_32_bit = peb32 != 0;
+  if (*is_32_bit)
+    return read_memory(handle, (const BYTE *)peb32 + PEB32_PARAMETERS_OFFSET, &parameters32, sizeof(parameters32)) && parameters32 != 0
+      ? (const BYTE *)(ULONG_PTR)parameters32 + PARAMETERS32_FOLDER_OFFSET : NULL;
+  return query(handle, ProcessBasicInformation, &basic, sizeof(basic), NULL) >= 0 && basic.PebBaseAddress != NULL
+      && read_memory(handle, (const BYTE *)basic.PebBaseAddress + offsetof(PEB, ProcessParameters), &parameters, sizeof(parameters)) && parameters != NULL
+    ? parameters + PARAMETERS_FOLDER_OFFSET : NULL;
+}
+
+static bool read_folder_text(HANDLE handle, const BYTE *address, bool is_32_bit, USHORT *length, const BYTE **text) {
+  UNICODE_STRING folder;
+  unicode_string_32 folder32;
+  if (is_32_bit) {
+    if (!read_memory(handle, address, &folder32, sizeof(folder32)))
+      return false;
+    *length = folder32.Length;
+    *text = (const BYTE *)(ULONG_PTR)folder32.Buffer;
+    return true;
+  }
+  if (!read_memory(handle, address, &folder, sizeof(folder)))
+    return false;
+  *length = folder.Length;
+  *text = (const BYTE *)folder.Buffer;
+  return true;
+}
+
+static napi_value read_current_folder(napi_env env, napi_callback_info info) {
+  HANDLE handle;
+  const BYTE *address;
+  const BYTE *text;
+  const BYTE *text_after;
+  USHORT length;
+  USHORT length_after;
+  bool is_32_bit = false;
+  WCHAR folder[FOLDER_LENGTH];
+  napi_value result;
+  query_information_process query = (query_information_process)(void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationProcess");
+  if (!read_handle(env, info, &handle))
+    return NULL;
+  if (query == NULL)
+    return to_null(env);
+  address = find_current_folder(handle, query, &is_32_bit);
+  if (address == NULL || !read_folder_text(handle, address, is_32_bit, &length, &text)
+      || length == 0 || length % sizeof(WCHAR) != 0 || length > sizeof(folder) || text == NULL
+      || !read_memory(handle, text, folder, length)
+      || !read_folder_text(handle, address, is_32_bit, &length_after, &text_after)
+      || length_after != length || text_after != text)
+    return to_null(env);
+  return napi_create_string_utf16(env, (const char16_t *)folder, length / sizeof(WCHAR), &result) == napi_ok ? result : fail(env);
+}
+
 static napi_value terminate_process(napi_env env, napi_callback_info info) {
   HANDLE handle;
   if (!read_handle(env, info, &handle))
@@ -574,6 +643,29 @@ static WCHAR *read_path(napi_env env, napi_callback_info info) {
     return NULL;
   }
   return path;
+}
+
+static napi_value read_drive_target(napi_env env, napi_callback_info info) {
+  napi_value result;
+  WCHAR *target;
+  DWORD length;
+  WCHAR *drive = read_path(env, info);
+  if (drive == NULL)
+    return NULL;
+  target = malloc(DRIVE_TARGET_LENGTH * sizeof(WCHAR));
+  if (target == NULL) {
+    free(drive);
+    napi_throw_error(env, NULL, "The Windows process addon could not allocate memory for a drive's target.");
+    return NULL;
+  }
+  length = QueryDosDeviceW(drive, target, DRIVE_TARGET_LENGTH);
+  free(drive);
+  if (length == 0)
+    result = to_null(env);
+  else if (napi_create_string_utf16(env, (const char16_t *)target, NAPI_AUTO_LENGTH, &result) != napi_ok)
+    result = fail(env);
+  free(target);
+  return result;
 }
 
 static napi_value open_file_for_reading(napi_env env, napi_callback_info info) {
@@ -744,6 +836,8 @@ NAPI_MODULE_INIT() {
     { "verifySignatureAsync", NULL, verify_signature, NULL, NULL, NULL, napi_enumerable, NULL },
     { "findTcpOwner", NULL, find_tcp_owner, NULL, NULL, NULL, napi_enumerable, NULL },
     { "readEnvironment", NULL, read_environment, NULL, NULL, NULL, napi_enumerable, NULL },
+    { "readCurrentFolder", NULL, read_current_folder, NULL, NULL, NULL, napi_enumerable, NULL },
+    { "readDriveTarget", NULL, read_drive_target, NULL, NULL, NULL, napi_enumerable, NULL },
     { "readEnvironmentKey", NULL, read_environment_key, NULL, NULL, NULL, napi_enumerable, NULL }
   };
   return napi_define_properties(env, exports, sizeof(functions) / sizeof(functions[0]), functions) == napi_ok ? exports : fail(env);
