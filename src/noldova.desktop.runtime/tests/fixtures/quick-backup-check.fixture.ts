@@ -17,6 +17,7 @@ import { type IDailyBackupRepair, ProcessExit, type ProcessRequest } from "@nold
 import type { IBackupCheck } from "../../src/interfaces/i-backup-check.js";
 import type { IBackupCheckStarter } from "../../src/interfaces/i-backup-check-starter.js";
 import { Resources } from "../../src/resources.js";
+import { BackupRepairFixture } from "./backup-repair.fixture.js";
 
 export class QuickBackupCheckFixture implements IBackupCheckStarter {
   public static readonly COMPARISON: string = "compare";
@@ -27,8 +28,8 @@ export class QuickBackupCheckFixture implements IBackupCheckStarter {
   public onStart: (what: string, file: string) => string | null = () => null;
   public beforeStartAsync: () => Promise<void> = () => Promise.resolve();
 
-  public static createRepair(repairAsync: IDailyBackupRepair["repairAsync"] = () => Promise.resolve()): IDailyBackupRepair {
-    return { script: QuickBackupCheckFixture.COMPARISON, repairAsync };
+  public static createRepair(repairAsync?: IDailyBackupRepair["repairAsync"]): IDailyBackupRepair {
+    return new BackupRepairFixture(QuickBackupCheckFixture.COMPARISON, repairAsync);
   }
 
   public static readNames(file: string): readonly string[] {

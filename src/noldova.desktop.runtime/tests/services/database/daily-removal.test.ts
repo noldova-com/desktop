@@ -47,7 +47,7 @@ export class DailyRemovalTests {
     const flushing = mock.method(FileFlush, "flushAsync", async (file: string): Promise<void> => {
       flushed.push(path.basename(file));
       if (flushed.length === 2)
-        await disturbAsync(what, older, covering, newest);
+        await DailyRemovalTests.disturbAsync(what, older, covering, newest);
     });
     try {
       await DailyRemoval.runAsync(folder.path, "notes-daily-", [new DailyRemoval(older, [covering])], newest, output);
@@ -84,21 +84,21 @@ export class DailyRemovalTests {
 
     Assert.isFalse(Object.isNull(await KnownFile.readAsync(backup.file)));
   }
-}
 
-async function disturbAsync(what: string, older: KnownFile, covering: KnownFile, newest: KnownFile): Promise<void> {
-  if (what === "the one to delete is written to")
-    await appendFile(older.file, "more");
-  if (what === "the one that covers it is written to")
-    await appendFile(covering.file, "more");
-  if (what === "the newest is written to")
-    await appendFile(newest.file, "more");
-  if (what === "the one that covers it goes")
-    await rm(covering.file);
-  if (what === "another file has the name of the newest") {
-    await writeFile(`${newest.file}.other`, "backup");
-    await rename(`${newest.file}.other`, newest.file);
+  private static async disturbAsync(what: string, older: KnownFile, covering: KnownFile, newest: KnownFile): Promise<void> {
+    if (what === "the one to delete is written to")
+      await appendFile(older.file, "more");
+    if (what === "the one that covers it is written to")
+      await appendFile(covering.file, "more");
+    if (what === "the newest is written to")
+      await appendFile(newest.file, "more");
+    if (what === "the one that covers it goes")
+      await rm(covering.file);
+    if (what === "another file has the name of the newest") {
+      await writeFile(`${newest.file}.other`, "backup");
+      await rename(`${newest.file}.other`, newest.file);
+    }
+    if (what === "a flush fails")
+      throw new TypeError("Fixture could not flush");
   }
-  if (what === "a flush fails")
-    throw new TypeError("Fixture could not flush");
 }

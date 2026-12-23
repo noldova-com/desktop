@@ -18,6 +18,7 @@ import { FilePresence } from "../files/file-presence.js";
 import { OneStepFile } from "../files/one-step-file.js";
 import type { BackupChecks } from "./backup-checks.js";
 import type { BackupFileName } from "./backup-file-name.js";
+import { DailyBaseline } from "./daily-baseline.js";
 import { DailyReading } from "./daily-reading.js";
 import { DailyRemoval } from "./daily-removal.js";
 import { DailySeries } from "./daily-series.js";
@@ -49,7 +50,7 @@ export class DailyJudgement {
 
   public async judgeCopyAsync(copy: string): Promise<DailyVerdict> {
     const series = await this.readSeriesAsync();
-    const verdict = await this.judgeAsync(series, series.names, copy, true);
+    const verdict = await this.judgeAsync(series, series.names, DailyBaseline.ofCopy(copy));
     this.repairable = verdict.staying;
     return verdict;
   }
@@ -63,8 +64,8 @@ export class DailyJudgement {
     if (series.names.length < 2)
       return DailyVerdict.decide([]);
     const newest = await this.findHealthyAsync(series);
-    const older = series.names.filter(t => t.name !== newest?.name.name);
-    const verdict = await this.judgeAsync(series, older, newest?.known.file ?? null, newest?.name.isProtected === true);
+    const others = series.names.filter(t => t.name !== newest?.name.name);
+    const verdict = await this.judgeAsync(series, others, DailyBaseline.ofNewest(newest));
     if (!Object.isNull(newest))
       await this.removeInTurnAsync(verdict.removals, newest.known);
     return verdict;
@@ -77,7 +78,7 @@ export class DailyJudgement {
       return [];
     const released: JudgedBackup[] = [];
     for (const backup of wanted.filter(t => t.name.name !== newest.name.name)) {
-      const current = await this.judgeOneAsync(series, backup.name, newest.known.file, newest.name.isProtected);
+      const current = await this.judgeOneAsync(series, backup.name, DailyBaseline.ofNewest(newest));
       if (Object.isNull(current) || current.id !== backup.id)
         continue;
       await OneStepFile.replaceAsync(`${backup.known.file}${Resources.letGoSuffix}`, `${current.id}${Resources.lineSeparator}`);
@@ -101,10 +102,10 @@ export class DailyJudgement {
     return DailyRemoval.runAsync(this.folder, Resources.formatDailyBackupSeries(this.owner), removals, baseline, this.diagnostics);
   }
 
-  private async judgeAsync(series: DailySeries, names: readonly BackupFileName[], baseline: string | null, isProtected: boolean): Promise<DailyVerdict> {
+  private async judgeAsync(series: DailySeries, names: readonly BackupFileName[], baseline: DailyBaseline): Promise<DailyVerdict> {
     const judged: JudgedBackup[] = [];
     for (const name of names) {
-      const backup = await this.judgeOneAsync(series, name, baseline, isProtected);
+      const backup = await this.judgeOneAsync(series, name, baseline);
       if (!Object.isNull(backup))
         judged.push(backup);
     }
@@ -114,22 +115,25 @@ export class DailyJudgement {
     return verdict;
   }
 
-  private async judgeOneAsync(series: DailySeries, name: BackupFileName, baseline: string | null,
-    isProtected: boolean): Promise<JudgedBackup | null> {
+  private async judgeOneAsync(series: DailySeries, name: BackupFileName, baseline: DailyBaseline): Promise<JudgedBackup | null> {
+    if (baseline.isBefore(name)) {
+      const unread = await this.readAsync(series, name);
+      return Object.isNull(unread) ? null : JudgedBackup.ofUnread(name, unread.known, unread.problem);
+    }
     const file = series.locate(name);
-    if (Object.isNull(this.repair) || (name.isProtected && !isProtected)) {
+    if (Object.isNull(this.repair) || (name.isProtected && !baseline.isProtected)) {
       const known = await KnownFile.readAsync(file);
       if (Object.isNull(known))
         return null;
-      const isPromised = series.isProtected || Object.isNull(baseline);
+      const isPromised = series.isProtected || Object.isNull(baseline.file);
       return isPromised ? JudgedBackup.ofUnread(name, known, Resources.heldNotCompared) : JudgedBackup.ofReplaced(name, known);
     }
     const reading = await this.readAsync(series, name);
     if (Object.isNull(reading))
       return null;
-    if (Object.isNull(reading.content) || Object.isNull(baseline))
+    if (Object.isNull(reading.content) || Object.isNull(baseline.file))
       return JudgedBackup.ofUnread(name, reading.known, reading.problem);
-    const missing = await this.checks.compareAsync(this.repair.script, baseline, file, this.signal);
+    const missing = await this.checks.compareAsync(this.repair.script, baseline.file, file, this.signal);
     this.signal.throwIfAborted();
     if (Object.isNull(missing))
       return JudgedBackup.ofUnread(name, reading.known, Resources.heldNotCompared);

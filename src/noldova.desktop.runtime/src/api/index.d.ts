@@ -9080,7 +9080,8 @@ export interface IModuleDailyBackup {
 
   /**
    * Deletes kept backups, once the person was asked and agreed. It reads and compares each again, and deletes one only when its content and what
-   * the newest backup lacks of it are exactly what the person was shown; any other stays and is listed as it is now. A backup the database was restored from is no longer listed then, but stays until the restored database has proven itself.
+   * the newest backup lacks of it are exactly what the person was shown; any other stays and is listed as it is now. A backup the database was
+   * restored from is no longer listed then, but stays until the restored database has proven itself.
    *
    * @param ids The {@link HeldBackup.id} of each backup the question named.
    * @returns A promise of whether all of them are gone, which is `false` when one couldn't be deleted, has changed or is kept for another loss

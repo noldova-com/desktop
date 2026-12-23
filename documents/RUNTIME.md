@@ -492,8 +492,8 @@ SQLite holds every durable record.
   A daily backup never pushes out a migration's or an update's copy, nor they a daily one, and the seven days above never remove it.
   A module can have each new daily backup compared with the older ones, for a loss SQLite's check doesn't see: its script runs in a process of its own on both files, and what it writes goes to the module, which brings the missing data back into the running database.
   A new backup is protected when the module gives a script, or when any daily backup of the module in the folder is protected already, so protection never ends by itself.
-  The name of one that isn't protected says so, as `<owner>-daily-<number>-unprotected-<timestamp>.sqlite`; every other name counts as protected, also one without a number, which counts as older than every numbered one.
-  As long as every daily backup of a module is unprotected and it gives no script, each new one simply replaces the others: nothing is promised about data that such a module's database lost.
+  The name of one that isn't protected says so, as `<owner>-daily-<number>-unprotected-<timestamp>.sqlite`; so does a name without a number, as the versions wrote it that compared nothing, and it counts as older than every numbered one; every other name counts as protected, also one that can't be understood.
+  As long as every daily backup of a module is unprotected and it gives no script, each new one simply replaces the older ones, while a newer one that couldn't be read stays until the next: nothing is promised about data that such a module's database lost.
   Otherwise the runtime judges every daily backup anew before the new copy gets its name, and notes nothing about the result: each older one passes the full check itself and is then compared with the copy.
   Then it decides one at a time, the oldest first, against those that still stay: a backup isn't needed when each piece the copy lacks of it is in another protected one that stays, so of equal ones the newest stays.
   A backup that couldn't be read or compared stays, and never counts as having a piece.

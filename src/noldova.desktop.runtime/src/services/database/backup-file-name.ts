@@ -33,7 +33,7 @@ export class BackupFileName {
     if (Object.isNull(match))
       return null;
     const position = Object.isUndefined(match[1]) ? 0 : Number(match[1]);
-    return new BackupFileName(name, String(match.at(-1)), position, isDaily, isDaily && match[2] !== Resources.unprotectedMark);
+    return new BackupFileName(name, String(match.at(-1)), position, isDaily, isDaily && !Object.isUndefined(match[1]) && match[2] !== Resources.unprotectedMark);
   }
 
   public static isLeftover(name: string): boolean {

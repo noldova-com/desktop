@@ -29,7 +29,7 @@ export class BackupFileNameTests {
     const parsed = names.map(t => BackupFileName.parse(`notes-daily-${t}.sqlite`, "notes-daily-"));
     const known = parsed.filter(t => !Object.isNull(t));
 
-    Assert.areEqual("12 false,9 true,0 true,null,null", parsed.map(t => Object.isNull(t) ? "null" : `${t.position} ${String(t.isProtected)}`).join());
+    Assert.areEqual("12 false,9 true,0 false,null,null", parsed.map(t => Object.isNull(t) ? "null" : `${t.position} ${String(t.isProtected)}`).join());
     Assert.areEqual("0,9,12", known.sort((a, b) => a.compareNumber(b)).map(t => t.position).join());
     Assert.isTrue(known.every(t => t.isDaily));
     const same = ["9-20261012T080910Z", "9-20261011T080910Z"]
