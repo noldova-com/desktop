@@ -6,15 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import fs, { existsSync } from "node:fs";
-import { mkdir, readdir, writeFile } from "node:fs/promises";
+import fs, { existsSync, writeFileSync } from "node:fs";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { mock } from "node:test";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
 import { BackupGuard } from "../../../src/services/database/backup-guard.js";
 import { BackupRecord } from "../../../src/services/database/backup-record.js";
@@ -233,6 +233,35 @@ export class BackupRetentionTests {
   }
 
   @TestMethod
+  @TestData("a newer one replaces")
+  @TestData("the person lets go")
+  @TestData("had its seven days")
+  public async keepsABackupThatARestoreProtectsWhileItsDeletionIsTriedAgain(which: string): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const stuck = await BackupRetentionTests.writeStuckAsync(folder.path);
+    const file = path.join(folder.path, stuck);
+    if (which === "the person lets go")
+      await writeFile(`${file}-held`, String.empty);
+    const output = new TextOutputFixture();
+    let isGone = false;
+
+    await BackupRetentionTests.failingRemovalAsync(file, async () => {
+      if (which === "a newer one replaces")
+        await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output, new Set<string>());
+      else if (which === "had its seven days")
+        await BackupRetention.removeUnneededAsync(file, 7, output);
+      else
+        isGone = await BackupRetention.removeHeldAsync(file, output);
+    }, 1, () => writeFileSync(`${file}-restored`, "20261019T110000Z\n"));
+
+    Assert.areEqual(`${BackupRetentionTests.HEADER}${stuck}`, await readFile(file, "utf8"), which);
+    Assert.isTrue(existsSync(`${file}-record`) && existsSync(`${file}-restored`));
+    Assert.isFalse(existsSync(`${file}-held`));
+    Assert.areEqual(which === "the person lets go", isGone);
+    Assert.areEqual(String.empty, output.text);
+  }
+
+  @TestMethod
   public async keepsACopyNoLongerNeededThatItCannotRemove(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const copy = "desktop-before-migration-2-20261001T080910Z.sqlite";
@@ -263,11 +292,15 @@ export class BackupRetentionTests {
     Assert.isTrue(output.text.startsWith(said), output.text);
   }
 
-  private static async failingRemovalAsync(file: string, action: () => Promise<void>, failures: number = Number.POSITIVE_INFINITY): Promise<void> {
+  private static async failingRemovalAsync(file: string, action: () => Promise<void>, failures: number = Number.POSITIVE_INFINITY,
+    onFailure: () => void = () => undefined): Promise<void> {
     const rm = fs.promises.rm;
-    const removal = mock.method(fs.promises, "rm", (target: fs.PathLike, options?: fs.RmOptions): Promise<void> => String(target) === file && failures-- > 0
-      ? Promise.reject(Object.assign(new Error(`EBUSY: resource busy or locked, unlink '${file}'`), { code: "EBUSY" }))
-      : rm(target, options));
+    const removal = mock.method(fs.promises, "rm", (target: fs.PathLike, options?: fs.RmOptions): Promise<void> => {
+      if (String(target) !== file || failures-- <= 0)
+        return rm(target, options);
+      onFailure();
+      return Promise.reject(Object.assign(new Error(`EBUSY: resource busy or locked, unlink '${file}'`), { code: "EBUSY" }));
+    });
     syncBuiltinESMExports();
     try {
       await action();

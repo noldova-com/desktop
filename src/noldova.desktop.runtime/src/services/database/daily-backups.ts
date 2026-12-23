@@ -103,14 +103,10 @@ export class DailyBackups {
       signal.throwIfAborted();
       const series = Resources.formatDailyBackupSeries(entry.owner);
       const repair = new DailyRepair(this.directory.backupsFolder, series, entry.repair, moment, signal, this.diagnostics);
-      if (await repair.isFullAsync()) {
-        await repair.retryAsync(checks);
-        if (await repair.isFullAsync()) {
-          entry.settle(moment, null, false, Resources.dailyBackupPeriod);
-          return;
-        }
+      if (!await repair.prepareAsync(checks)) {
+        entry.settle(moment, null, false, Resources.dailyBackupPeriod);
+        return;
       }
-      await repair.holdAsync();
       const problem = await new DailyCopy(file, this.directory.backupsFolder, signal, this.diagnostics).makeAsync(entry.owner, target, checks);
       if (!Object.isNull(problem)) {
         this.settleDamaged(entry, file, moment, problem);

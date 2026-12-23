@@ -101,9 +101,12 @@ export class BackupRetention {
   }
 
   public static async removeHeldAsync(file: string, diagnostics: Writable): Promise<boolean> {
-    const isProtected = await FilePresence.existsAsync(`${file}${Resources.restoredSuffix}`);
-    await BackupRetention.removeAsync(file, isProtected ? [Resources.heldSuffix] : [String.empty, ...Resources.backupSideSuffixes], diagnostics);
-    return !await FilePresence.existsAsync(isProtected ? `${file}${Resources.heldSuffix}` : file);
+    await BackupRetention.removeAsync(file, [String.empty, ...Resources.backupSideSuffixes], diagnostics);
+    if (!await FilePresence.existsAsync(file))
+      return true;
+    if (await FilePresence.existsAsync(`${file}${Resources.restoredSuffix}`))
+      await BackupRetention.removeAsync(file, [Resources.heldSuffix], diagnostics);
+    return !await FilePresence.existsAsync(`${file}${Resources.heldSuffix}`);
   }
 
   private static async removeOlderAsync(
@@ -193,18 +196,21 @@ export class BackupRetention {
   private static async removeAsync(file: string, suffixes: readonly string[], diagnostics: Writable): Promise<void> {
     try {
       for (const suffix of suffixes)
-        await BackupRetention.discardAsync(`${file}${suffix}`);
+        if (!await BackupRetention.discardAsync(`${file}${suffix}`))
+          return;
     }
     catch (error) {
       diagnostics.write(Resources.formatOlderBackupNotRemoved(file, String(error)));
     }
   }
 
-  private static async discardAsync(file: string): Promise<void> {
+  private static async discardAsync(file: string): Promise<boolean> {
     for (let attempt = 1; ; attempt++) {
+      if (await FilePresence.existsAsync(`${file}${Resources.restoredSuffix}`))
+        return false;
       try {
         await rm(file, { force: true });
-        return;
+        return true;
       }
       catch (error) {
         if (attempt >= Resources.replaceAttempts || !SystemErrorCode.isAny(error, Resources.busyFileErrorCodes))

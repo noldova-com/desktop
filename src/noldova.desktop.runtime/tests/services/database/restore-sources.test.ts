@@ -133,6 +133,19 @@ export class RestoreSourcesTests {
   }
 
   @TestMethod
+  public async protectsOnlyABackupThatIsStillThere(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, RestoreSourcesTests.DAILY);
+
+    const missing = await Assert.throwsAsync(() => RestoreSources.protectAsync(file, "20261002T080000Z"), Error);
+    await writeFile(file, "backup");
+    await RestoreSources.protectAsync(file, "20261002T080000Z");
+
+    Assert.isTrue(missing.message.includes("ENOENT"), missing.message);
+    Assert.areEqual("20261002T080000Z\n", await readFile(`${file}-restored`, "utf8"));
+  }
+
+  @TestMethod
   public async saysWhenItCannotCount(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const output = new TextOutputFixture();

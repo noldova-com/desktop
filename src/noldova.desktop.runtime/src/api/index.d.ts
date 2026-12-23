@@ -8984,8 +8984,9 @@ export interface IDailyBackupRepair {
    * @param backup The older backup's path, to open only to read.
    * @param missing What the script wrote.
    * @param signal Aborted when the daily backup is turned off or the runtime stops.
-   * @returns A promise of whether everything is back; the older backup then goes. With `false`, or when it rejects, the older backup stays and
-   * the next daily backup tries again, up to seven times. After that the backup still stays, until the person lets it go or restores it.
+   * @returns A promise of whether everything is back; the older backup then goes once the next daily backup has all of it. With `false`, when
+   * it rejects or when something is still missing then, the older backup stays and the next daily backup tries again, up to seven times.
+   * After that the backup still stays, until the person lets it go or restores it.
    */
   repairAsync(backup: string, missing: string, signal: AbortSignal): Promise<boolean>;
 }
@@ -9047,6 +9048,7 @@ export interface IModuleDailyBackup {
   /**
    * Deletes kept backups, once the person was asked and agreed. It deletes only those whose times are given, so one that is kept only after the
    * question stays. A backup the database was restored from is no longer held then, but stays until the restored database has proven itself.
+   * The runtime keeps no backup for the same loss again.
    *
    * @param madeAt The {@link HeldBackup.madeAt} of each backup the question named.
    * @returns A promise of whether all of them are gone, which is `false` when one couldn't be deleted.

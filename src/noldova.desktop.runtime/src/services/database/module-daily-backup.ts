@@ -20,6 +20,7 @@ import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
 import { BackupHold } from "./backup-hold.js";
 import { BackupRetention } from "./backup-retention.js";
+import { LetGoLosses } from "./let-go-losses.js";
 
 export class ModuleDailyBackup implements IModuleDailyBackup, Disposable {
   private readonly folder: string;
@@ -84,9 +85,12 @@ export class ModuleDailyBackup implements IModuleDailyBackup, Disposable {
   }
 
   public async letGoAsync(madeAt: readonly string[]): Promise<boolean> {
+    const losses = new LetGoLosses(this.folder, Resources.formatDailyBackupSeries(this.owner));
     let isGone = true;
-    for (const hold of (await this.listHoldsAsync()).filter(t => madeAt.includes(t.madeAt)))
+    for (const hold of (await this.listHoldsAsync()).filter(t => madeAt.includes(t.madeAt))) {
+      await losses.addAsync([path.basename(hold.file), ...Object.isNull(hold.loss) ? [] : [hold.loss]]);
       isGone = await BackupRetention.removeHeldAsync(hold.file, this.diagnostics) && isGone;
+    }
     this.triedAt = null;
     this.tell();
     this.wake(this);
@@ -133,7 +137,7 @@ export class ModuleDailyBackup implements IModuleDailyBackup, Disposable {
   }
 
   private async listHoldsAsync(): Promise<readonly BackupHold[]> {
-    return (await BackupHold.listAsync(this.folder, Resources.formatDailyBackupSeries(this.owner))).filter(t => t.isSettled);
+    return (await BackupHold.listAsync(this.folder, Resources.formatDailyBackupSeries(this.owner))).filter(t => t.isShown);
   }
 
   private static isWithin(earlier: Date, moment: Date, period: number): boolean {

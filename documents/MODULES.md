@@ -318,6 +318,7 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
 - Turning it off keeps the backups that are there.
 - `dailyBackup.repairWith(repair)` lets a module bring back what its database lost while SQLite's check still passes.
   `repair.script` is JavaScript source that opens the new backup (`process.argv[1]`) and the older one (`process.argv[2]`) only to read and writes what the new one lacks, or nothing; `repair.repairAsync(backup, missing, signal)` writes that back and says whether everything is back.
+  The next daily backup shows whether that is so, and only then does the older backup go.
   Look again before writing: the module may have changed or deleted the data since the backup was made.
 - The status's `held` lists the older backups that are kept because the database lacks something they have, with each one's time and size.
   Ask the person before `dailyBackup.letGoAsync(madeAt)` deletes them, and name the date of each: it deletes only those whose times it gets.

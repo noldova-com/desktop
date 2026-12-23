@@ -60,10 +60,8 @@ export class RestoreSteps {
   }
 
   public async finishAsync(): Promise<void> {
-    if (this.isRestored) {
+    if (this.isRestored)
       await this.source.protectAsync(this.request.backup);
-      await this.releaseBackupAsync();
-    }
     else if (!Object.isNull(this.damagedFolder))
       await this.drive.removeEmptyFolderAsync(this.damagedFolder);
     const request = RestoreRequest.locate(this.file);
@@ -71,10 +69,12 @@ export class RestoreSteps {
     if (!Object.isNull(print))
       await this.drive.removeAsync(request, print, () => this.requireSettledAsync());
     await this.drive.flushFolderAsync(path.dirname(this.file));
-    if ((await this.files.readAsync(this.file)).equals(this.settled))
-      return;
-    await this.enterAsync(this.request);
-    throw new RestoreUnfinishedException(this.file, new ExceptionOptions(Resources.restoredFilesUnknown));
+    if (!(await this.files.readAsync(this.file)).equals(this.settled)) {
+      await this.enterAsync(this.request);
+      throw new RestoreUnfinishedException(this.file, new ExceptionOptions(Resources.restoredFilesUnknown));
+    }
+    if (this.isRestored)
+      await this.releaseBackupAsync();
   }
 
   private async releaseBackupAsync(): Promise<void> {

@@ -695,7 +695,7 @@ export class RuntimeHost implements IIdleParticipant {
       if (Object.isUndefined(backup))
         return;
       const request = new RestoreRequest(backup.name, Resources.formatTimestamp(new Date()));
-      const protectAsync = (): Promise<void> => RestoreSources.markAsync(path.join(directory.backupsFolder, backup.name), request.stamp);
+      const protectAsync = (): Promise<void> => RestoreSources.protectAsync(path.join(directory.backupsFolder, backup.name), request.stamp);
       isAsked = await request.askAsync(database, protectAsync, confirm, accept, this.log.diagnostics);
       if (!isAsked)
         return;

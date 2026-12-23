@@ -491,15 +491,22 @@ SQLite holds every durable record.
   A daily backup without a record is one that a quit or a crash left unfinished: the next try removes it before it looks for room.
   A daily backup never pushes out a migration's or an update's copy, nor they a daily one, and the seven days above never remove it.
   A module can have each new daily backup compared with the older one, for a loss SQLite's check doesn't see: its script runs in a process of its own on both files, and what it writes goes to the module, which brings the missing data back into the running database.
-  Until that worked, the older backup stays beside the daily ones, marked `-held` before the new copy is made, so a crash or an update in between doesn't let it go.
+  The older backup stays beside the daily ones, marked `-held` before the new copy is made, until a later daily backup that passed its check has everything it has; a crash or an update in between doesn't let it go.
+  When the module says that its repair worked, the backup is no longer named to the person, but it stays until the next daily backup shows that everything is back.
+  When something is still missing then, that counts as a try that didn't work.
+  A held backup that fails the full check itself is never used for a repair, and stays.
   The mark gets a flushed line for each daily backup whose repair didn't work, with the day and a digest of what is missing, never the values, so a restart knows the loss and says it once.
   After seven such days the module is no longer asked, and the backup still stays: it may be the only copy of what the person lost.
   Nothing deletes a held backup by itself, not a cleanup, a lack of space or a module that no longer repairs.
-  It is let go when the repair worked, when the person restores that backup, or when the person lets it go in the module's settings.
-  A restore ends it as its last step before the request goes, so a restore that didn't work, or was cut, leaves the backup held.
+  It ends when a later backup has everything it has, when the person restores that backup, or when the person lets it go in the module's settings.
+  A restore ends it as its very last step, once the request is gone, the folder is flushed and the database was looked at again, so a restore that didn't work, or was cut, leaves the backup held.
   Letting a backup go deletes it, unless its `-restored` file still protects it: then only the hold ends.
-  Each loss holds one backup: an older backup whose loss a held one already covers goes.
+  Before that, `<owner>-daily-let-go` notes the backup's name and the digest of its loss, and nothing is held again for either.
+  Each loss holds one backup: an older one for the same loss goes only once the held one passed the full check again and still has all of what is missing.
   At most three are held, because each is a full copy of the database on the person's drive; with three, no new daily backup is made until one of them goes, and the module can read that as the reason.
+  A backup whose comparison was cut short counts too: before a fourth would stay, the waiting ones are compared with the last backup, and no new copy is made until that is done.
+  Only while a repair of one of three waits for its proof is a further copy made beside them.
+  Each try to delete a backup first looks whether a restore protects it, and a restore looks that the backup is still there once it protects it.
   Before the copy, the drive needs room for the database and its log plus a tenth and 100 MB, on every system; between its steps, for what is left to copy plus 100 MB.
   When there is less, the copy stops, the older backup stays, the module can read why, and the next try comes an hour later, as after any other failure.
   A quit, or turning it off, stops the copy or its check at once and leaves nothing behind.
