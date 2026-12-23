@@ -8512,8 +8512,9 @@ export interface IShellSaves {
   /**
    * Starts the thread that writes, and stops the database's own connection from copying the log into the file; the
    * other thread starts with the first change that needs it. {@link IShellSaves.saveAsync} calls it too. Calling it
-   * again does nothing. When the thread that flushes ends by a failure, the diagnostics say why and the database's own
-   * connection copies the log again.
+   * again does nothing. When the thread that writes can't start, the first change tries again and answers why. When the
+   * thread that flushes can't start or ends by a failure, the diagnostics say why and the database's own connection
+   * copies the log again.
    *
    * @throws Error synchronously when the database is closed.
    * @example

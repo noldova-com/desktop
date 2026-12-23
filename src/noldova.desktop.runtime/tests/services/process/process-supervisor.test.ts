@@ -1065,10 +1065,11 @@ export class ProcessSupervisorTerminalsTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
     const library = new PseudoTerminalLibraryFixture();
+    const saving = mock.method(settings.database.shellSaves, "saveAsync");
 
     const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTerminalsTests.request(library, folder.path, [ProgramFixture.ENVIRONMENT]));
     const listed = processes.programs.map(t => `${t.moduleId} ${t.processId}`).join(",");
-    const records = (await ProcessSupervisorFixture.recordsAsync(settings)).length;
+    const records = saving.mock.calls.flatMap(t => t.arguments[0].map(u => `${String(u.values[1])} ${String(u.values[2])}`)).join(",");
     const output = ProcessSupervisorTerminalsTests.collect(terminal);
     const exit = await terminal.exited;
     await ProcessSupervisorFixture.outputAsync(terminal, output, () => output().includes("\n"));
@@ -1077,7 +1078,7 @@ export class ProcessSupervisorTerminalsTests {
 
     Assert.isTrue(exit.isClean);
     Assert.areEqual(`notes ${terminal.processId}`, listed);
-    Assert.areEqual(1, records);
+    Assert.areEqual(`notes ${terminal.processId}`, records);
     Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
     Assert.areEqual(`[["${ProcessSupervisorTerminalsTests.KEPT}","whole"]]`, JSON.stringify(JsonReader.parse(output()).readValue("kept")));
     Assert.areEqual(`xterm-256color 80x24 ${folder.path} true false`, `${options?.name} ${options?.cols}x${options?.rows} ${options?.cwd} ${options?.useConptyDll} ${options?.conptyInheritCursor}`);

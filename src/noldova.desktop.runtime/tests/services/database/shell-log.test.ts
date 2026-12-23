@@ -14,6 +14,7 @@ import type { Worker } from "node:worker_threads";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { HeldLogFixture } from "../../fixtures/held-log.fixture.js";
 import { LoggedNotesFixture } from "../../fixtures/logged-notes.fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
@@ -28,6 +29,8 @@ export class ShellLogTests {
   private static readonly WRITES: number = 250;
   private static readonly PAUSE_MILLISECONDS: number = 20;
   private static readonly WAIT_LIMIT_MILLISECONDS: number = 30_000;
+  private static readonly FILL: string = "CREATE TABLE blobs (content BLOB NOT NULL) STRICT; "
+    + "WITH RECURSIVE counted (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM counted WHERE n < 24) INSERT INTO blobs SELECT randomblob(1000000) FROM counted";
 
   @TestMethod
   public async flushesTheLogOnceForTheLastingChangesThatWaitAndNotForTheOthers(): Promise<void> {
@@ -93,7 +96,7 @@ export class ShellLogTests {
   }
 
   @TestMethod
-  public async copiesTheRestOfTheLogSoonAfterTheWritesPauseOnceAReaderHasEnded(): Promise<void> {
+  public async copiesTheRestOfTheLogOnceAReaderHasEndedAlsoWithoutAnotherWrite(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     using notes = new LoggedNotesFixture(path.join(folder.path, ShellLogTests.NAME));
     using reader = new DatabaseSync(notes.file, { readOnly: true });
@@ -104,19 +107,64 @@ export class ShellLogTests {
     reader.prepare("SELECT count(*) FROM notes").get();
 
     ShellLogTests.write(notes, log);
-    log.note(false);
     await ShellLogTests.answeredAsync(answers, 2);
     const behind = statSync(notes.log).size;
+    const before = answers.seen.join(",");
     reader.exec("COMMIT");
-    log.note(false);
-    log.note(false);
-    await ShellLogTests.answeredAsync(answers, 3);
+    const isCopied = await WaitFixture.untilAsync(() => answers.seen.at(-1) === true, ShellLogTests.WAIT_LIMIT_MILLISECONDS);
     notes.add();
     const over = statSync(notes.log).size;
     await log.endAsync();
 
-    Assert.areEqual("false,false,true", answers.seen.join(","));
+    Assert.isTrue(/^false(?:,false)+$/u.test(before), before);
+    Assert.isTrue(isCopied);
+    Assert.areEqual(1, answers.seen.filter(t => t === true).length);
     Assert.areEqual(behind, over);
+  }
+
+  @TestMethod
+  public async neverHoldsAWriterBackWhileItCopiesALongLog(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using held = new HeldLogFixture();
+    using notes = new LoggedNotesFixture(path.join(folder.path, ShellLogTests.NAME));
+    using writer = new DatabaseSync(notes.file, { timeout: 0 });
+    const log = new ShellLog(notes.database, notes.file, new TextOutputFixture());
+    log.start();
+    notes.database.exec(ShellLogTests.FILL);
+    ShellLogTests.write(notes, log);
+    const isHeld = await WaitFixture.untilAsync(() => held.isHeld, ShellLogTests.WAIT_LIMIT_MILLISECONDS);
+    const answers: boolean[] = [];
+
+    held.release();
+    const hasCopied = await WaitFixture.untilAsync(() => {
+      const isDone = held.hasCopied;
+      answers.push(ShellLogTests.canWrite(writer));
+      return isDone;
+    }, ShellLogTests.WAIT_LIMIT_MILLISECONDS, 1);
+    await log.endAsync();
+
+    Assert.isTrue(isHeld);
+    Assert.isTrue(hasCopied);
+    Assert.isTrue(answers.every(t => t), answers.join(","));
+  }
+
+  @TestMethod
+  public async saysThatTheLastFlushFailedAsItEnds(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using held = new HeldLogFixture();
+    using notes = new LoggedNotesFixture(path.join(folder.path, ShellLogTests.NAME));
+    const output = new TextOutputFixture();
+    const log = new ShellLog(notes.database, notes.file, output);
+    log.start();
+    log.note(true);
+    const isHeld = await WaitFixture.untilAsync(() => held.isHeld, ShellLogTests.WAIT_LIMIT_MILLISECONDS);
+
+    const ended = log.endAsync();
+    held.fail();
+    await ended;
+
+    Assert.isTrue(isHeld);
+    Assert.isTrue(output.text.endsWith(": disk I/O error\n"), output.text);
   }
 
   @TestMethod
@@ -169,6 +217,17 @@ export class ShellLogTests {
     for (let i = 0; i < ShellLogTests.WRITES; i++) {
       notes.database.prepare("UPDATE lengths SET length = length + 1").run();
       log.note(false);
+    }
+  }
+
+  private static canWrite(writer: DatabaseSync): boolean {
+    try {
+      writer.exec("BEGIN IMMEDIATE");
+      writer.exec("ROLLBACK");
+      return true;
+    }
+    catch {
+      return false;
     }
   }
 

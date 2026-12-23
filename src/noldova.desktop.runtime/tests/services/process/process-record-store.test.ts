@@ -7,15 +7,17 @@
  */
 
 import { DatabaseSync } from "node:sqlite";
+import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { type OwnedProcess, type ProcessSupervisor, ShellChange } from "@noldova/desktop.runtime";
+import { DataDirectory, type OwnedProcess, OwnershipLock, ProcessSupervisor, ShellChange, ShellDatabase, ShellMigrations } from "@noldova/desktop.runtime";
 
 import { HeldLogFixture } from "../../fixtures/held-log.fixture.js";
 import { ProcessSupervisorFixture } from "../../fixtures/process-supervisor.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
+import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 import type { ProcessRecord } from "../../../src/models/process-record.js";
 import { ProcessRecordStore } from "../../../src/services/process/process-record-store.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
@@ -54,18 +56,33 @@ export class ProcessRecordStoreTests {
     holder.exec("BEGIN IMMEDIATE");
     const held = JSON.stringify(settings.database.readAll(ProcessRecordStoreTests.ALL));
 
-    const owned = await ProcessRecordStoreTests.startAsync(processes, folder.path);
-    await ProgramFixture.readLineAsync(owned);
-    await owned.stopAsync();
-    const running = processes.programs.map(t => t.processId).join(",");
-    const isUnchanged = held === JSON.stringify(settings.database.readAll(ProcessRecordStoreTests.ALL));
-    holder.exec("COMMIT");
-    const records = (await ProcessSupervisorFixture.recordsAsync(settings)).map(t => t["process_id"]).join(",");
-    await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
+    const renewing = mock.method(ProcessRecordStore.prototype, "markSeen");
+    let running = String.empty;
+    let isUnchanged = false;
+    let renewed = 0;
+    let records: readonly Record<string, unknown>[] = [];
+    try {
+      const owned = await ProcessRecordStoreTests.startAsync(processes, folder.path);
+      await ProgramFixture.readLineAsync(owned);
+      await owned.stopAsync();
+      const before = renewing.mock.callCount();
+      await ProcessSupervisorFixture.waitForAsync(() => renewing.mock.callCount() > before);
+      renewing.mock.mockImplementation(() => undefined);
+      renewed = Number(renewing.mock.calls.at(-1)?.arguments[1]);
+      running = processes.programs.map(t => t.processId).join(",");
+      isUnchanged = held === JSON.stringify(settings.database.readAll(ProcessRecordStoreTests.ALL));
+      holder.exec("COMMIT");
+      await settings.database.shellSaves.settledAsync();
+      records = settings.database.readAll(ProcessRecordStoreTests.ALL);
+    }
+    finally {
+      renewing.mock.restore();
+      await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
+    }
 
     Assert.areEqual(String(earlier.processId), running);
     Assert.isTrue(isUnchanged);
-    Assert.areEqual(String(earlier.processId), records);
+    Assert.areEqual(`${earlier.processId} ${renewed}`, records.map(t => `${String(t["process_id"])} ${String(t["seen"])}`).join(","));
     Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
     Assert.areEqual(String.empty, settings.diagnostics.text);
   }
@@ -89,6 +106,40 @@ export class ProcessRecordStoreTests {
     Assert.areEqual(0, records.length);
     Assert.isTrue(isStillHeld);
     Assert.areEqual(String.empty, settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async keepsTheRecordsOfTwoSupervisorsOfOneDatabaseAndOfAnEarlierRuntimeApart(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using lock = OwnershipLock.acquire(new DataDirectory(folder.path));
+    const output = new TextOutputFixture();
+    const database = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), output);
+    const read = (): string => database.readAll(ProcessRecordStoreTests.ALL).map(t => String(t["process_id"])).join(",");
+    database.run(ProcessSupervisorFixture.INSERT, "notes", 7, "tool", "/usr/bin/tool", "boot", 1, 1, 1, 0);
+    const first = ProcessSupervisor.create(database, process.platform, process.env, output);
+    const second = ProcessSupervisor.create(database, process.platform, process.env, output);
+    let expected = String.empty;
+    let started = String.empty;
+    let ended = String.empty;
+
+    try {
+      const kept = await ProcessRecordStoreTests.startAsync(first, folder.path);
+      const stopped = await ProcessRecordStoreTests.startAsync(second, folder.path);
+      expected = `7,${kept.processId},${stopped.processId} 7,${kept.processId}`;
+      await database.shellSaves.settledAsync();
+      started = read();
+      await stopped.stopAsync();
+      await database.shellSaves.settledAsync();
+      ended = read();
+    }
+    finally {
+      await Promise.all([first.stopAllAsync(), second.stopAllAsync()]);
+      await database.shellSaves.endAsync();
+      database.close();
+    }
+
+    Assert.areEqual(expected, `${started} ${ended}`);
+    Assert.areEqual(String.empty, output.text);
   }
 
   @TestMethod

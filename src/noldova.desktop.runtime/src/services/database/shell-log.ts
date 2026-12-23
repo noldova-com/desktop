@@ -23,10 +23,9 @@ export class ShellLog {
   private readonly pauseMilliseconds: number;
   private worker: Worker | null = null;
   private ended: Promise<void> = Promise.resolve();
-  private step: ShellLogStep | null = null;
+  private sending: PromiseWithResolvers<void> | null = null;
   private writes: number = 0;
   private isFlushOwed: boolean = false;
-  private isBehind: boolean = false;
   private isKept: boolean = false;
   private pause: NodeJS.Timeout | undefined;
 
@@ -48,24 +47,23 @@ export class ShellLog {
       return;
     this.writes++;
     this.isFlushOwed ||= isLasting;
-    if (this.isBehind)
-      this.copySoon();
     this.sendNext();
   }
 
   public async endAsync(): Promise<void> {
     this.isKept = false;
+    this.writes = 0;
     clearTimeout(this.pause);
+    while (!Object.isNull(this.sending))
+      await this.sending.promise;
     const worker = this.worker;
     this.worker = null;
     worker?.ref();
-    if (this.isFlushOwed)
-      worker?.postMessage(ShellLogStep.Flush);
     worker?.postMessage(null);
     await this.ended;
   }
 
-  private copySoon(): void {
+  private copyLater(): void {
     clearTimeout(this.pause);
     this.pause = setTimeout(() => {
       this.writes = Resources.shellLogWriteLimit;
@@ -74,12 +72,11 @@ export class ShellLog {
   }
 
   private sendNext(): void {
-    if (!Object.isNull(this.step))
+    if (!Object.isNull(this.sending))
       return;
     if (this.writes >= Resources.shellLogWriteLimit) {
       clearTimeout(this.pause);
       this.writes = 0;
-      this.isBehind = false;
       this.send(ShellLogStep.Copy);
     }
     else if (this.isFlushOwed) {
@@ -89,10 +86,15 @@ export class ShellLog {
   }
 
   private send(step: ShellLogStep): void {
-    this.step = step;
-    const worker = this.worker ?? this.open();
-    worker.ref();
-    worker.postMessage(step);
+    this.sending = Promise.withResolvers<void>();
+    try {
+      const worker = this.worker ?? this.open();
+      worker.ref();
+      worker.postMessage(step);
+    }
+    catch (error) {
+      this.giveUp(String(error));
+    }
   }
 
   private open(): Worker {
@@ -122,25 +124,30 @@ export class ShellLog {
   }
 
   private finish(worker: Worker, isCovered: boolean): void {
-    if (this.worker !== worker)
-      return;
-    this.step = null;
+    const sent = this.sending;
+    this.sending = null;
     worker.unref();
-    if (!isCovered) {
-      this.isBehind = true;
-      if (this.writes > 0)
-        this.copySoon();
-    }
+    if (!isCovered && this.isKept)
+      this.copyLater();
     this.sendNext();
+    sent?.resolve();
   }
 
   private fail(worker: Worker, reason: string): void {
-    if (this.worker !== worker)
-      return;
+    if (this.worker === worker)
+      this.giveUp(reason);
+  }
+
+  private giveUp(reason: string): void {
+    const worker = this.worker;
+    const sent = this.sending;
     this.worker = null;
+    this.sending = null;
     this.isKept = false;
     clearTimeout(this.pause);
+    void worker?.terminate();
     this.diagnostics.write(Resources.formatShellLogEnded(this.file, reason));
     this.connection.exec(Resources.emptyLogAtTimesStatement);
+    sent?.resolve();
   }
 }

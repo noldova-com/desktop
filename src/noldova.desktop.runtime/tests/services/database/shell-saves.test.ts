@@ -6,13 +6,20 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import path from "node:path";
+
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ShellChange } from "@noldova/desktop.runtime";
 
 import { HeldLogFixture } from "../../fixtures/held-log.fixture.js";
+import { LoggedNotesFixture } from "../../fixtures/logged-notes.fixture.js";
+import { RefusedThreadFixture } from "../../fixtures/refused-thread.fixture.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
+import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
+import { ShellSaves } from "../../../src/services/database/shell-saves.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
 export class ShellSavesTests {
@@ -40,7 +47,7 @@ export class ShellSavesTests {
   }
 
   @TestMethod
-  public async writesOnBothConnectionsWhileTheCopyOfTheLogIsHeldAndCountsTheDatabasesOwnWrites(): Promise<void> {
+  public async writesOnBothConnectionsBeforeTheThreadCopiesTheLogAndCountsTheDatabasesOwnWrites(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     settings.database.run("CREATE TABLE notes (title TEXT NOT NULL) STRICT");
     using held = new HeldLogFixture();
@@ -62,6 +69,25 @@ export class ShellSavesTests {
     Assert.isTrue(isStillHeld);
     Assert.isNull(saved);
     Assert.areEqual("saved,own", ShellSavesTests.read(settings));
+  }
+
+  @TestMethod
+  public async writesOnBothConnectionsWhenNoThreadCanStartForTheLog(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using notes = new LoggedNotesFixture(path.join(folder.path, "notes.sqlite"));
+    using _refused = new RefusedThreadFixture("shellLogScript");
+    const output = new TextOutputFixture();
+    const saves = new ShellSaves(notes.database, notes.file, output);
+
+    const first = await saves.saveAsync([ShellSavesTests.insert("first")], true);
+    const second = await saves.saveAsync([ShellSavesTests.insert("second")], true);
+    saves.note();
+    await saves.endAsync();
+
+    Assert.areEqual("null null", `${first} ${second}`);
+    Assert.areEqual("1,1000", notes.readSettings());
+    Assert.areEqual(2, output.text.split("\n").length);
+    Assert.isTrue(output.text.includes(RefusedThreadFixture.REASON), output.text);
   }
 
   @TestMethod

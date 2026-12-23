@@ -179,6 +179,8 @@ export class ProgramFixture {
           path: process.env["PATH"] ?? null,
           kept: Object.entries(process.env).filter(([t]) => t.startsWith(ProgramFixture.KEPT_PREFIX)).sort(([t], [u]) => t.localeCompare(u))
         })}\n`);
+        if (launchArguments[0] === ProgramFixture.WAIT)
+          process.stdin.resume();
         break;
       case ProgramFixture.SECRET:
         process.stdout.write(`${JSON.stringify(readFileSync(3, "utf8"))}\n`);

@@ -16,21 +16,23 @@ import { KeptProcessRecord } from "../../models/kept-process-record.js";
 import { ProcessRecord } from "../../models/process-record.js";
 import { ShellChange } from "../../models/shell-change.js";
 import { Resources } from "../../resources.js";
+import { ProcessRecordIds } from "./process-record-ids.js";
 
 export class ProcessRecordStore {
   private readonly database: IModuleDatabase;
   private readonly saves: IShellSaves;
   private readonly onFailed: (reason: string, isFirst: boolean) => void;
+  private readonly ids: ProcessRecordIds;
   private readonly kept: Map<number, KeptProcessRecord> = new Map();
   private readonly owed: Set<number> = new Set();
   private sending: Promise<void> | null = null;
-  private lastId: number = 0;
   private isFailing: boolean = false;
 
   public constructor(database: IModuleDatabase, saves: IShellSaves, onFailed: (reason: string, isFirst: boolean) => void) {
     this.database = database;
     this.saves = saves;
     this.onFailed = onFailed;
+    this.ids = ProcessRecordIds.of(database);
   }
 
   public get isOwed(): boolean {
@@ -38,7 +40,7 @@ export class ProcessRecordStore {
   }
 
   public add(moduleId: string, processId: number, program: string, executable: string, boot: string, requested: number, started: number, clockOffset: number): ProcessRecord {
-    const record = new ProcessRecord(++this.lastId, moduleId, processId, program, executable, boot, requested, started, started, clockOffset);
+    const record = new ProcessRecord(this.ids.next(), moduleId, processId, program, executable, boot, requested, started, started, clockOffset);
     this.kept.set(record.id, new KeptProcessRecord(record));
     this.owed.add(record.id);
     this.send();
@@ -66,7 +68,7 @@ export class ProcessRecordStore {
 
   public readAll(): readonly ProcessRecord[] {
     const records = this.database.readAll(Resources.readOwnedProcessesStatement).map(t => ProcessRecordStore.toRecord(t));
-    this.lastId = Math.max(this.lastId, ...records.map(t => t.id));
+    this.ids.skip(records.map(t => t.id));
     return records;
   }
 

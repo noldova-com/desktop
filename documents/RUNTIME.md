@@ -400,9 +400,9 @@ SQLite holds every durable record.
   It can't damage the database: each commit in the log has a checksum, SQLite flushes the log before it copies it into the file, and flushes the file before the log starts over.
   Settings, secrets, remembered permissions and recent commands are saved by the runtime's own connection, whose commit still flushes the log, so each is on the disk once it is answered; until [#431](https://github.com/noldova-com/desktop/issues/431) a disk that hangs holds the event loop there.
   After 250 writes to the shell database, about 1,000 pages, the second thread also copies the log into the file, with a `PASSIVE` checkpoint, which takes no write lock and waits for nobody; no other connection of the running runtime does it.
-  When it couldn't copy the whole log, because of a reader or a write meanwhile, it tries again a second after the writes pause.
+  When it couldn't copy the whole log, because of a reader or a write meanwhile, it tries again each second until it could.
   The log can't start over while another connection reads in an open transaction, such as a backup, so it grows by what is written meanwhile; a connection that is only open doesn't hold it back.
-  When the second thread fails, the runtime logs why, and until the next start its own connection copies the log again and window state reaches the disk with the next save of a setting or that copy.
+  When the second thread fails or can't start, also as the runtime stops, the runtime logs why, and until the next start its own connection copies the log again and window state reaches the disk with the next save of a setting or that copy.
   When the runtime stops, it ends the programs, then waits for the window state and for one more try at the records it still owes; once a window's write fails there, it gives up what is left, so the waits don't add up.
   Both threads then end, the second after a last flush, and the runtime's own connection closes last.
   A power loss while a database opens can roll back a migration, which the next start backs up for and applies again.

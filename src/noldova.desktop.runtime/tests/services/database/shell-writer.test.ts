@@ -15,6 +15,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ShellChange } from "@noldova/desktop.runtime";
 
+import { RefusedThreadFixture } from "../../fixtures/refused-thread.fixture.js";
 import { WorkerWatchFixture } from "../../fixtures/worker-watch.fixture.js";
 import { ShellWriter } from "../../../src/services/database/shell-writer.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
@@ -132,6 +133,32 @@ export class ShellWriterTests {
     await writer.endAsync();
 
     Assert.areEqual(1, threads.length);
+    Assert.isNull(next);
+    Assert.areEqual("next", ShellWriterTests.read(file));
+  }
+
+  @TestMethod
+  public async answersEachChangeWhenNoThreadCanStartAndWritesAgainOnceOneCan(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = ShellWriterTests.create(folder.path);
+    const writer = new ShellWriter(file, () => undefined);
+    const failures: (string | null)[] = [];
+
+    {
+      using _refused = new RefusedThreadFixture("shellWriterScript");
+      writer.start();
+      failures.push(...await Promise.all([
+        writer.saveAsync([ShellWriterTests.insert("first")], false),
+        writer.saveAsync([ShellWriterTests.insert("second")], true)
+      ]));
+      await writer.settledAsync();
+    }
+    const next = await writer.saveAsync([ShellWriterTests.insert("next")], true);
+    await writer.finishAsync();
+    await writer.endAsync();
+
+    Assert.areEqual(2, failures.length);
+    Assert.isTrue(failures.every(t => t?.includes(RefusedThreadFixture.REASON) === true), failures.join("|"));
     Assert.isNull(next);
     Assert.areEqual("next", ShellWriterTests.read(file));
   }

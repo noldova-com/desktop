@@ -30,7 +30,12 @@ export class ShellWriter {
   }
 
   public start(): void {
-    this.open();
+    try {
+      this.open();
+    }
+    catch {
+      return;
+    }
   }
 
   public saveAsync(changes: readonly ShellChange[], isLasting: boolean): Promise<string | null> {
@@ -72,9 +77,14 @@ export class ShellWriter {
       return;
     }
     this.current = next;
-    const worker = this.open();
-    worker.ref();
-    worker.postMessage(next.changes);
+    try {
+      const worker = this.open();
+      worker.ref();
+      worker.postMessage(next.changes);
+    }
+    catch (error) {
+      this.finish(String(error));
+    }
   }
 
   private open(): Worker {

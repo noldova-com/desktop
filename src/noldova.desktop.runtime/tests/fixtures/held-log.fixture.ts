@@ -20,6 +20,8 @@ export class HeldLogFixture implements Disposable {
     "  const hold = () => {",
     "    Atomics.store(state, 0, 1);",
     "    Atomics.wait(state, 1, 0);",
+    "    if (Atomics.load(state, 2) === 1)",
+    "      throw new Error('disk I/O error');",
     "  };",
     "  const { fdatasyncSync } = files;",
     "  files.fdatasyncSync = file => {",
@@ -28,15 +30,21 @@ export class HeldLogFixture implements Disposable {
     "  };",
     "  const { prepare } = DatabaseSync.prototype;",
     "  DatabaseSync.prototype.prepare = function (statement) {",
-    "    if (statement.includes('wal_checkpoint'))",
-    "      hold();",
-    "    return prepare.call(this, statement);",
+    "    const prepared = prepare.call(this, statement);",
+    "    if (!statement.includes('wal_checkpoint'))",
+    "      return prepared;",
+    "    hold();",
+    "    return { get: () => {",
+    "      const row = prepared.get();",
+    "      Atomics.store(state, 3, 1);",
+    "      return row;",
+    "    } };",
     "  };",
     "}"
   ].join("\n");
 
   private readonly script: string = Resources.shellLogScript;
-  private readonly state: Int32Array = new Int32Array(new SharedArrayBuffer(2 * Int32Array.BYTES_PER_ELEMENT));
+  private readonly state: Int32Array = new Int32Array(new SharedArrayBuffer(4 * Int32Array.BYTES_PER_ELEMENT));
 
   public constructor() {
     setEnvironmentData(HeldLogFixture.KEY, this.state);
@@ -45,6 +53,15 @@ export class HeldLogFixture implements Disposable {
 
   public get isHeld(): boolean {
     return Atomics.load(this.state, 0) === 1 && Atomics.load(this.state, 1) === 0;
+  }
+
+  public get hasCopied(): boolean {
+    return Atomics.load(this.state, 3) === 1;
+  }
+
+  public fail(): void {
+    Atomics.store(this.state, 2, 1);
+    this.release();
   }
 
   public release(): void {

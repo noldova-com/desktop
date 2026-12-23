@@ -38,17 +38,19 @@ export class ProcessEnvironmentTests {
 
     const owned = await processes.startAsync(
       ProcessSupervisorFixture.MODULE,
-      new ProcessRequest(name, [ProgramFixture.file, ProgramFixture.ENVIRONMENT], folder.path, { NOLDOVA_DESKTOP_SET: "set" }, ["NOLDOVA_DESKTOP_INHERITED", "NOLDOVA_DESKTOP_MISSING"]));
+      new ProcessRequest(name, [ProgramFixture.file, ProgramFixture.ENVIRONMENT, ProgramFixture.WAIT], folder.path, { NOLDOVA_DESKTOP_SET: "set" }, ["NOLDOVA_DESKTOP_INHERITED", "NOLDOVA_DESKTOP_MISSING"]));
     const running = processes.programs.map(t => `${t.moduleId} ${t.program} ${t.processId} ${t.started.getTime()}`);
-    const recorded = await ProcessSupervisorFixture.recordsAsync(settings);
-    const runningBefore = owned.hasExited;
     let errors = String.empty;
     owned.errors.setEncoding("utf8");
     owned.errors.on("data", (t: string) => {
       errors += t;
     });
     const errorsEnded = once(owned.errors, "end");
-    const output = JsonReader.parse(await ProgramFixture.readAllAsync(owned));
+    const printed = ProgramFixture.readAllAsync(owned);
+    const recorded = await ProcessSupervisorFixture.recordsAsync(settings);
+    const runningBefore = owned.hasExited;
+    owned.input.end();
+    const output = JsonReader.parse(await printed);
     const exit = await owned.exited;
     await errorsEnded;
     await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);

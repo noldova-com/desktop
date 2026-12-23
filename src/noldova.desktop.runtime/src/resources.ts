@@ -1240,6 +1240,7 @@ export class Resources {
   public static readonly writeOwnedProcessStatement: string =
     "INSERT INTO owned_processes (id, module, process_id, program, executable, boot, requested, started, seen, clock_offset) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
     "ON CONFLICT (id) DO UPDATE SET seen = excluded.seen, clock_offset = excluded.clock_offset";
+  public static readonly readLastOwnedProcessStatement: string = "SELECT max(id) AS id FROM owned_processes";
   public static readonly deleteOwnedProcessStatement: string = "DELETE FROM owned_processes WHERE id = ?";
   public static readonly readOwnedProcessesStatement: string =
     "SELECT id, module, process_id, program, executable, boot, requested, started, seen, clock_offset FROM owned_processes ORDER BY id";
