@@ -43,11 +43,10 @@ export class RuntimeEntryTests {
     return RuntimeEntryTests.runAsync(async (fixture, signals, error) => {
       using lock = OwnershipLock.acquire(fixture.dataDirectory);
 
-      const [code, attempts] = await RuntimeEntryTests.passTakeoverAfterASecondAttemptAsync(
+      const code = await RuntimeEntryTests.passTakeoverAfterASecondAttemptAsync(
         () => RuntimeEntry.runAsync(["--data-dir", fixture.dataDirectory.root], process.platform, process.env, signals, error));
 
       Assert.areEqual(3, code);
-      Assert.areEqual(2, attempts);
       Assert.areEqual(String.empty, RuntimeEntryTests.read(error));
       Assert.isTrue(lock.isHeld);
     });
@@ -372,7 +371,7 @@ export class RuntimeEntryTests {
     await test(fixture, new EventEmitter(), new PassThrough({ encoding: "utf8" }));
   }
 
-  private static async passTakeoverAfterASecondAttemptAsync(run: () => Promise<number>): Promise<[number, number]> {
+  private static async passTakeoverAfterASecondAttemptAsync(run: () => Promise<number>): Promise<number> {
     const now = Date.now;
     const acquire = OwnershipLock.acquire;
     let attempts = 0;
@@ -382,7 +381,9 @@ export class RuntimeEntryTests {
       return acquire.call(OwnershipLock, directory);
     });
     try {
-      return [await run(), attempts];
+      const code = await run();
+      Assert.areEqual(2, attempts);
+      return code;
     }
     finally {
       lock.mock.restore();
