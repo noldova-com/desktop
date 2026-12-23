@@ -1281,6 +1281,7 @@ export class Resources {
   public static readonly angularBrowserArguments: readonly string[] = ["install", "--only-shell", "chromium"];
   public static readonly angularTestTarget: string = "test";
   public static readonly angularBuildArguments: readonly string[] = ["build"];
+  public static readonly angularEntryOption: string = "--browser";
   public static readonly angularOutputPathOption: string = "--output-path";
   public static readonly windowFolder: string = "window";
   public static readonly windowOutputSegments: readonly string[] = [Resources.buildFolder, Resources.windowFolder];
@@ -1302,6 +1303,8 @@ export class Resources {
   public static readonly galleryTypeImport: string = "import type { Type } from \"@angular/core\";\n";
   public static readonly galleryComponentImport: string = "import { GalleryComponent } from \"@noldova/ui.components.angular/gallery\";\n";
   public static readonly productFileSegments: readonly string[] = [Resources.buildFolder, Resources.generatedFolder, "product.ts"];
+  public static readonly windowStartFileSegments: readonly string[] = [Resources.buildFolder, Resources.generatedFolder, "start.js"];
+  public static readonly windowMainSegments: readonly string[] = [Resources.sourceFolder, "main"];
   public static readonly productAboutTypeImport: string = "import type { IProductAbout, IProductLayout, IProductTitleBar } from \"@noldova/desktop.window/build\";";
   public static readonly installedCopiesTrailSeparator: string = " > ";
   public static readonly npmListErrorField: string = "error";
@@ -2230,6 +2233,7 @@ export class Resources {
   public static readonly packageContentsVersionField: "version" = "version";
   public static readonly packageContentsUnpackedField: "unpackedFiles" = "unpackedFiles";
   public static readonly packageContentsModulesField: "modules" = "modules";
+  public static readonly packageContentsWebViewsField: "hasWebViews" = "hasWebViews";
   public static readonly packedModuleIdField: "id" = "id";
   public static readonly packedModulePlatformsField: "platforms" = "platforms";
   public static readonly packedModuleDependenciesField: "dependencies" = "dependencies";
@@ -4056,6 +4060,10 @@ export class Resources {
 
   public static formatGalleryFileContent(imports: string, isPackaged: boolean): string {
     return `${Resources.licenseHeaderBlock}\n${imports}\nexport const gallery: Type<unknown> | null = ${isPackaged ? "null" : "GalleryComponent"};\n`;
+  }
+
+  public static formatWindowStartFileContent(main: string): string {
+    return `${Resources.licenseHeaderBlock}\nimport "@noldova/context.core";\n\nawait import(${JSON.stringify(main)});\n`;
   }
 
   public static formatProductNameLine(name: string): string {

@@ -191,6 +191,31 @@ export class PseudoTerminalTests {
   }
 
   @TestMethod
+  public async readsTheCommandPromptsFolderAndNullWithoutAReaderOnceTheProgramExitedOrWhenItExitsDuringTheRead(): Promise<void> {
+    const handle = new PseudoTerminalHandleFixture();
+    const asked: string[] = [];
+    const answers = [Promise.withResolvers<string | null>(), Promise.withResolvers<string | null>()];
+    const terminal = new PseudoTerminal(handle, "cmd.exe", new Date(0), async () => true, undefined, undefined, null, undefined, (t, u) => {
+      asked.push(`${t} ${u.toISOString()}`);
+      return answers[asked.length - 1]?.promise ?? Promise.resolve(null);
+    });
+
+    answers[0]?.resolve("C:\\work");
+    const running = await terminal.readCommandPromptFolderAsync();
+    const during = terminal.readCommandPromptFolderAsync();
+    handle.exit({ exitCode: 0 });
+    answers[1]?.resolve("C:\\work");
+    const exiting = await during;
+    const exited = await terminal.readCommandPromptFolderAsync();
+
+    Assert.areEqual("C:\\work", running);
+    Assert.isNull(exiting);
+    Assert.isNull(exited);
+    Assert.isNull(await PseudoTerminalTests.create(new PseudoTerminalHandleFixture()).readCommandPromptFolderAsync());
+    Assert.areEqual("4210 1970-01-01T00:00:00.000Z,4210 1970-01-01T00:00:00.000Z", asked.join(","));
+  }
+
+  @TestMethod
   public async asksToStopOnceAndGivesEveryCallerTheSameAnswer(): Promise<void> {
     const handle = new PseudoTerminalHandleFixture();
     let asked = 0;

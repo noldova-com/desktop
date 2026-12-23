@@ -10,6 +10,7 @@ export interface IWindowsProcessAddon {
   listProcesses(): unknown;
   openProcess(processId: number, access: number): unknown;
   readCreationTime(handle: bigint): unknown;
+  readConsoleHost(handle: bigint): unknown;
   readImagePath(handle: bigint): unknown;
   terminateProcess(handle: bigint): unknown;
   hasExited(handle: bigint): unknown;

@@ -10,6 +10,7 @@ import type { SQLOutputValue } from "node:sqlite";
 
 import "@noldova/context.core";
 
+import { ShellSaveKind } from "../../enums/shell-save-kind.js";
 import type { IModuleDatabase } from "../../interfaces/i-module-database.js";
 import type { IShellSaves } from "../../interfaces/i-shell-saves.js";
 import { KeptProcessRecord } from "../../models/kept-process-record.js";
@@ -88,7 +89,7 @@ export class ProcessRecordStore {
       return;
     const ids = [...this.owed];
     this.owed.clear();
-    this.sending = this.saves.saveAsync(ids.map(t => this.describe(t)), false).then(failure => {
+    this.sending = this.saves.saveAsync(ids.map(t => this.describe(t)), ShellSaveKind.Record).then(failure => {
       this.sending = null;
       const isFirst = !this.isFailing;
       this.isFailing = !Object.isNull(failure);

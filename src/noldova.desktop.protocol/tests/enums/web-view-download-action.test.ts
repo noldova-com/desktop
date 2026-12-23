@@ -13,6 +13,6 @@ import { WebViewDownloadAction } from "@noldova/desktop.protocol";
 export class WebViewDownloadActionTests {
   @TestMethod
   public namesEveryValueByItsMember(): void {
-    Assert.areEqual("Pause,Resume,Cancel,Open,ShowInFolder", Object.values(WebViewDownloadAction).join(","));
+    Assert.areEqual("Pause,Resume,Cancel,Open,ShowInFolder,Allow,Remove", Object.values(WebViewDownloadAction).join(","));
   }
 }

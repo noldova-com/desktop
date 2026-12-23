@@ -38,6 +38,7 @@ export class WebViewEventTests {
     [WebViewEventKind.FullScreen, { isFullScreen: true, origin: "https://example.com" }],
     [WebViewEventKind.Download, { download: { id: "1", view: "7", address: "https://example.com/a.zip", name: "a.zip", type: "application/zip", received: 5, total: 9,
       canResume: true, state: "Progressing" } }],
+    [WebViewEventKind.DownloadsRunning, { running: 2 }],
     [WebViewEventKind.ContextMenu, { menu: { x: 4, y: 5, isKeyboard: false, page: "https://example.com/", linkText: "", selection: "cat", isEditable: false,
       suggestions: [], actions: ["Copy"] } }]
   ]);
@@ -160,6 +161,7 @@ export class WebViewEventTests {
       [WebViewEventKind.Protocol, [
         { method: "Page.loadEventFired", params: [], isCut: false }
       ]],
+      [WebViewEventKind.DownloadsRunning, [{}, { running: -1 }, { running: "1" }]],
       [WebViewEventKind.Dropped, [
         { count: 0 }
       ]],

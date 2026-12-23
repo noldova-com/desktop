@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { WebViewAction, WebViewEvent, WebViewEventKind, WebViewPrivacy, WebViewVerdict } from "@noldova/desktop.protocol";
+import { WebViewAction, WebViewDownloadPermit, WebViewEvent, WebViewEventKind, WebViewPrivacy, WebViewVerdict } from "@noldova/desktop.protocol";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
 import type { IRuntimeWebViews } from "@noldova/desktop.runtime";
 import { FakeRuntimeWebViews } from "@noldova/desktop.runtime/testing";
@@ -26,6 +26,7 @@ export class FakeRuntimeWebViewsTests {
     setAllowedOriginsAsync: ["answered", t => t.setAllowedOriginsAsync(FakeRuntimeWebViewsTests.VIEW, ["https://example.com"])],
     setControlledAsync: ["answered", t => t.setControlledAsync(FakeRuntimeWebViewsTests.VIEW, true)],
     leaveFullScreenAsync: ["answered", t => t.leaveFullScreenAsync(FakeRuntimeWebViewsTests.VIEW)],
+    setDownloadsAsync: ["answered", t => t.setDownloadsAsync(FakeRuntimeWebViewsTests.VIEW, WebViewDownloadPermit.Allow)],
     filter: ["registered", t => t.filter({ judge: () => WebViewVerdict.Allow })],
     setFilteredAsync: ["answered", t => t.setFilteredAsync(FakeRuntimeWebViewsTests.VIEW, false)],
     setPrivacyAsync: ["answered", t => t.setPrivacyAsync("notes.preview", new WebViewPrivacy())],

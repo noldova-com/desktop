@@ -10,8 +10,8 @@ import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  WebViewAction, type WebViewAnswered, WebViewCutAddress, WebViewDeclaration, type WebViewEvent, WebViewEventKind, WebViewInfo, WebViewInjection, WebViewPane, WebViewPrivacy,
-  WebViewThirdPartyCookies
+  WebViewAction, type WebViewAnswered, WebViewCutAddress, WebViewDeclaration, WebViewDownloadRules, WebViewDownloads, type WebViewEvent, WebViewEventKind, WebViewInfo, WebViewInjection,
+  WebViewPane, WebViewPrivacy, WebViewThirdPartyCookies
 } from "@noldova/desktop.protocol";
 
 import { ScrollPosition } from "../../src/models/scroll-position.js";
@@ -19,6 +19,7 @@ import { WebViewHistory } from "../../src/models/web-view-history.js";
 import { WebViewRefusedPage } from "../../src/models/web-view-refused-page.js";
 import { WebViewSavedSession } from "../../src/models/web-view-saved-session.js";
 import { WindowAppearance } from "../../src/models/window-appearance.js";
+import { WebViewDownloadVerdict } from "../../src/enums/web-view-download-verdict.js";
 import { OpenWebView } from "../../src/services/open-web-view.js";
 import { WebViewFiltering } from "../../src/services/web-view-filtering.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
@@ -151,6 +152,7 @@ class OpenWebViewHarness {
 @TestClass
 export class OpenWebViewTests {
   private static readonly CUT_PAGE: IWebViewRequest = { id: 1, url: "https://example.com/?a=1", resourceType: "mainFrame", method: "GET" };
+  private static readonly FILE: string = "https://example.com/report.pdf";
   private static readonly PAGE: IWebViewPermissionRequest = { requestingUrl: "https://example.com/", isMainFrame: true };
   private static readonly FRAME: IWebViewPermissionRequest = { requestingUrl: "https://frame.test/", isMainFrame: false };
   private static readonly DECLARATION: WebViewDeclaration = WebViewDeclaration.fromJson({
@@ -2683,7 +2685,8 @@ export class OpenWebViewTests {
   @TestMethod
   public async allowsThreeMoreDownloadsOnceForEachPressOfThePersonsAndNoneForAHeldKeyOrAClickItRelays(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
-    const take = (count: number): string => Array.from({ length: count }, () => harness.open.takeDownload() ? "taken" : "refused").join(",");
+    harness.open.downloads.choose(WebViewDownloads.ToDownloads);
+    const take = (count: number): string => Array.from({ length: count }, () => WebViewDownloadVerdict.Start === harness.open.downloads.take(OpenWebViewTests.FILE) ? "taken" : "refused").join(",");
     harness.contents.debugger.replies.set(OpenWebViewTests.MOUSE, () => {
       harness.contents.mouseInFrame("mouseDown");
       return Promise.resolve({});
@@ -2713,22 +2716,57 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async countsTheFileAnAddressLedToAsPressedOnceUntilThePersonMovesOnOrThePageDoes(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const { contents, open } = harness;
+    harness.session.addresses.set("example.com", ["93.184.215.14"]);
+    open.setAllowedOrigins(["https://example.com"]);
+    open.downloads.open(new WebViewDownloadRules(WebViewDownloads.ToDownloads, true), () => undefined);
+    const goAsync = (countsAsPress?: boolean): Promise<JsonObject | null> => open.navigateAsync("https://example.com/latest", false, undefined, countsAsPress);
+    const take = (url: string = OpenWebViewTests.FILE): string => {
+      harness.time += 1000;
+      return open.downloads.take(url);
+    };
+
+    await goAsync(true);
+    await OpenWebViewTests.allowsAsync(open, { id: 1, url: "https://example.com/latest", webContentsId: 7, resourceType: "mainFrame" });
+    open.noteRedirect({ id: 1, url: "https://example.com/latest", redirectURL: OpenWebViewTests.FILE });
+    await OpenWebViewTests.allowsAsync(open, { id: 1, url: OpenWebViewTests.FILE, webContentsId: 7, resourceType: "mainFrame" });
+    const redirected = [take(), take()];
+    await goAsync();
+    const uncounted = take("https://example.com/latest");
+    await goAsync(true);
+    contents.navigateFrame("https://example.com/next", true);
+    const pageMoved = take("https://example.com/latest");
+    await goAsync(true);
+    contents.url = "https://example.com/latest";
+    await open.actAsync(WebViewAction.Reload);
+    const reloaded = take("https://example.com/latest");
+    await goAsync(true);
+    contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", "https://example.com/latest", true);
+    const failed = take("https://example.com/latest");
+
+    Assert.areEqual("Start,Wait|Wait|Wait|Wait|Wait", [redirected.join(","), uncounted, pageMoved, reloaded, failed].join("|"));
+  }
+
+  @TestMethod
   @TestData(false)
   @TestData(true)
   public async expiresTheDownloadsAPressAllowsFiveSecondsAfterItEvenWhileItsKeyIsHeld(isHeld: boolean): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
-    const taken = [1, 2, 3, 4].map(() => harness.open.takeDownload());
+    harness.open.downloads.choose(WebViewDownloads.ToDownloads);
+    const taken = [1, 2, 3, 4].map(() => WebViewDownloadVerdict.Start === harness.open.downloads.take(OpenWebViewTests.FILE));
 
     harness.time = 1000;
     harness.contents.prevent("before-input-event", OpenWebViewTests.input("a", "KeyA", false));
-    taken.push(harness.open.takeDownload());
+    taken.push(WebViewDownloadVerdict.Start === harness.open.downloads.take(OpenWebViewTests.FILE));
     harness.time = 4000;
     if (isHeld)
       harness.contents.prevent("before-input-event", OpenWebViewTests.input("a", "KeyA", false, "keyDown", true));
     harness.time = 6000;
-    taken.push(harness.open.takeDownload());
+    taken.push(WebViewDownloadVerdict.Start === harness.open.downloads.take(OpenWebViewTests.FILE));
     harness.time = 6001;
-    taken.push(harness.open.takeDownload());
+    taken.push(WebViewDownloadVerdict.Start === harness.open.downloads.take(OpenWebViewTests.FILE));
 
     Assert.areEqual("true,true,true,false|true,true,false", `${taken.slice(0, 4).join(",")}|${taken.slice(4).join(",")}`);
   }

@@ -621,11 +621,13 @@ export class PackageTests {
       version: "0.0.1",
       displayName: "Clock",
       description: "A fixture module a package carries for its smoke.",
-      parts: ["runtime"],
+      parts: ["runtime", "window"],
       dependencies: {},
       contributes: {}
     }));
     await app.writeAppFileAsync(`${folder}/runtime/runtime-part.ts`, String.empty);
+    await app.writeAppFileAsync(`${folder}/window/src/api/index.ts`, String.empty);
+    await app.writeAppFileAsync(`${folder}/webViews.json`, "{}");
     await app.writeAppFileAsync(`${folder}/runtime/package.json`, JSON.stringify({ name: runtime, version: "__VERSION__" }));
     const archives = new BuildLayout(app.path).archivesFolder;
     await mkdir(archives, { recursive: true });
@@ -634,8 +636,10 @@ export class PackageTests {
 
     const result = await PackageTests.buildAsync(app, "linux", "x64", true, ["--with-fixture", "clock"], {}, undefined, build);
     const report = JsonReader.parse(await readFile(new PackageLayout(app.path).report, "utf8"));
+    const contents = await PackageContents.readAsync(new PackageLayout(app.path).contents);
 
     Assert.areEqual(0, result.exitCode, result.output);
+    Assert.areEqual("clock,true", [...contents.modules.map(t => t.id), contents.hasWebViews].join());
     Assert.areEqual("clock", build.fixtures.join(","));
     Assert.areEqual(JSON.stringify(["clock"]), JSON.stringify(report.readStringArray("fixtures")));
   }
@@ -653,7 +657,7 @@ export class PackageTests {
     Assert.isTrue(result.output.endsWith(Resources.formatPackagesMade(files)), result.output);
     Assert.areEqual("linux-x64,false,false,false", [report.readString("target"), String(report.readBoolean("signed")), String(report.readBoolean("checked")),
       String(report.readBoolean("started"))].join());
-    Assert.areEqual(JSON.stringify(new PackageContents(PackageTests.PRODUCT_VERSION, [], [])), JSON.stringify(await PackageContents.readAsync(layout.contents)));
+    Assert.areEqual(JSON.stringify(new PackageContents(PackageTests.PRODUCT_VERSION, [], [], false)), JSON.stringify(await PackageContents.readAsync(layout.contents)));
     Assert.areEqual(1, result.environments.length);
     Assert.areEqual("/usr/bin", result.environments[0]?.["PATH"]);
     Assert.isTrue(Object.isUndefined(result.environments[0]?.["SAMPLE_SECRET"]));

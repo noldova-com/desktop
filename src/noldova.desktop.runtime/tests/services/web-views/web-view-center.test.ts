@@ -124,6 +124,23 @@ export class WebViewCenterTests {
   }
 
   @TestMethod
+  public tellsTheModuleThatItsDownloadsEndedWhenTheMainProcessGoes(): void {
+    const { center } = WebViewCenterTests.create();
+    center.attach("notes");
+    const heard: string[] = [];
+    center.listen("notes", t => heard.push(`${t.view} ${t.kind} ${String(t.details["running"])}`));
+    center.check(7);
+
+    for (const [view, running] of [["1", 2], ["2", 1], ["2", 0]] as const)
+      center.receive(7, new WebViewEvents([new WebViewEvent("notes", view, WebViewEventKind.DownloadsRunning, { running })]));
+    center.check(null);
+    center.check(9);
+    center.check(null);
+
+    Assert.areEqual("1 DownloadsRunning 2,2 DownloadsRunning 1,2 DownloadsRunning 0,1 DownloadsRunning 0", heard.join(","));
+  }
+
+  @TestMethod
   public async endsAListTheMainProcessNeverAnswersWithATimeoutLogsTheModuleAndIgnoresALateAnswer(): Promise<void> {
     const sink = new EventSinkFixture();
     const diagnostics = new TextOutputFixture();

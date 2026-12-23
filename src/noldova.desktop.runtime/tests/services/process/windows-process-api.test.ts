@@ -38,6 +38,7 @@ export class WindowsProcessApiTests {
     listProcesses: () => [[4, 0], [8, 4]],
     openProcess: (processId, access) => processId === 8 ? BigInt(access) : 5,
     readCreationTime: handle => handle === 1n ? null : 133000000000000000n,
+    readConsoleHost: handle => handle === 1n ? null : 12,
     readImagePath: handle => handle === 1n ? null : "C:/Tools/tool.exe",
     terminateProcess: handle => handle === 2n,
     hasExited: handle => handle !== 2n,
@@ -60,6 +61,8 @@ export class WindowsProcessApiTests {
     Assert.areEqual(5, api.openProcess(9, 4096));
     Assert.areEqual(133000000000000000n, api.readCreationTime(2n));
     Assert.isNull(api.readCreationTime(1n));
+    Assert.areEqual(12, api.readConsoleHost(2n));
+    Assert.isNull(api.readConsoleHost(1n));
     Assert.areEqual("C:/Tools/tool.exe", api.readImagePath(2n));
     Assert.isNull(api.readImagePath(1n));
     Assert.isTrue(api.terminateProcess(2n));
@@ -82,6 +85,9 @@ export class WindowsProcessApiTests {
   @TestData("listProcesses: () => 'none'")
   @TestData("openProcess: () => '5'")
   @TestData("readCreationTime: () => 5")
+  @TestData("readConsoleHost: () => 0")
+  @TestData("readConsoleHost: () => 1.5")
+  @TestData("readConsoleHost: () => '12'")
   @TestData("readImagePath: () => 5")
   @TestData("terminateProcess: () => 1")
   @TestData("hasExited: () => 1")
@@ -107,6 +113,7 @@ export class WindowsProcessApiTests {
       listProcesses: () => Promise.resolve(api.listProcesses()),
       openProcess: () => Promise.resolve(api.openProcess(8, 4096)),
       readCreationTime: () => Promise.resolve(api.readCreationTime(2n)),
+      readConsoleHost: () => Promise.resolve(api.readConsoleHost(2n)),
       readImagePath: () => Promise.resolve(api.readImagePath(2n)),
       terminateProcess: () => Promise.resolve(api.terminateProcess(2n)),
       hasExited: () => Promise.resolve(api.hasExited(2n)),

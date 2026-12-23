@@ -326,6 +326,7 @@ export class Resources {
   public static readonly supportMember: string = "support";
   public static readonly databaseDamagedMember: string = "databaseDamaged";
   public static readonly databaseNotRestoredMember: string = "databaseNotRestored";
+  public static readonly permissionNotSavedMember: string = "permissionNotSaved";
   public static readonly optionsField: string = "options";
   public static readonly dynamicField: string = "dynamic";
   public static readonly minimumField: string = "minimum";
@@ -420,6 +421,10 @@ export class Resources {
   public static readonly receivedField: string = "received";
   public static readonly totalField: string = "total";
   public static readonly canResumeField: string = "canResume";
+  public static readonly choiceField: string = "choice";
+  public static readonly waitsWithoutPressField: string = "waitsWithoutPress";
+  public static readonly needsPermitField: string = "needsPermit";
+  public static readonly runningField: string = "running";
   public static readonly isLoadingField: string = "isLoading";
   public static readonly isControlledField: string = "isControlled";
   public static readonly isFullScreenField: string = "isFullScreen";
@@ -580,6 +585,7 @@ export class Resources {
   public static readonly webViewDownloadNameInvalid: string = "A download's file name must not be blank.";
   public static readonly webViewDownloadBytesInvalid: string = "A download's received and total bytes are whole numbers, 0 or more; a total of 0 means it isn't known.";
   public static readonly webViewDownloadReasonInvalid: string = "A download carries its reason exactly when it failed.";
+  public static readonly webViewDownloadFailureInvalid: string = "A failed download says what stopped it, and beside it only a paused one can.";
   public static readonly webViewDownloadPathInvalid: string = "A completed download carries the path it was saved to.";
   public static readonly webViewMenuPointInvalid: string = "A menu's point is two whole numbers.";
   public static readonly webViewMenuMediaInvalid: string = "A menu carries a media address only when it opened on an image, a video or other media.";

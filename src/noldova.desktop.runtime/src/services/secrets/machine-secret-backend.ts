@@ -41,7 +41,7 @@ export class MachineSecretBackend implements ISecretBackend {
   public async saveAsync(name: QualifiedName, value: string): Promise<void> {
     await this.writeInOrderAsync(name, async () => {
       const store = await this.requireStoreAsync();
-      store.table.save(store.device, name, await this.commandAsync(SecretAction.Encrypt, value, name));
+      await store.table.saveAsync(store.device, name, await this.commandAsync(SecretAction.Encrypt, value, name));
     });
   }
 
@@ -54,7 +54,7 @@ export class MachineSecretBackend implements ISecretBackend {
   public async removeAsync(name: QualifiedName): Promise<void> {
     await this.writeInOrderAsync(name, async () => {
       const store = await this.requireStoreAsync();
-      store.table.remove(store.device, name);
+      await store.table.removeAsync(store.device, name);
     });
   }
 

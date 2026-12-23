@@ -31,6 +31,7 @@ import { BuildException } from "../../exceptions/build.exception.ts";
 import { RetriedDownload } from "../processes/retried-download.ts";
 import type { NpmCommand } from "../toolchain/npm-command.ts";
 import { InstalledCopies } from "./installed-copies.ts";
+import { WindowStartFile } from "./window-start-file.ts";
 import { Resources } from "../../resources.ts";
 
 export class AngularProject {
@@ -99,10 +100,12 @@ export class AngularProject {
       return;
 
     output.write(Resources.angularBuilding);
+    const start = new WindowStartFile(this.root, this.app);
+    await start.writeAsync();
     const outputArguments = Object.isNull(outputPath) ? [] : [Resources.angularOutputPathOption, outputPath];
     const exitCode = await this.runner.runAsync(
       process.execPath,
-      [path.join(this.root, Resources.angularCli), ...Resources.angularBuildArguments, ...outputArguments],
+      [path.join(this.root, Resources.angularCli), ...Resources.angularBuildArguments, Resources.angularEntryOption, start.pathFromApp, ...outputArguments],
       this.app);
     if (exitCode !== 0)
       throw new BuildException(Resources.formatWindowBuildFailed(exitCode));

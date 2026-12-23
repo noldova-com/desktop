@@ -34,6 +34,7 @@ import type { Endpoint } from "../../models/endpoint.js";
 import type { EventChannel } from "../../models/event-channel.js";
 import type { Migration } from "../../models/migration.js";
 import type { ModuleDeclaration } from "../../models/module-declaration.js";
+import type { PermissionRevocation } from "../../models/permission-revocation.js";
 import { ProcessSettings } from "../../models/process-settings.js";
 import { ProductInfo } from "../../models/product-info.js";
 import { Refusal } from "../../models/refusal.js";
@@ -182,6 +183,8 @@ export class RuntimeHost implements IIdleParticipant {
   private readonly days: BackupDays;
   private readonly daily: DailyBackups;
   private backupWork: Promise<void> = Promise.resolve();
+  private owedNotice: string = String.empty;
+  private owedCount: number = 0;
   private discovery: RuntimeDiscovery | null = null;
   private movingAside: Promise<void> | null = null;
   private isStopping: boolean = false;
@@ -583,6 +586,22 @@ export class RuntimeHost implements IIdleParticipant {
       text, NotificationSeverity.Error, null, actions, null));
   }
 
+  private tellPermissionsOwed(owed: readonly PermissionRevocation[]): void {
+    const isMore = owed.length > this.owedCount;
+    this.owedCount = owed.length;
+    if (owed.length === 0) {
+      this.notifications.dismiss(this.owedNotice);
+      return;
+    }
+    const names = new Set(owed.map(t => Resources.formatOwedPermission(this.nameOf(t.action.slice(0, t.action.indexOf(Resources.permissionActionSeparator))), t.action, t.subject)));
+    const post = new NotificationPost(ShellNotifications.permissionNotSaved, Resources.permissionsOwedKey, Resources.permissionsOwedTitle,
+      Resources.formatPermissionsOwedText([...names]), NotificationSeverity.Error, null, [], null);
+    if (isMore)
+      this.owedNotice = this.notifications.post(post);
+    else
+      this.notifications.update(this.owedNotice, post);
+  }
+
   private nameOf(owner: string): string {
     return owner === Resources.reservedModuleId ? ProductInfo.current.name : this.declarations.find(t => t.id === owner)?.displayName ?? owner;
   }
@@ -735,12 +754,12 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.dismissNotification, new DismissNotificationMethod(this.notifications));
     this.methods.register(ShellMethods.markNotificationsRead, new MarkNotificationsReadMethod(this.notifications));
     this.methods.register(ShellMethods.clearNotifications, new ClearNotificationsMethod(this.notifications));
-    this.modules.tools.permissions.open(new RememberedPermissionStore(database));
-    this.secrets.open(new SecretTable(database));
+    this.modules.tools.permissions.open(new RememberedPermissionStore(database, randomUUID, () => new Date(), this.log.diagnostics, t => this.tellPermissionsOwed(t)));
+    this.secrets.open(new SecretTable(database, this.log.diagnostics));
     this.methods.register(ShellMethods.saveSecret, new SaveSecretMethod(this.secrets));
     this.methods.register(ShellMethods.removeSecret, new RemoveSecretMethod(this.secrets));
     this.methods.register(ShellMethods.secretStatus, new SecretStatusMethod(this.secrets));
-    const recent = new RecentCommandsStore(database);
+    const recent = new RecentCommandsStore(database, this.log.diagnostics);
     this.methods.register(ShellMethods.recentCommands, new RecentCommandsMethod(recent));
     this.methods.register(ShellMethods.recordCommand, new RecordCommandMethod(recent, this.events.declare(ShellEvents.recentCommandsChanged)));
     return settings;
@@ -777,6 +796,7 @@ export class RuntimeHost implements IIdleParticipant {
     await steps.runAsync(() => this.backupWork);
     await steps.runAsync(() => this.processes?.stopAllAsync(endsLasting));
     await steps.runAsync(() => Object.isNull(this.discovery) ? null : this.publisher.withdrawAsync(this.discovery));
+    await steps.runAsync(() => this.modules.tools.permissions.end());
     await steps.runAsync(() => this.windowStates?.[Symbol.asyncDispose]());
     await steps.runAsync(() => this.processes?.saveRecordsAsync());
     await steps.runAsync(() => this.database?.shellSaves.endAsync());

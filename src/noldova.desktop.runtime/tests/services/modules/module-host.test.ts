@@ -846,7 +846,7 @@ export class ModulePlatformsTests {
     const runs = ModulePlatformsTests.create(log, "darwin");
     await using settings = await SettingsFixture.createAsync(runs.settingDefinitions);
     const key = new SettingKey(QualifiedName.parse(ModulePlatformsTests.SWITCH));
-    settings.service.write(new SettingValue(key, false));
+    await settings.service.write(new SettingValue(key, false));
     const unavailable = ModulePlatformsTests.create(log, "linux");
     const unavailableSettings = new SettingsService(settings.database, unavailable.settingDefinitions, settings.diagnostics);
     const again = ModulePlatformsTests.create(log, "darwin");

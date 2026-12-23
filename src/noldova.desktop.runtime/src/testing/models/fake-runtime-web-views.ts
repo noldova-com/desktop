@@ -24,6 +24,7 @@ export class FakeRuntimeWebViews extends Fake<IRuntimeWebViews> implements IRunt
   public readonly setAllowedOriginsAsync: IRuntimeWebViews["setAllowedOriginsAsync"] = (...args) => this.respondAsync("setAllowedOriginsAsync", args, this.answers.setAllowedOriginsAsync);
   public readonly setControlledAsync: IRuntimeWebViews["setControlledAsync"] = (...args) => this.respondAsync("setControlledAsync", args, this.answers.setControlledAsync);
   public readonly leaveFullScreenAsync: IRuntimeWebViews["leaveFullScreenAsync"] = (...args) => this.respondAsync("leaveFullScreenAsync", args, this.answers.leaveFullScreenAsync);
+  public readonly setDownloadsAsync: IRuntimeWebViews["setDownloadsAsync"] = (...args) => this.respondAsync("setDownloadsAsync", args, this.answers.setDownloadsAsync);
   public readonly filter: IRuntimeWebViews["filter"] = filter => this.listen("filter", [filter], this.filters, filter);
   public readonly setFilteredAsync: IRuntimeWebViews["setFilteredAsync"] = (...args) => this.respondAsync("setFilteredAsync", args, this.answers.setFilteredAsync);
   public readonly setPrivacyAsync: IRuntimeWebViews["setPrivacyAsync"] = (...args) => this.respondAsync("setPrivacyAsync", args, this.answers.setPrivacyAsync);
