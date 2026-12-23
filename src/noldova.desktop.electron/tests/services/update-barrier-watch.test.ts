@@ -401,6 +401,33 @@ export class UpdateBarrierWatchTests {
   }
 
   @TestMethod
+  public async neverFollowsTheFolderTwiceAtOnceHoweverOftenTheConnectionDropsAndComesBack(): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("nol-barrier-watch-");
+    try {
+      using watches = new FolderWatchFixture(folder);
+      const watch = this.create(folder);
+      const open: number[] = [];
+
+      watch.start();
+      for (let drop = 0; drop < 5; drop++) {
+        const checks = [watch.checkAsync(), watch.checkAsync()];
+        open.push(watches.count - watches.closed);
+        await Promise.all(checks);
+        void watch.checkAsync();
+        watch.pause();
+        open.push(watches.count - watches.closed);
+      }
+      watch.stop();
+
+      Assert.areEqual("1 0 1 0 1 0 1 0 1 0", open.join(" "));
+      Assert.areEqual(5, watches.closed);
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
   public async logsAndClosesAWatchThatFails(): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("nol-barrier-watch-");
     try {
