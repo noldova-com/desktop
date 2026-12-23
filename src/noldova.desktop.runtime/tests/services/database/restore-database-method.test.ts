@@ -83,7 +83,8 @@ export class RestoreDatabaseMethodTests {
     const asked: string[] = [];
     const method = RestoreDatabaseMethodTests.create(new WorkTracker(() => undefined), asked);
 
-    const exception = await Assert.throwsAsync(() => method.handleAsync(RestoreDatabaseMethodTests.createContext(StopPolicy.StopWork, client, window)), MethodFailureException);
+    const exception = await Assert.throwsAsync(
+      () => method.handleAsync(RestoreDatabaseMethodTests.createContext(StopPolicy.StopWork, client, window)), MethodFailureException);
 
     Assert.areEqual(FailureCode.Unauthorized, exception.failure.code);
     Assert.areEqual(String.empty, asked.join());
@@ -96,7 +97,8 @@ export class RestoreDatabaseMethodTests {
     const running = work.begin("Ticking");
     const method = RestoreDatabaseMethodTests.create(work, asked);
 
-    const exception = await Assert.throwsAsync(() => method.handleAsync(RestoreDatabaseMethodTests.createContext(StopPolicy.IfIdle)), MethodFailureException);
+    const exception = await Assert.throwsAsync(
+      () => method.handleAsync(RestoreDatabaseMethodTests.createContext(StopPolicy.IfIdle)), MethodFailureException);
     const before = asked.join();
     await method.handleAsync(RestoreDatabaseMethodTests.createContext(StopPolicy.StopWork));
     await new Promise<void>(resolve => {
@@ -117,7 +119,8 @@ export class RestoreDatabaseMethodTests {
   }
 
   private static createContext(policy: StopPolicy, client: string = "main", window: number | null = 1): RequestContext {
-    return new RequestContext(client, new RestoreDatabaseRequest("notes", RestoreDatabaseMethodTests.MADE_AT, policy).toJson(), new AbortController().signal, 1, window);
+    const request = new RestoreDatabaseRequest("notes", RestoreDatabaseMethodTests.MADE_AT, policy);
+    return new RequestContext(client, request.toJson(), new AbortController().signal, 1, window);
   }
 
   private static createRequest(id: string, madeAt: string, moduleId: string = "notes"): Request {

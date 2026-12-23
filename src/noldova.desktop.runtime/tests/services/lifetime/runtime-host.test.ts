@@ -399,7 +399,8 @@ export class RuntimeHostTests {
       await host.waitForStopAsync();
 
       Assert.areEqual(ModuleState.Active, state);
-      Assert.areEqual("desktop.databaseNotRestored|notes|notes's backup wasn't restored|Error", [post?.kind.text, post?.key, post?.title, post?.severity].join("|"));
+      Assert.areEqual("desktop.databaseNotRestored|notes|notes's backup wasn't restored|Error",
+        [post?.kind.text, post?.key, post?.title, post?.severity].join("|"));
       Assert.areEqual("The backup couldn't be put in its place. The database is as it was, and the log says why.", String(post?.text));
       Assert.isFalse(existsSync(`${directory.locateModuleDatabase("notes")}-restore`));
     });

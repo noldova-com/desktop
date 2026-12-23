@@ -8,7 +8,9 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { BackupSpaceException, BackupVerificationException, DatabaseDamagedException, UnknownSchemaException, UnknownSchemaFailure } from "@noldova/desktop.runtime";
+import {
+  BackupSpaceException, BackupVerificationException, DatabaseDamagedException, UnknownSchemaException, UnknownSchemaFailure
+} from "@noldova/desktop.runtime";
 
 import { RestoreFailureText } from "../../../src/services/database/restore-failure-text.js";
 

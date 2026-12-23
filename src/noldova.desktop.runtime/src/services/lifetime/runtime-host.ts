@@ -618,7 +618,8 @@ export class RuntimeHost implements IIdleParticipant {
         checks.settle(t.post.key);
     });
     this.modules.restoreDatabasesWith((t, u) => this.restoreDatabaseAsync(t, u, checks), t => this.findRestorableAsync(t));
-    this.methods.register(ShellMethods.restoreDatabase, new RestoreDatabaseMethod(this.work, (t, u) => this.prepareRestoreAsync(t, u), t => this.requestStop(t)));
+    this.methods.register(ShellMethods.restoreDatabase, new RestoreDatabaseMethod(
+      this.work, (t, u) => this.prepareRestoreAsync(t, u), t => this.requestStop(t)));
     await processes.cleanUpAsync();
     await this.modules.activateAsync(settings, processes, this.timeline);
     await processes.endLastingExceptAsync(this.modules.activeModuleIds);
@@ -630,7 +631,8 @@ export class RuntimeHost implements IIdleParticipant {
     const failure = await new DatabaseRestore(directory.locateModuleDatabase(moduleId), moduleId, directory.backupsFolder, new FileRenamer(),
       t => checks.checkCopyAsync(t, checks.signal), checks.signal, this.log.diagnostics).runAsync(migrations);
     if (!Object.isNull(failure))
-      this.notifications.post(new NotificationPost(ShellNotifications.databaseNotRestored, moduleId, Resources.formatDatabaseNotRestoredTitle(this.nameOf(moduleId)),
+      this.notifications.post(new NotificationPost(
+        ShellNotifications.databaseNotRestored, moduleId, Resources.formatDatabaseNotRestoredTitle(this.nameOf(moduleId)),
         RestoreFailureText.of(failure), NotificationSeverity.Error, null, [], null));
   }
 
