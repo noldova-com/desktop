@@ -10,7 +10,7 @@ import type { IEndingProgram } from "../../interfaces/i-ending-program.js";
 import { Resources } from "../../resources.js";
 
 export class ExitGuard {
-  public static start(program: IEndingProgram, limit: number = Resources.exitLimit): void {
+  public static start(program: IEndingProgram, limit: number): void {
     setTimeout(() => ExitGuard.end(program, limit), limit).unref();
   }
 
