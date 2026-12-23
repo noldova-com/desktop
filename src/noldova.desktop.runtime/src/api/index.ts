@@ -171,6 +171,7 @@ export type { IWindowsSignature } from "../interfaces/i-windows-signature.js";
 export type { IRuntimeClientListener } from "../interfaces/i-runtime-client-listener.js";
 export type { IRuntimeDiscoveryJson } from "../interfaces/i-runtime-discovery-json.js";
 export type { IBackgroundSaves } from "../interfaces/i-background-saves.js";
+export type { IDailyBackupRepair } from "../interfaces/i-daily-backup-repair.js";
 export type { IModuleDailyBackup } from "../interfaces/i-module-daily-backup.js";
 export type { IModuleDatabase } from "../interfaces/i-module-database.js";
 export type { IModuleLog } from "../interfaces/i-module-log.js";

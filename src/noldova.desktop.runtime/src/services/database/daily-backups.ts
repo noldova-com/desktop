@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import path from "node:path";
 import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
@@ -16,6 +17,7 @@ import type { DataDirectory } from "../data-directory/data-directory.js";
 import type { BackupChecks } from "./backup-checks.js";
 import { BackupRetention } from "./backup-retention.js";
 import { DailyCopy } from "./daily-copy.js";
+import { DailyRepair } from "./daily-repair.js";
 import { DatabaseDamage } from "./database-damage.js";
 import { ModuleDailyBackup } from "./module-daily-backup.js";
 
@@ -85,20 +87,24 @@ export class DailyBackups {
 
   private async runAsync(entry: ModuleDailyBackup, checks: BackupChecks): Promise<void> {
     const file = this.directory.locateModuleDatabase(entry.owner);
-    const signal = entry.signal;
+    const signal = AbortSignal.any([entry.signal, checks.signal]);
     const moment = this.now();
+    const target = path.join(this.directory.backupsFolder, Resources.formatDailyBackupName(entry.owner, Resources.formatTimestamp(moment)));
     try {
       if (!await entry.isDueAsync(moment))
         return;
-      const problem = await new DailyCopy(file, this.directory.backupsFolder, AbortSignal.any([signal, checks.signal]), this.diagnostics)
-        .makeAsync(entry.owner, moment, checks);
-      if (Object.isNull(problem))
-        entry.settle(moment, null);
-      else
+      const repair = new DailyRepair(target, Resources.formatDailyBackupSeries(entry.owner), entry.repair, signal, this.diagnostics);
+      await repair.holdAsync();
+      const problem = await new DailyCopy(file, this.directory.backupsFolder, signal, this.diagnostics).makeAsync(target, checks);
+      if (!Object.isNull(problem)) {
         this.settleDamaged(entry, file, moment, problem);
+        return;
+      }
+      const isHeld = await repair.runAsync(checks);
+      entry.settle(moment, isHeld ? Resources.dailyBackupOlderHeld : null);
     }
     catch (error) {
-      if (signal.aborted || checks.signal.aborted)
+      if (signal.aborted)
         return;
       if (!Object.isNull(DatabaseDamage.codeOf(error))) {
         this.settleDamaged(entry, file, moment, String(error));

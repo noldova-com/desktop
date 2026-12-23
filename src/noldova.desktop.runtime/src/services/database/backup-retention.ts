@@ -131,7 +131,7 @@ export class BackupRetention {
     const verified: BackupFileName[] = [];
     for (const name of names) {
       const parsed = BackupFileName.parse(name, series);
-      if (Object.isNull(parsed) || parsed.stamp > through || names.includes(`${name}${Resources.unreportedSuffix}`))
+      if (Object.isNull(parsed) || parsed.stamp > through || [Resources.unreportedSuffix, Resources.heldSuffix].some(t => names.includes(`${name}${t}`)))
         continue;
       const file = path.join(folder, name);
       const status = await lstat(file, { bigint: true });

@@ -18,6 +18,7 @@ import { FakeRaisersFixture } from "../../fixtures/fake-raisers.fixture.js";
 export class FakeModuleDailyBackupTests {
   private static readonly MEMBERS: Readonly<Record<keyof IModuleDailyBackup, FakeMember<IModuleDailyBackup>>> = {
     turn: ["told", t => t.turn(true)],
+    repairWith: ["told", t => t.repairWith({ script: String.empty, repairAsync: () => Promise.resolve(true) })],
     readStatusAsync: ["answered", t => t.readStatusAsync()],
     onChanged: ["registered", t => t.onChanged(() => undefined)]
   };

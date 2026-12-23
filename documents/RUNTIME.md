@@ -464,6 +464,9 @@ SQLite holds every durable record.
   The copy reads in one transaction, so it holds the database as it was when the copy began while the app goes on writing, and the write-ahead log grows meanwhile.
   Then the full integrity check runs on the copy, in a process of its own and one at a time with the other checks, and only a copy that passes gets its name and its record, and lets the older daily backup go.
   A daily backup never pushes out a migration's or an update's copy, nor they a daily one, and the seven days above never remove it.
+  A module can have each new daily backup compared with the older one, for a loss SQLite's check doesn't see: its script runs in a process of its own on both files, and what it writes goes to the module, which brings the missing data back into the running database.
+  Until that worked, the older backup stays beside the daily ones, marked `-held` before the new copy is made, so a crash or an update in between doesn't let it go.
+  The mark grows by a byte with each daily backup that couldn't settle it; after seven the older backup goes by the usual rule, and the runtime's log says so.
   Before the copy, the drive needs room for the database and its log plus a tenth and 100 MB, on every system; between its steps, for what is left to copy plus 100 MB.
   When there is less, the copy stops, the older backup stays, the module can read why, and the next try comes an hour later, as after any other failure.
   A quit, or turning it off, stops the copy or its check at once and leaves nothing behind.

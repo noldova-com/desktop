@@ -212,7 +212,8 @@ export class Resources {
   public static readonly backupDayLength: number = 8;
   public static readonly backupGoodDays: number = 7;
   public static readonly recordSeparator: string = " ";
-  public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record", "-source", "-unchecked", "-unreported", "-damaged", "-days"];
+  public static readonly backupSideSuffixes: readonly string[] =
+    ["-wal", "-shm", "-journal", "-record", "-source", "-unchecked", "-unreported", "-damaged", "-days", "-held"];
   public static readonly backupSpaceMargin: number = 1.1;
   public static readonly minimumMigrationSpaceBytes: number = 100_000_000;
   public static readonly windowsTemporaryVariables: readonly string[] = ["TMP", "TEMP", "USERPROFILE"];
@@ -516,6 +517,10 @@ export class Resources {
   public static readonly dailyBackupRetryPause: number = 3_600_000;
   public static readonly dailyBackupCheckInterval: number = 900_000;
   public static readonly dailyBackupSpaceReserve: number = 104_857_600;
+  public static readonly heldSuffix: string = "-held";
+  public static readonly heldMark: string = ".";
+  public static readonly dailyBackupRepairTries: number = 7;
+  public static readonly dailyBackupOlderHeld: string = "Some saved data is missing, so an older backup is kept for now.";
   public static readonly dailyBackupFailed: string = "The backup couldn't be made.";
   public static readonly dailyBackupDatabaseDamaged: string = "The database is damaged.";
   public static readonly pageSizeStatement: string = "PRAGMA page_size";
@@ -1172,7 +1177,6 @@ export class Resources {
   public static readonly escapedMatch: string = "\\$&";
   public static readonly caseInsensitiveGlobalFlags: string = "giu";
   public static readonly unicodeFlag: string = "u";
-  public static readonly appendFlag: string = "a";
   public static readonly uncaughtExceptionEvent: string = "uncaughtExceptionMonitor";
   public static readonly startLogNameParameterName: string = "startLog";
   public static readonly stopTimedOut: string = "The other build's runtime did not stop in time.";
@@ -1983,6 +1987,22 @@ export class Resources {
 
   public static formatDailyBackupListenerFailed(owner: string, reason: string): string {
     return `The module ${owner} failed to hear of its daily backup: ${reason}\n`;
+  }
+
+  public static formatDailyBackupNotCompared(file: string, reason: string): string {
+    return `The daily backup ${file} could not be compared with the new one: ${reason}\n`;
+  }
+
+  public static formatDailyBackupNotRepaired(file: string, reason: string): string {
+    return `The module could not bring back what is missing from the daily backup ${file}: ${reason}\n`;
+  }
+
+  public static formatDailyBackupHeld(file: string, tries: number): string {
+    return `The older daily backup ${file} stays, because it has data the database lacks (try ${tries} of ${Resources.dailyBackupRepairTries}).\n`;
+  }
+
+  public static formatDailyBackupGivenUp(file: string): string {
+    return `The older daily backup ${file} goes after ${Resources.dailyBackupRepairTries} tries, though it has data the database lacks.\n`;
   }
 
   public static formatDailyBackupUnrecorded(file: string): string {

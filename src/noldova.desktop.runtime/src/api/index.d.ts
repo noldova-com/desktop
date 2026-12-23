@@ -8554,6 +8554,30 @@ export interface IBackgroundSaves {
 }
 
 /**
+ * How a module finds what its database lost without SQLite's check seeing it, such as a row that another row still points to, and brings it back
+ * from an older daily backup, as {@link IModuleDailyBackup.repairWith} takes it.
+ */
+export interface IDailyBackupRepair {
+  /**
+   * JavaScript source that compares two backups. It runs in a process of its own, as `node -e` runs it, with the new backup's path in
+   * `process.argv[1]` and the older one's in `process.argv[2]`, and writes what the new one lacks to standard output, in the module's own
+   * words, or nothing when it lacks nothing. It opens both files only to read, and an exit code other than zero counts as a failed try.
+   */
+  readonly script: string;
+
+  /**
+   * Writes what is missing back into the module's database, which the module may have changed since the new backup was made.
+   *
+   * @param backup The older backup's path, to open only to read.
+   * @param missing What the script wrote.
+   * @param signal Aborted when the daily backup is turned off or the runtime stops.
+   * @returns A promise of whether everything is back; the older backup then goes. With `false`, or when it rejects, the older backup stays and
+   * the next daily backup tries again, up to seven times.
+   */
+  repairAsync(backup: string, missing: string, signal: AbortSignal): Promise<boolean>;
+}
+
+/**
  * The daily backup of a module's own database: a checked copy, made once a day while the module leaves it on, as `documents/MODULES.md` says.
  */
 export interface IModuleDailyBackup {
@@ -8574,6 +8598,23 @@ export interface IModuleDailyBackup {
    * ```
    */
   turn(isOn: boolean): void;
+
+  /**
+   * Has each new daily backup compared with the older one before the older one goes, so the module can bring back what its database lost. It
+   * holds until the part deactivates, and a second call takes the first one's place.
+   *
+   * @param repair What finds the loss and what brings it back.
+   * @example
+   * ```ts
+   * import type { IDailyBackupRepair, IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export function follow(context: IRuntimePartContext, repair: IDailyBackupRepair): void {
+   *   context.dailyBackup.repairWith(repair);
+   *   context.dailyBackup.turn(true);
+   * }
+   * ```
+   */
+  repairWith(repair: IDailyBackupRepair): void;
 
   /**
    * Reads the last good daily backup from the disk, and why the last try made none.

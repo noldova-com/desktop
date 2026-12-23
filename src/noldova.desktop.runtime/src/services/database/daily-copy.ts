@@ -8,7 +8,6 @@
 
 import { statfsSync } from "node:fs";
 import { link, open, rm } from "node:fs/promises";
-import path from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import type { Writable } from "node:stream";
 
@@ -39,11 +38,9 @@ export class DailyCopy {
     this.diagnostics = diagnostics;
   }
 
-  public async makeAsync(owner: string, moment: Date, checks: BackupChecks): Promise<string | null> {
+  public async makeAsync(target: string, checks: BackupChecks): Promise<string | null> {
     await FolderCreation.createAsync(this.folder);
     this.requireFree(await BackupSpace.measureNeededAsync(this.source));
-    const series = Resources.formatDailyBackupSeries(owner);
-    const target = path.join(this.folder, Resources.formatDailyBackupName(owner, Resources.formatTimestamp(moment)));
     const guard = await BackupGuard.holdAsync(this.folder);
     try {
       const problem = await this.publishAsync(target, checks);
@@ -58,7 +55,6 @@ export class DailyCopy {
     finally {
       guard.release();
     }
-    await BackupRetention.trimSeriesAsync(target, series, this.diagnostics);
     return null;
   }
 

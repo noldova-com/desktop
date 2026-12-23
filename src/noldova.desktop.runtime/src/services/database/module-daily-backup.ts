@@ -12,6 +12,7 @@ import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
 
+import type { IDailyBackupRepair } from "../../interfaces/i-daily-backup-repair.js";
 import type { IModuleDailyBackup } from "../../interfaces/i-module-daily-backup.js";
 import { DailyBackupStatus } from "../../models/daily-backup-status.js";
 import { Resources } from "../../resources.js";
@@ -27,6 +28,7 @@ export class ModuleDailyBackup implements IModuleDailyBackup, Disposable {
   private triedAt: Date | null = null;
   private problem: string | null = null;
   private isDamaged: boolean = false;
+  private repairValue: IDailyBackupRepair | null = null;
 
   public readonly owner: string;
 
@@ -40,6 +42,10 @@ export class ModuleDailyBackup implements IModuleDailyBackup, Disposable {
 
   public get isOn(): boolean {
     return !this.stopping.signal.aborted;
+  }
+
+  public get repair(): IDailyBackupRepair | null {
+    return this.repairValue;
   }
 
   public get signal(): AbortSignal {
@@ -56,6 +62,10 @@ export class ModuleDailyBackup implements IModuleDailyBackup, Disposable {
     this.stopping = new AbortController();
     this.triedAt = null;
     this.wake(this);
+  }
+
+  public repairWith(repair: IDailyBackupRepair): void {
+    this.repairValue = repair;
   }
 
   public async readStatusAsync(): Promise<DailyBackupStatus> {
@@ -98,6 +108,7 @@ export class ModuleDailyBackup implements IModuleDailyBackup, Disposable {
   public [Symbol.dispose](): void {
     this.turn(false);
     this.listeners.clear();
+    this.repairValue = null;
   }
 
   private static isWithin(earlier: Date, moment: Date, period: number): boolean {

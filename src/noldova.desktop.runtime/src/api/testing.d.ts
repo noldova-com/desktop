@@ -725,6 +725,22 @@ export declare class FakeModuleDailyBackup extends Fake<IModuleDailyBackup> impl
   public readonly turn: IModuleDailyBackup["turn"];
 
   /**
+   * Stands in for {@link IModuleDailyBackup.repairWith}. Records each call, which
+   * {@link Fake.callsOf} gives back, and does nothing until
+   * {@link Fake.answer} gives it something to do.
+   *
+   * @example
+   * ```ts
+   * import type { FakeModuleDailyBackup } from "@noldova/desktop.runtime/testing";
+   *
+   * export function countRepairs(fake: FakeModuleDailyBackup): number {
+   *   return fake.callsOf("repairWith").length;
+   * }
+   * ```
+   */
+  public readonly repairWith: IModuleDailyBackup["repairWith"];
+
+  /**
    * Stands in for {@link IModuleDailyBackup.readStatusAsync}. Records each
    * call, which {@link Fake.callsOf} reads, and returns what the answer that
    * {@link Fake.answer} gives returns; while unanswered, the promise it returns
