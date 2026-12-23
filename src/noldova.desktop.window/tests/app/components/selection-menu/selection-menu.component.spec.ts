@@ -188,6 +188,18 @@ describe("SelectionMenuComponent", () => {
     expect([outside.defaultPrevented, menu()]).toEqual([false, null]);
   });
 
+  it("gives a module's rows the address a link in the selection was written with, and shows no web rows for one that isn't a web address", async () => {
+    one(".docs").setAttribute("href", "docs/guide.md");
+    getSelection()?.selectAllChildren(one(".second"));
+    await rightClickAsync(".docs", boxOf(".docs", 0, 3));
+    const shown = commands();
+    press("notes.quote");
+
+    await vi.waitFor(() => expect(pressed).toHaveLength(1));
+    expect(pressed).toEqual([expect.objectContaining({ url: "docs/guide.md" })]);
+    expect(shown).not.toContain("desktop.openLinkInBrowser");
+  });
+
   it("leaves a text field, an editable element and an element with its own selection source to their own menus", async () => {
     const unregister = TestBed.inject(EditTargetService).registerSource(one(".terminal"), { hasSelection: () => true, readSelection: () => "total 8" });
     getSelection()?.selectAllChildren(one(".terminal"));

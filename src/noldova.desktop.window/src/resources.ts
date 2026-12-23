@@ -840,6 +840,7 @@ export class Resources {
   public static readonly openLinkInBrowserTitle: string = "Open in your browser";
   public static readonly openLinkInBrowserGlyph: IconName = "open_in_new";
   public static readonly selectionMenu: string = "desktop.selection";
+  public static readonly hrefAttribute: string = "href";
   public static readonly selectionMenuTitle: string = "Selected text";
   public static readonly selectionCopyGroup: string = "desktop.selectionCopy";
   public static readonly copyAsMarkdownCommand: string = "desktop.copyAsMarkdown";
