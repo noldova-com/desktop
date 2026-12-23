@@ -706,6 +706,7 @@ export class NodePtyTerminalsTests {
 
     const isEnded = await deaf.stopAsync();
     const stopping = processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
+    await new Promise<void>(resolve => setImmediate(resolve));
     const isOtherEnded = await other.stopAsync();
     const otherOutcome = other.stopOutcome;
     await stopping;

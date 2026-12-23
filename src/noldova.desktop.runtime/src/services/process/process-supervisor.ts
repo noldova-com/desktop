@@ -220,7 +220,7 @@ export class ProcessSupervisor {
     if (Object.isNull(link))
       return;
     try {
-      await ProcessSupervisor.endLastingOfAsync(link, moduleId);
+      await this.endEachLastingAsync(link, moduleId);
     }
     catch (error) {
       this.diagnostics.write(Resources.formatLastingEndFailed(inspect(error)));
@@ -234,7 +234,7 @@ export class ProcessSupervisor {
     try {
       for (const moduleId of await link.listModulesAsync())
         if (!moduleIds.has(moduleId))
-          await ProcessSupervisor.endLastingOfAsync(link, moduleId);
+          await this.endEachLastingAsync(link, moduleId);
     }
     catch (error) {
       this.diagnostics.write(Resources.formatLastingEndFailed(inspect(error)));
@@ -435,21 +435,21 @@ export class ProcessSupervisor {
     }
   }
 
-  private requireLink(key: string): HeldTerminalLink {
-    if (Object.isNull(this.lasting))
-      throw new PseudoTerminalNotFoundException(key);
-    return this.lasting;
-  }
-
-  private static async endLastingOfAsync(link: HeldTerminalLink, moduleId: string): Promise<void> {
+  private async endEachLastingAsync(link: HeldTerminalLink, moduleId: string): Promise<void> {
     for (const record of await link.listAsync(moduleId))
       try {
         await link.forgetAsync(new HeldTerminalName(moduleId, record.key));
       }
       catch (error) {
         if (!(error instanceof PseudoTerminalNotFoundException))
-          throw error;
+          this.diagnostics.write(Resources.formatLastingEndFailed(inspect(error)));
       }
+  }
+
+  private requireLink(key: string): HeldTerminalLink {
+    if (Object.isNull(this.lasting))
+      throw new PseudoTerminalNotFoundException(key);
+    return this.lasting;
   }
 
   private async endLastingAsync(link: HeldTerminalLink, name: HeldTerminalName, terminal: PseudoTerminal): Promise<boolean> {
