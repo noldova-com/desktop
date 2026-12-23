@@ -370,18 +370,24 @@ describe("WindowComponent", () => {
     PreloadBridgeFixture.install();
     const fixture = TestBed.createComponent(WindowComponent);
     await fixture.whenStable();
-    const view = DomFixture.host(fixture).appendChild(document.createElement("div"));
-    const opener = DomFixture.focusNewField(view);
-    const hadFocus = document.activeElement?.parentElement === view;
+    const view = document.body.appendChild(document.createElement("div"));
+    view.innerHTML = "<button class=\"nol-test-opener\">Open</button><button class=\"nol-test-next\">Next</button>";
+    const opener = new WeakRef(DomFixture.one(view, ".nol-test-opener"));
+    DomFixture.one(view, ".nol-test-opener").focus();
+    const hadFocus = document.activeElement?.className;
 
-    TestBed.inject(DialogService).open(TestDialogComponent).close();
+    const dialog = TestBed.inject(DialogService).open(TestDialogComponent);
     await fixture.whenStable();
-    DomFixture.one(view, "input").blur();
-    DomFixture.one(view, "input").remove();
+    dialog.close();
+    await fixture.whenStable();
+    DomFixture.one(view, ".nol-test-next").focus();
+    DomFixture.one(view, ".nol-test-opener").remove();
     await MemoryFixture.collectTwiceAsync();
+    const kept = opener.deref();
+    view.remove();
 
-    expect(hadFocus).toBe(true);
-    expect(opener.deref()).toBeUndefined();
+    expect(hadFocus).toBe("nol-test-opener");
+    expect(kept).toBeUndefined();
   });
 
   it("covers a dialog open before the window, and puts the startup card back over the workspace when that dialog closes while the runtime starts again", async () => {
