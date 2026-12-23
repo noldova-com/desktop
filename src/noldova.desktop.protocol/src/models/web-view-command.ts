@@ -21,8 +21,7 @@ export class WebViewCommand {
   private static readonly SEND_FIELDS: readonly string[] = [Resources.methodField, Resources.paramsField, Resources.timeoutField];
   private static readonly ACTIONS: readonly WebViewAction[] = Object.values(WebViewAction);
   private static readonly PERMITS: readonly WebViewDownloadPermit[] = Object.values(WebViewDownloadPermit);
-  private static readonly WITHOUT_VIEW: readonly WebViewAction[] = [WebViewAction.List, WebViewAction.ClearProfile, WebViewAction.SetPrivacy, WebViewAction.ClearSiteData, WebViewAction.FindStoredSites,
-    WebViewAction.ListDownloads];
+  private static readonly WITHOUT_VIEW: readonly WebViewAction[] = [WebViewAction.List, WebViewAction.ClearProfile, WebViewAction.SetPrivacy, WebViewAction.ClearSiteData, WebViewAction.FindStoredSites];
 
   public readonly call: number;
   public readonly module: string;

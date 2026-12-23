@@ -11,5 +11,7 @@ import type { WebViewDownloads } from "@noldova/desktop.protocol";
 export interface IWebViewOpenOptions {
   readonly name?: string;
   readonly downloads?: WebViewDownloads;
+  readonly downloadsWait?: boolean;
+  readonly downloadsNeedPermit?: boolean;
   readonly sessionKey?: string;
 }

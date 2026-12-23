@@ -12,7 +12,7 @@ import { type Signal, type Type, type WritableSignal, signal, untracked } from "
 import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import {
-  type AgentControlState, FileGrant, type NotificationPost, type SettingEntry, type SettingOption, type SettingScope, type WebViewDownloads,
+  type AgentControlState, FileGrant, type NotificationPost, type SettingEntry, type SettingOption, type SettingScope, type WebViewDownloadRules,
   type WebViewPane
 } from "@noldova/desktop.protocol";
 
@@ -1098,7 +1098,7 @@ export class WindowPartContext implements IWindowPartContext {
       this.requireAllowed(command.name.text);
   }
 
-  private async openWebViewAsync(pane: WebViewPane, profileKey: string, name: string | null, downloads: WebViewDownloads,
+  private async openWebViewAsync(pane: WebViewPane, profileKey: string, name: string | null, downloads: WebViewDownloadRules,
     sessionKey: string | null): Promise<IOwnedWebView> {
     const tab = this.findOwnTab(pane.name.text, pane.instance ?? undefined);
     return await this.host.openWebViewAsync(this, this.moduleId, pane, tab, profileKey, name, downloads, sessionKey);

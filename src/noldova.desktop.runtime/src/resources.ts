@@ -79,6 +79,7 @@ export class Resources {
   public static readonly optionalDependencyAbsent: string = "the app doesn't include it.";
   public static readonly webViewPaneField: string = "pane";
   public static readonly webViewProfileKeyField: string = "profileKey";
+  public static readonly webViewRunningField: string = "running";
   public static readonly webViewPrivacyField: string = "privacy";
   public static readonly webViewOriginField: string = "origin";
   public static readonly webViewOriginsField: string = "origins";

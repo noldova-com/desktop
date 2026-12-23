@@ -6,29 +6,28 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { renameSync, rmSync, rmdirSync } from "node:fs";
-import { link, open, readdir, readFile, realpath, rm, rmdir, writeFile } from "node:fs/promises";
+import { rmdirSync } from "node:fs";
+import { mkdir, readdir, readFile, realpath, rm, statfs, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { WebViewDeclaration, WebViewDownloads } from "@noldova/desktop.protocol";
+import { WebViewDeclaration, WebViewDownloadAction, WebViewDownloads } from "@noldova/desktop.protocol";
 import { FolderCreation } from "@noldova/desktop.runtime";
 
 import type { IWebViewDownloadFiles } from "../../src/interfaces/i-web-view-download-files.js";
-import { ShellOpener } from "../../src/services/shell-opener.js";
-import { WebViewDownloadMark } from "../../src/services/web-view-download-mark.js";
-import { WebViewDownloadRegistry } from "../../src/services/web-view-download-registry.js";
+import { Resources } from "../../src/resources.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
 import { FakeProgramHost } from "../fixtures/fake-program-host.fixture.js";
 import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.js";
-import { FakeShellHost } from "../fixtures/fake-shell-host.fixture.js";
 import { FakeWebViewDownloadItem } from "../fixtures/fake-web-view-download-item.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
+import { WebViewDownloadsFixture } from "../fixtures/web-view-downloads.fixture.js";
 
 @TestClass
 export class WebViewDownloadRegistryTests {
@@ -80,6 +79,7 @@ export class WebViewDownloadRegistryTests {
       const [stalled, ended, left] = [new FakeWebViewDownloadItem(), new FakeWebViewDownloadItem("b.pdf"), new FakeWebViewDownloadItem("c.pdf")];
       for (const started of [stalled, ended, left])
         WebViewDownloadRegistryTests.download(electron, started);
+      await writeFile(ended.getSavePath(), "part");
       electron.webViews.time += 50;
       for (const item of [stalled, ended]) {
         item.receive(10);
@@ -166,7 +166,7 @@ export class WebViewDownloadRegistryTests {
     const electron = await WebViewDownloadRegistryTests.startAsync(new FakeMainProcessEnvironment("linux"));
 
     const answer = await WebViewDownloadRegistryTests.invokeAsync(electron, "desktop:webViewOpen", "browser", { name: "browser.pane" },
-      "workspace-1", null, "Anywhere");
+      "workspace-1", null, { choice: "Anywhere", waitsWithoutPress: false, needsPermit: false });
 
     Assert.isNull(answer);
   }
@@ -201,9 +201,10 @@ export class WebViewDownloadRegistryTests {
       WebViewDownloadRegistryTests.download(electron, item);
 
       item.finish("interrupted");
+      await WebViewDownloadRegistryTests.settledAsync(electron, "1");
       const [listed] = await WebViewDownloadRegistryTests.listAsync(electron);
 
-      Assert.areEqual("Failed The download was interrupted.", `${String(listed?.["state"])} ${String(listed?.["reason"])}`);
+      Assert.areEqual("Failed Stopped The download was interrupted.", ["state", "failure", "reason"].map(t => listed?.[t]).join(" "));
     });
   }
 
@@ -251,6 +252,7 @@ export class WebViewDownloadRegistryTests {
       const [item, done] = [new FakeWebViewDownloadItem(), new FakeWebViewDownloadItem()];
       WebViewDownloadRegistryTests.download(electron, item);
       WebViewDownloadRegistryTests.download(electron, done);
+      await writeFile(item.getSavePath(), "part");
       await WebViewDownloadRegistryTests.completeAsync(electron, done, "2");
 
       electron.ipcMain.send("desktop:webViewClose", MainProcessStartFixture.trustedEvent(WebViewDownloadRegistryTests.platform), "browser", "1");
@@ -272,6 +274,7 @@ export class WebViewDownloadRegistryTests {
     await WebViewDownloadRegistryTests.runAsync("ToDownloads", async (electron, folder) => {
       const item = new FakeWebViewDownloadItem();
       WebViewDownloadRegistryTests.download(electron, item);
+      await writeFile(item.getSavePath(), "part");
       const window = MainProcessStartFixture.firstWindow(electron);
 
       electron.app.quit();
@@ -353,6 +356,7 @@ export class WebViewDownloadRegistryTests {
       await WebViewDownloadRegistryTests.settledAsync(electron, "1");
       const [marked] = await WebViewDownloadRegistryTests.listAsync(electron);
       unmarked.finish("completed");
+      await Condition.waitAsync(() => environment.programs.runs.length === runs + 2);
       await environment.programs.failAsync();
       await WebViewDownloadRegistryTests.settledAsync(electron, "2");
 
@@ -449,19 +453,10 @@ export class WebViewDownloadRegistryTests {
     for (const [rmdirSyncNow, left, expected] of [[rmdirSync, 0, 1], [refused, 1, 2]] as const) {
       const folder = await realpath(await FolderCreation.createTemporaryAsync("desktop-main-process-"));
       try {
-        const logged: string[] = [];
-        const registry = WebViewDownloadRegistryTests.createRegistry(folder, {
-          link,
-          open,
-          renameSync,
-          rm,
-          rmSync,
-          rmdir: () => Promise.reject(new Error("EBUSY")),
-          rmdirSync: rmdirSyncNow,
-          waitSync: () => undefined
-        }, logged);
+        const downloads = new WebViewDownloadsFixture(folder, { rmdir: () => Promise.reject(new Error("EBUSY")), rmdirSync: rmdirSyncNow });
+        const { logged, registry } = downloads;
         const item = new FakeWebViewDownloadItem();
-        registry.start(1, "browser", "1", item, WebViewDownloads.ToDownloads);
+        downloads.start(item);
         item.finish("cancelled");
         await Condition.waitAsync(() => logged.length === 1);
         const before = (await readdir(folder)).length;
@@ -480,51 +475,274 @@ export class WebViewDownloadRegistryTests {
 
   @TestMethod
   public async saysWhereADownloadIsKeptWhenItsMoveFailsAndKeepsItWhenTheAppQuits(): Promise<void> {
-    const folder = await realpath(await FolderCreation.createTemporaryAsync("desktop-main-process-"));
-    try {
-      const logged: string[] = [];
-      const registry = WebViewDownloadRegistryTests.createRegistry(folder, {
-        link: () => Promise.reject(new Error("ENOTSUP")),
-        open,
-        renameSync: () => {
-          throw new Error("ENOSPC");
-        },
-        rm,
-        rmSync,
-        rmdir,
-        rmdirSync,
-        waitSync: () => undefined
-      }, logged);
+    await WebViewDownloadRegistryTests.withFilesAsync(WebViewDownloadRegistryTests.failingMoves(new Error("ENOSPC")), async (downloads, folder) => {
+      const { logged, registry, shell } = downloads;
       const item = new FakeWebViewDownloadItem();
-      registry.start(1, "browser", "1", item, WebViewDownloads.ToDownloads);
+      downloads.start(item);
       const path = item.getSavePath();
       await writeFile(path, "downloaded");
 
       item.finish("completed");
       await Condition.waitAsync(async () => logged.length === 2 && (await readdir(folder)).length === 1);
-      const [listed] = registry.list(1, "browser");
+      const listed = downloads.find("1");
+      const isShown = await downloads.actAsync("1", WebViewDownloadAction.ShowInFolder);
       registry.release();
 
-      Assert.areEqual(`Failed The download couldn't be saved in the downloads folder. It's kept at ${path}`, `${String(listed?.["state"])} ${String(listed?.["reason"])}`);
+      Assert.areEqual(`Failed Kept ${path} The download couldn't be saved in the downloads folder. It's kept at ${path}`,
+        ["state", "failure", "path", "reason"].map(t => listed[t]).join(" "));
+      Assert.areEqual(`true ${path}`, `${String(isShown)} ${shell.shownFiles.join(",")}`);
       Assert.areEqual(`A web view's download could not be saved in the Downloads folder: Error: ENOSPC|The web view's download is kept at ${path}`, logged.join("|"));
       Assert.areEqual("downloaded", await readFile(path, "utf8"));
       Assert.areEqual(basename(dirname(path)), (await readdir(folder)).join(","));
+    });
+  }
+
+  @TestMethod
+  public async holdsAWaitingDownloadUnderNoNameOfItsOwnUntilItIsAllowed(): Promise<void> {
+    await WebViewDownloadRegistryTests.withFilesAsync({}, async (downloads, folder) => {
+      const item = new FakeWebViewDownloadItem();
+      const act = (action: WebViewDownloadAction): Promise<boolean> => downloads.actAsync("1", action);
+
+      const isStarted = downloads.start(item, WebViewDownloads.ToDownloads, true);
+      const isSecondStarted = downloads.start(new FakeWebViewDownloadItem(), WebViewDownloads.ToDownloads, true);
+      const isOtherViewStarted = downloads.start(new FakeWebViewDownloadItem(), WebViewDownloads.ToDownloads, true, "2");
+      const path = item.getSavePath();
+      const held = [basename(path), basename(dirname(path)).startsWith(".download-"), item.isPaused(), downloads.find("1")["state"], downloads.running.length].join(" ");
+      const refused = [await act(WebViewDownloadAction.Pause), await act(WebViewDownloadAction.Resume), await act(WebViewDownloadAction.Open),
+        await act(WebViewDownloadAction.ShowInFolder), await act(WebViewDownloadAction.Remove)];
+      const allowed = [await act(WebViewDownloadAction.Allow), await act(WebViewDownloadAction.Allow), item.isPaused(), downloads.find("1")["state"]].join(" ");
+      const listedRunning = JSON.stringify(downloads.registry.listRunning("browser").map(t => [t.view, t.details]));
+      await writeFile(path, "saved");
+      item.finish("completed");
+      const settled = await downloads.settledAsync("1");
+      const removed = [await act(WebViewDownloadAction.Remove), downloads.list().length].join(" ");
+
+      Assert.areEqual("true,false,true", [isStarted, isSecondStarted, isOtherViewStarted].join(","));
+      Assert.areEqual("waiting true true Waiting 0", held);
+      Assert.areEqual("false,false,false,false,false", refused.join(","));
+      Assert.areEqual("true false false Progressing", allowed);
+      Assert.areEqual(JSON.stringify([["1", { running: 1 }]]), listedRunning);
+      Assert.areEqual(`Completed ${join(folder, "report.pdf")}`, `${String(settled["state"])} ${String(settled["path"])}`);
+      Assert.areEqual("saved", await readFile(join(folder, "report.pdf"), "utf8"));
+      Assert.areEqual("1:Waiting,1:Progressing,1:Completed", downloads.reports.filter(t => t.startsWith("1")).join(","));
+      Assert.areEqual("1:1,1:0|0", `${downloads.running.join(",")}|${downloads.registry.listRunning("browser").length}`);
+      Assert.areEqual("true 1", removed);
+    });
+  }
+
+  @TestMethod
+  @TestData(WebViewDownloadAction.Allow, "Completed", "report.pdf")
+  @TestData(WebViewDownloadAction.Cancel, "Cancelled", "")
+  public async keepsADownloadThatEndedWhileItWaitedWaitingUntilThePersonDecides(action: WebViewDownloadAction, state: string, names: string): Promise<void> {
+    await WebViewDownloadRegistryTests.withFilesAsync({}, async (downloads, folder) => {
+      const item = new FakeWebViewDownloadItem();
+      downloads.start(item, WebViewDownloads.ToDownloads, true);
+      await writeFile(item.getSavePath(), "saved");
+      item.finish("completed");
+      await FakeProgramHost.settleAsync();
+      const waiting = downloads.find("1")["state"];
+
+      const isTaken = await downloads.actAsync("1", action);
+      const settled = await downloads.settledAsync("1");
+      await Condition.waitAsync(async () => (await readdir(folder)).join(",") === names);
+
+      Assert.areEqual(`Waiting true ${state}`, [waiting, isTaken, settled["state"]].join(" "));
+      Assert.areEqual(state, String(downloads.reports.at(-1)).slice(2));
+    });
+  }
+
+  @TestMethod
+  public async cancelsOnlyTheWaitingDownloadsOfAPageThatIsLeft(): Promise<void> {
+    await WebViewDownloadRegistryTests.withFilesAsync({}, async (downloads, folder) => {
+      downloads.start(new FakeWebViewDownloadItem());
+      downloads.start(new FakeWebViewDownloadItem(), WebViewDownloads.ToDownloads, true);
+      downloads.start(new FakeWebViewDownloadItem(), WebViewDownloads.ToDownloads, true, "2");
+
+      downloads.registry.cancelWaiting("1");
+      const states = downloads.list().map(t => t["state"]).join(",");
+      downloads.registry.closeWindow(1);
+      await Condition.waitAsync(async () => (await readdir(folder)).length === 0);
+
+      Assert.areEqual("Progressing,Cancelled,Waiting", states);
+      Assert.areEqual("1:1,1:0", downloads.running.join(","));
+      Assert.areEqual(0, downloads.list().length);
+    });
+  }
+
+  @TestMethod
+  public async asksWhereToSaveOnlyOnceAWaitingDownloadIsAllowedAndPutsItThere(): Promise<void> {
+    await WebViewDownloadRegistryTests.withFilesAsync({}, async (downloads, folder) => {
+      const chosen = join(folder, "chosen", "mine.pdf");
+      await mkdir(dirname(chosen));
+      await writeFile(chosen, "older");
+      const item = new FakeWebViewDownloadItem();
+      downloads.start(item, WebViewDownloads.Ask, true);
+      const early = downloads.asked.length;
+
+      await downloads.actAsync("1", WebViewDownloadAction.Allow);
+      const isSecondStarted = downloads.start(new FakeWebViewDownloadItem(), WebViewDownloads.Ask);
+      await writeFile(item.getSavePath(), "saved");
+      item.finish("completed");
+      await FakeProgramHost.settleAsync();
+      const asking = downloads.find("1")["state"];
+      downloads.choice.resolve(chosen);
+      const settled = await downloads.settledAsync("1");
+      await Condition.waitAsync(async () => (await readdir(folder)).join(",") === "chosen");
+
+      Assert.areEqual(`0 ${join(folder, "report.pdf")}`, `${early} ${downloads.asked.join(",")}`);
+      Assert.areEqual("false Progressing", `${String(isSecondStarted)} ${String(asking)}`);
+      Assert.areEqual(`Completed mine.pdf ${chosen}`, ["state", "name", "path"].map(t => settled[t]).join(" "));
+      Assert.areEqual("saved", await readFile(chosen, "utf8"));
+    });
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async cancelsAnAllowedDownloadWhoseSaveDialogIsDismissedOrCannotShow(isFailing: boolean): Promise<void> {
+    await WebViewDownloadRegistryTests.withFilesAsync({}, async (downloads, folder) => {
+      downloads.start(new FakeWebViewDownloadItem(), WebViewDownloads.Ask, true);
+      await downloads.actAsync("1", WebViewDownloadAction.Allow);
+
+      if (isFailing)
+        downloads.choice.reject(new Error("no display"));
+      else
+        downloads.choice.resolve(null);
+      const settled = await downloads.settledAsync("1");
+      await Condition.waitAsync(async () => (await readdir(folder)).length === 0);
+
+      Assert.areEqual("Cancelled", settled["state"]);
+      Assert.areEqual(isFailing ? "The save dialog of a web view's download could not be shown: Error: no display" : String.empty, downloads.logged.join("|"));
+    });
+  }
+
+  @TestMethod
+  @TestData(1024, "DiskFull", "The disk is full.")
+  @TestData(4096, "Stopped", "The download was interrupted.")
+  @TestData(null, "Stopped", "The download was interrupted.")
+  public async saysTheDiskIsFullOnlyWhereItsFreeSpaceShowsIt(kilobytes: number | null, failure: string, reason: string): Promise<void> {
+    const status = await statfs(tmpdir());
+    const files = { statfs: () => Object.isNull(kilobytes) ? Promise.reject(new Error("EIO")) : Promise.resolve(Object.assign(status, { bavail: kilobytes - 1, bsize: 1024 })) };
+    await WebViewDownloadRegistryTests.withFilesAsync(files, async (downloads, folder) => {
+      const [stored, asked, unplaced] = [new FakeWebViewDownloadItem(), new FakeWebViewDownloadItem(), new FakeWebViewDownloadItem()];
+      downloads.start(stored);
+      downloads.start(asked, WebViewDownloads.Ask);
+      asked.setSavePath(join(folder, "asked.pdf"));
+      downloads.start(unplaced, WebViewDownloads.Ask, false, "2");
+      await writeFile(stored.getSavePath(), "part");
+
+      for (const item of [stored, asked, unplaced])
+        item.finish("interrupted");
+      const settled = [await downloads.settledAsync("1"), await downloads.settledAsync("2"), await downloads.settledAsync("3")];
+
+      Assert.areEqual([failure, failure, "Stopped"].join(","), settled.map(t => t["failure"]).join(","));
+      Assert.areEqual(reason, settled[0]?.["reason"]);
+    });
+  }
+
+  @TestMethod
+  public async saysADownloadFailedOnlyOnceItKnowsWhyAndKeepsItCancelledWhenCancelledMeanwhile(): Promise<void> {
+    const status = await statfs(tmpdir());
+    const asked = Promise.withResolvers<typeof status>();
+    await WebViewDownloadRegistryTests.withFilesAsync({ statfs: () => asked.promise }, async downloads => {
+      const [running, waiting] = [new FakeWebViewDownloadItem(), new FakeWebViewDownloadItem("b.pdf")];
+      downloads.start(running);
+      downloads.start(waiting, WebViewDownloads.ToDownloads, true);
+
+      running.finish("interrupted");
+      waiting.finish("interrupted");
+      const early = ["1", "2"].map(t => String(downloads.find(t)["state"])).join(",");
+      const isCancelled = await downloads.actAsync("2", WebViewDownloadAction.Cancel);
+      asked.resolve(Object.assign(status, { bavail: 0, bsize: 1024 }));
+      const failed = await downloads.settledAsync("1");
+      await Condition.waitAsync(() => downloads.reports.includes("2:Cancelled"));
+
+      Assert.areEqual("Progressing,Waiting true", `${early} ${String(isCancelled)}`);
+      Assert.areEqual("DiskFull", failed["failure"]);
+      Assert.areEqual("Cancelled", downloads.find("2")["state"]);
+    });
+  }
+
+  @TestMethod
+  public async saysTheDiskIsFullWhereTheFinishedFileFoundNoRoom(): Promise<void> {
+    const full = Object.assign(new Error("ENOSPC: no space left"), { code: "ENOSPC" });
+    await WebViewDownloadRegistryTests.withFilesAsync(WebViewDownloadRegistryTests.failingMoves(full), async downloads => {
+      const [kept, gone] = [new FakeWebViewDownloadItem(), new FakeWebViewDownloadItem("b.pdf")];
+      downloads.start(kept);
+      const path = kept.getSavePath();
+      await writeFile(path, "saved");
+      downloads.start(gone, WebViewDownloads.Ask, true);
+      await downloads.actAsync("2", WebViewDownloadAction.Allow);
+      downloads.choice.resolve("chosen.pdf");
+
+      kept.finish("completed");
+      gone.finish("completed");
+      const settled = [await downloads.settledAsync("1"), await downloads.settledAsync("2")];
+
+      Assert.areEqual(`Kept The disk is full. It's kept at ${path}|DiskFull The disk is full.`, settled.map(t => `${String(t["failure"])} ${String(t["reason"])}`).join("|"));
+    });
+  }
+
+  @TestMethod
+  public async asksWithTheNameAloneWithoutADownloadsFolderAndSaysWhenTheFileCannotGoThere(): Promise<void> {
+    await WebViewDownloadRegistryTests.withFilesAsync(WebViewDownloadRegistryTests.failingMoves(new Error("EIO")), async downloads => {
+      const item = new FakeWebViewDownloadItem();
+      downloads.start(item, WebViewDownloads.Ask, true);
+      downloads.isFolderUnread = true;
+
+      await downloads.actAsync("1", WebViewDownloadAction.Allow);
+      downloads.choice.resolve("chosen.pdf");
+      item.finish("completed");
+      const settled = await downloads.settledAsync("1");
+
+      Assert.areEqual("report.pdf", downloads.asked.join(","));
+      Assert.areEqual(`Failed NotSaved ${Resources.webViewDownloadNotSavedThere}`, ["state", "failure", "reason"].map(t => settled[t]).join(" "));
+    });
+  }
+
+  @TestMethod
+  public async showsTheSaveDialogOfAnAllowedDownloadInItsWindow(): Promise<void> {
+    await WebViewDownloadRegistryTests.runAsync("Ask", async (electron, folder) => {
+      const item = new FakeWebViewDownloadItem();
+      WebViewDownloadRegistryTests.download(electron, item);
+      const early = electron.dialog.saveDialogs.length;
+
+      await WebViewDownloadRegistryTests.actAsync(electron, "1", "Allow");
+      const [asked] = electron.dialog.saveDialogs;
+      await writeFile(item.getSavePath(), "saved");
+      asked?.answer({ canceled: false, filePath: join(folder, "mine.pdf") });
+      item.finish("completed");
+      await WebViewDownloadRegistryTests.settledAsync(electron, "1");
+
+      Assert.areEqual(`0 ${join(folder, "report.pdf")}`, `${early} ${String(asked?.options.defaultPath)}`);
+      Assert.areEqual("saved", await readFile(join(folder, "mine.pdf"), "utf8"));
+    }, WebViewDownloadRegistryTests.UNMARKED, true);
+  }
+
+  private static failingMoves(error: Error): Partial<IWebViewDownloadFiles> {
+    return {
+      link: () => Promise.reject(new Error("ENOTSUP")),
+      renameSync: () => {
+        throw error;
+      }
+    };
+  }
+
+  private static async withFilesAsync(files: Partial<IWebViewDownloadFiles>, run: (downloads: WebViewDownloadsFixture, folder: string) => Promise<void>): Promise<void> {
+    const folder = await realpath(await FolderCreation.createTemporaryAsync("desktop-main-process-"));
+    const downloads = new WebViewDownloadsFixture(folder, files);
+    try {
+      await run(downloads, folder);
     }
     finally {
+      downloads.registry.release();
       await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     }
   }
 
-  private static createRegistry(folder: string, files: IWebViewDownloadFiles, logged: string[]): WebViewDownloadRegistry {
-    const environment = new FakeMainProcessEnvironment("linux");
-    const opener = new ShellOpener(new FakeShellHost(), "linux", environment.files, "logs", "licenses", () => undefined);
-    const mark = new WebViewDownloadMark(environment, environment.programs, () => undefined);
-    return new WebViewDownloadRegistry(opener, mark, files, () => null, () => folder, () => 0, () => Promise.resolve(), () => undefined, t => logged.push(t));
-  }
-
   private static async runAsync(downloads: string | undefined,
     run: (electron: FakeElectron, folder: string, environment: FakeMainProcessEnvironment) => Promise<void>,
-    platform: string = WebViewDownloadRegistryTests.UNMARKED): Promise<void> {
+    platform: string = WebViewDownloadRegistryTests.UNMARKED, waitsWithoutPress: boolean = false): Promise<void> {
     WebViewDownloadRegistryTests.platform = platform;
     const folder = await realpath(await FolderCreation.createTemporaryAsync("desktop-main-process-"));
     try {
@@ -532,7 +750,7 @@ export class WebViewDownloadRegistryTests {
       const electron = await WebViewDownloadRegistryTests.startAsync(environment);
       electron.app.downloads = folder;
       const opened = JsonReader.fromValue(await WebViewDownloadRegistryTests.invokeAsync(electron, "desktop:webViewOpen", "browser", { name: "browser.pane" },
-        "workspace-1", null, downloads));
+        "workspace-1", null, Object.isUndefined(downloads) ? undefined : { choice: downloads, waitsWithoutPress, needsPermit: false }));
       const guest = electron.webViews.createGuest(MainProcessStartFixture.firstWindow(electron).webContents.id, opened.readString("partition"));
       await WebViewDownloadRegistryTests.invokeAsync(electron, "desktop:webViewAttach", "browser", "1", guest.contents.id);
       guest.contents.url = "https://example.com/page";

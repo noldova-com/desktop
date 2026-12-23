@@ -17,6 +17,8 @@ export class FakeWindowWebViews extends Fake<IWindowWebViews> implements IWindow
   public readonly openAsync: IWindowWebViews["openAsync"] = (...args) => this.respondAsync("openAsync", args, this.answers.openAsync);
   public readonly onDownload: IWindowWebViews["onDownload"] = listener => this.listen("onDownload", [listener], this.downloadListeners, listener);
   public readonly downloadsAsync: IWindowWebViews["downloadsAsync"] = (...args) => this.respondAsync("downloadsAsync", args, this.answers.downloadsAsync);
+  public readonly allowDownloadAsync: IWindowWebViews["allowDownloadAsync"] =
+    (...args) => this.respondAsync("allowDownloadAsync", args, this.answers.allowDownloadAsync);
   public readonly pauseDownloadAsync: IWindowWebViews["pauseDownloadAsync"] =
     (...args) => this.respondAsync("pauseDownloadAsync", args, this.answers.pauseDownloadAsync);
   public readonly resumeDownloadAsync: IWindowWebViews["resumeDownloadAsync"] =
@@ -27,6 +29,8 @@ export class FakeWindowWebViews extends Fake<IWindowWebViews> implements IWindow
     (...args) => this.respondAsync("openDownloadAsync", args, this.answers.openDownloadAsync);
   public readonly showDownloadAsync: IWindowWebViews["showDownloadAsync"] =
     (...args) => this.respondAsync("showDownloadAsync", args, this.answers.showDownloadAsync);
+  public readonly removeDownloadAsync: IWindowWebViews["removeDownloadAsync"] =
+    (...args) => this.respondAsync("removeDownloadAsync", args, this.answers.removeDownloadAsync);
 
   public raiseDownload(download: WebViewDownload): void {
     this.raiseIsolated(this.downloadListeners, t => t(download));

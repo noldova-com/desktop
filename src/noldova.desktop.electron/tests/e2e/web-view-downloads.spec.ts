@@ -31,6 +31,7 @@ let server: Server;
 let ranges: string[];
 let held: ServerResponse[];
 let folder: string;
+let origin: string;
 
 function answerSlow(range: string | undefined, response: ServerResponse): void {
   ranges.push(range ?? "whole");
@@ -57,7 +58,7 @@ async function openPageAsync(mainProcess: MainProcessFixture, command: string): 
   const address = server.address();
   if (Object.isNull(address) || Object.isString(address))
     throw new Error("The test server is not listening on a port.");
-  const origin = `http://${host}:${address.port}`;
+  origin = `http://${host}:${address.port}`;
   await mainProcess.application.evaluate(({ app }, downloads) => app.setPath("downloads", downloads), folder);
   await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
   await CommandSearchFixture.searchAsync(window, command);
@@ -84,6 +85,21 @@ async function startSlowAsync(mainProcess: MainProcessFixture): Promise<void> {
   await expect.poll(async () => (await readdir(folder)).map(t => t.startsWith(".download-"))).toEqual([true]);
 }
 
+function permitAsync(window: Page, permit: string): Promise<unknown> {
+  return PageBridgeFixture.payloadAsync(window, "pages.permit", { view: 0, permit });
+}
+
+async function goToAsync(window: Page, route: string): Promise<void> {
+  const field = window.locator("[data-fixture-content=pages-address]");
+  await field.fill(`${origin}${route}`);
+  await field.dispatchEvent("change");
+}
+
+async function readNamesAsync(): Promise<readonly string[]> {
+  const entries = await readdir(folder, { recursive: true, withFileTypes: true });
+  return entries.filter(t => t.isFile()).map(t => t.name).sort();
+}
+
 test.describe("web view downloads", () => {
   test.beforeEach(async ({ mainProcess }) => {
     ranges = [];
@@ -91,10 +107,14 @@ test.describe("web view downloads", () => {
     folder = path.join(mainProcess.root, "downloads");
     await mkdir(folder);
     server = createServer((request, response) => {
-      if (request.url === "/files")
+      if (request.url?.startsWith("/files") === true)
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(linksPage);
       else if (request.url === "/report.txt")
         response.writeHead(200, { "Content-Type": "text/plain" }).end("report");
+      else if (request.url === "/moved")
+        response.writeHead(302, { Location: "/attached.txt" }).end();
+      else if (request.url === "/attached.txt")
+        response.writeHead(200, { "Content-Type": "text/plain", "Content-Disposition": "attachment" }).end("attached");
       else if (request.url === "/slow.bin")
         answerSlow(request.headers.range, response);
       else
@@ -218,5 +238,77 @@ test.describe("web view downloads", () => {
     expect(await mainProcess.closeAsync(true)).toBe(0);
 
     expect(await readdir(folder)).toEqual([]);
+  });
+
+  test("a download nobody pressed for waits without a file under its name, and is saved once the person allows it", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    await openPageAsync(mainProcess, "Open the waiting page");
+    await permitAsync(window, "Allow");
+
+    await followAsync(mainProcess, "report");
+    await expect(download(window, "1")).toHaveAttribute("data-state", "Waiting");
+    await expect.poll(readNamesAsync).toEqual(["waiting"]);
+    await press(window, "1", "Allow");
+    await expect(download(window, "1")).toHaveAttribute("data-state", "Completed");
+
+    await expect(download(window, "1")).toHaveAttribute("data-path", path.join(folder, "report.txt"));
+    await expect.poll(() => readdir(folder)).toEqual(["report.txt"]);
+    expect(await readFile(path.join(folder, "report.txt"), "utf8")).toBe("report");
+    await press(window, "1", "Remove");
+    await expect(download(window, "1")).toHaveCount(0);
+    expect(await readdir(folder)).toEqual(["report.txt"]);
+  });
+
+  test("a waiting download goes when the person cancels it, and when its view shows another page", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    await openPageAsync(mainProcess, "Open the waiting page");
+    await permitAsync(window, "Allow");
+
+    await followAsync(mainProcess, "report");
+    await expect(download(window, "1")).toHaveAttribute("data-state", "Waiting");
+    await press(window, "1", "Cancel");
+    await expect(download(window, "1")).toHaveAttribute("data-state", "Cancelled");
+    await followAsync(mainProcess, "slow");
+    await expect(download(window, "2")).toHaveAttribute("data-state", "Waiting");
+    await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${origin}/files?next` });
+
+    await expect(download(window, "2")).toHaveAttribute("data-state", "Cancelled");
+    await expect.poll(() => readdir(folder)).toEqual([]);
+  });
+
+  test("an address the person asked for saves the file it leads to, through a redirect too, without waiting", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    await openPageAsync(mainProcess, "Open the waiting page");
+    await permitAsync(window, "Allow");
+
+    await goToAsync(window, "/moved");
+
+    await expect(download(window, "1")).toHaveAttribute("data-state", "Completed");
+    await expect(download(window, "1")).toHaveAttribute("data-path", path.join(folder, "attached.txt"));
+    expect(await readFile(path.join(folder, "attached.txt"), "utf8")).toBe("attached");
+  });
+
+  test("the runtime part decides too: nothing before its permit, and one that runs goes on after it refuses", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    await openPageAsync(mainProcess, "Open the waiting page");
+    await goToAsync(window, "/attached.txt");
+    await expect.poll(async () => JSON.stringify(await PageBridgeFixture.payloadAsync(window, "pages.events", null))).toContain("RequestRefused");
+    await permitAsync(window, "Wait");
+    await followAsync(mainProcess, "report");
+    await expect(download(window, "1")).toHaveAttribute("data-state", "Waiting");
+    expect(ranges).toEqual([]);
+
+    await permitAsync(window, "Refuse");
+    await expect(download(window, "1")).toHaveAttribute("data-state", "Cancelled");
+    await permitAsync(window, "Allow");
+    await goToAsync(window, "/slow.bin");
+    await expect(download(window, "2")).toHaveAttribute("data-state", "Progressing");
+    await expect.poll(() => PageBridgeFixture.payloadAsync(window, "pages.running", null)).toEqual([1]);
+    await permitAsync(window, "Refuse");
+    held[0]?.end(body.subarray(half));
+
+    await expect(download(window, "2")).toHaveAttribute("data-state", "Completed");
+    await expect.poll(() => PageBridgeFixture.payloadAsync(window, "pages.running", null)).toEqual([1, 0]);
+    expect((await readFile(path.join(folder, "slow.bin"))).equals(body)).toBe(true);
   });
 });

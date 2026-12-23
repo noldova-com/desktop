@@ -685,12 +685,7 @@ export declare enum WebViewAction {
   /**
    * Says whether the view may download files; its value is a `WebViewDownloadPermit`, and the stricter of it and the window part's choice holds.
    */
-  SetDownloads = "SetDownloads",
-
-  /**
-   * Asks for the module's running downloads; it names no view and takes no value, and its answer is a `DownloadsRunning` event's wire form for each view that has some.
-   */
-  ListDownloads = "ListDownloads"
+  SetDownloads = "SetDownloads"
 }
 
 /**
@@ -851,7 +846,8 @@ export declare enum WebViewEventKind {
 
   /**
    * How many downloads the view started now run changed; its details are `running`, a count that leaves out those waiting for the person.
-   * It keeps coming after the view closed. Only the runtime part gets it.
+   * It keeps coming after the view closed, and comes again for each view
+   * with running downloads when the runtime asks for the module's views. Only the runtime part gets it.
    */
   DownloadsRunning = "DownloadsRunning",
 
@@ -4861,6 +4857,74 @@ export declare class WebViewContextMenu {
 }
 
 /**
+ * How a view treats its page's downloads, as the window part chose when it opened the view.
+ */
+export declare class WebViewDownloadRules {
+  /**
+   * What the view does with a download.
+   */
+  public readonly choice: WebViewDownloads;
+
+  /**
+   * Whether a download the person didn't press for waits until the module allows it.
+   */
+  public readonly waitsWithoutPress: boolean;
+
+  /**
+   * Whether every download is refused until the module's runtime part has given its `WebViewDownloadPermit`.
+   */
+  public readonly needsPermit: boolean;
+
+  /**
+   * Creates the rules.
+   *
+   * @param choice What the view does with a download; `Refuse` by default.
+   * @param waitsWithoutPress Whether a download without a press waits; `false` by default.
+   * @param needsPermit Whether the runtime part decides too; `false` by default.
+   *
+   * @example
+   * ```ts
+   * import { WebViewDownloadRules, WebViewDownloads } from "@noldova/desktop.protocol";
+   *
+   * export const rules: WebViewDownloadRules = new WebViewDownloadRules(WebViewDownloads.ToDownloads, true, true);
+   * ```
+   */
+  public constructor(choice?: WebViewDownloads, waitsWithoutPress?: boolean, needsPermit?: boolean);
+
+  /**
+   * Reads the rules from their wire form.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The rules.
+   * @throws JsonException synchronously when the value isn't valid rules.
+   *
+   * @example
+   * ```ts
+   * import { WebViewDownloadRules } from "@noldova/desktop.protocol";
+   *
+   * export const rules: WebViewDownloadRules = WebViewDownloadRules.fromJson({ choice: "Ask", waitsWithoutPress: true, needsPermit: false });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewDownloadRules;
+
+  /**
+   * Writes the rules in their wire form.
+   *
+   * @returns Their JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { WebViewDownloadRules, WebViewDownloads } from "@noldova/desktop.protocol";
+   *
+   * export const json: JsonObject = new WebViewDownloadRules(WebViewDownloads.Ask).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * One download a web view's page started, as the host reports it in a `Download` event and lists it to the window part.
  */
 export declare class WebViewDownload {
@@ -5141,7 +5205,7 @@ export declare class WebViewFailure {
 /**
  * A runtime part's call on its module's web views, which the runtime sends one main process in `desktop.webViewCommand`
  * and the main process answers by its call number. Each action takes its own value, as `WebViewAction` says, and every
- * action but `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData`, `FindStoredSites` and `ListDownloads` names a view.
+ * action but `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData` and `FindStoredSites` names a view.
  */
 export declare class WebViewCommand {
   /**
@@ -5160,7 +5224,7 @@ export declare class WebViewCommand {
   public readonly action: WebViewAction;
 
   /**
-   * The view's id, or `null` for `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData`, `FindStoredSites` and `ListDownloads`.
+   * The view's id, or `null` for `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData` and `FindStoredSites`.
    */
   public readonly view: string | null;
 
@@ -5175,7 +5239,7 @@ export declare class WebViewCommand {
    * @param call A positive integer.
    * @param module The module's id.
    * @param action The action.
-   * @param view The view's id, or `null`, the default, for `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData`, `FindStoredSites` and `ListDownloads`.
+   * @param view The view's id, or `null`, the default, for `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData` and `FindStoredSites`.
    * @param value The action's value: an address of at most 32768 characters for `navigate`, an array of texts for
    * `setAllowedOrigins`, a profile key for `clearProfile`, and for `send` an object of `method`, `params` and
    * `timeoutMilliseconds` from 1 to 10000; a boolean for `setControlled` and `setFiltered`, an object of `profileKey` and

@@ -7,7 +7,7 @@
  */
 
 import { renameSync, rmSync, rmdirSync } from "node:fs";
-import { link, open, rm, rmdir } from "node:fs/promises";
+import { copyFile, link, open, rm, rmdir, stat, statfs } from "node:fs/promises";
 import { join } from "node:path";
 import { inspect } from "node:util";
 
@@ -34,6 +34,7 @@ import type { ProtectedStorage } from "./protected-storage.js";
 import type { RuntimeCaller } from "./runtime-caller.js";
 import type { ShellOpener } from "./shell-opener.js";
 import { SynchronousWait } from "./synchronous-wait.js";
+import { WebViewDownloadDialog } from "./web-view-download-dialog.js";
 import { WebViewDownloadMark } from "./web-view-download-mark.js";
 import { WebViewDownloadRegistry } from "./web-view-download-registry.js";
 import { WebViewFilterCaller } from "./web-view-filter-caller.js";
@@ -63,11 +64,13 @@ export class WebViewBridge {
     this.declarations = undefined;
     const log = (text: string): void => options.log.write(text);
     const { app, webViews } = options.electron;
+    const dialog = new WebViewDownloadDialog(options.electron.dialog, t => windows.find(t));
     this.downloads = new WebViewDownloadRegistry(opener, new WebViewDownloadMark(options.process, options.process.programs, log),
-      { link, open, renameSync, rm, rmSync, rmdir, rmdirSync, waitSync: SynchronousWait.wait }, t => windows.find(t),
+      { copyFile, link, open, renameSync, rm, rmSync, rmdir, rmdirSync, stat, statfs, waitSync: SynchronousWait.wait }, t => windows.find(t),
       () => app.getPath(Resources.downloadsPath), () => webViews.now(),
       t => webViews.waitAsync(t, new AbortController().signal),
-      (windowId, event) => this.sendEvent(windowId, event), log);
+      (windowId, defaultPath) => dialog.askAsync(windowId, defaultPath), (windowId, event) => this.sendEvent(windowId, event),
+      t => this.host.tellRuntime(t), log);
     this.sessions = new WebViewSessionStore(() => join(app.getPath(Resources.sessionDataPath), Resources.partitionsFolder), storage, log);
     this.host = new WebViewHost(webViews, new WebViewOriginCheck([], () => this.blockedPorts), () => this.readDeclarationsAsync(), options.settings.platform,
       (windowId, event) => this.sendEvent(windowId, event), (windowId, stroke, press) => this.sendShortcut(windowId, stroke, press),

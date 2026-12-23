@@ -121,6 +121,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public isWebViewOpened: boolean = true;
   public webViewDownloads: unknown = [];
   public isDownloadActed: boolean = true;
+  public isDownloadsSet: boolean = true;
   public webViewPartition: unknown = "persist:notes.workspace-1";
   public openedViewKeys: unknown = undefined;
   public webViewAttached: Promise<unknown> = Promise.resolve({ isAttached: true });
@@ -482,8 +483,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(path);
   }
 
-  public openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null, downloads: string, sessionKey: string | null): Promise<unknown> {
-    const choice = `${downloads === "Refuse" ? String.empty : ` downloads ${downloads}`}${Object.isNull(sessionKey) ? String.empty : ` session ${sessionKey}`}`;
+  public openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null, downloads: JsonObject, sessionKey: string | null): Promise<unknown> {
+    const choice = `${downloads["choice"] === "Refuse" ? String.empty : ` downloads ${Object.values(downloads).join(" ")}`}${Object.isNull(sessionKey) ? String.empty : ` session ${sessionKey}`}`;
     this.webViewCalls.push(`open ${moduleId} ${JSON.stringify(pane)} ${profileKey}${Object.isNull(name) ? String.empty : ` as ${name}`}${choice}`);
     if (!this.isWebViewOpened)
       return Promise.resolve(null);
@@ -501,13 +502,18 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(this.isDownloadActed);
   }
 
+  public setWebViewDownloads(moduleId: string, view: string, choice: string): Promise<boolean> {
+    this.webViewCalls.push(`set-downloads ${moduleId} ${view} ${choice}`);
+    return Promise.resolve(this.isDownloadsSet);
+  }
+
   public attachWebView(moduleId: string, view: string, contentsId: number): Promise<unknown> {
     this.webViewCalls.push(`attach ${moduleId} ${view} ${contentsId}`);
     return this.webViewAttached;
   }
 
-  public navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean): Promise<unknown> {
-    this.webViewCalls.push(`${isOpening ? "open-navigate" : "navigate"} ${moduleId} ${view} ${url}`);
+  public navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress: boolean): Promise<unknown> {
+    this.webViewCalls.push(`${isOpening ? "open-navigate" : "navigate"} ${moduleId} ${view} ${url}${countsAsPress ? " pressed" : String.empty}`);
     return Promise.resolve(this.webViewAnswer);
   }
 

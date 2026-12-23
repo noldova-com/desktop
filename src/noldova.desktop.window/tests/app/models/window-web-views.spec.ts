@@ -23,7 +23,7 @@ describe("WindowWebViews", () => {
 
   function views(): WindowWebViews {
     return new WindowWebViews("notes", host, (pane, profileKey, name, downloads, sessionKey) => {
-      opens.push(`${pane.name.text} ${profileKey} ${name} ${downloads} ${sessionKey}`);
+      opens.push(`${pane.name.text} ${profileKey} ${name} ${Object.values(downloads.toJson()).join("/")} ${sessionKey}`);
       const handle = new WebViewHandleFixture(`view-${opened.length + 1}`, pane, profileKey);
       opened.push(handle);
       return Promise.resolve(handle);
@@ -44,10 +44,11 @@ describe("WindowWebViews", () => {
   it("opens a web view in the pane with the profile, the name the module gives its pages or none, and its choice for downloads or their refusal and the key of the session it keeps or none, and hands it back", async () => {
     const webViews = views();
     const handle: IWebViewHandle = await webViews.openAsync(list, "workspace-1");
-    await webViews.openAsync(list, "workspace-2", { name: "Notes' browser", downloads: WebViewDownloads.Ask, sessionKey: "tab-1" });
+    await webViews.openAsync(list, "workspace-2", { name: "Notes' browser", downloads: WebViewDownloads.Ask, downloadsWait: true, downloadsNeedPermit: true, sessionKey: "tab-1" });
     await webViews.openAsync(list, "workspace-3", {});
 
-    expect(opens).toEqual(["notes.list workspace-1 null Refuse null", "notes.list workspace-2 Notes' browser Ask tab-1", "notes.list workspace-3 null Refuse null"]);
+    expect(opens).toEqual(["notes.list workspace-1 null Refuse/false/false null", "notes.list workspace-2 Notes' browser Ask/true/true tab-1",
+      "notes.list workspace-3 null Refuse/false/false null"]);
     expect(handle).toBe(opened[0]);
   });
 
@@ -116,12 +117,13 @@ describe("WindowWebViews", () => {
     expect(host.downloadListeners.size).toBe(0);
   });
 
-  it("lists the module's downloads and pauses, resumes, cancels, opens and shows one, answering what the host did, and does none of it once withdrawn", async () => {
+  it("lists the module's downloads and allows, pauses, resumes, cancels, opens, shows and removes one, answering what the host did, and does none of it once withdrawn", async () => {
     const webViews = views();
     host.downloads = [download("1")];
     const listed = await webViews.downloadsAsync();
-    const acts = [await webViews.pauseDownloadAsync("1"), await webViews.resumeDownloadAsync("1"), await webViews.cancelDownloadAsync("1"),
-      await webViews.openDownloadAsync("1"), await webViews.showDownloadAsync("1")];
+    const acts = [await webViews.allowDownloadAsync("1"), await webViews.pauseDownloadAsync("1"), await webViews.resumeDownloadAsync("1"), await webViews.cancelDownloadAsync("1"),
+      await webViews.openDownloadAsync("1"), await webViews.showDownloadAsync("1"),
+      await webViews.removeDownloadAsync("1")];
     host.isDownloadActed = false;
     const refused = await webViews.pauseDownloadAsync("1");
     const calls = host.calls.splice(0);
@@ -130,9 +132,9 @@ describe("WindowWebViews", () => {
     const late = [await webViews.downloadsAsync(), await webViews.openDownloadAsync("1")];
 
     expect(listed).toEqual([download("1")]);
-    expect([acts, refused]).toEqual([[true, true, true, true, true], false]);
-    expect(calls).toEqual(["listDownloads notes", "download notes 1 Pause", "download notes 1 Resume", "download notes 1 Cancel", "download notes 1 Open",
-      "download notes 1 ShowInFolder", "download notes 1 Pause"]);
+    expect([acts, refused]).toEqual([[true, true, true, true, true, true, true], false]);
+    expect(calls).toEqual(["listDownloads notes", "download notes 1 Allow", "download notes 1 Pause", "download notes 1 Resume", "download notes 1 Cancel", "download notes 1 Open",
+      "download notes 1 ShowInFolder", "download notes 1 Remove", "download notes 1 Pause"]);
     expect([late, host.calls]).toEqual([[[], false], []]);
   });
 });

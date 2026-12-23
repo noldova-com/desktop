@@ -417,7 +417,9 @@ export class Resources {
   public static readonly receivedField: string = "received";
   public static readonly totalField: string = "total";
   public static readonly canResumeField: string = "canResume";
-  public static readonly failureField: string = "failure";
+  public static readonly choiceField: string = "choice";
+  public static readonly waitsWithoutPressField: string = "waitsWithoutPress";
+  public static readonly needsPermitField: string = "needsPermit";
   public static readonly runningField: string = "running";
   public static readonly isLoadingField: string = "isLoading";
   public static readonly isControlledField: string = "isControlled";

@@ -16,7 +16,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { AppShortcut, AppShortcutList, AppWindow, AppWindowList, CommandRun, type Event, FailureCode, KeyChord, ModuleState, ModuleStatus, NotificationAction, NotificationPost, NotificationSeverity,
-  QualifiedName, ShellEvents, WaitingItem, WebViewAction, WebViewEvent, WebViewEventKind, WebViewEvents, WorkKind } from "@noldova/desktop.protocol";
+  QualifiedName, ShellEvents, WaitingItem, WebViewAction, WebViewDownloadPermit, WebViewEvent, WebViewEventKind, WebViewEvents, WorkKind } from "@noldova/desktop.protocol";
 import {
   AgentControlException,
   AppSurface,
@@ -908,11 +908,12 @@ export class ModuleContextTests {
       await Assert.throwsAsync(() => late.webViews.setAllowedOriginsAsync("1", ["https://example.com"]), ModuleDeactivatedException),
       await Assert.throwsAsync(() => late.webViews.setControlledAsync("1", true), ModuleDeactivatedException),
       await Assert.throwsAsync(() => late.webViews.leaveFullScreenAsync("1"), ModuleDeactivatedException),
+      await Assert.throwsAsync(() => late.webViews.setDownloadsAsync("1", WebViewDownloadPermit.Allow), ModuleDeactivatedException),
       await Assert.throwsAsync(() => late.webViews.clearProfileAsync("notes.main"), ModuleDeactivatedException),
       await Assert.throwsAsync(() => late.webViews.relay.sendAsync("1", "Page.reload", {}, 2_000), ModuleDeactivatedException)
     ];
 
-    Assert.areEqual("notes,notes,notes,notes,notes,notes,notes", refused.map(t => t.moduleId).join(","));
+    Assert.areEqual("notes,notes,notes,notes,notes,notes,notes,notes", refused.map(t => t.moduleId).join(","));
     Assert.areEqual(sent, sink.sent.length);
   }
 

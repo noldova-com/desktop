@@ -26,6 +26,7 @@ export class FakeWebViewHandle extends Fake<IWebViewHandle> implements IWebViewH
   public readonly reloadAsync: IWebViewHandle["reloadAsync"] = (...args) => this.respondAsync("reloadAsync", args, this.answers.reloadAsync);
   public readonly stopAsync: IWebViewHandle["stopAsync"] = (...args) => this.respondAsync("stopAsync", args, this.answers.stopAsync);
   public readonly leaveFullScreenAsync: IWebViewHandle["leaveFullScreenAsync"] = (...args) => this.respondAsync("leaveFullScreenAsync", args, this.answers.leaveFullScreenAsync);
+  public readonly setDownloadsAsync: IWebViewHandle["setDownloadsAsync"] = (...args) => this.respondAsync("setDownloadsAsync", args, this.answers.setDownloadsAsync);
   public readonly getZoomAsync: IWebViewHandle["getZoomAsync"] = (...args) => this.respondAsync("getZoomAsync", args, this.answers.getZoomAsync);
   public readonly setZoomAsync: IWebViewHandle["setZoomAsync"] = (...args) => this.respondAsync("setZoomAsync", args, this.answers.setZoomAsync);
   public readonly zoomInAsync: IWebViewHandle["zoomInAsync"] = (...args) => this.respondAsync("zoomInAsync", args, this.answers.zoomInAsync);
