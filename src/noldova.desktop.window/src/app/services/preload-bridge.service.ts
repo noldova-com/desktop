@@ -21,6 +21,7 @@ import {
 import { FileSaveOutcome } from "../enums/file-save-outcome.js";
 import type { QuitChoice } from "../enums/quit-choice.js";
 import type { UpdateAction } from "../enums/update-action.js";
+import { WebViewDismissal } from "../enums/web-view-dismissal.js";
 import { WebViewInputKind } from "../enums/web-view-input-kind.js";
 import { PreloadBridgeException } from "../exceptions/preload-bridge.exception.js";
 import { RuntimeDisconnectedException } from "../exceptions/runtime-disconnected.exception.js";
@@ -31,6 +32,7 @@ import type { IFolderChoiceOptions } from "../interfaces/i-folder-choice-options
 import type { IFileGrantOptions } from "../interfaces/i-file-grant-options.js";
 import type { IOpenedWebView } from "../interfaces/i-opened-web-view.js";
 import type { IPreloadBridge } from "../interfaces/i-preload-bridge.js";
+import type { IWebViewDismissed } from "../interfaces/i-web-view-dismissed.js";
 import type { IWebViewFound } from "../interfaces/i-web-view-found.js";
 import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import { BuildInfo } from "../models/build-info.js";
@@ -516,6 +518,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     this.bridge.pressWebView(moduleId, view, press);
   }
 
+  public watchWebViewDismissal(moduleId: string, view: string, watch: number | null): void {
+    this.bridge.watchWebViewDismissal(moduleId, view, watch);
+  }
+
   public logModule(moduleId: string, message: string): void {
     this.bridge.logModule(moduleId, message);
   }
@@ -619,15 +625,24 @@ export class PreloadBridgeService extends ClipboardWriter {
   private static readWebViewInput(value: unknown): IWebViewInput | null {
     try {
       const json = JsonReader.fromValue(value);
+      const kind = json.readOneOf(nameof<IWebViewInput>(t => t.kind), Object.values(WebViewInputKind));
       return {
         module: json.readString(nameof<IWebViewInput>(t => t.module)),
         view: json.readString(nameof<IWebViewInput>(t => t.view)),
-        kind: json.readOneOf(nameof<IWebViewInput>(t => t.kind), Object.values(WebViewInputKind))
+        kind,
+        ...kind === WebViewInputKind.Dismissed ? { dismissal: PreloadBridgeService.readWebViewDismissed(json.readObject(nameof<IWebViewInput>(t => t.dismissal))) } : {}
       };
     }
     catch {
       return null;
     }
+  }
+
+  private static readWebViewDismissed(json: JsonReader): IWebViewDismissed {
+    return {
+      watch: json.readInteger(nameof<IWebViewDismissed>(t => t.watch)),
+      reason: json.readOneOf(nameof<IWebViewDismissed>(t => t.reason), Object.values(WebViewDismissal))
+    };
   }
 
   private static grantOptions(options: IFileGrantOptions, multiple: boolean | undefined): JsonObject {
@@ -752,6 +767,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onWebViewInput))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.releaseWebViewFocus))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.pressWebView))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.watchWebViewDismissal))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.logModule))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.logError))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.writeStartupPhase)));

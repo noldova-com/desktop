@@ -57,6 +57,7 @@ import { Resources } from "../resources.js";
 import { WebViewAskedLoad } from "./web-view-asked-load.js";
 import { WebViewCommit } from "./web-view-commit.js";
 import { WebViewContentsRules } from "./web-view-contents-rules.js";
+import { WebViewDismissal } from "./web-view-dismissal.js";
 import { WebViewEventCut } from "./web-view-event-cut.js";
 import { WebViewFavicon } from "./web-view-favicon.js";
 import { WebViewFiltering } from "./web-view-filtering.js";
@@ -84,7 +85,7 @@ export class OpenWebView {
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private readonly now: () => number;
   private readonly lost: () => void;
-  private readonly input: (kind: string) => void;
+  private readonly input: (kind: string, details?: JsonObject) => void;
   private readonly refusedPage: WebViewRefusedPage;
   private readonly log: (text: string) => void;
   private readonly readWindowTop: () => number | undefined;
@@ -112,6 +113,7 @@ export class OpenWebView {
   private readonly sizeWait: WebViewGuestWait = new WebViewGuestWait();
   private readonly favicon: WebViewFavicon;
   private readonly menu: WebViewMenu;
+  private readonly dismissal: WebViewDismissal;
   private windowRequests: readonly number[] = [];
   private downloadRequests: readonly number[] = [];
   private unpressedDownloads: number = 0;
@@ -212,7 +214,7 @@ export class OpenWebView {
     waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>,
     now: () => number,
     lost: () => void,
-    input: (kind: string) => void,
+    input: (kind: string, details?: JsonObject) => void,
     refusedPage: WebViewRefusedPage,
     log: (text: string) => void,
     readWindowTop: () => number | undefined,
@@ -256,6 +258,8 @@ export class OpenWebView {
     this.lastLinkPress = undefined;
     this.committedUrl = undefined;
     this.search = undefined;
+    this.dismissal = new WebViewDismissal((watch, reason) =>
+      this.input(Resources.inputDismissedKind, { [Resources.dismissalField]: { [Resources.dismissalWatchField]: watch, [Resources.dismissalReasonField]: reason } }));
     this.menu = new WebViewMenu(session, allowsInspect, waitAsync);
     this.favicon = new WebViewFavicon(session, check, () => this.policy.origins, waitAsync, t => this.emit(WebViewEventKind.Favicon, { [Resources.imageField]: t }));
   }
@@ -590,6 +594,10 @@ export class OpenWebView {
       return;
     this.isFocusHeld = false;
     void guest.debugger.sendCommand(Resources.focusEmulationMethod, { [Resources.enabledParameter]: false }).catch(() => undefined);
+  }
+
+  public watchDismissal(watch: number | null): void {
+    this.dismissal.follow(watch);
   }
 
   public deliverPress(event: IWebViewMouseEvent): void {
@@ -1084,7 +1092,11 @@ export class OpenWebView {
       if (this.isBound(guest))
         this.hearKey(guest, event, input);
     });
-    guest.on(Resources.blurEvent, () => this.releaseWatchedKeysOf(guest));
+    guest.on(Resources.blurEvent, () => {
+      this.releaseWatchedKeysOf(guest);
+      if (this.isBound(guest))
+        this.dismissal.releaseKey();
+    });
     for (const name of [Resources.didStartLoadingEvent, Resources.didStopLoadingEvent, Resources.didNavigateEvent, Resources.didNavigateInPageEvent, Resources.pageTitleUpdatedEvent] as const)
       guest.on(name, () => {
         if (this.isBound(guest))
@@ -1110,6 +1122,7 @@ export class OpenWebView {
         const committed = guest.getURL() === url;
         if (committed) {
           this.siteUse.forgetDocument();
+          this.dismissal.noteNavigation();
           this.reportState();
         }
         this.emit(WebViewEventKind.LoadFailed, { [Resources.addressField]: url, [Resources.codeField]: code, [Resources.descriptionField]: description });
@@ -1125,6 +1138,7 @@ export class OpenWebView {
       if (!this.isBound(guest))
         return;
       this.siteUse.noteDocument(url ?? guest.getURL());
+      this.dismissal.noteNavigation();
       this.pressedLink = null;
       if (Object.isNull(this.popUp))
         this.popUpAddresses.clear();
@@ -1971,6 +1985,8 @@ export class OpenWebView {
       this.isLastInputRelayed = true;
       return;
     }
+    if (isPress && this.uncountedInputs === 0)
+      this.dismissal.notePress();
     const isPersonInput = Resources.personInputTypes.includes(type);
     if (isPersonInput)
       this.isLastInputRelayed = (isPress ? this.uncountedInputs : this.relayedInputs) > 0;
@@ -2146,6 +2162,8 @@ export class OpenWebView {
     }
     if (!isDown) {
       this.declinedKey = null;
+      if (this.dismissal.takesUp(input))
+        event.preventDefault();
       return;
     }
     if (input.isAutoRepeat && !Object.isNull(this.declinedKey) && OpenWebView.isSameStroke(this.declinedKey, stroke))
@@ -2153,6 +2171,10 @@ export class OpenWebView {
     const relayKey = this.relayKeys.find(t => OpenWebView.isSameStroke(t, stroke));
     if (!Object.isUndefined(relayKey))
       return this.forgetRelayKey(relayKey);
+    if (!this.isFullScreenValue && this.dismissal.takesDown(input)) {
+      event.preventDefault();
+      return;
+    }
     const name = this.declaration.findKey(stroke, this.platform, guest.isLoading());
     if (Object.isNull(name) && !this.isShortcut(stroke)) {
       this.accessKeyPress = this.platform !== Resources.macPlatform && stroke.altKey && !stroke.ctrlKey && !stroke.shiftKey && !stroke.metaKey

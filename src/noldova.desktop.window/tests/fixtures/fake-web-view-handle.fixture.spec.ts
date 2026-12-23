@@ -36,6 +36,7 @@ const MEMBERS: Readonly<Record<keyof IWebViewHandle, FakeMember<IWebViewHandle>>
   findPreviousAsync: FakeMember.answered(t => t.findPreviousAsync()),
   endFind: FakeMember.told(t => t.endFind()),
   subscribe: FakeMember.listened(t => t.subscribe(() => undefined)),
+  watchDismissal: FakeMember.listened(t => t.watchDismissal(() => undefined)),
   close: FakeMember.told(t => t.close()),
   id: FakeMember.property(t => t.id),
   pane: FakeMember.property(t => t.pane),

@@ -96,6 +96,7 @@ export interface IPreloadBridge {
   onWebViewInput(listener: (input: unknown) => void): () => void;
   releaseWebViewFocus(moduleId: string, view: string): void;
   pressWebView(moduleId: string, view: string, press: JsonObject): void;
+  watchWebViewDismissal(moduleId: string, view: string, watch: number | null): void;
   logModule(moduleId: string, message: string): void;
   logError(moduleId: string | null, text: string): void;
   writeStartupPhase(phase: string, at: number): void;

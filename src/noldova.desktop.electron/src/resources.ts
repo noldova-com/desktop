@@ -101,6 +101,7 @@ export class Resources {
   public static readonly webViewInputChannel: string = "desktop:webViewInput";
   public static readonly webViewFocusReleaseChannel: string = "desktop:webViewFocusRelease";
   public static readonly webViewPressChannel: string = "desktop:webViewPress";
+  public static readonly webViewDismissalChannel: string = "desktop:webViewDismissal";
   public static readonly webViewZoomChannel: string = "desktop:webViewZoom";
   public static readonly webViewDownloadsChannel: string = "desktop:webViewDownloads";
   public static readonly webViewDownloadActChannel: string = "desktop:webViewDownloadAct";
@@ -616,6 +617,13 @@ export class Resources {
   public static readonly inputPressKind: string = "Press";
   public static readonly inputRefocusKind: string = "Refocus";
   public static readonly inputTopEdgeKind: string = "TopEdge";
+  public static readonly inputDismissedKind: string = "Dismissed";
+  public static readonly clickDismissal: string = "Click";
+  public static readonly escapeDismissal: string = "Escape";
+  public static readonly navigationDismissal: string = "Navigation";
+  public static readonly dismissalField: string = "dismissal";
+  public static readonly dismissalWatchField: string = "watch";
+  public static readonly dismissalReasonField: string = "reason";
   public static readonly fullScreenTopEdge: number = 4;
   public static readonly refreshZoomStep: number = 1.001;
   public static readonly windowReturnMilliseconds: number = 2000;
@@ -1074,6 +1082,7 @@ export class Resources {
     webViewAttach: Resources.webViewAttachChannel,
     webViewClose: Resources.webViewCloseChannel,
     webViewPanes: Resources.webViewPanesChannel,
+    webViewDismissal: Resources.webViewDismissalChannel,
     webViewDownloadAct: Resources.webViewDownloadActChannel,
     webViewDownloads: Resources.webViewDownloadsChannel,
     webViewKeep: Resources.webViewKeepChannel,

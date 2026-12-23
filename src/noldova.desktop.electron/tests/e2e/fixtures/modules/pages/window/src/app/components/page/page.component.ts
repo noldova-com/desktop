@@ -40,6 +40,7 @@ export class PageComponent {
   protected readonly acts: WritableSignal<string> = signal(String.empty);
   protected readonly failure: WritableSignal<string> = signal(String.empty);
   protected readonly layer: WritableSignal<string> = signal("none");
+  protected readonly dismissals: WritableSignal<string> = signal(String.empty);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly content: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("content");
   private readonly handles: IWebViewHandle[] = [];
@@ -57,6 +58,10 @@ export class PageComponent {
     afterNextRender(() => {
       this.openAsync().catch((error: unknown) => this.failure.set(`The web views did not open: ${String(error)}`));
     });
+  }
+
+  protected watch(): void {
+    this.handles[0]?.watchDismissal(t => this.dismissals.update(heard => `${heard}${t} `));
   }
 
   protected act(id: string, action: string): void {

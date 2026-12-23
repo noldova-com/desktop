@@ -11,11 +11,13 @@ import type { Type } from "@angular/core";
 import type { WebViewEvent, WebViewPane } from "@noldova/desktop.protocol";
 import { Fake } from "@noldova/desktop.protocol/testing";
 
+import type { WebViewDismissal } from "../../src/app/enums/web-view-dismissal";
 import type { IWebViewHandle } from "../../src/app/interfaces/i-web-view-handle";
 import type { IWebViewLayer } from "../../src/app/interfaces/i-web-view-layer";
 
 export class FakeWebViewHandle extends Fake<IWebViewHandle> implements IWebViewHandle {
   private readonly listeners: Set<(event: WebViewEvent) => void> = new Set<(event: WebViewEvent) => void>();
+  private readonly dismissals: Set<(reason: WebViewDismissal) => void> = new Set<(reason: WebViewDismissal) => void>();
 
   public readonly mount: IWebViewHandle["mount"] = (...args) => this.tell("mount", args, this.answers.mount);
   public readonly show: IWebViewHandle["show"] = (...args) => this.tell("show", args, this.answers.show);
@@ -35,6 +37,7 @@ export class FakeWebViewHandle extends Fake<IWebViewHandle> implements IWebViewH
   public readonly findPreviousAsync: IWebViewHandle["findPreviousAsync"] = (...args) => this.respondAsync("findPreviousAsync", args, this.answers.findPreviousAsync);
   public readonly endFind: IWebViewHandle["endFind"] = (...args) => this.tell("endFind", args, this.answers.endFind);
   public readonly subscribe: IWebViewHandle["subscribe"] = listener => this.listen("subscribe", [listener], this.listeners, listener);
+  public readonly watchDismissal: IWebViewHandle["watchDismissal"] = listener => this.listen("watchDismissal", [listener], this.dismissals, listener);
   public readonly close: IWebViewHandle["close"] = (...args) => this.tell("close", args, this.answers.close);
 
   public get id(): string {

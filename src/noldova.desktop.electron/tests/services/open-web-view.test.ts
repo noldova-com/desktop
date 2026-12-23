@@ -83,6 +83,7 @@ class OpenWebViewHarness {
   public readonly presses: string[] = [];
   public readonly shortcuts: string[] = [];
   public readonly inputs: string[] = [];
+  public readonly dismissals: string[] = [];
   public readonly logs: string[] = [];
   public readonly answers: ((hasRun: boolean) => void)[] = [];
   public readonly popUps: IPopUpWindow[] = [];
@@ -110,8 +111,10 @@ class OpenWebViewHarness {
     });
     this.open = new OpenWebView(new WebViewInfo("1", "browser", WebViewPane.fromJson({ name: "browser.pane" }), "workspace-1"), 3, OpenWebViewHarness.PARTITION, this.session,
       new WebViewOriginCheck(), declaration, t => this.report(t), t => this.shortcuts.includes(t.key), (t, answer) => this.press(t.key, answer), platform,
-      (t, signal) => this.waits.waitAsync(t, signal), () => this.time, () => this.markLost(), t => {
+      (t, signal) => this.waits.waitAsync(t, signal), () => this.time, () => this.markLost(), (t, details) => {
         this.inputs.push(t);
+        if (!Object.isUndefined(details))
+          this.dismissals.push(JSON.stringify(details["dismissal"]));
         this.onInput();
       }, new WebViewRefusedPage("Browser", () => this.appearance), t => this.logs.push(t), () => this.windowTop,
       new WebViewFiltering("1", declaration.filter, this.filterCaller, t => this.logs.push(t)), false,
@@ -6082,6 +6085,109 @@ export class OpenWebViewTests {
     await Condition.waitAsync(() => harness.events.length === 3);
 
     Assert.areEqual([true, false, true].map(t => `WatchedKey ${JSON.stringify({ name: "pan", isDown: t })}`).join("|"), harness.describe());
+  }
+
+  @TestMethod
+  public async takesThePersonsFirstEscapeWithItsRepeatsAndReleaseFromThePageWhileItsWindowWaitsAndLeavesItTheNext(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const press = (type: string, isAutoRepeat: boolean = false): boolean =>
+      harness.contents.prevent("before-input-event", OpenWebViewTests.input("Escape", "Escape", false, type, isAutoRepeat));
+
+    const before = [press("keyDown"), press("keyUp")];
+    harness.open.watchDismissal(1);
+    const heldFromBefore = press("keyDown", true);
+    const first = [press("keyDown"), press("keyDown", true), press("keyUp")];
+    const next = [press("keyDown"), press("keyDown", true), press("keyUp")];
+    harness.open.watchDismissal(2);
+    press("keyDown");
+    harness.contents.emit("blur");
+    const releasedElsewhere = press("keyUp");
+
+    Assert.areEqual("false,false|false|true,true,true|false,false,false|false", [before, [heldFromBefore], first, next, [releasedElsewhere]].map(t => t.join(",")).join("|"));
+    Assert.areEqual(JSON.stringify([{ watch: 1, reason: "Escape" }, { watch: 2, reason: "Escape" }]), `[${harness.dismissals.join(",")}]`);
+  }
+
+  @TestMethod
+  public async leavesThePageEachOtherKeyAnEscapeWithAModifierAndAnEscapeInFullScreenWhileItsWindowWaits(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const press = (value: JsonObject): boolean => harness.contents.prevent("before-input-event", value);
+    const escape = OpenWebViewTests.input("Escape", "Escape", false);
+    harness.contents.inputInPage("mouseDown");
+    harness.open.askFullScreen(OpenWebViewTests.PAGE);
+    harness.contents.emit("enter-html-full-screen");
+    harness.open.watchDismissal(1);
+
+    const taken = [press(escape)];
+    harness.contents.emit("leave-html-full-screen");
+    for (const value of [OpenWebViewTests.input("a", "KeyA", false), { ...escape, control: true }, { ...escape, alt: true }, { ...escape, shift: true }, { ...escape, meta: true }, { ...escape, type: "char" }])
+      taken.push(press(value));
+    const heard = harness.dismissals.length;
+    taken.push(press(escape));
+
+    Assert.areEqual("false,false,false,false,false,false,false,true", taken.join(","));
+    Assert.areEqual("0,1", [heard, harness.dismissals.length].join(","));
+  }
+
+  @TestMethod
+  public async takesEscapeForItsWindowsWaitBeforeAKeyTheModuleDeclaresWhileThePageLoads(): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ ...OpenWebViewTests.DECLARATION.toJson(), loadingKeys: [{ name: "stop", keys: ["Escape"] }] })).startAsync();
+    harness.contents.loading = true;
+    harness.open.watchDismissal(1);
+
+    const taken = [1, 2].map(() => harness.contents.prevent("before-input-event", OpenWebViewTests.input("Escape", "Escape", false)));
+
+    Assert.areEqual("true,true", taken.join(","));
+    Assert.areEqual(1, harness.dismissals.length);
+    Assert.areEqual("Key {\"name\":\"stop\"}", harness.describe());
+  }
+
+  @TestMethod
+  @TestData("mouseDown")
+  @TestData("touchStart")
+  public async tellsItsWindowOfThePersonsFirstPressButOfNoOtherInputAndOfNoneTheRuntimeRelays(type: string): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
+    const relay = (call: number, method: string, params: JsonObject): Promise<WebViewAnswered> => harness.open.sendAsync(call, method, params, 1000);
+    harness.open.watchDismissal(1);
+
+    for (const other of ["mouseMove", "mouseUp", "mouseWheel", "rawKeyDown"])
+      harness.contents.inputInPage(other, "a");
+    const relayed = [
+      relay(1, OpenWebViewTests.MOUSE, { type: "mousePressed", x: 1, y: 1 }), relay(2, "Input.synthesizeTapGesture", { x: 1, y: 1 }),
+      relay(3, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", modifiers: 0 })
+    ];
+    harness.contents.inputInPage("mouseDown");
+    harness.contents.inputInPage("touchStart");
+    const takesRelayedKey = harness.contents.prevent("before-input-event", OpenWebViewTests.input("Escape", "Escape", false));
+    await Promise.all(relayed);
+    const relayedCount = harness.dismissals.length;
+    harness.contents.inputInPage(type);
+    harness.contents.inputInPage(type);
+
+    Assert.isFalse(takesRelayedKey);
+    Assert.areEqual(0, relayedCount);
+    Assert.areEqual(JSON.stringify([{ watch: 1, reason: "Click" }]), `[${harness.dismissals.join(",")}]`);
+  }
+
+  @TestMethod
+  public async endsItsWindowsWaitOnceThePageShowsAnotherDocumentOrItsErrorPageButNotForAMoveWithinTheDocumentOrALoadThatChangedNothing(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const url = "https://example.com/gone";
+    const counts: number[] = [];
+
+    harness.open.watchDismissal(1);
+    harness.contents.emit("did-navigate-in-page", {}, "https://example.com/#a", true, 1, 1);
+    harness.contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", url, true, 1, 1);
+    counts.push(harness.dismissals.length);
+    harness.contents.emit("did-navigate", {}, url);
+    counts.push(harness.dismissals.length);
+    harness.open.watchDismissal(2);
+    harness.contents.url = url;
+    harness.contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", url, true, 1, 1);
+    const takesEscape = harness.contents.prevent("before-input-event", OpenWebViewTests.input("Escape", "Escape", false));
+
+    Assert.areEqual("0,1", counts.join(","));
+    Assert.isFalse(takesEscape);
+    Assert.areEqual(JSON.stringify([{ watch: 1, reason: "Navigation" }, { watch: 2, reason: "Navigation" }]), `[${harness.dismissals.join(",")}]`);
   }
 
   private static input(key: string, code: string, isControl: boolean, type: string = "keyDown", isAutoRepeat: boolean = false): JsonObject {

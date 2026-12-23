@@ -18,6 +18,7 @@ import {
 
 import { ContentPadding } from "../../../src/app/enums/content-padding";
 import { PanelEdge } from "../../../src/app/enums/panel-edge";
+import { WebViewDismissal } from "../../../src/app/enums/web-view-dismissal";
 import { WebViewInputKind } from "../../../src/app/enums/web-view-input-kind";
 import { WebViewClosedException } from "../../../src/app/exceptions/web-view-closed.exception";
 import { WebViewNotOpenedException } from "../../../src/app/exceptions/web-view-not-opened.exception";
@@ -1246,6 +1247,79 @@ describe("WebViewService", () => {
       input(handle, WebViewInputKind.End);
 
       expect(bridge.webViewCalls.filter(t => t.startsWith("release"))).toEqual([]);
+    });
+  });
+
+  describe("a wait for the person's click or Escape in a page", () => {
+    function dismiss(handle: WebViewHandle, watch: number, reason: WebViewDismissal): void {
+      bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: WebViewInputKind.Dismissed, dismissal: { watch, reason } });
+    }
+
+    function calls(): string[] {
+      return bridge.webViewCalls.filter(t => t.startsWith("dismissal"));
+    }
+
+    it("tells each listener once what ended it, asks the main process once for several, and starts a new one after it", async () => {
+      const handle = await openAsync();
+      const heard: string[] = [];
+
+      handle.watchDismissal(t => heard.push(`first ${t}`));
+      const release = handle.watchDismissal(t => heard.push(`second ${t}`));
+      dismiss(handle, 1, WebViewDismissal.Escape);
+      dismiss(handle, 1, WebViewDismissal.Escape);
+      release();
+      handle.watchDismissal(t => heard.push(`third ${t}`));
+      dismiss(handle, 2, WebViewDismissal.Navigation);
+
+      expect(heard).toEqual(["first Escape", "second Escape", "third Navigation"]);
+      expect(calls()).toEqual(["dismissal notes 1 1", "dismissal notes 1 2"]);
+    });
+
+    it("ends with its last listener's release, and doesn't take the end of a released one for its own", async () => {
+      const handle = await openAsync();
+      const heard: string[] = [];
+
+      const releases = ["first", "second"].map(name => handle.watchDismissal(t => heard.push(`${name} ${t}`)));
+      releases[0]?.();
+      const afterFirst = calls();
+      releases[1]?.();
+      releases[1]?.();
+      handle.watchDismissal(t => heard.push(`third ${t}`));
+      dismiss(handle, 1, WebViewDismissal.Click);
+      const afterLate = [...heard];
+      dismiss(handle, 2, WebViewDismissal.Click);
+
+      expect(afterFirst).toEqual(["dismissal notes 1 1"]);
+      expect(calls()).toEqual(["dismissal notes 1 1", "dismissal notes 1 null", "dismissal notes 1 2"]);
+      expect([afterLate, heard]).toEqual([[], ["third Click"]]);
+    });
+
+    it("tells the other listeners when one throws, and reports its error", async () => {
+      const handle = await openAsync();
+      const fault = new Error("The list is gone.");
+      const heard: string[] = [];
+
+      handle.watchDismissal(() => {
+        throw fault;
+      });
+      handle.watchDismissal(t => heard.push(t));
+      dismiss(handle, 1, WebViewDismissal.Click);
+
+      expect([heard, errors]).toEqual([["Click"], [fault]]);
+    });
+
+    it("ends without a call as the view closes, and a closed view starts none", async () => {
+      const handle = await openAsync();
+      const heard: string[] = [];
+
+      const release = handle.watchDismissal(t => heard.push(t));
+      handle.close();
+      release();
+      dismiss(handle, 1, WebViewDismissal.Click);
+      handle.watchDismissal(t => heard.push(t))();
+
+      expect(heard).toEqual([]);
+      expect(calls()).toEqual(["dismissal notes 1 1"]);
     });
   });
 });
