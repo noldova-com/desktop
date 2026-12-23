@@ -11,12 +11,16 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { mock } from "node:test";
 import { Worker } from "node:worker_threads";
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DatabaseBusyException, DatabaseIoException, DataDirectory, type IModuleDatabase, type MigratedDatabase, Migration, MigrationException, ModuleDatabase } from "@noldova/desktop.runtime";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import {
+  DatabaseBusyException, DatabaseIoException, DataDirectory, type IModuleDatabase, type MigratedDatabase, Migration, MigrationException, ModuleDatabase,
+  UnknownSchemaException
+} from "@noldova/desktop.runtime";
 
 import { CheckpointFixture } from "../../fixtures/checkpoint.fixture.js";
 import { CloseFixture } from "../../fixtures/close.fixture.js";
@@ -26,8 +30,10 @@ import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
 import { FailedStatFixture } from "../../fixtures/failed-stat.fixture.js";
 import { HeldFlushFixture } from "../../fixtures/held-flush.fixture.js";
 import { HeldRenameFixture } from "../../fixtures/held-rename.fixture.js";
+import { MigrationHistory } from "../../../src/services/database/migration-history.js";
 import { MemoryDatabaseFixture } from "../../fixtures/memory-database.fixture.js";
 import { ModuleDatabaseFixture } from "../../fixtures/module-database.fixture.js";
+import { RivalOpenerFixture } from "../../fixtures/rival-opener.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { Resources } from "../../../src/resources.js";
 import { SqliteIoFailureFixture } from "../../fixtures/sqlite-io-failure.fixture.js";
@@ -59,6 +65,36 @@ export class MigratedDatabaseTests {
     "database.exec('COMMIT');",
     "database.close();"
   ].join("\n");
+  private static readonly RIVAL: string = [
+    "const { DatabaseSync } = require('node:sqlite');",
+    "const { parentPort, workerData } = require('node:worker_threads');",
+    "const database = new DatabaseSync(workerData.file, { timeout: 30000 });",
+    "database.exec('BEGIN IMMEDIATE');",
+    "parentPort.once('message', () => {",
+    "  database.exec(workerData.script);",
+    "  database.exec('COMMIT');",
+    "  database.close();",
+    "});",
+    "parentPort.postMessage('held');"
+  ].join("\n");
+  private static readonly GENUINE: string = "levels-before-migration-2-20261001T080000Z.sqlite";
+  private static readonly SECOND: string = "INSERT INTO levels (level) VALUES (20); INSERT INTO migration_history VALUES (2, 'second');";
+  private static readonly THIRD: string = "INSERT INTO levels (level) VALUES (30); INSERT INTO migration_history VALUES (3, 'third');";
+  private static readonly FIRST: string =
+    "CREATE TABLE levels (level INTEGER NOT NULL) STRICT; INSERT INTO levels VALUES (1); INSERT INTO migration_history VALUES (1, 'first');";
+  private static readonly RIVALS: ReadonlyMap<string, string> = new Map([
+    ["first", MigratedDatabaseTests.FIRST],
+    ["all", `${MigratedDatabaseTests.FIRST}${MigratedDatabaseTests.SECOND}${MigratedDatabaseTests.THIRD}`],
+    ["second", MigratedDatabaseTests.SECOND],
+    ["second and third", `${MigratedDatabaseTests.SECOND}${MigratedDatabaseTests.THIRD}`],
+    ["third", MigratedDatabaseTests.THIRD],
+    ["unknown", "INSERT INTO migration_history VALUES (2, 'other');"]
+  ]);
+  private static readonly THREE: readonly Migration[] = [
+    new Migration("first", ["CREATE TABLE levels (level INTEGER NOT NULL) STRICT", "INSERT INTO levels VALUES (1)"]),
+    new Migration("second", ["INSERT INTO levels VALUES (2)"]),
+    new Migration("third", ["INSERT INTO levels VALUES (3)"])
+  ];
   private static readonly READER: string = [
     "const { DatabaseSync } = require('node:sqlite');",
     "const { parentPort, workerData } = require('node:worker_threads');",
@@ -174,6 +210,55 @@ export class MigratedDatabaseTests {
     await ended;
 
     Assert.areEqual("0,7,9", database.readAll("SELECT level FROM levels ORDER BY rowid").map(t => String(t["level"])).join(","));
+  }
+
+  @TestMethod
+  @TestData("second and third", "1,20,30", "")
+  @TestData("second", "1,20,3", "levels-before-migration-3-20261002T080910Z.sqlite")
+  @TestData("unknown", "refused", "")
+  public async readsTheHistoryAgainOnceAnotherOpenerThatHeldTheWriterCommits(name: string, levels: string, made: string): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await MigratedDatabaseTests.prepareRaceAsync(folder.path, 1);
+    const workerData = { file: directory.locateModuleDatabase("levels"), script: MigratedDatabaseTests.RIVALS.get(name) };
+    const rival = new Worker(MigratedDatabaseTests.RIVAL, { eval: true, workerData });
+    const ended = once(rival, "exit");
+    await once(rival, "message");
+    const prepare = MigrationHistory.prepare.bind(MigrationHistory);
+    let reads = 0;
+    const reading = mock.method(MigrationHistory, "prepare", (...values: Parameters<typeof MigrationHistory.prepare>): readonly string[] => {
+      const applied = prepare(...values);
+      if (++reads === 1)
+        rival.postMessage("commit");
+      return applied;
+    });
+
+    let read: string;
+    try {
+      read = await MigratedDatabaseTests.openRaceAsync(directory);
+    }
+    finally {
+      reading.mock.restore();
+      await ended;
+    }
+
+    Assert.areEqual(levels, read, name);
+    Assert.areEqual([MigratedDatabaseTests.GENUINE, made].filter(t => t.length > 0).join(), await MigratedDatabaseTests.listBackupsAsync(directory), name);
+  }
+
+  @TestMethod
+  @TestData("all", 0, 1, "1,20,30", "")
+  @TestData("first", 0, 1, "1,2,3", "levels-before-migration-2-20261002T080910Z.sqlite")
+  @TestData("third", 1, 2, "1,2,30", "levels-before-migration-2-20261002T080910Z.sqlite")
+  public async skipsWhatAnotherOpenerCommitsBeforeEachMigration(
+    name: string, count: number, turn: number, levels: string, made: string): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await MigratedDatabaseTests.prepareRaceAsync(folder.path, count);
+    using _rival = new RivalOpenerFixture(directory.locateModuleDatabase("levels"), turn, String(MigratedDatabaseTests.RIVALS.get(name)));
+
+    const read = await MigratedDatabaseTests.openRaceAsync(directory);
+
+    Assert.areEqual(levels, read, name);
+    Assert.areEqual(made, (await MigratedDatabaseTests.listBackupsAsync(directory)).split(",").filter(t => t !== MigratedDatabaseTests.GENUINE).join(), name);
   }
 
   @TestMethod
@@ -931,6 +1016,33 @@ export class MigratedDatabaseTests {
     Assert.areEqual(`The runtime could not convert the database ${file} to incremental auto_vacuum, so it opened in its old mode, where freed space stays in the file, and the next open tries again: Error: database or disk is full\n`, diagnostics.text);
     Assert.areEqual("2", String(converted.read("PRAGMA auto_vacuum")?.["auto_vacuum"]));
     Assert.areEqual("Older row", converted.readAll("SELECT title FROM notes").map(t => t["title"]).join(","));
+  }
+
+  private static async prepareRaceAsync(root: string, count: number): Promise<DataDirectory> {
+    const directory = new DataDirectory(root);
+    if (count > 0)
+      (await ModuleDatabase.openAsync(directory, "levels", MigratedDatabaseTests.THREE.slice(0, count))).close();
+    await mkdir(directory.backupsFolder, { recursive: true });
+    if (count > 0)
+      await writeFile(path.join(directory.backupsFolder, MigratedDatabaseTests.GENUINE), "the genuine copy");
+    return directory;
+  }
+
+  private static async openRaceAsync(directory: DataDirectory): Promise<string> {
+    try {
+      using database = await ModuleDatabase.openAsync(
+        directory, "levels", MigratedDatabaseTests.THREE, MigratedDatabaseTests.MOMENT, new TextOutputFixture());
+      return database.readAll("SELECT level FROM levels ORDER BY rowid").map(t => String(t["level"])).join();
+    }
+    catch (error) {
+      if (!(error instanceof UnknownSchemaException))
+        throw error;
+      return "refused";
+    }
+  }
+
+  private static async listBackupsAsync(directory: DataDirectory): Promise<string> {
+    return (await readdir(directory.backupsFolder)).filter(t => t.endsWith(".sqlite")).sort().join();
   }
 
   private static readSaveSettings(database: MigratedDatabase): string {

@@ -23,6 +23,7 @@ import { FileClone } from "../files/file-clone.js";
 import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
+import { HeldFileRetry } from "../files/held-file-retry.js";
 import { StartProgress } from "../lifetime/start-progress.js";
 import { BackupFileName } from "./backup-file-name.js";
 import { BackupVerification } from "./backup-verification.js";
@@ -248,13 +249,24 @@ export class DatabaseBackup {
             continue;
         }
         else
-          await rm(path.join(folder, name), { force: true });
+          await DatabaseBackup.removeLeftoverAsync(path.join(folder, name), diagnostics);
         removed.push(name);
       }
       catch (error) {
         diagnostics.write(Resources.formatLeftoverNotRemoved(path.join(folder, name), String(error)));
       }
     return removed;
+  }
+
+  private static async removeLeftoverAsync(file: string, diagnostics: Writable): Promise<void> {
+    const backup = file.slice(0, -Resources.temporarySuffix.length);
+    const status = await FilePresence.unlessMissingAsync(lstat(backup, { bigint: true }));
+    const isRecorded = !Object.isNull(status) && await BackupRecord.matchesAsync(backup, status);
+    await rm(file, { force: true });
+    if (!isRecorded)
+      return;
+    await rm(`${backup}${Resources.recordSuffix}`, { force: true });
+    await BackupRecord.writeAsync(backup, diagnostics);
   }
 
   private static async copyAsync(source: DatabaseSync, target: string, progress: StartProgress, clone: string | null, diagnostics: Writable,
@@ -280,7 +292,16 @@ export class DatabaseBackup {
     }
     finally {
       for (const suffix of Resources.databaseFileSuffixes)
-        await rm(`${temporary}${suffix}`, { force: true });
+        await DatabaseBackup.discardAsync(`${temporary}${suffix}`, diagnostics);
+    }
+  }
+
+  private static async discardAsync(file: string, diagnostics: Writable): Promise<void> {
+    try {
+      await HeldFileRetry.runAsync(() => rm(file, { force: true }));
+    }
+    catch (error) {
+      diagnostics.write(Resources.formatTemporaryBackupNotRemoved(file, String(error)));
     }
   }
 }

@@ -367,6 +367,7 @@ SQLite holds every durable record.
   An online copy passes SQLite's full integrity check before the migration; a clone is checked after the start, so neither the migration nor the start waits for it.
   A migration always makes its own copy, even after an update.
   It reserves the SQLite writer before the copy, reads the committed data through a separate read-only connection and holds the writer through the first pending migration.
+  With the writer reserved, for each migration, it reads the history again, since another opener of the same database may have committed meanwhile: it skips what is done, names the copy by the migration that is really next, makes none when nothing is left, and refuses a history it doesn't know.
   A migration first moves the write-ahead log into the database file and then, with the writer reserved, clones the file on macOS where the file system can, as APFS does, so the copy takes no time and no space until either file changes.
   The runtime's own addon clones with `clonefile`, which takes paths, so the copy never opens the database's file outside SQLite: on Linux and macOS, closing any descriptor of a file drops all of the process's locks on it, SQLite's included.
   Node.js's own copy opens the file, so Linux, where a clone needs it open too, keeps the online backup, as Windows does.
@@ -374,6 +375,8 @@ SQLite holds every durable record.
   The next start removes what an interrupted backup left, and only that: files with exactly the names the runtime gives its own backups, `<name>.tmp` with its `-journal`, `-wal` and `-shm`, and in `<name>.tmp-clone` the one file `<name>.tmp`, then that folder when nothing else is in it.
   A name whose date or time doesn't exist, such as February 30, isn't one of them.
   Every other file and folder in `backups` stays, and the removal follows no link.
+  When another program, such as a virus scanner, holds `<name>.tmp` once the backup has its name, the runtime tries for two seconds to remove it, then says so in its log and goes on; the backup has its record, and the next start removes the file and writes the record anew, since removing a second name changes what the record compares.
+  A copy that fails keeps its own error, whatever happens to its temporary files.
   Where the clone fails for any reason, or the log couldn't be emptied, a drive too full for it included, the migration copies the database with SQLite's online backup, as an update always does.
   A clone gets its name in `backups` with an empty `<name>-unchecked` file beside it and no record, so until it passes its check it never counts as the one to keep and every older backup stays.
   Once the runtime has started, and after a module is switched on, it runs the same full integrity check on each such clone, one at a time and the newest first, in a Node.js process of its own, since nothing can stop a check inside the runtime's process before it ends and a quit would wait for it.

@@ -172,27 +172,22 @@ export class MigratedDatabase implements Disposable {
       connection.exec(Resources.writeAheadLogStatement);
       if (isNew)
         connection.exec(Resources.keepLogStatement);
-      const applied = MigrationHistory.prepare(connection, name, migrations);
-      const pending = migrations.slice(applied.length);
-      appliedCount = applied.length;
-      if (applied.length > 0 && pending.length > 0) {
+      appliedCount = MigrationHistory.prepare(connection, name, migrations).length;
+      if (appliedCount > 0 && appliedCount < migrations.length)
         MigratedDatabase.emptyLog(connection);
+      for (let ownCount = 0; appliedCount < migrations.length; ownCount++) {
         connection.exec(Resources.beginMigrationStatement);
-        const position = applied.length + 1;
-        const backup = Resources.formatBackupName(backupOwner, position, Resources.formatTimestamp(moment));
-        const series = Resources.formatBackupSeries(backupOwner, position);
-        const reader = new DatabaseSync(file, { readOnly: true });
-        let created: string;
-        try {
-          created = await DatabaseBackup.createAsync(reader, backupsFolder, backup, Resources.backupGuardWaitMilliseconds, series, diagnostics, progress, true);
+        appliedCount = MigrationHistory.prepare(connection, name, migrations).length;
+        const migration = migrations[appliedCount];
+        if (Object.isUndefined(migration)) {
+          connection.exec(Resources.rollbackStatement);
+          break;
         }
-        finally {
-          reader.close();
+        if (appliedCount > ownCount && !MigratedDatabase.backups.has(connection)) {
+          const created = await MigratedDatabase.backUpAsync(file, appliedCount + 1, backupsFolder, backupOwner, moment, diagnostics, progress);
+          MigratedDatabase.backups.set(connection, created);
+          made.push(created);
         }
-        MigratedDatabase.backups.set(connection, created);
-        made.push(created);
-      }
-      for (const migration of pending) {
         progress.reportUnmeasured(Resources.migrateActivity);
         MigratedDatabase.apply(connection, name, migration, appliedCount + 1, isNew);
         appliedCount++;
@@ -222,6 +217,19 @@ export class MigratedDatabase implements Disposable {
         MigratedDatabase.closeConnection(connection, isNew || hasLog);
       }
       throw await MigrationSpace.describeAsync(error, file, leftBytes, appliedCount > 0 ? backupsFolder : null);
+    }
+  }
+
+  private static async backUpAsync(file: string, position: number, folder: string, owner: string, moment: Date, diagnostics: Writable,
+    progress: StartProgress): Promise<string> {
+    const name = Resources.formatBackupName(owner, position, Resources.formatTimestamp(moment));
+    const series = Resources.formatBackupSeries(owner, position);
+    const reader = new DatabaseSync(file, { readOnly: true });
+    try {
+      return await DatabaseBackup.createAsync(reader, folder, name, Resources.backupGuardWaitMilliseconds, series, diagnostics, progress, true);
+    }
+    finally {
+      reader.close();
     }
   }
 
@@ -351,8 +359,6 @@ export class MigratedDatabase implements Disposable {
   }
 
   private static apply(connection: DatabaseSync, name: string, migration: Migration, position: number, isNew: boolean): void {
-    if (!connection.isTransaction)
-      connection.exec(Resources.beginMigrationStatement);
     try {
       for (const statement of migration.statements)
         connection.exec(statement);
