@@ -289,6 +289,29 @@ export class HeldTerminalLinkTests {
   }
 
   @TestMethod
+  public async answersAForgetStillWaitingAsGoneWhenTheConnectionDropsDuringAnEnd(): Promise<void> {
+    const ender = new RecordingProcessEnderFixture(30_000);
+    await using fixture = await HeldTerminalLinkFixture.createAsync(ender);
+    const connector = new CapturingConnector(fixture.connector);
+    const link = new HeldTerminalLink(connector, new PassThrough());
+    const name = new HeldTerminalName("notes", "shell-1");
+    const stubborn = await HeldTerminalLinkFixture.writeLibraryAsync(fixture.folder, String.empty, "stubborn-pty");
+
+    await link.startAsync(new HeldTerminalStart(name, stubborn, "/bin/sh", [], null, 80, 24, fixture.folder, {}, false));
+    const forgetting = Assert.throwsAsync(() => link.forgetAsync(name), PseudoTerminalNotFoundException);
+    const ending = Assert.throwsAsync(() => link.endAllAsync(), ConnectionClosedException);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    connector.latest?.close();
+    const gone = await forgetting;
+    const failed = await ending;
+    ender.release();
+    await link.closeAsync();
+
+    Assert.areEqual("shell-1", gone.key);
+    Assert.isNotNull(failed);
+  }
+
+  @TestMethod
   public async endsAnAttachedHandleAtOnceWhenItsProgramHasAlreadyExited(): Promise<void> {
     await using fixture = await HeldTerminalLinkFixture.createAsync();
     const first = new HeldTerminalLink(fixture.connector, new PassThrough());
