@@ -481,6 +481,7 @@ SQLite holds every durable record.
     Only then does it move the damaged database with its logs to the folder `<module>.sqlite-damaged-<timestamp>`, which it never removes, and give the copy the database's name.
     The backup stays.
   - A start that was cut off at any step goes on where the last one stopped, and until that is done nothing opens the module's database.
+    It checks the copy it finds in full again first, so a file that fails the check never gets the database's name.
   - A restore that fails, for too little space, a damaged backup, a file another program holds or any other reason, puts everything back, posts `desktop.databaseNotRestored` with the reason and lets the module open the database it had.
   - The restored database's `restoredFrom` says when its backup was made until the module calls `settleRestored()`, in the same transaction as its own changes for a restore.
 - Related writes and their change records commit together in one database.
