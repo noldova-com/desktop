@@ -45,6 +45,7 @@ A module needs no change.
 - On macOS, the app quits without waiting for the system's file event service (#1092, #435).
   `UpdateBarrierWatch` has `pause`, and its constructor takes the platform as an optional last parameter.
 - No terminal opens once an update is prepared (#1073, #1071).
+- When the engine doesn't confirm a new web view's print rule in time, the log names each answer that is missing and how long ago it was asked for (#1075).
 
 **Releases**
 
