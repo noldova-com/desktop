@@ -14,7 +14,7 @@ LICENSE file in the root directory of this source tree.
       }
       @for (row of section.rows; track $index) {
         @if (row.isSubmenu) {
-          <nol-place-menu #nested [place]="row.place" [context]="context()" />
+          <nol-place-menu #nested [place]="row.place" [context]="row.context" [pressedArguments]="pressedArguments()" />
           <button nol-menu-item class="nol-place-menu-submenu" [attr.data-submenu]="row.place" [label]="row.title" [icon]="row.icon" [value]="row.count"
             [nolMenuTriggerFor]="nested.menu()"></button>
         } @else {

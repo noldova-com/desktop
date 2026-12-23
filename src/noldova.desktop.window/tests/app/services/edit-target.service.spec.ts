@@ -62,6 +62,24 @@ describe("EditTargetService", () => {
     expect([field.selectionStart, field.selectionEnd, field.selectionDirection]).toEqual([0, 7, "backward"]);
   });
 
+  it("lets Copy follow text selected on the page once focus left the field and the source, and tells when the selection goes", async () => {
+    const edits = TestBed.inject(EditTargetService);
+    const terminal = page.find(".terminal", HTMLElement);
+    edits.registerSource(terminal, { hasSelection: () => false, readSelection: () => "" });
+    getSelection()?.selectAllChildren(page.find(".plain", HTMLElement));
+    await vi.waitFor(() => expect(edits.hasPageSelection()).toBe(true));
+    const onPage = actions(edits);
+    terminal.focus();
+    const inTerminal = [edits.hasPageSelection(), edits.canRun(EditAction.Copy)];
+    terminal.blur();
+    const afterTerminal = edits.hasPageSelection();
+    getSelection()?.selectAllChildren(page.find(".rich", HTMLElement));
+    await vi.waitFor(() => expect(edits.hasPageSelection()).toBe(false));
+    getSelection()?.removeAllRanges();
+
+    expect([onPage, inTerminal, afterTerminal]).toEqual([[EditAction.Copy], [false, false], true]);
+  });
+
   it("allows only what a field can do: no copy or cut without a selection, and nothing that writes into a read-only field", () => {
     const edits = TestBed.inject(EditTargetService);
     const field = page.find(".field", HTMLInputElement);

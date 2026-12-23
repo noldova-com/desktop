@@ -13,6 +13,7 @@ import { EditAction } from "@noldova/desktop.protocol";
 
 import type { ISelectionSource } from "../interfaces/i-selection-source.js";
 import { EditTarget } from "../models/edit-target.js";
+import { PageSelection } from "../models/page-selection.js";
 import { Resources } from "../../resources.js";
 
 @Injectable({ providedIn: "root" })
@@ -22,6 +23,7 @@ export class EditTargetService {
   private readonly sources: Map<HTMLElement, ISelectionSource> = new Map();
   private readonly sourceElement: WritableSignal<HTMLElement | null> = signal(null, { equal: () => false });
   private readonly focusedElement: WritableSignal<HTMLElement | null> = signal(null);
+  private readonly hasPageSelectionValue: WritableSignal<boolean> = signal(!Object.isNull(PageSelection.in(this.document)));
   private readonly hasFocusValue: WritableSignal<boolean> = signal(this.document.hasFocus());
 
   public readonly target: Signal<EditTarget | null> = this.targetValue.asReadonly();
@@ -32,6 +34,7 @@ export class EditTargetService {
     const options: AddEventListenerOptions = { capture: true, signal: listening.signal };
     this.document.addEventListener(Resources.focusInEvent, event => untracked(() => this.follow(event.target)), options);
     this.document.addEventListener(Resources.focusOutEvent, event => untracked(() => this.keep(event.target, event.relatedTarget)), options);
+    this.document.addEventListener(Resources.selectionChangeEvent, () => untracked(() => this.hasPageSelectionValue.set(!Object.isNull(PageSelection.in(this.document)))), options);
     this.document.defaultView?.addEventListener(Resources.windowFocusEvent, () => untracked(() => this.hasFocusValue.set(true)), { signal: listening.signal });
     this.document.defaultView?.addEventListener(Resources.windowBlurEvent, () => untracked(() => this.hasFocusValue.set(false)), { signal: listening.signal });
     inject(DestroyRef).onDestroy(() => listening.abort());
@@ -60,13 +63,19 @@ export class EditTargetService {
     return [...this.sources.keys()].filter(t => t.contains(element)).reduce<HTMLElement | null>((t, u) => Object.isNull(t) || t.contains(u) ? u : t, null);
   }
 
+  public hasPageSelection(): boolean {
+    const source = this.sourceElement();
+    const focused = this.focusedElement();
+    return this.hasPageSelectionValue() && (Object.isNull(source) || Object.isNull(focused) || !source.contains(focused));
+  }
+
   public readSelection(): string | null {
     const source = this.focusedSource();
     return Object.isNull(source) || !source.hasSelection() ? null : source.readSelection();
   }
 
   public canRun(action: EditAction): boolean {
-    if (action === EditAction.Copy && this.focusedSource()?.hasSelection() === true)
+    if (action === EditAction.Copy && (this.hasPageSelection() || this.focusedSource()?.hasSelection() === true))
       return true;
     const target = this.targetValue();
     if (Object.isNull(target) || !target.element.isConnected)

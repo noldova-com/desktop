@@ -35,9 +35,10 @@ export class PlaceMenuComponent {
   public readonly place = input<string>(Resources.noPlace);
   public readonly rows = input<readonly MenuSection[] | null>(null);
   public readonly context = input<JsonObject>({});
+  public readonly pressedArguments = input<((shown: JsonObject) => JsonObject) | null>(null);
   public readonly menu: Signal<TemplateRef<unknown>> = viewChild.required<TemplateRef<unknown>>("placeMenu");
 
   protected run(row: CommandRow): void {
-    this.commands.runAsync(row.command, row.commandArguments).catch((error: unknown) => this.errors.handleError(error));
+    this.commands.runAsync(row.command, { ...row.commandArguments, ...this.pressedArguments()?.(row.commandArguments) }).catch((error: unknown) => this.errors.handleError(error));
   }
 }

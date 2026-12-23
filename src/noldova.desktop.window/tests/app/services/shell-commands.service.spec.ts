@@ -430,6 +430,22 @@ describe("ShellCommandsService", () => {
     expect(bridge.errorsLogged).toEqual([]);
   });
 
+  it("copies text selected on the page as the system does, and as Markdown through the window's clipboard channel, and nothing without a selection", async () => {
+    const host = document.createElement("div");
+    host.innerHTML = "<div class=\"nol-markdown-blocks\"><p>Weekly <strong>notes</strong></p></div>";
+    document.body.append(host);
+    const without = [enabled("desktop.copy"), enabled("desktop.copyAsMarkdown")];
+    await runAsync("desktop.copyAsMarkdown");
+    getSelection()?.selectAllChildren(host);
+    await vi.waitFor(() => expect(enabled("desktop.copyAsMarkdown")).toBe(true));
+    await runAsync("desktop.copy");
+    await runAsync("desktop.copyAsMarkdown");
+    const selected = getSelection()?.toString().trim();
+    host.remove();
+
+    expect([without, bridge.edits, bridge.copied, selected]).toEqual([[false, false], ["Copy"], ["Weekly **notes**"], "Weekly notes"]);
+  });
+
   it("logs a part's selection the main process refuses to copy, or whose copy fails, without its text", async () => {
     const host = document.createElement("div");
     host.innerHTML = "<div class=\"terminal\"><textarea></textarea></div>";
