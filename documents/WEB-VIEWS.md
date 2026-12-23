@@ -412,10 +412,12 @@ A view is opened with one of three choices for the files its page downloads, a `
   Until then the download stays `Progressing` in events and in the list, and `Open` and `ShowInFolder` answer false; when the mark can't be written, the download still completes and the app's log says why.
   On Windows the engine writes the `Zone.Identifier` mark itself.
   Linux has no such mark.
-- A `Download` event holds the `download`: its `id`, the `view`, the `address`, the file's `name`, its `path` once it has one, which with `ToDownloads` is when it is `Completed`, its `type`, the bytes `received` and in `total`, 0 when the total isn't known, `canResume`, its `state` and, for a failed one, the `reason` and the `failure`.
-  The `state` is `Waiting`, `Progressing`, `Paused`, `Completed`, `Cancelled` or `Failed`; each change of it raises an event, and progress alone raises at most one every 250 ms, and the last progress before a stall still raises one.
+- A `Download` event holds the `download`: its `id`, the `view`, the `address`, the file's `name`, its `path` once it has one, which with `ToDownloads` is when it is `Completed`, its `type`, the bytes `received` and in `total`, 0 when the total isn't known, `canResume`, its `state`, for a failed one the `reason` and the `failure`, and for a `Paused` one that nobody paused the `failure` alone.
+  The `state` is `Waiting`, `Progressing`, `Paused`, `Completed`, `Cancelled` or `Failed`; each change of it or of the `failure` raises an event, and progress alone raises at most one every 250 ms, and the last progress before a stall still raises one.
 - A `failure` is one of four, a `WebViewDownloadFailure`, so a module can write its own text.
   `DiskFull` is said only when the disk's free space at the failure shows it, or the system says so as the file is put in place; `Kept` when the whole file stays in the download's own folder, which is then its `path`; `NotSaved` when the file couldn't be put in place and none is left; and `Stopped` for everything else, such as a lost connection, since the engine doesn't say which it was.
+  A download that breaks off but can go on is `Paused` with a `failure`, `Stopped` or `DiskFull`, and `Resume` tries again; if that breaks off too, it is `Paused` with a `failure` again.
+  One the module paused has none, so a module can tell the two apart.
 - The host takes `Allow`, `Pause`, `Resume`, `Cancel`, `Open`, `ShowInFolder` and `Remove` for a download only from the window and the module whose view started it, and answers whether it did it.
   `Open` and `ShowInFolder` work only on a completed download, `ShowInFolder` also on a `Kept` one, through the same checks as the window's other files, so a program is shown in its folder but never opened.
   `Remove` takes an ended download out of the window's list and leaves its file.

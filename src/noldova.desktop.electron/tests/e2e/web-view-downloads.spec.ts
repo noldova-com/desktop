@@ -205,6 +205,7 @@ test.describe("web view downloads", () => {
     await expect.poll(readReceivedAsync).toBe(half);
     await press(window, "1", "Pause");
     await expect(download(window, "1")).toHaveAttribute("data-state", "Paused");
+    await expect(download(window, "1")).not.toHaveAttribute("data-failure");
     await press(window, "1", "Resume");
     await expect(download(window, "1")).toHaveAttribute("data-state", "Progressing");
     held[0]?.write(body.subarray(half, half * 1.5));
@@ -213,6 +214,7 @@ test.describe("web view downloads", () => {
     await writeFile(path.join(folder, "slow.bin"), "another program's");
     held[0]?.socket?.resetAndDestroy();
     await expect(download(window, "1")).toHaveAttribute("data-state", "Paused");
+    await expect(download(window, "1")).toHaveAttribute("data-failure", "Stopped");
     await expect(download(window, "1")).toHaveAttribute("data-resumes", "true");
     await press(window, "1", "Resume");
     await expect(download(window, "1")).toHaveAttribute("data-state", "Completed");

@@ -10,6 +10,7 @@ import { renameSync, rmdirSync } from "node:fs";
 import { mkdir, readdir, readFile, realpath, rm, rmdir, statfs, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
@@ -637,6 +638,52 @@ export class WebViewDownloadRegistryTests {
 
       Assert.areEqual([failure, failure, "Stopped"].join(","), settled.map(t => t["failure"]).join(","));
       Assert.areEqual(reason, settled[0]?.["reason"]);
+    });
+  }
+
+  @TestMethod
+  public async tellsAPausedDownloadThatStoppedByItselfFromOneTheModulePaused(): Promise<void> {
+    const status = await statfs(tmpdir());
+    const room = [4096, 1, 4096];
+    await WebViewDownloadRegistryTests.withFilesAsync({ statfs: () => Promise.resolve(Object.assign(status, { bavail: room.shift() ?? 0, bsize: 1024 })) }, async downloads => {
+      const item = new FakeWebViewDownloadItem();
+      const read = (): string => ["state", "failure", "reason"].map(t => String(downloads.find("1")[t])).join(" ");
+      downloads.start(item);
+
+      await downloads.actAsync("1", WebViewDownloadAction.Pause);
+      const paused = read();
+      await downloads.actAsync("1", WebViewDownloadAction.Resume);
+      item.interrupt();
+      const stopped = read();
+      await downloads.actAsync("1", WebViewDownloadAction.Resume);
+      item.receive(10);
+      const resumed = read();
+      item.interrupt();
+      await Condition.waitAsync(() => downloads.find("1")["failure"] === "DiskFull");
+      await downloads.actAsync("1", WebViewDownloadAction.Resume);
+      item.receive(20);
+      item.interrupt();
+      const again = read();
+
+      Assert.areEqual("Paused undefined undefined|Paused Stopped undefined|Progressing undefined undefined|Paused Stopped undefined", [paused, stopped, resumed, again].join("|"));
+      Assert.areEqual("1:Progressing,1:Paused,1:Progressing,1:Paused,1:Progressing,1:Paused,1:Paused,1:Progressing,1:Paused", downloads.reports.join(","));
+    });
+  }
+
+  @TestMethod
+  public async keepsAnInterruptedDownloadCancelledWhenItIsCancelledBeforeItsDiskIsRead(): Promise<void> {
+    const status = await statfs(tmpdir());
+    const asked = Promise.withResolvers<typeof status>();
+    await WebViewDownloadRegistryTests.withFilesAsync({ stat: () => Promise.reject(new Error("ENOENT")), statfs: () => asked.promise }, async downloads => {
+      const item = new FakeWebViewDownloadItem();
+      downloads.start(item);
+
+      item.interrupt();
+      await downloads.actAsync("1", WebViewDownloadAction.Cancel);
+      asked.resolve(Object.assign(status, { bavail: 0, bsize: 1024 }));
+      await setImmediate();
+
+      Assert.areEqual("1:Progressing,1:Paused,1:Cancelled", downloads.reports.join(","));
     });
   }
 

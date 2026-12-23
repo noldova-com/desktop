@@ -48,7 +48,7 @@ export class WebViewDownload {
       throw new ArgumentException(Resources.webViewDownloadBytesInvalid, Resources.receivedField);
     if ((state === WebViewDownloadState.Failed) === Object.isNull(reason))
       throw new ArgumentException(Resources.webViewDownloadReasonInvalid, Resources.reasonField);
-    if ((state === WebViewDownloadState.Failed) === Object.isNull(failure))
+    if (Object.isNull(failure) ? state === WebViewDownloadState.Failed : state !== WebViewDownloadState.Failed && state !== WebViewDownloadState.Paused)
       throw new ArgumentException(Resources.webViewDownloadFailureInvalid, Resources.failureField);
     if (state === WebViewDownloadState.Completed && Object.isNull(path))
       throw new ArgumentException(Resources.webViewDownloadPathInvalid, Resources.pathField);

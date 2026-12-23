@@ -63,6 +63,8 @@ export class WebViewDownloadTests {
     Assert.areEqual(WebViewDownloadFailure.Kept, WebViewDownload.fromJson(kept.toJson()).failure);
     Assert.areEqual(WebViewDownloadFailure.Stopped, WebViewDownload.fromJson(unnamed).failure);
     Assert.isNull(create(WebViewDownloadState.Completed).failure);
+    Assert.isNull(WebViewDownload.fromJson(create(WebViewDownloadState.Paused).toJson()).failure);
+    Assert.areEqual(WebViewDownloadFailure.Stopped, WebViewDownload.fromJson(create(WebViewDownloadState.Paused, WebViewDownloadFailure.Stopped).toJson()).failure);
     Assert.areEqual("failure", Assert.throws(() => create(WebViewDownloadState.Failed, null), ArgumentException).parameterName);
     Assert.areEqual("failure", Assert.throws(() => create(WebViewDownloadState.Completed, WebViewDownloadFailure.Kept), ArgumentException).parameterName);
     Assert.areEqual("$.failure", Assert.throws(() => WebViewDownload.fromJson({ ...kept.toJson(), failure: "Lost" }), JsonException).path);

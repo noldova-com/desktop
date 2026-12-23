@@ -75,7 +75,7 @@ export class WebViewDownloadRegistry {
     this.lastId += 1;
     const entry = new WebViewDownloadEntry(String(this.lastId), windowId, module, view, item, store, asks, isWaiting);
     this.entries.set(entry.id, entry);
-    item.on(Resources.downloadUpdatedEvent, () => this.report(entry));
+    item.on(Resources.downloadUpdatedEvent, () => void this.followAsync(entry));
     item.once(Resources.downloadDoneEvent, () => void this.endAsync(entry));
     if (isWaiting)
       item.pause();
@@ -149,6 +149,20 @@ export class WebViewDownloadRegistry {
         this.log(Resources.formatWebViewDownloadFolderLeft(String(error)));
       }
     this.stores.clear();
+  }
+
+  private async followAsync(entry: WebViewDownloadEntry): Promise<void> {
+    const download = entry.download;
+    const isStopped = !Object.isNull(download.failure);
+    entry.isDiskFull &&= isStopped;
+    this.report(entry);
+    if (!isStopped)
+      return;
+    const isDiskFull = await this.isDiskFullAsync(entry, download);
+    if (entry.isEnded || Object.isNull(entry.download.failure))
+      return;
+    entry.isDiskFull = isDiskFull;
+    this.report(entry);
   }
 
   private async endAsync(entry: WebViewDownloadEntry): Promise<void> {
@@ -285,11 +299,13 @@ export class WebViewDownloadRegistry {
     const download = entry.download;
     const now = this.now();
     const wait = entry.sentAt + Resources.webViewDownloadProgressInterval - now;
-    if (download.state === entry.sentState && download.state !== WebViewDownloadState.Progressing)
+    const isSame = download.state === entry.sentState && download.failure === entry.sentFailure;
+    if (isSame && download.state !== WebViewDownloadState.Progressing)
       return;
-    if (download.state === entry.sentState && wait > 0)
+    if (isSame && wait > 0)
       return this.reportLater(entry, wait);
     entry.sentState = download.state;
+    entry.sentFailure = download.failure;
     entry.sentAt = now;
     this.send(entry.windowId, new WebViewEvent(entry.module, entry.view, WebViewEventKind.Download, { [Resources.downloadField]: download.toJson() }));
   }

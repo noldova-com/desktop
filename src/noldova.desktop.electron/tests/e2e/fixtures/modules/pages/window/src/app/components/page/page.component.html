@@ -16,7 +16,7 @@ LICENSE file in the root directory of this source tree.
   <p class="nol-pages-page-view" [attr.data-fixture-content]="'pages-view-' + $index" [attr.data-view]="view.id" [attr.data-event]="view.event" [attr.data-address]="view.address" [attr.data-keys]="view.keys" [attr.data-requests]="view.requests" [attr.data-zoom]="view.zoom" [attr.data-found]="view.found" [attr.data-icons]="view.icons" [attr.data-icon]="view.icon">{{ view.title }}</p>
 }
 @for (download of downloads(); track download.id) {
-  <p [attr.data-fixture-content]="'pages-download-' + download.id" [attr.data-state]="download.state" [attr.data-received]="download.received" [attr.data-resumes]="download.canResume" [attr.data-path]="download.path" [attr.data-acts]="acts()">
+  <p [attr.data-fixture-content]="'pages-download-' + download.id" [attr.data-state]="download.state" [attr.data-received]="download.received" [attr.data-resumes]="download.canResume" [attr.data-failure]="download.failure" [attr.data-path]="download.path" [attr.data-acts]="acts()">
     {{ download.name }}
     <button type="button" (click)="act(download.id, 'allow')">Allow</button>
     <button type="button" (click)="act(download.id, 'remove')">Remove</button>

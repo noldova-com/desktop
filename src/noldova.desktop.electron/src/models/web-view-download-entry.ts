@@ -31,8 +31,10 @@ export class WebViewDownloadEntry {
   public readonly asks: boolean;
   public sentAt: number = 0;
   public sentState: WebViewDownloadState | null = null;
+  public sentFailure: WebViewDownloadFailure | null = null;
   public isReportWaiting: boolean = false;
   public isAsking: boolean = false;
+  public isDiskFull: boolean = false;
 
   public constructor(id: string, windowId: number, module: string, view: string, item: IWebViewDownloadItem, store: WebViewDownloadStore | null,
     asks: boolean, isWaiting: boolean) {
@@ -115,8 +117,9 @@ export class WebViewDownloadEntry {
     const name = this.store?.name ?? WebViewDownloadName.of(isSaved ? path : item.getFilename());
     const state = this.readState(isDone);
     const reason = state === WebViewDownloadState.Failed ? Resources.webViewDownloadInterrupted : null;
+    const interruption = this.isDiskFull ? WebViewDownloadFailure.DiskFull : WebViewDownloadFailure.Stopped;
     return new WebViewDownload(this.id, this.view, item.getURL(), name.text, isSaved ? path : null, item.getMimeType(), item.getReceivedBytes(),
-      item.getTotalBytes(), item.canResume(), state, reason);
+      item.getTotalBytes(), item.canResume(), state, reason, state === WebViewDownloadState.Paused && item.getState() === Resources.downloadInterruptedState ? interruption : undefined);
   }
 
   private readState(isDone: boolean): WebViewDownloadState {

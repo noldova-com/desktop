@@ -1043,7 +1043,7 @@ export declare enum WebViewDownloadPermit {
  */
 export declare enum WebViewDownloadFailure {
   /**
-   * The disk is full, as its free space showed when the download failed.
+   * The disk is full, as its free space showed when the download stopped.
    */
   DiskFull = "DiskFull",
 
@@ -1078,7 +1078,7 @@ export declare enum WebViewDownloadState {
   Progressing = "Progressing",
 
   /**
-   * It is paused and can be resumed.
+   * It is paused, by the module, or by itself when it carries a failure; it goes on once it is resumed, if it can be.
    */
   Paused = "Paused",
 
@@ -4984,7 +4984,7 @@ export declare class WebViewDownload {
   public readonly reason: string | null;
 
   /**
-   * What made it fail, or `null` when it didn't.
+   * What made it fail, or, for a paused one, what stopped it by itself, `Stopped` or `DiskFull`; `null` for one that didn't fail and that nothing but the module paused.
    */
   public readonly failure: WebViewDownloadFailure | null;
 
@@ -5002,9 +5002,9 @@ export declare class WebViewDownload {
    * @param canResume Whether it can resume after a pause.
    * @param state Where it stands.
    * @param reason Why it failed, for a failed download only; `null` by default.
-   * @param failure What made it fail, for a failed download only; `Stopped` for one by default, `null` for any other.
+   * @param failure What made it fail, or stopped a paused one by itself, for a failed or a paused download only; `Stopped` for a failed one by default, `null` for any other.
    * @throws ArgumentException synchronously when the id, view or name is blank, a byte count isn't a whole number of 0 or more, a failed download lacks its
-   * reason or its failure or another has one, or a completed download lacks its path.
+   * reason or its failure, another has a reason, one that is neither failed nor paused has a failure, or a completed download lacks its path.
    *
    * @example
    * ```ts
