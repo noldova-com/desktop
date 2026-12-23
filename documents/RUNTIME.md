@@ -480,7 +480,7 @@ SQLite holds every durable record.
   The runtime then writes the request beside the database, as `<module>.sqlite-restore`, and stops; the main process starts it again.
   - Before the module opens its database, that start copies the backup beside the database, notes in the copy when the backup was made, checks the copy in full in a process of its own and flushes it to the disk.
     Only then does it move the damaged database with its logs to the folder `<module>.sqlite-damaged-<timestamp>`, which it never removes, and give the copy the database's name.
-    The backup stays.
+    The restore leaves the backup where it is; it goes later as any other of its kind does.
   - A start that was cut off at any step goes on where the last one stopped, and until that is done nothing opens the module's database.
     It checks the copy it finds in full again first, so a file that fails the check never gets the database's name.
   - A restore that fails, for too little space, a damaged backup, a file another program holds or any other reason, puts everything back, posts `desktop.databaseNotRestored` with the reason and lets the module open the database it had.
