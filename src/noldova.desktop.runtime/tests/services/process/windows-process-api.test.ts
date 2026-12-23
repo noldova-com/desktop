@@ -39,6 +39,7 @@ export class WindowsProcessApiTests {
     openProcess: (processId, access) => processId === 8 ? BigInt(access) : 5,
     readCreationTime: handle => handle === 1n ? null : 133000000000000000n,
     readConsoleHost: handle => handle === 1n ? null : 12,
+    readSubsystem: handle => handle === 1n ? null : 3,
     readImagePath: handle => handle === 1n ? null : "C:/Tools/tool.exe",
     terminateProcess: handle => handle === 2n,
     hasExited: handle => handle !== 2n,
@@ -63,6 +64,8 @@ export class WindowsProcessApiTests {
     Assert.isNull(api.readCreationTime(1n));
     Assert.areEqual(12, api.readConsoleHost(2n));
     Assert.isNull(api.readConsoleHost(1n));
+    Assert.areEqual(3, api.readSubsystem(2n));
+    Assert.isNull(api.readSubsystem(1n));
     Assert.areEqual("C:/Tools/tool.exe", api.readImagePath(2n));
     Assert.isNull(api.readImagePath(1n));
     Assert.isTrue(api.terminateProcess(2n));
@@ -88,6 +91,9 @@ export class WindowsProcessApiTests {
   @TestData("readConsoleHost: () => 0")
   @TestData("readConsoleHost: () => 1.5")
   @TestData("readConsoleHost: () => '12'")
+  @TestData("readSubsystem: () => -1")
+  @TestData("readSubsystem: () => 2.5")
+  @TestData("readSubsystem: () => '3'")
   @TestData("readImagePath: () => 5")
   @TestData("terminateProcess: () => 1")
   @TestData("hasExited: () => 1")
@@ -114,6 +120,7 @@ export class WindowsProcessApiTests {
       openProcess: () => Promise.resolve(api.openProcess(8, 4096)),
       readCreationTime: () => Promise.resolve(api.readCreationTime(2n)),
       readConsoleHost: () => Promise.resolve(api.readConsoleHost(2n)),
+      readSubsystem: () => Promise.resolve(api.readSubsystem(2n)),
       readImagePath: () => Promise.resolve(api.readImagePath(2n)),
       terminateProcess: () => Promise.resolve(api.terminateProcess(2n)),
       hasExited: () => Promise.resolve(api.hasExited(2n)),
@@ -211,6 +218,30 @@ export class WindowsProcessApiTests {
     }
     finally {
       api.closeHandle(handle);
+    }
+  }
+
+  @PlatformFixture.windowsOnly()
+  @TestMethod
+  public async readsWhetherAProgramWasBuiltAsAConsoleOrAWindowedOneOnWindows(): Promise<void> {
+    const api = WindowsProcessApi.create();
+    const windowed = spawn("charmap.exe", [], { stdio: "ignore", windowsHide: true });
+    await once(windowed, "spawn");
+    try {
+      const subsystems = [process.pid, Number(windowed.pid)].map(t => {
+        const handle = WindowsProcessApiTests.expectHandle(api.openProcess(t, 0x1000));
+        try {
+          return api.readSubsystem(handle);
+        }
+        finally {
+          api.closeHandle(handle);
+        }
+      });
+
+      Assert.areEqual("3,2", subsystems.join(","));
+    }
+    finally {
+      windowed.kill();
     }
   }
 

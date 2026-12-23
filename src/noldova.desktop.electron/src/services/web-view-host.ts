@@ -176,7 +176,7 @@ export class WebViewHost {
       return null;
     const open: OpenWebView = new OpenWebView(info, windowId, partition, session, this.check, declaration, t => this.report(open, t), t => this.isShortcut(windowId, t),
       (t, answer) => this.forwardShortcut(open, t, answer), this.platform, waitAsync, () => this.engine.now(), () => this.lose(open),
-      t => this.sendInput(windowId, { [Resources.moduleField]: info.module, [Resources.viewField]: info.id, [Resources.kindField]: t }),
+      (t, details = {}) => this.sendInput(windowId, { [Resources.moduleField]: info.module, [Resources.viewField]: info.id, [Resources.kindField]: t, ...details }),
       new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, () => this.readWindowTop(windowId),
       new WebViewFiltering(info.id, declaration.filter, this.filterCaller, this.log), allowsInspect, keeper,
       new WebViewPrivacyGuard(info.id, () => this.privacies.get(partition) ?? null, waitAsync, this.log),
@@ -314,6 +314,14 @@ export class WebViewHost {
     if (Object.isNull(open) || Object.isNull(event))
       return false;
     open.deliverPress(event);
+    return true;
+  }
+
+  public watchDismissal(windowId: number, module: unknown, view: unknown, watch: unknown): boolean {
+    const open = this.find(windowId, module, view);
+    if (Object.isNull(open) || (!Object.isNull(watch) && !Number.isSafeInteger(watch)))
+      return false;
+    open.watchDismissal(Object.isNull(watch) ? null : Number(watch));
     return true;
   }
 

@@ -7755,6 +7755,24 @@ export interface IWindowsProcessApi {
   readConsoleHost(handle: bigint): number | null;
 
   /**
+   * Reads which subsystem a process's program was built for, as `NtQueryInformationProcess` tells it: 2 for a windowed program, 3 for a console program.
+   *
+   * Windows doesn't document this value.
+   *
+   * @param handle A handle from {@link IWindowsProcessApi.openProcess}.
+   * @returns The subsystem's number, or `null` when it could not be read.
+   * @example
+   * ```ts
+   * import type { IWindowsProcessApi } from "@noldova/desktop.runtime";
+   *
+   * export function isWindowed(api: IWindowsProcessApi, handle: bigint): boolean {
+   *   return api.readSubsystem(handle) === 2;
+   * }
+   * ```
+   */
+  readSubsystem(handle: bigint): number | null;
+
+  /**
    * Reads the full path of the executable a process runs, as `QueryFullProcessImageNameW` does.
    *
    * @param handle A handle from {@link IWindowsProcessApi.openProcess}.
@@ -8614,6 +8632,22 @@ export declare class WindowsProcessApi implements IWindowsProcessApi {
    * ```
    */
   public readConsoleHost(handle: bigint): number | null;
+
+  /**
+   * Reads which subsystem a process's program was built for; see {@link IWindowsProcessApi.readSubsystem}.
+   *
+   * @param handle The process's handle.
+   * @returns The subsystem's number, or `null` when it cannot be read.
+   * @example
+   * ```ts
+   * import type { WindowsProcessApi } from "@noldova/desktop.runtime";
+   *
+   * export function readSubsystem(api: WindowsProcessApi, handle: bigint): number | null {
+   *   return api.readSubsystem(handle);
+   * }
+   * ```
+   */
+  public readSubsystem(handle: bigint): number | null;
 
   /**
    * Reads the executable a process runs; see {@link IWindowsProcessApi.readImagePath}.

@@ -50,6 +50,10 @@ export class WindowsProcessJob {
     }
   }
 
+  public get isTerminal(): boolean {
+    return !this.holdsDescendants;
+  }
+
   public listProcessIds(): readonly number[] {
     return this.api.listJobProcesses(this.handle).filter(t => t !== this.processId || Object.isNull(this.process) || !this.api.hasExited(this.process));
   }

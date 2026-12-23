@@ -2245,6 +2245,31 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async tellsOnlyTheViewsOwnWindowThatThePersonClickedAndOnlyForAWaitThatWindowStartedAndDidNotEnd(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    await WebViewHostTests.openAsync(electron);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const trusted = MainProcessStartFixture.trustedEvent("linux", window.id);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    const watch = (event: typeof trusted, module: string, value: unknown): void => {
+      electron.ipcMain.send("desktop:webViewDismissal", event, module, "1", value);
+      contents.inputInPage("mouseDown");
+    };
+
+    watch(MainProcessStartFixture.trustedEvent("linux", window.id + 1), "browser", 1);
+    watch(trusted, "notes", 1);
+    for (const refused of ["1", 1.5, undefined])
+      watch(trusted, "browser", refused);
+    electron.ipcMain.send("desktop:webViewDismissal", trusted, "browser", "1", 3);
+    watch(trusted, "browser", null);
+    watch(trusted, "browser", 4);
+    contents.inputInPage("mouseDown");
+
+    Assert.areEqual(JSON.stringify([{ module: "browser", view: "1", kind: "Dismissed", dismissal: { watch: 4, reason: "Click" } }]),
+      JSON.stringify(window.webContents.sent.filter(t => t[0] === "desktop:webViewInput").map(t => t[1])));
+  }
+
+  @TestMethod
   public async sendsAPressItsWindowCaughtToTheViewsPageOnlyFromThatWindowAndOnlyWhenWellFormed(): Promise<void> {
     const [electron] = await WebViewHostTests.startAsync();
     await WebViewHostTests.openAsync(electron);

@@ -33,6 +33,7 @@ The window part reaches its views through `context.webViews`.
 | `handle.findNextAsync()`, `handle.findPreviousAsync()` | Move the running search to its next or previous match, wrapping at the ends; without one they return `{ matches: 0, active: 0, isTimedOut: false, isEnded: false }`. |
 | `handle.endFind()` | Ends the running search and clears its highlights. |
 | `handle.subscribe(listener)` | Reports the view's events, below, and returns a release. |
+| `handle.watchDismissal(listener)` | Waits for the person's next [click or Escape in the page](#closing-something-open-over-a-page), once, and returns a release. |
 | `handle.close()` | Ends the view and its pending calls. |
 
 - Closing the pane, or deactivating the window part, closes its views.
@@ -217,6 +218,28 @@ While a view has focus, the person's presses go to its page, except the keys the
 - A stated limit: after a navigation, the engine holds the new page from the screen until its first contentful paint, or for 500 ms when the page paints nothing, such as an empty body, the same hold that keeps a click from a view behind another tab, and a key pressed in that time passes the host's judging but never reaches the page, as in a web browser on the same engine.
   The host leaves the engine's hold on, since turning it off would show a blank view during each navigation; a test that sends keys to a page gives it visible content, or waits for its `first-contentful-paint` entry.
 - Only the person's presses are judged: a key the runtime part sends through the relay goes on to the view's page as sent, even when the module declares it, and never raises `Key`, or is refused when it is one of the app's shortcuts, as [the relay](#the-relay) says.
+### Closing something open over a page
+
+While a page has the focus, its clicks and keys go to the page alone, so the window part doesn't notice a click or Escape there that should close something of its own, such as a list below its toolbar.
+`handle.watchDismissal(listener)` waits for the first of them and calls the listener once, with a `WebViewDismissal`:
+
+| Reason | When |
+|---|---|
+| `Click` | The person pressed a mouse button in any of the page's frames, or touched the page outside its frames of other sites; the page gets the press too. |
+| `Escape` | The person pressed Escape without a modifier in the page, which gets neither that press nor its repeats and release. |
+| `Navigation` | The view shows another document; a move within the document, such as to a fragment, and a load that became a download or changed nothing don't count. |
+
+- The host ends the wait itself with the first of them, so the next Escape is the page's again without waiting for the window.
+  It also ends, without a call, once the view closes, which it does when its pane closes or its module goes.
+  The part calls the release when it closes its list another way.
+- A touch in a frame of another site, such as an embedded video, doesn't end the wait, a stated limit: Electron offers the host no event for it.
+- While the wait lasts, Escape goes to it before a [loading key](#keys-from-a-view) on Escape, such as a browser's Stop.
+- Escape first leaves a page's [full screen](#full-screen), and that press doesn't count.
+  A page can't hold the person's pointer: the host refuses pointer lock as it refuses every permission but full screen.
+- A click or key the runtime part sends to the page counts for neither, nor does a script's.
+  While a tap gesture the runtime part sent is still on its way, the host can't tell the person's press apart and counts none.
+- The part learns that the person clicked or pressed Escape, not where, and nothing of any other key.
+
 ## The runtime's controls
 
 The runtime part reaches the module's views through `context.webViews`, by the view's id, and never another module's.

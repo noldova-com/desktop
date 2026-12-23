@@ -18,6 +18,7 @@ import {
 import { WebViewInputKind } from "../enums/web-view-input-kind.js";
 import { WebViewClosedException } from "../exceptions/web-view-closed.exception.js";
 import { WebViewNotOpenedException } from "../exceptions/web-view-not-opened.exception.js";
+import type { IWebViewDismissed } from "../interfaces/i-web-view-dismissed.js";
 import type { IWebViewFound } from "../interfaces/i-web-view-found.js";
 import type { IWebViewGuest } from "../interfaces/i-web-view-guest.js";
 import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
@@ -200,6 +201,10 @@ export class WebViewService {
     void this.bridge.findInWebViewAsync(handle.moduleId, handle.id, request).catch((error: unknown) => this.errors.handleError(error));
   }
 
+  public watchDismissal(handle: WebViewHandle, watch: number | null): void {
+    this.bridge.watchWebViewDismissal(handle.moduleId, handle.id, watch);
+  }
+
   public close(handle: WebViewHandle): void {
     this.end(handle, false);
   }
@@ -305,6 +310,10 @@ export class WebViewService {
     const handle = this.handles.get(input.view);
     if (Object.isUndefined(handle) || handle.moduleId !== input.module)
       return;
+    if (!Object.isUndefined(input.dismissal)) {
+      this.dismiss(handle, input.dismissal);
+      return;
+    }
     if (input.kind === WebViewInputKind.Refocus) {
       this.refocus(handle);
       return;
@@ -334,6 +343,16 @@ export class WebViewService {
     else if (this.document.activeElement === handle.guest)
       this.giveFocusBack(handle);
     handle.keptFocus = null;
+  }
+
+  private dismiss(handle: WebViewHandle, dismissed: IWebViewDismissed): void {
+    for (const listener of handle.takeDismissals(dismissed.watch))
+      try {
+        listener(dismissed.reason);
+      }
+      catch (error) {
+        this.errors.handleError(error);
+      }
   }
 
   private press(handle: WebViewHandle, event: MouseEvent): void {

@@ -11,5 +11,6 @@ export enum WebViewInputKind {
   End = "End",
   Press = "Press",
   Refocus = "Refocus",
-  TopEdge = "TopEdge"
+  TopEdge = "TopEdge",
+  Dismissed = "Dismissed"
 }
