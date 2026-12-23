@@ -18,6 +18,7 @@ import { WindowsProcessKiller } from "../../src/services/process/windows-process
 import { WindowsProcessTableReader } from "../../src/services/process/windows-process-table.reader.js";
 import { MissingEndingException } from "../exceptions/missing-ending.exception.js";
 import { SimulatedProcessesFixture } from "./simulated-processes.fixture.js";
+import { VirtualTimeFixture } from "./virtual-time.fixture.js";
 import { WindowsProcessApiFixture } from "./windows-process-api.fixture.js";
 
 export class TerminalConsoleFixture implements Disposable {
@@ -73,6 +74,7 @@ export class TerminalConsoleFixture implements Disposable {
   }
 
   public async stopAsync(holdsDescendants: boolean = false): Promise<ProcessEnding> {
+    using _time = new VirtualTimeFixture();
     const clock = ProcessClock.create("win32");
     const reader = new WindowsProcessTableReader(this.windows, clock);
     const ender = new WindowsProcessEnder(this.windows, reader, new WindowsProcessKiller(this.windows, reader), new ProcessSettings(300, 600), clock);
