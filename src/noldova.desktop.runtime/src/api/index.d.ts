@@ -18655,7 +18655,8 @@ export interface IRuntimeWebViews {
    * list and wait for success before navigating again. If the main process
    * cannot be reached, do not assume the list was cleared.
    * @param allowPublicNavigation Whether this view may also navigate to public
-   * HTTP(S) pages. Defaults to false. Existing restricted loads stay restricted.
+   * HTTP(S) pages, and its pages load public frames and connect `wss:`
+   * WebSockets to public sites; `ws:` ones need an allowed origin. Defaults to false. Existing restricted loads stay restricted.
    * Returning to the default revokes outstanding public navigation before the
    * call succeeds. Wait for success before letting an agent act.
    * @returns A promise that settles once the main process applied both settings.

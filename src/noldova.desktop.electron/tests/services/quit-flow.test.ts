@@ -8,7 +8,7 @@
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { QuitAnswer, WorkReport } from "@noldova/desktop.protocol";
-import { QuitChoice, QuitCoordinator, QuitFlow } from "@noldova/desktop.electron";
+import { QuitChoice, QuitCoordinator, QuitFlow, QuitRefusal } from "@noldova/desktop.electron";
 
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeQuitHost } from "../fixtures/fake-quit-host.fixture.js";
@@ -16,6 +16,28 @@ import { FakeQuitPrompt } from "../fixtures/fake-quit-prompt.fixture.js";
 
 @TestClass
 export class QuitFlowTests {
+  @TestMethod
+  public async refusesOnlyTheCloseOfTheWindowThatKeptTheQuitOpenInEitherPhase(): Promise<void> {
+    for (const answer of [QuitAnswer.KeptOpen, QuitAnswer.KeptUnsavedText, QuitAnswer.SaveFailed]) {
+      for (const phase of ["ask", "save"]) {
+        const kept = new FakeQuitPrompt();
+        const other = new FakeQuitPrompt();
+        const host = new FakeQuitHost();
+        host.isLastWindow = false;
+        host.asks.push(phase === "ask" ? new QuitRefusal(answer, [kept]) : null);
+        host.saves.push(new QuitRefusal(answer, [kept]));
+        const flow = QuitFlowTests.create(host, null);
+
+        const quit = flow.quitAsync();
+        const closes = [flow.canCloseAsync(kept), flow.canCloseAsync(other)];
+
+        Assert.areEqual(answer, await quit);
+        Assert.areEqual("false,true", (await Promise.all(closes)).join(","));
+        Assert.isTrue(await flow.canCloseAsync(kept));
+      }
+    }
+  }
+
   @TestMethod
   public async closesAWindowThatIsNotTheLastOrOneAppKeepsRunningWithoutAndQuitsForTheLastOtherwise(): Promise<void> {
     const host = new FakeQuitHost();
@@ -47,10 +69,10 @@ export class QuitFlowTests {
   @TestMethod
   public async staysWithoutStoppingWhenAWindowCannotSave(): Promise<void> {
     const first = new FakeQuitHost();
-    first.saves.push(false);
+    first.saves.push(new QuitRefusal(QuitAnswer.SaveFailed, []));
     const second = new FakeQuitHost();
     second.busy.push(true);
-    second.saves.push(true, false);
+    second.saves.push(null, new QuitRefusal(QuitAnswer.SaveFailed, []));
 
     const causes = [await QuitFlowTests.create(first, null).quitAsync(), await QuitFlowTests.create(second, null).quitAsync()];
 
@@ -62,7 +84,7 @@ export class QuitFlowTests {
   @TestMethod
   public async staysWithoutSavingOrStoppingWhenADocumentIsKeptOpen(): Promise<void> {
     const host = new FakeQuitHost();
-    host.asks.push(false);
+    host.asks.push(new QuitRefusal(QuitAnswer.KeptOpen, []));
 
     const cause = await QuitFlowTests.create(host, null).quitAsync();
 
