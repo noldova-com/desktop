@@ -18,10 +18,12 @@ import { NativeAddon } from "../native/native-addon.js";
 import { WindowsProcessTableReader } from "./windows-process-table.reader.js";
 
 export class CommandPromptFolderReader {
+  private readonly platform: string;
   private readonly addon: NativeAddon<IWindowsFolderAddon>;
   private readonly programs: readonly string[];
 
-  public constructor(file: string, environment: NodeJS.ProcessEnv) {
+  public constructor(platform: string, file: string, environment: NodeJS.ProcessEnv) {
+    this.platform = platform;
     this.addon = new NativeAddon<IWindowsFolderAddon>(file, Resources.windowsFolderFunctions);
     const systemRoot = WindowsVariable.read(environment, Resources.systemRootVariable);
     this.programs = Object.isUndefined(systemRoot) || String.isNullOrWhitespace(systemRoot)
@@ -29,8 +31,8 @@ export class CommandPromptFolderReader {
       : Resources.commandPromptFolders.map(t => path.win32.join(systemRoot, t, Resources.commandShellName).toLowerCase());
   }
 
-  public static create(environment: NodeJS.ProcessEnv): CommandPromptFolderReader {
-    return new CommandPromptFolderReader(NativeAddon.locate(Resources.windowsAddonFile), environment);
+  public static create(platform: string, environment: NodeJS.ProcessEnv): CommandPromptFolderReader {
+    return new CommandPromptFolderReader(platform, NativeAddon.locate(Resources.windowsAddonFile), environment);
   }
 
   private static isRow(value: unknown): value is readonly [number, number] {
@@ -42,7 +44,7 @@ export class CommandPromptFolderReader {
   }
 
   private read(processId: number, started: Date): string | null {
-    if (this.programs.length === 0)
+    if (this.platform !== Resources.windowsPlatform || this.programs.length === 0)
       return null;
     const handles: bigint[] = [];
     try {

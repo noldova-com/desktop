@@ -57,7 +57,7 @@ export class CommandPromptFolderReaderTests {
 
   private static async readAsync(rows: readonly string[], environment: NodeJS.ProcessEnv = CommandPromptFolderReaderTests.ENVIRONMENT): Promise<string> {
     await using fake = await AddonModuleFixture.createAsync(CommandPromptFolderReaderTests.addon(rows));
-    const folder = await new CommandPromptFolderReader(fake.file, environment).readAsync(10, new Date(CommandPromptFolderReaderTests.STARTED));
+    const folder = await new CommandPromptFolderReader("win32", fake.file, environment).readAsync(10, new Date(CommandPromptFolderReaderTests.STARTED));
     const { opened, open } = createRequire(import.meta.url)(fake.file);
     return `${folder} opened ${opened.join(",")} left ${open.length}`;
   }
@@ -127,6 +127,15 @@ export class CommandPromptFolderReaderTests {
   }
 
   @TestMethod
+  @TestData("darwin")
+  @TestData("linux")
+  public async answersNullWithoutLoadingTheAddonOnAnotherSystem(platform: string): Promise<void> {
+    const reader = new CommandPromptFolderReader(platform, "missing.node", CommandPromptFolderReaderTests.ENVIRONMENT);
+
+    Assert.isNull(await reader.readAsync(10, new Date(CommandPromptFolderReaderTests.STARTED)));
+  }
+
+  @TestMethod
   @TestData("listProcesses: () => [[10]]")
   @TestData("listProcesses: () => 'none'")
   @TestData("openProcess: () => null")
@@ -139,7 +148,7 @@ export class CommandPromptFolderReaderTests {
       CommandPromptFolderReaderTests.row(11, 10, 5, CommandPromptFolderReaderTests.CMD, "C:\\")];
     await using fake = await AddonModuleFixture.createAsync(`Object.assign(${CommandPromptFolderReaderTests.addon(rows)}, { ${replaced} })`);
 
-    await Assert.throwsAsync(() => new CommandPromptFolderReader(fake.file, CommandPromptFolderReaderTests.ENVIRONMENT).readAsync(10, new Date(CommandPromptFolderReaderTests.STARTED)),
+    await Assert.throwsAsync(() => new CommandPromptFolderReader("win32", fake.file, CommandPromptFolderReaderTests.ENVIRONMENT).readAsync(10, new Date(CommandPromptFolderReaderTests.STARTED)),
       AddonUnexpectedValueException);
   }
 }
