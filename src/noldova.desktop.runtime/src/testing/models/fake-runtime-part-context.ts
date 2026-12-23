@@ -16,6 +16,7 @@ import { Resources } from "../../resources.js";
 import { FakeAppShortcuts } from "./fake-app-shortcuts.js";
 import { FakeAppUpdates } from "./fake-app-updates.js";
 import { FakeAppWindows } from "./fake-app-windows.js";
+import { FakeModuleDailyBackup } from "./fake-module-daily-backup.js";
 import { FakeModuleDatabase } from "./fake-module-database.js";
 import { FakeModuleLog } from "./fake-module-log.js";
 import { FakeModuleSecrets } from "./fake-module-secrets.js";
@@ -33,6 +34,7 @@ export class FakeRuntimePartContext extends Fake<IRuntimePartContext> implements
   private liveKeys: ReadonlySet<string> | null = null;
 
   public readonly database: FakeModuleDatabase = new FakeModuleDatabase();
+  public readonly dailyBackup: FakeModuleDailyBackup = new FakeModuleDailyBackup();
   public readonly settings: FakeModuleSettings = new FakeModuleSettings();
   public readonly log: FakeModuleLog = new FakeModuleLog();
   public readonly tools: FakeToolsContext = new FakeToolsContext(this.log);
@@ -101,7 +103,7 @@ export class FakeRuntimePartContext extends Fake<IRuntimePartContext> implements
   }
 
   protected override parts(): readonly Pick<Fake<object>, "beStrict">[] {
-    return [this.database, this.settings, this.log, this.tools, this.permissions, this.webViews, this.files, this.secrets, this.trash, this.appWindows, this.shortcuts,
-      this.updates];
+    return [this.database, this.dailyBackup, this.settings, this.log, this.tools, this.permissions, this.webViews, this.files, this.secrets, this.trash,
+      this.appWindows, this.shortcuts, this.updates];
   }
 }

@@ -187,6 +187,7 @@ export class Resources {
   public static readonly writeAheadLogSuffix: string = "-wal";
   public static readonly newDatabaseLimitBytes: number = 65_536;
   public static readonly unreadableFolderInfix: string = "-unreadable-";
+  public static readonly existingWriteFlag: string = "r+";
   public static readonly rollbackJournalStatement: string = "PRAGMA journal_mode = DELETE";
   public static readonly databaseFileSuffixes: readonly string[] = [String.empty, "-wal", "-shm", "-journal"];
   public static readonly recordSuffix: string = "-record";
@@ -194,11 +195,13 @@ export class Resources {
   public static readonly unreportedSuffix: string = "-unreported";
   public static readonly damagedSuffix: string = "-damaged";
   public static readonly daysSuffix: string = "-days";
+  public static readonly coveredSuffix: string = "-covered";
   public static readonly backupDaysPattern: RegExp = /^(?:\d{8}\n)+$/u;
   public static readonly backupDayLength: number = 8;
   public static readonly backupGoodDays: number = 7;
   public static readonly recordSeparator: string = " ";
-  public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record", "-source", "-unchecked", "-unreported", "-damaged", "-days"];
+  public static readonly recordPattern: RegExp = /^\d+(?: \d+){4}$/u;
+  public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record", "-source", "-unchecked", "-unreported", "-damaged", "-days", "-covered"];
   public static readonly backupSpaceMargin: number = 1.1;
   public static readonly minimumMigrationSpaceBytes: number = 100_000_000;
   public static readonly windowsTemporaryVariables: readonly string[] = ["TMP", "TEMP", "USERPROFILE"];
@@ -369,7 +372,10 @@ export class Resources {
     "    fdatasyncSync(log);",
     "    return fstatSync(log).size >= workerData.logLimit;",
     "  };",
-    "  const restart = () => database.prepare(workerData.restart).get().busy !== workerData.busy;",
+    "  const restart = () => {",
+    "    const moved = database.prepare(workerData.move).get();",
+    "    return moved.checkpointed === moved.log && database.prepare(workerData.restart).get().busy !== workerData.busy;",
+    "  };",
     "  const begin = () => {",
     "    try {",
     "      database.exec(workerData.begin);",
@@ -494,14 +500,24 @@ export class Resources {
   public static readonly removalAttempts: number = 20;
   public static readonly backupInfix: string = "-before-migration-";
   public static readonly updateBackupInfix: string = "-before-update-";
+  public static readonly dailyBackupInfix: string = "-daily-";
+  public static readonly dailyBackupPeriod: number = 86_400_000;
+  public static readonly dailyBackupRetryPause: number = 3_600_000;
+  public static readonly dailyBackupCheckInterval: number = 900_000;
+  public static readonly dailyBackupSpaceReserve: number = 104_857_600;
+  public static readonly dailyBackupFailed: string = "The backup couldn't be made.";
+  public static readonly dailyBackupDatabaseDamaged: string = "The database is damaged.";
+  public static readonly pageSizeStatement: string = "PRAGMA page_size";
+  public static readonly pageSizeColumn: string = "page_size";
   public static readonly backupExtension: string = ".sqlite";
   public static readonly backupGuardFileName: string = ".backup-guard";
-  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-unchecked|-unreported|-damaged|-days|-clone)?$/u;
-  public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-before-(?:migration|update)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
-  public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-(?:[2-9]|[1-9]\d+)|update)-(\d{8}T\d{6}Z)\.sqlite\.tmp(?:-journal|-wal|-shm|-clone)?$/u;
+  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-unchecked|-unreported|-damaged|-days|-covered|-clone)?$/u;
+  public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-(?:before-(?:migration|update)|daily)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
+  public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-(?:[2-9]|[1-9]\d+)|update)|daily)-(\d{8}T\d{6}Z)\.sqlite\.tmp(?:-journal|-wal|-shm|-clone)?$/u;
   public static readonly timestampPattern: RegExp = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/u;
   public static readonly timestampReplacement: string = "$1-$2-$3T$4:$5:$6Z";
   public static readonly uncheckedBackupPattern: RegExp = /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-before-migration-\d+-\d{8}T\d{6}Z\.sqlite$/u;
+  public static readonly lastTimestamp: string = "99991231T235959Z";
   public static readonly backupTailPattern: RegExp = /^(?:(\d+)-)?(\d{8}T\d{6}Z)\.sqlite$/;
   public static readonly discoveryFormatVersion: number = 1;
   public static readonly declarationsFormatVersion: number = 2;
@@ -653,6 +669,7 @@ export class Resources {
   public static readonly rightDockStyleSetting: string = "rightDockStyle";
   public static readonly previewTabsSetting: string = "previewTabs";
   public static readonly menuBarSetting: string = "menuBar";
+  public static readonly viewPanelsSetting: string = "viewPanels";
   public static readonly doNotDisturbSetting: string = "doNotDisturb";
   public static readonly mutedModulesSetting: string = "mutedModules";
   public static readonly trayIconSetting: string = "trayIcon";
@@ -837,6 +854,10 @@ export class Resources {
   public static readonly menuBarDescription: string = "On Windows and Linux, show the menus as a bar in the window row, as a menu button, or not at all. A menu bar that does not fit the window row folds into the menu button. macOS keeps its menu bar.";
   public static readonly menuBarOptions: readonly SettingOption[] = [new SettingOption("Inline", "Menu bar"), new SettingOption("Button", "Menu button"), new SettingOption("Hidden", "Hidden")];
   public static readonly defaultMenuBar: string = "Inline";
+  public static readonly viewPanelsTitle: string = "Panels in the View menu";
+  public static readonly viewPanelsDescription: string = "Show the panels in a submenu of View, or list each one in View itself.";
+  public static readonly viewPanelsOptions: readonly SettingOption[] = [new SettingOption("Submenu", "Submenu"), new SettingOption("List", "List")];
+  public static readonly defaultViewPanels: string = "Submenu";
   public static readonly interfaceFontTitle: string = "Interface font";
   public static readonly interfaceFontDescription: string = "The font of menus, panels and prose.";
   public static readonly codeFontTitle: string = "Code font";
@@ -1093,7 +1114,7 @@ export class Resources {
   public static readonly mixedPartPattern: RegExp = /^(?=.*[0-9])(?=.*[a-z])(?=.*[A-Z])/;
   public static readonly tokenTextPattern: RegExp = /^[A-Za-z0-9+=]+$/;
   public static readonly identifierPattern: RegExp = /^[A-Z][a-z]{2,}(?:[A-Z][a-z]{2,})+$/;
-  public static readonly backupValuePattern: RegExp = /^[a-z][a-z0-9-]{0,30}-before-(?:migration-\d{1,6}|update)-\d{8}T\d{6}Z$/;
+  public static readonly backupValuePattern: RegExp = /^[a-z][a-z0-9-]{0,30}-(?:before-(?:migration-\d{1,6}|update)|daily)-\d{8}T\d{6}Z$/;
   public static readonly tokenPartAverageLength: number = 12;
   public static readonly urlCredentialsPattern: RegExp = /(?<=[A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\s/?#]+@/g;
   public static get urlCredentialsReplacement(): string {
@@ -1930,6 +1951,38 @@ export class Resources {
 
   public static formatUpdateBackupSeries(owner: string): string {
     return `${owner}${Resources.updateBackupInfix}`;
+  }
+
+  public static formatDailyBackupName(owner: string, timestamp: string): string {
+    return `${Resources.formatDailyBackupSeries(owner)}${timestamp}${Resources.backupExtension}`;
+  }
+
+  public static formatDailyBackupSeries(owner: string): string {
+    return `${owner}${Resources.dailyBackupInfix}`;
+  }
+
+  public static formatDailyBackupNotMade(file: string, reason: string): string {
+    return `The runtime made no daily backup of ${file}, so the older one stays: ${reason}\n`;
+  }
+
+  public static formatDailyBackupListenerFailed(owner: string, reason: string): string {
+    return `The module ${owner} failed to hear of its daily backup: ${reason}\n`;
+  }
+
+  public static formatDailyBackupChanged(file: string): string {
+    return `The daily backup ${file} changed after its check.`;
+  }
+
+  public static formatBackupNotCovered(file: string, reason: string): string {
+    return `The runtime could not note that a daily backup came after ${file}, so it stays longer: ${reason}\n`;
+  }
+
+  public static formatDailyBackupUnrecorded(file: string): string {
+    return `The daily backup ${file} could not be recorded.`;
+  }
+
+  public static formatDailyBackupCheckUnfinished(file: string, reason: string): string {
+    return `The check of the daily backup ${file} ended without a result: ${reason}\n`;
   }
 
   public static formatMovedFolderName(root: string, timestamp: string): string {

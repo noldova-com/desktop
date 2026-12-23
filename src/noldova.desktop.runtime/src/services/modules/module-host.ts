@@ -12,6 +12,7 @@ import type { Writable } from "node:stream";
 import "@noldova/context.core";
 import { ModuleState, ModuleStatus, ModuleStatusList, QualifiedName, type SettingDefinition, SettingKey, ShellEvents } from "@noldova/desktop.protocol";
 
+import type { IModuleDailyBackup } from "../../interfaces/i-module-daily-backup.js";
 import type { IModuleTrash } from "../../interfaces/i-module-trash.js";
 import type { IRuntimePart } from "../../interfaces/i-runtime-part.js";
 import type { IRuntimePartLoader } from "../../interfaces/i-runtime-part-loader.js";
@@ -76,6 +77,7 @@ export class ModuleHost {
   private readonly secrets: ISecretBackend;
   private readonly trash: IModuleTrash;
   private readonly onDatabaseDamaged: (moduleId: string, damage: DatabaseDamagedException) => void;
+  private readonly openDailyBackup: ((moduleId: string) => IModuleDailyBackup & Disposable) | undefined;
   private readonly appSurface: AppSurface;
   private readonly updates: AppUpdates;
   private readonly unavailable: ReadonlySet<string>;
@@ -119,7 +121,8 @@ export class ModuleHost {
     progress: StartProgress = StartProgress.none,
     trash: IModuleTrash = new TrashCenter(),
     onDatabaseDamaged: (moduleId: string, damage: DatabaseDamagedException) => void = () => undefined,
-    updates: AppUpdates = new AppUpdates(diagnostics)) {
+    updates: AppUpdates = new AppUpdates(diagnostics),
+    openDailyBackup?: (moduleId: string) => IModuleDailyBackup & Disposable) {
     this.declarations = declarations;
     this.noldovaDesktop = noldovaDesktop;
     this.progress = progress;
@@ -141,6 +144,7 @@ export class ModuleHost {
     this.secrets = secrets;
     this.trash = trash;
     this.onDatabaseDamaged = onDatabaseDamaged;
+    this.openDailyBackup = openDailyBackup;
     this.appSurface = appSurface;
     this.updates = updates;
     this.unavailable = new Set(declarations.filter(t => !t.runsOn(platform)).map(t => t.id));
@@ -384,7 +388,7 @@ export class ModuleHost {
     const context = new ModuleContext(
       declaration, this.dataDirectory, this.methods, this.events, this.commands, this.notifications, this.notificationPolicy, this.services, this.tools,
       settings, this.work, processes, this.diagnostics, this.redactor, database, this.closures, this.webViews, this.grants, this.dependencyStates, this.secrets,
-      this.appSurface, this.windowKeys, this.awake, this.trash, this.updates);
+      this.appSurface, this.windowKeys, this.awake, this.trash, this.updates, this.openDailyBackup);
     try {
       await part.activateAsync(context);
     }

@@ -22,6 +22,7 @@ export class ShellSettings {
   public static readonly leftDockStyle: QualifiedName = ShellSettings.named(Resources.leftDockStyleSetting);
   public static readonly rightDockStyle: QualifiedName = ShellSettings.named(Resources.rightDockStyleSetting);
   public static readonly menuBar: QualifiedName = ShellSettings.named(Resources.menuBarSetting);
+  public static readonly viewPanels: QualifiedName = ShellSettings.named(Resources.viewPanelsSetting);
   public static readonly previewTabs: QualifiedName = ShellSettings.named(Resources.previewTabsSetting);
   public static readonly doNotDisturb: QualifiedName = ShellSettings.named(Resources.doNotDisturbSetting);
   public static readonly mutedModules: QualifiedName = ShellSettings.named(Resources.mutedModulesSetting);
@@ -63,6 +64,8 @@ export class ShellSettings {
       SettingType.choice(Resources.dockStyleOptions), Resources.defaultDockStyle, SettingLocality.Shared, Resources.layoutGroup),
     ShellSettings.appearance(ShellSettings.menuBar, Resources.menuBarTitle, Resources.menuBarDescription,
       SettingType.choice(Resources.menuBarOptions), Resources.defaultMenuBar, SettingLocality.Shared, Resources.layoutGroup),
+    ShellSettings.appearance(ShellSettings.viewPanels, Resources.viewPanelsTitle, Resources.viewPanelsDescription,
+      SettingType.choice(Resources.viewPanelsOptions), Resources.defaultViewPanels, SettingLocality.Shared, Resources.layoutGroup),
     ShellSettings.appearance(ShellSettings.previewTabs, Resources.previewTabsTitle, Resources.previewTabsDescription,
       SettingType.boolean(), true, SettingLocality.Shared, Resources.layoutGroup),
     ShellSettings.appearance(ShellSettings.recentCommandCount, Resources.recentCommandCountTitle, Resources.recentCommandCountDescription,

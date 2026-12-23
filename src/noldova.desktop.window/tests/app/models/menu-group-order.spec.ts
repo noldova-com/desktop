@@ -35,4 +35,20 @@ describe("MenuGroupOrder", () => {
   it("puts a group that names one the place doesn't have last", () => {
     expect(order(group("x", "notes.gone"), group("a"), group("y", null, "notes.gone"), group("b"))).toBe("a b x y");
   });
+
+  it("puts the shell's last group after the modules' groups, with a group that names it beside it", () => {
+    const about = MenuGroup.dynamic("desktop.about", "notes.tools", false);
+
+    expect(MenuGroupOrder.of([group("a"), about, group("b"), group("x", null, "desktop.about"), group("y", "notes.gone")]).map(t => t.name))
+      .toEqual(["notes.a", "notes.b", "notes.y", "notes.x", "desktop.about"]);
+  });
+
+  it("keeps each of the shell's last groups last when a module's group asks to stand after it, or after one that does", () => {
+    for (const name of ["desktop.about", "desktop.quit"]) {
+      const last = MenuGroup.dynamic(name, "notes.tools", false);
+
+      expect(MenuGroupOrder.of([last, group("a"), group("x", name), group("y", "notes.x"), group("z", null, name)]).map(t => t.name))
+        .toEqual(["notes.a", "notes.z", "notes.x", "notes.y", name]);
+    }
+  });
 });

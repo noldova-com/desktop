@@ -40,6 +40,7 @@ export class WindowApplication {
         { provide: BuildTokens.titleBar, useValue: inputs.titleBar ?? BuildTokens.noTitleBar },
         { provide: BuildTokens.layout, useValue: inputs.layout ?? BuildTokens.noLayout },
         { provide: BuildTokens.hiddenMenuGroups, useValue: inputs.hiddenMenuGroups ?? [] },
+        { provide: BuildTokens.hideMacLayoutButton, useValue: inputs.hideMacLayoutButton ?? false },
         { provide: GalleryTokens.component, useValue: inputs.gallery },
         { provide: ClipboardWriter, useExisting: PreloadBridgeService },
         { provide: ModuleSwitchTokens.saver, useExisting: ClosingService },

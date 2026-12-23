@@ -20,6 +20,7 @@ export interface IWindowInputs {
   readonly titleBar?: IProductTitleBar;
   readonly layout?: IProductLayout;
   readonly hiddenMenuGroups?: readonly string[];
+  readonly hideMacLayoutButton?: boolean;
   readonly windowParts: readonly WindowPartSource[];
   readonly menus: Readonly<Record<string, JsonValue>>;
   readonly gallery: Type<unknown> | null;

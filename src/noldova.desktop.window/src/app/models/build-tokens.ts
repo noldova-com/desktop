@@ -37,4 +37,7 @@ export class BuildTokens {
   public static readonly hiddenMenuGroups: InjectionToken<readonly string[]> = new InjectionToken<readonly string[]>(
     Resources.productHiddenMenuGroupsToken,
     { providedIn: "root", factory: () => [] });
+  public static readonly hideMacLayoutButton: InjectionToken<boolean> = new InjectionToken<boolean>(
+    Resources.productHideMacLayoutButtonToken,
+    { providedIn: "root", factory: () => false });
 }

@@ -175,7 +175,7 @@ export class DiagnosticRedactorTests {
   @TestMethod
   public keepsABackupsNameButNotAnOpaqueValueThatOnlyResemblesOne(): void {
     const redactor = new DiagnosticRedactor("/home/person");
-    for (const name of ["notes-before-migration-12-20261001T080910Z", "desktop-before-update-20261001T080910Z"])
+    for (const name of ["notes-before-migration-12-20261001T080910Z", "desktop-before-update-20261001T080910Z", "notes-daily-20261001T080910Z"])
       for (const text of [`The last backup is /data/backups/${name}.sqlite.`, `The last backup is D:\\data\\backups\\${name}.sqlite.tmp.`])
         Assert.areEqual(text, redactor.redact(text));
     for (const value of [`${"a1".repeat(16)}-before-update-20261001T080910Z`, "notes-before-update-20261001T080910Z-a1b2c3d4", "notes-before-copying-20261001T080910Z"])

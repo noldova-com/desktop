@@ -41,6 +41,7 @@ export class ProductFile {
         tabStyle: isBrowserTabs ? Resources.browserTabStyle : product.titleBarTabStyle, panelActions: !isBrowserTabs && product.hasTitleBarPanelActions }),
       Resources.formatProductLayoutLine(product.layout.toJson()),
       Resources.formatProductHiddenMenuGroupsLine(product.hiddenMenuGroups),
+      Resources.formatProductHideMacLayoutButtonLine(product.hidesMacLayoutButton),
       String.empty
     ].join(Resources.lineSeparator));
   }
