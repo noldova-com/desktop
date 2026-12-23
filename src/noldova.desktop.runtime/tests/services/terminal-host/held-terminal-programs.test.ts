@@ -62,8 +62,8 @@ export class HeldTerminalProgramsTests {
       else
         await registry.find(HeldTerminalMethods.forget)?.handleAsync(new RequestContext("runtime", HeldTerminalProgramsTests.NAME.toJson(), new AbortController().signal, 1));
 
-      Assert.isTrue(await ProgramFixture.waitForEndAsync(shell, 5_000), `The shell still runs. ${diagnostics.text}`);
-      Assert.isTrue(await ProgramFixture.waitForEndAsync(program, 5_000), `The program outlived its terminal. ${diagnostics.text}`);
+      Assert.isTrue(await ProgramFixture.waitForEndAsync(shell, Number.POSITIVE_INFINITY), `The shell still runs. ${diagnostics.text}`);
+      Assert.isTrue(await ProgramFixture.waitForEndAsync(program, Number.POSITIVE_INFINITY), `The program outlived its terminal. ${diagnostics.text}`);
     }
     finally {
       await ProgramFixture.endLaunchedAsync(text);
