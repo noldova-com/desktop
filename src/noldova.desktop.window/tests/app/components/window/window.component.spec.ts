@@ -37,6 +37,7 @@ import { CoveringFixture } from "../../../fixtures/covering.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
 import { MediaFeature } from "../../../fixtures/media-feature";
 import { MediaFixture } from "../../../fixtures/media.fixture";
+import { MemoryFixture } from "../../../fixtures/memory.fixture";
 import { SettingsFixture } from "../../../fixtures/settings.fixture";
 
 @Component({
@@ -363,6 +364,24 @@ describe("WindowComponent", () => {
     expect([isInert, isLeft]).toEqual([true, true]);
     expect(document.activeElement?.closest(".nol-window-covering")).not.toBeNull();
     expect(document.activeElement?.textContent?.trim()).toBe("Try again");
+  });
+
+  it("doesn't keep the element that had the focus as a dialog opened in memory, once that dialog closed and the element is gone", async () => {
+    PreloadBridgeFixture.install();
+    const fixture = TestBed.createComponent(WindowComponent);
+    await fixture.whenStable();
+    const view = DomFixture.host(fixture).appendChild(document.createElement("div"));
+    const opener = DomFixture.focusNewField(view);
+    const hadFocus = document.activeElement?.parentElement === view;
+
+    TestBed.inject(DialogService).open(TestDialogComponent).close();
+    await fixture.whenStable();
+    DomFixture.one(view, "input").blur();
+    DomFixture.one(view, "input").remove();
+    await MemoryFixture.collectTwiceAsync();
+
+    expect(hadFocus).toBe(true);
+    expect(opener.deref()).toBeUndefined();
   });
 
   it("covers a dialog open before the window, and puts the startup card back over the workspace when that dialog closes while the runtime starts again", async () => {
