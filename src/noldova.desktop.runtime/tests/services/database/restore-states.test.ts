@@ -36,7 +36,7 @@ export class RestoreStatesTests {
     RestoreStatesTests.COPY, `${RestoreStatesTests.COPY}-wal`
   ];
   private static readonly KINDS: ReadonlyMap<string, readonly string[]> = new Map([
-    [RestoreState.Asked, ["-ote", "-ote", "-", "-", "-hzt", "-t"]],
+    [RestoreState.Asked, ["-ote", "-ote", "-", "-", "-hznt", "-t"]],
     [RestoreState.Moving, ["-octe", "-ote", "-ote", "-ote", "-cte", "-t"]],
     [RestoreState.Returning, ["-octe", "-ote", "-ote", "-ote", "-cte", "-t"]]
   ]);
@@ -58,7 +58,7 @@ export class RestoreStatesTests {
       if (files.includes("e") || (!hasLog && /^(?:.{2})*.o/u.test(files)))
         continue;
       for (let step = 1; step <= steps; step++)
-        for (const disturbance of RestoreStatesTests.listDisturbances(files)) {
+        for (const disturbance of RestoreStatesTests.listDisturbances(state, files)) {
           await RestoreStatesTests.tryAsync(state, files, hasLog, isBackupGood, disturbance, step, problems);
           runs++;
         }
@@ -117,9 +117,9 @@ export class RestoreStatesTests {
     Assert.areEqual(expected, Object.isNull(outcome) ? "closed" : Object.isNull(outcome.failure) && text === "copy" ? "restored" : "as it was");
   }
 
-  private static listDisturbances(files: string): readonly string[] {
+  private static listDisturbances(state: RestoreState, files: string): readonly string[] {
     const listed = ["cut", "cut and tidied", "failure", "intruder at the target", "intruder as the database", "intruder as the log"];
-    return files.split("t").length > 2 ? listed : [...listed, "replaced", "edited"];
+    return state !== RestoreState.Asked && files.split("t").length > 2 ? listed : [...listed, "replaced", "edited"];
   }
 
   private static async tryAsync(
@@ -241,6 +241,8 @@ export class RestoreStatesTests {
         drive.put(name, new MemoryFileFixture(3, "copy", String.empty));
       if (kind === "t")
         drive.add(name, `theirs ${path.posix.dirname(name)} ${String(index > 3)}`);
+      if (kind === "n")
+        drive.add(name, "theirs without content", String.empty);
       if (kind === "e")
         drive.add(name, `edited ${name}`);
     }

@@ -83,7 +83,9 @@ export class DatabaseRestoreTests {
       isReached = drive.steps.length >= failing;
       await DatabaseRestoreTests.runAsync(DatabaseRestoreTests.create(directory, settings));
 
-      const whole = await DatabaseRestoreTests.describeWholeAsync(directory);
+      const isUnproven = drive.steps.at(failing - 2) === `create notes.sqlite-restoring-${DatabaseRestoreTests.STAMP}`;
+      const found = `notes.sqlite-found-${DatabaseRestoreTests.STAMP}`;
+      const whole = await DatabaseRestoreTests.describeWholeAsync(directory, isUnproven ? `,${found},${found}/notes.sqlite` : String.empty);
       Assert.isTrue(["restored", "untouched"].includes(whole), `${failing} ${drive.steps.at(failing - 1) ?? String.empty}: ${whole}`);
       seen.add(whole);
     }
@@ -176,7 +178,9 @@ export class DatabaseRestoreTests {
   }
 
   @TestMethod
-  public async keepsACopyThatWasChangedDuringItsCheckAndDoesNotUseIt(): Promise<void> {
+  @TestData("changed")
+  @TestData("emptied")
+  public async keepsACopyThatWasChangedDuringItsCheckAndDoesNotUseIt(how: string): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = await DatabaseRestoreTests.prepareAsync(folder.path);
@@ -184,7 +188,7 @@ export class DatabaseRestoreTests {
     const file = directory.locateModuleDatabase("notes");
     let changed = Buffer.alloc(0);
     const source = new RestoreSource("notes", directory.backupsFolder, path.dirname(file), DatabaseRestoreTests.MIGRATIONS, async copy => {
-      changed = (await readFile(copy)).fill(7, 5000, 5100);
+      changed = how === "emptied" ? Buffer.alloc(0) : (await readFile(copy)).fill(7, 5000, 5100);
       await writeFile(copy, changed);
       return null;
     });
@@ -195,7 +199,7 @@ export class DatabaseRestoreTests {
     Assert.areEqual("The copy changed after this restore made it.", failure instanceof Error ? failure.message : String.empty);
     Assert.areEqual([...DatabaseRestoreTests.UNTOUCHED.split(","), found, `${found}/notes.sqlite`].sort().join(),
       await DatabaseRestoreTests.listAsync(directory));
-    Assert.isTrue(changed.length > 5100 && changed.equals(await readFile(path.join(path.dirname(file), found, "notes.sqlite"))));
+    Assert.isTrue(changed.equals(await readFile(path.join(path.dirname(file), found, "notes.sqlite"))));
   }
 
   @TestMethod

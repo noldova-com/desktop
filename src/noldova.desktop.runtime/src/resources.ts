@@ -196,7 +196,6 @@ export class Resources {
   public static readonly folderListSeparator: string = ", ";
   public static readonly textSeparator: string = " ";
   public static readonly irregularFilePrint: string = "-";
-  public static readonly emptyFilePrintPattern: RegExp = /^\d+ 0 \d+$/u;
   public static readonly databaseSetSeparator: string = "|";
   public static readonly foundSetSeparator: string = ":";
   public static readonly placeSeparator: string = ",";

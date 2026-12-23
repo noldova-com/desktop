@@ -138,7 +138,7 @@ export class RestoreSteps {
     if (Object.isNull(print))
       return;
     const isOwn = Object.isNull(this.request.copy) ? await this.drive.findOriginAsync(copy) === this.request.origin : print === this.request.copy;
-    if (isOwn || Resources.emptyFilePrintPattern.test(print))
+    if (isOwn)
       await this.drive.removeAsync(copy, print);
   }
 
@@ -242,8 +242,9 @@ export class RestoreSteps {
   private async listFoundAsync(): Promise<readonly string[]> {
     const folders: string[] = [];
     for (const found of this.request.found)
-      if (!(await this.files.readAsync(this.locate(found.place))).isEmpty)
-        folders.push(path.dirname(this.locate(found.place)));
+      for (const place of [...found.sources.filter(t => t.startsWith(Resources.foundPlace)), found.place])
+        if (!(await this.files.readAsync(this.locate(place))).isEmpty)
+          folders.push(path.dirname(this.locate(place)));
     return folders;
   }
 
