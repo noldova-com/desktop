@@ -77,16 +77,19 @@ export class WindowsProcessEnder implements IProcessEnder {
   public async stopAsync(running: readonly RunningProcess[], kept: readonly KeptProgram[]): Promise<readonly ProcessEnding[]> {
     for (const item of running)
       item.beginEnd();
+    process.stderr.write("STEP end: asked\n");
     try {
       const bound = Date.now() + this.settings.graceMilliseconds;
       const deadline = this.clock.now() + this.settings.graceMilliseconds;
       const exits = await Promise.all(running.map(async t => [t.record, await ProcessSignals.waitForAsync(t.exitTime, this.settings.graceMilliseconds)] as const));
+      process.stderr.write(`STEP end: exits ${JSON.stringify(exits.map(([, t]) => t))}\n`);
       const isSpent = exits.some(([, exited]) => Object.isUndefined(exited));
       let table = new ProcessTable([]);
       await ProcessSignals.waitAsync(async () => {
         table = await this.reader.readAsync();
         return isSpent || this.clock.now() >= deadline || exits.every(([record, exited]) => this.addMembers(table, record, this.findTree(table, record, exited)).length === 0);
       }, bound - Date.now());
+      process.stderr.write("STEP end: tree read\n");
       return await this.killTreesAsync([
         ...exits.map(([record, exited]) => [record, this.addMembers(table, record, this.findTree(table, record, exited)), []] as const),
         ...kept.map(t => [t.record, this.addMembers(table, t.record, t.members.filter(u => table.includes(u))), []] as const)

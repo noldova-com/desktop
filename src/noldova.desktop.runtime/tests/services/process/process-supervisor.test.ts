@@ -1014,6 +1014,8 @@ export class NodePtyTerminalsTests {
     const processes = ProcessSupervisorFixture.create(settings);
     const inner = path.join(folder.path, "50% & \u0219i");
     await mkdir(path.join(inner, "deep"), { recursive: true });
+    process.stderr.write("STEP begins\n");
+    const watch = setInterval(() => void process.stderr.write(`STEP alive: ${process.getActiveResourcesInfo().join(" ")}\n`), 5_000).unref();
     const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, NodePtyTerminalsTests.requestLine(folder.path, "/d /q /k", {}));
     const output = NodePtyTerminalsTests.collect(terminal);
     try {
@@ -1030,6 +1032,7 @@ export class NodePtyTerminalsTests {
       process.stderr.write("STEP stop begins\n");
       await terminal.stopAsync();
       process.stderr.write(`STEP stopped in ${Math.round(performance.now() - stopping)} ms\n`);
+      clearInterval(watch);
     }
 
     Assert.isNull(await terminal.readCommandPromptFolderAsync());

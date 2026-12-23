@@ -357,7 +357,9 @@ export class ProcessSupervisor {
     if (!Object.isNull(request.lasting))
       return this.launchLastingAsync(moduleId, program, launch, request, request.lasting);
     const requested = this.clock.now();
+    process.stderr.write("STEP start: resolved\n");
     const library = this.spawnTerminal(program, launch, request);
+    process.stderr.write("STEP start: spawned\n");
     const handle = new WatchedPseudoTerminalHandle(library, this.terminalWatchMilliseconds, this.terminalReportMilliseconds, () => this.readExitCodeAsync(moduleId, program, library.pid));
     const terminal = new PseudoTerminal(handle, program, new Date(), t => this.stopTerminalAsync(t), this.readForegroundGroupAsync, this.readForegroundAsync,
       null, undefined, this.readFolderAsync);
@@ -519,16 +521,23 @@ export class ProcessSupervisor {
   }
 
   private static waitForProcessAsync(handle: IPseudoTerminalHandle, terminal: PseudoTerminal, signal: AbortSignal | undefined): Promise<void> {
+    const waited = performance.now();
+    const say = (text: string): void => void process.stderr.write(`STEP start ${Math.round(performance.now() - waited)} ms: ${text}, pid ${handle.pid}\n`);
+    say("waits");
     if (handle.pid > 0)
       return Promise.resolve();
     let output: IPseudoTerminalSubscription | undefined;
     let aborted: Disposable | undefined;
     const started = new Promise<void>(resolve => {
-      output = handle.onData(() => {
+      output = handle.onData(t => {
+        say(`data ${JSON.stringify(t.slice(0, 80))}`);
         if (handle.pid > 0)
           resolve();
       });
-      void terminal.exited.then(() => resolve());
+      void terminal.exited.then(t => {
+        say(`exited ${JSON.stringify(t)}`);
+        resolve();
+      });
       if (!Object.isUndefined(signal))
         aborted = addAbortListener(signal, () => resolve());
     });
@@ -671,7 +680,9 @@ export class ProcessSupervisor {
       this.kept.delete(item);
     this.publish();
     try {
+      process.stderr.write("STEP end: ender\n");
       const endings = await this.ender.stopAsync(running, kept);
+      process.stderr.write("STEP end: ender done\n");
       this.finishAll(endings);
       return endings;
     }
