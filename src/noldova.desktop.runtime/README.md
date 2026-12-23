@@ -56,11 +56,12 @@ export async function activatesNotesAsync(part: IRuntimePart): Promise<number> {
 
 ## 4. Native addons
 
-The package ships two Node-API addons, which the runtime loads for the platform and processor it runs on: `windows-process` on Windows and `posix-process` on macOS and Linux, from `native/<platform>-<arch>/`.
+The package ships three Node-API addons, which the runtime loads for the platform and processor it runs on, from `native/<platform>-<arch>/`: `windows-process` on Windows, `posix-process` on macOS and Linux, and `folder-watch`, which has functions on macOS alone and is empty on Linux.
 Their C sources are in `src/native/`, and the build compiles them as [BUILD.md](../../documents/BUILD.md) says.
 A platform and processor the package has no build for fails with `AddonLoadException`, naming them.
 `src/native/` sits beside the TypeScript concept folders because it holds the addons' source, not a TypeScript concept.
 They have no tests of their own: the tests of the classes that call them, such as `tests/services/process/posix-process-api.test.ts`, `tests/services/process/posix-peer-process-api.test.ts` and `tests/services/native/native-addon.test.ts`, and the process supervisor's tests through `tests/fixtures/process-supervisor.fixture.ts`, load the built addon and run its calls on every target CI builds.
+`tests/services/files/mac-folder-watch.test.ts` also builds the folder watch's source on macOS with a header that stands in for the system's stream calls, `tests/fixtures/folder-watch-shim.fixture.ts`, so a test can hold a start or a stop, fail a start and lose events; the shipped addon has no hook for it.
 
 ## 5. Synchronous file calls
 

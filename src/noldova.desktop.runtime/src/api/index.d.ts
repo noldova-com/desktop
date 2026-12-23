@@ -7778,6 +7778,158 @@ export interface IWindowsProcessApi {
 }
 
 /**
+ * The functions of the runtime's folder watch addon,
+ * `native/<platform>-<arch>/folder-watch.node`, as a {@link NativeAddon} loads
+ * it. Only the macOS builds export them; {@link MacFolderWatch} calls them.
+ */
+export interface IFolderWatchAddon {
+  /**
+   * Starts watching a folder, and returns before the system has started the
+   * watch.
+   *
+   * @param folder The folder's path; a link is followed.
+   * @param isRecursive Whether to report what is below the folder's own entries.
+   * @param listener Called on the thread that asked, with 0 and no names once
+   * the watch runs, 1 and no names when the system refused it, and 2 with the
+   * names of each batch of changes.
+   * @returns The watch, which only {@link IFolderWatchAddon.closeWatch} takes.
+   * @throws {Error} When the folder can't be found; its `code` is the system's,
+   * such as `ENOENT`, or `UNKNOWN` for one the addon doesn't name.
+   * @example
+   * ```ts
+   * import type { IFolderWatchAddon } from "@noldova/desktop.runtime";
+   *
+   * export function start(addon: IFolderWatchAddon, folder: string): unknown {
+   *   return addon.watchFolder(folder, true, (kind, names) => console.log(kind, names));
+   * }
+   * ```
+   */
+  watchFolder(folder: string, isRecursive: boolean, listener: (kind: number, names: unknown) => void): unknown;
+
+  /**
+   * Closes a watch, and returns before the system has stopped it. The listener
+   * is not called again.
+   *
+   * @param watch What {@link IFolderWatchAddon.watchFolder} returned.
+   * @returns Nothing.
+   * @example
+   * ```ts
+   * import type { IFolderWatchAddon } from "@noldova/desktop.runtime";
+   *
+   * export function stop(addon: IFolderWatchAddon, watch: object): void {
+   *   addon.closeWatch(watch);
+   * }
+   * ```
+   */
+  closeWatch(watch: object): unknown;
+}
+
+/**
+ * What a {@link MacFolderWatch} tells its owner, on the thread that opened it.
+ */
+export interface IMacFolderWatchListener {
+  /**
+   * The watch runs. Read the folder now: a change from before this call may
+   * not be reported.
+   */
+  onStarted(): void;
+
+  /**
+   * Something changed.
+   *
+   * @param names The changed files, in the system's order, each relative to the
+   * folder; the folder itself comes under its own base name. `null` says that
+   * the system lost events, so anything in the folder may have changed.
+   */
+  onChanged(names: readonly (string | null)[]): void;
+
+  /**
+   * The system refused to start the watch, so nothing will be reported. The
+   * watch still has to be closed.
+   */
+  onFailed(): void;
+}
+
+/**
+ * Watches a folder on macOS with a file system event stream of its own.
+ * Unlike `fs.watch`, neither closing it nor ending the process waits for the
+ * system's file service, which can take seconds to answer. It never keeps
+ * the process running.
+ */
+export declare class MacFolderWatch implements Disposable {
+  /**
+   * Opens a watch through an addon.
+   *
+   * @param addon The addon, as {@link MacFolderWatch.wrap} wraps it.
+   * @param folder The folder's path; a link is followed.
+   * @param isRecursive Whether to report what is below the folder's own entries.
+   * @param listener Is told that the watch runs, or that it can't, and each
+   * change after that.
+   * @throws {AddonLoadException} When the addon can't be loaded or lacks a
+   * function, as on Windows and Linux.
+   * @throws {Error} When the folder can't be found; its `code` is the system's,
+   * such as `ENOENT`, or `UNKNOWN` for one the addon doesn't name.
+   * @example
+   * ```ts
+   * import { type IMacFolderWatchListener, MacFolderWatch, NativeAddon } from "@noldova/desktop.runtime";
+   *
+   * export function watch(folder: string, listener: IMacFolderWatchListener): MacFolderWatch {
+   *   return new MacFolderWatch(MacFolderWatch.wrap(NativeAddon.locate("folder-watch.node")), folder, true, listener);
+   * }
+   * ```
+   */
+  public constructor(addon: NativeAddon<IFolderWatchAddon>, folder: string, isRecursive: boolean, listener: IMacFolderWatchListener);
+
+  /**
+   * Opens a watch through the package's own addon.
+   *
+   * @param folder The folder's path; a link is followed.
+   * @param isRecursive Whether to report what is below the folder's own entries.
+   * @param listener Is told that the watch runs, or that it can't, and each
+   * change after that.
+   * @returns The watch, to be closed once it isn't needed.
+   * @throws {AddonLoadException} On Windows and Linux.
+   * @throws {Error} When the folder can't be found; its `code` is the system's,
+   * such as `ENOENT`, or `UNKNOWN` for one the addon doesn't name.
+   * @example
+   * ```ts
+   * import { MacFolderWatch } from "@noldova/desktop.runtime";
+   *
+   * export function watch(folder: string, onChanged: () => void): MacFolderWatch {
+   *   return MacFolderWatch.open(folder, true, { onStarted: onChanged, onChanged, onFailed: () => console.error("Not watched.") });
+   * }
+   * ```
+   */
+  public static open(folder: string, isRecursive: boolean, listener: IMacFolderWatchListener): MacFolderWatch;
+
+  /**
+   * Wraps a build of the folder watch addon without loading it.
+   *
+   * @param file The addon's absolute path.
+   * @returns The addon.
+   * @example
+   * ```ts
+   * import { type IFolderWatchAddon, MacFolderWatch, NativeAddon } from "@noldova/desktop.runtime";
+   *
+   * export const addon: NativeAddon<IFolderWatchAddon> = MacFolderWatch.wrap(NativeAddon.locate("folder-watch.node"));
+   * ```
+   */
+  public static wrap(file: string): NativeAddon<IFolderWatchAddon>;
+
+  /**
+   * Closes the watch at once: the listener is not called again, and the system
+   * stops the stream later. Closed streams are stopped one after another, so
+   * at most one thread waits for the system. Closing it again does nothing.
+   */
+  public close(): void;
+
+  /**
+   * Closes the watch, as {@link MacFolderWatch.close} does.
+   */
+  public [Symbol.dispose](): void;
+}
+
+/**
  * One of the runtime's native addons in the package's `native` folder, loaded
  * once, on the first {@link NativeAddon.load}, and checked for the functions
  * the runtime calls, which its type `T` declares.

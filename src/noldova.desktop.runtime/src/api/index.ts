@@ -153,7 +153,9 @@ export { WebViewFailureException } from "../exceptions/web-view-failure.exceptio
 export { WorkInProgressException } from "../exceptions/work-in-progress.exception.js";
 export type { IEventSink } from "../interfaces/i-event-sink.js";
 export type { IFolderProtector } from "../interfaces/i-folder-protector.js";
+export type { IFolderWatchAddon } from "../interfaces/i-folder-watch-addon.js";
 export type { IIdleParticipant } from "../interfaces/i-idle-participant.js";
+export type { IMacFolderWatchListener } from "../interfaces/i-mac-folder-watch-listener.js";
 export type { IMainProcessCheck } from "../interfaces/i-main-process-check.js";
 export type { IMethodHandler } from "../interfaces/i-method-handler.js";
 export type { IPosixProcessAddon } from "../interfaces/i-posix-process-addon.js";
@@ -311,6 +313,7 @@ export { RuntimeServer } from "../services/endpoint/runtime-server.js";
 export { DeviceFolder } from "../services/installation/device-folder.js";
 export { Installation } from "../services/installation/installation.js";
 export { ProcessPresence } from "../services/installation/process-presence.js";
+export { MacFolderWatch } from "../services/files/mac-folder-watch.js";
 export { StaleFileRemoval } from "../services/files/stale-file-removal.js";
 export { AppImageCopyCleanup } from "../services/lifetime/app-image-copy-cleanup.js";
 export { IdleMonitor } from "../services/lifetime/idle-monitor.js";

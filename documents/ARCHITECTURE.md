@@ -121,6 +121,12 @@ The code rules only this repository has; the organization's standards, `https://
   When the disclaimed `posix_spawn` fails, the program starts with `execve` too, and the start fails only when that fails as well, naming both.
   What the main process starts itself without the addon, such as a program it runs and waits for, keeps whatever started the app as its responsible process.
   Two such starts remain on macOS: the administrator prompt that installs the command-line link, which runs `osascript` from `app-main.ts`, and the update's ShipIt step, which `ship-it-process.ts` runs through `launchctl`.
+- **Folder watches on macOS:** `MacFolderWatch` in Runtime gives a module a watch that neither its closing nor the process's end waits for.
+  Node.js runs every `fs.watch` of a process on one file system event stream, and closing one stops that stream on the calling thread, which can take seconds while the system's file service is slow.
+  Runtime's `folder-watch` addon gives each watch its own stream and its own serial queue, reports when the stream has started, and stops closed streams on their queues one after another, so at most one thread waits for the system however many are closed.
+  Closing clears the function the stream reports through under a lock that is never held during a system call, so nothing is reported afterwards, and so does the end of the JavaScript environment.
+  Events the system dropped are reported as `null`, since anything may have changed.
+  A process that still holds an open `fs.watch` waits for that one as before.
 - **Jobs on Windows:** the runtime puts each program it starts in a job object that holds what the program starts and ends all of it when the job closes, so nothing a program starts outlives it there, a crash of the runtime included.
   A pseudo-terminal's program is the exception: its job holds only the program, and what the program starts leaves the job at once.
   At the terminal's stop the runtime ends what it finds through the program's running descendants, and closing the pseudo console ends the console programs attached to it, as a hangup ends them on macOS and Linux; an app whose launcher has exited, such as an editor that `code .` opens, is found through neither, so it outlives the terminal and the runtime's stop, as it does on macOS and Linux and from Windows' own terminals.

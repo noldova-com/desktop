@@ -1388,6 +1388,11 @@ export class Resources {
   public static readonly windowsGoneError: number = 87;
   public static readonly addonFolder: string = "../../native/";
   public static readonly addonTargetSeparator: string = "-";
+  public static readonly folderWatchAddonFile: string = "folder-watch.node";
+  public static readonly watchFolderFunction: "watchFolder" = "watchFolder";
+  public static readonly closeWatchFunction: "closeWatch" = "closeWatch";
+  public static readonly folderWatchStartedKind: number = 0;
+  public static readonly folderWatchFailedKind: number = 1;
   public static readonly posixAddonFile: string = "posix-process.node";
   public static readonly startDetachedFunction: "startDetached" = "startDetached";
   public static readonly clockTicksFunction: "clockTicks" = "clockTicks";
