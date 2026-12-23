@@ -44,14 +44,14 @@ export class HeldTerminalLink implements IRuntimeClientListener {
     this.diagnostics = diagnostics;
   }
 
-  public async startAsync(start: HeldTerminalStart): Promise<RemoteTerminalHandle> {
+  public async startAsync(start: HeldTerminalStart, checkStart?: () => void): Promise<RemoteTerminalHandle> {
     const name = start.name;
     if (this.handles.has(HeldTerminalLink.formatKey(name)))
       throw new PseudoTerminalKeyTakenException(name.key);
     const handle = new RemoteTerminalHandle(name, (t, u) => this.post(t, u));
     this.handles.set(HeldTerminalLink.formatKey(name), handle);
     try {
-      const processId = await this.callAsync(HeldTerminalMethods.start, start.toJson(), name, true);
+      const processId = await this.callAsync(HeldTerminalMethods.start, start.toJson(), name, true, checkStart);
       handle.open(Number(processId), 0);
       return handle;
     }
@@ -183,8 +183,9 @@ export class HeldTerminalLink implements IRuntimeClientListener {
     return connecting;
   }
 
-  private async callAsync(method: QualifiedName, payload: JsonValue, name: HeldTerminalName | null, starts: boolean): Promise<JsonValue> {
+  private async callAsync(method: QualifiedName, payload: JsonValue, name: HeldTerminalName | null, starts: boolean, checkCall?: () => void): Promise<JsonValue> {
     const client = await this.findClientAsync(starts);
+    checkCall?.();
     const response = Object.isNull(client) ? null : await this.answerAsync(client, method, payload);
     if (Object.isNull(response)) {
       if (Object.isNull(name))

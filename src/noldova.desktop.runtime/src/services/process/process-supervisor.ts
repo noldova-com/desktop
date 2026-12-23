@@ -18,8 +18,8 @@ import { ExceptionOptions } from "@noldova/context.exceptions";
 import { ProgramStatusList, UpdateProcess } from "@noldova/desktop.protocol";
 
 import { ModuleStoppingException } from "../../exceptions/module-stopping.exception.js";
+import { ProcessStartException } from "../../exceptions/process-start.exception.js";
 import { ProcessStartFailedException } from "../../exceptions/process-start-failed.exception.js";
-import { PseudoTerminalKeyTakenException } from "../../exceptions/pseudo-terminal-key-taken.exception.js";
 import { PseudoTerminalNotFoundException } from "../../exceptions/pseudo-terminal-not-found.exception.js";
 import { PseudoTerminalBatchRefusedException } from "../../exceptions/pseudo-terminal-batch-refused.exception.js";
 import { PseudoTerminalCommandLineBatchRefusedException } from "../../exceptions/pseudo-terminal-command-line-batch-refused.exception.js";
@@ -341,7 +341,8 @@ export class ProcessSupervisor {
   }
 
   private async launchTerminalAsync(moduleId: string, request: PseudoTerminalRequest): Promise<PseudoTerminal> {
-    this.checkStart(moduleId, request.program, request.signal);
+    const signal = Object.isNull(request.lasting) ? request.signal : undefined;
+    this.checkStart(moduleId, request.program, signal);
     this.checkCommandLine(request);
     const environment = ProcessEnvironment.whole(this.platform, request.environment);
     const program = await this.locator.locateAsync(request.program, environment);
@@ -350,6 +351,7 @@ export class ProcessSupervisor {
     const launch = await this.resolver.resolveAsync(program, request.arguments, environment);
     if (launch.isVerbatim)
       throw new PseudoTerminalBatchRefusedException(program);
+    this.checkStart(moduleId, request.program, signal);
     if (!Object.isNull(request.lasting))
       return this.launchLastingAsync(moduleId, program, launch, request, request.lasting);
     const requested = this.clock.now();
@@ -399,10 +401,10 @@ export class ProcessSupervisor {
     let handle: RemoteTerminalHandle;
     try {
       handle = await link.startAsync(new HeldTerminalStart(name, lasting.libraryUrl, launch.executable, [...launch.arguments], request.commandLine ?? null,
-        request.columns, request.rows, request.workingFolder, request.environment, request.inheritsCursor));
+        request.columns, request.rows, request.workingFolder, request.environment, request.inheritsCursor), () => this.checkStart(moduleId, request.program, undefined));
     }
     catch (error) {
-      if (error instanceof PseudoTerminalKeyTakenException)
+      if (error instanceof ProcessStartException)
         throw error;
       throw new ProcessStartFailedException(program, new ExceptionOptions(error));
     }
