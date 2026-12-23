@@ -487,6 +487,24 @@ export class ModuleHostTests {
   }
 
   @TestMethod
+  public async namesNoBackupToRestoreWhenNobodyLooksForOne(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const items = new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"]);
+    (await ModuleDatabase.openAsync(directory, "notes", [items])).close();
+    await CorruptDatabaseFixture.cutToFirstPageAsync(directory.locateModuleDatabase("notes"));
+    const part = Object.assign(new RuntimePartFixture("notes", [], () => undefined, null, [items]), { settlesRestore: true });
+    const host = ModuleHostFixture.create([ModuleHostFixture.declare("notes", [], "notes-runtime")], new Map<string, IRuntimePart>([["notes-runtime", part]]),
+      new MethodRegistry(), new TextOutputFixture(), folder.path);
+
+    await host.activateAsync(settings.service, settings.processes);
+
+    Assert.areEqual("notes", [...host.restorableModuleIds].join());
+    Assert.areEqual("null", host.report.modules.map(t => String(t.restorableFrom)).join());
+  }
+
+  @TestMethod
   public async quittingDuringVerificationStopsDiscoveryInsteadOfLeavingTheModuleBehind(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();

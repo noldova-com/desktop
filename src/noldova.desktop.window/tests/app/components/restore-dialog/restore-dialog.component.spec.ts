@@ -101,8 +101,8 @@ describe("RestoreDialogComponent", () => {
   });
 
   it("sends one request while the first is unanswered, and stays closed when it was cancelled meanwhile", async () => {
-    const answered = Promise.withResolvers<unknown>();
-    bridge.responses.set("desktop.restoreDatabase", answered.promise);
+    let resolve: (value: unknown) => void = () => undefined;
+    bridge.responses.set("desktop.restoreDatabase", new Promise(t => { resolve = t; }));
     await askAsync();
     const restoring = restores.restoreAsync();
     await vi.waitFor(() => expect(button("Restore").disabled).toBe(true));
@@ -110,7 +110,7 @@ describe("RestoreDialogComponent", () => {
     restores.cancel();
     restores.ask("notes", madeAt);
 
-    answered.resolve(answer(["Indexing the project"]));
+    resolve(answer(["Indexing the project"]));
     await restoring;
 
     expect([restores.question(), restores.isAsking(), bridge.requests.length, errors]).toEqual([null, false, 1, []]);

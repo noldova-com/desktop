@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { copyFile, mkdir } from "node:fs/promises";
+import { copyFile, mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -82,6 +82,31 @@ export class RestoreDatabaseMethodTests {
   }
 
   @TestMethod
+  @TestData("missing")
+  @TestData("unreadable")
+  public offersNoRestoreWithoutABackupItCanFind(backups: string): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      await RestoreDatabaseMethodTests.damageAsync(directory, "items");
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RestoreDatabaseMethodTests.createPart(true, [
+        `    rmSync(${JSON.stringify(directory.backupsFolder)}, { recursive: true });`,
+        backups === "unreadable" ? `    writeFileSync(${JSON.stringify(directory.backupsFolder)}, "");` : String.empty,
+        "    context.database.readAll(\"SELECT name FROM items\");"
+      ]))]);
+
+      const host = await fixture.startAsync(30_000, declarations);
+      host.requestStop("test");
+      await host.waitForStopAsync();
+      const lines = (await readFile(directory.runtimeLog, "utf8")).split("\n");
+
+      Assert.areEqual(`${ModuleState.Failed} null`, host.modules.report.modules.map(t => `${t.state} ${String(t.restorableFrom)}`).join());
+      Assert.areEqual("notes's database is damaged", host.notifications.list.notifications.map(t => t.post.title).join());
+      Assert.areEqual(String.empty, RestoreDatabaseMethodTests.describeActions(host));
+      Assert.areEqual(backups === "unreadable", lines.some(t => t.includes("The runtime could not look for a checked backup in ")));
+    });
+  }
+
+  @TestMethod
   @TestData("cli", 1)
   @TestData("main", null)
   public async refusesAnyoneButAWindow(client: string, window: number | null): Promise<void> {
@@ -142,24 +167,30 @@ export class RestoreDatabaseMethodTests {
     return String((await connection.readAnswerAsync(id)).failure?.code);
   }
 
-  private static async damageAsync(directory: DataDirectory): Promise<void> {
+  private static async damageAsync(directory: DataDirectory, table: string | null = null): Promise<void> {
     const database = directory.locateModuleDatabase("notes");
     (await ModuleDatabase.openAsync(directory, "notes", [new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"])])).close();
     await mkdir(directory.backupsFolder, { recursive: true });
     const backup = path.join(directory.backupsFolder, RestoreDatabaseMethodTests.BACKUP);
     await copyFile(database, backup);
     await BackupRecord.writeAsync(backup, new TextOutputFixture());
-    await CorruptDatabaseFixture.breakHeaderAsync(database);
+    if (Object.isNull(table))
+      await CorruptDatabaseFixture.breakHeaderAsync(database);
+    else
+      await CorruptDatabaseFixture.breakTableAsync(database, table);
   }
 
-  private static createPart(settlesRestore: boolean): string {
+  private static createPart(settlesRestore: boolean, activation: readonly string[] = []): string {
     const api = pathToFileURL(path.join(path.dirname(RuntimeEntry.entryPath), "..", "api", "index.js")).href;
     return [
       `import { Migration } from ${JSON.stringify(api)};`,
+      "import { rmSync, writeFileSync } from \"node:fs\";",
       "export class RuntimePart {",
       "  migrations = [new Migration(\"create-items\", [\"CREATE TABLE items (name TEXT) STRICT\"])];",
       `  settlesRestore = ${String(settlesRestore)};`,
-      "  async activateAsync() {}",
+      "  async activateAsync(context) {",
+      ...activation,
+      "  }",
       "  async deactivateAsync() {}",
       "}",
       String.empty
