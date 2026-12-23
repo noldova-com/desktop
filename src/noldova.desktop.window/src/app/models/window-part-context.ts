@@ -49,6 +49,7 @@ import type { IOwnedWebView } from "../interfaces/i-owned-web-view.js";
 import type { IWindowPalette } from "../interfaces/i-window-palette.js";
 import type { IWindowPartHost } from "../interfaces/i-window-part-host.js";
 import type { CommandContribution } from "./command-contribution.js";
+import type { Confirmation } from "./confirmation.js";
 import type { DocumentContribution } from "./document-contribution.js";
 import { DocumentHeading } from "./document-heading.js";
 import { DocumentLook } from "./document-look.js";
@@ -775,6 +776,21 @@ export class WindowPartContext implements IWindowPartContext {
       this.palettes.add(palette);
       void palette.closed.then(() => this.palettes.delete(palette));
       return palette;
+    });
+  }
+
+  public confirmAsync(question: Confirmation): Promise<boolean> {
+    return untracked(async () => {
+      if (this.isWithdrawn)
+        return false;
+      const closing = new AbortController();
+      const release = this.keep(() => closing.abort());
+      try {
+        return await this.host.confirmAsync(question, closing.signal);
+      }
+      finally {
+        release();
+      }
     });
   }
 

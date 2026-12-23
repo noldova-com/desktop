@@ -90,6 +90,7 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
   public readonly forgetPlace: IWindowPartContext["forgetPlace"] = (...args) => this.tell("forgetPlace", args, this.answers.forgetPlace);
   public readonly onPlaceShown: IWindowPartContext["onPlaceShown"] = (name, listener) => this.listen("onPlaceShown", [name, listener], this.placeShown, new FakeNamedListener(name, listener));
   public readonly showInDialogAsync: IWindowPartContext["showInDialogAsync"] = (...args) => this.respondAsync("showInDialogAsync", args, this.answers.showInDialogAsync);
+  public readonly confirmAsync: IWindowPartContext["confirmAsync"] = (...args) => this.respondAsync("confirmAsync", args, this.answers.confirmAsync);
   public readonly log: IWindowPartContext["log"] = (...args) => this.tell("log", args, this.answers.log);
   public readonly openLinkAsync: IWindowPartContext["openLinkAsync"] = (...args) => this.respondAsync("openLinkAsync", args, this.answers.openLinkAsync);
   public readonly showLinkMenu: IWindowPartContext["showLinkMenu"] = (...args) => this.tell("showLinkMenu", args, this.answers.showLinkMenu);
