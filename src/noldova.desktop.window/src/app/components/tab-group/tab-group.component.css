@@ -287,3 +287,42 @@
 .nol-tab-group-in-window-row :is(nol-tab, button, .nol-tab-group-thumb) {
   app-region: no-drag;
 }
+
+.nol-tab-group-browser {
+  --nol-tab-group-browser-start: calc(var(--nol-tab-inset) * 2);
+
+  padding-inline-start: var(--nol-tab-group-browser-start);
+}
+
+.nol-tab-group-browser .nol-tab-group-scroller {
+  flex: 0 1 calc(var(--nol-tab-group-count) * var(--nol-tab-max-width));
+  padding-inline-start: 0;
+  contain-intrinsic-inline-size: none;
+}
+
+.nol-tab-group-browser > .nol-tab-group-thumb {
+  margin-inline-start: var(--nol-tab-group-browser-start);
+}
+
+.nol-tab-group-browser .nol-tab-group-strip {
+  flex: 1 0 auto;
+}
+
+.nol-tab-group-browser .nol-tab-group-strip > nol-tab {
+  flex: 0 1 var(--nol-tab-max-width);
+  min-width: var(--nol-tab-browser-minimum);
+  max-width: var(--nol-tab-max-width);
+  contain: inline-size;
+  --nol-tab-browser-minimum: 4.5rem;
+}
+
+.nol-tab-group-browser .nol-tab-group-actions {
+  margin-inline-start: auto;
+}
+
+.nol-tab-group-row-end {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  min-height: var(--nol-tab-height);
+}

@@ -70,13 +70,14 @@ export class TabGroupComponent {
   private readonly checks: CloseCheckService = inject(CloseCheckService);
   private readonly accents: AccentEdgeService = inject(AccentEdgeService);
   private readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
-  private readonly scroller: Signal<TabScrollerDirective | undefined> = viewChild(TabScrollerDirective);
   private readonly overflowTrigger: Signal<MenuTriggerDirective | undefined> = viewChild("overflowTrigger", { read: MenuTriggerDirective });
   private readonly windowRowTabs: WindowRowTabsService = inject(WindowRowTabsService);
   private readonly barTemplate: Signal<TemplateRef<unknown>> = viewChild.required<TemplateRef<unknown>>("bar");
   private readonly barElement: Signal<ElementRef<HTMLElement>> = viewChild.required("barElement", { read: ElementRef });
   private readonly bodyElement: Signal<ElementRef<HTMLElement>> = viewChild.required("bodyElement", { read: ElementRef });
 
+  protected readonly scroller: Signal<TabScrollerDirective | undefined> = viewChild(TabScrollerDirective);
+  protected readonly isOverflowing: Signal<boolean> = computed(() => this.scroller()?.isOverflowing() ?? false);
   protected readonly resources: typeof Resources = Resources;
   protected readonly below: OverlaySide = OverlaySide.below;
   protected readonly besides: OverlaySide = OverlaySide.end;
@@ -95,6 +96,9 @@ export class TabGroupComponent {
   protected readonly isShell: Signal<boolean> = computed(() => this.surface() === PanelSurface.Shell);
   protected readonly isSeeThrough: Signal<boolean> = computed(() => this.translucency.isSeeThrough(this.group().active));
   protected readonly isInWindowRow: Signal<boolean> = computed(() => this.windowRowTabs.groupId() === this.group().id);
+  protected readonly isBrowserStyle: Signal<boolean> = computed(() => this.isInWindowRow() && this.windowRowTabs.isBrowserStyle);
+  protected readonly foldedRows: Signal<readonly (CommandRow | SubmenuRow)[]> = computed(() => this.isBrowserStyle() ? [] : this.rowActions());
+  protected readonly hasPanelActions: Signal<boolean> = computed(() => !this.isInWindowRow() || this.windowRowTabs.hasPanelActions);
   protected readonly panelId: Signal<string> = computed(() => `${Resources.tabPanelIdPrefix}${this.group().id}`);
   protected readonly isDropAtEnd: Signal<boolean> = computed(() => this.drag.isDropBefore(this.group().id, this.group().tabs.length));
   protected readonly activeTabId: Signal<string | null> = computed(() => {
@@ -120,7 +124,7 @@ export class TabGroupComponent {
   public constructor() {
     const strips = inject(TabStripService);
     inject(TabDestinationsService);
-    effect(() => strips.setOverflowing(this.group().id, this.scroller()?.isOverflowing() ?? false));
+    effect(() => strips.setOverflowing(this.group().id, this.isOverflowing()));
     effect(() => {
       const group = this.group();
       untracked(() => this.tabFocus.followActive(group.tabs, group.active));

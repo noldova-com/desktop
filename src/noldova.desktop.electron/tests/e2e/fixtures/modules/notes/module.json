@@ -21,6 +21,6 @@
     "settings": ["notes.start", "notes.wrapsLines"],
     "settingScopes": ["notes.folder", "notes.entry"],
     "tools": ["notes_search"],
-    "menus": ["notes.templates", "notes.tools", "notes.sortChoice", "notes.main", "notes.second", "notes.spare", "notes.boardMain", "notes.boardMore"]
+    "menus": ["notes.templates", "notes.tools", "notes.sortChoice", "notes.tabRow", "notes.main", "notes.second", "notes.spare", "notes.boardMain", "notes.boardMore"]
   }
 }

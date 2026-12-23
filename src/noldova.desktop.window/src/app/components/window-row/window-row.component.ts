@@ -55,6 +55,7 @@ import { WindowControlsComponent } from "../window-controls/window-controls.comp
     "[class.nol-window-row-drawn-controls]": "isDrawingControls",
     "[class.nol-window-row-full-screen]": "isFullScreen()",
     "[class.nol-window-row-with-tabs]": "documentTabs.isEnabled",
+    "[class.nol-window-row-browser-tabs]": "documentTabs.isBrowserStyle",
     "(document:keydown)": "pressed($event)",
     "(document:keyup)": "released($event)",
     "(document:pointerdown)": "pointed()"
@@ -350,11 +351,12 @@ export class WindowRowComponent {
     const room = inner - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - start.getBoundingClientRect().width - end.getBoundingClientRect().width
       - controlsWidth - Resources.windowRowMinimumDragRem * rem - (this.documentTabs.isEnabled ? Resources.windowRowTabsMinimumRem * rem : 0);
     const bar = this.bar()?.nativeElement;
-    const isFolded = !Object.isUndefined(bar) && WindowRowComponent.outerWidth(bar) > room - Resources.searchFieldMinimumRem * rem;
+    const search = this.documentTabs.isBrowserStyle ? 0 : Resources.searchFieldMinimumRem * rem;
+    const isFolded = !Object.isUndefined(bar) && WindowRowComponent.outerWidth(bar) > room - search;
     this.foldedValue.set(isFolded);
     const menuButton = this.menuButton()?.nativeElement;
     const menu = isFolded || Object.isUndefined(bar) ? (Object.isUndefined(menuButton) ? 0 : WindowRowComponent.outerWidth(menuButton)) : WindowRowComponent.outerWidth(bar);
-    this.placeIdentity(room - menu - Resources.searchFieldMinimumRem * rem, rem);
+    this.placeIdentity(room - menu - search, rem);
     this.shiftValue.set(this.documentTabs.isEnabled ? 0 : this.centringShift());
   }
 
