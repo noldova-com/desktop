@@ -24,6 +24,7 @@ export class Resources {
   public static readonly noldovaDesktopRangeCommand: string = "noldova-desktop-range";
   public static readonly releaseAssetsCommand: string = "release-assets";
   public static readonly releasePublishCommand: string = "release-publish";
+  public static readonly releaseInstallCommand: string = "release-install";
   public static readonly releaseLockCommand: string = "release-lock";
   public static readonly releaseUnlockCommand: string = "release-unlock";
   public static readonly commands: readonly string[] = [
@@ -46,6 +47,7 @@ export class Resources {
     Resources.releaseCheckCommand,
     Resources.chooseFeedCommand,
     Resources.releasePublishCommand,
+    Resources.releaseInstallCommand,
     Resources.releaseLockCommand,
     Resources.releaseUnlockCommand,
     Resources.feedCheckCommand,
@@ -54,6 +56,7 @@ export class Resources {
   ];
   public static readonly releaseUsage: string = `Usage: ${Resources.releaseCommandName} <command> [<argument>...], where the command is one of ${Resources.releaseCommands.join(", ")}.`
     + " It loads only Node.js's own modules and the context packages desktop.build takes as peers, so it runs from desktop.build's archive with those beside it, without an install.\n";
+  public static readonly releaseInstallUsage: string = `Usage: ${Resources.releaseCommandName} ${Resources.releaseInstallCommand}\n`;
   public static readonly licenseNotice: readonly string[] = [
     "@license",
     "Copyright (c) Noldova.",
@@ -642,6 +645,7 @@ export class Resources {
   public static readonly packageArchiveCheckFolder: string = "archive-check";
   public static readonly packageConfigurationFile: string = "electron-builder.json";
   public static readonly packageReportFile: string = "package-report.json";
+  public static readonly packageContentsFile: string = "package-contents.json";
   public static readonly packageUpdateSignaturesFile: string = "update-signatures.json";
   public static readonly packageThirdPartyFolder: string = "third-party";
   public static readonly packageCompanyFolder: string = "company";
@@ -1494,6 +1498,7 @@ export class Resources {
   public static readonly noSignedPlatforms: string = "none";
   public static readonly releaseFolderVariable: string = "RELEASE_FOLDER";
   public static readonly releaseReportsVariable: string = "RELEASE_REPORTS";
+  public static readonly releaseInstalledVariable: string = "RELEASE_INSTALLED_TARGETS";
   public static readonly releaseRunVariable: string = "RELEASE_RUN_URL";
   public static readonly releaseLockRunVariable: string = "RELEASE_LOCK_RUN";
   public static readonly releaseLockRevisionVariable: string = "RELEASE_LOCK_REVISION";
@@ -2208,6 +2213,13 @@ export class Resources {
   public static readonly packageReportStartedField: "started" = "started";
   public static readonly packageReportSourcePagesField: "sourcePages" = "sourcePages";
   public static readonly packageReportFixturesField: "fixtures" = "fixtures";
+  public static readonly packageContentsVersionField: "version" = "version";
+  public static readonly packageContentsUnpackedField: "unpackedFiles" = "unpackedFiles";
+  public static readonly packageContentsModulesField: "modules" = "modules";
+  public static readonly packedModuleIdField: "id" = "id";
+  public static readonly packedModulePlatformsField: "platforms" = "platforms";
+  public static readonly packedModuleDependenciesField: "dependencies" = "dependencies";
+  public static readonly packedModuleSwitchField: "switchSetting" = "switchSetting";
   public static readonly sourceFileFieldCount: number = 3;
   public static readonly sourceFileUrlField: string = "url";
   public static readonly sourceFileSizeField: string = "size";
@@ -5643,6 +5655,18 @@ export class Resources {
 
   public static formatChecksumMismatch(checksum: string, name: string): string {
     return `${checksum} does not match ${name}.`;
+  }
+
+  public static formatPackageContentsUnreadable(file: string): string {
+    return `${file}, which npm run package writes with the package, could not be read.`;
+  }
+
+  public static formatReleaseInstallFilesUnreadable(name: string, folder: string): string {
+    return `${name} and its checksum could not be read from ${folder}.`;
+  }
+
+  public static formatReleaseInstallChecked(name: string, sha256: string): string {
+    return `Checked ${name}, the file the release publishes: its SHA-256 is ${sha256}.\n`;
   }
 
   public static formatReleaseRunInvalid(runUrl: string): string {

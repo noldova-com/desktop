@@ -19,9 +19,11 @@ import { FeedCheck } from "./commands/feed-check.ts";
 import { ListTargets } from "./commands/list-targets.ts";
 import { ModuleRange } from "./commands/module-range.ts";
 import { ReleaseCheck } from "./commands/release-check.ts";
+import { ReleaseInstall } from "./commands/release-install.ts";
 import { ReleaseLocking } from "./commands/release-locking.ts";
 import { ReleasePublish } from "./commands/release-publish.ts";
 import { ProcessRunner } from "./processes/process-runner.ts";
+import { TemporaryFolder } from "./processes/temporary-folder.ts";
 
 export class ReleaseCommandLine {
   private readonly folder: string;
@@ -48,6 +50,8 @@ export class ReleaseCommandLine {
         return new ChooseFeed(this.environment, this.output, Resources.releaseCommandName).runAsync(rest);
       case Resources.releasePublishCommand:
         return new ReleasePublish(this.folder, new ProcessRunner(), this.environment, this.output, Resources.releaseCommandName).runAsync(rest);
+      case Resources.releaseInstallCommand:
+        return new ReleaseInstall(this.folder, process.platform, process.arch, new ProcessRunner(), new TemporaryFolder(), this.environment, this.output).runAsync(rest);
       case Resources.releaseLockCommand:
       case Resources.releaseUnlockCommand:
         return new ReleaseLocking(this.folder, new ProcessRunner(), this.environment, this.output, Resources.releaseCommandName, this.clock).runAsync(command, rest);
