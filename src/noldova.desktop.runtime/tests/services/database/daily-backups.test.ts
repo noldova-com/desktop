@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { mock } from "node:test";
@@ -524,6 +524,7 @@ export class DailyBackupsTests {
     for (const name of names.split(","))
       database.prepare("INSERT INTO items VALUES (?, NULL)").run(name);
     database.close();
+    await rm(`${file}-record`);
     await BackupRecord.writeAsync(file, settings.diagnostics);
   }
 
