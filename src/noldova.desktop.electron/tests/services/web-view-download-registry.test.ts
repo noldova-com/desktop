@@ -517,7 +517,7 @@ export class WebViewDownloadRegistryTests {
 
   private static createRegistry(folder: string, files: IWebViewDownloadFiles, logged: string[]): WebViewDownloadRegistry {
     const environment = new FakeMainProcessEnvironment("linux");
-    const opener = new ShellOpener(new FakeShellHost(), "linux", environment.files, "logs", "licenses", () => undefined);
+    const opener = new ShellOpener(new FakeShellHost(), "linux", environment.files, "logs", "backups", "licenses", () => undefined);
     const mark = new WebViewDownloadMark(environment, environment.programs, () => undefined);
     return new WebViewDownloadRegistry(opener, mark, files, () => null, () => folder, () => 0, () => Promise.resolve(), () => undefined, t => logged.push(t));
   }

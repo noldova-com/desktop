@@ -21,7 +21,7 @@ export class PreloadTests {
 
     Assert.areEqual([
       "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
-      "readLayout", "writeLayout", "request", "cancelRequest", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
+      "readLayout", "writeLayout", "request", "cancelRequest", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openBackupsFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onCommandWaiting", "onFileDialogOpened", "onQuitQuestion",
       "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "attachWebView",
       "navigateWebView", "actOnWebView", "actOnWebViewMenu", "zoomWebView", "findInWebView", "closeWebView", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput",
@@ -264,6 +264,7 @@ export class PreloadTests {
       PreloadTests.invoke(api["copyText"], "text"),
       PreloadTests.invoke(api["copyImage"], "bytes"),
       PreloadTests.invoke(api["openLogFolder"]),
+      PreloadTests.invoke(api["openBackupsFolder"]),
       PreloadTests.invoke(api["openLicenses"]),
       PreloadTests.invoke(api["copyDetails"], "details"),
       PreloadTests.invoke(api["openLink"], "https://example.com/"),
@@ -311,6 +312,7 @@ export class PreloadTests {
       ["desktop:copyText", "text"],
       ["desktop:copyImage", "bytes"],
       ["desktop:openLogFolder"],
+      ["desktop:openBackupsFolder"],
       ["desktop:openLicenses"],
       ["desktop:copyDetails", "details"],
       ["desktop:openLink", "https://example.com/"],

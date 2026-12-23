@@ -152,7 +152,8 @@ describe("ShellCommandsService", () => {
       "desktop.dockTabBottom", "desktop.moveTabToGroup", "desktop.moveTabToNextGroup", "desktop.moveTabToPreviousGroup", "desktop.focusNextGroup", "desktop.focusPreviousGroup", "desktop.focusNextRegion", "desktop.focusPreviousRegion",
       "desktop.toggleLeftDock", "desktop.toggleRightDock", "desktop.toggleBottomDock", "desktop.maximizeDock", "desktop.undo", "desktop.redo", "desktop.cut",
       "desktop.copy", "desktop.paste", "desktop.selectAll", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser", "desktop.newWindow", "desktop.search", "desktop.showCommands", "desktop.openSettings", "desktop.showShortcuts", "desktop.installCommand", "desktop.checkForUpdates",
-      "desktop.restartToUpdate", "desktop.openLogFolder", "desktop.restoreDatabase", "desktop.copyDetails", "desktop.openModules", "desktop.showInDialog",
+      "desktop.restartToUpdate", "desktop.openLogFolder", "desktop.openBackupsFolder", "desktop.restoreDatabase", "desktop.copyDetails", "desktop.openModules",
+      "desktop.showInDialog",
       "desktop.toggleToolbar", "desktop.moveToolbarLeft",
       "desktop.moveToolbarRight", "desktop.moveToolbarUp", "desktop.moveToolbarDown", "desktop.hideToolbar",
       "desktop.focusToolbars", "desktop.goBack", "desktop.goForward", "desktop.toggleView", "desktop.resetLayout", "desktop.spanBottomDock", "desktop.fitBottomDockBetween", "desktop.showAllTabs"
@@ -256,6 +257,12 @@ describe("ShellCommandsService", () => {
     expect(bridge.copiedDetails).toEqual(["Platform: win32 x64\nclock 0.0.1: Failed: Its runtime part failed to activate.\nnotes 1.0.0: Active"]);
     expect([enabled("desktop.openLogFolder"), enabled("desktop.copyDetails")]).toEqual([true, true]);
     expect([command("desktop.openLogFolder").title, command("desktop.copyDetails").title]).toEqual(["Open log folder", "Copy details"]);
+  });
+
+  it("opens the backups folder through the main process", async () => {
+    const opened = await command("desktop.openBackupsFolder").runAsync(null);
+
+    expect([opened, bridge.backupsFolderOpens, command("desktop.openBackupsFolder").title]).toEqual([true, 1, "Open backups folder"]);
   });
 
   it("opens Modules as one kept document, revealing the open one, and is enabled only while the document is registered", async () => {

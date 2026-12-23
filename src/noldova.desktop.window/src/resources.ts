@@ -290,6 +290,7 @@ export class Resources {
   public static readonly restartToUpdateGlyph: IconName = "restart_alt";
   public static readonly pageArgument: string = "page";
   public static readonly openLogFolderCommand: string = "desktop.openLogFolder";
+  public static readonly openBackupsFolderCommand: string = "desktop.openBackupsFolder";
   public static readonly restoreDatabaseCommand: string = "desktop.restoreDatabase";
   public static readonly moduleArgument: string = "module";
   public static readonly backupMadeAtArgument: string = "backupMadeAt";
@@ -1052,7 +1053,10 @@ export class Resources {
   public static readonly copiedLabel: string = "Copied";
   public static readonly copyPathLabel: string = "Copy path";
   public static readonly openLogFolderLabel: string = "Open log folder";
+  public static readonly openBackupsFolderTitle: string = "Open backups folder";
+  public static readonly openFolderLabel: string = "Open folder";
   public static readonly logFolderNotOpenedTitle: string = "The log folder didn't open";
+  public static readonly backupsFolderNotOpenedTitle: string = "The backups folder didn't open";
   public static readonly selectionCopyRefused: string = "The selection was not copied: the main process refused it, and its log says why.";
   public static readonly keyBindingsNotObject: string = "the setting is not an object of commands and keys, so no key is changed";
   public static readonly keyBindingUnknownCommand: string = "it doesn't name a command as module.command";
@@ -1403,6 +1407,10 @@ export class Resources {
 
   public static formatLogFolderNotOpenedText(productName: string): string {
     return `${productName} couldn't open the logs folder in its data folder. Copy details names the data folder.`;
+  }
+
+  public static formatBackupsFolderNotOpenedText(productName: string): string {
+    return `${productName} couldn't open the backups folder in its data folder. Copy details names the data folder.`;
   }
 
   public static formatPartSaveUnfinishedText(productName: string): string {

@@ -7,7 +7,9 @@
  */
 
 :host {
-  display: block;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nol-space-2);
 }
 
 .nol-module-restore-glyph {

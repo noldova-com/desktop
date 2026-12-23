@@ -112,6 +112,7 @@ class Preload {
       copyText: (text: string): Promise<boolean> => this.askAsync("copyText", text),
       copyImage: (bytes: Uint8Array): Promise<boolean> => this.askAsync("copyImage", bytes),
       openLogFolder: (): Promise<boolean> => this.askAsync("openLogFolder"),
+      openBackupsFolder: (): Promise<boolean> => this.askAsync("openBackupsFolder"),
       openLicenses: (): Promise<boolean> => this.askAsync("openLicenses"),
       copyDetails: (text: string): Promise<boolean> => this.askAsync("copyDetails", text),
       openLink: (url: string): Promise<boolean> => this.askAsync("openLink", url),

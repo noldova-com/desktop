@@ -17,6 +17,7 @@ import { ModuleFailure } from "../../../../src/app/models/module-failure";
 import { DatabaseRestoreService } from "../../../../src/app/services/database-restore.service";
 import { ModuleSwitchService } from "../../../../src/app/services/module-switch.service";
 import { SettingsService } from "../../../../src/app/services/settings.service";
+import { SupportService } from "../../../../src/app/services/support.service";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { DomFixture } from "../../../fixtures/dom.fixture";
 import { TimeFormatsFixture } from "../../../fixtures/time-formats.fixture";
@@ -63,7 +64,10 @@ describe("ModuleFailureCardComponent", () => {
   it("offers the backup a damaged module can be restored from, with its time, and asks before it restores", () => {
     const asked: string[][] = [];
     TestBed.configureTestingModule({
-      providers: [new TimeFormatsFixture().provider, { provide: DatabaseRestoreService, useValue: { ask: (...values: string[]) => asked.push(values) } }]
+      providers: [
+        new TimeFormatsFixture().provider, { provide: DatabaseRestoreService, useValue: { ask: (...values: string[]) => asked.push(values) } },
+        { provide: SupportService, useValue: {} }
+      ]
     });
     const madeAt = new Date(2026, 11, 22, 9, 5).toISOString();
     const fixture = TestBed.createComponent(ModuleFailureCardComponent);

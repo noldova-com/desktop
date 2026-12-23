@@ -52,7 +52,8 @@ export class RestoreDatabaseMethodTests {
       await second.waitForStopAsync();
 
       Assert.areEqual(`${ModuleState.Failed} ${RestoreDatabaseMethodTests.MADE_AT}`, failed);
-      Assert.areEqual(`Restore the backup: desktop.restoreDatabase {"module":"notes","backupMadeAt":"${RestoreDatabaseMethodTests.MADE_AT}"}`, offered);
+      Assert.areEqual(`Restore the backup: desktop.restoreDatabase {"module":"notes","backupMadeAt":"${RestoreDatabaseMethodTests.MADE_AT}"},`
+        + "Open folder: desktop.openBackupsFolder null", offered);
       Assert.areEqual(`${FailureCode.NotFound},${FailureCode.NotFound}`, [missing, other].join());
       Assert.areEqual("restore", reason);
       Assert.areEqual(`${ModuleState.Active} null`, restored);

@@ -37,6 +37,7 @@ export interface IPreloadBridge {
   copyText(text: string): Promise<boolean>;
   copyImage(bytes: Uint8Array): Promise<boolean>;
   openLogFolder(): Promise<boolean>;
+  openBackupsFolder(): Promise<boolean>;
   openLicenses(): Promise<boolean>;
   copyDetails(text: string): Promise<boolean>;
   openLink(url: string): Promise<boolean>;

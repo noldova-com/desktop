@@ -63,6 +63,7 @@ describe("PreloadBridgeService", () => {
     copyText: (): Promise<boolean> => Promise.resolve(true),
     copyImage: (): Promise<boolean> => Promise.resolve(true),
     openLogFolder: (): Promise<boolean> => Promise.resolve(true),
+    openBackupsFolder: (): Promise<boolean> => Promise.resolve(true),
     openLicenses: (): Promise<boolean> => Promise.resolve(true),
     copyDetails: (): Promise<boolean> => Promise.resolve(true),
     openLink: (): Promise<boolean> => Promise.resolve(true),
@@ -148,6 +149,7 @@ describe("PreloadBridgeService", () => {
     ["no copyText", { ...complete, copyText: null }],
     ["no copyImage", { ...complete, copyImage: null }],
     ["no openLogFolder", { ...complete, openLogFolder: null }],
+    ["no openBackupsFolder", { ...complete, openBackupsFolder: null }],
     ["no openLicenses", { ...complete, openLicenses: null }],
     ["no copyDetails", { ...complete, copyDetails: null }],
     ["no openLink", { ...complete, openLink: null }],
@@ -551,13 +553,14 @@ describe("PreloadBridgeService", () => {
     expect(bridge.openedFiles).toEqual(["/home/ada/notes.md", "/home/ada/notes.txt", "/home/ada/run.sh"]);
   });
 
-  it("reads the build, copies text, opens the log folder, the licenses and links, and installs the command through the main process", async () => {
+  it("reads the build, copies text, opens the log folder, the backups folder, the licenses and links, and installs the command through the main process", async () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
 
     const build = await service.readBuildAsync();
     const isCopied = await service.writeTextAsync("clock: Failed");
     const isOpened = await service.openLogFolderAsync();
+    const isBackupsFolderOpened = await service.openBackupsFolderAsync();
     bridge.licensesOpened = Promise.resolve(false);
     const areLicensesOpened = await service.openLicensesAsync();
     const isLinkOpened = await service.openLinkAsync("https://example.com/");
@@ -566,6 +569,7 @@ describe("PreloadBridgeService", () => {
     const isInstalled = await service.installCommandAsync();
 
     expect([build.productVersion, build.fingerprint, isCopied, isOpened, areLicensesOpened, isLinkOpened, isRefusedLinkOpened, isInstalled]).toEqual(["1.2.3", "abc123", true, true, false, true, false, true]);
+    expect([isBackupsFolderOpened, bridge.backupsFolderOpens]).toEqual([true, 1]);
     expect([bridge.copied, bridge.logFolderOpens, bridge.licensesOpens, bridge.links, bridge.commandInstalls]).toEqual([["clock: Failed"], 1, 1, ["https://example.com/", "file:///etc/passwd"], 1]);
   });
 

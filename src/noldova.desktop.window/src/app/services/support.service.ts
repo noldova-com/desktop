@@ -28,13 +28,13 @@ export class SupportService {
   private readonly waiting: Map<string, Promise<boolean>> = new Map();
 
   public openLogFolderAsync(): Promise<boolean> {
-    return this.runAsync(Resources.openLogFolderCommand, async () => {
-      const isDone = await this.bridge.openLogFolderAsync();
-      await this.reportAsync(Resources.openLogFolderCommand, isDone, isDone ? null : new NotificationPost(ShellNotifications.support, Resources.openLogFolderCommand,
-        Resources.logFolderNotOpenedTitle, Resources.formatLogFolderNotOpenedText(ProductName.current), NotificationSeverity.Warning, null,
-        [SupportService.action(Resources.tryAgain, Resources.openLogFolderCommand), SupportService.action(Resources.copyDetailsLabel, Resources.copyDetailsCommand)], null));
-      return isDone;
-    });
+    return this.openFolderAsync(Resources.openLogFolderCommand, () => this.bridge.openLogFolderAsync(), Resources.logFolderNotOpenedTitle,
+      Resources.formatLogFolderNotOpenedText(ProductName.current));
+  }
+
+  public openBackupsFolderAsync(): Promise<boolean> {
+    return this.openFolderAsync(Resources.openBackupsFolderCommand, () => this.bridge.openBackupsFolderAsync(), Resources.backupsFolderNotOpenedTitle,
+      Resources.formatBackupsFolderNotOpenedText(ProductName.current));
   }
 
   public copyDetailsAsync(): Promise<boolean> {
@@ -45,6 +45,16 @@ export class SupportService {
         : new NotificationPost(ShellNotifications.support, Resources.copyDetailsCommand, Resources.detailsNotCopiedTitle, Resources.detailsNotCopiedText,
           NotificationSeverity.Warning, null,
           [SupportService.action(Resources.tryAgain, Resources.copyDetailsCommand), SupportService.action(Resources.openLogFolderLabel, Resources.openLogFolderCommand)], null));
+      return isDone;
+    });
+  }
+
+  private openFolderAsync(command: string, openAsync: () => Promise<boolean>, title: string, text: string): Promise<boolean> {
+    return this.runAsync(command, async () => {
+      const isDone = await openAsync();
+      await this.reportAsync(command, isDone, isDone ? null : new NotificationPost(
+        ShellNotifications.support, command, title, text, NotificationSeverity.Warning, null,
+        [SupportService.action(Resources.tryAgain, command), SupportService.action(Resources.copyDetailsLabel, Resources.copyDetailsCommand)], null));
       return isDone;
     });
   }

@@ -3671,7 +3671,7 @@ export class WebViewHostTests {
 
   private static createDownloads(): WebViewDownloadRegistry {
     const environment = new FakeMainProcessEnvironment("linux");
-    const opener = new ShellOpener(new FakeShellHost(), "linux", environment.files, "logs", "licenses", () => undefined);
+    const opener = new ShellOpener(new FakeShellHost(), "linux", environment.files, "logs", "backups", "licenses", () => undefined);
     const mark = new WebViewDownloadMark(environment, environment.programs, () => undefined);
     return new WebViewDownloadRegistry(opener, mark, { link, open, renameSync, rm, rmSync, rmdir, rmdirSync, waitSync: () => undefined }, () => null, () => "Downloads", () => 0, () => Promise.resolve(), () => undefined,
       () => undefined);

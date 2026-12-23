@@ -14,7 +14,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import "@noldova/context.core";
 import {
   type BuildIdentity, CommandRun, Failure, FailureCode, NotificationAction, NotificationBroadcast, NotificationPost, NotificationSeverity, PreShellData,
-  RuntimeHandover, SettingKey, ShellClients, ShellEvents, ShellMethods, ShellNotifications
+  QualifiedName, RuntimeHandover, SettingKey, ShellClients, ShellEvents, ShellMethods, ShellNotifications
 } from "@noldova/desktop.protocol";
 
 import { DataDirectoryState } from "../../enums/data-directory-state.js";
@@ -565,8 +565,10 @@ export class RuntimeHost implements IIdleParticipant {
 
   private async postDamageAsync(owner: string, checked: string | null): Promise<void> {
     const madeAt = this.modules.restorableModuleIds.has(owner) ? await this.findRestorableAsync(owner) : null;
-    const actions = Object.isNull(madeAt) ? [] : [new NotificationAction(
-      Resources.restoreBackupLabel, new CommandRun(ShellMethods.restoreDatabase, { module: owner, backupMadeAt: madeAt }))];
+    const actions = Object.isNull(madeAt) ? [] : [
+      new NotificationAction(Resources.restoreBackupLabel, new CommandRun(ShellMethods.restoreDatabase, { module: owner, backupMadeAt: madeAt })),
+      new NotificationAction(Resources.openFolderLabel, new CommandRun(new QualifiedName(Resources.reservedModuleId, Resources.openBackupsFolderMember), null))
+    ];
     this.notifications.post(new NotificationPost(ShellNotifications.databaseDamaged, owner, Resources.formatDatabaseDamagedTitle(this.nameOf(owner)),
       Resources.formatDatabaseDamagedText(checked), NotificationSeverity.Error, null, actions, null));
   }

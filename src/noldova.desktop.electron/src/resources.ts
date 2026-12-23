@@ -70,6 +70,7 @@ export class Resources {
   public static readonly startupPhaseLength: number = 100;
   public static readonly copyTextChannel: string = "desktop:copyText";
   public static readonly openLogFolderChannel: string = "desktop:openLogFolder";
+  public static readonly openBackupsFolderChannel: string = "desktop:openBackupsFolder";
   public static readonly openLicensesChannel: string = "desktop:openLicenses";
   public static readonly licensesFolder: string = "licenses";
   public static readonly copyDetailsChannel: string = "desktop:copyDetails";
@@ -1038,6 +1039,7 @@ export class Resources {
     openFile: Resources.openFileChannel,
     openLink: Resources.openLinkChannel,
     openLogFolder: Resources.openLogFolderChannel,
+    openBackupsFolder: Resources.openBackupsFolderChannel,
     openLicenses: Resources.openLicensesChannel,
     page: Resources.pageChannel,
     quitAnswer: Resources.quitAnswerChannel,
@@ -2446,6 +2448,10 @@ export class Resources {
 
   public static formatLogFolderNotOpened(reason: string): string {
     return `The log folder could not be opened: ${reason}`;
+  }
+
+  public static formatBackupsFolderNotOpened(reason: string): string {
+    return `The backups folder could not be opened: ${reason}`;
   }
 
   public static formatLicensesNotOpened(reason: string): string {
