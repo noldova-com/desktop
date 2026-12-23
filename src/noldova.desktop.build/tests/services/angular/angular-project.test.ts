@@ -423,7 +423,7 @@ export class AngularProjectTests {
     const error = await Assert.throwsAsync(() => AngularProjectTests.create(tree, runner).buildAsync(new PassThrough(), folder), BuildException);
 
     Assert.areEqual("Building the window failed with exit code 3.", error.message);
-    Assert.areEqual(1, runner.ran.filter(t => t.endsWith(` build --output-path ${folder}`)).length);
+    Assert.areEqual(1, runner.ran.filter(t => t.endsWith(` build --browser ../../_build/generated/start.js --output-path ${folder}`)).length);
   }
 
   @TestMethod
