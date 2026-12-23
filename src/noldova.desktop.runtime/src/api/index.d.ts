@@ -276,6 +276,30 @@ export declare class SaveNotFlushedException extends RuntimeException {
 }
 
 /**
+ * The exception thrown when changes are in effect but can't be saved, such as while the disk is full.
+ */
+export declare class ChangesNotSavedException extends RuntimeException {
+  /**
+   * Why they weren't saved, in SQLite's or the runtime's words.
+   */
+  public readonly reason: string;
+
+  /**
+   * Creates the exception, with its message from the package's own text.
+   *
+   * @param reason Why they weren't saved.
+   * @param options The failure that caused it, if any.
+   * @example
+   * ```ts
+   * import { ChangesNotSavedException } from "@noldova/desktop.runtime";
+   *
+   * export const failure: ChangesNotSavedException = new ChangesNotSavedException("database or disk is full");
+   * ```
+   */
+  public constructor(reason: string, options?: ExceptionOptions);
+}
+
+/**
  * The exception thrown when SQLite fails to read or write a database's files,
  * its "disk I/O error", so the failure names the file and SQLite's extended
  * code, such as 266 for a failed read. It keeps the SQLite error as its cause,
@@ -8691,9 +8715,38 @@ export interface IRuntimePart {
 }
 
 /**
- * Saves changes of the shell's database on two threads of the runtime's, each with its own connection. One writes the
- * changes without flushing them; the other flushes the write-ahead log and copies it into the file, so a disk that
- * hangs holds neither the calling thread nor, but for the first write of a log that starts over, the next change.
+ * What a change of the shell's database matters for, which decides its turn and when it counts as saved.
+ */
+export declare enum ShellSaveKind {
+  /**
+   * What must not wait, such as a revoked permission: it goes ahead of every other change and is on the disk before it
+   * counts as saved.
+   */
+  Urgent = "Urgent",
+
+  /**
+   * A program's record, which matters only until the system restarts: it goes ahead of `State` and `Kept`, but after
+   * them as the runtime stops, and the log isn't flushed for it.
+   */
+  Record = "Record",
+
+  /**
+   * What a power loss may undo, such as a window's place: it counts as saved once written, and the log is flushed soon
+   * after it.
+   */
+  State = "State",
+
+  /**
+   * What a person or a module chose to keep, such as a setting or a secret: it is on the disk before it counts as
+   * saved. It keeps its order with `State`.
+   */
+  Kept = "Kept"
+}
+
+/**
+ * Saves changes of the shell's database on two threads of the runtime's, each with its own connection, so a disk that
+ * hangs doesn't hold the calling thread. One writes the changes, and flushes the write-ahead log for the kinds that
+ * need it; the other flushes the log after the rest and copies it into the file.
  */
 export interface IShellSaves {
   /**
@@ -8722,23 +8775,23 @@ export interface IShellSaves {
   start(): void;
 
   /**
-   * Writes changes in one transaction, after the changes given before; a lasting one goes ahead of those that aren't.
-   * A change that fails leaves nothing behind and doesn't stop the ones after it.
+   * Writes changes in one transaction, after the changes of their kind given before. A change that fails isn't saved
+   * and doesn't stop the ones after it. When the flush itself failed, the log may still hold the change until the next
+   * write, which the runtime makes by itself within seconds; only a crash before it could bring the change back.
    *
    * @param changes The changes, in order.
-   * @param isLasting Whether the changes matter after a power loss, so the log is flushed after them; a power loss
-   * before that flush undoes them, whole. A program's record matters only until the system restarts.
-   * @returns A promise of null once the changes are written, or of why they aren't. It never rejects.
+   * @param kind What the changes matter for.
+   * @returns A promise of null once the changes are saved, as their kind says, or of why they aren't. It never rejects.
    * @example
    * ```ts
-   * import { type IShellSaves, ShellChange } from "@noldova/desktop.runtime";
+   * import { type IShellSaves, ShellChange, ShellSaveKind } from "@noldova/desktop.runtime";
    *
    * export async function forgetAsync(saves: IShellSaves, device: string): Promise<boolean> {
-   *   return await saves.saveAsync([new ShellChange("DELETE FROM window_states WHERE device = ?", device)], true) === null;
+   *   return await saves.saveAsync([new ShellChange("DELETE FROM window_states WHERE device = ?", device)], ShellSaveKind.State) === null;
    * }
    * ```
    */
-  saveAsync(changes: readonly ShellChange[], isLasting: boolean): Promise<string | null>;
+  saveAsync(changes: readonly ShellChange[], kind: ShellSaveKind): Promise<string | null>;
 
   /**
    * Waits until no change waits to be written.
@@ -8756,8 +8809,9 @@ export interface IShellSaves {
   settledAsync(): Promise<void>;
 
   /**
-   * Waits as {@link IShellSaves.settledAsync} does, as the runtime stops: from now on the first lasting change that
-   * fails gives up every change after it, so their waits don't add up.
+   * Waits as {@link IShellSaves.settledAsync} does, as the runtime stops: from now on the first change that fails, but
+   * for a program's record, gives up the changes after it, so their waits don't add up; urgent ones already waiting are
+   * still tried unless the failed one was urgent too.
    *
    * @returns A promise that resolves once each change was written, failed or was given up.
    * @example
@@ -9049,8 +9103,11 @@ export interface IModuleDatabase {
 /**
  * A runtime part's access to settings: it reads its own settings, its
  * dependencies' and the shell's, changes only its own, and describes the
- * setting scopes its declaration lists. Calls are synchronous; values live
- * in the shell's database.
+ * setting scopes its declaration lists. Calls are synchronous: a change is in
+ * effect at once and saved in the shell's database after the call, and
+ * {@link IModuleSettings.savedAsync} says when it is on the disk. When it can't
+ * be saved, the last saved value is in effect again and the listeners receive
+ * it.
  */
 export interface IModuleSettings {
   /**
@@ -9106,7 +9163,8 @@ export interface IModuleSettings {
 
   /**
    * Sets one of the module's own settings for the application, a scope
-   * object or, for a device setting, a device.
+   * object or, for a device setting, a device. It is in effect at once;
+   * {@link IModuleSettings.savedAsync} says whether it was saved.
    *
    * @param name The setting's name.
    * @param value The value; one the setting accepts.
@@ -9128,7 +9186,8 @@ export interface IModuleSettings {
 
   /**
    * Removes one of the module's own setting values, so the enclosing value
-   * or the default takes effect.
+   * or the default takes effect at once; {@link IModuleSettings.savedAsync} says
+   * whether the removal was saved.
    *
    * @param name The setting's name.
    * @param scope The scope object; `null` by default, the application.
@@ -9157,7 +9216,8 @@ export interface IModuleSettings {
    * device's value. It stops when the part deactivates.
    *
    * @param name The setting's name.
-   * @param listener Called after each change commits.
+   * @param listener Called with each change as it takes effect, before it is saved, and with the last saved value when
+   * a change couldn't be saved.
    * @throws {RegistrationException} As `read` does.
    * @throws {SettingException} When no such setting is declared.
    * @example
@@ -9238,6 +9298,27 @@ export interface IModuleSettings {
    * ```
    */
   removeScope(scope: SettingScope): void;
+
+  /**
+   * Waits until the changes the part made before are on the disk. Without it,
+   * a crash right after a change may undo it.
+   *
+   * @returns A promise that resolves once the latest change of each setting and
+   * scope object is saved.
+   * @throws {ChangesNotSavedException} asynchronously while the latest change of
+   * one isn't saved because it failed; a later change of the same that is saved
+   * ends that.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export async function slowDownAsync(context: IRuntimePartContext): Promise<void> {
+   *   context.settings.write("clock.tickStep", 1);
+   *   await context.settings.savedAsync();
+   * }
+   * ```
+   */
+  savedAsync(): Promise<void>;
 }
 
 /**
@@ -9269,6 +9350,8 @@ export interface IModuleSecrets {
    * the main process is not connected (`NotConnected`), the app has no device
    * identity (`NoDevice`), or this machine has no keyring to protect the value
    * (`Unprotected`); nothing is saved.
+   * @throws {MethodFailureException} asynchronously, as `Internal`, when the
+   * value can't be written to the disk; the value saved before stays.
    * @example
    * ```ts
    * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
@@ -9318,6 +9401,8 @@ export interface IModuleSecrets {
    * the runtime doesn't know the device's identity because the main process
    * hasn't connected since it started, or has gone before giving it
    * (`NotConnected`), or when the app has no device identity (`NoDevice`).
+   * @throws {MethodFailureException} asynchronously, as `Internal`, when the
+   * removal can't be written to the disk; the value is then still saved.
    * @example
    * ```ts
    * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
@@ -15143,10 +15228,12 @@ export declare class SettingsService {
   public snapshot(device: string | null): SettingsSnapshot;
 
   /**
-   * Sets a value and tells the listeners. A shared setting ignores the
-   * key's device.
+   * Sets a value, in effect at once, tells the listeners and saves it. A shared setting ignores the
+   * key's device. When it can't be saved, the last saved value is back in effect, the listeners receive it and the
+   * diagnostics say why. A value equal to the default, where the default would be in effect anyway, is saved as a reset.
    *
    * @param write The key and the value.
+   * @returns A promise of null once the value is on the disk, or of why it isn't. It never rejects.
    * @throws {SettingException} When the setting is unknown, does not accept
    * the value or the scope, or is a device setting given no device or a
    * scope.
@@ -15160,13 +15247,14 @@ export declare class SettingsService {
    * }
    * ```
    */
-  public write(write: SettingValue): void;
+  public write(write: SettingValue): Promise<string | null>;
 
   /**
    * Removes a value, so the enclosing value or the default takes effect,
-   * and tells the listeners the value now in effect.
+   * and tells the listeners the value now in effect. When it can't be saved, it undoes it as `write` does.
    *
    * @param key Which value.
+   * @returns A promise of null once the removal is on the disk, or of why it isn't. It never rejects.
    * @throws {SettingException} As `write` does.
    * @example
    * ```ts
@@ -15178,13 +15266,14 @@ export declare class SettingsService {
    * }
    * ```
    */
-  public reset(key: SettingKey): void;
+  public reset(key: SettingKey): Promise<string | null>;
 
   /**
    * Records which scope object encloses another, or that none does.
    *
    * @param scope The enclosed object.
    * @param parent The enclosing object, or `null` for the application.
+   * @returns A promise of null once the enclosure, in effect at once, is on the disk, or of why it isn't. It never rejects.
    * @example
    * ```ts
    * import { QualifiedName, SettingScope } from "@noldova/desktop.protocol";
@@ -15195,12 +15284,13 @@ export declare class SettingsService {
    * }
    * ```
    */
-  public setScopeParent(scope: SettingScope, parent: SettingScope | null): void;
+  public setScopeParent(scope: SettingScope, parent: SettingScope | null): Promise<string | null>;
 
   /**
    * Removes a scope object's values and its enclosure, in one transaction.
    *
    * @param scope The object.
+   * @returns A promise of null once the removal, in effect at once, is on the disk, or of why it isn't. It never rejects.
    * @example
    * ```ts
    * import { QualifiedName, SettingScope } from "@noldova/desktop.protocol";
@@ -15211,7 +15301,7 @@ export declare class SettingsService {
    * }
    * ```
    */
-  public removeScope(scope: SettingScope): void;
+  public removeScope(scope: SettingScope): Promise<string | null>;
 
   /**
    * Follows every change: each value set or reset, with the value then in
@@ -18170,7 +18260,8 @@ export interface IPermissionsContext {
   /**
    * Removes one remembered answer, so the next request with its module, action, subject and scope goes to the
    * answerer; a call that already has its decision keeps it. The module whose answer it was learns of it through
-   * {@link onRevoked}.
+   * {@link onRevoked}. It is revoked at once, also while the disk hasn't saved that yet: a failed save is tried again
+   * until it succeeds and once more as the runtime stops, and {@link savedAsync} says whether it is saved.
    *
    * @param id The answer's id.
    * @returns Whether there was such an answer.
@@ -18187,6 +18278,26 @@ export interface IPermissionsContext {
    * ```
    */
   revoke(id: string): boolean;
+
+  /**
+   * Waits until every revocation and every "deny always" is on the disk. One that isn't still counts while the runtime
+   * runs, but a restart could bring back the answer before it.
+   *
+   * @returns A promise that resolves once all are saved.
+   * @throws {PermissionAccessException} asynchronously when the module isn't the app's permissions module, or Noldova
+   * Desktop's database isn't open.
+   * @throws {ChangesNotSavedException} asynchronously when one couldn't be saved now; the runtime keeps trying.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export async function revokeAsync(context: IRuntimePartContext, id: string): Promise<void> {
+   *   context.permissions.revoke(id);
+   *   await context.permissions.savedAsync();
+   * }
+   * ```
+   */
+  savedAsync(): Promise<void>;
 
   /**
    * Listens for the revocation of the module's own remembered answers, so the part brings what it shows up to
@@ -18449,7 +18560,9 @@ export declare class RememberedPermission {
 }
 
 /**
- * Keeps remembered answers in the shell's database, by module, action, subject and scope.
+ * Keeps remembered answers in the shell's database, by module, action, subject and scope. An "allow always" counts once
+ * it is on the disk; a "deny always" and a removal count at once, and one that can't be saved is owed: the store tries
+ * it again until it succeeds.
  */
 export declare class RememberedPermissionStore {
   /**
@@ -18458,6 +18571,10 @@ export declare class RememberedPermissionStore {
    * @param database The shell's database, migrated with {@link ShellMigrations.all}.
    * @param createId Creates each answer's id; a random UUID by default.
    * @param now Gives the time an answer is kept; the clock by default.
+   * @param diagnostics Where it writes why the answers can't be read or saved; the process's standard error by default.
+   * @param onOwed Called with the action, subject and scope of every denial and removal that couldn't be saved, each
+   * time one more can't be or one of them is saved; with none once all are.
+   * @param pauseMilliseconds How long it waits before it tries an owed one again; 5 seconds by default.
    * @example
    * ```ts
    * import { RememberedPermissionStore, type ShellDatabase } from "@noldova/desktop.runtime";
@@ -18467,7 +18584,13 @@ export declare class RememberedPermissionStore {
    * }
    * ```
    */
-  public constructor(database: ShellDatabase, createId?: () => string, now?: () => Date);
+  public constructor(
+    database: ShellDatabase,
+    createId?: () => string,
+    now?: () => Date,
+    diagnostics?: Writable,
+    onOwed?: (owed: readonly PermissionRevocation[]) => void,
+    pauseMilliseconds?: number);
 
   /**
    * Finds the answer with exactly these four; a `null` subject matches only an answer without one.
@@ -18489,6 +18612,25 @@ export declare class RememberedPermissionStore {
   public find(module: string, action: string, subject: string | null, scope: string): PermissionDecision | null;
 
   /**
+   * Gives the "allow always" with exactly these four that is still being saved.
+   *
+   * @param module The module's id.
+   * @param action The action.
+   * @param subject The subject, or `null`.
+   * @param scope The scope.
+   * @returns What {@link remember} gave for it, or `null` when none is being saved.
+   * @example
+   * ```ts
+   * import type { RememberedPermissionStore } from "@noldova/desktop.runtime";
+   *
+   * export function isSaving(store: RememberedPermissionStore): boolean {
+   *   return store.findSaving("notes", "notes.deleteItem", "item-1", "conversation-1") !== null;
+   * }
+   * ```
+   */
+  public findSaving(module: string, action: string, subject: string | null, scope: string): Promise<string | null> | null;
+
+  /**
    * Keeps an answer in place of any with the same four.
    *
    * @param module The module's id.
@@ -18496,19 +18638,20 @@ export declare class RememberedPermissionStore {
    * @param subject The subject, or `null`.
    * @param scope The scope.
    * @param decision `AllowedAlways` or `DeniedAlways`.
+   * @returns A promise of null once the answer is on the disk, or of why it isn't. It never rejects.
    * @example
    * ```ts
    * import { PermissionDecision, type RememberedPermissionStore } from "@noldova/desktop.runtime";
    *
-   * export function allow(store: RememberedPermissionStore): void {
-   *   store.remember("notes", "notes.deleteItem", "item-1", "conversation-1", PermissionDecision.AllowedAlways);
+   * export function allowAsync(store: RememberedPermissionStore): Promise<string | null> {
+   *   return store.remember("notes", "notes.deleteItem", "item-1", "conversation-1", PermissionDecision.AllowedAlways);
    * }
    * ```
    */
-  public remember(module: string, action: string, subject: string | null, scope: string, decision: PermissionDecision): void;
+  public remember(module: string, action: string, subject: string | null, scope: string, decision: PermissionDecision): Promise<string | null>;
 
   /**
-   * Lists the answers it can read.
+   * Lists the answers it can read that are on the disk.
    *
    * @returns The answers, oldest first.
    * @example
@@ -18537,6 +18680,36 @@ export declare class RememberedPermissionStore {
    * ```
    */
   public forget(id: string): RememberedPermission | null;
+
+  /**
+   * Tries every owed denial and removal at once and waits for them.
+   *
+   * @returns A promise that resolves once all are saved.
+   * @throws {ChangesNotSavedException} asynchronously when one still can't be saved.
+   * @example
+   * ```ts
+   * import type { RememberedPermissionStore } from "@noldova/desktop.runtime";
+   *
+   * export function waitAsync(store: RememberedPermissionStore): Promise<void> {
+   *   return store.savedAsync();
+   * }
+   * ```
+   */
+  public savedAsync(): Promise<void>;
+
+  /**
+   * Tries every owed denial and removal a last time, as the runtime stops.
+   *
+   * @example
+   * ```ts
+   * import type { RememberedPermissionStore } from "@noldova/desktop.runtime";
+   *
+   * export function stop(store: RememberedPermissionStore): void {
+   *   store.end();
+   * }
+   * ```
+   */
+  public end(): void;
 }
 
 /**
@@ -18550,6 +18723,8 @@ export declare class PermissionCenter {
    * @param permissionsModule The id of the module that may answer and manage remembered answers, from
    * `desktop.product.permissionsModule`; `null` by default, so that every request is denied.
    * @param waitMilliseconds How long a request waits for its answer before it expires; 5 minutes by default.
+   * @param saveWaitMilliseconds How long an "allow always" waits to be saved before it allows this call only; 30
+   * seconds by default.
    * @example
    * ```ts
    * import { PermissionCenter } from "@noldova/desktop.runtime";
@@ -18557,7 +18732,7 @@ export declare class PermissionCenter {
    * export const center = new PermissionCenter("notes");
    * ```
    */
-  public constructor(permissionsModule?: string | null, waitMilliseconds?: number);
+  public constructor(permissionsModule?: string | null, waitMilliseconds?: number, saveWaitMilliseconds?: number);
 
   /**
    * True while a registered answerer supports person-only requests.
@@ -18695,6 +18870,38 @@ export declare class PermissionCenter {
    * ```
    */
   public revoke(module: string, id: string): boolean;
+
+  /**
+   * See {@link IPermissionsContext.savedAsync}.
+   *
+   * @param module The id of the asking module.
+   * @returns A promise that resolves once every denial and revocation is on the disk.
+   * @throws {PermissionAccessException} asynchronously when the module isn't the permissions module, or no store is open.
+   * @throws {ChangesNotSavedException} asynchronously when one couldn't be saved now.
+   * @example
+   * ```ts
+   * import type { PermissionCenter } from "@noldova/desktop.runtime";
+   *
+   * export function waitAsync(center: PermissionCenter): Promise<void> {
+   *   return center.savedAsync("notes");
+   * }
+   * ```
+   */
+  public savedAsync(module: string): Promise<void>;
+
+  /**
+   * Tries what the store still owes a last time, as the runtime stops.
+   *
+   * @example
+   * ```ts
+   * import type { PermissionCenter } from "@noldova/desktop.runtime";
+   *
+   * export function stop(center: PermissionCenter): void {
+   *   center.end();
+   * }
+   * ```
+   */
+  public end(): void;
 
   /**
    * See {@link IPermissionsContext.onRevoked}.

@@ -6751,6 +6751,13 @@ export declare class ShellNotifications {
   public static readonly databaseDamaged: QualifiedName;
 
   /**
+   * `desktop.permissionNotSaved`: a revoked permission or a "deny always"
+   * could not be saved; one error that names all of them and goes away once
+   * every one is saved, as a restart could bring back the permission until then.
+   */
+  public static readonly permissionNotSaved: QualifiedName;
+
+  /**
    * Every kind above, in this order.
    *
    * @example

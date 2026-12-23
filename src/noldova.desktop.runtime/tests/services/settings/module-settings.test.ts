@@ -10,12 +10,14 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { QualifiedName, SettingDefinition, SettingKey, SettingLocality, SettingScope, SettingType, SettingValue } from "@noldova/desktop.protocol";
 import {
-  EventRegistry, MethodRegistry, ServiceRegistry, SettingNotReadableException, SettingNotWritableException, SettingScopeNotAllowedException, SettingScopeNotOwnedException, SettingUnknownException
+  ChangesNotSavedException, EventRegistry, MethodRegistry, ServiceRegistry, SettingNotReadableException, SettingNotWritableException, SettingScopeNotAllowedException, SettingScopeNotOwnedException, SettingUnknownException
 } from "@noldova/desktop.runtime";
 
 import { EventSinkFixture } from "../../fixtures/event-sink.fixture.js";
+import { HeldWriterFixture } from "../../fixtures/held-writer.fixture.js";
 import { ModuleContextFixture } from "../../fixtures/module-context.fixture.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
+import { WaitFixture } from "../../fixtures/wait.fixture.js";
 
 @TestClass
 export class ModuleSettingsTests {
@@ -50,6 +52,36 @@ export class ModuleSettingsTests {
   }
 
   @TestMethod
+  public async saysOnceItsChangesAreOnTheDiskAndFailsWhileTheLatestOfOneIsNot(): Promise<void> {
+    using held = new HeldWriterFixture();
+    await using settings = await SettingsFixture.createAsync(ModuleContextFixture.SETTINGS);
+    const context = ModuleContextFixture.create(settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry());
+    const folder = new SettingScope(QualifiedName.parse("notes.folder"), "f1");
+    await context.settings.savedAsync();
+    held.hold();
+
+    context.settings.write("notes.sortBy", "title");
+    context.settings.write("notes.sortBy", "date", folder);
+    const saved = context.settings.savedAsync();
+    await held.waitUntilHeldAsync();
+    const isPending = await WaitFixture.isPendingAsync(saved);
+    held.release();
+    await saved;
+    held.fail(2);
+    context.settings.write("notes.sortBy", "size");
+    const failure = await Assert.throwsAsync(() => context.settings.savedAsync(), ChangesNotSavedException);
+    context.settings.write("notes.sortBy", "color", folder);
+    await Assert.throwsAsync(() => context.settings.savedAsync(), ChangesNotSavedException);
+    context.settings.removeScope(folder);
+    context.settings.write("notes.sortBy", "date");
+    await context.settings.savedAsync();
+
+    Assert.isTrue(isPending);
+    Assert.areEqual(HeldWriterFixture.REASON, failure.reason);
+    Assert.areEqual("date,date", [context.settings.read("notes.sortBy"), context.settings.read("notes.sortBy", folder)].join(","));
+  }
+
+  @TestMethod
   public async followsAReadableSettingUntilWithdrawn(): Promise<void> {
     await using settings = await SettingsFixture.createAsync(ModuleContextFixture.SETTINGS);
     const context = ModuleContextFixture.create(settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry());
@@ -70,7 +102,7 @@ export class ModuleSettingsTests {
     const width = new SettingDefinition(QualifiedName.parse("tasks.width"), "tasks.width", "A setting.", SettingType.text(20), "a", SettingLocality.Device, [], "Page", "Group");
     await using settings = await SettingsFixture.createAsync([...ModuleContextFixture.SETTINGS, width]);
     const context = ModuleContextFixture.create(settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry());
-    const write = (device: string, value: string): void => settings.service.write(new SettingValue(new SettingKey(width.name, null, device), value));
+    const write = (device: string, value: string): void => void settings.service.write(new SettingValue(new SettingKey(width.name, null, device), value));
     const seen: string[] = [];
     write("d1", "b");
     write("d2", "c");

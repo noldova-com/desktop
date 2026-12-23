@@ -13,16 +13,12 @@ import { PermissionDecision } from "../../../src/enums/permission-decision.js";
 import { AnswererRegisteredException } from "../../../src/exceptions/answerer-registered.exception.js";
 import { PermissionsModuleOnlyException } from "../../../src/exceptions/permissions-module-only.exception.js";
 import type { PermissionRevocation } from "../../../src/models/permission-revocation.js";
-import { DataDirectory } from "../../../src/services/data-directory/data-directory.js";
-import { ShellDatabase } from "../../../src/services/database/shell-database.js";
-import { ShellMigrations } from "../../../src/services/database/shell-migrations.js";
-import { OwnershipLock } from "../../../src/services/ownership/ownership-lock.js";
 import { ModulePermissions } from "../../../src/services/permissions/module-permissions.js";
 import { PermissionCenter } from "../../../src/services/permissions/permission-center.js";
 import { RememberedPermissionStore } from "../../../src/services/permissions/remembered-permission-store.js";
 import { ModuleLogFixture } from "../../fixtures/module-log.fixture.js";
 import { PermissionAnswererFixture } from "../../fixtures/permission-answerer.fixture.js";
-import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
+import { ShellDatabaseFixture } from "../../fixtures/shell-database.fixture.js";
 
 @TestClass
 export class ModulePermissionsTests {
@@ -71,13 +67,11 @@ export class ModulePermissionsTests {
 
   @TestMethod
   public async registersNoAnswererAndListensForNoRevocationOnceItsPartHasDeactivated(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
-    using lock = OwnershipLock.acquire(new DataDirectory(folder.path));
-    using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
-    const store = new RememberedPermissionStore(database);
+    await using shell = await ShellDatabaseFixture.createAsync();
+    const store = new RememberedPermissionStore(shell.database);
     const center = new PermissionCenter(ModulePermissionsTests.APP);
     center.open(store);
-    store.remember(ModulePermissionsTests.APP, "app.sendItem", "item-1", "conversation-1", PermissionDecision.AllowedAlways);
+    await store.remember(ModulePermissionsTests.APP, "app.sendItem", "item-1", "conversation-1", PermissionDecision.AllowedAlways);
     const registrations: Disposable[] = [];
     const stopping = new AbortController();
     const permissions = new ModulePermissions(ModulePermissionsTests.APP, center, new ModuleLogFixture(), registrations, stopping.signal);
@@ -101,11 +95,9 @@ export class ModulePermissionsTests {
 
   @TestMethod
   public async refusesAnotherModuleTheAnswererAlsoOnceItsPartHasDeactivated(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
-    using lock = OwnershipLock.acquire(new DataDirectory(folder.path));
-    using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
+    await using shell = await ShellDatabaseFixture.createAsync();
     const center = new PermissionCenter(ModulePermissionsTests.APP);
-    center.open(new RememberedPermissionStore(database));
+    center.open(new RememberedPermissionStore(shell.database));
     const registrations: Disposable[] = [];
     const stopping = new AbortController();
     const permissions = new ModulePermissions(ModulePermissionsTests.NOTES, center, new ModuleLogFixture(), registrations, stopping.signal);
@@ -119,30 +111,27 @@ export class ModulePermissionsTests {
 
   @TestMethod
   public async refusesAnotherModuleTheAnswererTheListAndRevokingAndKeepsNoRegistration(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
-    using lock = OwnershipLock.acquire(new DataDirectory(folder.path));
-    using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
+    await using shell = await ShellDatabaseFixture.createAsync();
     const center = new PermissionCenter(ModulePermissionsTests.APP);
-    center.open(new RememberedPermissionStore(database));
+    center.open(new RememberedPermissionStore(shell.database));
     const registrations: Disposable[] = [];
     const permissions = new ModulePermissions(ModulePermissionsTests.NOTES, center, new ModuleLogFixture(), registrations, new AbortController().signal);
 
     Assert.throws(() => permissions.registerAnswerer(new PermissionAnswererFixture()), PermissionsModuleOnlyException);
     Assert.throws(() => permissions.listRemembered(), PermissionsModuleOnlyException);
     Assert.throws(() => permissions.revoke("any"), PermissionsModuleOnlyException);
+    await Assert.throwsAsync(() => permissions.savedAsync(), PermissionsModuleOnlyException);
     Assert.areEqual(0, registrations.length);
   }
 
   @TestMethod
   public async listsAndRevokesTheRememberedAnswersAndTellsTheirModulesListenerUntilItsRegistrationEnds(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
-    using lock = OwnershipLock.acquire(new DataDirectory(folder.path));
-    using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
-    const store = new RememberedPermissionStore(database);
+    await using shell = await ShellDatabaseFixture.createAsync();
+    const store = new RememberedPermissionStore(shell.database);
     const center = new PermissionCenter(ModulePermissionsTests.APP);
     center.open(store);
-    store.remember(ModulePermissionsTests.NOTES, "notes.deleteItem", "item-1", "conversation-1", PermissionDecision.AllowedAlways);
-    store.remember(ModulePermissionsTests.NOTES, "notes.deleteItem", "item-2", "conversation-1", PermissionDecision.DeniedAlways);
+    await store.remember(ModulePermissionsTests.NOTES, "notes.deleteItem", "item-1", "conversation-1", PermissionDecision.AllowedAlways);
+    await store.remember(ModulePermissionsTests.NOTES, "notes.deleteItem", "item-2", "conversation-1", PermissionDecision.DeniedAlways);
     const app = new ModulePermissions(ModulePermissionsTests.APP, center, new ModuleLogFixture(), [], new AbortController().signal);
     const notesRegistrations: Disposable[] = [];
     const notes = new ModulePermissions(ModulePermissionsTests.NOTES, center, new ModuleLogFixture(), notesRegistrations, new AbortController().signal);
@@ -158,6 +147,7 @@ export class ModulePermissionsTests {
     for (const registration of notesRegistrations)
       registration[Symbol.dispose]();
     const isSecondRevoked = app.revoke(second.id);
+    await app.savedAsync();
 
     Assert.areEqual(2, listed.length);
     Assert.areEqual(1, notesRegistrations.length);
@@ -166,5 +156,6 @@ export class ModulePermissionsTests {
     Assert.isTrue(isSecondRevoked);
     Assert.areEqual(`notes.deleteItem|${String(first.subject)}|conversation-1`, revocations.map(t => `${t.action}|${String(t.subject)}|${t.scope}`).join(","));
     Assert.areEqual(0, app.listRemembered().length);
+    Assert.areEqual(0, new RememberedPermissionStore(shell.database).list().length);
   }
 }

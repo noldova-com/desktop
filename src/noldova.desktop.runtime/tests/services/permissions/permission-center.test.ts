@@ -45,8 +45,8 @@ export class PermissionCenterTests {
   public asksThePersonWithoutReadingOrWritingEvenWhenAnAllowOrDenyMatches(): Promise<void> {
     return PermissionCenterTests.withCenterAsync(async (center, store) => {
       const request = PermissionCenterTests.PERSONAL;
-      store.remember("notes", request.action, "item-1", "one", PermissionDecision.AllowedAlways);
-      store.remember("notes", request.action, "item-1", "two", PermissionDecision.DeniedAlways);
+      await store.remember("notes", request.action, "item-1", "one", PermissionDecision.AllowedAlways);
+      await store.remember("notes", request.action, "item-1", "two", PermissionDecision.DeniedAlways);
       const reads = mock.method(store, "find");
       const writes = mock.method(store, "remember");
       const answerer = new PermissionAnswererFixture(undefined, true);
@@ -207,7 +207,7 @@ export class PermissionCenterTests {
       const request = { ...PermissionCenterTests.REQUEST, isRememberedOnly: true };
 
       const unknown = await PermissionCenterTests.requestAsync(center, request, "conversation-1", "notes", log);
-      store.remember("notes", request.action, request.subject ?? null, "conversation-1", PermissionDecision.AllowedAlways);
+      await store.remember("notes", request.action, request.subject ?? null, "conversation-1", PermissionDecision.AllowedAlways);
       const known = await PermissionCenterTests.requestAsync(center, request);
 
       PermissionCenterTests.assertOutcome(PermissionDecision.Denied, false, unknown);

@@ -6,12 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
+import type { SettingColumns } from "./setting-columns.js";
 
-export class PendingWindowState {
+export class SettingRow {
+  public readonly columns: SettingColumns;
   public readonly text: string | null;
 
-  public constructor(text: string | null) {
+  public constructor(columns: SettingColumns, text: string | null) {
+    this.columns = columns;
     this.text = text;
   }
 }

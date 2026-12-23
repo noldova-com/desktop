@@ -613,7 +613,7 @@ export class ModuleContextTests {
     center.open(store);
     const named = ModuleContextTests.contextWithPermissions(settings, center);
     const other = ModuleContextTests.contextWithPermissions(settings, new PermissionCenter("app"));
-    store.remember("notes", "notes.deleteItem", null, "conversation-1", PermissionDecision.AllowedAlways);
+    await store.remember("notes", "notes.deleteItem", null, "conversation-1", PermissionDecision.AllowedAlways);
     const revoked: string[] = [];
     named.permissions.onRevoked(t => revoked.push(t.action));
 
@@ -626,7 +626,7 @@ export class ModuleContextTests {
     Assert.throws(() => other.permissions.revoke(remembered.id), PermissionsModuleOnlyException);
     named[Symbol.dispose]();
     center.registerAnswerer("notes", new PermissionAnswererFixture(), named.log);
-    store.remember("notes", "notes.deleteItem", null, "conversation-1", PermissionDecision.AllowedAlways);
+    await store.remember("notes", "notes.deleteItem", null, "conversation-1", PermissionDecision.AllowedAlways);
     center.revoke("notes", center.listRemembered("notes")[0]?.id ?? String.empty);
 
     Assert.isTrue(isRevoked);

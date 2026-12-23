@@ -255,12 +255,9 @@ export class Resources {
     "INSERT INTO setting_values (name, scope_name, scope_id, device, value) SELECT 'desktop.doNotDisturb', '', '', device, 'true' FROM quiet_devices";
   public static readonly createSettingScopesStatement: string =
     "CREATE TABLE setting_scopes (scope_name TEXT NOT NULL, scope_id TEXT NOT NULL, parent_name TEXT NOT NULL, parent_id TEXT NOT NULL, PRIMARY KEY (scope_name, scope_id)) STRICT";
-  public static readonly readSettingStatement: string = "SELECT value FROM setting_values WHERE name = ? AND scope_name = ? AND scope_id = ? AND device = ?";
-  public static readonly readSettingDevicesStatement: string = "SELECT device, value FROM setting_values WHERE name = ? AND scope_name = '' AND scope_id = '' AND device <> ''";
   public static readonly writeSettingStatement: string =
     "INSERT INTO setting_values (name, scope_name, scope_id, device, value) VALUES (?, ?, ?, ?, ?) ON CONFLICT (name, scope_name, scope_id, device) DO UPDATE SET value = excluded.value";
   public static readonly resetSettingStatement: string = "DELETE FROM setting_values WHERE name = ? AND scope_name = ? AND scope_id = ? AND device = ?";
-  public static readonly readScopeParentStatement: string = "SELECT parent_name, parent_id FROM setting_scopes WHERE scope_name = ? AND scope_id = ?";
   public static readonly writeScopeParentStatement: string =
     "INSERT INTO setting_scopes (scope_name, scope_id, parent_name, parent_id) VALUES (?, ?, ?, ?) ON CONFLICT (scope_name, scope_id) DO UPDATE SET parent_name = excluded.parent_name, parent_id = excluded.parent_id";
   public static readonly removeScopeParentStatement: string = "DELETE FROM setting_scopes WHERE scope_name = ? AND scope_id = ?";
@@ -269,6 +266,9 @@ export class Resources {
   public static readonly settingsFromArgument: string = "--settings-from";
   public static readonly removeScopeValuesStatement: string = "DELETE FROM setting_values WHERE scope_name = ? AND scope_id = ?";
   public static readonly deviceColumn: string = "device";
+  public static readonly windowColumn: string = "window";
+  public static readonly scopeNameColumn: string = "scope_name";
+  public static readonly scopeIdColumn: string = "scope_id";
   public static readonly parentNameColumn: string = "parent_name";
   public static readonly parentIdColumn: string = "parent_id";
   public static readonly applicationScope: string = String.empty;
@@ -279,6 +279,7 @@ export class Resources {
     [WindowStateKind.Bounds]: "bounds",
     [WindowStateKind.Layout]: "layout"
   };
+  public static readonly readWindowStatesStatement: string = "SELECT device, window, bounds, layout FROM window_states";
   public static readonly forgetWindowStateStatement: string = "DELETE FROM window_states WHERE device = ? AND window = ?";
   public static readonly databaseBusyTimeout: number = 30_000;
   public static readonly flushRetryPause: number = 5;
@@ -407,26 +408,29 @@ export class Resources {
     "  database = null;",
     "  open?.close();",
     "};",
-    "const save = changes => {",
+    "const save = write => {",
     "  if (database === null) {",
     "    database = new DatabaseSync(workerData.file, { timeout: workerData.timeout });",
     "    for (const setting of workerData.settings)",
     "      database.exec(setting);",
     "  }",
+    "  database.exec(write.synchronous);",
     "  database.exec(workerData.begin);",
-    "  for (const change of changes)",
+    "  for (const change of write.changes)",
     "    database.prepare(change.statement).run(...change.values);",
+    "  if (write.isRewriting)",
+    "    database.exec(`${workerData.version} = ${database.prepare(workerData.version).get().user_version}`);",
     "  database.exec(workerData.commit);",
     "};",
-    "parentPort.on('message', changes => {",
-    "  if (changes === null) {",
+    "parentPort.on('message', write => {",
+    "  if (write === null) {",
     "    close();",
     "    parentPort.close();",
     "    return;",
     "  }",
     "  let failure = null;",
     "  try {",
-    "    save(changes);",
+    "    save(write);",
     "  } catch (error) {",
     "    failure = error.message;",
     "    close();",
@@ -468,6 +472,13 @@ export class Resources {
   ].join("\n");
   public static readonly shellLogWriteLimit: number = 250;
   public static readonly shellLogPause: number = 1_000;
+  public static readonly shellRetryPause: number = 5_000;
+  public static readonly settingValuesTable: string = "settings";
+  public static readonly settingScopesTable: string = "settings' scopes";
+  public static readonly windowStatesTable: string = "windows' states";
+  public static readonly recentCommandsTable: string = "recent commands";
+  public static readonly rememberedPermissionsTable: string = "remembered permissions";
+  public static readonly secretsTable: string = "secrets";
   public static readonly errorCodeField: "errcode" = "errcode";
   public static readonly busyErrorCode: number = 5;
   public static readonly sqliteErrorCode: string = "ERR_SQLITE_ERROR";
@@ -1221,7 +1232,7 @@ export class Resources {
   public static readonly recentCommandsMigration: string = "recent-commands";
   public static readonly createRecentCommandsStatement: string =
     "CREATE TABLE recent_commands (device TEXT NOT NULL, id TEXT NOT NULL, used INTEGER NOT NULL, PRIMARY KEY (device, id)) STRICT";
-  public static readonly readRecentCommandsStatement: string = "SELECT id FROM recent_commands WHERE device = ? ORDER BY used DESC";
+  public static readonly readRecentCommandsStatement: string = "SELECT device, id FROM recent_commands ORDER BY device, used DESC";
   public static readonly recordRecentCommandStatement: string =
     "INSERT INTO recent_commands (device, id, used) SELECT ?1, ?2, COALESCE(MAX(used), 0) + 1 FROM recent_commands WHERE device = ?1 " +
     "ON CONFLICT (device, id) DO UPDATE SET used = excluded.used";
@@ -1232,22 +1243,18 @@ export class Resources {
     "CREATE TABLE remembered_permissions (id TEXT PRIMARY KEY, module TEXT NOT NULL, action TEXT NOT NULL, subject TEXT, scope TEXT NOT NULL, " +
     "decision TEXT NOT NULL, remembered INTEGER NOT NULL) STRICT";
   public static readonly indexRememberedPermissionsStatement: string = "CREATE INDEX remembered_permissions_match ON remembered_permissions (module, action, scope)";
-  public static readonly findRememberedPermissionStatement: string =
-    "SELECT decision FROM remembered_permissions WHERE module = ? AND action = ? AND subject IS ? AND scope = ? ORDER BY remembered DESC LIMIT 1";
   public static readonly forgetMatchingPermissionsStatement: string = "DELETE FROM remembered_permissions WHERE module = ? AND action = ? AND subject IS ? AND scope = ?";
   public static readonly rememberPermissionStatement: string =
     "INSERT INTO remembered_permissions (id, module, action, subject, scope, decision, remembered) VALUES (?, ?, ?, ?, ?, ?, ?)";
   public static readonly listRememberedPermissionsStatement: string =
     "SELECT id, module, action, subject, scope, decision, remembered FROM remembered_permissions ORDER BY remembered, id";
-  public static readonly readRememberedPermissionStatement: string =
-    "SELECT id, module, action, subject, scope, decision, remembered FROM remembered_permissions WHERE id = ?";
   public static readonly forgetRememberedPermissionStatement: string = "DELETE FROM remembered_permissions WHERE id = ?";
   public static readonly secretsMigration: string = "secrets";
   public static readonly createSecretsStatement: string =
     "CREATE TABLE secrets (device TEXT NOT NULL, module TEXT NOT NULL, name TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (device, module, name)) STRICT";
+  public static readonly readSecretsStatement: string = "SELECT device, module, name, value FROM secrets";
   public static readonly saveSecretStatement: string =
     "INSERT INTO secrets (device, module, name, value) VALUES (?, ?, ?, ?) ON CONFLICT (device, module, name) DO UPDATE SET value = excluded.value";
-  public static readonly readSecretStatement: string = "SELECT value FROM secrets WHERE device = ? AND module = ? AND name = ?";
   public static readonly removeSecretStatement: string = "DELETE FROM secrets WHERE device = ? AND module = ? AND name = ?";
   public static readonly actionColumn: string = "action";
   public static readonly subjectColumn: string = "subject";
@@ -1699,6 +1706,14 @@ export class Resources {
   public static readonly resumeAgentControlIcon: string = "play_circle";
   public static readonly personStoppedAgents: string = "The person stopped agent control.";
   public static readonly permissionWaitMilliseconds: number = 5 * 60_000;
+  public static readonly permissionSaveWait: number = 30_000;
+  public static readonly permissionSaveUnfinished: string = "the disk hasn't saved it yet";
+  public static readonly permissionsOwedTitle: string = "Couldn't save a permission change";
+  public static readonly permissionsOwedKey: string = "owed";
+  public static readonly maximumOwedPermissionsNamed: number = 3;
+  public static readonly maximumOwedSubjectLength: number = 60;
+  public static readonly unshownCharacterPattern: RegExp = /[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
+  public static readonly actionWordPattern: RegExp = /(?=[A-Z])/u;
   public static readonly maximumPermissionSubjectLength: number = 1024;
   public static readonly maximumPermissionTitleLength: number = 200;
   public static readonly maximumPermissionDetails: number = 64;
@@ -2651,6 +2666,22 @@ export class Resources {
     return `The runtime could not note that the damage of the backup ${file} was seen, so the next start reports it again: ${reason}\n`;
   }
 
+  public static formatOwedPermission(module: string, action: string, subject: string | null): string {
+    const words = action.slice(action.indexOf(Resources.permissionActionSeparator) + 1).split(Resources.actionWordPattern).join(" ").toLowerCase();
+    if (Object.isNull(subject))
+      return `${module}: ${words}`;
+    const characters = [...subject];
+    const shown = characters.slice(0, Resources.maximumOwedSubjectLength).join(String.empty)
+      .replace(Resources.unshownCharacterPattern, t => `\\u{${Number(t.codePointAt(0)).toString(16).toUpperCase()}}`);
+    return `${module}: ${words} (${shown}${characters.length > Resources.maximumOwedSubjectLength ? "\u2026" : String.empty})`;
+  }
+
+  public static formatPermissionsOwedText(names: readonly string[]): string {
+    const more = names.length - Resources.maximumOwedPermissionsNamed;
+    const named = [...names.slice(0, Resources.maximumOwedPermissionsNamed), ...more > 0 ? [`${more} more`] : []].join("; ");
+    return `Removed or denied now, but may be allowed again after a restart: ${named}. Saving is tried again every few seconds.`;
+  }
+
   public static formatDatabaseDamagedTitle(name: string): string {
     return `${name}'s database is damaged`;
   }
@@ -3037,9 +3068,40 @@ export class Resources {
     return `The module ${module} already registered an answerer for permission requests.`;
   }
 
-  public static formatReadWindowState(kind: WindowStateKind): string {
-    const column = Resources.windowStateColumns[kind];
-    return `SELECT ${column} AS value FROM window_states WHERE device = ? AND window = ?`;
+  public static formatShellTableNotRead(name: string, reason: string): string {
+    return `The runtime could not read the ${name} as it started, so it reads them once they are asked for: ${reason}\n`;
+  }
+
+  public static formatChangesNotSaved(reason: string): string {
+    return `Not everything could be saved: ${reason}`;
+  }
+
+  public static formatSettingNotSaved(name: string, reason: string): string {
+    return `The setting ${name} could not be saved, so it is as it was last saved: ${reason}`;
+  }
+
+  public static formatScopeNotSaved(scope: string, reason: string): string {
+    return `The change of the scope ${scope} could not be saved, so its settings are as they were last saved: ${reason}`;
+  }
+
+  public static formatSettingListenerFailed(name: string, reason: string): string {
+    return `A listener failed to hear that the setting ${name} is as it was last saved: ${reason}`;
+  }
+
+  public static formatSecretNotSaved(name: string, reason: string): string {
+    return `The secret ${name} could not be saved, so nothing changed: ${reason}`;
+  }
+
+  public static formatSecretNotRemoved(name: string, reason: string): string {
+    return `The secret ${name} could not be removed, so it is still saved: ${reason}`;
+  }
+
+  public static formatRecentCommandNotSaved(command: string, reason: string): string {
+    return `The runtime could not save the use of the command ${command}: ${reason}\n`;
+  }
+
+  public static formatPermissionsOwed(reason: string): string {
+    return `The runtime could not save that a permission was removed or denied; it counts, and saving is tried again: ${reason}\n`;
   }
 
   public static formatWindowStateNotSaved(window: string, reason: string): string {

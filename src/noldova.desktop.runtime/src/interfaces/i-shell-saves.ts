@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { ShellSaveKind } from "../enums/shell-save-kind.js";
 import type { ShellChange } from "../models/shell-change.js";
 
 export interface IShellSaves {
@@ -13,7 +14,7 @@ export interface IShellSaves {
 
   start(): void;
 
-  saveAsync(changes: readonly ShellChange[], isLasting: boolean): Promise<string | null>;
+  saveAsync(changes: readonly ShellChange[], kind: ShellSaveKind): Promise<string | null>;
 
   settledAsync(): Promise<void>;
 
