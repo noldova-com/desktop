@@ -2,6 +2,7 @@ node_modules/
 /_build/
 /_packages/
 .angular/
+**/.vitest/attachments/
 *.log
 .env
 .DS_Store
