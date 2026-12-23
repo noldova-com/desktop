@@ -8,12 +8,13 @@
 
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { mock } from "node:test";
 import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Failure, FailureCode, Response } from "@noldova/desktop.protocol";
+import { Event, Failure, FailureCode, Response, ShellEvents } from "@noldova/desktop.protocol";
 import { FolderCreation } from "@noldova/desktop.runtime";
 import type { IIpcEvent } from "@noldova/desktop.electron";
 
@@ -398,6 +399,62 @@ export class WindowListTests {
 
     Assert.isTrue(isAlone);
     Assert.areEqual("Ask", WindowListTests.closeRequestsOf(electron).map(t => t.kind).join(","));
+    Assert.isTrue(electron.windows.every(t => !t.isGone));
+  }
+
+  @TestMethod
+  public async keepsOnlyTheWindowThatStoppedTheQuitWhenBothAreClosedWhileItAsks(): Promise<void> {
+    for (const phase of ["Ask", "Save"]) {
+      const files = new FakeDeviceFiles();
+      const electron = new FakeElectron();
+      electron.answersCloseAsks = phase === "Save";
+      await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(new FakeRuntimeConnection()), electron, undefined, undefined, files);
+      await WindowListTests.openSecondAsync(electron, files);
+      const asksOf = (kind: string): readonly SentCloseRequest[] => WindowListTests.closeRequestsOf(electron).filter(t => t.kind === kind);
+
+      electron.app.quit();
+      await Condition.waitAsync(() => asksOf(phase).length === (phase === "Ask" ? 1 : 2));
+      for (const window of electron.windows)
+        window.close();
+      for (const [index, asked] of asksOf(phase).entries())
+        electron.ipcMain.invoke("desktop:closeAnswer", WindowListTests.event(asked.window), asked.requestId, index > 0);
+      const kept = asksOf(phase)[0]?.window;
+      await Condition.waitAsync(() => asksOf("Close").length > 0);
+      for (const asked of asksOf("Close"))
+        electron.ipcMain.invoke("desktop:closeAnswer", WindowListTests.event(asked.window), asked.requestId, true);
+      await Condition.waitAsync(() => electron.windows.some(t => t.isGone));
+      await setImmediate();
+
+      Assert.areEqual(String(kept), electron.windows.filter(t => !t.isGone).map(t => t.webContents.id).join(","), phase);
+      Assert.isFalse(asksOf("Close").some(t => t.window === kept), phase);
+    }
+  }
+
+  @TestMethod
+  public async tellsTheRuntimeASaveFailedWhenAnotherWindowWasKeptOpenForItsText(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const launcher = new FakeRuntimeLauncher(connection);
+    const files = new FakeDeviceFiles();
+    const electron = await WindowListTests.startAsync("linux", launcher, undefined, undefined, undefined, files);
+    await WindowListTests.openSecondAsync(electron, files);
+    const savesOf = (): readonly SentCloseRequest[] => WindowListTests.closeRequestsOf(electron).filter(t => t.kind === "Save");
+    electron.ipcMain.invoke("desktop:setUnsavedText", WindowListTests.event(1), true);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      launcher.listener?.onEvent(new Event(ShellEvents.quitting, null));
+      await Condition.waitAsync(() => savesOf().length === 2);
+      const failing = savesOf().find(t => t.window === 2);
+      electron.ipcMain.invoke("desktop:closeAnswer", WindowListTests.event(2), failing?.requestId, false);
+      mock.timers.tick(5_000);
+      await Condition.waitAsync(() => electron.dialog.boxes.length === 1);
+      electron.dialog.pendingBoxes[0]?.({ response: 0, checkboxChecked: false });
+      await Condition.waitAsync(() => connection.calls.includes("desktop.quitAnswered"));
+    }
+    finally {
+      mock.timers.reset();
+    }
+
+    Assert.areEqual(JSON.stringify([{ answer: "SaveFailed" }]), JSON.stringify(WindowListTests.payloadsOf(connection, "desktop.quitAnswered")));
     Assert.isTrue(electron.windows.every(t => !t.isGone));
   }
 

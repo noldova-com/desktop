@@ -368,6 +368,29 @@ describe("WindowPartHostService", () => {
     expect(["desktop.settings", "desktop.modules"].map(t => labels.of(new DocumentTab(t))).map(t => [t.title, t.icon])).toEqual([["Settings", "settings"], ["Modules", "extension"]]);
   });
 
+  it("reports a failed notification of unsaved text to the window error handler", async () => {
+    const failure = new Error("The page lost its connection");
+    vi.spyOn(bridge, "setUnsavedText").mockRejectedValueOnce(failure);
+    const notes = new WindowPartFixture("notes", log, t => t.registerUnsavedText());
+    start([source("notes", notes)], [status("notes")]);
+
+    await vi.waitFor(() => expect(errors).toEqual([failure]));
+  });
+
+  it("reports each unsaved edit and the last release across parts", async () => {
+    const releases: (() => void)[] = [];
+    const notes = new WindowPartFixture("notes", log, t => releases.push(t.registerUnsavedText()));
+    const clock = new WindowPartFixture("clock", log, t => releases.push(t.registerUnsavedText()));
+    start([source("notes", notes), source("clock", clock)], [status("notes"), status("clock")]);
+
+    await vi.waitFor(() => expect(releases).toHaveLength(2));
+    releases[0]?.();
+    releases[0]?.();
+    expect(bridge.unsavedText).toEqual([true, true]);
+    releases[1]?.();
+    expect(bridge.unsavedText).toEqual([true, true, false]);
+  });
+
   it("lists the save steps of the active parts that registered any, by module", async () => {
     const save = (): Promise<void> => Promise.resolve();
     const notes = new WindowPartFixture("notes", log, t => {

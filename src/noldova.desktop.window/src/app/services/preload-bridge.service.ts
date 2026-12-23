@@ -118,6 +118,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.holdClose(requestId);
   }
 
+  public setUnsavedTextAsync(hasUnsavedText: boolean): Promise<boolean> {
+    return this.bridge.setUnsavedText(hasUnsavedText);
+  }
+
   public onUpdateSaveRequest(listener: (requestId: string) => void): () => void {
     return this.bridge.onUpdateSaveRequest(listener);
   }
@@ -685,6 +689,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onCloseRequest))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.answerClose))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.holdClose))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.setUnsavedText))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onUpdateSaveRequest))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.answerUpdateSave))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readStartup))) &&

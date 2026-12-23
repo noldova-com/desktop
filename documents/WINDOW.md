@@ -148,7 +148,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A settings page, the placeholder of an empty document group and a palette are never the active document, and a layer over a web view is while its view's tab is.
   A module's settings page is shown while the Settings document is, so it reads false with the Settings tab behind another document.
   A hidden view tells its part it is hidden; when it shows again, it renders what changed and its focus and scroll positions come back.
-  A view hidden in its place keeps the position its content has by then, such as one it moved to because its lines wrap differently; the positions noted before are written back only into a view that left the page, or where the browser had lost them before the view rendered again.
+  A hidden view keeps the position its content has by then, such as one it moved to because its lines wrap differently, also when its tab moves to another group; the positions noted before are written back only where the browser had lost them before the view rendered again.
+  Positions are read before a change of the layout reaches the page, so a group that gets narrower in the same step, whose text then wraps into more lines, doesn't pass for content that moved.
+  A view that moves to another place, such as another tab group, gets them back once that place has its size, before the content's own work after the render, so the content moves on from there; a position its content was too short for is written again after that work, unless the content has moved meanwhile.
 - Choosing a document's or a view's tab with the pointer moves the focus into its content, to the element it last held there, else its first focusable element; until the content shows one, such as while its part activates, the focus stays on the tab and moves in once it does, for up to 10 seconds, unless first the focus moves elsewhere, the person clicks or presses a key outside the tab and its content, or another tab of that group is chosen.
   A module's web view is a page of its own, whose focus and presses the window doesn't see, so they don't end the wait.
   Choosing a tab with the keyboard in its tab row keeps the focus on the tab.
@@ -634,6 +636,18 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - Closing a window, and quitting, then wait for each window to save: the window runs the save steps its parts register with its own layout save.
   A part whose save fails keeps the app open and is reported as `desktop.saveFailed`; a part whose save hasn't settled after 4 seconds doesn't block closing and is reported as `desktop.saveUnfinished`.
   The main process waits at most 5 seconds for each window's answer, unless a document is asking.
+  A window part calls `registerUnsavedText()` for each draft and calls the returned function when it saves or discards that draft.
+  Calling it again does nothing, and deactivating a part releases its remaining registrations.
+  Only the presence of unsaved text goes to the main process.
+  If the page misses the deadline with any registration outstanding, a native dialog warns that closing now may lose unsaved text.
+  Keep open is the default, and Escape or a failed dialog keeps the window open too.
+  Only Close anyway permits closing on that timeout.
+  Overlapping requests and the save phases of one quit share the choice until the page registers another draft, clears its report or goes away; a draft registered after Close anyway is asked about again.
+  A page that recovers and clears its last registration while the question is open takes the question away, and the close or quit goes on.
+  After Keep open, a page that still doesn't respond brings the Wait and Reload question back.
+  Keep open during a quit answers the command line `Cancelled`, saying a window that hadn't finished saving was kept open.
+  A close of another window made while the quit was asking goes on once the quit has stopped; only a window whose own answer stopped the quit stays open.
+  With no registration, a timeout still permits closing.
 - A failed save of the layout is logged and closing goes on.
 - Quitting asks the runtime to stop as [RUNTIME.md](RUNTIME.md#work-and-quitting) says, and asks the person first when work is in progress; closing the window that asks answers Cancel, so the app stays open.
 - On Linux and macOS the main process quits this way on SIGTERM and SIGHUP.

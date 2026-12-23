@@ -190,6 +190,7 @@ describe("TabContentComponent", () => {
     forgetDocument: () => undefined,
     onDocumentClosed: () => () => undefined,
     onTabRenamed: () => () => undefined,
+    registerUnsavedText: () => () => undefined,
     registerCloseCheck: () => () => undefined,
     registerPathOpener: () => () => undefined,
     listOpenDocumentsAsync: () => Promise.resolve([]),

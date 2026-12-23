@@ -35,6 +35,20 @@ export class WebViewContentsRulesTests {
   }
 
   @TestMethod
+  public refusesASocketsCertificateErrorAsAPages(): void {
+    const contents = new FakeWebViewContents(31);
+    const refused: string[] = [];
+    const answers: boolean[] = [];
+
+    WebViewContentsRules.listen(contents, t => refused.push(t));
+    const isPrevented = contents.prevent("certificate-error", "wss://example.com/", "net::ERR_CERT_COMMON_NAME_INVALID", {}, (isTrusted: boolean) => answers.push(isTrusted));
+
+    Assert.isTrue(isPrevented);
+    Assert.areEqual("false", answers.join(","));
+    Assert.areEqual(1, refused.length);
+  }
+
+  @TestMethod
   public attachesTheDebuggerOnce(): void {
     const contents = new FakeWebViewContents(31);
 

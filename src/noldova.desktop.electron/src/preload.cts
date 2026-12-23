@@ -98,6 +98,7 @@ class Preload {
       onCloseRequest: (listener: (requestId: string, kind: string) => void): (() => void) => this.listen("closeRequest", listener),
       answerClose: (requestId: string, isSaved: boolean): Promise<boolean> => this.askAsync("closeAnswer", requestId, isSaved),
       holdClose: (requestId: string): Promise<boolean> => this.askAsync("closeHold", requestId),
+      setUnsavedText: (value: boolean): Promise<boolean> => this.askAsync("setUnsavedText", value),
       onUpdateSaveRequest: (listener: (requestId: string) => void): (() => void) => this.listen("updateSaveRequest", listener),
       answerUpdateSave: (requestId: string, problems: readonly string[]): Promise<boolean> => this.askAsync("updateSaveAnswer", requestId, problems),
       readStartup: (): Promise<unknown> => this.invokeAsync("readStartup"),

@@ -62,6 +62,8 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
 
   onDocumentClosed(name: string, listener: (instance: string) => void): () => void;
 
+  registerUnsavedText(): () => void;
+
   registerCloseCheck(name: string, check: (instance: string) => Promise<boolean>): () => void;
 
   onTabRenamed(name: string, listener: (instance: string, title: string) => void): () => void;

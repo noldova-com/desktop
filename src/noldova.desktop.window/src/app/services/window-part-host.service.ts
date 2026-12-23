@@ -169,6 +169,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly searchSourcesValue: WritableSignal<readonly SearchSourceContribution[]> = signal([]);
   private readonly revisionsValue: WritableSignal<ReadonlyMap<string, number>> = signal(new Map());
   private readonly changedModules: Set<string> = new Set();
+  private unsavedTextCount: number = 0;
   private connection: number = 0;
   private isReady: boolean = false;
   private isTimingStartup: boolean = this.bridge.isTimingStartup;
@@ -370,6 +371,15 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public onDocumentClosed(name: string, listener: (instance: string) => void): () => void {
     return this.documentInstances.onClosed(name, listener);
+  }
+
+  public registerUnsavedText(): () => void {
+    this.unsavedTextCount++;
+    this.reportUnsavedText(true);
+    return () => {
+      if (--this.unsavedTextCount === 0)
+        this.reportUnsavedText(false);
+    };
   }
 
   public registerCloseCheck(name: string, check: (instance: string) => Promise<boolean>): () => void {
@@ -663,6 +673,10 @@ export class WindowPartHostService implements IWindowPartHost {
 
   private isConnected(connection: number): boolean {
     return this.isReady && this.connection === connection;
+  }
+
+  private reportUnsavedText(hasUnsavedText: boolean): void {
+    this.bridge.setUnsavedTextAsync(hasUnsavedText).catch((error: unknown) => this.errors.handleError(error));
   }
 
   private async reloadAsync(connection: number, report: ModuleStatusList | null = null): Promise<void> {

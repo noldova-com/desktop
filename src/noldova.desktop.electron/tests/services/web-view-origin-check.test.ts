@@ -15,11 +15,15 @@ export class WebViewOriginCheckTests {
   private static readonly ALLOWED: readonly string[] = ["https://example.com", "https://*.example.org", "http://localhost:4200", "http://192.168.1.2:8080", "https://local.test"];
 
   @TestMethod
-  public publicNavigationOnlyRelaxesThePageOriginMatch(): void {
+  public publicNavigationRelaxesOnlyTheOriginMatchOfPagesAndFrames(): void {
     const check = new WebViewOriginCheck(["https://local.test"], [4200]);
 
     Assert.isTrue(check.allowsNavigation("https://example.com/", [], false, true));
-    Assert.isFalse(check.allowsNavigation("https://example.com/", [], true, true));
+    Assert.isTrue(check.allowsNavigation("https://example.com/", [], true, true));
+    Assert.isFalse(check.allowsNavigation("https://example.com/", [], true));
+    Assert.isFalse(check.allowsNavigation("https://local.test/", [], true, true));
+    Assert.isFalse(check.allowsNavigation("http://192.168.1.2/", [], true, true));
+    Assert.isFalse(check.allowsNavigation("data:text/html,page", [], true, true));
     Assert.isFalse(check.allowsNavigation("https://local.test/", [], false, true));
     Assert.isTrue(check.allowsNavigation("https://local.test/", ["https://local.test"], false, true));
     Assert.isFalse(check.allowsNavigation("http://localhost:4200/", ["http://localhost:4200"], false, true));
@@ -27,6 +31,23 @@ export class WebViewOriginCheckTests {
     Assert.isFalse(check.allowsNavigation("https://user@example.com/", [], false, true));
     Assert.isFalse(check.allowsNavigation("file:///page", [], false, true));
     Assert.isFalse(check.allowsNavigation(`https://example.com/${"a".repeat(32768)}`, [], false, true));
+  }
+
+  @TestMethod
+  public publicSocketsRelaxOnlyTheOriginMatch(): void {
+    const check = new WebViewOriginCheck(["https://local.test"], [4200]);
+
+    Assert.isTrue(check.allowsRequest("wss://example.com/socket", [], true));
+    Assert.isFalse(check.allowsRequest("wss://example.com/socket", []));
+    Assert.isFalse(check.allowsRequest("ws://example.com/", [], true));
+    Assert.isTrue(check.allowsRequest("ws://example.com/", ["http://example.com"], true));
+    Assert.isFalse(check.allowsRequest("ws://example.com/", ["https://example.com"], true));
+    Assert.isFalse(check.allowsRequest("wss://local.test/socket", [], true));
+    Assert.isTrue(check.allowsRequest("wss://local.test/socket", ["https://local.test"], true));
+    Assert.isFalse(check.allowsRequest("ws://localhost:4200/", ["http://localhost:4200"], true));
+    Assert.isFalse(check.allowsRequest("ws://localhost:3000/", [], true));
+    Assert.isFalse(check.allowsRequest("ws://192.168.1.2/", [], true));
+    Assert.isFalse(check.allowsRequest("wss://user@example.com/", [], true));
   }
 
   @TestMethod
