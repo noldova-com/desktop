@@ -122,7 +122,7 @@ test.describe("the Modules document", () => {
       const next = window.locator(".nol-modules-row-current + .nol-modules-row");
       await next.hover();
       expect(await next.evaluate(t => (t.getBoundingClientRect().top - (t.previousElementSibling?.getBoundingClientRect().bottom ?? Number.NaN))
-        / Number.parseFloat(getComputedStyle(document.documentElement).fontSize))).toBeCloseTo(0.25, 1);
+        / Number.parseFloat(getComputedStyle(document.documentElement).fontSize))).toBeCloseTo(0.125, 2);
       await mainProcess.checkpointAsync(`modules-document-${mode.toLowerCase()}`);
     }
   });
