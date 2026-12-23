@@ -700,29 +700,6 @@ export class NodePtyTerminalsTests {
   }
 
   @TestMethod
-  @PlatformFixture.posixOnly()
-  public async tellsAForcedEndFromAnEndItCannotTellAboutWhenATerminalStops(): Promise<void> {
-    await using settings = await SettingsFixture.createAsync();
-    await using folder = await TemporaryFolderFixture.createAsync();
-    const processes = ProcessSupervisorFixture.createWith(settings, new ProcessSettings(300));
-    const deaf = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, NodePtyTerminalsTests.request(folder.path, [ProgramFixture.DEAF]));
-    const other = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, NodePtyTerminalsTests.request(folder.path, [ProgramFixture.DEAF]));
-    const output = NodePtyTerminalsTests.collect(deaf);
-    const otherOutput = NodePtyTerminalsTests.collect(other);
-    await Promise.all([ProcessSupervisorFixture.printedAsync(deaf, output, ProgramFixture.READY), ProcessSupervisorFixture.printedAsync(other, otherOutput, ProgramFixture.READY)]);
-
-    const isEnded = await deaf.stopAsync();
-    const stopping = processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
-    await new Promise<void>(resolve => setImmediate(resolve));
-    const isOtherEnded = await other.stopAsync();
-    const otherOutcome = other.stopOutcome;
-    await stopping;
-
-    Assert.areEqual("false Forced", `${isEnded} ${deaf.stopOutcome}`);
-    Assert.areEqual("true MayStillRun", `${isOtherEnded} ${otherOutcome}`);
-  }
-
-  @TestMethod
   public async endsARunningProgramItsOwnWayAndWhatAnEarlierRuntimeLeftRunning(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
@@ -1375,6 +1352,55 @@ export class ProcessSupervisorTerminalsTests {
     Assert.isTrue(
       ProcessSupervisorFixture.endsTheTree(settings.diagnostics.text, terminal, "It did not end within the grace period, so processes", "were ended forcefully."),
       settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async tellsAForcedEndOfATerminalWhoseProgramOutlivesItsConsoleAndTheHangup(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.createWith(settings, new ProcessSettings(300));
+    const library = new PseudoTerminalLibraryFixture();
+    library.outlivesConsole = true;
+    const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTerminalsTests.request(library, folder.path, [ProgramFixture.DEAF]));
+    const output = ProcessSupervisorTerminalsTests.collect(terminal);
+    await ProcessSupervisorFixture.printedAsync(terminal, output, ProgramFixture.READY);
+
+    const ended = await terminal.stopAsync();
+
+    Assert.areEqual("false Forced", `${ended} ${terminal.stopOutcome}`);
+  }
+
+  @TestMethod
+  public async cannotTellHowATerminalEndedThatItsModulesStopWasAlreadyEnding(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.create(settings);
+    const library = new PseudoTerminalLibraryFixture();
+    const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTerminalsTests.request(library, folder.path, [ProgramFixture.WAIT]));
+    const output = ProcessSupervisorTerminalsTests.collect(terminal);
+    await ProcessSupervisorFixture.printedAsync(terminal, output, ProgramFixture.READY);
+
+    const stopping = processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
+    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.length === 0);
+    const ended = await terminal.stopAsync();
+    await stopping;
+
+    Assert.areEqual("true MayStillRun", `${ended} ${terminal.stopOutcome}`);
+  }
+
+  @TestMethod
+  public async tellsHowAProgramEndedThatExitedByItselfOnceItsCheckAfterTheExitHasEnded(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.create(settings);
+    const library = new PseudoTerminalLibraryFixture();
+    const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTerminalsTests.request(library, folder.path, [ProgramFixture.EXIT, "0"]));
+
+    await terminal.exited;
+    const ended = await terminal.stopAsync();
+    await ProcessSupervisorFixture.waitForAsync(() => terminal.stopOutcome !== PseudoTerminalStopOutcome.MayStillRun);
+
+    Assert.areEqual("true Ended", `${ended} ${terminal.stopOutcome}`);
   }
 
   @TestMethod

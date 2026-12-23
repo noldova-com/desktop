@@ -13235,9 +13235,10 @@ export declare class PseudoTerminal {
    * @param readFolderAsync Reads the folder of the Command Prompt that waits for
    * input in the terminal of the process with the given id and start, or null;
    * by default it answers null.
-   * @param readStopOutcome Tells how the stop ended, once `stop` has resolved, or
-   * null to go by its answer, as by default: `Ended` for true and `MayStillRun`
-   * for false.
+   * @param readStopOutcome Tells how the stop ended, at each read of
+   * {@link PseudoTerminal.stopOutcome} once `stop` has settled, or null to go by
+   * its answer, as by default: `Ended` for true and `MayStillRun` for false or a
+   * rejection.
    * @example
    * ```ts
    * import { type IPseudoTerminalHandle, PseudoTerminal } from "@noldova/desktop.runtime";
@@ -13275,7 +13276,11 @@ export declare class PseudoTerminal {
    * can't tell: when the stop was rejected, when another stop, such as the
    * module's, was already ending the terminal, when the program had exited by
    * itself and left something running, and for a lasting pseudo-terminal the
-   * terminal host no longer holds. What a stop leaves running on purpose, such
+   * terminal host no longer holds. For a program that exited by itself, it is
+   * also `MayStillRun` while the runtime still checks what the program left,
+   * which a stop doesn't wait for; once that check has ended, it tells what the
+   * check found, so read it when it's needed instead of keeping an earlier
+   * answer. What a stop leaves running on purpose, such
    * as an app with a window of its own on Windows or a job that ignores the
    * hangup on macOS and Linux, doesn't count.
    *

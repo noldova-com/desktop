@@ -30,7 +30,7 @@ export class PseudoTerminal {
   private hasListened: boolean = false;
   private hasExitedValue: boolean = false;
   private stopping: Promise<boolean> | null = null;
-  private outcome: PseudoTerminalStopOutcome | null = null;
+  private answered: PseudoTerminalStopOutcome | null = null;
 
   public readonly program: string;
   public readonly started: Date;
@@ -69,7 +69,7 @@ export class PseudoTerminal {
   }
 
   public get stopOutcome(): PseudoTerminalStopOutcome | null {
-    return this.outcome;
+    return Object.isNull(this.answered) ? null : this.readStopOutcome(this) ?? this.answered;
   }
 
   public onOutput(listener: (text: string) => void): Registration {
@@ -125,11 +125,11 @@ export class PseudoTerminal {
   private async endAsync(): Promise<boolean> {
     try {
       const isEnded = await this.stop(this);
-      this.outcome = this.readStopOutcome(this) ?? (isEnded ? PseudoTerminalStopOutcome.Ended : PseudoTerminalStopOutcome.MayStillRun);
+      this.answered = isEnded ? PseudoTerminalStopOutcome.Ended : PseudoTerminalStopOutcome.MayStillRun;
       return isEnded;
     }
     catch (error) {
-      this.outcome = PseudoTerminalStopOutcome.MayStillRun;
+      this.answered = PseudoTerminalStopOutcome.MayStillRun;
       throw error;
     }
   }
