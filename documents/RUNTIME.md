@@ -519,6 +519,8 @@ SQLite holds every durable record.
   - A database and its `-wal`, `-shm` and `-journal` files are one set.
     From `Moving` on, the request holds the inode, size and time of the last change of every file of the old set and of the copy, and only a file with all three counts as that file.
     Every other file in the database's place, at the copy's name or in the damaged folder goes with the others beside it to a folder of its own, `<module>.sqlite-found-<timestamp>`, so files of two databases are never put together.
+    That holds for an empty file at the copy's name too: when the app ended right after it created its copy and before the request named it, the next start can't prove the file its own and keeps it there.
+    The person is told of every such folder that holds a file.
     The request names that folder and those files before the first of them moves, so a start after a cut-off finishes the move.
     The person is told where they are with `desktop.databaseNotRestored`, before the request goes.
   - A move gives the file a second name with a hard link, which fails when something has that name already, flushes the folder and then removes the first name.
