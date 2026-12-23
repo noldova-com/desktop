@@ -113,6 +113,20 @@ export class WindowControlsTests {
   }
 
   @TestMethod
+  public async quitsTheAppAsItsQuitDoesForATrustedWindowOnly(): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync("linux");
+    const quits = (): readonly string[] => electron.app.calls.filter(t => t.startsWith("quit"));
+
+    const refused = electron.ipcMain.invoke("desktop:windowAction", { sender: { id: 1 }, senderFrame: null }, "Quit");
+    const before = quits();
+    const answer = electron.ipcMain.invoke("desktop:windowAction", MainProcessStartFixture.trustedEvent("linux"), "Quit");
+    await MainProcessStartFixture.answerSaveAsync(electron, "linux", MainProcessStartFixture.firstWindow(electron), 1);
+    await Condition.waitAsync(() => electron.app.calls.includes("quit"));
+
+    Assert.areEqual(JSON.stringify([false, [], true, ["quit prevented", "quit"]]), JSON.stringify([refused, before, answer, quits()]));
+  }
+
+  @TestMethod
   public async minimizesTogglesMaximizedAndClosesItsOwnWindowWithTheThreeWindowActionsOnly(): Promise<void> {
     const electron = await MainProcessStartFixture.startReadyAsync("linux");
     const trusted = MainProcessStartFixture.trustedEvent("linux");

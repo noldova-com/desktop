@@ -250,6 +250,7 @@ export class MainProcess {
       actOnUpdate: t => this.updates.bridge.act(t),
       answerQuit: (open, choice) => this.updates.restart.answer(open, choice) || this.quits.coordinator.answer(open, choice),
       openWindowFrom: t => this.openFrom(t),
+      quit: () => electron.app.quit(),
       takeOpenPath: (open, hasOpener) => this.takeOpenPath(open, hasOpener)
     });
     this.events = new RuntimeEvents(this.windows, this.device, {

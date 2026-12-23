@@ -33,6 +33,7 @@ export class ShellMenus {
     new MenuPlace(Resources.tabMoveToMenu, Resources.moveToLabel, false, Resources.moveToGlyph),
     new MenuPlace(Resources.tabSplitMenu, Resources.splitLabel, false, Resources.splitGlyph),
     new MenuPlace(Resources.tabDockMenu, Resources.dockLabel, false, Resources.dockGlyph),
+    new MenuPlace(Resources.panelsMenu, Resources.panelsMenuTitle, false),
     new MenuPlace(Resources.toolbarsMenu, Resources.toolbarsMenuTitle, false),
     new MenuPlace(Resources.toolbarMenu, Resources.toolbarMenuTitle, false),
     new MenuPlace(Resources.layoutMenu, Resources.layoutMenuTitle, false, Resources.layoutMenuGlyph)
@@ -50,6 +51,8 @@ export class ShellMenus {
     new MenuGroup(Resources.docksGroup, Resources.viewMenu, false,
       Object.values(DockSide).map(t => MenuItem.ofCommand(Resources.toggleDockCommands[t], {}, Resources.dockRowLabels[t]))),
     new MenuGroup(Resources.maximizeDockGroup, Resources.viewMenu, false, [MenuItem.ofCommand(Resources.maximizeDockCommand)]),
+    MenuGroup.dynamic(Resources.viewPanelsGroup, Resources.viewMenu, false),
+    MenuGroup.dynamic(Resources.panelListGroup, Resources.panelsMenu, false),
     new MenuGroup(Resources.bottomDockGroup, Resources.viewMenu, true, Object.values(BottomDockSpan).map(t => MenuItem.ofCommand(Resources.bottomSpanCommands[t]))),
     new MenuGroup(Resources.groupsGroup, Resources.viewMenu, false, [
       MenuItem.ofCommand(Resources.splitTabCommands[PanelEdge.Right], {}, Resources.splitLabels[PanelEdge.Right]),
@@ -107,6 +110,7 @@ export class ShellMenus {
     return new MenuDeclarations(Resources.shellOwner, [...ShellMenus.PLACES, new MenuPlace(Resources.appMenu, ProductName.current, false)], isMac
       ? [updates, ShellMenus.FIELD_SPELLING, ShellMenus.FIELD_EDITING, ...ShellMenus.GROUPS]
       : [updates, ShellMenus.EDITING, ShellMenus.FIELD_SPELLING, ShellMenus.FIELD_EDITING, ...ShellMenus.GROUPS,
+        new MenuGroup(Resources.quitGroup, Resources.fileMenu, false, [MenuItem.ofCommand(Resources.quitCommand)]),
         new MenuGroup(Resources.aboutGroup, Resources.helpMenu, false, [MenuItem.ofCommand(Resources.openAboutCommand)])]);
   }
 
