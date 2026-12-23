@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type FSWatcher, watch } from "node:fs";
-
 import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 import { Failure, FailureCode, type UpdateProcess, UpdateReady, type UpdateRequest, type UpdateSaved } from "@noldova/desktop.protocol";
@@ -18,6 +16,7 @@ import type { EventChannel } from "../../models/event-channel.js";
 import { ProductInfo } from "../../models/product-info.js";
 import { Resources } from "../../resources.js";
 import type { RuntimeServer } from "../endpoint/runtime-server.js";
+import { FolderChanges } from "../files/folder-changes.js";
 import { Installation } from "../installation/installation.js";
 import type { ProcessPresence } from "../installation/process-presence.js";
 import type { ProcessSupervisor } from "../process/process-supervisor.js";
@@ -33,12 +32,13 @@ export class UpdatePreparation implements Disposable {
   private readonly saveWait: number;
   private readonly barrierHolderCheckInterval: number;
   private readonly installationFolder: string | null;
+  private readonly platform: string;
   private answers: Map<number, UpdateSaved> | null = null;
   private answered: (() => void) | null = null;
   private expected: readonly ConnectedClient[] = [];
-  private watcher: FSWatcher | null = null;
+  private changes: Disposable | null = null;
   private holderCheck: NodeJS.Timeout | undefined;
-  private watched: { readonly installation: Installation; readonly fail: (message: string, error: Error) => void } | null = null;
+  private watched: { readonly installation: Installation; readonly fail: (message: string, error: unknown) => void } | null = null;
   private isChecking: boolean = false;
   private isStale: boolean = false;
 
@@ -51,7 +51,8 @@ export class UpdatePreparation implements Disposable {
     updates: AppUpdates,
     saveWait: number,
     barrierHolderCheckInterval: number,
-    installationFolder: string | null) {
+    installationFolder: string | null,
+    platform: string) {
     this.server = server;
     this.presence = presence;
     this.processes = processes;
@@ -61,6 +62,7 @@ export class UpdatePreparation implements Disposable {
     this.saveWait = saveWait;
     this.barrierHolderCheckInterval = barrierHolderCheckInterval;
     this.installationFolder = installationFolder;
+    this.platform = platform;
   }
 
   public get isUpdating(): boolean {
@@ -76,11 +78,11 @@ export class UpdatePreparation implements Disposable {
       throw new MethodFailureException(failure);
     const installation = new Installation(installationFolder, t => this.presence.isRunningAsync(t));
     const failed = Promise.withResolvers<never>();
-    const fail = (message: string, error: Error): void => {
+    const fail = (message: string, error: unknown): void => {
       failed.reject(new MethodFailureException(new Failure(FailureCode.Unavailable, message), new ExceptionOptions(error)));
       this.end();
     };
-    const watcher = this.watchFolder(installation, fail);
+    const changes = this.followFolder(installation, fail);
     const answers = new Map<number, UpdateSaved>();
     const expected = this.server.clients.filter(t => t.connection !== connection);
     const settled = Promise.withResolvers<void>();
@@ -92,7 +94,7 @@ export class UpdatePreparation implements Disposable {
     this.updates.begin();
     this.processes.pause();
     this.updating.publish(null);
-    this.watchBarrier(installation, watcher, fail);
+    this.watchBarrier(installation, changes, fail);
     this.settleIfAnswered(answers);
     const timer = setTimeout(settled.resolve, this.saveWait);
     try {
@@ -140,24 +142,23 @@ export class UpdatePreparation implements Disposable {
     return new UpdateReady(problems, processes);
   }
 
-  private watchFolder(installation: Installation, fail: (message: string, error: Error) => void): FSWatcher {
+  private followFolder(installation: Installation, fail: (message: string, error: unknown) => void): Disposable {
     try {
-      return watch(installation.folder, { persistent: false }, () => this.check(installation, fail));
+      return FolderChanges.follow(installation.folder, () => this.check(installation, fail), t => fail(Resources.barrierUnwatchable, t), this.platform);
     }
     catch (error) {
       throw new MethodFailureException(new Failure(FailureCode.Unavailable, Resources.barrierUnwatchable), new ExceptionOptions(error));
     }
   }
 
-  private watchBarrier(installation: Installation, watcher: FSWatcher, fail: (message: string, error: Error) => void): void {
+  private watchBarrier(installation: Installation, changes: Disposable, fail: (message: string, error: unknown) => void): void {
     this.watched = { installation, fail };
-    this.watcher = watcher;
-    watcher.once(Resources.errorEvent, (error: Error) => fail(Resources.barrierUnwatchable, error));
+    this.changes = changes;
     this.holderCheck = setInterval(() => this.check(installation, fail), this.barrierHolderCheckInterval).unref();
     this.check(installation, fail);
   }
 
-  private check(installation: Installation, fail: (message: string, error: Error) => void): void {
+  private check(installation: Installation, fail: (message: string, error: unknown) => void): void {
     if (this.isChecking) {
       this.isStale = true;
       return;
@@ -166,7 +167,7 @@ export class UpdatePreparation implements Disposable {
     void this.checkAsync(installation, fail);
   }
 
-  private async checkAsync(installation: Installation, fail: (message: string, error: Error) => void): Promise<void> {
+  private async checkAsync(installation: Installation, fail: (message: string, error: unknown) => void): Promise<void> {
     let hasEnded = false;
     let bug: Error | null = null;
     do {
@@ -193,8 +194,8 @@ export class UpdatePreparation implements Disposable {
   }
 
   private unwatch(): void {
-    this.watcher?.close();
-    this.watcher = null;
+    this.changes?.[Symbol.dispose]();
+    this.changes = null;
     clearInterval(this.holderCheck);
   }
 

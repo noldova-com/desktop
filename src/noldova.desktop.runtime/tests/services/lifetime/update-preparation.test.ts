@@ -152,10 +152,10 @@ export class UpdatePreparationTests {
 
       mainProcess.sendMessages(new Request("main:1", ShellMethods.update, new UpdateRequest(installation.folder).toJson()));
       await RuntimeHostFixture.readMessagesAsync(mainProcess, 2);
-      watches.change("barrier.json", 2);
+      watches.change(2);
       const { response: whileHeld } = await fixture.handshakeAsync("held", RuntimeBuild.identity);
       await rm(installation.barrierFile);
-      watches.change("barrier.json", 1);
+      watches.change();
       const ended = await UpdateBarrierFixture.readEventAsync(mainProcess, ShellEvents.updateEnded);
       const { response: late } = await fixture.handshakeAsync("late", RuntimeBuild.identity);
 
@@ -350,7 +350,7 @@ export class UpdatePreparationTests {
       read.releaseAsMissing();
       const { response: whileUpdating } = await fixture.handshakeAsync("held", RuntimeBuild.identity);
       await rm(installation.barrierFile);
-      nextWatches.change("barrier.json", 1);
+      nextWatches.change();
       await UpdateBarrierFixture.readEventAsync(mainProcess, ShellEvents.updateEnded);
       const { response: late } = await fixture.handshakeAsync("late", RuntimeBuild.identity);
 

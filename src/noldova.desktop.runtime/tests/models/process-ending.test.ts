@@ -45,7 +45,7 @@ export class ProcessEndingTests {
       ProcessSupervisorFixture.line(owned, "It did not end within the grace period, so processes 900001 were ended forcefully.") +
       ProcessSupervisorFixture.line(owned, "Processes 900001 were still running after they were ended forcefully."),
       settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -63,12 +63,13 @@ export class ProcessEndingTests {
     leader = owned.processId;
     await ProgramFixture.readLineAsync(owned);
 
+    await settings.database.shellSaves.settledAsync();
     const exit = await owned.stopAsync();
 
     const text = settings.diagnostics.text;
     Assert.isTrue(exit.isClean);
     Assert.isTrue(text.startsWith(ProcessSupervisorFixture.line(owned, String.empty).trimEnd()), text);
     Assert.isTrue(text.includes("The process snapshot failed with Windows error 8."), text);
-    Assert.areEqual(String(leader), settings.database.readAll(ProcessSupervisorFixture.RECORDS).map(t => t["process_id"]).join(","));
+    Assert.areEqual(String(leader), (await ProcessSupervisorFixture.recordsAsync(settings)).map(t => t["process_id"]).join(","));
   }
 }

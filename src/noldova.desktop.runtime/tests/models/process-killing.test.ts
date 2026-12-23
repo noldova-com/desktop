@@ -48,6 +48,6 @@ export class ProcessKillingTests {
       "The module notes's program tool (process 900821): Processes 900823 were still running after they were ended forcefully.\n",
       settings.diagnostics.text);
     Assert.areEqual(0, windows.openHandles);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 }

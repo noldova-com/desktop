@@ -18,11 +18,11 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  DataDirectory, type IPseudoTerminalHandle, type IPseudoTerminalLibrary, ModuleStoppingException, OwnershipLock, PosixProcessApi, ProcessClock, ProcessRequest,
+  type IPseudoTerminalHandle, type IPseudoTerminalLibrary, ModuleStoppingException, PosixProcessApi, ProcessClock, ProcessRequest,
   ProcessSettings, ProcessStartException,
   ProcessStartFailedException, ProcessSupervisor, type PseudoTerminal, PseudoTerminalBatchRefusedException, PseudoTerminalCommandLineBatchRefusedException,
   PseudoTerminalCommandLineRefusedException, PseudoTerminalCommandLineWithArgumentsException, PseudoTerminalRequest, SecretInput,
-  SecretInputRefusedException, SecretInputSpentException, ShellDatabase, ShellMigrations, UpdatePreparingException, WindowsProcessApi,
+  SecretInputRefusedException, SecretInputSpentException, UpdatePreparingException, WindowsProcessApi,
   WorkingFolderChangedException
 } from "@noldova/desktop.runtime";
 
@@ -40,7 +40,6 @@ import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 import { SimulatedProcessesFixture } from "../../fixtures/simulated-processes.fixture.js";
 import { SpawnClockFixture } from "../../fixtures/spawn-clock.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
-import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
 import { WindowsProcessApiFixture } from "../../fixtures/windows-process-api.fixture.js";
 
@@ -64,7 +63,7 @@ export class ProcessSupervisorTests {
     Assert.areEqual(`${process.execPath} could not be started.`, invalidArgument.message);
     Assert.areEqual("ERR_INVALID_ARG_VALUE", ErrorCodeFixture.of(invalidArgument.cause));
     Assert.areEqual(0, processes.programs.length);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -83,7 +82,7 @@ export class ProcessSupervisorTests {
     Assert.areEqual(`${process.execPath} could not be started.`, value.message);
     Assert.areEqual("ERR_INVALID_ARG_VALUE", ErrorCodeFixture.of(value.cause));
     Assert.areEqual(0, processes.programs.length);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -166,6 +165,7 @@ export class ProcessSupervisorTests {
 
     const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, request);
     const read = await ProgramFixture.readLineAsync(owned);
+    await settings.database.shellSaves.settledAsync();
     const records = JSON.stringify(settings.database.readAll("SELECT * FROM owned_processes"));
     const status = JSON.stringify(processes.status);
     await owned.stopAsync();
@@ -206,7 +206,7 @@ export class ProcessSupervisorTests {
     Assert.areEqual("claude", refused.program);
     Assert.isTrue(refused instanceof ProcessStartException);
     Assert.areEqual(0, processes.programs.length);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -268,7 +268,7 @@ export class ProcessSupervisorTests {
 
     try {
       const failed = await Assert.throwsAsync(() => processes.startAsync(ProcessSupervisorFixture.MODULE, request), ProcessStartFailedException);
-      const records = settings.database.readAll(ProcessSupervisorFixture.RECORDS);
+      const records = await ProcessSupervisorFixture.recordsAsync(settings);
       const programs = processes.programs.length;
 
       Assert.areEqual(1, endings.length);
@@ -394,20 +394,6 @@ export class ProcessSupervisorTests {
   }
 
   @TestMethod
-  public async endsAProgramItCannotRecord(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
-    using lock = OwnershipLock.acquire(new DataDirectory(folder.path));
-    const database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
-    database.close();
-    const processes = ProcessSupervisor.create(database, process.platform, process.env, new TextOutputFixture());
-
-    const failure = await Assert.throwsAsync(() => processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT])), Error);
-
-    Assert.isFalse(failure instanceof ProcessStartException);
-    Assert.areEqual(0, processes.programs.length);
-  }
-
-  @TestMethod
   @PlatformFixture.windowsOnly()
   public async endsAnAppAProgramLaunchedWithTheProgramsJobOnWindows(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
@@ -450,7 +436,7 @@ export class ProcessSupervisorTests {
       Error);
 
     Assert.areEqual("AbortError", failure.name);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -473,7 +459,7 @@ export class ProcessSupervisorTests {
     Assert.areEqual(ProgramFixture.READY, ready);
     Assert.areEqual("AbortError", refused.name);
     Assert.areEqual(0, processes.programs.length);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -497,8 +483,8 @@ export class ProcessSupervisorTests {
       ProcessSupervisorTests.expectingRequest(link, expected, ProgramFixture.ENVIRONMENT));
     const shown = await ProgramFixture.readLineAsync(located);
     await located.exited;
-    await ProcessSupervisorFixture.changedAsync(processes, () => processes.programs.length === 0 && ProcessSupervisorFixture.recordCountOf(settings) === 0,
-      () => `Remaining ownership records: ${ProcessSupervisorFixture.recordCountOf(settings)}`);
+    await ProcessSupervisorFixture.changedAsync(processes, () => processes.programs.length === 0);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length, "Ownership records after the programs ended");
     const pending = processes.startAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTests.expectingRequest(link, expected));
     renameSync(link, path.join(folder.path, "unlinked"));
     symlinkSync(other, link, "junction");
@@ -513,7 +499,7 @@ export class ProcessSupervisorTests {
       JSON.stringify([refused.workingFolder, refused.expectedFolder, refused.actualFolder]));
     Assert.areEqual("ENOENT", ErrorCodeFixture.of(missing.cause));
     Assert.areEqual(0, processes.programs.length, "Running programs after the rejected starts");
-    Assert.areEqual(0, ProcessSupervisorFixture.recordCountOf(settings), "Ownership records after the rejected starts");
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length, "Ownership records after the rejected starts");
   }
 
   @TestMethod
@@ -525,6 +511,7 @@ export class ProcessSupervisorTests {
     await ProgramFixture.readLineAsync(owned);
     const later = ProcessSupervisorFixture.create(settings);
 
+    await settings.database.shellSaves.settledAsync();
     await later.cleanUpAsync();
     await owned.exited;
     await earlier.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
@@ -533,7 +520,7 @@ export class ProcessSupervisorTests {
     Assert.isTrue(
       ProcessSupervisorFixture.endsTheTree(settings.diagnostics.text, owned, "An earlier runtime left processes", "running, so they were ended."),
       settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -561,7 +548,7 @@ export class ProcessSupervisorTests {
     Assert.areEqual(`${process.execPath} was not started, because the module tasks is stopping.`, refusedAll.message);
     Assert.areEqual("tasks", tasksRunning.join(","));
     Assert.areEqual(0, processes.programs.length);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   private static expectingRequest(workingFolder: string, expectedFolder: string, behavior: string = ProgramFixture.WAIT): ProcessRequest {
@@ -642,7 +629,7 @@ export class NodePtyTerminalsTests {
 
     Assert.isTrue(printed.isClean, `The printing program exited with ${printed.code} ${printed.signal}.`);
     Assert.areEqual("3 null", `${failed.code} ${failed.signal}`);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -682,7 +669,7 @@ export class NodePtyTerminalsTests {
 
     Assert.isTrue(sizes().includes("80x24"), sizes());
     Assert.areEqual("true,true", ended.join(","));
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -700,6 +687,7 @@ export class NodePtyTerminalsTests {
     const exit = await stopped.exited;
     await ProcessSupervisorFixture.changedAsync(earlier, () => earlier.programs.length === 1);
     const later = ProcessSupervisorFixture.create(settings);
+    await settings.database.shellSaves.settledAsync();
     await later.cleanUpAsync();
     await left.exited;
     await earlier.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
@@ -710,7 +698,7 @@ export class NodePtyTerminalsTests {
     Assert.isTrue(
       ProcessSupervisorFixture.endsTheTree(settings.diagnostics.text, left, "An earlier runtime left processes", "running, so they were ended."),
       settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -731,7 +719,7 @@ export class NodePtyTerminalsTests {
 
       Assert.isTrue(ProgramFixture.isRunning(app), `The app the terminal's program launched ended with the terminal. ${settings.diagnostics.text}`);
       Assert.isTrue(ended, settings.diagnostics.text);
-      Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+      Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
     }
     finally {
       await terminal.stopAsync();
@@ -755,7 +743,7 @@ export class NodePtyTerminalsTests {
     await ProcessSupervisorFixture.changedAsync(processes, () => processes.programs.length === 0);
 
     Assert.isTrue(ended, settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -1077,10 +1065,11 @@ export class ProcessSupervisorTerminalsTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
     const library = new PseudoTerminalLibraryFixture();
+    const saving = mock.method(settings.database.shellSaves, "saveAsync");
 
     const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTerminalsTests.request(library, folder.path, [ProgramFixture.ENVIRONMENT]));
     const listed = processes.programs.map(t => `${t.moduleId} ${t.processId}`).join(",");
-    const records = settings.database.readAll(ProcessSupervisorFixture.RECORDS).length;
+    const records = saving.mock.calls.flatMap(t => t.arguments[0].map(u => `${String(u.values[1])} ${String(u.values[2])}`)).join(",");
     const output = ProcessSupervisorTerminalsTests.collect(terminal);
     const exit = await terminal.exited;
     await ProcessSupervisorFixture.outputAsync(terminal, output, () => output().includes("\n"));
@@ -1089,8 +1078,8 @@ export class ProcessSupervisorTerminalsTests {
 
     Assert.isTrue(exit.isClean);
     Assert.areEqual(`notes ${terminal.processId}`, listed);
-    Assert.areEqual(1, records);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(`notes ${terminal.processId}`, records);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
     Assert.areEqual(`[["${ProcessSupervisorTerminalsTests.KEPT}","whole"]]`, JSON.stringify(JsonReader.parse(output()).readValue("kept")));
     Assert.areEqual(`xterm-256color 80x24 ${folder.path} true false`, `${options?.name} ${options?.cols}x${options?.rows} ${options?.cwd} ${options?.useConptyDll} ${options?.conptyInheritCursor}`);
     Assert.areEqual(`${process.execPath} ${ProgramFixture.file} ${ProgramFixture.ENVIRONMENT}`, library.started.join(","));
@@ -1153,7 +1142,7 @@ export class ProcessSupervisorTerminalsTests {
     Assert.areEqual(process.platform === "win32" ? "resume,kill,terminate" : "resume,terminate", library.calls.join(","));
     if (process.platform !== "win32")
       Assert.areEqual("SIGHUP", exit.signal);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -1196,7 +1185,7 @@ export class ProcessSupervisorTerminalsTests {
 
     Assert.areEqual("3 null", `${exit.code} ${exit.signal}`);
     Assert.isTrue(ended, settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -1215,6 +1204,7 @@ export class ProcessSupervisorTerminalsTests {
     await aborted.exited;
     await ProcessSupervisorFixture.changedAsync(earlier, () => earlier.programs.length === 1);
     const later = ProcessSupervisorFixture.create(settings);
+    await settings.database.shellSaves.settledAsync();
     await later.cleanUpAsync();
     await left.exited;
     await earlier.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
@@ -1222,7 +1212,7 @@ export class ProcessSupervisorTerminalsTests {
     Assert.isTrue(
       ProcessSupervisorFixture.endsTheTree(settings.diagnostics.text, left, "An earlier runtime left processes", "running, so they were ended."),
       settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -1244,7 +1234,7 @@ export class ProcessSupervisorTerminalsTests {
     Assert.areEqual(`${process.execPath} could not be started.`, failed.message);
     Assert.areEqual(failure, failed.cause);
     Assert.areEqual(`${process.execPath} was not started for the module notes, because the runtime is preparing for an update.`, paused.message);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -1286,26 +1276,6 @@ export class ProcessSupervisorTerminalsTests {
   }
 
   @TestMethod
-  public async endsATerminalItCannotRecordAndStopsTheLibrarysOutputWorker(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
-    using lock = OwnershipLock.acquire(new DataDirectory(folder.path));
-    const database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
-    database.close();
-    const processes = ProcessSupervisor.create(database, process.platform, process.env, new TextOutputFixture());
-    const library = new PseudoTerminalLibraryFixture();
-
-    const failure = await Assert.throwsAsync(
-      () => processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTerminalsTests.request(library, folder.path, [ProgramFixture.WAIT])),
-      Error);
-    await ProcessSupervisorFixture.programsExitedAsync(library);
-    await ProcessSupervisorFixture.waitForAsync(() => library.calls.includes("terminate"));
-
-    Assert.isFalse(failure instanceof ProcessStartException);
-    Assert.areEqual(process.platform === "win32" ? "kill,terminate" : "kill SIGKILL,terminate", library.calls.join(","));
-    Assert.areEqual(0, processes.programs.length);
-  }
-
-  @TestMethod
   public async waitsForTheProgramsProcessIdBeforeItRecordsTheProgram(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
@@ -1316,11 +1286,11 @@ export class ProcessSupervisorTerminalsTests {
 
     const starting = processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, new PseudoTerminalRequest(library, process.execPath, [], folder.path, 80, 24, {}));
     await ProcessSupervisorFixture.waitForAsync(() => handle.listenerCount === 3);
-    const early = settings.database.readAll(ProcessSupervisorFixture.RECORDS).length;
+    const early = (await ProcessSupervisorFixture.recordsAsync(settings)).length;
     handle.pid = other.pid ?? 0;
     handle.emit("\u001b[c");
     const terminal = await starting;
-    const recorded = settings.database.readAll(ProcessSupervisorFixture.RECORDS).map(t => Number(t["process_id"]));
+    const recorded = (await ProcessSupervisorFixture.recordsAsync(settings)).map(t => Number(t["process_id"]));
     const listeners = handle.listenerCount;
     handle.exit({ exitCode: 0 });
     await ProcessSupervisorFixture.endAsync(other);
@@ -1352,7 +1322,7 @@ export class ProcessSupervisorTerminalsTests {
 
     Assert.areEqual("AbortError", refused.name);
     Assert.areEqual("kill SIGKILL,terminate", handle.calls.join(","));
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -1378,26 +1348,8 @@ export class ProcessSupervisorTerminalsTests {
     Assert.areEqual(`${process.execPath} could not be started.|${program} could not be started.`, refused.join("|"));
     Assert.areEqual("kill SIGKILL,terminate", posix.calls.join(","));
     Assert.areEqual("kill,terminate", windows.calls.join(","));
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
     Assert.isFalse(settings.diagnostics.text.includes("gave its exit code"), settings.diagnostics.text);
-  }
-
-  @TestMethod
-  public async closesTheJobOfATerminalsProgramItCannotRecordOnWindows(): Promise<void> {
-    await using settings = await SettingsFixture.createAsync();
-    await using folder = await TemporaryFolderFixture.createAsync();
-    const windows = new WindowsProcessApiFixture([]);
-    settings.database.run("DROP TABLE owned_processes");
-    const processes = ProcessSupervisorFixture.createWindows(settings, windows);
-    const handle = new PseudoTerminalHandleFixture();
-    const program = await ProcessSupervisorTerminalsTests.writeProgramAsync(folder.path);
-
-    const failure = await Assert.throwsAsync(() => ProcessSupervisorTerminalsTests.start(processes, handle, program, folder.path), Error);
-
-    Assert.isFalse(failure instanceof ProcessStartException);
-    Assert.areEqual(1, windows.opened.filter(t => t.endsWith(` ${WindowsProcessApiFixture.JOB}`)).length);
-    Assert.areEqual(0, windows.openHandles);
-    Assert.areEqual(0, processes.programs.length);
   }
 
   @TestMethod
@@ -1618,7 +1570,7 @@ export class ProcessSupervisorTerminalsTests {
     Assert.areEqual(`-${handle.pid} SIGHUP`, kill.signals.join(","));
     Assert.areEqual("resume,destroy", handle.calls.join(","));
     Assert.areEqual(ProcessSupervisorFixture.line(terminal, ProcessSupervisorTerminalsTests.UNREPORTED), settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -1643,32 +1595,7 @@ export class ProcessSupervisorTerminalsTests {
     Assert.areEqual("null null", `${exit.code} ${exit.signal}`);
     Assert.areEqual("pause,resume,destroy,terminate", library.calls.join(","));
     Assert.areEqual(ProcessSupervisorFixture.line(terminal, ProcessSupervisorTerminalsTests.UNREPORTED), settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
-  }
-
-  @TestMethod
-  @PlatformFixture.posixOnly()
-  public async endsATerminalItCannotRecordWithoutACodeWhenTheLibraryNeverReportsItsExit(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
-    using lock = OwnershipLock.acquire(new DataDirectory(folder.path));
-    const database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
-    database.close();
-    const diagnostics = new TextOutputFixture();
-    const processes = ProcessSupervisor.create(database, process.platform, process.env, diagnostics, new ProcessSettings(300, 500, 5_000, 50, 100));
-    const library = new PseudoTerminalLibraryFixture();
-    library.holdsExits = true;
-
-    const failure = await Assert.throwsAsync(
-      () => processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTerminalsTests.request(library, folder.path, [ProgramFixture.WAIT])),
-      Error);
-    await ProcessSupervisorFixture.programsExitedAsync(library, () => `The diagnostics said ${JSON.stringify(diagnostics.text)}.`);
-    await ProcessSupervisorFixture.waitForAsync(() => library.calls.includes("terminate"), () => diagnostics.text);
-    library.terminals[0]?.releaseExit();
-
-    Assert.isFalse(failure instanceof ProcessStartException);
-    Assert.areEqual("kill SIGKILL,destroy,terminate", library.calls.join(","));
-    Assert.isTrue(diagnostics.text.endsWith(`${ProcessSupervisorTerminalsTests.UNREPORTED}\n`), diagnostics.text);
-    Assert.areEqual(0, processes.programs.length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -1688,7 +1615,7 @@ export class ProcessSupervisorTerminalsTests {
     Assert.areEqual("null null", `${exit.code} ${exit.signal}`);
     Assert.areEqual("pause,destroy,terminate", library.calls.join(","));
     Assert.areEqual(ProcessSupervisorFixture.line(terminal, ProcessSupervisorTerminalsTests.UNREPORTED), settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod

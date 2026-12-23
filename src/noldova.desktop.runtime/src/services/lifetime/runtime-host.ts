@@ -63,6 +63,7 @@ import { DatabaseRestore } from "../database/database-restore.js";
 import { RestoreDatabaseMethod } from "../database/restore-database-method.js";
 import { RestoreFailureText } from "../database/restore-failure-text.js";
 import { RestoreRequest } from "../database/restore-request.js";
+import { RestoreSource } from "../database/restore-source.js";
 import { RestoreSources } from "../database/restore-sources.js";
 import { ShellDatabase } from "../database/shell-database.js";
 import { ShellMigrations } from "../database/shell-migrations.js";
@@ -74,7 +75,6 @@ import { EndFileGrantsMethod } from "../files/end-file-grants-method.js";
 import { FileFlush } from "../files/file-flush.js";
 import { FileGrantTable } from "../files/file-grant-table.js";
 import { FilePresence } from "../files/file-presence.js";
-import { FileRenamer } from "../files/file-renamer.js";
 import { GrantFileMethod } from "../files/grant-file-method.js";
 import { ResolveFileShareMethod } from "../files/resolve-file-share-method.js";
 import { Installation } from "../installation/installation.js";
@@ -140,7 +140,6 @@ import { WindowStateForgetMethod } from "../window-state/window-state-forget-met
 import { WindowStateReadMethod } from "../window-state/window-state-read-method.js";
 import { WindowStateStore } from "../window-state/window-state-store.js";
 import { WindowStateWriteMethod } from "../window-state/window-state-write-method.js";
-import { WindowStateWriter } from "../window-state/window-state-writer.js";
 import { WorkMethod } from "../work/work-method.js";
 import { WorkTracker } from "../work/work-tracker.js";
 import { AppImageCopyCleanup } from "./app-image-copy-cleanup.js";
@@ -615,7 +614,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.programs, new ProgramsMethod(() => processes.status));
     const preparation = new UpdatePreparation(
       this.server, this.presence, processes, this.updating, this.updateEnded, this.updates,
-      this.serverSettings.updateSaveWait, this.serverSettings.updateBarrierHolderCheckInterval, this.installationFolder);
+      this.serverSettings.updateSaveWait, this.serverSettings.updateBarrierHolderCheckInterval, this.installationFolder, this.platform);
     this.preparation = preparation;
     this.methods.register(ShellMethods.update, new UpdateMethod(preparation));
     this.methods.register(ShellMethods.updateSaved, new UpdateSavedMethod(preparation));
@@ -650,11 +649,11 @@ export class RuntimeHost implements IIdleParticipant {
       return;
     if (!settles)
       throw new RestoreUnsettledException(file);
-    const restore = new DatabaseRestore(file, moduleId, directory.backupsFolder, new FileRenamer(), t => checks.checkCopyAsync(t, checks.signal), checks.signal,
-      this.log.diagnostics);
+    const source = new RestoreSource(moduleId, directory.backupsFolder, path.dirname(file), migrations, t => checks.checkCopyAsync(t, checks.signal));
+    const restore = new DatabaseRestore(file, source, checks.signal, this.log.diagnostics);
     let outcome = new RestoreOutcome(null, []);
     await this.progress.reportWhileAsync(Resources.restoreActivity, async () => {
-      outcome = await restore.runAsync(migrations);
+      outcome = await restore.runAsync();
     });
     this.tellRestoreOutcome(moduleId, outcome);
     await restore.finishAsync();
@@ -697,8 +696,9 @@ export class RuntimeHost implements IIdleParticipant {
         return;
       const request = new RestoreRequest(backup.name, Resources.formatTimestamp(new Date()));
       const protectAsync = (): Promise<void> => RestoreSources.markAsync(path.join(directory.backupsFolder, backup.name), request.stamp);
-      await request.askAsync(database, protectAsync, confirm, accept);
-      isAsked = true;
+      isAsked = await request.askAsync(database, protectAsync, confirm, accept, this.log.diagnostics);
+      if (!isAsked)
+        return;
       await FileFlush.flushFolderAsync(path.dirname(database)).catch((error: unknown) => {
         this.log.diagnostics.write(Resources.formatRestoreRequestNotFlushed(database, String(error)));
       });
@@ -707,7 +707,8 @@ export class RuntimeHost implements IIdleParticipant {
   }
 
   private registerShellFacilities(database: ShellDatabase): SettingsService {
-    const store = new WindowStateStore(database, new WindowStateWriter(this.lock.dataDirectory.shellDatabase), this.log.diagnostics);
+    database.shellSaves.start();
+    const store = new WindowStateStore(database, this.log.diagnostics);
     this.windowStates = store;
     const settings = new SettingsService(database, [...ShellSettings.definitionsFor(this.platform), ...this.modules.settingDefinitions.map(t => ProductInfo.current.withAppDefault(t))], this.log.diagnostics);
     KeyBindingMoves.move(settings, this.declarations);
@@ -777,6 +778,8 @@ export class RuntimeHost implements IIdleParticipant {
     await steps.runAsync(() => this.processes?.stopAllAsync(endsLasting));
     await steps.runAsync(() => Object.isNull(this.discovery) ? null : this.publisher.withdrawAsync(this.discovery));
     await steps.runAsync(() => this.windowStates?.[Symbol.asyncDispose]());
+    await steps.runAsync(() => this.processes?.saveRecordsAsync());
+    await steps.runAsync(() => this.database?.shellSaves.endAsync());
     await steps.runAsync(() => this.database?.close());
     await steps.runAsync(() => RuntimeHost.closeAsync(this.log, this.copyRecord));
     await steps.runAsync(() => this.lock.release());

@@ -172,6 +172,8 @@ export class Resources {
   public static readonly flushWithoutWaitingStatement: string = "PRAGMA wal_checkpoint(PASSIVE)";
   public static readonly fullFlushStatement: string = "PRAGMA checkpoint_fullfsync = ON";
   public static readonly plainFlushStatement: string = "PRAGMA checkpoint_fullfsync = OFF";
+  public static readonly readFullFlushStatement: string = "PRAGMA checkpoint_fullfsync";
+  public static readonly fullFlushColumn: string = "checkpoint_fullfsync";
   public static readonly keepLogStatement: string = "PRAGMA wal_autocheckpoint = 0";
   public static readonly emptyLogAtTimesStatement: string = "PRAGMA wal_autocheckpoint = 1000";
   public static readonly fullLogFlushStatement: string = "PRAGMA fullfsync = ON";
@@ -193,8 +195,21 @@ export class Resources {
   public static readonly foundFolderInfix: string = "-found-";
   public static readonly folderListSeparator: string = ", ";
   public static readonly textSeparator: string = " ";
-  public static readonly restoreRequestPattern: RegExp =
-    /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily)-\d{8}T\d{6}Z\.sqlite)\n(\d{8}T\d{6}Z)\n([A-Za-z]+)\n(?:(\d+ \d+ \d+)\n)?$/u;
+  public static readonly irregularFilePrint: string = "-";
+  public static readonly databaseSetSeparator: string = "|";
+  public static readonly foundSetSeparator: string = ":";
+  public static readonly placeSeparator: string = ",";
+  public static readonly placeNumberSeparator: string = "-";
+  public static readonly firstPlaceNumber: string = "1";
+  public static readonly livePlace: string = "live";
+  public static readonly copyPlace: string = "copy";
+  public static readonly damagedPlace: string = "damaged";
+  public static readonly foundPlace: string = "found";
+  public static readonly restoreRequestPattern: RegExp = new RegExp([
+    /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily)-\d{8}T\d{6}Z\.sqlite)\n(\d{8}T\d{6}Z)\n([A-Za-z]+)\n/u,
+    /((?:\d+ \d+)?)\n((?:\d+ \d+ \d+|-)?)\n((?:(?:\d+ \d+ \d+|-)?\|){3}(?:\d+ \d+ \d+|-)?)\n((?:damaged-\d+)?)\n/u,
+    /((?:found-\d+:(?:live|copy|(?:damaged|found)-\d+)(?:,(?:damaged|found)-\d+)*:(?:(?:\d+ \d+ \d+|-)?\|){3}(?:\d+ \d+ \d+|-)?\n)*)$/u
+  ].map(t => t.source).join(String.empty), "u");
   public static readonly backupStampPattern: RegExp = /-(\d{8}T\d{6}Z)\.sqlite$/u;
   public static readonly existingWriteFlag: string = "r+";
   public static readonly createRestoredStatement: string = "CREATE TABLE IF NOT EXISTS desktop_restored (backup_made_at TEXT NOT NULL) STRICT";
@@ -205,6 +220,7 @@ export class Resources {
   public static readonly dropRestoredStatement: string = "DROP TABLE IF EXISTS desktop_restored";
   public static readonly backupMadeAtColumn: string = "backup_made_at";
   public static readonly rollbackJournalStatement: string = "PRAGMA journal_mode = DELETE";
+  public static readonly memoryJournalStatement: string = "PRAGMA journal_mode = MEMORY";
   public static readonly databaseFileSuffixes: readonly string[] = [String.empty, "-wal", "-shm", "-journal"];
   public static readonly recordSuffix: string = "-record";
   public static readonly uncheckedSuffix: string = "-unchecked";
@@ -419,25 +435,76 @@ export class Resources {
     "  });",
     "}"
   ].join("\n");
-  public static readonly windowStateWriterScript: string = [
+  public static readonly shellWriterScript: string = [
     "const { DatabaseSync } = require('node:sqlite');",
     "const { parentPort, workerData } = require('node:worker_threads');",
     "let database = null;",
-    "parentPort.on('message', write => {",
-    "  if (write === null) {",
-    "    database?.close();",
+    "const close = () => {",
+    "  const open = database;",
+    "  database = null;",
+    "  open?.close();",
+    "};",
+    "const save = changes => {",
+    "  if (database === null) {",
+    "    database = new DatabaseSync(workerData.file, { timeout: workerData.timeout });",
+    "    for (const setting of workerData.settings)",
+    "      database.exec(setting);",
+    "  }",
+    "  database.exec(workerData.begin);",
+    "  for (const change of changes)",
+    "    database.prepare(change.statement).run(...change.values);",
+    "  database.exec(workerData.commit);",
+    "};",
+    "parentPort.on('message', changes => {",
+    "  if (changes === null) {",
+    "    close();",
     "    parentPort.close();",
     "    return;",
     "  }",
-    "  if (database === null) {",
-    "    database = new DatabaseSync(workerData.file, { timeout: workerData.timeout });",
-    "    database.exec(workerData.synchronous);",
+    "  let failure = null;",
+    "  try {",
+    "    save(changes);",
+    "  } catch (error) {",
+    "    failure = error.message;",
+    "    close();",
     "  }",
-    "  database.prepare(write.statement).run(...write.values);",
-    "  parentPort.postMessage(null);",
+    "  parentPort.postMessage(failure);",
     "});"
   ].join("\n");
-  public static readonly windowStateWriterEnded: string = "the thread that saves window state ended before it saved this";
+  public static readonly shellWriterEnded: string = "the thread that writes the shell's database ended before it saved this";
+  public static readonly shellLogScript: string = [
+    "const { closeSync, fdatasyncSync, openSync } = require('node:fs');",
+    "const { DatabaseSync } = require('node:sqlite');",
+    "const { parentPort, workerData } = require('node:worker_threads');",
+    "let database = null;",
+    "let log = null;",
+    "process.on('exit', () => {",
+    "  if (log !== null)",
+    "    closeSync(log);",
+    "  database?.close();",
+    "});",
+    "database = new DatabaseSync(new URL(workerData.location));",
+    "for (const setting of workerData.settings)",
+    "  database.exec(setting);",
+    "database.prepare(workerData.version).get();",
+    "log = openSync(workerData.log, 'r+');",
+    "const copy = () => {",
+    "  const row = database.prepare(workerData.copy).get();",
+    "  return row.log === row.checkpointed;",
+    "};",
+    "const flush = () => {",
+    "  fdatasyncSync(log);",
+    "  return true;",
+    "};",
+    "parentPort.on('message', step => {",
+    "  if (step === null)",
+    "    parentPort.close();",
+    "  else",
+    "    parentPort.postMessage(step === workerData.flushStep ? flush() : copy());",
+    "});"
+  ].join("\n");
+  public static readonly shellLogWriteLimit: number = 250;
+  public static readonly shellLogPause: number = 1_000;
   public static readonly errorCodeField: "errcode" = "errcode";
   public static readonly busyErrorCode: number = 5;
   public static readonly sqliteErrorCode: string = "ERR_SQLITE_ERROR";
@@ -507,6 +574,7 @@ export class Resources {
   public static readonly missingFileErrorCode: string = "ENOENT";
   public static readonly deniedFolderCode: string = "EPERM";
   public static readonly existingFileErrorCode: string = "EEXIST";
+  public static readonly keptFolderErrorCodes: readonly string[] = ["ENOENT", "ENOTEMPTY", "EEXIST", "ENOTDIR"];
   public static readonly utf8ContinuationMask: number = 0xC0;
   public static readonly utf8ContinuationBits: number = 0x80;
   public static readonly privateFolderMode: number = 0o700;
@@ -543,9 +611,9 @@ export class Resources {
   public static readonly pageSizeColumn: string = "page_size";
   public static readonly backupExtension: string = ".sqlite";
   public static readonly backupGuardFileName: string = ".backup-guard";
-  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-unchecked|-unreported|-damaged|-days|-covered|-held|-restored|-clone)?$/u;
+  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record(?:\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)?|-source|-unchecked|-unreported|-damaged|-days|-covered|-held|-restored(?:\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)?|-clone)?$/u;
   public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-(?:before-(?:migration|update)|daily)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
-  public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-(?:[2-9]|[1-9]\d+)|update)|daily)-(\d{8}T\d{6}Z)\.sqlite\.tmp(?:-journal|-wal|-shm|-clone)?$/u;
+  public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-(?:[2-9]|[1-9]\d+)|update)|daily)-(\d{8}T\d{6}Z)\.sqlite(?:\.tmp(?:-journal|-wal|-shm|-clone)?|-(?:record|restored)\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)$/u;
   public static readonly timestampPattern: RegExp = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/u;
   public static readonly timestampReplacement: string = "$1-$2-$3T$4:$5:$6Z";
   public static readonly uncheckedBackupPattern: RegExp = /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-before-migration-\d+-\d{8}T\d{6}Z\.sqlite$/u;
@@ -670,6 +738,7 @@ export class Resources {
   public static readonly checkedBackupReady: string = "A backup that passed its check is ready.";
   public static readonly restoreUnfinished: string = "Restoring its backup didn't finish.";
   public static readonly restoreUnsettled: string = "This version of the module can't finish restoring its backup.";
+  public static readonly restoredFilesUnknown: string = "The database in place is not the one this restore put there.";
   public static readonly restoredCopyUnknown: string = "The copy changed after this restore made it.";
   public static readonly restoredCopyEmpty: string = "The backup holds no database of this module.";
   public static readonly restoreWithoutDatabase: string = "There is no database to go back to.";
@@ -985,6 +1054,7 @@ export class Resources {
   public static readonly stopTimeoutMargin: number = 10_000;
   public static readonly exitLimit: number = 3_000;
   public static readonly launchCheckInterval: number = 100;
+  public static readonly folderCheckInterval: number = 100;
   public static readonly productVersionPattern: RegExp = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/;
   public static readonly positiveIntegerPattern: RegExp = /^[1-9]\d{0,9}$/;
   public static readonly versionSeparator: string = ".";
@@ -1252,9 +1322,10 @@ export class Resources {
   public static readonly createOwnedProcessesStatement: string =
     "CREATE TABLE owned_processes (id INTEGER PRIMARY KEY, module TEXT NOT NULL, process_id INTEGER NOT NULL, program TEXT NOT NULL, executable TEXT NOT NULL, " +
     "boot TEXT NOT NULL, requested INTEGER NOT NULL, started INTEGER NOT NULL, seen INTEGER NOT NULL, clock_offset INTEGER NOT NULL) STRICT";
-  public static readonly insertOwnedProcessStatement: string =
-    "INSERT INTO owned_processes (module, process_id, program, executable, boot, requested, started, seen, clock_offset) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
-  public static readonly updateOwnedProcessSeenStatement: string = "UPDATE owned_processes SET seen = ?, clock_offset = ? WHERE id = ?";
+  public static readonly writeOwnedProcessStatement: string =
+    "INSERT INTO owned_processes (id, module, process_id, program, executable, boot, requested, started, seen, clock_offset) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+    "ON CONFLICT (id) DO UPDATE SET seen = excluded.seen, clock_offset = excluded.clock_offset";
+  public static readonly readLastOwnedProcessStatement: string = "SELECT max(id) AS id FROM owned_processes";
   public static readonly deleteOwnedProcessStatement: string = "DELETE FROM owned_processes WHERE id = ?";
   public static readonly readOwnedProcessesStatement: string =
     "SELECT id, module, process_id, program, executable, boot, requested, started, seen, clock_offset FROM owned_processes ORDER BY id";
@@ -1435,6 +1506,11 @@ export class Resources {
   public static readonly windowsGoneError: number = 87;
   public static readonly addonFolder: string = "../../native/";
   public static readonly addonTargetSeparator: string = "-";
+  public static readonly folderWatchAddonFile: string = "folder-watch.node";
+  public static readonly watchFolderFunction: "watchFolder" = "watchFolder";
+  public static readonly closeWatchFunction: "closeWatch" = "closeWatch";
+  public static readonly folderWatchStartedKind: number = 0;
+  public static readonly folderWatchFailedKind: number = 1;
   public static readonly posixAddonFile: string = "posix-process.node";
   public static readonly startDetachedFunction: "startDetached" = "startDetached";
   public static readonly clockTicksFunction: "clockTicks" = "clockTicks";
@@ -2521,16 +2597,18 @@ export class Resources {
     return `${file}${Resources.unreadableFolderInfix}${timestamp}`;
   }
 
-  public static formatDamagedFolderName(file: string, timestamp: string): string {
-    return `${file}${Resources.damagedFolderInfix}${timestamp}`;
+  public static formatNumberedPlace(kind: string, attempt: number): string {
+    return `${kind}-${attempt}`;
   }
 
   public static formatRestoringName(file: string, timestamp: string): string {
     return `${file}${Resources.restoringInfix}${timestamp}`;
   }
 
-  public static formatFoundFolderName(file: string, timestamp: string, attempt: number): string {
-    return `${file}${Resources.foundFolderInfix}${timestamp}${attempt === 1 ? String.empty : `-${attempt}`}`;
+  public static formatRestoreFolder(file: string, place: string, timestamp: string): string {
+    const [kind, attempt] = place.split(Resources.placeNumberSeparator);
+    const infix = kind === Resources.damagedPlace ? Resources.damagedFolderInfix : Resources.foundFolderInfix;
+    return `${file}${infix}${timestamp}${attempt === Resources.firstPlaceNumber ? String.empty : `-${String(attempt)}`}`;
   }
 
   public static formatFoundFilesMoved(file: string, folder: string): string {
@@ -2545,32 +2623,30 @@ export class Resources {
     return `Another file was in the database's place. It is now in ${folders.join(Resources.folderListSeparator)}.`;
   }
 
-  public static formatRestoreRequest(backup: string, timestamp: string, state: string, copy: string | null): string {
-    return `${backup}\n${timestamp}\n${state}\n${Object.isNull(copy) ? String.empty : `${copy}\n`}`;
-  }
-
   public static formatRestoreBlocked(file: string): string {
     return `${file} is there already.`;
   }
 
-  public static formatRestoreNotCleanedUp(file: string, reason: string): string {
-    return `The runtime could not remove what a restore of ${file} left beside it, so the next start tries again: ${reason}\n`;
+  public static formatRestoreNotReplaced(file: string): string {
+    return `The restore request of ${file} can't be read and the database's log is without its database, so a new restore can't begin. `
+      + "The rest is in a folder beside it.\n";
+  }
+
+  public static formatRestoreNotFinished(file: string, reason: string): string {
+    return `The runtime could not finish restoring ${file}, so its module stays closed until the restore is finished: ${reason}\n`;
   }
 
   public static formatRestoreRequestNotFlushed(file: string, reason: string): string {
     return `The runtime could not flush the restore request of ${file} to the drive: ${reason}\n`;
   }
 
-  public static formatDatabaseRestored(file: string, backup: string, folder: string): string {
-    return `The runtime restored ${file} from the backup ${backup} and moved the database that was there to ${folder}.\n`;
+  public static formatDatabaseRestored(file: string, backup: string, folder: string | null): string {
+    return `The runtime restored ${file} from the backup ${backup}`
+      + `${Object.isNull(folder) ? String.empty : ` and moved the database that was there to ${folder}`}.\n`;
   }
 
   public static formatDatabaseNotRestored(file: string, backup: string, reason: string): string {
     return `The runtime could not restore ${file} from the backup ${backup}, so the database is as it was: ${reason}\n`;
-  }
-
-  public static formatDatabaseNotPutBack(file: string, folder: string, reason: string): string {
-    return `The runtime could not put ${file} back from ${folder}, so its module stays closed until the restore is finished: ${reason}\n`;
   }
 
   public static formatUnreadableDatabaseMoved(file: string, folder: string): string {
@@ -2587,6 +2663,14 @@ export class Resources {
 
   public static formatBackgroundSavesEnded(file: string, reason: string): string {
     return `The thread that saves the database ${file} in the background ended, so the saves that waited for it failed, and until the next start each save waits for the disk itself: ${reason}\n`;
+  }
+
+  public static formatShellLogEnded(file: string, reason: string): string {
+    return `The thread that flushes the log of the database ${file} ended, so until the next start the runtime's own saves flush the log and copy it into the file: ${reason}\n`;
+  }
+
+  public static formatProcessRecordsNotSaved(reason: string): string {
+    return `The runtime could not save the records of its programs, so it keeps them and tries again; if it ends abruptly before that, the next start may leave programs running: ${reason}\n`;
   }
 
   public static formatSaveNotFlushed(file: string, reason: string): string {

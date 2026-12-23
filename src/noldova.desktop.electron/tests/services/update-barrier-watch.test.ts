@@ -9,6 +9,7 @@
 import { rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { UpdateProcess } from "@noldova/desktop.protocol";
@@ -19,6 +20,7 @@ import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeClock } from "../fixtures/fake-clock.fixture.js";
 import { FakeUpdateHost } from "../fixtures/fake-update-host.fixture.js";
 import { FolderWatchFixture } from "../fixtures/folder-watch.fixture.js";
+import { RunningIntervalsFixture } from "../fixtures/running-intervals.fixture.js";
 
 @TestClass
 export class UpdateBarrierWatchTests {
@@ -340,20 +342,111 @@ export class UpdateBarrierWatchTests {
   }
 
   @TestMethod
-  public async logsAFolderItCannotWatchAndChecksNothing(): Promise<void> {
+  public async logsAFolderItCannotWatchOnceUntilItIsPausedAndChecksTheBarrierAllTheSame(): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("nol-barrier-watch-");
     const missing = join(folder, "missing");
     try {
       const watch = this.create(missing);
-      this.updates.barriers.push(FakeUpdateHost.barrier(UpdateBarrierState.Closing));
+      this.updates.barriers.push(FakeUpdateHost.barrier(UpdateBarrierState.Preparing), null, null);
 
       watch.start();
+      await Condition.waitAsync(() => this.updates.barriers.length === 2);
+      await setImmediate();
+      await watch.checkAsync();
+      const once = this.logged.length;
+      watch.pause();
+      await watch.checkAsync();
 
-      Assert.areEqual(1, this.logged.length);
-      Assert.isTrue(this.logged[0]?.startsWith("The launch barrier's folder could not be watched, so another main process's update can't close this one: Error: ENOENT") === true,
+      Assert.areEqual(1, once);
+      Assert.areEqual(2, this.logged.length);
+      Assert.isTrue(this.logged.every(u => u.startsWith("The launch barrier's folder could not be watched, so another main process's update can't close this one: Error: ENOENT")),
         this.logged.join("\n"));
-      Assert.areEqual(1, this.updates.barriers.length);
+      Assert.areEqual(0, this.updates.barriers.length);
       Assert.areEqual(0, this.updates.quitCount);
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
+  public async followsTheFolderOnlyWhileTheMainProcessHasNoConnection(): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("nol-barrier-watch-");
+    try {
+      using watches = new FolderWatchFixture(folder);
+      const watch = this.create(folder);
+      const followed: string[] = [];
+      this.updates.barriers.push(null, null);
+
+      this.isConnected = true;
+      watch.start();
+      await setImmediate();
+      followed.push(`${watches.count} ${watches.closed}`);
+      this.isConnected = false;
+      await watch.checkAsync();
+      followed.push(`${watches.count} ${watches.closed}`);
+      watch.pause();
+      followed.push(`${watches.count} ${watches.closed}`);
+      await watch.checkAsync();
+      followed.push(`${watches.count} ${watches.closed}`);
+      watch.stop();
+      this.updates.barriers.push(null);
+      await watch.checkAsync();
+      followed.push(`${watches.count} ${watches.closed}`);
+
+      Assert.areEqual("0 0, 1 0, 1 1, 2 1, 2 2", followed.join(", "));
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
+  public async neverRunsTwoChecksAtOnceOnMacOSHoweverOftenTheConnectionDropsAndComesBack(): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("nol-barrier-watch-");
+    try {
+      using intervals = new RunningIntervalsFixture(100);
+      const watch = this.create(folder, "darwin");
+      const running: number[] = [];
+
+      watch.start();
+      for (let drop = 0; drop < 5; drop++) {
+        const checks = [watch.checkAsync(), watch.checkAsync()];
+        running.push(intervals.count);
+        await Promise.all(checks);
+        void watch.checkAsync();
+        running.push(intervals.count);
+        watch.pause();
+        running.push(intervals.count);
+      }
+      await watch.checkAsync();
+      running.push(intervals.count);
+      watch.stop();
+      running.push(intervals.count);
+
+      Assert.areEqual("1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 0", running.join(" "));
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
+  public async followsTheFolderAsThisSystemDoesWhenItIsGivenNoPlatform(): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("nol-barrier-watch-");
+    try {
+      using watches = new FolderWatchFixture(folder);
+      const watch = new UpdateBarrierWatch(this.updates, folder, () => this.connected(), () => this.change(), t => this.logged.push(t));
+
+      watch.start();
+      watch.stop();
+      const clocked = this.create(folder);
+      clocked.start();
+      clocked.stop();
+
+      Assert.areEqual(`${process.platform},${process.platform}`, watches.platforms.join(","));
+      Assert.areEqual(2, watches.closed);
+      Assert.areEqual(0, this.logged.length);
     }
     finally {
       await rm(folder, { recursive: true, force: true });
@@ -391,9 +484,9 @@ export class UpdateBarrierWatchTests {
     this.changes += 1;
   }
 
-  private create(folder: string): UpdateBarrierWatch {
+  private create(folder: string, platform?: string): UpdateBarrierWatch {
     return new UpdateBarrierWatch(this.updates, folder, () => this.connected(), () => this.change(), t => this.logged.push(t), () => this.clock.now(),
-      (wait, run) => this.schedule(wait, run));
+      (wait, run) => this.schedule(wait, run), platform);
   }
 
   private schedule(wait: number, run: () => void): () => void {

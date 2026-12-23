@@ -2294,6 +2294,75 @@ export declare class ShellDatabase extends MigratedDatabase {
    * ```
    */
   public static openAsync(lock: OwnershipLock, migrations: readonly Migration[], moment?: Date, diagnostics?: Writable, progress?: StartProgress): Promise<ShellDatabase>;
+
+  private constructor();
+
+  /**
+   * Saves changes on a thread of the runtime's, so the calling thread never waits for another connection or the disk.
+   * The programs' records and window state are saved this way.
+   *
+   * @example
+   * ```ts
+   * import type { ShellDatabase } from "@noldova/desktop.runtime";
+   *
+   * export function start(database: ShellDatabase): void {
+   *   database.shellSaves.start();
+   * }
+   * ```
+   */
+  public get shellSaves(): IShellSaves;
+
+  /**
+   * Runs a statement as {@link MigratedDatabase.run} does, its commit flushed to disk before it returns, and counts it
+   * for the thread that copies the write-ahead log into the file.
+   *
+   * @param statement The SQL statement, with `?` placeholders.
+   * @param values The placeholders' values, in order.
+   * @returns How many rows changed and the last inserted row id.
+   * @throws Error synchronously when the statement fails, the database is closed, or the first write's flush fails; the
+   *   statement then changed nothing.
+   * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
+   * @example
+   * ```ts
+   * import type { ShellDatabase } from "@noldova/desktop.runtime";
+   *
+   * export function forget(database: ShellDatabase): number {
+   *   return Number(database.run("DELETE FROM window_states WHERE device = ?", "device-1").changes);
+   * }
+   * ```
+   */
+  public override run(statement: string, ...values: SQLInputValue[]): StatementResultingChanges;
+}
+
+/**
+ * One statement that changes the shell's database, for {@link IShellSaves.saveAsync}.
+ */
+export declare class ShellChange {
+  /**
+   * The SQL statement, with `?` placeholders.
+   */
+  public readonly statement: string;
+
+  /**
+   * The placeholders' values, in order.
+   */
+  public readonly values: readonly SQLInputValue[];
+
+  /**
+   * Creates a change.
+   *
+   * @param statement The SQL statement, with `?` placeholders.
+   * @param values The placeholders' values, in order.
+   * @example
+   * ```ts
+   * import { ShellChange } from "@noldova/desktop.runtime";
+   *
+   * export function forget(device: string): ShellChange {
+   *   return new ShellChange("DELETE FROM window_states WHERE device = ?", device);
+   * }
+   * ```
+   */
+  public constructor(statement: string, ...values: readonly SQLInputValue[]);
 }
 
 /**
@@ -3176,6 +3245,61 @@ export declare class FileIdentity {
    * ```
    */
   public static of(stats: BigIntStats): string;
+}
+
+/**
+ * Tells when a small folder's entries change: a folder watch on Windows and
+ * Linux, and on macOS, where closing a folder watch waits for the system's
+ * answer, a comparison of the entries every 100 ms. The comparisons read the
+ * folder asynchronously and never two at once, so a slow disk delays a change's
+ * notice and not the process; only the first read, as the following starts, is
+ * synchronous. Follow only one small local folder this way, for as long as its
+ * changes matter.
+ */
+export declare class FolderChanges implements Disposable {
+  private constructor();
+
+  /**
+   * Follows the folder's own entries, not those of the folders in it, until
+   * the result is disposed; its watch or timer doesn't keep the process
+   * running.
+   *
+   * @param folder The folder to follow, which must exist.
+   * @param onChange Called after an entry was added, removed, replaced or
+   * written; several changes close together can come as one call. On macOS it
+   * tells what differs between two comparisons, so a file made and removed
+   * between them isn't seen. It isn't called once the following has ended.
+   * @param onFail Called once when the folder can't be followed any longer,
+   * which ends the following.
+   * @param platform The platform it runs on, as `process.platform` names it.
+   * @returns What ends the following when disposed.
+   * @throws Error When the folder can't be followed, such as one that is
+   * missing.
+   * @example
+   * ```ts
+   * import { FolderChanges } from "@noldova/desktop.runtime";
+   *
+   * export function follow(folder: string, onChange: () => void): Disposable {
+   *   return FolderChanges.follow(folder, onChange, console.error, process.platform);
+   * }
+   * ```
+   */
+  public static follow(folder: string, onChange: () => void, onFail: (error: unknown) => void, platform: string): Disposable;
+
+  /**
+   * Ends the following; ending it again changes nothing.
+   *
+   * @example
+   * ```ts
+   * import { FolderChanges } from "@noldova/desktop.runtime";
+   *
+   * export function look(folder: string): void {
+   *   using changes = FolderChanges.follow(folder, console.log, console.error, process.platform);
+   *   console.log(changes);
+   * }
+   * ```
+   */
+  public [Symbol.dispose](): void;
 }
 
 /**
@@ -7821,6 +7945,158 @@ export interface IWindowsProcessApi {
 }
 
 /**
+ * The functions of the runtime's folder watch addon,
+ * `native/<platform>-<arch>/folder-watch.node`, as a {@link NativeAddon} loads
+ * it. Only the macOS builds export them; {@link MacFolderWatch} calls them.
+ */
+export interface IFolderWatchAddon {
+  /**
+   * Starts watching a folder, and returns before the system has started the
+   * watch.
+   *
+   * @param folder The folder's path; a link is followed.
+   * @param isRecursive Whether to report what is below the folder's own entries.
+   * @param listener Called on the thread that asked, with 0 and no names once
+   * the watch runs, 1 and no names when the system refused it, and 2 with the
+   * names of each batch of changes.
+   * @returns The watch, which only {@link IFolderWatchAddon.closeWatch} takes.
+   * @throws {Error} When the folder can't be found; its `code` is the system's,
+   * such as `ENOENT`, or `UNKNOWN` for one the addon doesn't name.
+   * @example
+   * ```ts
+   * import type { IFolderWatchAddon } from "@noldova/desktop.runtime";
+   *
+   * export function start(addon: IFolderWatchAddon, folder: string): unknown {
+   *   return addon.watchFolder(folder, true, (kind, names) => console.log(kind, names));
+   * }
+   * ```
+   */
+  watchFolder(folder: string, isRecursive: boolean, listener: (kind: number, names: unknown) => void): unknown;
+
+  /**
+   * Closes a watch, and returns before the system has stopped it. The listener
+   * is not called again.
+   *
+   * @param watch What {@link IFolderWatchAddon.watchFolder} returned.
+   * @returns Nothing.
+   * @example
+   * ```ts
+   * import type { IFolderWatchAddon } from "@noldova/desktop.runtime";
+   *
+   * export function stop(addon: IFolderWatchAddon, watch: object): void {
+   *   addon.closeWatch(watch);
+   * }
+   * ```
+   */
+  closeWatch(watch: object): unknown;
+}
+
+/**
+ * What a {@link MacFolderWatch} tells its owner, on the thread that opened it.
+ */
+export interface IMacFolderWatchListener {
+  /**
+   * The watch runs. Read the folder now: a change from before this call may
+   * not be reported.
+   */
+  onStarted(): void;
+
+  /**
+   * Something changed.
+   *
+   * @param names The changed files, in the system's order, each relative to the
+   * folder; the folder itself comes under its own base name. `null` says that
+   * the system lost events, so anything in the folder may have changed.
+   */
+  onChanged(names: readonly (string | null)[]): void;
+
+  /**
+   * The system refused to start the watch, so nothing will be reported. The
+   * watch still has to be closed.
+   */
+  onFailed(): void;
+}
+
+/**
+ * Watches a folder on macOS with a file system event stream of its own.
+ * Unlike `fs.watch`, neither closing it nor ending the process waits for the
+ * system's file service, which can take seconds to answer. It never keeps
+ * the process running.
+ */
+export declare class MacFolderWatch implements Disposable {
+  /**
+   * Opens a watch through an addon.
+   *
+   * @param addon The addon, as {@link MacFolderWatch.wrap} wraps it.
+   * @param folder The folder's path; a link is followed.
+   * @param isRecursive Whether to report what is below the folder's own entries.
+   * @param listener Is told that the watch runs, or that it can't, and each
+   * change after that.
+   * @throws {AddonLoadException} When the addon can't be loaded or lacks a
+   * function, as on Windows and Linux.
+   * @throws {Error} When the folder can't be found; its `code` is the system's,
+   * such as `ENOENT`, or `UNKNOWN` for one the addon doesn't name.
+   * @example
+   * ```ts
+   * import { type IMacFolderWatchListener, MacFolderWatch, NativeAddon } from "@noldova/desktop.runtime";
+   *
+   * export function watch(folder: string, listener: IMacFolderWatchListener): MacFolderWatch {
+   *   return new MacFolderWatch(MacFolderWatch.wrap(NativeAddon.locate("folder-watch.node")), folder, true, listener);
+   * }
+   * ```
+   */
+  public constructor(addon: NativeAddon<IFolderWatchAddon>, folder: string, isRecursive: boolean, listener: IMacFolderWatchListener);
+
+  /**
+   * Opens a watch through the package's own addon.
+   *
+   * @param folder The folder's path; a link is followed.
+   * @param isRecursive Whether to report what is below the folder's own entries.
+   * @param listener Is told that the watch runs, or that it can't, and each
+   * change after that.
+   * @returns The watch, to be closed once it isn't needed.
+   * @throws {AddonLoadException} On Windows and Linux.
+   * @throws {Error} When the folder can't be found; its `code` is the system's,
+   * such as `ENOENT`, or `UNKNOWN` for one the addon doesn't name.
+   * @example
+   * ```ts
+   * import { MacFolderWatch } from "@noldova/desktop.runtime";
+   *
+   * export function watch(folder: string, onChanged: () => void): MacFolderWatch {
+   *   return MacFolderWatch.open(folder, true, { onStarted: onChanged, onChanged, onFailed: () => console.error("Not watched.") });
+   * }
+   * ```
+   */
+  public static open(folder: string, isRecursive: boolean, listener: IMacFolderWatchListener): MacFolderWatch;
+
+  /**
+   * Wraps a build of the folder watch addon without loading it.
+   *
+   * @param file The addon's absolute path.
+   * @returns The addon.
+   * @example
+   * ```ts
+   * import { type IFolderWatchAddon, MacFolderWatch, NativeAddon } from "@noldova/desktop.runtime";
+   *
+   * export const addon: NativeAddon<IFolderWatchAddon> = MacFolderWatch.wrap(NativeAddon.locate("folder-watch.node"));
+   * ```
+   */
+  public static wrap(file: string): NativeAddon<IFolderWatchAddon>;
+
+  /**
+   * Closes the watch at once: the listener is not called again, and the system
+   * stops the stream later. Closed streams are stopped one after another, so
+   * at most one thread waits for the system. Closing it again does nothing.
+   */
+  public close(): void;
+
+  /**
+   * Closes the watch, as {@link MacFolderWatch.close} does.
+   */
+  public [Symbol.dispose](): void;
+}
+
+/**
  * One of the runtime's native addons in the package's `native` folder, loaded
  * once, on the first {@link NativeAddon.load}, and checked for the functions
  * the runtime calls, which its type `T` declares.
@@ -8521,6 +8797,105 @@ export interface IRuntimePart {
 }
 
 /**
+ * Saves changes of the shell's database on two threads of the runtime's, each with its own connection. One writes the
+ * changes without flushing them; the other flushes the write-ahead log and copies it into the file, so a disk that
+ * hangs holds neither the calling thread nor, but for the first write of a log that starts over, the next change.
+ */
+export interface IShellSaves {
+  /**
+   * Whether {@link IShellSaves.endAsync} was called and the last change was written or given up; every later change is
+   * then refused.
+   */
+  readonly hasEnded: boolean;
+
+  /**
+   * Starts the thread that writes, and stops the database's own connection from copying the log into the file; the
+   * other thread starts with the first change that needs it. {@link IShellSaves.saveAsync} calls it too. Calling it
+   * again does nothing. When the thread that writes can't start, the first change tries again and answers why. When the
+   * thread that flushes can't start or ends by a failure, the diagnostics say why and the database's own connection
+   * copies the log again.
+   *
+   * @throws Error synchronously when the database is closed.
+   * @example
+   * ```ts
+   * import type { IShellSaves } from "@noldova/desktop.runtime";
+   *
+   * export function start(saves: IShellSaves): void {
+   *   saves.start();
+   * }
+   * ```
+   */
+  start(): void;
+
+  /**
+   * Writes changes in one transaction, after the changes given before; a lasting one goes ahead of those that aren't.
+   * A change that fails leaves nothing behind and doesn't stop the ones after it.
+   *
+   * @param changes The changes, in order.
+   * @param isLasting Whether the changes matter after a power loss, so the log is flushed after them; a power loss
+   * before that flush undoes them, whole. A program's record matters only until the system restarts.
+   * @returns A promise of null once the changes are written, or of why they aren't. It never rejects.
+   * @example
+   * ```ts
+   * import { type IShellSaves, ShellChange } from "@noldova/desktop.runtime";
+   *
+   * export async function forgetAsync(saves: IShellSaves, device: string): Promise<boolean> {
+   *   return await saves.saveAsync([new ShellChange("DELETE FROM window_states WHERE device = ?", device)], true) === null;
+   * }
+   * ```
+   */
+  saveAsync(changes: readonly ShellChange[], isLasting: boolean): Promise<string | null>;
+
+  /**
+   * Waits until no change waits to be written.
+   *
+   * @returns A promise that resolves once each change was written or failed.
+   * @example
+   * ```ts
+   * import type { IShellSaves } from "@noldova/desktop.runtime";
+   *
+   * export function waitAsync(saves: IShellSaves): Promise<void> {
+   *   return saves.settledAsync();
+   * }
+   * ```
+   */
+  settledAsync(): Promise<void>;
+
+  /**
+   * Waits as {@link IShellSaves.settledAsync} does, as the runtime stops: from now on the first lasting change that
+   * fails gives up every change after it, so their waits don't add up.
+   *
+   * @returns A promise that resolves once each change was written, failed or was given up.
+   * @example
+   * ```ts
+   * import type { IShellSaves } from "@noldova/desktop.runtime";
+   *
+   * export function finishAsync(saves: IShellSaves): Promise<void> {
+   *   return saves.finishAsync();
+   * }
+   * ```
+   */
+  finishAsync(): Promise<void>;
+
+  /**
+   * Finishes the changes as {@link IShellSaves.finishAsync} does, flushes the log and ends both threads. Close the
+   * database only after it, so the database's own connection is the last one.
+   *
+   * @returns A promise that resolves once both threads have ended; it waits without a limit for a disk that hangs.
+   * @example
+   * ```ts
+   * import type { ShellDatabase } from "@noldova/desktop.runtime";
+   *
+   * export async function closeAsync(database: ShellDatabase): Promise<void> {
+   *   await database.shellSaves.endAsync();
+   *   database.close();
+   * }
+   * ```
+   */
+  endAsync(): Promise<void>;
+}
+
+/**
  * Saves a database's changes in the background: `run` and `transaction` return once SQLite has written the change to
  * its write-ahead log, which outlives a crash of the process, and a thread of the runtime's makes it outlive a power
  * loss. {@link IBackgroundSaves.savedAsync} says when it does; until then a power loss may undo the change, whole.
@@ -8671,7 +9046,7 @@ export interface IModuleDailyBackup {
 
   /**
    * Deletes kept backups, once the person was asked and agreed. It deletes only those whose times are given, so one that is kept only after the
-   * question stays.
+   * question stays. A backup the database was restored from is no longer held then, but stays until the restored database has proven itself.
    *
    * @param madeAt The {@link HeldBackup.madeAt} of each backup the question named.
    * @returns A promise of whether all of them are gone, which is `false` when one couldn't be deleted.
@@ -16498,7 +16873,9 @@ export declare class ProcessClock {
  * program leads its own process group. Each program's record in the shell's
  * database lets the next runtime end what a crashed one left running; while
  * the program runs, the record's time it was last seen running is renewed at
- * the settings' interval.
+ * the settings' interval. The records are saved through
+ * {@link ShellDatabase.shellSaves}, so a start or an end never waits for them;
+ * a record that couldn't be saved is written again at the next renewal.
  */
 export declare class ProcessSupervisor {
   /**
@@ -16878,6 +17255,23 @@ export declare class ProcessSupervisor {
    * ```
    */
   public stopAllAsync(endsLasting?: boolean): Promise<void>;
+
+  /**
+   * Tries once more to save the records that still wait, as the runtime
+   * stops; a removed record counts too.
+   *
+   * @returns A promise that resolves once no record is being saved.
+   * @example
+   * ```ts
+   * import type { ProcessSupervisor } from "@noldova/desktop.runtime";
+   *
+   * export async function stopAsync(processes: ProcessSupervisor): Promise<void> {
+   *   await processes.stopAllAsync();
+   *   await processes.saveRecordsAsync();
+   * }
+   * ```
+   */
+  public saveRecordsAsync(): Promise<void>;
 
   /**
    * Kills what the recorded programs of an earlier runtime left running and

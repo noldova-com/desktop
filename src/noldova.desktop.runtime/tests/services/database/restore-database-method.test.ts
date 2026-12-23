@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, readFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { mock } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -61,6 +61,27 @@ export class RestoreDatabaseMethodTests {
       Assert.areEqual("restore", reason);
       Assert.areEqual(`${ModuleState.Active} null`, restored);
       Assert.isTrue(existsSync(path.join(directory.backupsFolder, RestoreDatabaseMethodTests.BACKUP)));
+    });
+  }
+
+  @TestMethod
+  public refusesARestoreWhileTheRestOfTheDatabasesFilesIsInAFolderNoRequestNames(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const database = fixture.dataDirectory.locateModuleDatabase("notes");
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RestoreDatabaseMethodTests.createPart(true))]);
+      await RestoreDatabaseMethodTests.damageAsync(fixture.dataDirectory);
+      const host = await fixture.startAsync(30_000, declarations);
+      const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      await rename(database, `${database}-wal`);
+      await writeFile(`${database}-restore`, "unreadable");
+
+      const refused = await RestoreDatabaseMethodTests.askAsync(connection, "main:1", RestoreDatabaseMethodTests.MADE_AT);
+      host.requestStop("test");
+      await host.waitForStopAsync();
+
+      Assert.areEqual(FailureCode.NotFound, refused);
+      Assert.areEqual("unreadable", await readFile(`${database}-restore`, "utf8"));
+      Assert.isTrue((await readFile(fixture.dataDirectory.runtimeLog, "utf8")).includes("so a new restore can't begin."));
     });
   }
 

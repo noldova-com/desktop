@@ -101,8 +101,9 @@ export class BackupRetention {
   }
 
   public static async removeHeldAsync(file: string, diagnostics: Writable): Promise<boolean> {
-    await BackupRetention.removeAsync(file, [String.empty, ...Resources.backupSideSuffixes], diagnostics);
-    return !await FilePresence.existsAsync(file);
+    const isProtected = await FilePresence.existsAsync(`${file}${Resources.restoredSuffix}`);
+    await BackupRetention.removeAsync(file, isProtected ? [Resources.heldSuffix] : [String.empty, ...Resources.backupSideSuffixes], diagnostics);
+    return !await FilePresence.existsAsync(isProtected ? `${file}${Resources.heldSuffix}` : file);
   }
 
   private static async removeOlderAsync(

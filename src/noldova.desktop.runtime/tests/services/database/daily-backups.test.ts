@@ -388,7 +388,7 @@ export class DailyBackupsTests {
     };
     const flushAsync = FileFlush.flushAsync.bind(FileFlush);
     const flushing = mock.method(FileFlush, "flushAsync", (file: string) =>
-      (what === "its flush fails" && file === temporary) || (what === "the flush of its record fails" && file.endsWith("-record"))
+      (what === "its flush fails" && file === temporary) || (what === "the flush of its record fails" && file.includes("-record."))
         ? Promise.reject(new TypeError("Fixture could not flush")) : flushAsync(file));
     const entry = daily.open("notes");
     entry.turn(true);
@@ -916,6 +916,22 @@ export class DailyBackupsTests {
     Assert.isFalse(isGone);
     Assert.areEqual(DailyBackupsTests.OLDEST, await DailyBackupsTests.listAsync(directory));
     Assert.areEqual(1, (await entry.readStatusAsync()).held.length);
+  }
+
+  @TestMethod
+  public async keepsABackupLetGoWhileARestoreStillProtectsIt(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
+    await DailyBackupsTests.holdAsync(directory, DailyBackupsTests.OLDER, DailyBackupsTests.describeTries("lost", 1));
+    await writeFile(path.join(directory.backupsFolder, `${DailyBackupsTests.OLDER}-restored`), "20261002T080000Z\n");
+    const entry = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage).open("notes");
+
+    const isGone = await entry.letGoAsync(["2026-10-01T08:00:00.000Z"]);
+
+    Assert.isTrue(isGone);
+    Assert.areEqual(DailyBackupsTests.OLDER, await DailyBackupsTests.listAsync(directory));
+    Assert.areEqual(0, (await entry.readStatusAsync()).held.length);
   }
 
   @TestMethod

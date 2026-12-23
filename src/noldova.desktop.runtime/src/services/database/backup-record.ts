@@ -7,19 +7,20 @@
  */
 
 import type { BigIntStats } from "node:fs";
-import { lstat, readFile, writeFile } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
 
 import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
+import { OneStepFile } from "../files/one-step-file.js";
 
 export class BackupRecord {
   public static async writeAsync(file: string, diagnostics: Writable, status: BigIntStats | null = null): Promise<void> {
     try {
       const text = BackupRecord.describe(status ?? await lstat(file, { bigint: true }));
-      await writeFile(`${file}${Resources.recordSuffix}`, text, { flag: Resources.exclusiveWriteFlag, mode: Resources.privateFileMode });
+      await OneStepFile.createAsync(`${file}${Resources.recordSuffix}`, text);
     }
     catch (error) {
       diagnostics.write(Resources.formatBackupNotRecorded(file, String(error)));

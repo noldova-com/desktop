@@ -38,7 +38,7 @@ export class ProcessSignalsTests {
     Assert.areEqual(3, table.reads);
     Assert.areEqual(String.empty, simulated.signals.join(","));
     Assert.areEqual(String.empty, settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod

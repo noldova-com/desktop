@@ -97,7 +97,6 @@ export class DailyCopy {
     await BackupRecord.writeAsync(target, this.diagnostics, status);
     if (Object.isNull(await BackupRetention.findOwnAsync(target)))
       throw new RuntimeException(Resources.formatDailyBackupUnrecorded(target));
-    await FileFlush.flushAsync(`${target}${Resources.recordSuffix}`);
     await FileFlush.flushFolderAsync(this.folder);
   }
 

@@ -81,7 +81,7 @@ export class ProgramLocatorTests {
     Assert.areEqual(
       "script.js was not found, or it is not a program that can be run.",
       await locateAsync(ProgramNotFoundException, { ...runtime, PATHEXT: ".JS;.EXE" }, "script.js"));
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -106,7 +106,7 @@ export class ProgramLocatorTests {
     Assert.areEqual(`${path.join(separated, "only.exe")} could not be started.`, await locateAsync(failed, `${plain};"${separated}`, "only"));
     Assert.areEqual(`${path.join(plain, "plain.exe")} could not be started.`, await locateAsync(failed, `${path.join(folder.path, "missing")}";${plain}"`, "plain"));
     Assert.areEqual("only was not found, or it is not a program that can be run.", await locateAsync(ProgramNotFoundException, `${plain};${separated}`, "only"));
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -200,7 +200,7 @@ export class ProgramLocatorTests {
       await startAsync(notFound, "linux", { PATH: `relative:${folder.path}` }, "missing-tool"));
     Assert.areEqual("missing-tool was not found, or it is not a program that can be run.", await startAsync(notFound, "win32", {}, "missing-tool"));
     Assert.areEqual(`${missing} was not found, or it is not a program that can be run.`, await startAsync(notFound, "linux", {}, missing));
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   private static refuse(code: string): never {

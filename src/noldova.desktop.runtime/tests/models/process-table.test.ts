@@ -42,7 +42,7 @@ export class ProcessTableTests {
       "The module notes's program tool (process 900601): An earlier runtime left processes 900602, 900603 running, so they were ended.\n" +
       "The module notes's program tool (process 900601): It was no longer running, and nothing showed that processes 900604 were what it started, so they were left running.\n",
       settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
   @TestMethod
@@ -70,6 +70,6 @@ export class ProcessTableTests {
       "The module notes's program tool (process 900801): An earlier runtime left processes 900803, 900804, 900805 running, so they were ended.\n" +
       "The module notes's program tool (process 900801): It was no longer running, and nothing showed that processes 900806 were what it started, so they were left running.\n",
       settings.diagnostics.text);
-    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 }

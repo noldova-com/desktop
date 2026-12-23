@@ -53,7 +53,9 @@ export class Build {
     const isPackaged = buildArguments[0] === Resources.buildPackagedOption;
     const flags = buildArguments.slice(isTest || isPackaged ? 1 : 0);
     const documentTabsCount = flags.filter(t => t === Resources.buildDocumentTabsOption).length;
-    const options = flags.filter(t => t !== Resources.buildDocumentTabsOption);
+    const browserTabsCount = flags.filter(t => t === Resources.buildBrowserTabsOption).length;
+    const tabsCount = documentTabsCount + browserTabsCount;
+    const options = flags.filter(t => t !== Resources.buildDocumentTabsOption && t !== Resources.buildBrowserTabsOption);
     const names = options.filter((_, i) => i % 2 === 0);
     const values = options.filter((_, i) => i % 2 === 1);
     const isWellFormed = options.length % 2 === 0
@@ -64,7 +66,7 @@ export class Build {
       && values.every((t, i) => names[i] !== Resources.updateFeedOption || UpdateFeed.isValid(t))
       && values.every((t, i) => names[i] !== Resources.withFixtureOption || Resources.moduleIdPattern.test(t))
       && (!names.includes(Resources.updateFeedOption) || names.includes(Resources.outputOption))
-      && (documentTabsCount === 0 || (isTest && documentTabsCount === 1 && names.includes(Resources.outputOption)));
+      && (tabsCount === 0 || (isTest && tabsCount === 1 && names.includes(Resources.outputOption)));
     if (isListing ? buildArguments.length > 1 : !isWellFormed || (!isTest && !isPackaged && options.length > 0)) {
       this.output.write(Resources.buildUsage);
       return Resources.usageExitCode;
@@ -77,7 +79,7 @@ export class Build {
       }
       const feedIndex = names.indexOf(Resources.updateFeedOption);
       const variant = new BuildVariant(isTest, values.filter((_, i) => names[i] === Resources.buildWithoutOption), isPackaged, feedIndex < 0 ? null : String(values[feedIndex]),
-        documentTabsCount === 1, values.filter((_, i) => names[i] === Resources.withFixtureOption));
+        documentTabsCount === 1, values.filter((_, i) => names[i] === Resources.withFixtureOption), browserTabsCount === 1);
       const outputIndex = names.indexOf(Resources.outputOption);
       const outputFolder = outputIndex < 0 ? null : path.resolve(String(values[outputIndex]));
       if (!Object.isNull(part.part))
@@ -99,7 +101,7 @@ export class Build {
         if (absent.length > 0)
           this.output.write(Resources.formatOptionalDependenciesAbsent(declaration.id, absent));
       }
-      await this.product.writeAsync(variant.isDocumentTabs);
+      await this.product.writeAsync(variant.isDocumentTabs, variant.isBrowserTabs);
       await this.gallery.writeAsync(variant.isPackaged);
       if (part.hasWindowChecks)
         await this.build.installAngularAsync(this.output, declarations, variant);

@@ -13,8 +13,9 @@ import type { Writable } from "node:stream";
 import "@noldova/context.core";
 
 import { Resources } from "../../resources.js";
-import { FileFlush } from "../files/file-flush.js";
 import { FilePresence } from "../files/file-presence.js";
+import { OneStepFile } from "../files/one-step-file.js";
+import { BackupFileName } from "./backup-file-name.js";
 
 export class RestoreSources {
   private static readonly LINES_WITHOUT_DAYS: number = 2;
@@ -28,13 +29,8 @@ export class RestoreSources {
     this.diagnostics = diagnostics;
   }
 
-  public static async markAsync(
-    backup: string,
-    stamp: string,
-    flushFolderAsync: (folder: string) => Promise<void> = t => FileFlush.flushFolderAsync(t)): Promise<void> {
-    await RestoreSources.writeAsync(backup, `${stamp}${Resources.lineSeparator}`);
-    await FileFlush.flushAsync(`${backup}${Resources.restoredSuffix}`);
-    await flushFolderAsync(path.dirname(backup));
+  public static markAsync(backup: string, stamp: string): Promise<void> {
+    return OneStepFile.replaceAsync(`${backup}${Resources.restoredSuffix}`, `${stamp}${Resources.lineSeparator}`);
   }
 
   public static async takeAsync(folder: string, diagnostics: Writable): Promise<RestoreSources> {
@@ -53,7 +49,8 @@ export class RestoreSources {
         return;
       const taken = this.texts.get(file) ?? text;
       const kept = RestoreSources.startOf(taken) === text ? taken : text;
-      const isNew = started.has(owner) && !kept.startsWith(today) && !kept.includes(`${Resources.lineSeparator}${today}${Resources.lineSeparator}`);
+      const isNew = started.has(owner) && RestoreSources.isLaterDay(kept, moment)
+        && !kept.includes(`${Resources.lineSeparator}${today}${Resources.lineSeparator}`);
       const counted = isNew ? `${kept}${today}${Resources.lineSeparator}` : kept;
       if (counted.split(Resources.lineSeparator).length - RestoreSources.LINES_WITHOUT_DAYS < Resources.backupGoodDays)
         await RestoreSources.writeAsync(file, counted);
@@ -81,6 +78,11 @@ export class RestoreSources {
     catch (error) {
       this.diagnostics.write(Resources.formatBackupDaysNotCounted(this.folder, String(error)));
     }
+  }
+
+  private static isLaterDay(text: string, moment: Date): boolean {
+    const ended = BackupFileName.parseStamp(RestoreSources.startOf(text).trimEnd());
+    return moment.getTime() - ended.getTime() >= Resources.dailyBackupPeriod;
   }
 
   private static startOf(text: string): string {
