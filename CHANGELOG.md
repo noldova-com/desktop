@@ -27,13 +27,16 @@ A session of an app's own engine needs none either: the new members are optional
 
 **Databases**
 
-- A module can let its saves wait for the disk on another thread, so a slow disk doesn't hold up the runtime: `backgroundSaves` on `IModuleDatabase`. A save is still reported only once it's on the disk (#999, #998).
-- A damaged database is named as such: the module says "Its database is damaged", and the notice comes at the first damaged read. `DatabaseDamagedException` is new for modules (#1027, #1020).
+- A module can let its saves wait for the disk on another thread, so a slow disk doesn't hold up the runtime: `backgroundSaves` on `IModuleDatabase`.
+  A save is still reported only once it's on the disk (#999, #998).
+- A damaged database is named as such: the module says "Its database is damaged", and the notice comes at the first damaged read.
+  `DatabaseDamagedException` is new for modules (#1027, #1020).
 - The copy made before a database change goes after seven days with a good start and a full check of the current database (#1033, #1025).
 
 **Windows and the search palette**
 
-- When a window stops answering while the person has unsaved text, Desktop asks before it closes the window. A window part reports such text with `registerUnsavedText()` (#943, #853).
+- When a window stops answering while the person has unsaved text, Desktop asks before it closes the window.
+  A window part reports such text with `registerUnsavedText()` (#943, #853).
 - A search longer than 256 characters stays editable, and the palette says why it doesn't search (#1032, #1024).
 - A search that starts with a space reaches the modules as it was typed (#1016, #991).
 - A hidden tab whose content moved meanwhile comes back at its new place, not at the old one (#1043, #1039).
