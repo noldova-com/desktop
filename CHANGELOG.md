@@ -4,6 +4,53 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.68
+
+An app must act on two points:
+- An app moves to this version's `release-app.yml` and `@noldova/desktop.build` together; a release with an older build tool is refused before anything is built (#1055).
+- An app moves `@noldova/ui.components.angular` to 0.0.109 with this version: `@noldova/desktop.window` peers on the kit at 0.0.109 or later, below 0.1.0 (#1095).
+
+A module needs no change.
+
+**Menus and the title bar**
+
+- View lists the panels, with a check on each open one (#1087, #944).
+  The setting "Panels in the View menu" (`desktop.viewPanels`) shows them in a submenu, the default, or in View itself.
+  An app that hides `desktop.layoutViews` hides `desktop.viewPanels` too.
+- An app can leave the window row's layout button out on macOS, with `hideMacLayoutButton` in `desktop.product` (#1087).
+- File ends with Quit on Linux, with Ctrl+Q, and with Exit on Windows, in the new group `desktop.quit` (#1087, #553).
+  No web view may declare Mod+Q on Windows or Linux.
+- On Windows and Linux, Help ends with About, in the new group `desktop.about`; it opens Settings on the About page (#1084, #1074).
+- An app can lay its document tabs in the title bar out the way browsers do, with `tabStyle: "browser"` in `titleBar`, and leave Panel actions out there with `panelActions: false` (#1095, #751).
+  An app that sets neither keeps today's layout.
+
+**The window**
+
+- After the runtime started again behind an open window, every module's window part comes back.
+  Before, one that asked for its open documents held up all the parts after it (#1080, #1077).
+- A tab moved to another tab group stays at the place its content moved to meanwhile (#1060, #1047).
+
+**For modules**
+
+- A module can ask for a daily backup of its database, checked before the older one goes, with `dailyBackup.turn(true)` in its runtime part's context (#1056, #1034).
+  It is off until the module asks.
+- On macOS, `MacFolderWatch.open(folder, isRecursive, listener)` watches a folder without holding up its closing or the end of the process, in the new addon `folder-watch` (#1093, #1089).
+- `listOpenDocumentsAsync` answers at once in a part that was active before the runtime started again; a part that asks before the saved layout was read gets `null` (#1080).
+
+**Speed and quitting**
+
+- Starting a program, ending it and noting that it still runs no longer wait for the shell database, so a slow disk doesn't hold up the runtime (#1090, #1079).
+  A program whose record can't be saved runs on, and its record is written once saving works again.
+  `ShellDatabase` has `shellSaves`, `ProcessSupervisor` has `saveRecordsAsync`, and `IShellSaves` and `ShellChange` are new exports.
+- On macOS, the app quits without waiting for the system's file event service (#1092, #435).
+  `UpdateBarrierWatch` has `pause`, and its constructor takes the platform as an optional last parameter.
+- No terminal opens once an update is prepared (#1073, #1071).
+
+**Releases**
+
+- A release for macOS installs its own signed `.pkg` on a GitHub-hosted Mac, starts the app, quits it and removes it before anything is published (#1055, #1045).
+  When that fails, nothing is published; `BUILD.md` says how to run only that part again.
+
 ## 0.0.67
 
 An app must act on three points:
