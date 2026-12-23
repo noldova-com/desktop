@@ -16,6 +16,9 @@ export class MarkedServerFixture implements AsyncDisposable {
   private readonly server: Server;
   public readonly requests: string[] = [];
   public isKept: boolean = false;
+  public isOrdered: boolean = false;
+  public isSingle: boolean = false;
+  private readonly held: (() => void)[] = [];
 
   private readonly seen: Map<string, string> = new Map();
   private readonly paused: Map<string, () => void> = new Map();
@@ -67,6 +70,9 @@ export class MarkedServerFixture implements AsyncDisposable {
     const script = (place: string): string => `<script>${tell(place)}</script>`;
     if (kind === "place") {
       this.seen.set(name, url.searchParams.get("value") ?? String.empty);
+      if (name === "otherFrame")
+        for (const send of this.held.splice(0))
+          send();
       response.writeHead(204).end();
       return;
     }
@@ -102,6 +108,11 @@ export class MarkedServerFixture implements AsyncDisposable {
       ? `<script>${this.isKept ? "self.kept = " : ""}new Worker("/marked-worker?name=${name}Worker"); ${this.isKept ? `self.kept.onerror = event => ${tell(`${name}Error`, "event.message")}` : ""}; addEventListener("message", () => { ${tell(`${name}Again`)} });</script>`
       : `<iframe src="/marked-frame?name=sameFrame"></iframe><iframe src="http://b.localhost:${port}/marked-frame?name=otherFrame"></iframe><iframe srcdoc='${script("textFrame")}'></iframe>
         <script>new Worker("/marked-worker?name=worker"); new Worker(${held(tell("blobWorker"))}); new SharedWorker(${held(`onconnect = event => event.ports[0].postMessage(${read})`)}).port.onmessage = event => ${tell("sharedWorker", "event.data")}</script>`;
-    response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>Marked</title>${script(kind === "frame" ? name : "page")}${inner}`);
+    const body = `<!doctype html><title>Marked</title>${script(kind === "frame" ? name : "page")}${this.isSingle ? inner.replace(/<iframe src="http:[^>]*><\/iframe>/, "") : inner}`;
+    const send = (): unknown => response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(body);
+    if (this.isOrdered && name === "sameFrame" && !this.seen.has("otherFrame"))
+      this.held.push(send);
+    else
+      send();
   }
 }
