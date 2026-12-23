@@ -55,6 +55,7 @@ import { StartupTimeline } from "../diagnostics/startup-timeline.js";
 import { BackupChecks } from "../database/backup-checks.js";
 import { BackupDays } from "../database/backup-days.js";
 import { BackupRetention } from "../database/backup-retention.js";
+import { DailyBackups } from "../database/daily-backups.js";
 import { ShellDatabase } from "../database/shell-database.js";
 import { ShellMigrations } from "../database/shell-migrations.js";
 import type { UncheckedBackup } from "../database/unchecked-backup.js";
@@ -170,6 +171,7 @@ export class RuntimeHost implements IIdleParticipant {
   private checks: BackupChecks | null = null;
   private readonly damagedOwners: Set<string> = new Set();
   private readonly days: BackupDays;
+  private readonly daily: DailyBackups;
   private backupWork: Promise<void> = Promise.resolve();
   private discovery: RuntimeDiscovery | null = null;
   private movingAside: Promise<void> | null = null;
@@ -256,11 +258,13 @@ export class RuntimeHost implements IIdleParticipant {
     const notificationsChanged = this.events.declare(ShellEvents.notifications);
     this.notifications = new NotificationCenter(
       t => notificationsChanged.publish(new NotificationBroadcast(t.notifications, this.notificationSettings.quietDevices, this.notificationSettings.mutedModules, this.notifications.sequence).toJson()), () => new Date(), randomUUID);
+    this.daily = new DailyBackups(lock.dataDirectory, log.diagnostics,
+      (t, u, v) => this.meetDamage(t, new DatabaseDamagedException(this.nameOf(t), u, Resources.sqliteCorruptCode, v)));
     this.modules = new ModuleHost(
       declarations, lock.dataDirectory, this.methods, this.events, this.commands, this.notifications, new PackageRuntimePartLoader(), log.diagnostics,
       this.work, new DiagnosticRedactor(homedir(), [ProductInfo.current.name]), this.server.closures, this.webViews, new PermissionCenter(ProductInfo.current.permissionsModule),
       this.grants, this.secrets, appSurface, platform, noldovaDesktop, this.server.windowKeys, this.awake, progress, this.trash,
-      (t, u) => this.meetDamage(t, u), this.updates);
+      (t, u) => this.meetDamage(t, u), this.updates, t => this.daily.open(t));
     this.quit = new QuitRelay(this.server, this.events.declare(ShellEvents.quitting));
     this.methods.register(ShellMethods.stop, new StopMethod(this.work, t => this.server.countOtherClients(t) - this.quit.countWaiting(t), (t, u) => this.quit.recordStop(t.connection, u.quitsAll), t => this.requestStop(t)));
     this.methods.register(ShellMethods.quit, new QuitMethod(this.quit));
@@ -497,6 +501,7 @@ export class RuntimeHost implements IIdleParticipant {
       await this.trimBackupsAsync(this.database);
       await this.countDayAsync(this.checks);
       this.checks.start();
+      this.daily.start(this.checks);
     }
     this.checkIdle();
   }
@@ -521,7 +526,8 @@ export class RuntimeHost implements IIdleParticipant {
 
   private finishDaysAsync(backup: UncheckedBackup, file: string, problem: string | null): Promise<void> {
     if (Object.isNull(problem))
-      this.backupWork = this.backupWork.then(() => this.days.removeAsync(backup));
+      this.backupWork = this.backupWork.then(() => this.modules.runBetweenSwitchesAsync(
+        () => this.days.removeAsync(backup, (t, u) => this.daily.isAwaitedAsync(t, u))));
     else
       this.meetDamage(backup.owner, new DatabaseDamagedException(this.nameOf(backup.owner), file, Resources.sqliteCorruptCode, problem));
     return this.backupWork;
@@ -573,11 +579,11 @@ export class RuntimeHost implements IIdleParticipant {
   private async performMoveAsideAsync(): Promise<void> {
     await DataDirectoryInspector.moveAsideAsync(this.lock);
     this.database = await ShellDatabase.openAsync(this.lock, ShellMigrations.all, new Date(), this.log.diagnostics);
-    await this.activateModulesAsync(this.database, this.registerShellFacilities(this.database));
+    this.daily.start(await this.activateModulesAsync(this.database, this.registerShellFacilities(this.database)));
     setImmediate(() => this.server.admit());
   }
 
-  private async activateModulesAsync(database: ShellDatabase, settings: SettingsService): Promise<void> {
+  private async activateModulesAsync(database: ShellDatabase, settings: SettingsService): Promise<BackupChecks> {
     const diagnostics = this.log.diagnostics;
     const terminalHost = new TerminalHostConnector(this.lock.dataDirectory, this.platform, this.environment, ChildProcessStarter.create(this.platform), this.identity,
       new ClientSettings(), diagnostics.write.bind(diagnostics));
@@ -609,6 +615,7 @@ export class RuntimeHost implements IIdleParticipant {
     await processes.cleanUpAsync();
     await this.modules.activateAsync(settings, processes, this.timeline);
     await processes.endLastingExceptAsync(this.modules.activeModuleIds);
+    return checks;
   }
 
   private registerShellFacilities(database: ShellDatabase): SettingsService {
@@ -675,6 +682,7 @@ export class RuntimeHost implements IIdleParticipant {
       endsLasting = this.preparation?.isUpdating === true || (this.quit.hasQuit && !this.keepsTerminalsOnQuit);
     });
     await steps.runAsync(() => this.server.closeAsync());
+    await steps.runAsync(() => this.daily.end());
     await steps.runAsync(() => this.modules.deactivateAsync());
     await steps.runAsync(() => this.checks?.endAsync());
     await steps.runAsync(() => this.backupWork);

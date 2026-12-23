@@ -14,6 +14,7 @@ import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
 
+import { BackupVerificationException } from "../../exceptions/backup-verification.exception.js";
 import type { IBackupCheckStarter } from "../../interfaces/i-backup-check-starter.js";
 import { DamagedBackup } from "../../models/damaged-backup.js";
 import { ProcessRequest } from "../../models/process-request.js";
@@ -61,6 +62,25 @@ export class BackupChecks {
 
   public checkDatabase(file: string, finishAsync: (problem: string | null) => Promise<void>): void {
     this.runningValue = this.runningValue.then(() => this.checkDatabaseAsync(file, finishAsync));
+  }
+
+  public get signal(): AbortSignal {
+    return this.ending.signal;
+  }
+
+  public run(actionAsync: () => Promise<void>): void {
+    this.runningValue = this.runningValue.then(() => actionAsync());
+  }
+
+  public runInTurnAsync(actionAsync: () => Promise<void>): Promise<void> {
+    return this.takeTurnAsync(actionAsync);
+  }
+
+  public async checkCopyAsync(file: string, signal: AbortSignal): Promise<string | null> {
+    const result = await this.readResultAsync(file, Resources.formatDailyBackupCheckUnfinished, AbortSignal.any([this.ending.signal, signal]));
+    if (Object.isNull(result))
+      throw new BackupVerificationException();
+    return result === Resources.integrityOk ? null : BackupChecks.shorten(result);
   }
 
   public get settling(): Promise<void> {
@@ -196,14 +216,15 @@ export class BackupChecks {
     return problem.split(Resources.lineSeparator, Resources.loggedProblemLines).join(Resources.problemSeparator);
   }
 
-  private async readResultAsync(file: string, formatUnfinished: (file: string, reason: string) => string): Promise<string | null> {
+  private async readResultAsync(file: string, formatUnfinished: (file: string, reason: string) => string,
+    signal: AbortSignal = this.ending.signal): Promise<string | null> {
     const request = new ProcessRequest(process.execPath, [Resources.nodeEvaluateArgument, Resources.backupCheckScript, file], this.folder,
-      { [Resources.runAsNodeVariable]: Resources.runAsNodeValue }, [], this.ending.signal);
+      { [Resources.runAsNodeVariable]: Resources.runAsNodeValue }, [], signal);
     const check = await this.processes.startAsync(Resources.reservedModuleId, request);
     const [output, errors, exit] = await Promise.all([text(check.output), text(check.errors), check.exited]);
     if (exit.isClean && output.length > 0)
       return output;
-    if (!this.ending.signal.aborted)
+    if (!signal.aborted)
       this.diagnostics.write(formatUnfinished(file, errors.trim()));
     return null;
   }

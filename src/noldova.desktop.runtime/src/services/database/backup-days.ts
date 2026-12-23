@@ -59,10 +59,11 @@ export class BackupDays {
     return complete;
   }
 
-  public async removeAsync(backup: UncheckedBackup): Promise<void> {
+  public async removeAsync(backup: UncheckedBackup,
+    isAwaitedAsync: (owner: string, name: string) => Promise<boolean> = () => Promise.resolve(false)): Promise<void> {
     await this.tryAsync(backup, async file => {
       const days = BackupDays.parse(await FilePresence.unlessMissingAsync(readFile(file, Resources.utf8Encoding)) ?? String.empty);
-      if (days.length >= Resources.backupGoodDays)
+      if (days.length >= Resources.backupGoodDays && !await isAwaitedAsync(backup.owner, backup.name))
         await BackupRetention.removeUnneededAsync(this.locate(backup), days.length, this.diagnostics);
     });
   }

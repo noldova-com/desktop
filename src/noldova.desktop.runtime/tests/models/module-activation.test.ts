@@ -35,10 +35,14 @@ export class ModuleActivationTests {
 
     await host.activateAsync(settings.service, settings.processes);
     const database = notes.context?.database;
+    notes.context?.dailyBackup.turn(true);
+    const status = await notes.context?.dailyBackup.readStatusAsync();
     const missing = Assert.throws(() => tasks.context?.database, ModuleDatabaseException);
+    Assert.throws(() => tasks.context?.dailyBackup, ModuleDatabaseException);
     await host.deactivateAsync();
 
     Assert.isTrue(database instanceof ModuleDatabase);
+    Assert.isNull(status?.file);
     Assert.areEqual("The module tasks has no database, because its runtime part declares no migrations.", missing.message);
     Assert.throws(() => database?.readAll("SELECT title FROM notes"), Error);
     using reopened = await ModuleDatabase.openAsync(new DataDirectory(folder.path), "notes", migrations);
