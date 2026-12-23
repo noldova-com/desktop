@@ -1029,29 +1029,40 @@ export class NodePtyTerminalsTests {
   @TestMethod
   @PlatformFixture.windowsOnly()
   public async endsATerminalWithoutEndingTheAppsOpenedStraightFromItsShellOnWindows(): Promise<void> {
-    await using settings = await SettingsFixture.createAsync();
-    await using folder = await TemporaryFolderFixture.createAsync();
-    const terminal = await ProcessSupervisorFixture.create(settings).startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE,
-      NodePtyTerminalsTests.requestLine(folder.path, "/d /q /k", {}));
-    const output = NodePtyTerminalsTests.collect(terminal);
-    let opened: readonly number[] = [];
-    try {
-      await NodePtyTerminalsTests.reachesFolderAsync(terminal, output, null, folder.path);
-      terminal.write(`charmap & start "" /min "${NodePtyTerminalsTests.COMMAND_PROMPT}" /d /q /k\r`);
-      await ProcessSupervisorFixture.waitForAsync(() => NodePtyTerminalsTests.listOpened(terminal).length === 2,
-        () => `The terminal's shell opened ${NodePtyTerminalsTests.listOpened(terminal).length} programs.`);
-      opened = NodePtyTerminalsTests.listOpened(terminal);
-
-      const isClean = await terminal.stopAsync();
-
-      Assert.areEqual("true,true", opened.map(t => ProgramFixture.isRunning(t)).join(","), settings.diagnostics.text);
-      Assert.isTrue(isClean, settings.diagnostics.text);
-      Assert.areEqual(String.empty, settings.diagnostics.text);
+    const api = WindowsProcessApi.create();
+    const lines: string[] = [];
+    for (let round = 0; round < 40; round += 1) {
+      const waits = round % 2 === 1;
+      await using settings = await SettingsFixture.createAsync();
+      await using folder = await TemporaryFolderFixture.createAsync();
+      const terminal = await ProcessSupervisorFixture.create(settings).startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE,
+        NodePtyTerminalsTests.requestLine(folder.path, "/d /q /k", {}));
+      const output = NodePtyTerminalsTests.collect(terminal);
+      let opened: readonly number[] = [];
+      try {
+        await NodePtyTerminalsTests.reachesFolderAsync(terminal, output, null, folder.path);
+        terminal.write(`charmap & start "" /min "${NodePtyTerminalsTests.COMMAND_PROMPT}" /d /q /k\r`);
+        await ProcessSupervisorFixture.waitForAsync(() => NodePtyTerminalsTests.listOpened(terminal).length === 2, () => "none opened");
+        opened = NodePtyTerminalsTests.listOpened(terminal);
+        const handles = opened.map(t => api.openProcess(t, 0x101000)).filter(t => typeof t === "bigint");
+        const hosts = (): string => handles.map(t => `${api.readConsoleHost(t)}/${api.readSubsystem(t)}`).join(" ");
+        const isStarted = (): boolean => handles.some(t => api.readSubsystem(t) === 3 && ![null, 0, terminal.processId].includes(api.readConsoleHost(t)));
+        if (waits)
+          await ProcessSupervisorFixture.waitForAsync(isStarted, () => `never started ${hosts()}`);
+        const before = hosts();
+        const isClean = await terminal.stopAsync();
+        const after = hosts();
+        const running = opened.map(t => ProgramFixture.isRunning(t)).join(",");
+        const codes = handles.map(t => api.hasExited(t) ? `0x${(api.readExitCode(t) ?? 0).toString(16)}` : "runs").join(",");
+        lines.push(`PROBE waits=${waits} shell=${terminal.processId} opened=${opened.join(",")} before=${before} after=${after} running=${running} codes=${codes} clean=${isClean} log=${settings.diagnostics.text.trim()}`);
+        handles.forEach(t => api.closeHandle(t));
+      }
+      finally {
+        await terminal.stopAsync();
+        await NodePtyTerminalsTests.endAsync(opened);
+      }
     }
-    finally {
-      await terminal.stopAsync();
-      await NodePtyTerminalsTests.endAsync(opened);
-    }
+    Assert.areEqual(String.empty, lines.join("\n"));
   }
 
   @TestMethod
