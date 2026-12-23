@@ -33,6 +33,11 @@ export class TerminalConsoleFixture implements Disposable {
   public static readonly EARLIER: number = 900_909;
   public static readonly LAUNCHED: number = 900_910;
   public static readonly LATE: number = 900_911;
+  public static readonly STARTING: number = 900_912;
+  public static readonly UNKNOWN: number = 900_913;
+  public static readonly WINDOWED_PROGRAM: number = 2;
+  public static readonly CONSOLE_PROGRAM: number = 3;
+  public static readonly GRACE: number = 300;
   private static readonly STEP: number = 100;
 
   private readonly simulated: SimulatedProcessesFixture = new SimulatedProcessesFixture();
@@ -42,6 +47,8 @@ export class TerminalConsoleFixture implements Disposable {
 
   public readonly windows: WindowsProcessApiFixture = new WindowsProcessApiFixture();
   public endsShellFirst: boolean = false;
+  public keepsShell: boolean = false;
+  public waited: number = 0;
   public onClose: () => void = () => undefined;
   public onListing: (count: number) => void = () => undefined;
 
@@ -58,7 +65,7 @@ export class TerminalConsoleFixture implements Disposable {
     return this.simulated.signals.join(",");
   }
 
-  public add(processId: number, consoleHost: number | null, step: number, parentId: number = TerminalConsoleFixture.ENDED_PARENT): void {
+  public add(processId: number, consoleHost: number | null, step: number, parentId: number = TerminalConsoleFixture.ENDED_PARENT, subsystem: number | null = null): void {
     this.simulated.add(processId, 0);
     this.parents.set(processId, parentId);
     this.starts.set(processId, this.requested + step * TerminalConsoleFixture.STEP);
@@ -66,6 +73,10 @@ export class TerminalConsoleFixture implements Disposable {
       this.windows.consoleHosts.delete(processId);
     else
       this.windows.consoleHosts.set(processId, consoleHost);
+    if (Object.isNull(subsystem))
+      this.windows.subsystems.delete(processId);
+    else
+      this.windows.subsystems.set(processId, subsystem);
   }
 
   public remove(processId: number): void {
@@ -74,10 +85,10 @@ export class TerminalConsoleFixture implements Disposable {
   }
 
   public async stopAsync(holdsDescendants: boolean = false): Promise<ProcessEnding> {
-    using _time = new VirtualTimeFixture();
+    using time = new VirtualTimeFixture();
     const clock = ProcessClock.create("win32");
     const reader = new WindowsProcessTableReader(this.windows, clock);
-    const ender = new WindowsProcessEnder(this.windows, reader, new WindowsProcessKiller(this.windows, reader), new ProcessSettings(300, 600), clock);
+    const ender = new WindowsProcessEnder(this.windows, reader, new WindowsProcessKiller(this.windows, reader), new ProcessSettings(TerminalConsoleFixture.GRACE, 600), clock);
     const record = new ProcessRecord(1, "notes", TerminalConsoleFixture.SHELL, "cmd", "C:\\Windows\\System32\\cmd.exe", clock.boot, this.requested, this.requested + 1_000,
       this.requested + 1_000, clock.offset());
     const exited = Promise.withResolvers<number>();
@@ -88,10 +99,13 @@ export class TerminalConsoleFixture implements Disposable {
     if (this.endsShellFirst)
       this.remove(TerminalConsoleFixture.SHELL);
     const [ending] = await ender.stopAsync([new RunningProcess(record, new Date(), exited.promise, "SIGHUP", () => {
+      if (this.keepsShell)
+        return;
       this.remove(TerminalConsoleFixture.SHELL);
       this.onClose();
       exited.resolve(clock.now());
     })], []);
+    this.waited = time.elapsed;
     if (Object.isUndefined(ending))
       throw new MissingEndingException();
     return ending;
