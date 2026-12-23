@@ -304,7 +304,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 
 - An app hides any of Noldova Desktop's own menu groups with `desktop.product.hiddenMenuGroups` in the root `package.json`, as [BUILD.md](BUILD.md) says, and a module places its own groups next to those in the places it may add to with `after` and `before`, as [MODULES.md](MODULES.md#menus-and-toolbars) says.
   These names are public; they are, place by place:
-  - `desktop.file`: `desktop.new` and `desktop.close`.
+  - `desktop.file`: `desktop.new` and `desktop.close`, and on Windows and Linux `desktop.quit`.
   - `desktop.edit`, on Windows and Linux, since macOS gives its own Edit menu: `desktop.editing`.
   - `desktop.view`: `desktop.search`, `desktop.modules`, `desktop.docks` with the docks' switches, `desktop.maximizeDock`, `desktop.bottomDock`, `desktop.groups`, `desktop.viewToolbars` and `desktop.layout`.
   - `desktop.help`: `desktop.support`, and on Windows and Linux `desktop.updates` and `desktop.about`.
@@ -411,6 +411,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - About shows the app's logo left of its name and version, the icon drawn dark in light mode and the one drawn light in dark mode, then the one-line description the app gives, the platform and processor, the links to the app's website, named by its host, and to its Releases, the update's state, and under Licenses the text the app gives and **Show license files**; it shows only what the app gives in `desktop.product.about`, as [BUILD.md](BUILD.md#an-apps-inputs) says, and its links open in the system's browser through the window's one path for links.
   **Show license files** asks the main process to open the `licenses` folder an installed app ships in its resources, its own license and the third-party notices; a development build has none, and About then says the files didn't open.
   On Windows and Linux, `desktop.openAbout`, About with the app's name, is Help's last row and opens Settings on it, enabled while Settings is registered; macOS has its own About in the app's menu, so the command isn't offered there.
+  On Windows and Linux, `desktop.quit` is File's last row, Exit on Windows and Quit on Linux, where its key is Ctrl+Q; it quits the app as macOS's own Quit does, asking first about work that still runs and unsaved text, and isn't offered on macOS.
 - Keyboard shortcuts lists every command with its owner and key; each change writes `desktop.keyBindings` whole, in one write.
   Reading `desktop.keyBindings` keeps every valid entry and skips the rest: a value that isn't an object reads as no bindings, and an entry whose command isn't a qualified name or whose key isn't a key chord it can bind or `null` is left out, so one bad entry the person wrote never loses the others.
   Each skipped value or entry goes to the window's error log with its command and the reason, each time the setting is read.

@@ -107,6 +107,7 @@ export class ShellMenus {
     return new MenuDeclarations(Resources.shellOwner, [...ShellMenus.PLACES, new MenuPlace(Resources.appMenu, ProductName.current, false)], isMac
       ? [updates, ShellMenus.FIELD_SPELLING, ShellMenus.FIELD_EDITING, ...ShellMenus.GROUPS]
       : [updates, ShellMenus.EDITING, ShellMenus.FIELD_SPELLING, ShellMenus.FIELD_EDITING, ...ShellMenus.GROUPS,
+        new MenuGroup(Resources.quitGroup, Resources.fileMenu, false, [MenuItem.ofCommand(Resources.quitCommand)]),
         new MenuGroup(Resources.aboutGroup, Resources.helpMenu, false, [MenuItem.ofCommand(Resources.openAboutCommand)])]);
   }
 

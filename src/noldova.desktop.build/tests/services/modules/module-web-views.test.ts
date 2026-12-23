@@ -44,6 +44,7 @@ export class ModuleWebViewsTests {
   @TestData("[{\"name\":\"hide\",\"keys\":[\"Mod+H\"]}]", "hide.keys Mod+H", "macOS")
   @TestData("[{\"name\":\"next\",\"keys\":[\"Ctrl+Tab\"]}]", "next.keys Ctrl+Tab", "Windows and Linux")
   @TestData("[{\"name\":\"stop\",\"keys\":[\"Ctrl+Shift+Period\"]}]", "stop.keys Ctrl+Shift+Period", "Windows and Linux")
+  @TestData("[{\"name\":\"quit\",\"keys\":[\"Mod+Q\"],\"macKeys\":[\"F5\"]}]", "quit.keys Mod+Q", "Windows and Linux")
   @TestData("[{\"name\":\"copy\",\"keys\":[\"Ctrl+C\"]}]", "copy.keys Ctrl+C", "Windows and Linux")
   @TestData("[{\"name\":\"close\",\"keys\":[\"Alt+F4\"]}]", "close.keys Alt+F4", "Windows and Linux")
   @TestData("[{\"name\":\"type\",\"keys\":[\"Shift+R\"]}]", "type.keys Shift+R", "Windows and Linux")
@@ -244,7 +245,7 @@ export class ModuleWebViewsTests {
   }
 
   @TestMethod
-  @TestData("win32", false)
+  @TestData("linux", false)
   @TestData("darwin", true)
   public keepsTheSameDefaultKeysAsTheProtocol(platform: string, isMac: boolean): void {
     const build = Resources.webViewShellKeys.flatMap(([command, standard, mac]) => (isMac ? mac : standard).map(t => `${command} ${t}`));

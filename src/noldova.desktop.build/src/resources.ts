@@ -103,6 +103,7 @@ export class Resources {
     ["desktop.viewToolbars", ["desktop.view"]],
     ["desktop.layout", ["desktop.view"]],
     ["desktop.support", ["desktop.help"]],
+    ["desktop.quit", ["desktop.file"]],
     ["desktop.about", ["desktop.help"]],
     ["desktop.settings", ["desktop.app"]],
     ["desktop.commandLine", ["desktop.app"]],
@@ -1195,7 +1196,8 @@ export class Resources {
     ["desktop.toggleRightDock", ["Mod+Alt+B"], ["Mod+Alt+B"]],
     ["desktop.maximizeDock", ["Mod+Shift+Quote"], ["Mod+Shift+Quote"]],
     ["desktop.focusNextRegion", ["Mod+F6"], ["Mod+F6"]],
-    ["desktop.focusPreviousRegion", ["Mod+Shift+F6"], ["Mod+Shift+F6"]]
+    ["desktop.focusPreviousRegion", ["Mod+Shift+F6"], ["Mod+Shift+F6"]],
+    ["desktop.quit", ["Mod+Q"], []]
   ];
   public static readonly webViewStopAgentControlKey: string = "Ctrl+Shift+Period";
   public static readonly webViewKeysLimit: number = 32;

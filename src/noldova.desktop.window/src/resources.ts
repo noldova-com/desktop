@@ -971,7 +971,12 @@ export class Resources {
   public static readonly updatesGroup: string = "desktop.updates";
   public static readonly supportGroup: string = "desktop.support";
   public static readonly aboutGroup: string = "desktop.about";
-  public static readonly lastMenuGroups: readonly string[] = [Resources.aboutGroup];
+  public static readonly quitCommand: string = "desktop.quit";
+  public static readonly quitCommandTitle: string = "Quit";
+  public static readonly windowsQuitCommandTitle: string = "Exit";
+  public static readonly quitCommandGlyph: IconName = "logout";
+  public static readonly quitGroup: string = "desktop.quit";
+  public static readonly lastMenuGroups: readonly string[] = [Resources.quitGroup, Resources.aboutGroup];
   public static readonly windowPartMenusToken: string = "The build's module menus";
   public static readonly productAboutToken: string = "The app's About details";
   public static readonly productTitleBarToken: string = "The app's name and icon in the title bar";

@@ -151,7 +151,7 @@ describe("ShellCommandsService", () => {
       "desktop.nextTab", "desktop.previousTab", "desktop.splitTabLeft", "desktop.splitTabRight", "desktop.splitTabUp", "desktop.splitTabDown", "desktop.dockTabLeft", "desktop.dockTabRight",
       "desktop.dockTabBottom", "desktop.moveTabToGroup", "desktop.moveTabToNextGroup", "desktop.moveTabToPreviousGroup", "desktop.focusNextGroup", "desktop.focusPreviousGroup", "desktop.focusNextRegion", "desktop.focusPreviousRegion",
       "desktop.toggleLeftDock", "desktop.toggleRightDock", "desktop.toggleBottomDock", "desktop.maximizeDock", "desktop.undo", "desktop.redo", "desktop.cut",
-      "desktop.copy", "desktop.paste", "desktop.selectAll", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser", "desktop.newWindow", "desktop.search", "desktop.showCommands", "desktop.openSettings", "desktop.showShortcuts", "desktop.openAbout", "desktop.installCommand", "desktop.checkForUpdates",
+      "desktop.copy", "desktop.paste", "desktop.selectAll", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser", "desktop.newWindow", "desktop.search", "desktop.showCommands", "desktop.openSettings", "desktop.showShortcuts", "desktop.openAbout", "desktop.quit", "desktop.installCommand", "desktop.checkForUpdates",
       "desktop.restartToUpdate", "desktop.openLogFolder", "desktop.copyDetails", "desktop.openModules", "desktop.showInDialog", "desktop.toggleToolbar", "desktop.moveToolbarLeft",
       "desktop.moveToolbarRight", "desktop.moveToolbarUp", "desktop.moveToolbarDown", "desktop.hideToolbar",
       "desktop.focusToolbars", "desktop.goBack", "desktop.goForward", "desktop.toggleView", "desktop.resetLayout", "desktop.spanBottomDock", "desktop.fitBottomDockBetween", "desktop.showAllTabs"
@@ -264,6 +264,19 @@ describe("ShellCommandsService", () => {
 
     expect([opened, refused, bridge.windowActions]).toEqual([true, false, ["NewWindow", "NewWindow"]]);
     expect([command("desktop.newWindow").title, command("desktop.newWindow").icon, enabled("desktop.newWindow")]).toEqual(["New window", "new_window", true]);
+  });
+
+  it("quits the app through the main process, as Exit on Windows and Quit on Linux, and isn't offered on macOS", async () => {
+    const rows: unknown[][] = [];
+    for (const platform of ["win32", "linux", "darwin"]) {
+      bridge.platform = platform;
+      const found = TestBed.runInInjectionContext(() => new ShellCommandsService()).commands.find(t => t.name === "desktop.quit");
+      rows.push([found?.title, found?.isApplicable(null), found?.isEnabled(null)]);
+    }
+    const answer = await command("desktop.quit").runAsync(null);
+
+    expect(rows).toEqual([["Exit", true, true], ["Quit", true, true], ["Quit", false, false]]);
+    expect([answer, bridge.windowActions]).toEqual([true, ["Quit"]]);
   });
 
   it("offers no new window in an app that keeps one window", () => {
@@ -773,6 +786,7 @@ describe("ShellCommandsService", () => {
       ["desktop.previousTab", "⌃⇧⇥"], ["desktop.previousTab", "⌥⌘←"], ["desktop.toggleLeftDock", "⌘B"], ["desktop.toggleBottomDock", "⌘J"],
       ["desktop.toggleRightDock", "⌥⌘B"], ["desktop.maximizeDock", "⇧⌘'"], ["desktop.focusNextRegion", "⌘F6"], ["desktop.focusPreviousRegion", "⇧⌘F6"], ["desktop.showShortcuts", "⌘/"]
     ]);
+    expect(labels("linux")).toEqual([...labels("win32").slice(0, -1), ["desktop.quit", "Ctrl+Q"], ["desktop.showShortcuts", "Ctrl+/"]]);
     for (const platform of ["linux", "darwin"]) {
       const keys = service.keys(platform);
       expect(keys.every(([key], index) => keys.findIndex(([other]) => other.isSameOn(key, platform)) === index)).toBe(true);
