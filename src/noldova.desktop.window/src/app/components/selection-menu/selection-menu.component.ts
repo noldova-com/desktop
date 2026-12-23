@@ -18,7 +18,6 @@ import type { MenuSection } from "../../models/menu-section.js";
 import { PageSelection } from "../../models/page-selection.js";
 import { SelectionMenuRequest } from "../../models/selection-menu-request.js";
 import { EditTargetService } from "../../services/edit-target.service.js";
-import { LinkService } from "../../services/link.service.js";
 import { MenuService } from "../../services/menu.service.js";
 import { PlaceMenuComponent } from "../place-menu/place-menu.component.js";
 import { Resources } from "../../../resources.js";
