@@ -56,11 +56,12 @@ export async function activatesNotesAsync(part: IRuntimePart): Promise<number> {
 
 ## 4. Native addons
 
-The package ships two Node-API addons, which the runtime loads for the platform and processor it runs on: `windows-process` on Windows and `posix-process` on macOS and Linux, from `native/<platform>-<arch>/`.
+The package ships three Node-API addons, which the runtime loads for the platform and processor it runs on, from `native/<platform>-<arch>/`: `windows-process` on Windows, `posix-process` on macOS and Linux, and `folder-watch`, which has functions on macOS alone and is empty on Linux.
 Their C sources are in `src/native/`, and the build compiles them as [BUILD.md](../../documents/BUILD.md) says.
 A platform and processor the package has no build for fails with `AddonLoadException`, naming them.
 `src/native/` sits beside the TypeScript concept folders because it holds the addons' source, not a TypeScript concept.
 They have no tests of their own: the tests of the classes that call them, such as `tests/services/process/posix-process-api.test.ts`, `tests/services/process/posix-peer-process-api.test.ts` and `tests/services/native/native-addon.test.ts`, and the process supervisor's tests through `tests/fixtures/process-supervisor.fixture.ts`, load the built addon and run its calls on every target CI builds.
+`tests/services/files/mac-folder-watch.test.ts` also builds the folder watch's source on macOS with a header that stands in for the system's stream calls, `tests/fixtures/folder-watch-shim.fixture.ts`, so a test can hold a start or a stop, fail a start and lose events; the shipped addon has no hook for it.
 
 ## 5. Synchronous file calls
 
@@ -73,6 +74,7 @@ These stay synchronous, each for its reason:
 - `ProductInfo.current` and `ProcessClock.create` read one small file once, as the runtime starts and before it serves anyone.
 - `AppImageKeepalive` reads `/proc` entries, which the Linux kernel answers from memory without the disk.
 - `FolderWatch` (`services/files/folder-watch.ts`) finds the nearest folder that exists with `existsSync` as it opens and inside its watch's change handler, so it moves its watch down before a later change in the new folder can pass unseen; the launcher uses it while it waits for a runtime, and it serves no client.
+- `FolderChanges` (`services/files/folder-changes.ts`) reads the one small folder it follows once as it starts, so nothing that changes right after goes unseen, and its comparisons on macOS read asynchronously; the runtime follows its installation's folder only while an update is prepared.
 
 ## 6. Private members it reads
 

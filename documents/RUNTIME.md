@@ -123,7 +123,8 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
 - A runtime of the same build can be asked to prepare for an update with `desktop.update`, which [BUILD.md](BUILD.md#stopping-for-an-update) describes.
   It keeps refusing new clients until the update ends: it watches the installation's folder, so it notices the launch barrier going at once, and checks every 5 seconds whether the barrier's holder still runs, so it notices a holder that has gone before the handoff within 5 seconds; Node can't wait for the exit of a process it didn't start.
   A folder that can't be watched fails `desktop.update` with `Unavailable`, and a watch that fails later ends the update, failing `desktop.update` too if it hasn't answered.
-  The main process watches the same folder while it has no runtime connection, and quits once another main process's update sets the barrier to `Closing`, or to `HandedOff` for a version other than its own build's.
+  On macOS it starts no watch and compares the folder's entries every 100 ms instead while the update is prepared, since closing a macOS folder watch holds the process until the system answers.
+  The main process follows the same folder in the same way, only while it has no runtime connection, and quits once another main process's update sets the barrier to `Closing`, or to `HandedOff` for a version other than its own build's.
   `HandedOff` counts too: a main process the holder doesn't know of, because recording itself failed, would otherwise keep running the installation's files while the installer replaces them; a main process of the version being installed, which the installer starts, keeps running.
 - A stop cancels the runtime's work, answers its waiters, writes its state and closes its resources; an answer to a stop doesn't prove that the process ended.
 - Clients reconnect from what is kept, not from the events they missed.
@@ -234,6 +235,9 @@ A runtime part starts a program only through its context, and the runtime, not t
   A part that wants the person's current environment, such as the PATH a new terminal would have, reads it with `context.readEnvironmentAsync` and gives it as the request's environment, as [ARCHITECTURE.md](ARCHITECTURE.md#code) says.
 - **Record:** each program has a record in Noldova Desktop's database while it, or anything it started that the runtime follows, runs, with what proves its identity: its process id, its program, its start and the boot it ran in.
   A process belongs to a record only when that identity matches; a reused process id is never enough.
+  A start or an end never waits for its record: a thread of the runtime's writes the records, as [State](#state) says.
+  A record that can't be saved is logged once until saving works again, and the program runs on; the runtime keeps the record and writes it whole the next time it records which programs run, every 5 seconds.
+  A program that ends before its record was handed to the thread leaves none, and a removed record never comes back.
 - **Ending:** on macOS and Linux a program leads its own process group and is ended through it; on Windows the runtime puts the program in a job object of its own as it starts, and ends the program's tree and every process in its job through the system's own functions.
   On macOS and Linux a program makes its group just after it starts; a program stopped before then is signalled itself, once the process table shows its process with the program's start, and counts as ended only once that process has gone.
   Such a program has no jobs to hang up, and a program an earlier runtime left running outside a group of its own is killed itself in the same way.
@@ -257,6 +261,11 @@ A runtime part starts a program only through its context, and the runtime, not t
   On macOS and Linux, once a program's process group has lost the program, as when the program ends on the hangup of its pseudo-terminal, the starting runtime takes a process left in that group as the program's only if it started at least 1 second, the start time's margin, before the earlier runtime last recorded the program running, which it does every 5 seconds.
   So a process that outlives the hangup, such as one started with `nohup` or a server that leaves the terminal, and that started within about 6 seconds before the earlier runtime ended abruptly, is left running and logged.
   That window stays, since taking such a process by the earlier runtime's end instead could end a process group whose id was reused after the program's group ended, which is worse than leaving one running.
+  A runtime that ends abruptly before its thread wrote the latest records, because the disk hung or failed or in its last moments, leaves the next start less to go by.
+  A program with no record yet is unknown to the next start and stays running, as does one the runtime couldn't end before it stopped.
+  When the time it last recorded a program running is older, the window above begins at that time, and on Windows it then also holds for what the program started outside its job.
+  On macOS and Windows, when the clock was set after that time, the next start leaves the recorded programs running and logs them.
+  A record that should have been removed ends nothing, since the next start finds no process with its identity.
 - **Reporting:** `desktop.programs` lists each module's running programs with the program's path, its process id and its start, and nothing else about it.
 - **Pseudo-terminals:** a runtime part of a module that declares `pseudoTerminals` starts a program in a pseudo-terminal with `context.startPseudoTerminalAsync`, through the module's own node-pty, which the runtime doesn't ship.
   The runtime finds, records, ends, reports and cleans up after such a program as it does any other, with these differences.
@@ -293,7 +302,6 @@ A runtime part starts a program only through its context, and the runtime, not t
   With no report by then and the output still open, the runtime closes node-pty's output reader, which is when node-pty reports an exit it already has, and waits as long again.
   Only once the output has closed with no report does `exited` resolve without a code or signal, and the runtime's diagnostics say so; an exit node-pty reports after that is dropped, and the program's record and its `desktop.programs` entry go as for any exit.
   An exit without a code counts as a failed one, so what the program's group still holds is ended at once.
-  A program the runtime can't record is killed and watched in the same way, so its output reader closes even when node-pty reports no exit.
   A process found running proves nothing, since its id may already be another's, so only a process found gone counts.
 - **Lasting pseudo-terminals:** a start whose options give `lasting`, a `LastingPseudoTerminalOptions` with a key and the file URL of the module's node-pty entry, makes a pseudo-terminal that outlives the runtime.
   The terminal host holds it: a process of Desktop's own, the installed program run as Node, which the runtime starts detached on the first lasting start and which ends 30 seconds after it has neither a client nor a terminal.
@@ -362,9 +370,8 @@ SQLite holds every durable record.
   That removal is best effort: when the guard or a file can't be used, it leaves the files, writes what it left to the runtime's log, and the database opens.
   An unknown or newer schema is refused, never reset, and its module fails with its database untouched.
   Opening a database never waits for a flush to disk, so a busy disk can't hold the runtime's start: SQLite creates a new database without flushing (`synchronous` at OFF) and migrates an existing one flushing only at checkpoints (NORMAL).
-  Once a database is open, every commit is flushed before it returns (FULL), unless its module saves in the background.
-  The other exception is `runUnflushed`, for a record that only matters within the system's current boot: its commit doesn't wait for the disk (NORMAL), and the write-ahead log keeps it through a crash of the runtime, though not always through a crash or power loss of the system, after which the next start drops such records anyway.
-  Each program's record is written that way, so starting and ending a program never waits for the disk.
+  Once a database is open, every commit is flushed before it returns (FULL), unless its module saves in the background or the runtime's own thread writes it, both as below.
+  A third exception is `runUnflushed`, for a record that only matters within the system's current boot: its commit doesn't wait for the disk (NORMAL), and the write-ahead log keeps it through a crash of the runtime, though not always through a crash or power loss of the system, after which the next start drops such records anyway.
   A module whose saves must not hold the runtime while the disk stalls calls `backgroundSaves.start()` on its database.
   A commit then only writes the log (NORMAL), and a thread of the runtime's, with its own connection, flushes it; one flush covers every save made before it.
   `savedAsync` resolves only after a flush that began after the save was written has succeeded; anything else, such as a thread that failed, rejects it.
@@ -388,9 +395,20 @@ SQLite holds every durable record.
   It then writes the log back into the file with a `TRUNCATE` checkpoint, since in WAL mode the freed and zeroed pages are only in the log until then, so the file and its log shrink.
   When another connection keeps writing the database until the wait runs out, a step can't run, and when one keeps reading or writing it, the checkpoint can't finish; either way the call rejects with `DatabaseBusyException`, the space staying free in the file, or the zeroed pages in the log, until a later call succeeds.
   A statement on the runtime's own connection runs on its event loop, and while another connection writes to the same database it waits up to 30 seconds for it rather than failing.
-  Windows' bounds and layouts are written off the event loop, flushed the same way, by a thread of the runtime's with its own connection to the shell database, so a slow disk never holds the runtime's answer to a window: a write or forget is answered at once, and a read answers what was last written, saved or not.
-  The thread writes in the order the runtime got them, and the runtime waits for every write before it stops.
-  A write it can't save is logged, with the window, and the window opens next time as it was last saved; that write's failure ends the thread with the writes queued behind it, and the next write starts a new one.
+  Windows' bounds and layouts and the programs' records are written off the event loop, by a thread of the runtime's with its own connection to the shell database, so neither a slow disk nor another connection holds the runtime's answer to a window or a program's start: a window's write or forget is answered at once, and a read answers what was last written, saved or not.
+  The thread writes window state in the order the runtime got it, and ahead of the records.
+  A write it can't save is rolled back whole and logged, with the window, which then opens next time as it was last saved, and the thread goes on with the next one.
+  Its commits don't wait for the disk (NORMAL), except the first one after the log started over, for which SQLite flushes the log's header while it holds the write lock; a disk that hangs just then holds the thread, not the event loop.
+  A second thread flushes the log after window state was written, one flush for every write before it, and not for the programs' records, which don't matter after a power loss.
+  A power loss therefore undoes the window state written since the last flush, usually that of the last moment, and leaves an earlier one whole.
+  It can't damage the database: each commit in the log has a checksum, SQLite flushes the log before it copies it into the file, and flushes the file before the log starts over.
+  Settings, secrets, remembered permissions and recent commands are saved by the runtime's own connection, whose commit still flushes the log, so each is on the disk once it is answered; until [#431](https://github.com/noldova-com/desktop/issues/431) a disk that hangs holds the event loop there.
+  After 250 writes to the shell database, about 1,000 pages, the second thread also copies the log into the file, with a `PASSIVE` checkpoint, which takes no write lock and waits for nobody; no other connection of the running runtime does it.
+  When it couldn't copy the whole log, because of a reader or a write meanwhile, it tries again each second until it could.
+  The log can't start over while another connection reads in an open transaction, such as a backup, so it grows by what is written meanwhile; a connection that is only open doesn't hold it back.
+  When the second thread fails or can't start, also as the runtime stops, the runtime logs why, and until the next start its own connection copies the log again and window state reaches the disk with the next save of a setting or that copy.
+  When the runtime stops, it ends the programs, then waits for the window state and for one more try at the records it still owes; once a window's write fails there, it gives up what is left, so the waits don't add up.
+  Both threads then end, the second after a last flush, and the runtime's own connection closes last.
   A power loss while a database opens can roll back a migration, which the next start backs up for and applies again.
   A new database's file and log are flushed right after it opens, and the open doesn't wait for that flush: a thread of the runtime's runs a `FULL` checkpoint through its own connection, which flushes the log, moves it into the file and flushes the file.
   SQLite moves none of the log into the file while it creates the database, since it doesn't flush then, and a checkpoint that finds the whole log moved flushes nothing.
@@ -667,4 +685,5 @@ A runtime part moves its module's own files to the system's trash through its co
   `run`, `quit` and a module command's own calls wait the runtime client's default of 600 seconds, since they may wait on long work or on the person, such as a close check while quitting, and `--timeout` sets their limit instead; the client gives each call 5 seconds more for its answer to arrive.
 - While its installation's launch barrier holds, or a runtime refuses it because an update is under way, it starts no runtime and waits up to 30 seconds for the barrier to go.
   It watches the installation's folder from before its first try and tries again as soon as that folder changes, since the barrier going and a runtime's update ending both change it.
+  On macOS it starts no watch and compares the folder's entries every 100 ms instead.
   It also tries again every second, since a barrier whose holder has gone changes no file; a folder that can't be watched, or a watch that fails, is written to its errors once, and the wait then rests on that second alone.

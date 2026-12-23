@@ -10,7 +10,7 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
 import type { IEnvironmentSource } from "../../../src/interfaces/i-environment-source.js";
 import { CurrentEnvironment } from "../../../src/services/environment/current-environment.js";
@@ -18,6 +18,7 @@ import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
+import { WatchPatchFixture } from "../../fixtures/watch-patch.fixture.js";
 
 @TestClass
 export class CurrentEnvironmentTests {
@@ -77,9 +78,11 @@ export class CurrentEnvironmentTests {
   }
 
   @TestMethod
-  public async readsOtherSystemsThroughTheLoginShellKeepingTheVariablesTheAppStartedWith(): Promise<void> {
+  @TestData("linux")
+  @TestData("darwin")
+  public async readsOtherSystemsThroughTheLoginShellKeepingTheVariablesTheAppStartedWith(platform: string): Promise<void> {
     await using home = await TemporaryFolderFixture.createAsync();
-    const environment = CurrentEnvironment.create("linux", {
+    const environment = CurrentEnvironment.create(platform, {
       ...process.env, HOME: home.path, SHELL: path.join(home.path, "missing-shell"), [CurrentEnvironmentTests.MARKER]: "kept", ELECTRON_RUN_AS_NODE: "1"
     }, new TextOutputFixture());
 
@@ -116,6 +119,28 @@ export class CurrentEnvironmentTests {
       Assert.areEqual("first", first[CurrentEnvironmentTests.PROFILE_VARIABLE], diagnostics.text);
       Assert.isTrue(isReread, diagnostics.text);
       Assert.isUndefined(first["ELECTRON_RUN_AS_NODE"]);
+    }
+    finally {
+      environment.end();
+    }
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  public async readsAChangedProfileAgainOnMacOSWithoutWatchingAnyFolder(): Promise<void> {
+    await using home = await TemporaryFolderFixture.createAsync();
+    const diagnostics = new TextOutputFixture();
+    using watches = new WatchPatchFixture();
+    await CurrentEnvironmentTests.writeProfilesAsync(home.path, "first");
+    const environment = CurrentEnvironment.create("darwin", { ...process.env, HOME: home.path, ZDOTDIR: undefined }, diagnostics);
+
+    try {
+      const first = await environment.readAsync();
+      await CurrentEnvironmentTests.writeProfilesAsync(home.path, "changed");
+      const changed = await environment.readAsync();
+
+      Assert.areEqual("first|changed", `${first[CurrentEnvironmentTests.PROFILE_VARIABLE]}|${changed[CurrentEnvironmentTests.PROFILE_VARIABLE]}`, diagnostics.text);
+      Assert.areEqual(0, watches.folders.length);
     }
     finally {
       environment.end();

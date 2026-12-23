@@ -35,9 +35,6 @@ export class PosixProcessEnder implements IProcessEnder {
   public claim(): void {
   }
 
-  public release(): void {
-  }
-
   public readExitCodeAsync(): Promise<number | undefined> {
     return Promise.resolve(undefined);
   }
