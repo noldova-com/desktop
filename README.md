@@ -371,7 +371,6 @@ The time is the higher of the latest Linux and macOS runs, the sum of the file's
 | `tests/services/process/process-supervisor.test.ts` | 20.7 s | 46 tests start and end real programs and real pseudo-terminals. |
 | `tests/services/client/hung-runtime-ender.test.ts` | 10.0 s | 7 tests start real runtime processes and end them; one waits out a 3 s stop timeout while a flush that never ends holds the close, and one waits out the client's real 1 s handshake limit twice for a runtime that never answers. |
 | `tests/services/runtime-program.test.ts` | 20.0 s | One test waits out the 3 s after which a stopped runtime's process is ended, which proves that default; one lets a module take 3.5 s to stop and then ends by itself within those 3 s. The others wait out a limit of 1 s: one lets a module save for 1.6 s as it stops first, one holds a save's flush for 1.6 s first, and two only wait. |
-| `tests/services/runtime-entry.test.ts` | 7.1 s | One test waits out the runtime's 5 s takeover time while another holder owns the data directory without publishing discovery. |
 | `tests/services/process/windows-process-ender.test.ts` | 6.4 s | 19 tests start and end real programs. |
 | `tests/services/database/background-saves.test.ts` | 5.4 s | 21 tests on a fresh SQLite database each, with real flushes, for which macOS empties the drive's cache; on Linux they take 1.2 s. |
 | `tests/services/lifetime/runtime-host.test.ts` | 7.7 s | 49 tests start a real runtime host with its database, lock and local socket, and wait for another holder to let go of the data directory. |
@@ -387,6 +386,7 @@ The time is the higher of the latest Linux and macOS runs, the sum of the file's
 | `tests/services/files/file-renamer.test.ts` | 2.1 s | One test retries a held rename 40 times, 50 ms apart, as the runtime does. |
 | `tests/services/tools/tool-registry.test.ts` | 2.1 s | 73 tests, many waiting out a real 50 ms end grace or a call's deadline. |
 | `tests/services/discovery/discovery-publisher.test.ts` | 2.1 s | One test retries a failing rename 40 times, 50 ms apart, as the runtime does. |
+| `tests/services/runtime-entry.test.ts` | 1.9 s | 20 tests run the entry, most of them in the test's own process; two run it as a real program, one of them until its 300 ms launch timeout, and one makes a second try to take the data directory over. |
 | `tests/models/process-ending.test.ts` | 1.9 s | Real programs whose group outlasts them, ended by a signal and, past the grace, a kill. |
 | `tests/services/modules/module-context.test.ts` | 1.6 s | 25 tests on a fresh SQLite database each, and real programs and pseudo-terminals started in a module's name. |
 | `tests/models/watched-pseudo-terminal-handle.test.ts` | 1.3 s | Each test waits out a real 200 ms report window. |
