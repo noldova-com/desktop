@@ -55,7 +55,7 @@ async function switchModesAsync(window: Page, closesWindow: boolean = false): Pr
       dark?.click();
     }
     if (isClosing)
-      close();
+      void globalThis.desktop?.actOnWindow("Close");
   }, closesWindow);
 }
 
