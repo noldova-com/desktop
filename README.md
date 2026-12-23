@@ -370,22 +370,22 @@ The time is the highest of the latest Linux and macOS runs of these files alone,
 | `tests/services/process/process-supervisor.test.ts` | 44.4 s | 59 tests start and end real programs and real pseudo-terminals. |
 | `tests/services/process/posix-process-ender.test.ts` | 27.4 s | 36 tests start and end real programs; one waits out a 1 s grace before the kill. |
 | `tests/services/runtime-program.test.ts` | 25.9 s | One test waits out the 3 s after which a stopped runtime's process is ended, which proves that default; one lets a module take 3.5 s to stop and then ends by itself within those 3 s. The others wait out a limit of 1 s: one lets a module save for 1.6 s as it stops first, one holds a save's flush for 1.6 s first, and two only wait. |
-| `tests/services/process/windows-process-ender.test.ts` | 19.5 s | 24 tests start and end real programs. |
+| `tests/services/process/windows-process-ender.test.ts` | 19.6 s | 26 tests start and end real programs. |
 | `tests/services/client/hung-runtime-ender.test.ts` | 15.1 s | 7 tests start real runtime processes and end them; one waits out a 3 s stop timeout while a flush that never ends holds the close, and one waits out the client's real 1 s handshake limit twice for a runtime that never answers. |
+| `tests/services/lifetime/runtime-host.test.ts` | 10.7 s | 51 tests start a real runtime host with its database, lock and local socket, and wait for another holder to let go of the data directory. |
 | `tests/services/ownership/ownership-lock.test.ts` | 10.0 s | Real processes load, then race together for the data directory's lock, and one owner is killed so the lock passes on. |
 | `tests/services/endpoint/runtime-server.test.ts` | 9.5 s | 43 tests over real local sockets; four wait out the server's real 2 s close grace for a connection that does not end. |
-| `tests/services/lifetime/runtime-host.test.ts` | 9.3 s | 46 tests start a real runtime host with its database, lock and local socket, and wait for another holder to let go of the data directory. |
 | `tests/services/environment/line-process.test.ts` | 5.6 s | Real programs in their own process groups, started and ended. |
 | `tests/fixtures/started-programs.fixture.test.ts` | 5.1 s | Real programs started, written to and ended. |
 | `tests/services/runtime-entry.test.ts` | 4.5 s | 20 tests run the entry, most of them in the test's own process; two run it as a real program, one of them until its 300 ms launch timeout, and one makes a second try to take the data directory over. |
 | `tests/services/database/background-saves.test.ts` | 4.1 s | 21 tests on a fresh SQLite database each, with real flushes, for which macOS empties the drive's cache; on Linux they take 1.6 s. |
 | `tests/fixtures/rename-retry.fixture.test.ts` | 4.1 s | One test retries a held rename 40 times, 50 ms apart, as the runtime does. |
-| `tests/services/modules/module-host.test.ts` | 3.8 s | 40 tests activate modules, most on a fresh SQLite database; one ends real programs that ignore the first signal, after the grace. |
+| `tests/services/modules/module-host.test.ts` | 4.0 s | 47 tests activate modules, most on a fresh SQLite database; one ends real programs that ignore the first signal, after the grace. |
 | `tests/models/process-ending.test.ts` | 3.3 s | Real programs whose group outlasts them, ended by a signal and, past the grace, a kill. |
 | `tests/services/process/process-record-store.test.ts` | 3.2 s | Real programs run until the store has renewed when it last saw each. |
 | `tests/services/environment/login-shell-environment.test.ts` | 2.7 s | Real login shells read profiles under a real file-system watch; one waits out a 1.5 s limit for a shell that never answers. |
 | `tests/models/watched-pseudo-terminal-handle.test.ts` | 2.7 s | Each test waits out a real 200 ms report window. |
-| `tests/services/tools/tool-registry.test.ts` | 2.6 s | 77 tests, many waiting out a real 50 ms end grace or a call's deadline. |
+| `tests/services/tools/tool-registry.test.ts` | 2.6 s | 81 tests, many waiting out a real 50 ms end grace or a call's deadline. |
 | `tests/models/runtime-build.test.ts` | 2.5 s | Copies the runtime package and imports it in a new Node process. |
 | `tests/services/modules/module-context.test.ts` | 2.4 s | 36 tests on a fresh SQLite database each, and real programs and pseudo-terminals started in a module's name. |
 | `tests/services/discovery/discovery.reader.test.ts` | 2.2 s | One test retries a held read 40 times, 50 ms apart, as the runtime does; others start the reader as a real program. |
