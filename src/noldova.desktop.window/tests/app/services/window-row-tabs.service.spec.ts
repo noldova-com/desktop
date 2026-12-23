@@ -67,6 +67,13 @@ describe("WindowRowTabsService", () => {
     expect(read).toEqual([[false, true], [true, false], [false, true]]);
   });
 
+  it("draws the panel style with the Panel actions for an app whose settings were written before both could be chosen", () => {
+    TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.titleBar, useValue: { name: null, icon: null, documentTabs: true } }] });
+    const service = TestBed.inject(WindowRowTabsService);
+
+    expect([service.isEnabled, service.isBrowserStyle, service.hasPanelActions]).toEqual([true, false, true]);
+  });
+
   it("keeps the bar shown last and withdraws only that bar", async () => {
     await LayoutServiceFixture.prepareAsync(registry, Layout.createDefault(registry));
     const service = TestBed.inject(WindowRowTabsService);

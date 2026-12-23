@@ -24,7 +24,7 @@ export class WindowRowTabsService {
 
   public readonly isEnabled: boolean = this.titleBar.documentTabs;
   public readonly isBrowserStyle: boolean = this.isEnabled && this.titleBar.tabStyle === Resources.browserTabStyle;
-  public readonly hasPanelActions: boolean = this.titleBar.panelActions;
+  public readonly hasPanelActions: boolean = this.titleBar.panelActions ?? true;
   public readonly groupId: Signal<number | null> = computed(() => this.isEnabled ? this.layout.layout().firstDocuments.id : null);
   public readonly bar: Signal<TemplateRef<unknown> | null> = this.barValue.asReadonly();
 

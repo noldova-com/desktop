@@ -97,18 +97,20 @@ export interface IProductTitleBar {
    * keeps each tab its own width, folds the tabs that do not fit into the
    * overflow menu and keeps the search field after the tab row. `"browser"`,
    * only with `documentTabs`, shrinks every tab equally down to a minimum
-   * width before any folds, shows each tab's close button, keeps the new-tab
-   * button after the last tab, keeps an empty drag area after the row's
-   * actions and leaves the search field out of the title bar.
+   * width before any folds, shows each tab's close button at rest too, except
+   * where a marker, such as unsaved, waiting for an answer or a view at work,
+   * takes its place until the tab is hovered or focused, keeps the new-tab
+   * button after the last tab, keeps an empty drag area after the row's actions
+   * and leaves the search field out of the title bar.
    */
-  readonly tabStyle: "panel" | "browser";
+  readonly tabStyle?: "panel" | "browser";
 
   /**
    * Whether the Panel actions, the group's menu and its views' own actions,
    * stand after the document tabs in the title bar; true, the default. False
    * leaves them out of the title bar's tab row, while the new-tab button stays.
    */
-  readonly panelActions: boolean;
+  readonly panelActions?: boolean;
 }
 
 /**

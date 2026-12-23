@@ -295,6 +295,7 @@
 }
 
 .nol-tab-group-browser .nol-tab-group-scroller {
+  flex: 0 1 calc(var(--nol-tab-group-count) * var(--nol-tab-max-width));
   padding-inline-start: 0;
   contain-intrinsic-inline-size: none;
 }
@@ -315,11 +316,13 @@
   --nol-tab-browser-minimum: 4.5rem;
 }
 
+.nol-tab-group-browser .nol-tab-group-actions {
+  margin-inline-start: auto;
+}
+
 .nol-tab-group-row-end {
-  position: sticky;
-  inset-inline-end: var(--nol-tab-group-actions-width, 0px);
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  background-color: var(--nol-window-row-actions);
+  min-height: var(--nol-tab-height);
 }

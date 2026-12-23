@@ -139,9 +139,10 @@ export class TabScrollerDirective {
     this.observed = tabs;
     const start = this.startOf();
     const isShrinking = this.shrinks();
-    const tabsWidth = tabs.reduce((sum, t) => sum + (isShrinking ? TabScrollerDirective.minimumOf(t) : TabScrollerDirective.widthOf(t)), this.rowEndWidth());
+    const tabsWidth = tabs.reduce((sum, t) => sum + (isShrinking ? TabScrollerDirective.minimumOf(t) : TabScrollerDirective.widthOf(t)), 0);
     this.host.style.setProperty(Resources.tabsWidthProperty, Resources.formatPixels(start + tabsWidth + this.unfoldedWidth));
-    const overflows = tabsWidth > this.host.clientWidth - start - this.unfoldedWidth + TabScrollerDirective.TOLERANCE;
+    const room = this.host.clientWidth - start - this.unfoldedWidth + (isShrinking ? this.actionsWidth : 0);
+    const overflows = tabsWidth > room + TabScrollerDirective.TOLERANCE;
     if (overflows !== this.isOverflowingValue())
       this.isOverflowingValue.set(overflows);
   }
@@ -168,17 +169,12 @@ export class TabScrollerDirective {
   private shiftOf(tab: HTMLElement): number {
     const [row, box] = [this.host.getBoundingClientRect(), tab.getBoundingClientRect()];
     const [from, to] = this.isRightToLeft() ? [row.right - box.right, row.right - box.left] : [box.left - row.left, box.right - row.left];
-    const [start, end] = [this.startOf(), this.host.clientWidth - this.actionsWidth - this.rowEndWidth()];
+    const [start, end] = [this.startOf(), this.host.clientWidth - (this.shrinks() ? 0 : this.actionsWidth)];
     return from < start ? from - start : to > end ? Math.min(to - end, from - start) : 0;
   }
 
   private isRightToLeft(): boolean {
     return getComputedStyle(this.host).direction === Resources.rightToLeft;
-  }
-
-  private rowEndWidth(): number {
-    const rowEnd = this.host.querySelector<HTMLElement>(Resources.tabRowEndSelector);
-    return Object.isNull(rowEnd) ? 0 : TabScrollerDirective.widthOf(rowEnd);
   }
 
   private startOf(): number {
