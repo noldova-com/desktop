@@ -763,6 +763,27 @@ export declare class FakeModuleDailyBackup extends Fake<IModuleDailyBackup> impl
   public readonly readStatusAsync: IModuleDailyBackup["readStatusAsync"];
 
   /**
+   * Stands in for {@link IModuleDailyBackup.letGoAsync}. Records each call,
+   * which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { FakeModuleDailyBackup } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerLetGoAsync(fake: FakeModuleDailyBackup): void {
+   *   fake.answer("letGoAsync", () => Promise.resolve(true));
+   * }
+   * ```
+   */
+  public readonly letGoAsync: IModuleDailyBackup["letGoAsync"];
+
+  /**
    * Stands in for {@link IModuleDailyBackup.onChanged}. Records each listener, which
    * {@link FakeModuleDailyBackup.raiseChanged} calls and {@link Fake.activeCallsOf}
    * lists until the disposer it returns runs; it takes no answer.

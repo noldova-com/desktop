@@ -319,6 +319,8 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
 - `dailyBackup.repairWith(repair)` lets a module bring back what its database lost while SQLite's check still passes.
   `repair.script` is JavaScript source that opens the new backup (`process.argv[1]`) and the older one (`process.argv[2]`) only to read and writes what the new one lacks, or nothing; `repair.repairAsync(backup, missing, signal)` writes that back and says whether everything is back.
   Look again before writing: the module may have changed or deleted the data since the backup was made.
+- The status's `held` lists the older backups that are kept because the database lacks something they have, with each one's time and size.
+  Ask the person before `dailyBackup.letGoAsync(madeAt)` deletes them, and name the date of each: it deletes only those whose times it gets.
 - A runtime part that can handle a restored database sets `settlesRestore`; without it Desktop never offers the person a restore.
   When its database's `restoredFrom` isn't `null`, the database is a backup from that time: the part settles what can't be true any more, such as work that ran or was planned since, and calls `settleRestored()` in the same transaction, so a crash between them settles all of it again.
 
@@ -516,6 +518,7 @@ A module adds settings only through `settings.json`, whose field `settings` list
   Noldova Desktop never has those options, so writing the setting accepts any string and reading it returns the stored value or the default.
   Settings keeps a value that isn't among the supplied options, marked unavailable and still selectable, and shows the value in a disabled field until the part supplies options, and while its provider returns `null` because its data is still loading.
 - A module's window part sets the line Settings shows under one of its settings with `setSettingNote`, such as when it last did what the setting asks for, and removes it with `null`.
+  A `SettingNoteAction` puts a button beside the line, which runs a command without arguments and goes with the line; it is disabled while the command can't run.
 - A checked text's or list's window part supplies its check through `provideSettingCheck`; a list's check gets one item at a time.
   Settings asks it when the person commits a value: a message refuses the value, which isn't saved, and the field keeps the refused text with the message under it until the person's next commit, even when an earlier save lands meanwhile.
   Settings shows the message for a stored value the check refuses too, without changing it, until the person commits a value the check accepts.

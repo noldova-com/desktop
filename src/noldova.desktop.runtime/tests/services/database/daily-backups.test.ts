@@ -6,8 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, rm, truncate, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, truncate, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { mock } from "node:test";
@@ -18,11 +19,13 @@ import { DataDirectory, type IDailyBackupRepair, ProcessRequest } from "@noldova
 
 import { BackupChecks } from "../../../src/services/database/backup-checks.js";
 import { BackupGuard } from "../../../src/services/database/backup-guard.js";
+import { BackupHold } from "../../../src/services/database/backup-hold.js";
 import { BackupRecord } from "../../../src/services/database/backup-record.js";
 import { BackupRetention } from "../../../src/services/database/backup-retention.js";
 import { DailyBackups } from "../../../src/services/database/daily-backups.js";
 import type { ModuleDailyBackup } from "../../../src/services/database/module-daily-backup.js";
 import { FileFlush } from "../../../src/services/files/file-flush.js";
+import { FilePresence } from "../../../src/services/files/file-presence.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { BackupCheckStarterFixture } from "../../fixtures/backup-check-starter.fixture.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
@@ -35,6 +38,10 @@ export class DailyBackupsTests {
   private static readonly HOUR: number = 3_600_000;
   private static readonly MANY: number = 1e15;
   private static readonly OLDER: string = "notes-daily-20261001T080000Z.sqlite";
+  private static readonly OLDEST: string = "notes-daily-20260928T080000Z.sqlite";
+  private static readonly HELD: readonly string[] = [
+    DailyBackupsTests.OLDEST, "notes-daily-20260929T080000Z.sqlite", "notes-daily-20260930T080000Z.sqlite"
+  ];
   private static readonly NEWER: string = "notes-daily-20261002T080000Z.sqlite";
   private static readonly COPY: string = "notes-before-migration-3-20261001T120000Z.sqlite";
   private static readonly NOW: string = "2026-10-02T08:00:00Z";
@@ -467,7 +474,7 @@ export class DailyBackupsTests {
 
     Assert.areEqual("stopped,kept,kept", heard.join());
     Assert.areEqual(2, settings.diagnostics.text.split("\n").filter(t => t.includes("The module notes failed to hear of its daily backup: ")).length);
-    Assert.areEqual(JSON.stringify([null, null, null, null]), JSON.stringify(Object.values(await entry.readStatusAsync())));
+    Assert.areEqual(JSON.stringify([null, null, null, null, []]), JSON.stringify(Object.values(await entry.readStatusAsync())));
   }
 
   @TestMethod
@@ -534,7 +541,7 @@ export class DailyBackupsTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
-    await DailyBackupsTests.fillOlderAsync(directory, settings, held);
+    await DailyBackupsTests.fillAsync(directory, settings, held);
     const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW));
     const checks = DailyBackupsTests.createChecks(directory, settings);
     const asked: string[] = [];
@@ -554,75 +561,91 @@ export class DailyBackupsTests {
     Assert.areEqual([".backup-guard", DailyBackupsTests.NEWER, `${DailyBackupsTests.NEWER}-record`].join(),
       (await readdir(directory.backupsFolder)).sort().join());
     Assert.isNull(status.problem);
+    Assert.areEqual(0, status.held.length);
     Assert.areEqual(String.empty, settings.diagnostics.text);
     Assert.isNull(entry.repair);
   }
 
   @TestMethod
-  public async keepsTheOlderBackupBesideTheDailyOnesForSevenTriesAndTellsWhy(): Promise<void> {
+  public async keepsTheOlderBackupAfterSevenTriesTooAndTellsOfItsLossOnceAlsoAfterARestart(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
-    await DailyBackupsTests.fillOlderAsync(directory, settings, "before,lost");
+    await DailyBackupsTests.fillAsync(directory, settings, "before,lost");
     let now = new Date(DailyBackupsTests.NOW);
-    const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => now);
     const checks = DailyBackupsTests.createChecks(directory, settings);
-    const entry = daily.open("notes");
-    entry.repairWith(DailyBackupsTests.createRepair(() => Promise.resolve(false)));
-    entry.turn(true);
     const kept: string[] = [];
     const problems: (string | null)[] = [];
+    let asked = 0;
 
-    for (let day = 0; day < 7; day++) {
+    for (let day = 0; day < 9; day++) {
+      const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => now);
+      const entry = daily.open("notes");
+      if (day > 0)
+        problems.push((await entry.readStatusAsync()).problem);
+      entry.repairWith(DailyBackupsTests.createRepair(() => {
+        asked++;
+        return Promise.resolve(false);
+      }));
+      entry.turn(true);
       daily.start(checks);
       await checks.running;
       await BackupRetention.trimAsync(directory.backupsFolder, [], now, settings.diagnostics, new Set(["notes"]));
       kept.push(String((await DailyBackupsTests.listAsync(directory)).split(",").length));
       problems.push((await entry.readStatusAsync()).problem);
+      daily.end();
       now = new Date(now.getTime() + 24 * DailyBackupsTests.HOUR);
     }
-    daily.end();
 
-    Assert.areEqual("2,2,2,2,2,2,1", kept.join());
-    Assert.areEqual(6, problems.filter(t => t === "Some saved data is missing, so an older backup is kept for now.").length);
-    Assert.isNull(problems.at(-1) ?? null);
-    Assert.areEqual("notes-daily-20261008T080000Z.sqlite", await DailyBackupsTests.listAsync(directory));
-    Assert.isFalse((await readdir(directory.backupsFolder)).some(t => t.endsWith("-held")));
-    Assert.isTrue(settings.diagnostics.text.includes("(try 6 of 7)") && settings.diagnostics.text.includes("goes after 7 tries"), settings.diagnostics.text);
+    Assert.areEqual("2,2,2,2,2,2,2,2,2", kept.join());
+    Assert.areEqual(7, asked);
+    Assert.areEqual("Some saved data is missing, so an older backup that has it is kept.", [...new Set(problems)].join());
+    Assert.areEqual(`${DailyBackupsTests.OLDER},notes-daily-20261010T080000Z.sqlite`, await DailyBackupsTests.listAsync(directory));
+    const older = path.join(directory.backupsFolder, DailyBackupsTests.OLDER);
+    Assert.areEqual(`The older daily backup ${older} stays, because it has data the database lacks.\n`
+      + `The module stops bringing back data from the older daily backup ${older} after 7 tries, and the backup stays.\n`, settings.diagnostics.text);
   }
 
   @TestMethod
-  @TestData("the script fails", "could not be compared with the new one: ")
-  @TestData("the module fails", "could not bring back what is missing from the daily backup ")
-  public async keepsTheOlderBackupWhenAComparisonOrARepairFails(how: string, logged: string): Promise<void> {
+  @TestData("the script fails", "the module's comparison with the new one failed.", "The last backup couldn't be compared with an older one, so both are kept.")
+  @TestData("the module fails", "what the database lacks.", "Some saved data is missing, so an older backup that has it is kept.")
+  public async tellsAFailedComparisonFromAKnownLossAndWritesNoneOfItsValuesDown(how: string, logged: string, problem: string): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
-    await DailyBackupsTests.fillOlderAsync(directory, settings, "before,lost");
+    await DailyBackupsTests.fillAsync(directory, settings, "before,private-value");
     const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW));
     const checks = DailyBackupsTests.createChecks(directory, settings);
     const entry = daily.open("notes");
-    entry.repairWith(DailyBackupsTests.createRepair(() => Promise.reject(new TypeError("Fixture failed")),
-      how === "the script fails" ? "process.exit(3)" : DailyBackupsTests.COMPARISON));
+    entry.repairWith(DailyBackupsTests.createRepair((_backup, missing) => Promise.reject(new TypeError(`Fixture failed on ${missing}`)),
+      how === "the script fails" ? "console.error('private-value'); process.exit(3)" : DailyBackupsTests.COMPARISON));
     entry.turn(true);
 
     daily.start(checks);
     await checks.running;
     daily.end();
+    const status = await entry.readStatusAsync();
+    const mark = await readFile(path.join(directory.backupsFolder, `${DailyBackupsTests.OLDER}-held`), "utf8");
 
     Assert.areEqual([DailyBackupsTests.OLDER, DailyBackupsTests.NEWER].join(), await DailyBackupsTests.listAsync(directory));
     Assert.isTrue(settings.diagnostics.text.includes(logged), settings.diagnostics.text);
+    Assert.isFalse(`${settings.diagnostics.text}${mark}`.includes("private-value"), settings.diagnostics.text);
+    Assert.areEqual(problem, status.problem);
+    Assert.areEqual("2026-10-01T08:00:00.000Z", status.held.map(t => t.madeAt).join());
   }
 
   @TestMethod
   @TestData("while it compares", "turned off")
-  @TestData("while the module repairs", "the app quits")
+  @TestData("while the module repairs and then says it worked", "the app quits")
+  @TestData("while the module repairs and then says it didn't", "the app quits")
   @TestData("while the module repairs and then fails", "turned off")
   public async stopsARepairAtOnceAndGoesOnWithItAtTheNextBackup(when: string, how: string): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
-    await DailyBackupsTests.fillOlderAsync(directory, settings, "before,lost");
+    await DailyBackupsTests.fillAsync(directory, settings, "before,lost");
+    const sixTries = DailyBackupsTests.describeTries("lost", 6);
+    await DailyBackupsTests.holdAsync(directory, DailyBackupsTests.OLDER, sixTries);
     let now = new Date(DailyBackupsTests.NOW);
     const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => now);
     let starts = 0;
@@ -632,9 +655,9 @@ export class DailyBackupsTests {
       return settings.processes.startAsync(moduleId, request);
     }), settings.diagnostics, () => undefined, () => Promise.resolve());
     const entry = daily.open("notes");
-    entry.repairWith(DailyBackupsTests.createRepair((_backup, _missing, signal) => {
+    entry.repairWith(DailyBackupsTests.createRepair(() => {
       DailyBackupsTests.stop(how, daily, entry, checks);
-      return when.endsWith("fails") ? Promise.reject(new TypeError("Fixture failed")) : Promise.resolve(!signal.aborted);
+      return when.endsWith("fails") ? Promise.reject(new TypeError("Fixture failed")) : Promise.resolve(when.endsWith("worked"));
     }));
     entry.turn(true);
     let changes = 0;
@@ -643,6 +666,7 @@ export class DailyBackupsTests {
     daily.start(checks);
     await checks.running;
     const left = await DailyBackupsTests.listAsync(directory);
+    const mark = await readFile(path.join(directory.backupsFolder, `${DailyBackupsTests.OLDER}-held`), "utf8");
     daily.end();
     now = new Date(now.getTime() + 24 * DailyBackupsTests.HOUR);
     const nextChecks = DailyBackupsTests.createChecks(directory, settings);
@@ -654,17 +678,246 @@ export class DailyBackupsTests {
     daily.end();
 
     Assert.areEqual([DailyBackupsTests.OLDER, DailyBackupsTests.NEWER].join(), left, when);
+    Assert.areEqual(sixTries, mark, when);
     Assert.areEqual(0, changes);
-    Assert.isFalse(settings.diagnostics.text.includes("Fixture failed"), settings.diagnostics.text);
+    Assert.areEqual(String.empty, settings.diagnostics.text);
     Assert.areEqual("notes-daily-20261003T080000Z.sqlite", await DailyBackupsTests.listAsync(directory));
   }
 
   @TestMethod
-  public async letsAKeptBackupGoOnceTheModuleNoLongerRepairs(): Promise<void> {
+  @TestData("its loss is known", "lost")
+  @TestData("a stop came before its comparison", "")
+  public async keepsAHeldBackupWhenTheModuleNoLongerRepairs(name: string, loss: string): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
-    await writeFile(path.join(directory.backupsFolder, `${DailyBackupsTests.OLDER}-held`), "..");
+    await DailyBackupsTests.holdAsync(directory, DailyBackupsTests.OLDER, loss.length === 0 ? String.empty : DailyBackupsTests.describeTries(loss, 1));
+    const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW));
+    const checks = DailyBackupsTests.createChecks(directory, settings);
+    const entry = daily.open("notes");
+    entry.turn(true);
+
+    daily.start(checks);
+    await checks.running;
+    daily.end();
+
+    Assert.areEqual([DailyBackupsTests.OLDER, DailyBackupsTests.NEWER].join(), await DailyBackupsTests.listAsync(directory), name);
+    Assert.areEqual(1, (await entry.readStatusAsync()).held.length);
+  }
+
+  @TestMethod
+  public async changesNothingWhenTheAppQuitsWhileItLooksWhetherABackupIsDue(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
+    await DailyBackupsTests.holdAsync(directory, DailyBackupsTests.OLDER, String.empty);
+    const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW));
+    const checks = DailyBackupsTests.createChecks(directory, settings);
+    const entry = daily.open("notes");
+    entry.repairWith(DailyBackupsTests.createRepair(() => Promise.resolve(true)));
+    entry.turn(true);
+    const due = mock.method(entry, "isDueAsync", () => {
+      daily.end();
+      return Promise.resolve(true);
+    });
+
+    daily.start(checks);
+    await checks.running;
+
+    Assert.areEqual(1, due.mock.callCount());
+    Assert.areEqual(DailyBackupsTests.OLDER, await DailyBackupsTests.listAsync(directory));
+    Assert.areEqual(String.empty, await readFile(path.join(directory.backupsFolder, `${DailyBackupsTests.OLDER}-held`), "utf8"));
+    Assert.areEqual(String.empty, settings.diagnostics.text);
+  }
+
+  @TestMethod
+  @TestData("without its record", null)
+  @TestData("with half its record", "1 2 3")
+  public async keepsAHeldBackupWhoseRecordIsDamaged(name: string, record: string | null): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
+    await DailyBackupsTests.fillAsync(directory, settings, "before,lost");
+    await DailyBackupsTests.holdAsync(directory, DailyBackupsTests.OLDER, DailyBackupsTests.describeTries("lost", 1));
+    const older = path.join(directory.backupsFolder, DailyBackupsTests.OLDER);
+    await rm(`${older}-record`);
+    if (!Object.isNull(record))
+      await writeFile(`${older}-record`, record);
+    const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW));
+    const checks = DailyBackupsTests.createChecks(directory, settings);
+    const entry = daily.open("notes");
+    entry.repairWith(DailyBackupsTests.createRepair(() => Promise.resolve(false)));
+    entry.turn(true);
+
+    daily.start(checks);
+    await checks.running;
+    daily.end();
+
+    Assert.areEqual("before:1,lost:1", DailyBackupsTests.countItems(older), name);
+    Assert.areEqual(1, (await entry.readStatusAsync()).held.length);
+    Assert.isTrue(existsSync(path.join(directory.backupsFolder, DailyBackupsTests.NEWER)));
+  }
+
+  @TestMethod
+  public async goesOnCountingTheTriesAfterOneWasOnlyHalfWritten(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
+    await DailyBackupsTests.fillAsync(directory, settings, "before,lost");
+    const torn = `${DailyBackupsTests.describeTries("lost", 5)}\n20260930T080000Z 0123`;
+    await DailyBackupsTests.holdAsync(directory, DailyBackupsTests.OLDER, torn);
+    const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW));
+    const checks = DailyBackupsTests.createChecks(directory, settings);
+    const entry = daily.open("notes");
+    entry.repairWith(DailyBackupsTests.createRepair(() => Promise.resolve(false)));
+    entry.turn(true);
+    const flushed: string[] = [];
+    const { flushAsync } = FileFlush;
+    const flush = mock.method(FileFlush, "flushAsync", (file: string) => {
+      flushed.push(path.basename(file));
+      return flushAsync(file);
+    });
+
+    daily.start(checks);
+    await checks.running;
+    daily.end();
+    flush.mock.restore();
+    const mark = await readFile(path.join(directory.backupsFolder, `${DailyBackupsTests.OLDER}-held`), "utf8");
+
+    Assert.areEqual(`${torn}\n20261002T080000Z ${DailyBackupsTests.digest("lost")}\n`, mark);
+    Assert.areEqual(`${DailyBackupsTests.OLDER}-held`, flushed.at(-1));
+    Assert.areEqual("6", (await BackupHold.listAsync(directory.backupsFolder, "notes-daily-")).map(t => t.tries).join());
+    Assert.areEqual(String.empty, settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async holdsNoSecondBackupForTheSameLoss(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
+    await DailyBackupsTests.fillAsync(directory, settings, "before,lost");
+    await DailyBackupsTests.fillAsync(directory, settings, "before,lost", DailyBackupsTests.OLDEST);
+    await DailyBackupsTests.holdAsync(directory, DailyBackupsTests.OLDEST, DailyBackupsTests.describeTries("lost", 7));
+    const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW));
+    const checks = DailyBackupsTests.createChecks(directory, settings);
+    const entry = daily.open("notes");
+    entry.repairWith(DailyBackupsTests.createRepair(() => Promise.resolve(false)));
+    entry.turn(true);
+
+    daily.start(checks);
+    await checks.running;
+    daily.end();
+
+    Assert.areEqual([DailyBackupsTests.OLDEST, DailyBackupsTests.NEWER].join(), await DailyBackupsTests.listAsync(directory));
+    Assert.areEqual("2026-09-28T08:00:00.000Z", (await entry.readStatusAsync()).held.map(t => t.madeAt).join());
+  }
+
+  @TestMethod
+  public async makesNoBackupWhileThreeAreHeldUntilThePersonLetsOneGo(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
+    await DailyBackupsTests.fillAsync(directory, settings, "before");
+    await DailyBackupsTests.holdThreeAsync(directory, settings, 7);
+    const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW));
+    const checks = DailyBackupsTests.createChecks(directory, settings);
+    const entry = daily.open("notes");
+    entry.repairWith(DailyBackupsTests.createRepair(() => Promise.resolve(false)));
+    entry.turn(true);
+    let changes = 0;
+    entry.onChanged(() => changes++);
+
+    daily.start(checks);
+    await checks.running;
+    const full = await entry.readStatusAsync();
+    const kept = await DailyBackupsTests.listAsync(directory);
+    const isDue = await entry.isDueAsync(new Date(new Date(DailyBackupsTests.NOW).getTime() + 2 * DailyBackupsTests.HOUR));
+    const isGone = await entry.letGoAsync(["2026-09-28T08:00:00.000Z", "2026-01-01T08:00:00.000Z"]);
+    await checks.running;
+    daily.end();
+    const after = await entry.readStatusAsync();
+
+    Assert.areEqual([...DailyBackupsTests.HELD, DailyBackupsTests.OLDER].join(), kept);
+    Assert.areEqual("Three older backups are kept, so no new one is made.", full.problem);
+    Assert.areEqual("2026-09-28T08:00:00.000Z,2026-09-29T08:00:00.000Z,2026-09-30T08:00:00.000Z", full.held.map(t => t.madeAt).join());
+    Assert.isTrue(full.held.every(t => t.size > 0));
+    Assert.isFalse(isDue);
+    Assert.isTrue(isGone);
+    Assert.areEqual([...DailyBackupsTests.HELD.slice(1), DailyBackupsTests.NEWER].join(), await DailyBackupsTests.listAsync(directory));
+    Assert.areEqual("Some saved data is missing, so an older backup that has it is kept.", after.problem);
+    Assert.areEqual(3, changes);
+  }
+
+  @TestMethod
+  @TestData("beside a daily one", true)
+  @TestData("alone", false)
+  public async triesAgainWithTheLastBackupWhileThreeAreHeld(name: string, hasDaily: boolean): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
+    await DailyBackupsTests.fillAsync(directory, settings, "before");
+    await DailyBackupsTests.holdThreeAsync(directory, settings, 2);
+    if (!hasDaily)
+      await rm(path.join(directory.backupsFolder, DailyBackupsTests.OLDER));
+    const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW));
+    const checks = DailyBackupsTests.createChecks(directory, settings);
+    const entry = daily.open("notes");
+    entry.repairWith(DailyBackupsTests.createRepair(() => Promise.resolve(true)));
+    entry.turn(true);
+
+    daily.start(checks);
+    await checks.running;
+    daily.end();
+
+    Assert.areEqual(hasDaily ? DailyBackupsTests.NEWER : DailyBackupsTests.HELD.join(), await DailyBackupsTests.listAsync(directory), name);
+  }
+
+  @TestMethod
+  public async saysThatABackupItCannotDeleteIsStillThere(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
+    await mkdir(path.join(directory.backupsFolder, DailyBackupsTests.OLDEST));
+    await DailyBackupsTests.holdAsync(directory, DailyBackupsTests.OLDEST, DailyBackupsTests.describeTries("lost", 1));
+    await DailyBackupsTests.holdAsync(directory, DailyBackupsTests.OLDER, DailyBackupsTests.describeTries("other", 1));
+    const entry = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage).open("notes");
+
+    const isGone = await entry.letGoAsync(["2026-09-28T08:00:00.000Z", "2026-10-01T08:00:00.000Z"]);
+
+    Assert.isFalse(isGone);
+    Assert.areEqual(DailyBackupsTests.OLDEST, await DailyBackupsTests.listAsync(directory));
+    Assert.areEqual(1, (await entry.readStatusAsync()).held.length);
+  }
+
+  @TestMethod
+  public async leavesOutAHeldBackupThatGoesWhileItReads(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
+    await DailyBackupsTests.holdAsync(directory, DailyBackupsTests.OLDER, DailyBackupsTests.describeTries("lost", 1));
+    const { unlessMissingAsync } = FilePresence;
+    let reads = 0;
+    const presence = mock.method(FilePresence, "unlessMissingAsync", (read: Promise<unknown>) => {
+      reads++;
+      return reads === 3 ? Promise.resolve(null) : unlessMissingAsync(read);
+    });
+
+    const holds = await BackupHold.listAsync(directory.backupsFolder, "notes-daily-");
+    presence.mock.restore();
+
+    Assert.areEqual(0, holds.length);
+    Assert.areEqual(3, reads);
+  }
+
+  @TestMethod
+  public async neverWritesOverAHeldBackupOfTheSameSecond(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
+    await DailyBackupsTests.fillAsync(directory, settings, "lost", DailyBackupsTests.NEWER);
+    await DailyBackupsTests.holdAsync(directory, DailyBackupsTests.NEWER, DailyBackupsTests.describeTries("lost", 1));
+    const file = path.join(directory.backupsFolder, DailyBackupsTests.NEWER);
+    await rm(`${file}-record`);
     const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW));
     const checks = DailyBackupsTests.createChecks(directory, settings);
     daily.open("notes").turn(true);
@@ -673,23 +926,43 @@ export class DailyBackupsTests {
     await checks.running;
     daily.end();
 
-    Assert.areEqual([".backup-guard", DailyBackupsTests.NEWER, `${DailyBackupsTests.NEWER}-record`].join(),
-      (await readdir(directory.backupsFolder)).sort().join());
+    Assert.areEqual("lost:1", DailyBackupsTests.countItems(file));
+    Assert.isTrue(existsSync(`${file}-held`));
+    Assert.isTrue(settings.diagnostics.text.includes("A kept daily backup already has the name "), settings.diagnostics.text);
   }
 
   private static createRepair(repairAsync: IDailyBackupRepair["repairAsync"], script: string = DailyBackupsTests.COMPARISON): IDailyBackupRepair {
     return { script, repairAsync };
   }
 
-  private static async fillOlderAsync(directory: DataDirectory, settings: SettingsFixture, names: string): Promise<void> {
-    const file = path.join(directory.backupsFolder, DailyBackupsTests.OLDER);
+  private static digest(missing: string): string {
+    return createHash("sha256").update(missing).digest("hex");
+  }
+
+  private static describeTries(missing: string, tries: number): string {
+    return Array.from({ length: tries }, (_, t) => `\n2026092${t + 1}T080000Z ${DailyBackupsTests.digest(missing)}\n`).join(String.empty);
+  }
+
+  private static holdAsync(directory: DataDirectory, name: string, mark: string): Promise<void> {
+    return writeFile(path.join(directory.backupsFolder, `${name}-held`), mark);
+  }
+
+  private static async holdThreeAsync(directory: DataDirectory, settings: SettingsFixture, tries: number): Promise<void> {
+    for (const [index, name] of DailyBackupsTests.HELD.entries()) {
+      await DailyBackupsTests.fillAsync(directory, settings, `before,lost${index}`, name);
+      await DailyBackupsTests.holdAsync(directory, name, DailyBackupsTests.describeTries(`lost${index}`, tries));
+    }
+  }
+
+  private static async fillAsync(directory: DataDirectory, settings: SettingsFixture, names: string, name: string = DailyBackupsTests.OLDER): Promise<void> {
+    const file = path.join(directory.backupsFolder, name);
     await writeFile(file, String.empty);
     const database = new DatabaseSync(file);
     database.exec("CREATE TABLE items (name TEXT, data BLOB)");
     for (const name of names.split(","))
       database.prepare("INSERT INTO items VALUES (?, NULL)").run(name);
     database.close();
-    await rm(`${file}-record`);
+    await rm(`${file}-record`, { force: true });
     await BackupRecord.writeAsync(file, settings.diagnostics);
   }
 

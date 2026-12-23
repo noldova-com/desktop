@@ -72,6 +72,7 @@ export { SearchAnswer } from "../app/models/search-answer.js";
 export { SearchResult } from "../app/models/search-result.js";
 export { SearchSourceContribution } from "../app/models/search-source-contribution.js";
 export { TextRange } from "../app/models/text-range.js";
+export { SettingNoteAction } from "../app/models/setting-note-action.js";
 export { SettingsPageContribution } from "../app/models/settings-page-contribution.js";
 export { SettingsRow } from "../app/models/settings/settings-row.js";
 export { StatusBarItem } from "../app/models/status-bar-item.js";

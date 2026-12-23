@@ -20,6 +20,7 @@ export class FakeModuleDailyBackupTests {
     turn: ["told", t => t.turn(true)],
     repairWith: ["told", t => t.repairWith({ script: String.empty, repairAsync: () => Promise.resolve(true) })],
     readStatusAsync: ["answered", t => t.readStatusAsync()],
+    letGoAsync: ["answered", t => t.letGoAsync([])],
     onChanged: ["registered", t => t.onChanged(() => undefined)]
   };
 

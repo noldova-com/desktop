@@ -526,9 +526,14 @@ export class Resources {
   public static readonly dailyBackupCheckInterval: number = 900_000;
   public static readonly dailyBackupSpaceReserve: number = 104_857_600;
   public static readonly heldSuffix: string = "-held";
-  public static readonly heldMark: string = ".";
+  public static readonly heldLinePattern: RegExp = /^(\d{8}T\d{6}Z) ([0-9a-f]{64}|unknown)$/gmu;
+  public static readonly heldUnknownLoss: string = "unknown";
+  public static readonly heldLossDigestAlgorithm: string = "sha256";
+  public static readonly heldBackupLimit: number = 3;
   public static readonly dailyBackupRepairTries: number = 7;
-  public static readonly dailyBackupOlderHeld: string = "Some saved data is missing, so an older backup is kept for now.";
+  public static readonly dailyBackupOlderHeld: string = "Some saved data is missing, so an older backup that has it is kept.";
+  public static readonly dailyBackupNotCompared: string = "The last backup couldn't be compared with an older one, so both are kept.";
+  public static readonly dailyBackupsHeldFull: string = "Three older backups are kept, so no new one is made.";
   public static readonly dailyBackupFailed: string = "The backup couldn't be made.";
   public static readonly dailyBackupDatabaseDamaged: string = "The database is damaged.";
   public static readonly pageSizeStatement: string = "PRAGMA page_size";
@@ -2008,20 +2013,32 @@ export class Resources {
     return `The module ${owner} failed to hear of its daily backup: ${reason}\n`;
   }
 
-  public static formatDailyBackupNotCompared(file: string, reason: string): string {
-    return `The daily backup ${file} could not be compared with the new one: ${reason}\n`;
+  public static formatDailyBackupNotCompared(file: string): string {
+    return `The daily backup ${file} stays, because the module's comparison with the new one failed.\n`;
   }
 
-  public static formatDailyBackupNotRepaired(file: string, reason: string): string {
-    return `The module could not bring back what is missing from the daily backup ${file}: ${reason}\n`;
+  public static formatDailyBackupNotRepaired(file: string): string {
+    return `The module could not bring back from the daily backup ${file} what the database lacks.\n`;
   }
 
-  public static formatDailyBackupHeld(file: string, tries: number): string {
-    return `The older daily backup ${file} stays, because it has data the database lacks (try ${tries} of ${Resources.dailyBackupRepairTries}).\n`;
+  public static formatDailyBackupHeld(file: string): string {
+    return `The older daily backup ${file} stays, because it has data the database lacks.\n`;
   }
 
   public static formatDailyBackupGivenUp(file: string): string {
-    return `The older daily backup ${file} goes after ${Resources.dailyBackupRepairTries} tries, though it has data the database lacks.\n`;
+    return `The module stops bringing back data from the older daily backup ${file} after ${Resources.dailyBackupRepairTries} tries, and the backup stays.\n`;
+  }
+
+  public static formatHeldLine(stamp: string, loss: string): string {
+    return `\n${stamp} ${loss}\n`;
+  }
+
+  public static formatBackupNotReleased(file: string, reason: string): string {
+    return `The restored backup ${file} is still marked as kept, because its mark could not be removed: ${reason}\n`;
+  }
+
+  public static formatDailyBackupNameTaken(file: string): string {
+    return `A kept daily backup already has the name ${file}.`;
   }
 
   public static formatDailyBackupChanged(file: string): string {

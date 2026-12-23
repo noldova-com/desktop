@@ -471,7 +471,12 @@ SQLite holds every durable record.
   A daily backup never pushes out a migration's or an update's copy, nor they a daily one, and the seven days above never remove it.
   A module can have each new daily backup compared with the older one, for a loss SQLite's check doesn't see: its script runs in a process of its own on both files, and what it writes goes to the module, which brings the missing data back into the running database.
   Until that worked, the older backup stays beside the daily ones, marked `-held` before the new copy is made, so a crash or an update in between doesn't let it go.
-  The mark grows by a byte with each daily backup that couldn't settle it; after seven the older backup goes by the usual rule, and the runtime's log says so.
+  The mark gets a flushed line for each daily backup whose repair didn't work, with the day and a digest of what is missing, never the values, so a restart knows the loss and says it once.
+  After seven such days the module is no longer asked, and the backup still stays: it may be the only copy of what the person lost.
+  Nothing deletes a held backup by itself, not a cleanup, a lack of space or a module that no longer repairs.
+  It is let go when the repair worked, when the person restores that backup, or when the person lets it go in the module's settings.
+  Each loss holds one backup: an older backup whose loss a held one already covers goes.
+  At most three are held, because each is a full copy of the database on the person's drive; with three, no new daily backup is made until one of them goes, and the module can read that as the reason.
   Before the copy, the drive needs room for the database and its log plus a tenth and 100 MB, on every system; between its steps, for what is left to copy plus 100 MB.
   When there is less, the copy stops, the older backup stays, the module can read why, and the next try comes an hour later, as after any other failure.
   A quit, or turning it off, stops the copy or its check at once and leaves nothing behind.

@@ -23,6 +23,7 @@ import { FileFlush } from "../files/file-flush.js";
 import { FilePresence } from "../files/file-presence.js";
 import type { FileRenamer } from "../files/file-renamer.js";
 import { BackupGuard } from "./backup-guard.js";
+import { BackupHold } from "./backup-hold.js";
 import { BackupSpace } from "./backup-space.js";
 import { DatabaseIo } from "./database-io.js";
 import { MigrationHistory } from "./migration-history.js";
@@ -91,9 +92,20 @@ export class DatabaseRestore {
       return await this.enterAsync(request, RestoreState.Placing);
     }
     await this.placeAsync(request, migrations);
+    await this.releaseAsync(request);
     const done = await this.enterAsync(request, RestoreState.Done);
     this.diagnostics.write(Resources.formatDatabaseRestored(this.file, request.backup, this.locateFolder(request)));
     return done;
+  }
+
+  private async releaseAsync(request: RestoreRequest): Promise<void> {
+    const backup = path.join(this.backupsFolder, request.backup);
+    try {
+      await BackupHold.releaseAsync(backup);
+    }
+    catch (error) {
+      this.diagnostics.write(Resources.formatBackupNotReleased(backup, String(error)));
+    }
   }
 
   private async enterAsync(request: RestoreRequest, state: RestoreState): Promise<RestoreRequest> {

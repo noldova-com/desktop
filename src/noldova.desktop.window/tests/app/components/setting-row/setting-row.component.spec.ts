@@ -17,6 +17,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { type SettingDefinition, SettingOption, SettingType } from "@noldova/desktop.protocol";
 
 import { SettingRowComponent } from "../../../../src/app/components/setting-row/setting-row.component";
+import { SettingNoteAction } from "../../../../src/app/models/setting-note-action";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { SettingsFixture } from "../../../fixtures/settings.fixture";
 import { MediaFixture } from "../../../fixtures/media.fixture";
@@ -625,6 +626,28 @@ describe("SettingRowComponent", () => {
     expect(described).toEqual([null, "Last backup: 8:45 PM", "Last backup: 9:05 PM", null]);
   });
 
+  it("puts a note's button beside the note, described by the note's text, and tells when it is pressed", () => {
+    const row = render(SettingsFixture.define("notes.daily", "Daily backup", "Back up every day.", SettingType.boolean(), false, "Notes", "Backups"), false);
+    let runs = 0;
+    fixture.componentInstance.noteRun.subscribe(() => runs++);
+    fixture.componentRef.setInput("note", "An older backup is kept.");
+    fixture.detectChanges();
+    const alone = row.querySelector(".nol-setting-row-note button");
+    fixture.componentRef.setInput("noteAction", new SettingNoteAction("Let it go", "notes.letGo"));
+    fixture.detectChanges();
+    const button = DomFixture.oneOf(row, ".nol-setting-row-note button", HTMLButtonElement);
+    button.click();
+    const whenUnavailable = runs;
+    fixture.componentRef.setInput("canRunNote", true);
+    fixture.detectChanges();
+    button.click();
+    const described = (t: Element): string | undefined => document.getElementById(String(t.getAttribute("aria-describedby")))?.textContent;
+
+    expect(alone).toBeNull();
+    expect([button.textContent?.trim(), whenUnavailable, runs]).toEqual(["Let it go", 0, 1]);
+    expect([button, DomFixture.one(row, "input[type=checkbox]")].map(described)).toEqual(["An older backup is kept.", "An older backup is kept."]);
+  });
+
   it("shows the note it is given about the spelling languages, under the languages offered or alone", () => {
     const row = render(SettingsFixture.spellCheckLanguages);
 
@@ -702,6 +725,22 @@ describe("SettingRowComponent", () => {
         });
 
         expect(measured).toEqual([[0, 0, true], [0, 0, true]]);
+      });
+
+      it(`keeps a note's button beside its text in a wide row and inside a narrow one in the ${theme.id} theme in ${mode} mode`, () => {
+        const measured = ["40rem", "14rem"].map(width => {
+          const row = render(SettingsFixture.trayIcon, true, false, String.empty, theme, mode);
+          fixture.componentRef.setInput("note", "An older backup is kept.");
+          fixture.componentRef.setInput("noteAction", new SettingNoteAction("Let it go", "notes.letGo"));
+          fixture.detectChanges();
+          row.style.width = width;
+          const control = DomFixture.one(row, ".nol-setting-row-control").getBoundingClientRect();
+          const text = DomFixture.one(row, ".nol-setting-row-note span").getBoundingClientRect();
+          const button = DomFixture.one(row, ".nol-setting-row-note button").getBoundingClientRect();
+          return [button.top < text.bottom && button.left >= text.right, button.right <= control.right];
+        });
+
+        expect(measured).toEqual([[true, true], [false, true]]);
       });
 
       it(`wraps a long preview under itself beside its field while the row has room for it in the ${theme.id} theme in ${mode} mode`, () => {

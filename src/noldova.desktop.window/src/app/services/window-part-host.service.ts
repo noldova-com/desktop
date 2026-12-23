@@ -68,6 +68,7 @@ import { PendingViewChange } from "../models/pending-view-change.js";
 import type { PlaceholderContribution } from "../models/placeholder-contribution.js";
 import { ProductName } from "../models/product-name.js";
 import type { SearchSourceContribution } from "../models/search-source-contribution.js";
+import type { SettingNoteAction } from "../models/setting-note-action.js";
 import { SettingsPageEntry } from "../models/settings/settings-page-entry.js";
 import type { StartupState } from "../models/startup-state.js";
 import type { ViewBadge } from "../models/view-badge.js";
@@ -546,8 +547,8 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.settingNotes.isSetting(setting);
   }
 
-  public setSettingNote(setting: string, note: string | null): void {
-    this.settingNotes.set(setting, note);
+  public setSettingNote(setting: string, note: string | null, action: SettingNoteAction | null): void {
+    this.settingNotes.set(setting, note, action);
   }
 
   public findPlaceholderName(): string | null {

@@ -217,6 +217,7 @@ export { ClientClosure } from "../models/client-closure.js";
 export { ClientSettings } from "../models/client-settings.js";
 export { ConnectedClient } from "../models/connected-client.js";
 export { DailyBackupStatus } from "../models/daily-backup-status.js";
+export { HeldBackup } from "../models/held-backup.js";
 export { DataDirectoryInspection } from "../models/data-directory-inspection.js";
 export { Endpoint } from "../models/endpoint.js";
 export { EventChannel } from "../models/event-channel.js";

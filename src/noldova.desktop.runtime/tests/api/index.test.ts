@@ -84,6 +84,7 @@ export class RuntimeApiTests {
       "FolderProtectorFactory",
       "ForegroundProcess",
       "GrantedFile",
+      "HeldBackup",
       "IdleMonitor",
       "LastingPseudoTerminalOptions",
       "LastingPseudoTerminalRecord",

@@ -46,7 +46,7 @@ export class BackupRetention {
     try {
       for (const name of (await readdir(folder)).filter(t => !Object.isNull(BackupFileName.parse(t, series)))) {
         const file = path.join(folder, name);
-        if ((await lstat(file)).isFile() && !await BackupRecord.isWholeAsync(file))
+        if ((await lstat(file)).isFile() && !await FilePresence.existsAsync(`${file}${Resources.heldSuffix}`) && !await BackupRecord.isWholeAsync(file))
           await BackupRetention.removeAsync(file, [String.empty, ...Resources.backupSideSuffixes], diagnostics);
       }
     }
@@ -97,6 +97,11 @@ export class BackupRetention {
     finally {
       guard.release();
     }
+  }
+
+  public static async removeHeldAsync(file: string, diagnostics: Writable): Promise<boolean> {
+    await BackupRetention.removeAsync(file, [String.empty, ...Resources.backupSideSuffixes], diagnostics);
+    return !await FilePresence.existsAsync(file);
   }
 
   private static async removeOlderAsync(

@@ -39,6 +39,7 @@ import { IssuedFileGrant } from "../../src/app/models/issued-file-grant";
 import { IssuedFileGrants } from "../../src/app/models/issued-file-grants";
 import type { Tab } from "../../src/app/models/layout/tab";
 import type { MenuItem } from "../../src/app/models/menu-item";
+import type { SettingNoteAction } from "../../src/app/models/setting-note-action";
 import type { ViewBadge } from "../../src/app/models/view-badge";
 import type { ViewPlace } from "../../src/app/models/view-place";
 import { WindowPalette } from "../../src/app/models/window-palette";
@@ -462,8 +463,8 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     return this.settings.has(setting);
   }
 
-  public setSettingNote(setting: string, note: string | null): void {
-    this.calls.push(`note ${setting} ${note ?? "none"}`);
+  public setSettingNote(setting: string, note: string | null, action: SettingNoteAction | null): void {
+    this.calls.push(`note ${setting} ${note ?? "none"}${Object.isNull(action) ? String.empty : ` ${action.title} ${action.command}`}`);
   }
 
   public setViewBadge(view: string, badge: ViewBadge | null): void {

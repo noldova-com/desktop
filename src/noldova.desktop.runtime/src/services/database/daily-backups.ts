@@ -100,15 +100,25 @@ export class DailyBackups {
     try {
       if (!await entry.isDueAsync(moment))
         return;
-      const repair = new DailyRepair(target, Resources.formatDailyBackupSeries(entry.owner), entry.repair, signal, this.diagnostics);
+      signal.throwIfAborted();
+      const series = Resources.formatDailyBackupSeries(entry.owner);
+      const repair = new DailyRepair(this.directory.backupsFolder, series, entry.repair, moment, signal, this.diagnostics);
+      if (await repair.isFullAsync()) {
+        await repair.retryAsync(checks);
+        if (await repair.isFullAsync()) {
+          entry.settle(moment, null, false, Resources.dailyBackupPeriod);
+          return;
+        }
+      }
       await repair.holdAsync();
       const problem = await new DailyCopy(file, this.directory.backupsFolder, signal, this.diagnostics).makeAsync(entry.owner, target, checks);
       if (!Object.isNull(problem)) {
         this.settleDamaged(entry, file, moment, problem);
         return;
       }
-      const isHeld = await repair.runAsync(checks);
-      entry.settle(moment, isHeld ? Resources.dailyBackupOlderHeld : null);
+      await repair.runAsync(target, checks);
+      await checks.runInTurnAsync(() => BackupRetention.keepOnlyAsync(target, series, this.diagnostics));
+      entry.settle(moment, null);
     }
     catch (error) {
       if (signal.aborted)

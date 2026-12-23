@@ -18,6 +18,7 @@ import { BackupSpaceException } from "../../exceptions/backup-space.exception.js
 import { RuntimeException } from "../../exceptions/runtime.exception.js";
 import { Resources } from "../../resources.js";
 import { FileFlush } from "../files/file-flush.js";
+import { FilePresence } from "../files/file-presence.js";
 import { FolderCreation } from "../files/folder-creation.js";
 import type { BackupChecks } from "./backup-checks.js";
 import { BackupGuard } from "./backup-guard.js";
@@ -44,6 +45,8 @@ export class DailyCopy {
   public async makeAsync(owner: string, target: string, checks: BackupChecks): Promise<string | null> {
     await FolderCreation.createAsync(this.folder);
     await checks.runInTurnAsync(() => BackupRetention.removeUnfinishedAsync(this.folder, Resources.formatDailyBackupSeries(owner), this.diagnostics));
+    if (await FilePresence.existsAsync(target))
+      throw new RuntimeException(Resources.formatDailyBackupNameTaken(target));
     this.requireFree(await BackupSpace.measureNeededAsync(this.source));
     const earlier = (await readdir(this.folder)).filter(t => UncheckedBackup.parse(t)?.owner === owner);
     const guard = await BackupGuard.holdAsync(this.folder);

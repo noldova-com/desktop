@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { existsSync } from "node:fs";
 import { copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -344,6 +345,37 @@ export class DatabaseRestoreTests {
       new AbortController().signal, "row 1 missing").runAsync(DatabaseRestoreTests.MIGRATIONS), RestoreUnfinishedException);
 
     Assert.areEqual("notes.sqlite-restore", await DatabaseRestoreTests.listAsync(directory));
+  }
+
+  @TestMethod
+  @TestData("the restore works", null, false)
+  @TestData("the restore fails", "row 1 missing", true)
+  public async letsAHeldBackupGoOnlyOnceItIsRestored(name: string, problem: string | null, isHeld: boolean): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DatabaseRestoreTests.prepareAsync(folder.path);
+    await DatabaseRestoreTests.requestAsync(directory);
+    const mark = path.join(directory.backupsFolder, `${DatabaseRestoreTests.BACKUP}-held`);
+    await writeFile(mark, "\n20261002T080000Z unknown\n");
+
+    await DatabaseRestoreTests.create(directory, settings, new FileRenamer(), new AbortController().signal, problem).runAsync(DatabaseRestoreTests.MIGRATIONS);
+
+    Assert.areEqual(isHeld, existsSync(mark), name);
+  }
+
+  @TestMethod
+  public async restoresAlsoWhenItCannotLetTheHeldBackupGo(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DatabaseRestoreTests.prepareAsync(folder.path);
+    await DatabaseRestoreTests.requestAsync(directory);
+    await mkdir(path.join(directory.backupsFolder, `${DatabaseRestoreTests.BACKUP}-held`));
+
+    const failure = await DatabaseRestoreTests.create(directory, settings).runAsync(DatabaseRestoreTests.MIGRATIONS);
+
+    Assert.isNull(failure);
+    Assert.areEqual("restored", await DatabaseRestoreTests.describeWholeAsync(directory));
+    Assert.isTrue(settings.diagnostics.text.includes("is still marked as kept, because its mark could not be removed: "), settings.diagnostics.text);
   }
 
   @TestMethod

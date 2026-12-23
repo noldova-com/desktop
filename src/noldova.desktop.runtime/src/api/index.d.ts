@@ -1387,9 +1387,16 @@ export declare class DailyBackupStatus {
   public readonly size: number | null;
 
   /**
-   * Why the last try since the runtime started made no backup, in words for the person, or `null` when it made one or there was no try.
+   * What the person should know about the daily backup, in words for them: why the last try since the runtime started made none, or why older
+   * backups are kept, which a restart doesn't forget. It is `null` when there is nothing to say.
    */
   public readonly problem: string | null;
+
+  /**
+   * The older backups that are kept because the database lacks something they have, or because they couldn't be compared, the oldest first.
+   * Only a repair that worked, a restore of the backup or {@link IModuleDailyBackup.letGoAsync} ends that.
+   */
+  public readonly held: readonly HeldBackup[];
 
   /**
    * Describes how a daily backup stands.
@@ -1397,7 +1404,8 @@ export declare class DailyBackupStatus {
    * @param file The newest daily backup that passed its check, or `null`.
    * @param madeAt When it was made, or `null`.
    * @param size Its size in bytes, or `null`.
-   * @param problem Why the last try made none, or `null`.
+   * @param problem What the person should know, or `null`.
+   * @param held The older backups that are kept; none unless given.
    * @example
    * ```ts
    * import { DailyBackupStatus } from "@noldova/desktop.runtime";
@@ -1405,7 +1413,36 @@ export declare class DailyBackupStatus {
    * export const none: DailyBackupStatus = new DailyBackupStatus(null, null, null, null);
    * ```
    */
-  public constructor(file: string | null, madeAt: string | null, size: number | null, problem: string | null);
+  public constructor(file: string | null, madeAt: string | null, size: number | null, problem: string | null, held?: readonly HeldBackup[]);
+}
+
+/**
+ * An older daily backup that is kept beside the daily ones, as {@link DailyBackupStatus.held} lists it.
+ */
+export declare class HeldBackup {
+  /**
+   * When the backup was made, as an ISO 8601 time, which {@link IModuleDailyBackup.letGoAsync} takes.
+   */
+  public readonly madeAt: string;
+
+  /**
+   * The backup's size in bytes.
+   */
+  public readonly size: number;
+
+  /**
+   * Describes a kept backup.
+   *
+   * @param madeAt When it was made, as an ISO 8601 time.
+   * @param size Its size in bytes.
+   * @example
+   * ```ts
+   * import { HeldBackup } from "@noldova/desktop.runtime";
+   *
+   * export const held: HeldBackup = new HeldBackup("2026-10-01T08:00:00.000Z", 4096);
+   * ```
+   */
+  public constructor(madeAt: string, size: number);
 }
 
 /**
@@ -8573,7 +8610,7 @@ export interface IDailyBackupRepair {
    * @param missing What the script wrote.
    * @param signal Aborted when the daily backup is turned off or the runtime stops.
    * @returns A promise of whether everything is back; the older backup then goes. With `false`, or when it rejects, the older backup stays and
-   * the next daily backup tries again, up to seven times.
+   * the next daily backup tries again, up to seven times. After that the backup still stays, until the person lets it go or restores it.
    */
   repairAsync(backup: string, missing: string, signal: AbortSignal): Promise<boolean>;
 }
@@ -8633,9 +8670,26 @@ export interface IModuleDailyBackup {
   readStatusAsync(): Promise<DailyBackupStatus>;
 
   /**
-   * Listens for the end of each try, whether it made a backup or not. It stops when the part deactivates.
+   * Deletes kept backups, once the person was asked and agreed. It deletes only those whose times are given, so one that is kept only after the
+   * question stays.
    *
-   * @param listener Called after each try.
+   * @param madeAt The {@link HeldBackup.madeAt} of each backup the question named.
+   * @returns A promise of whether all of them are gone, which is `false` when one couldn't be deleted.
+   * @example
+   * ```ts
+   * import type { DailyBackupStatus, IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export function letGoAsync(context: IRuntimePartContext, asked: DailyBackupStatus): Promise<boolean> {
+   *   return context.dailyBackup.letGoAsync(asked.held.map(t => t.madeAt));
+   * }
+   * ```
+   */
+  letGoAsync(madeAt: readonly string[]): Promise<boolean>;
+
+  /**
+   * Listens for the end of each try, whether it made a backup or not, and for kept backups that were let go. It stops when the part deactivates.
+   *
+   * @param listener Called after each of them.
    * @returns What stops the listener when called.
    * @example
    * ```ts
