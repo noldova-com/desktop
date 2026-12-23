@@ -11,5 +11,7 @@ export enum WebViewDownloadAction {
   Resume = "Resume",
   Cancel = "Cancel",
   Open = "Open",
-  ShowInFolder = "ShowInFolder"
+  ShowInFolder = "ShowInFolder",
+  Allow = "Allow",
+  Remove = "Remove"
 }

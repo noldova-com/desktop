@@ -43,35 +43,37 @@ export class ProcessTable {
     return this.entries.filter(t => t.groupId === groupId);
   }
 
-  public findOrphans(record: ProcessRecord, until: number, before: number = Number.POSITIVE_INFINITY): readonly ProcessTableEntry[] {
+  public findOrphans(record: ProcessRecord, until: number, before: number = Number.POSITIVE_INFINITY,
+    takes: (entry: ProcessTableEntry) => boolean = () => true): readonly ProcessTableEntry[] {
     const orphans: ProcessTableEntry[] = [];
-    for (const child of this.entries.filter(t => t.parentId === record.processId && record.isAfterRequest(t) && t.earliest <= until && t.started < before)) {
+    for (const child of this.entries.filter(t => t.parentId === record.processId && record.isAfterRequest(t) && t.earliest <= until && t.started < before && takes(t))) {
       orphans.push(child);
-      this.collect(child, Number.POSITIVE_INFINITY, orphans);
+      this.collect(child, Number.POSITIVE_INFINITY, orphans, takes);
     }
     return orphans;
   }
 
-  public findTree(leader: ProcessTableEntry): readonly ProcessTableEntry[] {
+  public findTree(leader: ProcessTableEntry, takes: (entry: ProcessTableEntry) => boolean = () => true): readonly ProcessTableEntry[] {
     const tree = [leader];
-    this.collect(leader, Number.POSITIVE_INFINITY, tree);
+    this.collect(leader, Number.POSITIVE_INFINITY, tree, takes);
     return tree;
   }
 
-  public findLateChildren(killed: readonly ProcessTableEntry[], until: number): readonly ProcessTableEntry[] {
+  public findLateChildren(killed: readonly ProcessTableEntry[], until: number, takes: (entry: ProcessTableEntry) => boolean = () => true): readonly ProcessTableEntry[] {
     const late: ProcessTableEntry[] = [];
     for (const parent of killed)
-      this.collect(parent, until, late, killed);
+      this.collect(parent, until, late, takes, killed);
     return late;
   }
 
-  private collect(parent: ProcessTableEntry, until: number, found: ProcessTableEntry[], known: readonly ProcessTableEntry[] = found): void {
+  private collect(parent: ProcessTableEntry, until: number, found: ProcessTableEntry[], takes: (entry: ProcessTableEntry) => boolean,
+    known: readonly ProcessTableEntry[] = found): void {
     const children = this.entries.filter(t =>
-      t.parentId === parent.processId && t.started >= parent.started && t.earliest <= until &&
+      t.parentId === parent.processId && t.started >= parent.started && t.earliest <= until && takes(t) &&
       !found.some(u => u.processId === t.processId) && !known.some(u => u.processId === t.processId));
     for (const child of children) {
       found.push(child);
-      this.collect(child, Number.POSITIVE_INFINITY, found, known);
+      this.collect(child, Number.POSITIVE_INFINITY, found, takes, known);
     }
   }
 }

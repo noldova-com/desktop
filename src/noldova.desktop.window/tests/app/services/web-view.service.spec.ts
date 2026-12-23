@@ -13,11 +13,12 @@ import { userEvent } from "vitest/browser";
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import {
-  QualifiedName, WebViewDownload, WebViewDownloads, WebViewDownloadState, type WebViewEvent, WebViewEventKind, WebViewNavigationKind, WebViewPane
+  QualifiedName, WebViewDownload, WebViewDownloadRules, WebViewDownloads, WebViewDownloadState, type WebViewEvent, WebViewEventKind, WebViewNavigationKind, WebViewPane
 } from "@noldova/desktop.protocol";
 
 import { ContentPadding } from "../../../src/app/enums/content-padding";
 import { PanelEdge } from "../../../src/app/enums/panel-edge";
+import { WebViewDismissal } from "../../../src/app/enums/web-view-dismissal";
 import { WebViewInputKind } from "../../../src/app/enums/web-view-input-kind";
 import { WebViewClosedException } from "../../../src/app/exceptions/web-view-closed.exception";
 import { WebViewNotOpenedException } from "../../../src/app/exceptions/web-view-not-opened.exception";
@@ -115,7 +116,7 @@ describe("WebViewService", () => {
   });
 
   function openAsync(injector: Injector = TestBed.inject(Injector)): Promise<WebViewHandle> {
-    return service.openAsync("notes", pane, plan, "workspace-1", null, WebViewDownloads.Refuse, null, injector);
+    return service.openAsync("notes", pane, plan, "workspace-1", null, new WebViewDownloadRules(), null, injector);
   }
 
   function attach(handle: WebViewHandle, contentsId: number): void {
@@ -145,7 +146,7 @@ describe("WebViewService", () => {
     TestBed.inject(LayoutService).close(todo);
     TestBed.tick();
     const closedPane = await service.openAsync("notes", new WebViewPane(QualifiedName.parse("notes.note"), "todo"), todo, "workspace-1", null,
-      WebViewDownloads.Refuse, null, TestBed.inject(Injector)).catch((error: unknown) => error);
+      new WebViewDownloadRules(), null, TestBed.inject(Injector)).catch((error: unknown) => error);
     bridge.isWebViewOpened = false;
     const refused = await openAsync().catch((error: unknown) => error);
 
@@ -316,7 +317,7 @@ describe("WebViewService", () => {
   it("keeps a controlled view under the view of its pane that shows, paints a tab's content while any of its views is controlled, and ends control as each view closes", async () => {
     const first = await openAsync();
     const second = await openAsync();
-    const other = await service.openAsync("notes", pane, todo, "workspace-1", null, WebViewDownloads.Refuse, null, TestBed.inject(Injector));
+    const other = await service.openAsync("notes", pane, todo, "workspace-1", null, new WebViewDownloadRules(), null, TestBed.inject(Injector));
     first.mount(host);
     second.mount(host);
     first.show();
@@ -481,6 +482,20 @@ describe("WebViewService", () => {
     expect(presses()).toEqual([down]);
   });
 
+  it("changes what a view does with its downloads, and rejects once the view is closed or the main process no longer knows it", async () => {
+    const handle = await openAsync();
+    const setAsync = (): Promise<unknown> => handle.setDownloadsAsync(WebViewDownloads.Ask).catch((error: unknown) => error);
+
+    const set = await setAsync();
+    bridge.isDownloadsSet = false;
+    const unknown = await setAsync();
+    handle.close();
+    const closed = await setAsync();
+
+    expect([Object.isUndefined(set), unknown instanceof WebViewClosedException, closed instanceof WebViewClosedException]).toEqual([true, true, true]);
+    expect(bridge.webViewCalls.filter(t => t.startsWith("set-downloads"))).toEqual(["set-downloads notes 1 Ask", "set-downloads notes 1 Ask"]);
+  });
+
   it("answers a view's moves, and rejects them once the view is closed or the main process no longer knows it", async () => {
     const handle = await openAsync();
 
@@ -591,7 +606,7 @@ describe("WebViewService", () => {
 
   it("puts a covering view back where it was once another view's page covers the window, so neither covers it after both have left", async () => {
     const first = await openAsync();
-    const second = await service.openAsync("notes", new WebViewPane(QualifiedName.parse("notes.note"), "other"), plan, "workspace-1", null, WebViewDownloads.Refuse, null, TestBed.inject(Injector));
+    const second = await service.openAsync("notes", new WebViewPane(QualifiedName.parse("notes.note"), "other"), plan, "workspace-1", null, new WebViewDownloadRules(), null, TestBed.inject(Injector));
     for (const handle of [first, second]) {
       handle.mount(host);
       handle.show();
@@ -855,9 +870,9 @@ describe("WebViewService", () => {
   });
 
   it("asks the main process to keep a view's session under the key it opens with, and to drop it when the view or its pane closes", async () => {
-    const first = await service.openAsync("notes", pane, plan, "workspace-1", null, WebViewDownloads.Refuse, "tab-1", TestBed.inject(Injector));
+    const first = await service.openAsync("notes", pane, plan, "workspace-1", null, new WebViewDownloadRules(), "tab-1", TestBed.inject(Injector));
     first.close();
-    await service.openAsync("notes", pane, plan, "workspace-1", null, WebViewDownloads.Refuse, "tab-2", TestBed.inject(Injector));
+    await service.openAsync("notes", pane, plan, "workspace-1", null, new WebViewDownloadRules(), "tab-2", TestBed.inject(Injector));
     TestBed.inject(LayoutService).close(plan);
     TestBed.tick();
 
@@ -1246,6 +1261,79 @@ describe("WebViewService", () => {
       input(handle, WebViewInputKind.End);
 
       expect(bridge.webViewCalls.filter(t => t.startsWith("release"))).toEqual([]);
+    });
+  });
+
+  describe("a wait for the person's click or Escape in a page", () => {
+    function dismiss(handle: WebViewHandle, watch: number, reason: WebViewDismissal): void {
+      bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: WebViewInputKind.Dismissed, dismissal: { watch, reason } });
+    }
+
+    function calls(): string[] {
+      return bridge.webViewCalls.filter(t => t.startsWith("dismissal"));
+    }
+
+    it("tells each listener once what ended it, asks the main process once for several, and starts a new one after it", async () => {
+      const handle = await openAsync();
+      const heard: string[] = [];
+
+      handle.watchDismissal(t => heard.push(`first ${t}`));
+      const release = handle.watchDismissal(t => heard.push(`second ${t}`));
+      dismiss(handle, 1, WebViewDismissal.Escape);
+      dismiss(handle, 1, WebViewDismissal.Escape);
+      release();
+      handle.watchDismissal(t => heard.push(`third ${t}`));
+      dismiss(handle, 2, WebViewDismissal.Navigation);
+
+      expect(heard).toEqual(["first Escape", "second Escape", "third Navigation"]);
+      expect(calls()).toEqual(["dismissal notes 1 1", "dismissal notes 1 2"]);
+    });
+
+    it("ends with its last listener's release, and doesn't take the end of a released one for its own", async () => {
+      const handle = await openAsync();
+      const heard: string[] = [];
+
+      const releases = ["first", "second"].map(name => handle.watchDismissal(t => heard.push(`${name} ${t}`)));
+      releases[0]?.();
+      const afterFirst = calls();
+      releases[1]?.();
+      releases[1]?.();
+      handle.watchDismissal(t => heard.push(`third ${t}`));
+      dismiss(handle, 1, WebViewDismissal.Click);
+      const afterLate = [...heard];
+      dismiss(handle, 2, WebViewDismissal.Click);
+
+      expect(afterFirst).toEqual(["dismissal notes 1 1"]);
+      expect(calls()).toEqual(["dismissal notes 1 1", "dismissal notes 1 null", "dismissal notes 1 2"]);
+      expect([afterLate, heard]).toEqual([[], ["third Click"]]);
+    });
+
+    it("tells the other listeners when one throws, and reports its error", async () => {
+      const handle = await openAsync();
+      const fault = new Error("The list is gone.");
+      const heard: string[] = [];
+
+      handle.watchDismissal(() => {
+        throw fault;
+      });
+      handle.watchDismissal(t => heard.push(t));
+      dismiss(handle, 1, WebViewDismissal.Click);
+
+      expect([heard, errors]).toEqual([["Click"], [fault]]);
+    });
+
+    it("ends without a call as the view closes, and a closed view starts none", async () => {
+      const handle = await openAsync();
+      const heard: string[] = [];
+
+      const release = handle.watchDismissal(t => heard.push(t));
+      handle.close();
+      release();
+      dismiss(handle, 1, WebViewDismissal.Click);
+      handle.watchDismissal(t => heard.push(t))();
+
+      expect(heard).toEqual([]);
+      expect(calls()).toEqual(["dismissal notes 1 1"]);
     });
   });
 });

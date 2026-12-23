@@ -7,8 +7,9 @@
  */
 
 import type { Type } from "@angular/core";
-import type { WebViewEvent, WebViewNavigation, WebViewPane } from "@noldova/desktop.protocol";
+import type { WebViewDownloads, WebViewEvent, WebViewNavigation, WebViewPane } from "@noldova/desktop.protocol";
 
+import type { WebViewDismissal } from "../enums/web-view-dismissal.js";
 import type { IWebViewFindOptions } from "./i-web-view-find-options.js";
 import type { IWebViewFound } from "./i-web-view-found.js";
 import type { IWebViewLayer } from "./i-web-view-layer.js";
@@ -31,6 +32,7 @@ export interface IWebViewHandle {
   reloadAsync(): Promise<WebViewNavigation>;
   stopAsync(): Promise<WebViewNavigation>;
   leaveFullScreenAsync(): Promise<void>;
+  setDownloadsAsync(choice: WebViewDownloads): Promise<void>;
   getZoomAsync(): Promise<number>;
   setZoomAsync(factor: number): Promise<number>;
   zoomInAsync(): Promise<number>;
@@ -40,5 +42,6 @@ export interface IWebViewHandle {
   findPreviousAsync(): Promise<IWebViewFound>;
   endFind(): void;
   subscribe(listener: (event: WebViewEvent) => void): () => void;
+  watchDismissal(listener: (reason: WebViewDismissal) => void): () => void;
   close(): void;
 }

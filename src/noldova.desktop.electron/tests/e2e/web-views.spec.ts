@@ -3851,6 +3851,77 @@ test.describe("web views", () => {
     }
   });
 
+  test("a module hears the person's first click or Escape in a page while it waits for one: the page gets the click and not the Escape, a relayed click and key and full screen's Escape don't count, and the next Escape is the page's", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      const watch = window.locator("[data-fixture-button=pages-watch]");
+      const heardAsync = (): Promise<unknown> => readFirstViewAsync(mainProcess, "globalThis.heard.join()");
+      const clearAsync = (): Promise<unknown> => readFirstViewAsync(mainProcess, "globalThis.heard.splice(0).length");
+      const listenAsync = (): Promise<unknown> => readFirstViewAsync(mainProcess,
+        "globalThis.heard = []; for (const type of ['keydown', 'keyup', 'mousedown']) addEventListener(type, t => { if (t.isTrusted) globalThis.heard.push(t.key ?? type); }, true); 1");
+      await openFullScreenPageAsync(window, origin);
+      expect(await listenAsync()).toBe(1);
+
+      await watch.dispatchEvent("click");
+      await requestAsync(window, "pages.click", { view: 0, x: 5, y: 150 });
+      await requestAsync(window, "pages.press", { view: 0, key: "Escape", code: "Escape", nativeKeyCode: 0 });
+      await expect.poll(heardAsync).toBe("mousedown,Escape,Escape");
+      expect(await clearAsync()).toBe(3);
+      await expect(watch).toHaveAttribute("data-dismissals", String.empty);
+
+      await pressInFirstViewAsync(mainProcess, "Escape");
+      await expect(watch).toHaveAttribute("data-dismissals", "Escape ");
+      expect(await heardAsync()).toBe(String.empty);
+      await pressInFirstViewAsync(mainProcess, "Escape");
+      await expect.poll(heardAsync).toBe("Escape,Escape");
+      expect(await clearAsync()).toBe(2);
+
+      await watch.dispatchEvent("click");
+      expect(await clickInFirstViewAsync(mainProcess, 5, 150)).toBe(true);
+      await expect(watch).toHaveAttribute("data-dismissals", "Escape Click ");
+      await expect.poll(heardAsync).toBe("mousedown");
+
+      await fillFromFirstViewAsync(mainProcess);
+      await watch.dispatchEvent("click");
+      await pressInFirstViewAsync(mainProcess, "Escape");
+      await expect.poll(async () => (await readWindowFillAsync(mainProcess))?.isFull, { timeout: 10_000 }).toBe(false);
+      await expect.poll(() => readFirstViewAsync(mainProcess, "document.fullscreenElement === null")).toBe(true);
+      await expect(watch).toHaveAttribute("data-dismissals", "Escape Click ");
+      await pressInFirstViewAsync(mainProcess, "Escape");
+      await expect(watch).toHaveAttribute("data-dismissals", "Escape Click Escape ");
+
+      await watch.dispatchEvent("click");
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/links` })).toEqual({ kind: "Started", origin: null });
+      await expect(watch).toHaveAttribute("data-dismissals", "Escape Click Escape Navigation ");
+      await expect(view(window, 0)).toHaveText("Links");
+      expect(await listenAsync()).toBe(1);
+      await pressInFirstViewAsync(mainProcess, "Escape");
+      await expect.poll(heardAsync).toBe("Escape,Escape");
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a page can't hold the person's pointer", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
+      expect(await focusFirstViewAsync(mainProcess)).toBe(true);
+
+      const answer = await mainProcess.application.evaluate(({ webContents }) => webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0]
+        ?.executeJavaScript("document.body.requestPointerLock().then(() => 'held', () => 'refused').then(t => `${t} ${document.pointerLockElement === null}`)", true));
+
+      expect(answer).toBe("refused true");
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   test("a module asks which sites still store something: a cookie, local storage, a database, a cache or a file counts, also after a restart, and the question asks no site for anything", async ({ mainProcess }) => {
     const server = await startServerAsync();
     const asked: string[] = [];

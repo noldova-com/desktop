@@ -20,18 +20,20 @@ export class PackageContents {
   public readonly version: string;
   public readonly unpackedFiles: readonly string[];
   public readonly modules: readonly PackedModule[];
+  public readonly hasWebViews: boolean;
 
-  public constructor(version: string, unpackedFiles: readonly string[], modules: readonly PackedModule[]) {
+  public constructor(version: string, unpackedFiles: readonly string[], modules: readonly PackedModule[], hasWebViews: boolean) {
     this.version = version;
     this.unpackedFiles = unpackedFiles;
     this.modules = modules;
+    this.hasWebViews = hasWebViews;
   }
 
   public static async readAsync(file: string): Promise<PackageContents> {
     try {
       const contents = JsonReader.parse(await readFile(file, Resources.textEncoding));
       return new PackageContents(contents.readString(Resources.packageContentsVersionField), contents.readStringArray(Resources.packageContentsUnpackedField),
-        contents.readObjectArray(Resources.packageContentsModulesField).map(t => PackedModule.read(t)));
+        contents.readObjectArray(Resources.packageContentsModulesField).map(t => PackedModule.read(t)), contents.readBoolean(Resources.packageContentsWebViewsField));
     }
     catch (error) {
       throw new BuildException(Resources.formatPackageContentsUnreadable(file), new ExceptionOptions(error));
@@ -39,6 +41,6 @@ export class PackageContents {
   }
 
   public async writeAsync(file: string): Promise<void> {
-    await writeFile(file, Resources.formatJsonFile({ version: this.version, unpackedFiles: this.unpackedFiles, modules: this.modules }));
+    await writeFile(file, Resources.formatJsonFile({ version: this.version, unpackedFiles: this.unpackedFiles, modules: this.modules, hasWebViews: this.hasWebViews }));
   }
 }

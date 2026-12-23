@@ -12,12 +12,13 @@ import { ApplicationRef, DestroyRef, ErrorHandler, Injectable, Injector, type Si
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import {
-  WebViewAction, WebViewDownload, type WebViewDownloads, type WebViewEvent, WebViewEventKind, type WebViewNavigation, type WebViewPane
+  WebViewAction, WebViewDownload, type WebViewDownloadRules, type WebViewDownloads, type WebViewEvent, WebViewEventKind, type WebViewNavigation, type WebViewPane
 } from "@noldova/desktop.protocol";
 
 import { WebViewInputKind } from "../enums/web-view-input-kind.js";
 import { WebViewClosedException } from "../exceptions/web-view-closed.exception.js";
 import { WebViewNotOpenedException } from "../exceptions/web-view-not-opened.exception.js";
+import type { IWebViewDismissed } from "../interfaces/i-web-view-dismissed.js";
 import type { IWebViewFound } from "../interfaces/i-web-view-found.js";
 import type { IWebViewGuest } from "../interfaces/i-web-view-guest.js";
 import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
@@ -107,7 +108,7 @@ export class WebViewService {
     });
   }
 
-  public async openAsync(moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null, downloads: WebViewDownloads, sessionKey: string | null,
+  public async openAsync(moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null, downloads: WebViewDownloadRules, sessionKey: string | null,
     injector: Injector): Promise<WebViewHandle> {
     if (!this.layout.layout().isOpen(tab))
       throw new WebViewNotOpenedException();
@@ -172,8 +173,13 @@ export class WebViewService {
     return layer;
   }
 
-  public async navigateAsync(handle: WebViewHandle, url: string, isOpening: boolean): Promise<WebViewNavigation> {
-    return WebViewService.require(handle.isClosed ? null : await this.bridge.navigateWebViewAsync(handle.moduleId, handle.id, url, isOpening));
+  public async setDownloadsAsync(handle: WebViewHandle, choice: WebViewDownloads): Promise<void> {
+    const isSet = !handle.isClosed && await this.bridge.setWebViewDownloadsAsync(handle.moduleId, handle.id, choice);
+    WebViewService.require(isSet ? handle : null);
+  }
+
+  public async navigateAsync(handle: WebViewHandle, url: string, isOpening: boolean, countsAsPress: boolean): Promise<WebViewNavigation> {
+    return WebViewService.require(handle.isClosed ? null : await this.bridge.navigateWebViewAsync(handle.moduleId, handle.id, url, isOpening, countsAsPress));
   }
 
   public async actAsync(handle: WebViewHandle, action: WebViewAction): Promise<WebViewNavigation> {
@@ -193,6 +199,10 @@ export class WebViewService {
       return;
     const request = { [Resources.webViewTextField]: String.empty, [Resources.webViewMatchCaseField]: false };
     void this.bridge.findInWebViewAsync(handle.moduleId, handle.id, request).catch((error: unknown) => this.errors.handleError(error));
+  }
+
+  public watchDismissal(handle: WebViewHandle, watch: number | null): void {
+    this.bridge.watchWebViewDismissal(handle.moduleId, handle.id, watch);
   }
 
   public close(handle: WebViewHandle): void {
@@ -300,6 +310,10 @@ export class WebViewService {
     const handle = this.handles.get(input.view);
     if (Object.isUndefined(handle) || handle.moduleId !== input.module)
       return;
+    if (!Object.isUndefined(input.dismissal)) {
+      this.dismiss(handle, input.dismissal);
+      return;
+    }
     if (input.kind === WebViewInputKind.Refocus) {
       this.refocus(handle);
       return;
@@ -329,6 +343,16 @@ export class WebViewService {
     else if (this.document.activeElement === handle.guest)
       this.giveFocusBack(handle);
     handle.keptFocus = null;
+  }
+
+  private dismiss(handle: WebViewHandle, dismissed: IWebViewDismissed): void {
+    for (const listener of handle.takeDismissals(dismissed.watch))
+      try {
+        listener(dismissed.reason);
+      }
+      catch (error) {
+        this.errors.handleError(error);
+      }
   }
 
   private press(handle: WebViewHandle, event: MouseEvent): void {

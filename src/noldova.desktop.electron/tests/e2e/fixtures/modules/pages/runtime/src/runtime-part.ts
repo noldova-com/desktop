@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { WebViewCutAddress, WebViewInjection, WebViewPrivacy, WebViewResourceType, WebViewVerdict } from "@noldova/desktop.protocol";
+import { WebViewCutAddress, WebViewDownloadPermit, WebViewEventKind, WebViewInjection, WebViewPrivacy, WebViewResourceType, WebViewVerdict } from "@noldova/desktop.protocol";
 import type { IRuntimePart, IRuntimePartContext, IRuntimeWebViews } from "@noldova/desktop.runtime";
 
 import { Resources } from "./resources.js";
@@ -20,6 +20,7 @@ export class RuntimePart implements IRuntimePart {
   private readonly reports: string[] = [];
   private readonly judged: string[] = [];
   private readonly uses: string[] = [];
+  private readonly running: number[] = [];
   private readonly heard: Set<string> = new Set();
   private release: () => void = () => undefined;
 
@@ -28,6 +29,10 @@ export class RuntimePart implements IRuntimePart {
     this.release = views.onViewEvent(t => {
       if (t.kind === Resources.pageUsedKind) {
         this.uses.push(`${String(t.details[Resources.originField])}${t.details[Resources.isPopUpField] === true ? " pop-up" : String.empty}`);
+        return;
+      }
+      if (t.kind === WebViewEventKind.DownloadsRunning) {
+        this.running.push(Number(t.details[Resources.runningField]));
         return;
       }
       const link = t.kind === Resources.linkPressedKind ? ` ${String(t.details[Resources.addressField])}` : String.empty;
@@ -127,10 +132,24 @@ export class RuntimePart implements IRuntimePart {
     RuntimePart.registerFocusMethods(context);
     this.registerFilterMethods(context);
     this.registerPrivacyMethods(context);
+    this.registerDownloadMethods(context);
   }
 
   public async deactivateAsync(): Promise<void> {
     this.release();
+  }
+
+  private registerDownloadMethods(context: IRuntimePartContext): void {
+    const views = context.webViews;
+    context.registerMethod(Resources.permitMethod, {
+      handleAsync: async request => {
+        const view = Number(RuntimePart.field(request.payload, Resources.viewField));
+        const permit = Object.values(WebViewDownloadPermit).find(t => t === RuntimePart.field(request.payload, Resources.permitField));
+        await views.setDownloadsAsync(RuntimePart.find(views, view), permit ?? WebViewDownloadPermit.Refuse);
+        return null;
+      }
+    });
+    context.registerMethod(Resources.runningMethod, { handleAsync: () => Promise.resolve([...this.running]) });
   }
 
   private registerPrivacyMethods(context: IRuntimePartContext): void {

@@ -18,6 +18,8 @@ export interface IWindowWebViews {
 
   downloadsAsync(): Promise<readonly WebViewDownload[]>;
 
+  allowDownloadAsync(id: string): Promise<boolean>;
+
   pauseDownloadAsync(id: string): Promise<boolean>;
 
   resumeDownloadAsync(id: string): Promise<boolean>;
@@ -27,4 +29,6 @@ export interface IWindowWebViews {
   openDownloadAsync(id: string): Promise<boolean>;
 
   showDownloadAsync(id: string): Promise<boolean>;
+
+  removeDownloadAsync(id: string): Promise<boolean>;
 }

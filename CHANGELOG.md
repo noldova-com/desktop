@@ -4,6 +4,63 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.69
+
+An app must act on one point:
+- An app that moves to this version's `release-app.yml` locks this version's `@noldova/desktop.build` in the same change (#1113, #1101).
+  With the build tool of 0.0.68, the release of an app that lists a module from an npm package stops at the install of its `.pkg`, and the workflow's own check doesn't see that before.
+
+A module must act only in these cases:
+- A module that lists downloads treats a `Paused` one that carries a `failure` as broken off by itself, not as paused by the person (#1105).
+- A module that compares the text of a failed download's `reason` compares its `failure` instead, since some of the texts changed (#1105).
+- Code that calls `IShellSaves.saveAsync` passes a `ShellSaveKind` instead of true or false (#1102).
+- Code with its own implementation of one of these interfaces, such as a test's stand-in, adds the new members; the packages' own fakes have them:
+  - `savedAsync` in `IModuleSettings` and `IPermissionsContext` (#1102)
+  - `setDownloadsAsync` in `IWebViewHandle` and `IRuntimeWebViews`, and `allowDownloadAsync` and `removeDownloadAsync` in `IWindowWebViews` (#1105)
+  - `readConsoleHost` in `IWindowsProcessApi` (#1107)
+
+The kit stays at 0.0.109 or later, below 0.1.0.
+
+**Downloads in web views**
+
+- A module can have a download wait for the person when no press of theirs started it, with `downloadsWait: true` as it opens the view (#1105, #1083).
+  Its state is `Waiting` until the module calls `allowDownloadAsync` or cancels it, one waits per view, and its file has no name a person could take for it until then.
+  Without the option, a page may still start three downloads without a press.
+- `handle.setDownloadsAsync(choice)` changes what happens with a view's downloads while it is open.
+- With `downloadsNeedPermit: true`, the module's runtime part decides too, with `setDownloadsAsync` and a `WebViewDownloadPermit`; the stricter of the two holds, and the view downloads nothing before its first call.
+- `navigateAsync` takes `countsAsPress` for an address the person asked for, so one file it leads to counts as pressed for.
+- A failed download says why in `failure`: `DiskFull`, `NotSaved`, `Kept` or `Stopped`.
+- `removeDownloadAsync` takes an ended download off the list and leaves its file, and `showDownloadAsync` also shows a file that was kept.
+- The runtime part gets `DownloadsRunning`, so a module can report running downloads as work before the app quits.
+- A cancelled download leaves no folder behind, and a file saved to another drive gets its name only once it is whole.
+
+**Programs and terminals**
+
+- A module can see and stop what its program left running after a clean exit, such as a server, with `OwnedProcess.left` (#1099, #1098).
+  `LeftProgram.ended` says when it has ended, and `LeftProgram.stopAsync()` ends it, only while the runtime can prove that it is the program's.
+- On Windows, a program that is still starting while its terminal is stopped no longer stays running with its folder held (#1107, #1100).
+  A windowed app and a window that `start` opened are left alone, as before.
+- On Windows, `PseudoTerminal.readCommandPromptFolderAsync()` answers the folder of the Command Prompt that waits for input, and `WindowsDriveReader` tells what a drive's name stands for, so a module can tell a local drive from a network one (#1091, #1088).
+
+**Settings, secrets and permissions**
+
+- Settings, secrets, remembered permissions and recent commands are saved off the runtime's event loop, so a slow disk no longer holds it up (#1102, #431).
+  A setting takes effect at once; when it can't be saved, the last saved value is back.
+  `savedAsync()` in a part's settings and permissions waits until the changes are on the disk, and fails with `ChangesNotSavedException` when they aren't.
+- "Allow always" counts as remembered only once it is saved.
+  A revocation or a "Deny always" counts at once, and the person gets a notification while one of them can't be saved.
+
+**The window**
+
+- A window no longer stays empty because of what its modules import: the build loads `@noldova/context.core` before anything else (#1114, #1108).
+  An app's `src/main.ts` stays as it is.
+- After an app's own update failed, its window says why before it is ready again (#1103, #387).
+- The window no longer keeps the element that had the focus before a dialog, and with it a whole closed view, in memory (#1115, #1106).
+
+**Releases**
+
+- `release-install` needs no installed packages any more, so the `.pkg` of an app that lists modules from npm packages is installed and checked before its release is published (#1113, #1101).
+
 ## 0.0.68
 
 An app must act on two points:

@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { readFile, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
 
 import "@noldova/context.core";
@@ -28,6 +29,17 @@ export class WebViewDownloadMark {
 
   public get isNeeded(): boolean {
     return this.process.platform === Resources.macPlatform;
+  }
+
+  public async carryAsync(source: string, copy: string): Promise<void> {
+    if (this.process.platform !== Resources.windowsPlatform)
+      return;
+    try {
+      await writeFile(`${copy}${Resources.windowsZoneStream}`, await readFile(`${source}${Resources.windowsZoneStream}`));
+    }
+    catch (error) {
+      this.log(Resources.formatWebViewDownloadNotMarked(String(error)));
+    }
   }
 
   public async writeAsync(path: string): Promise<void> {

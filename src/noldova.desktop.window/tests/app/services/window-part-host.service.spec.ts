@@ -14,7 +14,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
 import {
   ModuleState, type ModuleStatus, NotificationPost, NotificationSeverity, QualifiedName, type SettingOption, SettingScope, WebViewDownloadAction,
-  WebViewDownloads, WebViewPane
+  WebViewDownloadRules, WebViewPane
 } from "@noldova/desktop.protocol";
 import { FileNotOpenedException as ExportedFileNotOpenedException, FileNotShownException as ExportedFileNotShownException, TimeFormatService } from "@noldova/desktop.window";
 import { LinkGesture } from "@noldova/ui.components.angular";
@@ -2526,7 +2526,7 @@ describe("WindowPartHostService", () => {
       throw new Error("The notes part has no context.");
 
     const refusal = await host.openWebViewAsync(context, "notes", new WebViewPane(QualifiedName.parse("notes.note"), "plan"),
-      new DocumentTab("notes.note", "plan"), "workspace-1", null, WebViewDownloads.Refuse, null)
+      new DocumentTab("notes.note", "plan"), "workspace-1", null, new WebViewDownloadRules(), null)
       .catch((error: unknown) => error);
 
     expect(refusal).toBeInstanceOf(WebViewNotOpenedException);
@@ -2566,7 +2566,7 @@ describe("WindowPartHostService", () => {
     const [plan, todo] = [new DocumentTab("notes.note", "plan"), new DocumentTab("notes.note", "todo")];
 
     await host.openWebViewAsync(context, "notes", new WebViewPane(QualifiedName.parse("notes.note"), "plan"), plan, "workspace-1", null,
-      WebViewDownloads.Refuse, null).catch(() => undefined);
+      new WebViewDownloadRules(), null).catch(() => undefined);
     const [injector] = injectors;
     if (Object.isNullOrUndefined(injector))
       throw new Error("The web view got no injector.");

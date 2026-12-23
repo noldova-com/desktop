@@ -118,6 +118,7 @@ Beside the targets, the `package` job calls `.github/workflows/package-app.yml` 
 It compiles each package under `src/` with `tsc`, or runs the package's own `scripts/build.ts` when it has one, after the packages it depends on, into `_build/packages/<folder name>`, with the files of the package's `src/assets/` under `assets/`, packs it with `npm pack` into `_packages/` and installs it from there with `npm install --no-save`, printing each of those steps as it starts and running an install that stalls once more, as [BUILD.md](documents/BUILD.md#the-build-package) says; then it compiles each package's tests into `_build/tests/<folder name>`.
 It then reads the modules the root `package.json` lists in `desktop.modules` from `src/modules/`, writes their declarations to `_build/modules/declarations.json` and generates the window parts' source in `_build/generated/`, with the product's name, About's details and the gallery.
 The window app, `src/noldova.desktop.window.app`, starts the window from its `src/main.ts` with the installed `@noldova/desktop.window/build` and what the build generated, so the Window package holds nothing the build generates for an app.
+The build bundles it from a start file of its own, `_build/generated/start.js`, which loads `@noldova/context.core` before `src/main.ts`.
 A test imports what the package exports by the package's name, and the package's internal files by their path under `src/`; in the compiled tests that path leads to the installed package, so a test and the package share one copy of each file.
 An Angular package, one whose `package.json` names `@angular/core` among its peer dependencies, such as Window, builds with the Angular compiler instead, from the one install at the root, which holds the window app's dependencies as a workspace of the root `package.json`.
 `npm run build` first installs the root's dependencies with `npm ci --ignore-scripts` when `node_modules` is missing, since the build package's own command line needs them to start, and again when the root lockfile changed since its last install, and the headless Chromium the window's specs run in.
@@ -396,11 +397,13 @@ The time is the highest of the latest Linux and macOS runs of these files alone,
 | `tests/services/lifetime/update-preparation.test.ts` | 1.5 s | Each test starts a real runtime host and local socket, some a real program that holds the update. |
 | `tests/services/files/mac-folder-watch.test.ts` | 1.5 s | On macOS alone, 13 tests: one compiles the folder watch's source for all with a header that stands in for the system's stream calls, about 0.5 s, and the others wait for real watches and programs to start and report. |
 
-This Electron test file, under `src/noldova.desktop.electron`, takes over a second on Linux for the reason given, and the maintainers accept it; its time is the latest Linux x64 CI run's.
+These Electron test files, under `src/noldova.desktop.electron`, take over a second on Linux or macOS, each for the reason given, and the maintainers accept them.
+The first one's time is the latest Linux x64 CI run's, and the second one's a run of the download tests alone on macOS arm64.
 
 | File | Time | Why |
 |---|---|---|
 | `tests/services/feed-session.test.ts` | 4.6 s | One test starts a real Electron main process, which fetches a local feed 20 times through a real session, so it shows the guard sees each response's status before Electron's fetch rejects it. |
+| `tests/services/web-view-download-registry.test.ts` | 1.2 s | 37 tests write, move and remove real files, most after the main process has started over a fake Electron, 40 to 90 ms each; on Windows they take 0.7 s. |
 
 ### Fixed pauses
 

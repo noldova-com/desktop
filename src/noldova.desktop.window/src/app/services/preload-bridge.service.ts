@@ -14,13 +14,14 @@ import { nameof } from "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import {
   AppShortcut, AppShortcutList, CommandRun, type EditAction, FailureCode, FileGrantsDiscard, type IKeyStroke, KeyChord, ShellMethods, type WebViewAction,
-  WebViewDownload, type WebViewDownloadAction, type WebViewDownloads, WebViewEvent, WebViewInfo, WebViewNavigation, type WebViewPane,
+  WebViewDownload, type WebViewDownloadAction, type WebViewDownloadRules, type WebViewDownloads, WebViewEvent, WebViewInfo, WebViewNavigation, type WebViewPane,
   type WindowAction
 } from "@noldova/desktop.protocol";
 
 import { FileSaveOutcome } from "../enums/file-save-outcome.js";
 import type { QuitChoice } from "../enums/quit-choice.js";
 import type { UpdateAction } from "../enums/update-action.js";
+import { WebViewDismissal } from "../enums/web-view-dismissal.js";
 import { WebViewInputKind } from "../enums/web-view-input-kind.js";
 import { PreloadBridgeException } from "../exceptions/preload-bridge.exception.js";
 import { RuntimeDisconnectedException } from "../exceptions/runtime-disconnected.exception.js";
@@ -31,6 +32,7 @@ import type { IFolderChoiceOptions } from "../interfaces/i-folder-choice-options
 import type { IFileGrantOptions } from "../interfaces/i-file-grant-options.js";
 import type { IOpenedWebView } from "../interfaces/i-opened-web-view.js";
 import type { IPreloadBridge } from "../interfaces/i-preload-bridge.js";
+import type { IWebViewDismissed } from "../interfaces/i-web-view-dismissed.js";
 import type { IWebViewFound } from "../interfaces/i-web-view-found.js";
 import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import { BuildInfo } from "../models/build-info.js";
@@ -392,8 +394,8 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   public async openWebViewAsync(moduleId: string, pane: WebViewPane, profileKey: string, name: string | null,
-    downloads: WebViewDownloads, sessionKey: string | null): Promise<IOpenedWebView | null> {
-    const answer = await this.bridge.openWebView(moduleId, pane.toJson(), profileKey, name, downloads, sessionKey);
+    downloads: WebViewDownloadRules, sessionKey: string | null): Promise<IOpenedWebView | null> {
+    const answer = await this.bridge.openWebView(moduleId, pane.toJson(), profileKey, name, downloads.toJson(), sessionKey);
     if (Object.isNull(answer))
       return null;
     const json = JsonReader.fromValue(answer);
@@ -415,6 +417,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.actOnWebViewDownload(moduleId, id, action);
   }
 
+  public setWebViewDownloadsAsync(moduleId: string, view: string, choice: WebViewDownloads): Promise<boolean> {
+    return this.bridge.setWebViewDownloads(moduleId, view, choice);
+  }
+
   public async attachWebViewAsync(moduleId: string, view: string, contentsId: number): Promise<boolean> {
     const answer = await this.bridge.attachWebView(moduleId, view, contentsId);
     try {
@@ -425,8 +431,8 @@ export class PreloadBridgeService extends ClipboardWriter {
     }
   }
 
-  public async navigateWebViewAsync(moduleId: string, view: string, url: string, isOpening: boolean): Promise<WebViewNavigation | null> {
-    const answer = await this.bridge.navigateWebView(moduleId, view, url, isOpening);
+  public async navigateWebViewAsync(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress: boolean): Promise<WebViewNavigation | null> {
+    const answer = await this.bridge.navigateWebView(moduleId, view, url, isOpening, countsAsPress);
     return Object.isNull(answer) ? null : WebViewNavigation.fromJson(answer);
   }
 
@@ -514,6 +520,10 @@ export class PreloadBridgeService extends ClipboardWriter {
 
   public pressWebView(moduleId: string, view: string, press: JsonObject): void {
     this.bridge.pressWebView(moduleId, view, press);
+  }
+
+  public watchWebViewDismissal(moduleId: string, view: string, watch: number | null): void {
+    this.bridge.watchWebViewDismissal(moduleId, view, watch);
   }
 
   public logModule(moduleId: string, message: string): void {
@@ -619,15 +629,24 @@ export class PreloadBridgeService extends ClipboardWriter {
   private static readWebViewInput(value: unknown): IWebViewInput | null {
     try {
       const json = JsonReader.fromValue(value);
+      const kind = json.readOneOf(nameof<IWebViewInput>(t => t.kind), Object.values(WebViewInputKind));
       return {
         module: json.readString(nameof<IWebViewInput>(t => t.module)),
         view: json.readString(nameof<IWebViewInput>(t => t.view)),
-        kind: json.readOneOf(nameof<IWebViewInput>(t => t.kind), Object.values(WebViewInputKind))
+        kind,
+        ...kind === WebViewInputKind.Dismissed ? { dismissal: PreloadBridgeService.readWebViewDismissed(json.readObject(nameof<IWebViewInput>(t => t.dismissal))) } : {}
       };
     }
     catch {
       return null;
     }
+  }
+
+  private static readWebViewDismissed(json: JsonReader): IWebViewDismissed {
+    return {
+      watch: json.readInteger(nameof<IWebViewDismissed>(t => t.watch)),
+      reason: json.readOneOf(nameof<IWebViewDismissed>(t => t.reason), Object.values(WebViewDismissal))
+    };
   }
 
   private static grantOptions(options: IFileGrantOptions, multiple: boolean | undefined): JsonObject {
@@ -735,6 +754,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.takeCommand))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.takeOpenPath))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.openWebView))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.setWebViewDownloads))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.attachWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.navigateWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.actOnWebView))) &&
@@ -752,6 +772,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onWebViewInput))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.releaseWebViewFocus))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.pressWebView))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.watchWebViewDismissal))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.logModule))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.logError))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.writeStartupPhase)));

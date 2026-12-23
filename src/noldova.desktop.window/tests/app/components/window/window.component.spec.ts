@@ -37,6 +37,7 @@ import { CoveringFixture } from "../../../fixtures/covering.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
 import { MediaFeature } from "../../../fixtures/media-feature";
 import { MediaFixture } from "../../../fixtures/media.fixture";
+import { MemoryFixture } from "../../../fixtures/memory.fixture";
 import { SettingsFixture } from "../../../fixtures/settings.fixture";
 
 @Component({
@@ -363,6 +364,31 @@ describe("WindowComponent", () => {
     expect([isInert, isLeft]).toEqual([true, true]);
     expect(document.activeElement?.closest(".nol-window-covering")).not.toBeNull();
     expect(document.activeElement?.textContent?.trim()).toBe("Try again");
+  });
+
+  it("doesn't keep the element that had the focus as a dialog opened in memory, once that dialog closed and the element is gone", async () => {
+    PreloadBridgeFixture.install();
+    const fixture = TestBed.createComponent(WindowComponent);
+    await fixture.whenStable();
+    const view = document.body.appendChild(document.createElement("div"));
+    view.innerHTML = "<button class=\"nol-test-opener\">Open</button><button class=\"nol-test-next\">Next</button>";
+    const opener = new WeakRef(DomFixture.one(view, ".nol-test-opener"));
+    DomFixture.one(view, ".nol-test-opener").focus();
+    const hadFocus = document.activeElement?.className;
+
+    TestBed.inject(DialogService).open(TestDialogComponent);
+    await fixture.whenStable();
+    TestBed.inject(Dialog).closeAll();
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(DomFixture.maybe(document, ".nol-dialog-backdrop")).toBeNull());
+    DomFixture.one(view, ".nol-test-next").focus();
+    DomFixture.one(view, ".nol-test-opener").remove();
+    await MemoryFixture.collectTwiceAsync();
+    const kept = opener.deref();
+    view.remove();
+
+    expect(hadFocus).toBe("nol-test-opener");
+    expect(kept).toBeUndefined();
   });
 
   it("covers a dialog open before the window, and puts the startup card back over the workspace when that dialog closes while the runtime starts again", async () => {
