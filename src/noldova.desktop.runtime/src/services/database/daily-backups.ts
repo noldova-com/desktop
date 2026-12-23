@@ -14,6 +14,7 @@ import "@noldova/context.core";
 import { BackupSpaceException } from "../../exceptions/backup-space.exception.js";
 import { Resources } from "../../resources.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
+import { FilePresence } from "../files/file-presence.js";
 import type { BackupChecks } from "./backup-checks.js";
 import { BackupRetention } from "./backup-retention.js";
 import { DailyCopy } from "./daily-copy.js";
@@ -30,6 +31,7 @@ export class DailyBackups {
   private readonly waiting: Set<ModuleDailyBackup> = new Set();
   private checks: BackupChecks | null = null;
   private timer: NodeJS.Timeout | undefined = undefined;
+  private hasEnded: boolean = false;
 
   public constructor(
     directory: DataDirectory,
@@ -50,6 +52,7 @@ export class DailyBackups {
 
   public start(checks: BackupChecks): void {
     clearInterval(this.timer);
+    this.hasEnded = false;
     this.checks = checks;
     this.timer = setInterval(() => this.checkAll(), Resources.dailyBackupCheckInterval).unref();
     this.checkAll();
@@ -57,16 +60,20 @@ export class DailyBackups {
 
   public end(): void {
     clearInterval(this.timer);
+    this.hasEnded = true;
     this.checks = null;
     for (const entry of this.entries.values())
       entry[Symbol.dispose]();
   }
 
-  public async isAwaitedAsync(owner: string, stamp: string): Promise<boolean> {
+  public async isAwaitedAsync(owner: string, name: string): Promise<boolean> {
+    if (this.hasEnded)
+      return true;
     if (this.entries.get(owner)?.isOn !== true)
       return false;
-    const made = await BackupRetention.listCheckedAsync(this.directory.backupsFolder, [Resources.formatDailyBackupSeries(owner)]);
-    return !made.some(t => t.stamp > stamp);
+    const folder = this.directory.backupsFolder;
+    return !await FilePresence.existsAsync(path.join(folder, `${name}${Resources.coveredSuffix}`))
+      || (await BackupRetention.listCheckedAsync(folder, [Resources.formatDailyBackupSeries(owner)])).length === 0;
   }
 
   private checkAll(): void {
@@ -95,7 +102,7 @@ export class DailyBackups {
         return;
       const repair = new DailyRepair(target, Resources.formatDailyBackupSeries(entry.owner), entry.repair, signal, this.diagnostics);
       await repair.holdAsync();
-      const problem = await new DailyCopy(file, this.directory.backupsFolder, signal, this.diagnostics).makeAsync(target, checks);
+      const problem = await new DailyCopy(file, this.directory.backupsFolder, signal, this.diagnostics).makeAsync(entry.owner, target, checks);
       if (!Object.isNull(problem)) {
         this.settleDamaged(entry, file, moment, problem);
         return;

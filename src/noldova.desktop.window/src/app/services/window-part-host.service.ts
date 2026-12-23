@@ -157,6 +157,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private documentLists: (readonly [string, string, (instances: readonly string[] | null) => void])[] = [];
   private readonly activatingModules: Set<string> = new Set();
   private readonly startedModules: Set<string> = new Set();
+  private readonly settledModules: Set<string> = new Set();
   private moduleOrder: readonly string[] = [];
   private runtimeActive: ReadonlySet<string> = new Set();
   private runtimeCommands: readonly CommandContribution[] = [];
@@ -391,8 +392,11 @@ export class WindowPartHostService implements IWindowPartHost {
   }
 
   public listOpenDocumentsAsync(moduleId: string, name: string): Promise<readonly string[] | null> {
-    if (!this.isActivating)
-      return Promise.resolve(this.documentInstances.instancesOf(name));
+    if (this.settledModules.has(moduleId))
+      return Promise.resolve(this.isLayoutLoaded ? [...new Set([
+        ...this.documentInstances.instancesOf(name),
+        ...[...this.startOpens, ...this.pendingOpens].filter(t => t.moduleId === moduleId && t.name === name).map(t => t.instance)
+      ])] : null);
     return new Promise(resolve => this.documentLists.push([moduleId, name, resolve]));
   }
 
@@ -815,6 +819,7 @@ export class WindowPartHostService implements IWindowPartHost {
   }
 
   private async reconnectPartAsync(activation: WindowPartActivation): Promise<boolean> {
+    this.settledModules.add(activation.context.moduleId);
     try {
       return await activation.part.reconnectAsync();
     }
@@ -891,6 +896,8 @@ export class WindowPartHostService implements IWindowPartHost {
     const started = new Set(this.activations.filter(t => this.startedModules.has(t.context.moduleId)).flatMap(t => t.context.documents).map(t => t.name));
     this.replayViews();
     this.documentInstances.reconcile(started);
+    for (const activation of this.activations)
+      this.settledModules.add(activation.context.moduleId);
     for (const [, name, resolve] of this.documentLists.splice(0))
       resolve(this.documentInstances.instancesOf(name));
   }
@@ -1041,6 +1048,7 @@ export class WindowPartHostService implements IWindowPartHost {
       activation.context.announceDependency(dependency, true, this.dependencyListenerFailure(status.id));
     this.activations.push(activation);
     this.changedModules.add(status.id);
+    this.settledModules.delete(status.id);
     this.activatingModules.add(status.id);
     try {
       await part.activateAsync(activation.context);

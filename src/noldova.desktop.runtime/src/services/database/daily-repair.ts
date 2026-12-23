@@ -42,13 +42,13 @@ export class DailyRepair {
     if (!Object.isNull(this.repair))
       for (const file of await this.listOlderAsync())
         isHeld = await this.settleAsync(file, await this.isWholeAsync(file, this.repair, checks)) || isHeld;
-    await BackupRetention.trimSeriesAsync(this.target, this.series, this.diagnostics);
+    await checks.runInTurnAsync(() => BackupRetention.keepOnlyAsync(this.target, this.series, this.diagnostics));
     return isHeld;
   }
 
   private async listOlderAsync(): Promise<readonly string[]> {
     const folder = path.dirname(this.target);
-    return (await BackupRetention.listCheckedAsync(folder, [this.series])).map(t => path.join(folder, t.name)).filter(t => t < this.target);
+    return (await BackupRetention.listCheckedAsync(folder, [this.series])).map(t => path.join(folder, t.name)).filter(t => t !== this.target);
   }
 
   private async isWholeAsync(file: string, repair: IDailyBackupRepair, checks: BackupChecks): Promise<boolean> {
