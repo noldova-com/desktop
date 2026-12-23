@@ -683,6 +683,7 @@ export class Resources {
   public static readonly emptyMenuGroup: string = "A menu group has at least one item.";
   public static readonly itemsInDynamicGroup: string = "A dynamic menu group has no declared items; its owner supplies them.";
   public static readonly labelParameter: string = "label";
+  public static readonly confirmLabelParameter: string = "confirmLabel";
   public static readonly startParameter: string = "start";
   public static readonly lengthParameter: string = "length";
   public static readonly titleMatchParameter: string = "titleMatch";
@@ -1179,6 +1180,7 @@ export class Resources {
   public static readonly waitThenUpdate: string = "Wait, then update";
   public static readonly stopWorkAndUpdate: string = "Stop the work and update";
   public static readonly cancel: string = "Cancel";
+  public static readonly confirmationCancelFocusSelector: string = "[data-nol-confirmation=Cancel]";
   public static readonly quitListLimit: number = 5;
   public static readonly waitFocusSelector: string = "[data-nol-quit=Wait]";
   public static readonly closeNoticeDelay: number = 10000;
