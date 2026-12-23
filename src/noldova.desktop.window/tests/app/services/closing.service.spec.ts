@@ -15,6 +15,7 @@ import { WindowPartFailureException } from "../../../src/app/exceptions/window-p
 import { ClosingService } from "../../../src/app/services/closing.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
 import { ModuleStatusService } from "../../../src/app/services/module-status.service";
+import { PendingSettingsService } from "../../../src/app/services/pending-settings.service";
 import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
 import { FailureFixture } from "../../fixtures/failure.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
@@ -144,6 +145,41 @@ describe("ClosingService", () => {
     expect(posts()).toEqual([unfinished("notes", "Notes didn't finish saving"), unfinished("drafts", "Drafts didn't finish saving")]);
     const logged = "Its window part did not finish saving within 4 seconds while Noldova Desktop Sample was closing; Noldova Desktop Sample closed without it.";
     expect(bridge.errorsLogged).toEqual([["notes", logged], ["drafts", logged]]);
+  });
+
+  it("lets Noldova Desktop Sample close only once the changed settings are answered, those a part changes as it saves included, also when one fails", async () => {
+    const settings = TestBed.inject(PendingSettingsService);
+    const changed = Promise.withResolvers<void>();
+    const savedLate = Promise.withResolvers<void>();
+    const failed = settings.trackAsync(changed.promise).catch(() => undefined);
+    saves.set("notes", [() => {
+      void settings.trackAsync(savedLate.promise);
+      return Promise.resolve();
+    }]);
+    let isSettled = false;
+
+    const saving = TestBed.inject(ClosingService).saveAsync().finally(() => {
+      isSettled = true;
+    });
+    changed.reject(new Error("The disk is full."));
+    await failed;
+    const before = isSettled;
+    savedLate.resolve();
+
+    expect([before, await saving, errors, bridge.errorsLogged]).toEqual([false, true, [], []]);
+  });
+
+  it("lets Noldova Desktop Sample close after 4 seconds without a changed setting that is not answered, and logs it", async () => {
+    vi.useFakeTimers();
+    void TestBed.inject(PendingSettingsService).trackAsync(new Promise<void>(() => undefined));
+
+    const saving = TestBed.inject(ClosingService).saveAsync();
+    await vi.advanceTimersByTimeAsync(3999);
+    const isSettled = await Promise.race([saving.then(() => true), Promise.resolve(false)]);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect([isSettled, await saving, posts()]).toEqual([false, true, []]);
+    expect(bridge.errorsLogged).toEqual([[null, "The runtime did not confirm every changed setting within 4 seconds; Noldova Desktop Sample stopped waiting for it."]]);
   });
 
   it("answers from the saves alone, without waiting for the notifications it posts", async () => {

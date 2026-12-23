@@ -15,12 +15,14 @@ import type { SettingDefinition } from "@noldova/desktop.protocol";
 import { ModuleSwitchTokens } from "../models/module-switch-tokens.js";
 import { Resources } from "../../resources.js";
 import { ModuleStatusService } from "./module-status.service.js";
+import { PendingSettingsService } from "./pending-settings.service.js";
 import { SettingsService } from "./settings.service.js";
 
 @Injectable({ providedIn: "root" })
 export class ModuleSwitchService {
   private readonly statuses: ModuleStatusService = inject(ModuleStatusService);
   private readonly settings: SettingsService = inject(SettingsService);
+  private readonly pending: PendingSettingsService = inject(PendingSettingsService);
   private readonly injector: Injector = inject(Injector);
   private readonly changes: Map<string, Promise<void>> = new Map<string, Promise<void>>();
 
@@ -40,7 +42,7 @@ export class ModuleSwitchService {
   }
 
   private queueAsync(name: string, change: () => Promise<void>): Promise<void> {
-    const queued = (this.changes.get(name) ?? Promise.resolve()).then(change, change);
+    const queued = this.pending.trackAsync((this.changes.get(name) ?? Promise.resolve()).then(change, change));
     this.changes.set(name, queued);
     return queued;
   }

@@ -29,11 +29,13 @@ import {
 
 import { UnconfirmedAction } from "../enums/unconfirmed-action.js";
 import { ActionNotConfirmedException } from "../exceptions/action-not-confirmed.exception.js";
+import { PendingSettingsService } from "./pending-settings.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 
 @Injectable({ providedIn: "root" })
 export class SettingsService {
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
+  private readonly pending: PendingSettingsService = inject(PendingSettingsService);
   private readonly definitionList: WritableSignal<readonly SettingDefinition[]> = signal([]);
   private readonly valueMap: WritableSignal<ReadonlyMap<string, JsonValue>> = signal(new Map());
   private readonly setNames: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -88,11 +90,11 @@ export class SettingsService {
   }
 
   public async setAsync(name: string, value: JsonValue, scope: SettingScope | null = null): Promise<void> {
-    await this.changeAsync(name, ShellMethods.setSetting.text, new SettingValue(new SettingKey(QualifiedName.parse(name), scope), value).toJson());
+    await this.pending.trackAsync(this.changeAsync(name, ShellMethods.setSetting.text, new SettingValue(new SettingKey(QualifiedName.parse(name), scope), value).toJson()));
   }
 
   public async resetAsync(name: string, scope: SettingScope | null = null): Promise<void> {
-    await this.changeAsync(name, ShellMethods.resetSetting.text, new SettingKey(QualifiedName.parse(name), scope).toJson());
+    await this.pending.trackAsync(this.changeAsync(name, ShellMethods.resetSetting.text, new SettingKey(QualifiedName.parse(name), scope).toJson()));
   }
 
   public onChanged(listener: (change: SettingChange) => void): () => void {

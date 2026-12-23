@@ -659,6 +659,24 @@ test.describe("settings", () => {
     await expect(row(mainProcess.window, "desktop.mode").getByRole("button", { name: /^Reset / })).toHaveCount(0);
   });
 
+  test("the last of many changes of one setting is kept when the app closes right after it, without an error in the log", async ({ mainProcess }) => {
+    await SettingsFixture.openPageAsync(mainProcess.window, "Appearance");
+    const mode = row(mainProcess.window, "desktop.mode");
+
+    await mode.evaluate(t => {
+      const options = [...t.querySelectorAll<HTMLElement>("[role=radio]")];
+      const [light, dark] = ["Light", "Dark"].map(name => options.find(u => u.textContent?.trim() === name));
+      for (let i = 0; i < 20; i++) {
+        light?.click();
+        dark?.click();
+      }
+    });
+    await mainProcess.restartAsync();
+
+    await SettingsFixture.openPageAsync(mainProcess.window, "Appearance");
+    await expect(row(mainProcess.window, "desktop.mode").getByRole("radio", { name: "Dark", exact: true })).toBeChecked();
+  });
+
   test("a restart paints the first frame in the chosen mode, before the runtime has given the window any setting", async ({ mainProcess }) => {
     const window = mainProcess.window;
     await SettingsFixture.openPageAsync(window, "Appearance");

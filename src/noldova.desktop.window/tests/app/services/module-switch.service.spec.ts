@@ -14,6 +14,7 @@ import { ModuleState, ModuleStatus, QualifiedName, SettingDefinition, SettingLoc
 import { ModuleSwitchTokens } from "../../../src/app/models/module-switch-tokens";
 import { ModuleStatusService } from "../../../src/app/services/module-status.service";
 import { ModuleSwitchService } from "../../../src/app/services/module-switch.service";
+import { PendingSettingsService } from "../../../src/app/services/pending-settings.service";
 import { SettingsService } from "../../../src/app/services/settings.service";
 
 describe("ModuleSwitchService", () => {
@@ -93,6 +94,20 @@ describe("ModuleSwitchService", () => {
 
     expect(beforeSaved).toEqual(["save clock,alarm,snooze: Clock couldn't save, so nothing was turned off"]);
     expect(calls).toEqual(["save clock,alarm,snooze: Clock couldn't save, so nothing was turned off", "set clock.enabled false", "set clock.enabled true"]);
+  });
+
+  it("counts a change that waits for the one before it as pending until it is written", async () => {
+    const switches = TestBed.inject(ModuleSwitchService);
+    const release = Promise.withResolvers<void>();
+    saving = release.promise;
+    void switches.setAsync("clock.enabled", false);
+    void switches.setAsync("clock.enabled", true);
+
+    const settled = TestBed.inject(PendingSettingsService).settledAsync();
+    release.resolve();
+    await settled;
+
+    expect(calls.at(-1)).toBe("set clock.enabled true");
   });
 
   it("writes a setting's next change after one that failed, and rejects only the failed one", async () => {

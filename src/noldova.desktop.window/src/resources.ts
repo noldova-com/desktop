@@ -1421,6 +1421,10 @@ export class Resources {
     return `${productName} closed after waiting ${Resources.partSaveTimeout / 1000} seconds for it.`;
   }
 
+  public static formatSettingsNotConfirmed(productName: string): string {
+    return `The runtime did not confirm every changed setting within ${Resources.partSaveTimeout / 1000} seconds; ${productName} stopped waiting for it.`;
+  }
+
   public static formatInvalidUpdateMove(productName: string): string {
     return `Only an available or failed update says ${productName} must move to Applications, and an available one always does.`;
   }
