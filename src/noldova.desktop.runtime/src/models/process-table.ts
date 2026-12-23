@@ -31,9 +31,12 @@ export class ProcessTable {
     return this.entries.some(t => t.processId === member.processId && t.groupId === member.groupId && t.earliest <= member.latest && member.earliest <= t.latest);
   }
 
+  public holds(entry: ProcessTableEntry): boolean {
+    return this.entries.some(t => t.processId === entry.processId && t.started === entry.started);
+  }
+
   public findAttached(host: ProcessTableEntry): readonly ProcessTableEntry[] {
-    const isRunning = this.entries.some(t => t.processId === host.processId && t.started === host.started);
-    return isRunning ? this.entries.filter(t => t.terminal === host.processId && t.started >= host.started) : [];
+    return this.holds(host) ? this.entries.filter(t => t.terminal === host.processId && t.started >= host.started) : [];
   }
 
   public listGroup(groupId: number): readonly ProcessTableEntry[] {

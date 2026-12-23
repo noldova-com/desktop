@@ -83,7 +83,7 @@ export class WindowsProcessEnder implements IProcessEnder {
       let table = new ProcessTable([]);
       await ProcessSignals.waitAsync(async () => {
         table = await this.reader.readAsync();
-        return isSpent || this.clock.now() >= deadline || exits.every(([record, exited]) => this.addMembers(table, record, this.findTree(table, record, exited)).length === 0);
+        return isSpent || this.clock.now() >= deadline || exits.every(([record, exited]) => !this.hasConsole(table, record) && this.addMembers(table, record, this.findTree(table, record, exited)).length === 0);
       }, bound - Date.now());
       return await this.killTreesAsync([
         ...exits.map(([record, exited]) => [record, this.addMembers(table, record, this.findTree(table, record, exited)), []] as const),
@@ -145,6 +145,11 @@ export class WindowsProcessEnder implements IProcessEnder {
     const host = this.consoleHosts.get(record);
     const attached = Object.isUndefined(host) ? [] : table.findAttached(host);
     return [...tree, ...table.entries.filter(t => (members.includes(t.processId) || attached.includes(t)) && !tree.some(u => u.processId === t.processId))];
+  }
+
+  private hasConsole(table: ProcessTable, record: ProcessRecord): boolean {
+    const host = this.consoleHosts.get(record);
+    return !Object.isUndefined(host) && table.holds(host);
   }
 
   private noteConsoleHost(record: ProcessRecord): void {

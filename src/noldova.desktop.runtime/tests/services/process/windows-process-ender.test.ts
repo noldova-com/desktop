@@ -728,8 +728,10 @@ export class WindowsProcessEnderTests {
     using terminal = new TerminalConsoleFixture();
     terminal.add(TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.HOST, 2);
     terminal.onListing = count => {
-      if (count === 2)
+      if (count === 2) {
         terminal.remove(TerminalConsoleFixture.PROGRAM);
+        terminal.remove(TerminalConsoleFixture.HOST);
+      }
     };
 
     const ending = await terminal.stopAsync();
@@ -737,6 +739,21 @@ export class WindowsProcessEnderTests {
     Assert.areEqual(0, ending.forced.length);
     Assert.areEqual(String.empty, terminal.signals);
     Assert.areEqual(2, terminal.windows.listings);
+  }
+
+  @TestMethod
+  public async endsAProgramThatReachesATerminalsConsoleOnlyAfterItsShellHasEndedOnWindows(): Promise<void> {
+    using terminal = new TerminalConsoleFixture();
+    terminal.add(TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.ENDED_PARENT, 2);
+    terminal.onListing = count => {
+      if (count === 2)
+        terminal.add(TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.HOST, 2);
+    };
+
+    const ending = await terminal.stopAsync();
+
+    Assert.areEqual(String(TerminalConsoleFixture.PROGRAM), ending.forced.join(","));
+    Assert.areEqual(`${TerminalConsoleFixture.PROGRAM} SIGKILL`, terminal.signals);
   }
 
   @TestMethod
