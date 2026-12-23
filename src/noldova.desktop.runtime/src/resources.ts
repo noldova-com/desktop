@@ -1489,6 +1489,7 @@ export class Resources {
   public static readonly readProcessPathFunction: "readProcessPath" = "readProcessPath";
   public static readonly readEnvironmentFunction: "readEnvironment" = "readEnvironment";
   public static readonly readConsoleHostFunction: "readConsoleHost" = "readConsoleHost";
+  public static readonly readSubsystemFunction: "readSubsystem" = "readSubsystem";
   public static readonly readCurrentFolderFunction: "readCurrentFolder" = "readCurrentFolder";
   public static readonly readDriveTargetFunction: "readDriveTarget" = "readDriveTarget";
   public static readonly readVolumeFunction: "readVolume" = "readVolume";
@@ -1561,6 +1562,7 @@ export class Resources {
     Resources.openProcessFunction,
     Resources.readCreationTimeFunction,
     Resources.readConsoleHostFunction,
+    Resources.readSubsystemFunction,
     Resources.readImagePathFunction,
     Resources.terminateProcessFunction,
     Resources.hasExitedFunction,
@@ -1585,6 +1587,7 @@ export class Resources {
   public static readonly processSettleMilliseconds: number = 500;
   public static readonly processPollMilliseconds: number = 50;
   public static readonly windowsStartMargin: number = 50;
+  public static readonly windowsConsoleSubsystem: number = 3;
   public static readonly posixStartMargin: number = 1_000;
   public static readonly clockStepTolerance: number = 1_500;
   public static readonly bootIdFile: string = "/proc/sys/kernel/random/boot_id";

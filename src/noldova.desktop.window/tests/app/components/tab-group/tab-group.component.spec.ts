@@ -1594,7 +1594,7 @@ describe("TabGroupComponent", () => {
     const row = heightOf("var(--nol-menu-item-height)") + heightOf("var(--nol-row-gap)");
     const frame = 2 * (Number.parseFloat(style.paddingTop) + Number.parseFloat(style.borderTopWidth));
 
-    expect(heightOf("var(--nol-row-gap)") / rem).toBeCloseTo(0.25, 3);
+    expect(heightOf("var(--nol-row-gap)") / rem).toBeCloseTo(0.125, 3);
     expect(20 * row + frame).toBeLessThan(innerHeight * 0.6);
     expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
     expect(Math.abs(list.getBoundingClientRect().height - (20 * row + frame)) / rem).toBeLessThan(0.01);
