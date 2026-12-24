@@ -67,6 +67,7 @@ class SessionHostHarness {
   public readonly host: WebViewHost;
   public readonly downloads: WebViewDownloadRegistry;
   public readonly told: string[] = [];
+  public readonly shown: string[] = [];
   public isConnected: boolean = false;
 
   public constructor(folder: string, downloads: WebViewDownloadRegistry, declaration: WebViewDeclaration = new WebViewDeclaration()) {
@@ -77,7 +78,7 @@ class SessionHostHarness {
     session.folder = this.profile;
     session.addresses.set("example.com", ["93.184.216.34"]);
     this.host = new WebViewHost(this.engine, new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", declaration]])), "linux",
-      () => undefined, (t, u, v) => this.presses.push(`${t} ${u.key} ${v}`), () => undefined, () => this.isConnected, t => this.told.push(...t.events.map(u => `${u.view} ${u.kind} ${JSON.stringify(u.details)}`)), t => this.logs.push(t),
+      (_window, t) => this.shown.push(`${t.view} ${t.kind} ${JSON.stringify(t.details)}`), (t, u, v) => this.presses.push(`${t} ${u.key} ${v}`), () => undefined, () => this.isConnected, t => this.told.push(...t.events.map(u => `${u.view} ${u.kind} ${JSON.stringify(u.details)}`)), t => this.logs.push(t),
       () => null, () => undefined, () => undefined, downloads,
       this.filterCaller, () => undefined, this.store, t => t === 1 ? "main" : undefined);
   }
@@ -3508,15 +3509,15 @@ export class WebViewHostTests {
       guest.contents.inputInPage("mouseDown");
       guest.contents.openWindow(url, "https://example.com/", "new-window", "popup")?.open?.(popUp);
     };
-    const page = (id: number, url: string, contentsId: number): Promise<boolean> => session.requestAsync({ id, url, webContentsId: contentsId, resourceType: "mainFrame" });
+    const page = (id: number, url: string, contentsId: number, resourceType: string = "mainFrame"): Promise<boolean> => session.requestAsync({ id, url, webContentsId: contentsId, resourceType });
 
     open(first, fromFirst, "https://example.com/sign-in");
     open(second, fromSecond, "https://example.net/sign-in");
     const pages = [
       await page(1, "https://example.com/sign-in", 801),
-      await page(2, "https://example.net/sign-in", 801),
+      await page(2, "https://example.net/sign-in", 801, "subFrame"),
       await page(3, "https://example.net/sign-in", 802),
-      await page(4, "https://example.com/sign-in", 802)
+      await page(4, "https://example.com/sign-in", 802, "subFrame")
     ];
     const received = await session.receiveAsync({ id: 1, url: "https://example.com/sign-in", webContentsId: 801, resourceType: "mainFrame", statusCode: 200 });
     session.redirect({ id: 5, url: "https://example.net/a", redirectURL: "https://example.net/b", webContentsId: 802, ip: "93.184.215.14" });
@@ -3603,6 +3604,30 @@ export class WebViewHostTests {
     Assert.areEqual(JSON.stringify([{ origin: "https://example.com" }, { origin: "https://example.com", isPopUp: true }]), JSON.stringify(uses().map(t => t["details"])));
     Assert.areEqual("browser", [...new Set(uses().map(t => String(t["module"])))].join(","));
     Assert.isFalse(WebViewHostTests.windowEvents(window).some(t => t["kind"] === "PageUsed"));
+  }
+
+  @TestMethod
+  public async closesAPopUpRefusedASiteItsViewDoesNotAllowAndTellsTheWindowAloneWhichAndOpensTheNextOne(): Promise<void> {
+    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
+    harness.isConnected = true;
+    const guest = await harness.openAsync(null);
+    const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+    const first = new FakePopUpWindow(811);
+    const second = new FakePopUpWindow(812);
+    const press = (popUp: FakePopUpWindow): void => {
+      guest.contents.inputInPage("mouseDown");
+      guest.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);
+    };
+    press(first);
+
+    const refused = await session.requestAsync({ id: 1, url: "https://example.net/sign-in?code=secret", webContentsId: 811, resourceType: "mainFrame" });
+    press(second);
+    const next = await session.requestAsync({ id: 2, url: "https://example.com/sign-in", webContentsId: 812, resourceType: "mainFrame" });
+
+    Assert.areEqual("false,1,true,0", [refused, first.closes, next, second.closes].join(","));
+    Assert.areEqual("1 PopUpRefused {\"origin\":\"https://example.net\"}", harness.shown.filter(t => t.includes("PopUpRefused")).join("|"));
+    Assert.isTrue(harness.told.length > 0);
+    Assert.isFalse(harness.told.some(t => t.includes("PopUpRefused") || t.includes("example.net")));
   }
 
   @TestMethod

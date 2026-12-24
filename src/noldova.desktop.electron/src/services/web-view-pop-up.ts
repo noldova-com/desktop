@@ -48,6 +48,7 @@ export class WebViewPopUp {
   private readonly frameSessions: WebViewFrameSessions;
   private readonly readFilterScript: () => string | null;
   private readonly noteAddress: (url: string) => void;
+  private readonly noteRefusal: (origin: string) => void;
   private readonly closed: () => void;
   private readonly log: (text: string) => void;
   private readonly name: string;
@@ -71,6 +72,7 @@ export class WebViewPopUp {
     siteUse: WebViewSiteUse,
     readFilterScript: () => string | null,
     noteAddress: (url: string) => void,
+    noteRefusal: (origin: string) => void,
     closed: () => void,
     log: (text: string) => void) {
     this.window = window;
@@ -86,6 +88,7 @@ export class WebViewPopUp {
     this.siteUse = siteUse;
     this.readFilterScript = readFilterScript;
     this.noteAddress = noteAddress;
+    this.noteRefusal = noteRefusal;
     this.closed = closed;
     this.log = log;
     this.name = Resources.formatPopUpName(opener);
@@ -113,7 +116,7 @@ export class WebViewPopUp {
     this.redirects.delete(request.id);
     this.filter.noteRequestEnd(request.id);
     if (isPage && !this.isClosed)
-      this.log(Resources.formatWebViewPopUpPageRefused(this.name));
+      this.refusePage(request.url);
     return { cancel: true };
   }
 
@@ -155,6 +158,16 @@ export class WebViewPopUp {
     this.end();
     if (!this.window.isDestroyed())
       this.window.close();
+  }
+
+  private refusePage(url: string): void {
+    this.log(Resources.formatWebViewPopUpPageRefused(this.name));
+    const { origin, protocol } = new URL(url);
+    const policy = this.readPolicy();
+    if (!Resources.webViewSchemes.includes(protocol) || this.check.allowsNavigation(origin, policy.origins, false, !Object.isNull(policy.permission)))
+      return;
+    this.close();
+    this.noteRefusal(origin);
   }
 
   private allows(request: IWebViewRequest, policy: WebViewNavigationPolicy): boolean {

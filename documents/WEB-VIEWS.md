@@ -322,6 +322,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `PageUsed` | The page's `origin`, and `isPopUp` for a page in the view's [pop-up](#pop-ups), at the person's first click, tap or key press in it, as [Sites the person uses](#sites-the-person-uses) describes; only the runtime part of a module that declares it gets it. |
 | `NavigationRefused` | The address, its origin, whether a redirect led there, and `fromPress`, as [A refused page navigation](#a-refused-page-navigation) says; the main frame's only, and the page stays where it was. |
 | `FrameNavigationRefused` | The same for one of the page's frames, with its `frameId`, as [A frame's refused navigation](#a-frames-refused-navigation) says. |
+| `PopUpRefused` | The `origin` of the page a [pop-up](#pop-ups) was refused as it moved on to a site the view doesn't allow, which closed the pop-up; only the window part gets it. |
 | `Download` | A [download](#downloads) the view's page started, as it starts, moves on, pauses, resumes and ends; only the window part gets it. |
 | `DownloadsRunning` | How many of the view's [downloads](#downloads) run or are paused, as `running`, each time it changes, once more for each view that has some when the runtime comes back, and 0 when the main process goes; only the runtime part gets it. |
 | `ContextMenu` | The [menu](#a-views-context-menu) the person asked for in the view and what can be done there; only the window part gets it. |
@@ -422,12 +423,15 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
   Once a view's pop-ups have had more than 1,000 addresses, or addresses of more than 262,144 characters together, no other event that names an address with a path, except the view's own page's, is sent until then.
   A stated limit: what the opener's own script learns from its pop-up and then shows or writes itself, such as a code it got by `postMessage`, is the opener's own content, and the view's events and pictures carry it like any other.
   A pop-up of the opener's own site can also write into the opener's page and console itself, as any page can with a window of its own site; what it writes there, its own text included, is the opener's content too, and reaches a tool like the page's own.
-  Only the module's filter hears the pop-up's addresses, and [`PageUsed`](#sites-the-person-uses) its page's origin, both marked `isPopUp`; a module that gives an agent tools must keep them, and everything else about the pop-up, out of what a tool answers.
+  Only the module's filter hears the pop-up's addresses, and [`PageUsed`](#sites-the-person-uses) its page's origin, both marked `isPopUp`; its window part also gets the origin of a page the pop-up was refused, as `PopUpRefused`.
+  A module that gives an agent tools must keep them, and everything else about the pop-up, out of what a tool answers.
 - The pop-up is a small window of its own over the app's window, in its view's profile, and its page keeps `window.opener`, so it can answer the page that opened it.
   Of what the page asks for, only its width and height count, within limits; the page decides nothing about its frame, its buttons, whether it stays on top or whether the person can use the window behind it.
 - It closes with its view, when its view takes another page's contents, and when its page's process ends; the person can close it at any time, and its page can't refuse that with `beforeunload`.
 - It loads only what its view's allowed sites allow, as they are at each request.
-  A stated limit: when its page moves on to a site they don't allow, that page is refused, and the pop-up stays open, empty or on the page before, with no word to the person or the module.
+  When its page moves on to a site they don't allow, by a link, a script or a redirect, that page is refused, the pop-up closes, and the window part of the view's module gets `PopUpRefused` with the refused page's `origin`, never its address, so it can tell the person why; the person's next press can open another.
+  The host never sends that event to the runtime part; the module must keep the site out of what a tool answers, so its window part mustn't pass it on.
+  A stated limit: when a page is refused for another reason, such as a name that leads to an address on the person's network in a view opened to public pages, or a user name in its address, the pop-up stays open, empty or on the page before, with no word to the person or the module.
 - It gets its view's profile [privacy](#privacy) and the host's print rule before its first page, which waits until they are in place, as a view's does.
   A pop-up opens with an empty document of its opener's origin, and its first page keeps that document's `window` when it is of the same origin; so the privacy script for that origin and the filter's script of its view's page run there once, before anything of the pop-up loads.
   A stated limit: such a first page has the filter's script of its view's page, not one of its own, and none when a frame of another site than that page's opened it; the filter's requests and styles, and the privacy script, work there all the same.

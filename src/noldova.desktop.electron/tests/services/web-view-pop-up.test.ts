@@ -34,6 +34,7 @@ class PopUpHarness {
   public readonly logs: string[] = [];
   public readonly presses: string[] = [];
   public readonly addresses: string[] = [];
+  public readonly refusals: string[] = [];
   public readonly uses: string[] = [];
   public readonly answers: ((hasRun: boolean) => void)[] = [];
   public readonly shortcuts: string[] = ["F6"];
@@ -64,7 +65,7 @@ class PopUpHarness {
         this.answers.push(answer);
       }, "linux", new WebViewPrivacyGuard("4's pop-up", () => this.privacy, waitAsync, log), new WebViewPrintGuard("4's pop-up", "key-4", waitAsync, log),
       new WebViewPopUpFilter(this.contents, new WebViewFiltering("4", new WebViewFilterDeclaration(true, true, true), this.caller, log, true), () => true, waitAsync, true),
-      new WebViewSiteUse(true, t => this.uses.push(t)), () => this.filterScript, t => this.addresses.push(t), () => {
+      new WebViewSiteUse(true, t => this.uses.push(t)), () => this.filterScript, t => this.addresses.push(t), t => this.refusals.push(t), () => {
         this.closings += 1;
       }, log);
     return this.popUp;
@@ -89,7 +90,6 @@ export class WebViewPopUpTests {
 
     const answers = [
       await popUp.judgeRequestAsync(PopUpHarness.page("https://example.com/sign-in")),
-      await popUp.judgeRequestAsync(PopUpHarness.page("https://example.net/sign-in", 2)),
       await popUp.judgeRequestAsync({ id: 3, url: "https://example.net/frame", webContentsId: 21, resourceType: "subFrame" }),
       await popUp.judgeRequestAsync({ id: 4, url: "https://example.net/image.png", webContentsId: 21, resourceType: "image" }),
       await popUp.judgeRequestAsync({ id: 5, url: "https://example.com/image.png", webContentsId: 21, resourceType: "image" }),
@@ -106,10 +106,10 @@ export class WebViewPopUpTests {
     harness.policy = new WebViewNavigationPolicy(["https://example.net"]);
     const changed = await popUp.judgeRequestAsync(PopUpHarness.page("https://example.com/sign-in", 9));
 
-    Assert.areEqual("false,true,true,false,false,false,false", answers.map(t => t.cancel).join(","));
+    Assert.areEqual("false,true,false,false,false,false", answers.map(t => t.cancel).join(","));
     Assert.areEqual("false,false,false,true", [publicPage.cancel, publicFrame.cancel, publicSocket.cancel, changed.cancel].join(","));
     Assert.areEqual("true,false", [plainSocket.cancel, listedPlainSocket.cancel].join(","));
-    Assert.areEqual(2, harness.logs.filter(t => t === "Web view 4's pop-up refused a page its view's allowed sites leave out").length);
+    Assert.areEqual(1, harness.logs.filter(t => t === "Web view 4's pop-up refused a page its view's allowed sites leave out").length);
     Assert.isFalse(harness.logs.some(t => t.includes("example.")));
   }
 
@@ -132,6 +132,53 @@ export class WebViewPopUpTests {
     ];
 
     Assert.areEqual("true,true,false,false,false,true,true,true,false", answers.map(t => t.cancel).join(","));
+    Assert.areEqual("0,", `${harness.window.closes},${harness.refusals.join(",")}`);
+  }
+
+  @TestMethod
+  @TestData("https://example.net/sign-in?code=secret", "https://example.net")
+  @TestData("http://example.com/", "http://example.com")
+  @TestData("https://10.0.0.5:8443/", "https://10.0.0.5:8443")
+  public async closesWhenItsPageIsRefusedASiteItsViewDoesNotAllowAndTellsOnlyThatSitesOrigin(url: string, origin: string): Promise<void> {
+    const harness = new PopUpHarness();
+    const popUp = harness.start();
+    await popUp.judgeRequestAsync(PopUpHarness.page("https://example.com/sign-in"));
+    const before = harness.window.closes;
+
+    const answer = await popUp.judgeRequestAsync(PopUpHarness.page(url, 2));
+    await popUp.judgeRequestAsync(PopUpHarness.page(url, 3));
+
+    Assert.isTrue(answer.cancel);
+    Assert.areEqual("0,1,1", [before, harness.window.closes, harness.closings].join(","));
+    Assert.areEqual(origin, harness.refusals.join(","));
+    Assert.isFalse(harness.logs.some(t => t.includes("example.") || t.includes("10.0.0.5")));
+  }
+
+  @TestMethod
+  public async closesWhenItsViewStopsAllowingThePagesSiteWhileThePageIsJudged(): Promise<void> {
+    const harness = new PopUpHarness();
+    const answered = Promise.withResolvers<void>();
+    harness.caller.answered = answered.promise;
+    const popUp = harness.start();
+    const page = popUp.judgeRequestAsync({ ...PopUpHarness.page("https://example.com/next"), method: "GET" });
+    await Condition.waitAsync(() => harness.caller.requests.length === 1);
+    harness.policy = new WebViewNavigationPolicy(["https://example.net"]);
+    answered.resolve();
+
+    Assert.isTrue((await page).cancel);
+    Assert.areEqual("1,https://example.com", `${harness.window.closes},${harness.refusals.join(",")}`);
+  }
+
+  @TestMethod
+  @TestData("ftp://example.net/file")
+  @TestData("https://person:secret@example.com/")
+  public async staysOpenWhenItsPageIsRefusedForItsAddressAlone(url: string): Promise<void> {
+    const harness = new PopUpHarness();
+
+    const answer = await harness.start().judgeRequestAsync(PopUpHarness.page(url));
+
+    Assert.isTrue(answer.cancel);
+    Assert.areEqual("0,", `${harness.window.closes},${harness.refusals.join(",")}`);
   }
 
   @TestMethod
@@ -383,7 +430,7 @@ export class WebViewPopUpTests {
   }
 
   @TestMethod
-  public async asksTheModulesFilterOnlyAboutWhatItsOwnChecksAllowAndStillChecksAfterwards(): Promise<void> {
+  public async asksTheModulesFilterOnlyAboutWhatItsOwnChecksAllow(): Promise<void> {
     const harness = new PopUpHarness();
     const answered = Promise.withResolvers<void>();
     harness.caller.blocked.add("https://example.com/ad.js");
@@ -391,19 +438,17 @@ export class WebViewPopUpTests {
     const script = (id: number, url: string): IWebViewRequest => ({ id, url, webContentsId: 21, resourceType: "script", method: "GET" });
 
     const blocked = await popUp.judgeRequestAsync(script(1, "https://example.com/ad.js"));
-    const refused = await popUp.judgeRequestAsync(PopUpHarness.page("https://example.net/", 2));
+    const refused = await popUp.judgeRequestAsync({ ...PopUpHarness.page("https://example.net/", 2), resourceType: "subFrame" });
     const asked = harness.caller.requests.length;
     harness.caller.answered = answered.promise;
     const changing = popUp.judgeRequestAsync(script(3, "https://example.com/app.js"));
-    const page = popUp.judgeRequestAsync({ ...PopUpHarness.page("https://example.com/next", 4), method: "GET" });
-    await Condition.waitAsync(() => harness.caller.requests.length === asked + 2);
+    await Condition.waitAsync(() => harness.caller.requests.length === asked + 1);
     harness.policy = new WebViewNavigationPolicy(["https://example.net"]);
     answered.resolve();
 
     Assert.areEqual("true,true", [blocked.cancel, refused.cancel].join(","));
     Assert.areEqual(1, asked);
     Assert.isFalse((await changing).cancel);
-    Assert.isTrue((await page).cancel);
   }
 
   @TestMethod

@@ -47,6 +47,7 @@ export class WebViewEvent {
     [WebViewEventKind.FrameNavigationRefused]: new Map([
       [Resources.addressField, WebViewEvent.TEXT], [Resources.originField, WebViewEvent.TEXT], [Resources.isRedirectField, WebViewEvent.FLAG], [Resources.frameIdField, WebViewEvent.FRAME]
     ]),
+    [WebViewEventKind.PopUpRefused]: new Map([[Resources.originField, WebViewEvent.TEXT]]),
     [WebViewEventKind.Crashed]: new Map(),
     [WebViewEventKind.ProfileCleared]: new Map([[Resources.profileKeyField, WebViewEvent.TEXT]]),
     [WebViewEventKind.RequestRefused]: new Map([[Resources.requestField, WebViewEvent.TEXT], [Resources.originField, WebViewEvent.TEXT]]),
