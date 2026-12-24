@@ -70,7 +70,7 @@ test.describe("quitting while a module works", () => {
     await expect(asking).toBeVisible();
     await expect(asking.getByRole("listitem")).toHaveText([ClockWorkFixture.WORK]);
     await expect(asking.getByRole("button", { name: "Wait, then quit" })).toBeFocused();
-    await expect(asking.locator(".nol-dialog-actions").getByRole("button")).toHaveText(["Wait, then quit", "Stop the work and quit", "Cancel"]);
+    await expect(asking.locator(".nol-dialog-actions").getByRole("button")).toHaveText(["Cancel", "Stop the work and quit", "Wait, then quit"]);
     await expect(asking.getByRole("button", { name: "Close", exact: true })).toBeVisible();
     const box = await window.locator("nol-dialog").boundingBox();
     expect(Math.round(box?.width ?? 0)).toBe(440);
@@ -85,7 +85,7 @@ test.describe("quitting while a module works", () => {
     const waiting = window.getByRole("dialog", { name: "Waiting for the work to finish" });
     await expect(waiting).toBeVisible();
     await expect(waiting.getByRole("button", { name: "Cancel" })).toBeFocused();
-    await expect(waiting.locator(".nol-dialog-actions").getByRole("button")).toHaveText(["Stop the work and quit", "Cancel"]);
+    await expect(waiting.locator(".nol-dialog-actions").getByRole("button")).toHaveText(["Cancel", "Stop the work and quit"]);
     await expect(waiting.getByRole("button", { name: "Close", exact: true })).toBeVisible();
     await mainProcess.checkpointAsync("quit-waiting");
     const exited = waitForExitAsync(mainProcess);

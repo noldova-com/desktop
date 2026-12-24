@@ -22,11 +22,11 @@ LICENSE file in the root directory of this source tree.
         </ul>
       }
     </div>
-    <button nol-button nolDialogAction type="button" data-nol-restore="Restore" [disabled]="restores.isAsking()" (click)="restore()">
-      {{ question.work.length > 0 ? resources.stopWorkAndRestore : resources.restore }}
-    </button>
-    <button nol-button nolDialogAction type="button" [variant]="secondary" data-nol-restore="Cancel" [disabled]="restores.isAsking()" (click)="restores.cancel()">
+    <button nol-button nolDialogAction="cancel" type="button" [variant]="secondary" data-nol-restore="Cancel" [disabled]="restores.isAsking()" (click)="restores.cancel()">
       {{ resources.cancel }}
+    </button>
+    <button nol-button nolDialogAction="main" type="button" data-nol-restore="Restore" [disabled]="restores.isAsking()" (click)="restore()">
+      {{ question.work.length > 0 ? resources.stopWorkAndRestore : resources.restore }}
     </button>
   </nol-dialog>
 }

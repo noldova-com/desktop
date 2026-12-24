@@ -11,6 +11,6 @@ LICENSE file in the root directory of this source tree.
     <p class="nol-update-failure-text nol-update-failure-reason">{{ failures.reason() }}</p>
     <p class="nol-update-failure-text">{{ resources.formatUpdateFailureHint(productName) }}</p>
   </div>
-  <button nol-button nolDialogAction type="button" data-nol-update-failure="Retry" (click)="failures.tryAgain()">{{ resources.tryAgain }}</button>
-  <button nol-button nolDialogAction type="button" [variant]="secondary" data-nol-update-failure="Close" (click)="failures.close()">{{ resources.closeUpdateFailure }}</button>
+  <button nol-button nolDialogAction="cancel" type="button" [variant]="secondary" data-nol-update-failure="Close" (click)="failures.close()">{{ resources.closeUpdateFailure }}</button>
+  <button nol-button nolDialogAction="main" type="button" data-nol-update-failure="Retry" (click)="failures.tryAgain()">{{ resources.tryAgain }}</button>
 </nol-dialog>

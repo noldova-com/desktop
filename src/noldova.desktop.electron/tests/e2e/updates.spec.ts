@@ -93,7 +93,7 @@ const expectNewRuntimeAsync = async (mainProcess: MainProcessFixture, previous: 
 const closeFailureAsync = async (page: Page, reason: string): Promise<void> => {
   const failed = page.getByRole("dialog", { name: "The update failed" });
   await expect(failed.locator(".nol-update-failure-reason")).toHaveText(reason, { timeout: 30_000 });
-  await expect(failed.locator(".nol-dialog-actions").getByRole("button")).toHaveText(["Try again", "Close"]);
+  await expect(failed.locator(".nol-dialog-actions").getByRole("button")).toHaveText(["Close", "Try again"]);
   await failed.locator(".nol-dialog-actions").getByRole("button", { name: "Close" }).click();
   await expect(failed).toHaveCount(0);
 };
@@ -203,7 +203,7 @@ test("Restart to update asks first while work runs, changes nothing when the per
     await about.getByRole("button", { name: "Restart to update" }).click();
     await expect(asking).toBeVisible();
     await expect(asking.getByRole("listitem")).toHaveText([new RegExp(`^${ClockWorkFixture.WORK} \\(.+\\)$`)]);
-    await expect(asking.locator(".nol-dialog-actions").getByRole("button")).toHaveText(["Wait, then update", "Stop the work and update", "Cancel"]);
+    await expect(asking.locator(".nol-dialog-actions").getByRole("button")).toHaveText(["Cancel", "Stop the work and update", "Wait, then update"]);
     await expect(asking.getByRole("button", { name: "Close", exact: true })).toBeVisible();
     await asking.getByRole("button", { name: "Cancel" }).click();
     await expect(asking).toHaveCount(0);
