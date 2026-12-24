@@ -107,6 +107,7 @@ export class IpcRouter {
       this.onWebView(event, false, t => downloads.actAsync(t, module, id, action)));
     ipc.handle(Resources.webViewDownloadsSetChannel, (event, module, view, choice) => this.onWebView(event, false, t => views.setDownloads(t, module, view, choice)));
     ipc.on(Resources.webViewCloseChannel, (event, module, view, keepsSession) => this.onWebView(event, false, t => views.close(t, module, view, keepsSession)));
+    ipc.on(Resources.webViewGiveUpChannel, (event, module, view) => this.onWebView(event, false, t => views.giveUp(t, module, view)));
     ipc.on(Resources.webViewPanesChannel, (event, panes) => this.onWebView(event, false, t => views.keepPanes(t, panes)));
     ipc.on(Resources.webViewKeepChannel, (event, kept) => {
       if (Object.isNull(this.findTrusted(event)))

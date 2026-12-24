@@ -476,6 +476,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     this.bridge.closeWebView(moduleId, view, keepsSession);
   }
 
+  public giveUpWebView(moduleId: string, view: string): void {
+    this.bridge.giveUpWebView(moduleId, view);
+  }
+
   public keepWebViewPanes(panes: readonly JsonObject[]): void {
     this.bridge.keepWebViewPanes(panes);
   }
@@ -774,6 +778,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.zoomWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.findInWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.closeWebView))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.giveUpWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.keepWebViewPanes))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.keepWebViews))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.expectWebView))) &&

@@ -143,8 +143,10 @@ export class WebViewService {
   }
 
   public mount(handle: WebViewHandle, host: HTMLElement): void {
-    if (handle.frame.parentElement !== host)
-      host.append(handle.frame);
+    if (handle.frame.parentElement === host)
+      return;
+    host.append(handle.frame);
+    handle.pageWait.start();
   }
 
   public show(handle: WebViewHandle): void {
@@ -213,6 +215,10 @@ export class WebViewService {
     this.end(handle, true);
   }
 
+  public giveUp(handle: WebViewHandle): void {
+    this.bridge.giveUpWebView(handle.moduleId, handle.id);
+  }
+
   private end(handle: WebViewHandle, keepsSession: boolean): void {
     if (!handle.end())
       return;
@@ -254,8 +260,10 @@ export class WebViewService {
   }
 
   private expect(tab: Tab, element: HTMLElement): void {
-    for (const handle of this.inOrder(element, t => t.tab.key === tab.key))
+    for (const handle of this.inOrder(element, t => t.tab.key === tab.key)) {
       this.bridge.expectWebView(handle.moduleId, handle.id);
+      handle.pageWait.start();
+    }
   }
 
   private inOrder(root: Document | HTMLElement, test: (handle: WebViewHandle) => boolean): WebViewHandle[] {
@@ -269,6 +277,7 @@ export class WebViewService {
   private attach(handle: WebViewHandle): void {
     if (handle.isClosed)
       return;
+    handle.pageWait.stop();
     void this.bridge.attachWebViewAsync(handle.moduleId, handle.id, handle.guest.getWebContentsId()).then(isAttached => {
       if (!isAttached)
         this.withdraw(handle);

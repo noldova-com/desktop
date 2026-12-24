@@ -953,6 +953,58 @@ describe("WebViewService", () => {
     expect(entered).toEqual([false, false]);
   });
 
+  it("gives a mounted view up once it has been in the window for 15 seconds without a page, starting over when its element leaves the window", async () => {
+    const handle = await openAsync();
+    const unmounted = await openAsync();
+    const givenUp = (): string[] => bridge.webViewCalls.filter(t => t.startsWith("give up"));
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      handle.mount(host);
+      vi.advanceTimersByTime(14_000);
+      handle.mount(host);
+      host.remove();
+      vi.advanceTimersByTime(5_000);
+      document.body.append(host);
+      vi.advanceTimersByTime(14_000);
+      const early = givenUp();
+      vi.advanceTimersByTime(1_000);
+      const due = givenUp();
+      vi.advanceTimersByTime(60_000);
+
+      expect([early, due, givenUp(), unmounted.isClosed]).toEqual([[], [`give up notes ${handle.id}`], [`give up notes ${handle.id}`], false]);
+    }
+    finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives up neither a view whose page started nor one that closed, and waits again for the page of a view whose tab enters another place", async () => {
+    const content = liveViews.show(plan, slot, false).element;
+    const place = content.appendChild(document.createElement("div"));
+    const [started, closed] = [await openAsync(), await openAsync()];
+    const other = document.body.appendChild(document.createElement("div"));
+    const givenUp = (): string[] => bridge.webViewCalls.filter(t => t.startsWith("give up"));
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      started.mount(place);
+      closed.mount(place);
+      attach(started, 7);
+      closed.close();
+      vi.advanceTimersByTime(60_000);
+      const before = givenUp();
+      liveViews.show(plan, other, false);
+      vi.advanceTimersByTime(14_000);
+      const early = givenUp();
+      vi.advanceTimersByTime(1_000);
+
+      expect([before, early, givenUp()]).toEqual([[], [], [`give up notes ${started.id}`]]);
+    }
+    finally {
+      vi.useRealTimers();
+      other.remove();
+    }
+  });
+
   it("tells the main process a view closes while its element is still in the window, then takes the element out", async () => {
     const handle = await openAsync();
     handle.mount(host);

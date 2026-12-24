@@ -1315,7 +1315,9 @@ export interface IWebViewHandle {
    * `position: relative`, and the views mounted in one host lie over each
    * other. Mounting it in another element moves it there, and
    * mounting it in the same element again does nothing. The page loads once
-   * the view is first mounted; a view never mounted keeps no page.
+   * the view is first mounted; a view never mounted keeps no page. A view
+   * that still has no page after 15 seconds in the window is closed: it gets
+   * its `Closed` event, and its waiting navigations fail.
    *
    * @param host The part's positioned element the view fills.
    * @example

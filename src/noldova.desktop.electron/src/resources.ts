@@ -83,6 +83,7 @@ export class Resources {
   public static readonly webViewNavigateChannel: string = "desktop:webViewNavigate";
   public static readonly webViewActChannel: string = "desktop:webViewAct";
   public static readonly webViewCloseChannel: string = "desktop:webViewClose";
+  public static readonly webViewGiveUpChannel: string = "desktop:webViewGiveUp";
   public static readonly webViewPanesChannel: string = "desktop:webViewPanes";
   public static readonly webViewKeepChannel: string = "desktop:webViewKeep";
   public static readonly fileOriginStorageChannel: string = "desktop:fileOriginStorage";
@@ -1128,6 +1129,7 @@ export class Resources {
     webViewAct: Resources.webViewActChannel,
     webViewAttach: Resources.webViewAttachChannel,
     webViewClose: Resources.webViewCloseChannel,
+    webViewGiveUp: Resources.webViewGiveUpChannel,
     webViewPanes: Resources.webViewPanesChannel,
     webViewDismissal: Resources.webViewDismissalChannel,
     webViewDownloadAct: Resources.webViewDownloadActChannel,
@@ -2102,6 +2104,10 @@ export class Resources {
 
   public static formatWebViewGuestLost(module: string, view: string): string {
     return `Web view ${view} of ${module} lost its page before the page could attach, so it was closed.`;
+  }
+
+  public static formatWebViewWithoutPage(module: string, view: string): string {
+    return `Web view ${view} of ${module} got no page in time, so it was closed.`;
   }
 
   public static formatWebViewAttachRefused(windowId: number, partition: string): string {

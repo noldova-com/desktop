@@ -554,6 +554,10 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     this.webViewCalls.push(`close ${moduleId} ${view}${keepsSession ? " keeping its session" : String.empty}`);
   }
 
+  public giveUpWebView(moduleId: string, view: string): void {
+    this.webViewCalls.push(`give up ${moduleId} ${view}`);
+  }
+
   public keepWebViewPanes(panes: readonly JsonObject[]): void {
     this.webViewPanes.push(JSON.stringify(panes));
   }

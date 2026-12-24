@@ -413,6 +413,28 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async closesAViewItsWindowGivesUpOnWhilePagelessAnsweringItsWaitingNavigationAndLogsTheViewAndModule(): Promise<void> {
+    const [electron, , , process] = await WebViewHostTests.startAsync();
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    await WebViewHostTests.openUnattachedAsync(electron);
+    await WebViewHostTests.openAsync(electron);
+    const navigation = WebViewHostTests.settled(electron.ipcMain.invoke("desktop:webViewNavigate", event, "browser", "1", "about:blank"));
+
+    electron.ipcMain.send("desktop:webViewGiveUp", event, "notes", "1");
+    electron.ipcMain.send("desktop:webViewGiveUp", event, "browser", "2");
+    const closedEarly = WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").length;
+    electron.ipcMain.send("desktop:webViewGiveUp", event, "browser", "1");
+    electron.ipcMain.send("desktop:webViewGiveUp", event, "browser", "1");
+
+    Assert.areEqual(0, closedEarly);
+    Assert.isNull(await navigation.answer);
+    Assert.areEqual("1", WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").map(t => t["view"]).join(","));
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "Web view 1 of browser got no page in time, so it was closed.").length);
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "Web view ").filter(t => t.includes("got no page in time")).length);
+  }
+
+  @TestMethod
   public async keepsAViewWhosePageOnlyStoppedALoadOrIsLostAfterItAttachedOrWhosePageInAnotherWindowIsLostAndClosesOnlyTheViewWhosePageIsLost(): Promise<void> {
     const [electron, , , process] = await WebViewHostTests.startAsync();
     const window = MainProcessStartFixture.firstWindow(electron);
