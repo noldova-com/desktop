@@ -8,7 +8,7 @@
 
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, symlinkSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { mock } from "node:test";
 import { promisify } from "node:util";
@@ -1037,13 +1037,12 @@ export class NodePtyTerminalsTests {
   @PlatformFixture.windowsOnly()
   @TestData(false)
   @TestData(true)
-  public async reportsTheExitAndAllOutputOfAStoppedShellWhoseConsoleAProgramThatLetGoOfItKeepsRunningOnWindows(endsItself: boolean): Promise<void> {
+  public async reportsTheExitAndAllOutputOfAStoppedShellWhoseConsoleAProgramThatLetGoOfItKeepsRunningOnWindows(isUnread: boolean): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     await writeFile(path.join(folder.path, "free.ps1"), `
       Add-Type -Namespace W -Name K -MemberDefinition '[DllImport("kernel32.dll")] public static extern bool FreeConsole();'
-      [Console]::Out.WriteLine("; started=$PID started=$PID.")
-      if ([W.K]::FreeConsole()) { Set-Content -Path freed.txt -Value freed }
+      if ([W.K]::FreeConsole()) { Set-Content -Path freeing.txt -Value $PID; Rename-Item -Path freeing.txt -NewName freed.txt }
       Start-Sleep -Seconds 60`);
     await writeFile(path.join(folder.path, "lines.txt"), `${"line\r\n".repeat(500)}the last line\r\n`);
     const terminal = await ProcessSupervisorFixture.create(settings).startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE,
@@ -1052,14 +1051,15 @@ export class NodePtyTerminalsTests {
     let program = 0;
     try {
       await NodePtyTerminalsTests.reachesFolderAsync(terminal, output, null, folder.path);
-      terminal.write(`"${NodePtyTerminalsTests.COMMAND_PROMPT}" /d /q /c start "" /b powershell -NoProfile -ExecutionPolicy Bypass -File free.ps1\r`);
-      await ProcessSupervisorFixture.printedAsync(terminal, output, /started=\d+ started=\d+\./u);
-      program = Number(/started=(\d+)/u.exec(output())?.[1]);
+      if (isUnread)
+        terminal.pause();
+      terminal.write(`type lines.txt & "${NodePtyTerminalsTests.COMMAND_PROMPT}" /d /q /c start "" /b powershell -NoProfile -ExecutionPolicy Bypass -File free.ps1\r`);
       Assert.isTrue(await WaitFixture.untilAsync(() => existsSync(path.join(folder.path, "freed.txt")), ProgramFixture.LAUNCH_MILLISECONDS), output());
-      if (endsItself) {
-        terminal.write("type lines.txt & exit 7\r");
-        Assert.isTrue(await WaitFixture.untilAsync(() => !ProgramFixture.isRunning(terminal.processId), ProgramFixture.LAUNCH_MILLISECONDS), output());
-      }
+      program = Number(await readFile(path.join(folder.path, "freed.txt"), "utf8"));
+      if (isUnread)
+        Assert.isFalse(output().includes("the last line"), output());
+      else
+        await ProcessSupervisorFixture.printedAsync(terminal, output, /the last line/u);
 
       const isClean = await terminal.stopAsync();
 
@@ -1067,10 +1067,7 @@ export class NodePtyTerminalsTests {
       Assert.isTrue(isClean, settings.diagnostics.text);
       Assert.isTrue(ProgramFixture.isRunning(program), settings.diagnostics.text);
       Assert.areEqual(String.empty, settings.diagnostics.text);
-      if (endsItself) {
-        Assert.areEqual(7, (await terminal.exited).code);
-        Assert.isTrue(output().includes("the last line"), JSON.stringify(output().slice(-500)));
-      }
+      Assert.isTrue(output().includes("the last line"), JSON.stringify(output().slice(-500)));
     }
     finally {
       await terminal.stopAsync();
