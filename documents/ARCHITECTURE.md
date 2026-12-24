@@ -63,7 +63,7 @@ The JSON helpers Protocol needs, the JSON value types and a reader that checks w
   Settings hold references only: a setting that needs a secret holds its name, `<module>.<member>`, never its value.
 - The store is one interface, the runtime's `ISecretBackend`, and this machine's store is its only backend.
   The runtime keeps each value in Noldova Desktop's database, keyed by the device, the module and the name, as a ciphertext the main process made with Electron's `safeStorage`, which uses the system's keyring; a value saved on one device can't be read on another.
-- The main process refuses to encrypt or decrypt when the system has no keyring, or on Linux when `safeStorage` would fall back to its own text key, so a value is never written unprotected.
+- The main process refuses to encrypt or decrypt when the system has no keyring, or on Linux when `safeStorage` would fall back to its own fixed key, so a value is never written unprotected.
 - Only the main process decrypts a value: it answers the runtime with `desktop.secretAnswered` over the runtime's connection to the main process, and the runtime hands the value, in its own process, only to the owning module's runtime part.
   Windows, the command line and other modules save, replace, remove and check a module's values, but never read one back.
 - A value never appears in a log, an error, a notification or a settings file.

@@ -24,23 +24,26 @@ export class WebViewSessionStore {
   private readonly locateProfiles: () => string;
   private readonly storage: ProtectedStorage;
   private readonly log: (text: string) => void;
+  private readonly answerLimit: number;
+  private readonly ending: PromiseWithResolvers<null> = Promise.withResolvers<null>();
   private work: Promise<void> = Promise.resolve();
   private isRefusalLogged: boolean = false;
   private pending: number = 0;
 
-  public constructor(locateProfiles: () => string, storage: ProtectedStorage, log: (text: string) => void) {
+  public constructor(locateProfiles: () => string, storage: ProtectedStorage, log: (text: string) => void, answerLimit: number = Resources.keyringAnswerLimit) {
     this.locateProfiles = locateProfiles;
     this.storage = storage;
     this.log = log;
+    this.answerLimit = answerLimit;
   }
 
   public async readAsync(profileFolder: string, key: WebViewSessionKey): Promise<WebViewSavedSession | null> {
     await this.work;
     const file = WebViewSessionStore.locate(profileFolder, key);
-    if (!this.canProtect() || !await FilePresence.existsAsync(file))
+    if (!await this.canProtectAsync() || !await FilePresence.existsAsync(file))
       return null;
     try {
-      const session = WebViewSavedSession.parse(this.storage.decrypt(await readFile(file)));
+      const session = WebViewSavedSession.parse(await this.storage.decryptAsync(await readFile(file)));
       return Object.isNull(session.history.currentUrl) ? null : session;
     }
     catch (error) {
@@ -51,18 +54,18 @@ export class WebViewSessionStore {
   }
 
   public async writeAsync(profileFolder: string, key: WebViewSessionKey, session: WebViewSavedSession): Promise<void> {
-    if (!this.canProtect())
-      return;
-    const limited = session.limit();
-    const text = limited.format();
-    const isOver = Buffer.byteLength(text) > Resources.webViewSessionByteLimit;
-    if (isOver)
-      this.log(Resources.formatWebViewSessionCut(key.module, Resources.webViewSessionByteLimit));
     await this.run(key.module, async () => {
+      if (!await this.canProtectAsync())
+        return;
+      const limited = session.limit();
+      const text = limited.format();
+      const isOver = Buffer.byteLength(text) > Resources.webViewSessionByteLimit;
+      if (isOver)
+        this.log(Resources.formatWebViewSessionCut(key.module, Resources.webViewSessionByteLimit));
       const file = WebViewSessionStore.locate(profileFolder, key);
       const temporary = `${file}${Resources.temporarySuffix}`;
       await FolderCreation.createAsync(dirname(file));
-      await writeFile(temporary, this.storage.encrypt(isOver ? limited.withActiveOnly().format() : text), { mode: Resources.stagedFileMode });
+      await writeFile(temporary, await this.storage.encryptAsync(isOver ? limited.withActiveOnly().format() : text), { mode: Resources.stagedFileMode });
       await rename(temporary, file);
       await this.trimAsync(key.module);
     });
@@ -93,10 +96,15 @@ export class WebViewSessionStore {
   }
 
   public settle(then: () => void): void {
-    if (this.pending === 0)
+    if (this.pending === 0) {
       then();
-    else
-      void this.work.then(then);
+      return;
+    }
+    const limit = setTimeout(() => this.ending.resolve(null), this.answerLimit);
+    void this.work.then(() => {
+      clearTimeout(limit);
+      then();
+    });
   }
 
   private dropWhere(test: (name: string) => boolean): void {
@@ -126,11 +134,12 @@ export class WebViewSessionStore {
     return files;
   }
 
-  private canProtect(): boolean {
-    if (this.storage.isProtected)
+  private async canProtectAsync(): Promise<boolean> {
+    const isProtected = await Promise.race([this.storage.isProtectedAsync(), this.ending.promise]);
+    if (isProtected === true)
       return true;
     if (!this.isRefusalLogged)
-      this.log(Resources.webViewSessionsUnprotected);
+      this.log(Object.isNull(isProtected) ? Resources.webViewSessionsUnanswered : Resources.webViewSessionsUnprotected);
     this.isRefusalLogged = true;
     return false;
   }

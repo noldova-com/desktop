@@ -6,9 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { IOpenedSecret } from "./i-opened-secret.js";
+
 export interface ISecretStorageHost {
-  isEncryptionAvailable(): boolean;
+  isAsyncEncryptionAvailable(): Promise<boolean>;
   getSelectedStorageBackend(): string;
-  encryptString(plainText: string): Buffer;
-  decryptString(encrypted: Buffer): string;
+  encryptStringAsync(plainText: string): Promise<Buffer>;
+  decryptStringAsync(encrypted: Buffer): Promise<IOpenedSecret>;
 }

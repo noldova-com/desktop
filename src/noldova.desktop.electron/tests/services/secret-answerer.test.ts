@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Event, Failure, FailureCode, Response, SecretAction, SecretCommand, ShellEvents } from "@noldova/desktop.protocol";
 
 import { Condition } from "../fixtures/condition.fixture.js";
@@ -73,6 +73,22 @@ export class SecretAnswererTests {
     }
 
     Assert.areEqual("Unprotected,Unprotected,sealed,sealed,sealed", answers.join(","));
+  }
+
+  @TestMethod
+  @TestData("linux", "Unprotected,Unprotected", 0)
+  @TestData("win32", "sealed,s3cret", 1)
+  public async refusesTheFixedKeyLinuxFallsBackToWhenItsKeyringDoesntAnswer(platform: string, expected: string, count: number): Promise<void> {
+    const { electron, launcher, connection } = await SecretAnswererTests.startAsync(platform);
+    const sealed = Buffer.from("sealed:s3cret").toString("base64");
+    electron.safeStorage.hasFixedKey = true;
+
+    const saved = await this.commandAsync(launcher, connection, SecretAction.Encrypt, "s3cret");
+    const read = await this.commandAsync(launcher, connection, SecretAction.Decrypt, sealed);
+
+    Assert.areEqual(expected, [saved["failure"] ?? "sealed", read["failure"] ?? read["value"]].join(","));
+    Assert.areEqual(count, electron.safeStorage.encrypted.length);
+    Assert.areEqual(count, electron.safeStorage.decrypted.length);
   }
 
   @TestMethod

@@ -155,7 +155,8 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
 - The main process saves the session two seconds after the page commits a navigation or a person's input, and when the window closes or the app quits.
   It keeps the 50 entries around the current one; a session over 1 MiB keeps only its current page's address, title and scroll position, and a module keeps its 200 last saved sessions.
 - A session lives in its profile's folder, encrypted with the system's secret storage, since a page's state can hold what a person typed.
-  Where the system protects no secrets, as on a Linux desktop without a keyring, nothing is kept, and the main log says so once.
+  Where the system protects no secrets, as on a Linux desktop without a keyring, nothing is kept, and the main log says so once; what an earlier start kept stays for a start whose keyring answers.
+  When the keyring hasn't answered 5 seconds after the app is asked to quit, the app quits without keeping them.
   No window, module or page can read one.
 - The session is dropped when the module closes the view with `close()`, when its pane closes, when its window closes while others stay open, and when the module clears the profile; after a clear, the entries from before it are never saved again, whatever page the view showed then.
   A page from before the clear that the view navigates to again is saved from then on, with its address and title and without its page state, which can't be told from the old one.

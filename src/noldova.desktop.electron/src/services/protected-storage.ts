@@ -18,16 +18,24 @@ export class ProtectedStorage {
     this.platform = platform;
   }
 
-  public get isProtected(): boolean {
-    return this.storage.isEncryptionAvailable()
-      && (this.platform !== Resources.linuxPlatform || !Resources.unprotectedStorageBackends.includes(this.storage.getSelectedStorageBackend()));
+  public async isProtectedAsync(): Promise<boolean> {
+    const isLinux = this.platform === Resources.linuxPlatform;
+    if (!await this.storage.isAsyncEncryptionAvailable() || (isLinux && Resources.unprotectedStorageBackends.includes(this.storage.getSelectedStorageBackend())))
+      return false;
+    try {
+      const sealed = await this.storage.encryptStringAsync(Resources.storageProbeText);
+      return !isLinux || !sealed.toString(Resources.latin1Encoding).startsWith(Resources.fixedKeyMark);
+    }
+    catch {
+      return false;
+    }
   }
 
-  public encrypt(text: string): Buffer {
-    return this.storage.encryptString(text);
+  public encryptAsync(text: string): Promise<Buffer> {
+    return this.storage.encryptStringAsync(text);
   }
 
-  public decrypt(sealed: Buffer): string {
-    return this.storage.decryptString(sealed);
+  public async decryptAsync(sealed: Buffer): Promise<string> {
+    return (await this.storage.decryptStringAsync(sealed)).result;
   }
 }

@@ -6,40 +6,45 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { ISecretStorageHost } from "@noldova/desktop.electron";
+import type { IOpenedSecret, ISecretStorageHost } from "@noldova/desktop.electron";
 
 export class FakeSecretStorageHost implements ISecretStorageHost {
   public static readonly SEAL: string = "sealed:";
+  public static readonly FIXED_KEY_SEAL: string = "v10:";
+  private static readonly PROBE: string = "probe";
 
   public isAvailable: boolean = true;
+  public answer: Promise<boolean> | null = null;
+  public hasFixedKey: boolean = false;
   public backend: string = "gnome_libsecret";
   public encryptFailure: Error | null = null;
   public onDecrypt: () => void = () => undefined;
   public readonly encrypted: string[] = [];
   public readonly decrypted: string[] = [];
 
-  public isEncryptionAvailable(): boolean {
-    return this.isAvailable;
+  public isAsyncEncryptionAvailable(): Promise<boolean> {
+    return this.answer ?? Promise.resolve(this.isAvailable);
   }
 
   public getSelectedStorageBackend(): string {
     return this.backend;
   }
 
-  public encryptString(plainText: string): Buffer {
+  public async encryptStringAsync(plainText: string): Promise<Buffer> {
     if (!Object.isNull(this.encryptFailure))
       throw this.encryptFailure;
-    this.encrypted.push(plainText);
-    return Buffer.from(FakeSecretStorageHost.SEAL + plainText);
+    if (plainText !== FakeSecretStorageHost.PROBE)
+      this.encrypted.push(plainText);
+    return Buffer.from((this.hasFixedKey ? FakeSecretStorageHost.FIXED_KEY_SEAL : FakeSecretStorageHost.SEAL) + plainText);
   }
 
-  public decryptString(encrypted: Buffer): string {
+  public async decryptStringAsync(encrypted: Buffer): Promise<IOpenedSecret> {
     const text = encrypted.toString();
     if (!text.startsWith(FakeSecretStorageHost.SEAL))
-      throw new Error("Error while decrypting the ciphertext provided to safeStorage.decryptString.");
+      throw new Error("Error while decrypting the ciphertext provided to safeStorage.decryptStringAsync.");
     const plainText = text.slice(FakeSecretStorageHost.SEAL.length);
     this.decrypted.push(plainText);
     this.onDecrypt();
-    return plainText;
+    return { result: plainText };
   }
 }

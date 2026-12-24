@@ -62,6 +62,7 @@ export type { IUpdateSetup } from "../interfaces/i-update-setup.js";
 export type { ISenderFrame } from "../interfaces/i-sender-frame.js";
 export type { IProtocolHost } from "../interfaces/i-protocol-host.js";
 export type { ISchemeRegistry } from "../interfaces/i-scheme-registry.js";
+export type { IOpenedSecret } from "../interfaces/i-opened-secret.js";
 export type { ISecretStorageHost } from "../interfaces/i-secret-storage-host.js";
 export type { ISessionHost } from "../interfaces/i-session-host.js";
 export type { ISpellCheckHost } from "../interfaces/i-spell-check-host.js";

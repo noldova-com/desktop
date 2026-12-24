@@ -596,7 +596,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   It serves a PNG, JPEG, GIF or WebP image with its media type and any other file as `application/octet-stream`, never as HTML or SVG, and every answer carries `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and a content security policy that sandboxes it.
   Anything else, a request from another origin, one that is not a `GET` of a share's exact address, a grant the runtime refuses, a page that ended, or a file it can't open or that changed, gets a plain 404 and a log line with the reason, never the path or the grant.
 - The main process encrypts and decrypts the runtime's secrets with Electron's `safeStorage`, which uses the system's keyring: the Keychain on macOS, DPAPI on Windows, and the Secret Service or KWallet on Linux.
-  It refuses while encryption isn't available and, on Linux, while `safeStorage` would use its own text key, and it answers a decrypted value only to the runtime, as [RUNTIME.md](RUNTIME.md#secrets) says.
+  It refuses while encryption isn't available and, on Linux, while `safeStorage` would use its own fixed key, and it answers a decrypted value only to the runtime, as [RUNTIME.md](RUNTIME.md#secrets) says.
   A window saves, removes and checks a module's secrets through the runtime, which the main process forwards, and never reads one.
 - The window sends each error it doesn't handle to the main process once, which redacts it and writes at most ten a minute from each window to its log.
 
