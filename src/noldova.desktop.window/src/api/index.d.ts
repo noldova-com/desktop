@@ -2915,10 +2915,14 @@ export interface IWindowPartContext {
    * Runs a command of the module or a dependency, in the window or in the
    * runtime, or Noldova Desktop's `desktop.search`, which opens search under the
    * filter of the source its `source` argument names, `desktop.openSettings`,
-   * which opens Settings on the page its `page` argument names, or
+   * which opens Settings on the page its `page` argument names,
    * `desktop.maximizeDock`, which maximizes or restores the dock its `dock`
    * argument names, the dock of the tab its `tab` argument names, which must
-   * be a tab of the module or a dependency, or the dock of the current group.
+   * be a tab of the module or a dependency, or the dock of the current group,
+   * or `desktop.restoreDatabase`, which asks the person whether to restore the
+   * module's own database, whose id its `module` argument names, from the
+   * backup made at its `backupMadeAt` argument, as the database's
+   * `findRestorableAsync` gives it in the runtime.
    *
    * @param name The command's name.
    * @param commandArguments The arguments; null when left out.
@@ -2926,9 +2930,10 @@ export interface IWindowPartContext {
    * is not registered, not enabled or fails.
    * @throws Error synchronously when the command belongs to neither the
    * module nor a dependency, and is none of `desktop.search`,
-   * `desktop.openSettings` and `desktop.maximizeDock`, or when
-   * `desktop.maximizeDock`'s `tab` argument names no tab of the module or a
-   * dependency.
+   * `desktop.openSettings`, `desktop.maximizeDock` and
+   * `desktop.restoreDatabase`, when `desktop.maximizeDock`'s `tab` argument
+   * names no tab of the module or a dependency, or when
+   * `desktop.restoreDatabase`'s `module` argument isn't the module's id.
    * @example
    * ```ts
    * import type { JsonValue } from "@noldova/context.json";

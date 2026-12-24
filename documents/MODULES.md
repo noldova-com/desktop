@@ -335,6 +335,7 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
   It is `null` again after a start until the next try, so keep the time you told the person of, and take it back once a newer backup was made.
 - A runtime part that can handle a restored database sets `settlesRestore`; without it Desktop never offers the person a restore.
   When its database's `restoredFrom` isn't `null`, the database is a backup from that time: the part settles what can't be true any more, such as work that ran or was planned since, and calls `settleRestored()` in the same transaction, so a crash between them settles all of it again.
+  When its database turns out to be damaged while the module runs, the database's `findRestorableAsync()` says when the newest checked backup was made, or `null` without one, so the module can offer **Restore the backup** where it shows the failure: its window runs `desktop.restoreDatabase` with `{ module, backupMadeAt }`, which asks the same question as Desktop's own notice.
 
 ## The system's trash
 

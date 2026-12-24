@@ -423,6 +423,31 @@ export class ModuleDatabaseTests {
   }
 
   @TestMethod
+  @TestData("2026-10-01T08:00:00.000Z")
+  @TestData(null)
+  public async looksForABackupToRestoreOnlyOnceTheDatabaseTurnedOutToBeDamaged(madeAt: string | null): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
+    await CorruptDatabaseFixture.breakTableAsync(directory.locateModuleDatabase("notes"), "notes");
+    let looked = 0;
+
+    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES], undefined, undefined, undefined, undefined, undefined, undefined, () => {
+      looked++;
+      return Promise.resolve(madeAt);
+    });
+    const before = await database.findRestorableAsync();
+    const lookedBefore = looked;
+    Assert.throws(() => database.read("SELECT title FROM notes"), DatabaseDamagedException);
+    const after = await database.findRestorableAsync();
+
+    Assert.isNull(before);
+    Assert.areEqual(0, lookedBefore);
+    Assert.areEqual(madeAt, after?.toISOString() ?? null);
+    Assert.areEqual(1, looked);
+  }
+
+  @TestMethod
   public async saysThatADatabaseIsDamagedWhenTheThreadThatSavesItMeetsTheDamage(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
