@@ -10,7 +10,6 @@ import "@noldova/context.core";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { WebViewFormsFixture } from "./fixtures/web-view-forms.fixture.ts";
 
-const unprotected = /This system protects no secrets, so no web view's session is kept for the next start\./u;
 const card = "4111 1111 1111 1111";
 const inShadow = "document.getElementById('host')?.shadowRoot?.querySelector('input')";
 
@@ -21,11 +20,9 @@ test.describe("form text of web views that keep their session", () => {
 
   test.beforeEach(async ({ mainProcess }) => {
     forms = await WebViewFormsFixture.startAsync(mainProcess);
+    await forms.sessions.standInAsync();
     await forms.sessions.showTwoPagesAsync();
-    const isKept = await forms.sessions.isProtectedAsync();
-    if (!isKept)
-      mainProcess.acceptFailures(unprotected);
-    test.skip(!isKept, "This system protects no secrets, so nothing is kept.");
+    expect(await forms.sessions.isProtectedAsync(), "This system protects no secrets, so nothing is kept.").toBe(true);
   });
 
   test.afterEach(async () => {
@@ -90,6 +87,32 @@ test.describe("form text of web views that keep their session", () => {
       await forms.writeNoteAsync("w");
       return forms.readKeptAsync("open");
     }, { intervals: [500] }).toBe("no state");
+  });
+
+  test("a custom form element with an editable area keeps none of the page's text", async () => {
+    await forms.showAsync("editor");
+    await forms.enterAsync(card, "document.getElementById('host')?.shadowRoot?.querySelector('div')");
+    await forms.writeNoteAsync("other words");
+
+    await expectDroppedAsync("editor", card);
+  });
+
+  test("a password shown by a press in a custom form element before it is typed counts as one", async () => {
+    await forms.showAsync("peeked");
+    await forms.pressInShadowAsync("button");
+    await expect.poll(() => forms.sessions.runAsync(`${inShadow}.type`)).toBe("text");
+    await forms.enterAsync("hunter2-long", inShadow);
+    await forms.writeNoteAsync("other words");
+
+    await expectDroppedAsync("peeked", "hunter2-long");
+  });
+
+  test("a frame whose window a script touched before it loaded keeps none of the page's text", async () => {
+    await forms.showAsync("touched");
+    expect(await forms.runInFramesAsync("globalThis.isEarly === true"), "The engine gave the loaded page a window of its own.").toContain(true);
+    await forms.writeNoteAsync("other words");
+
+    await expectDroppedAsync("touched", "other words");
   });
 
   test("a page keeps its text while its script adds and removes frames, and loses it once a frame of its own is removed", async () => {

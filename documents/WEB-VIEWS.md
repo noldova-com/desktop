@@ -158,13 +158,13 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   It keeps the 50 entries around the current one; a session over 1 MiB keeps only its current page's address, title and scroll position, and a module keeps its 200 last saved sessions.
 - **Passwords and cards are never written.**
   The text of a page's form fields is kept only while Noldova Desktop knows that no document of that page, its frames included, held a secret; otherwise the entry keeps its address, title and scroll position alone.
-  - A secret is a field with text in it that is or was a password field, says in its `autocomplete`, name, id, label or placeholder that it takes a password, a one-time code, a card number or a security code, masks its text, or holds 13 to 19 digits that pass a card number's check, also over several fields in a row; boxes for one character each count as a code.
+  - A secret is a field with text in it that is or was a password field, says in its `autocomplete` that it takes a password, a one-time code or a card's details, says in its name, id, label or placeholder that it takes a card number or a security code, masks its text, or holds 13 to 19 digits that pass a card number's check, also over several fields in a row; boxes for one character each count as a code.
     The words for a card number and a security code are known in eleven languages.
   - A script in a world of its own watches each frame from its start, looks into open shadow roots, and tells the main process only "secret" or "clean", never a text.
     Before each save the main process asks every frame, so text that a page's script filled in counts too.
   - A page or frame that a form's POST loaded counts as a secret, since its state holds what was sent.
     A page that a server sends the form on to with status 303 is loaded by a GET, so it doesn't count.
-  - Where it can't tell, no new text is kept: a frame that doesn't answer within a second, a page that was there before the script, a request it didn't see, such as one a service worker answered, a custom form element whose shadow root is closed or shows no field, or a frame of the page's own markup that was removed before it answered.
+  - Where it can't tell, no new text is kept: a frame that doesn't answer within a second, a page that was there before the script, a request it didn't see, such as one a service worker answered, a custom form element whose shadow root is closed, shows no field or button, or holds an editable area, a frame whose window a script used before the frame had loaded, or a frame of the page's own markup that was removed before it answered.
     Frames that a page's script adds and removes change nothing.
   - An entry gets its state only from a save made while it was the one on show; once the page is left, only what was judged then is written again.
     So the last seconds of typing before a page is left, a window closes or the app quits can be missing after a restart.

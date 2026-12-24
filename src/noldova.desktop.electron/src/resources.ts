@@ -728,7 +728,9 @@ export class Resources {
   const queryAll = Document.prototype.querySelectorAll;
   const body = Object.getOwnPropertyDescriptor(Document.prototype, "body").get.call(document);
   const script = [...crypto.getRandomValues(new Uint32Array(4))].join("-");
+  const page = document;
   const passwords = new WeakSet();
+  const edited = new WeakSet();
   const names = new Set();
   let state = body?.hasChildNodes() ? "Unknown" : "Clean";
   const tell = () => {
@@ -772,39 +774,62 @@ export class Resources {
   const hasRow = fields => runs(fields, field => /^\\d{1,6}$/.test(field.value)).some(run => hasCard(run.map(field => field.value).join("-")))
     || runs(fields, field => field.maxLength === 1).some(run => run.length >= 4 && run.some(field => /^\\d$/.test(field.value)));
   const elementsOf = root => [...root === document ? queryAll.call(document, "*") : root.querySelectorAll("*")].filter(node => !(node instanceof HTMLFormElement));
-  const scan = root => {
-    const elements = elementsOf(root);
-    const fields = elements.filter(isText);
-    const states = fields.map(isSecret).includes(true) || hasRow(fields) ? ["Secret"] : [];
-    let hasControl = elements.some(node => /^(?:input|textarea|select|button)$/.test(node.localName));
-    for (const node of elements) {
-      const inner = node.shadowRoot === null ? null : scan(node.shadowRoot);
-      const isControl = node.localName.includes("-") && node.matches(":enabled, :disabled");
-      if (inner !== null)
-        states.push(inner.state);
-      if (isControl && inner?.hasControl !== true)
-        states.push("Unknown");
-      hasControl ||= isControl && inner?.hasControl === true;
-    }
-    return { state: ["Secret", "Unknown"].find(t => states.includes(t)) ?? "Clean", hasControl };
-  };
-  const hear = event => {
-    const [field] = event.composedPath();
-    if (state !== "Secret" && isText(field) && (isSecret(field) || /^\\d{1,6}$/.test(field.value) && hasRow(elementsOf(field.getRootNode()).filter(isText))))
-      tell();
-  };
-  const listen = () => ["input", "change", "focusout"].forEach(name => {
-    removeEventListener(name, hear, true);
-    addEventListener(name, hear, true);
-  });
-  listen();
-  new MutationObserver(listen).observe(document, { childList: true });
-  new MutationObserver(records => records.filter(t => t.oldValue?.toLowerCase() === "password" && isText(t.target)).forEach(({ target }) => {
+  const isControl = node => node.localName.includes("-") && node.matches(":enabled, :disabled");
+  const isEditable = node => node.isContentEditable === true;
+  const toggles = new MutationObserver(records => records.filter(t => t.oldValue?.toLowerCase() === "password" && isText(t.target)).forEach(({ target }) => {
     notePassword(target);
     if (target.value !== "")
       tell();
-  })).observe(document, { subtree: true, attributes: true, attributeFilter: ["type"], attributeOldValue: true });
+  }));
+  const watch = (root, elements) => {
+    toggles.observe(root, { subtree: true, attributes: true, attributeFilter: ["type"], attributeOldValue: true });
+    elements.filter(node => isText(node) && node.type === "password").forEach(notePassword);
+  };
+  const watchAll = root => {
+    const elements = elementsOf(root);
+    watch(root, elements);
+    elements.filter(node => node.shadowRoot !== null).forEach(node => watchAll(node.shadowRoot));
+  };
+  const scan = root => {
+    const elements = elementsOf(root);
+    watch(root, elements);
+    const fields = elements.filter(isText);
+    const states = fields.map(isSecret).includes(true) || hasRow(fields) ? ["Secret"] : [];
+    let hasControl = elements.some(node => /^(?:input|textarea|select|button)$/.test(node.localName) && node.type !== "hidden");
+    let hasEditable = elements.some(isEditable);
+    for (const node of elements) {
+      const inner = node.shadowRoot === null ? null : scan(node.shadowRoot);
+      if (inner !== null)
+        states.push(inner.state);
+      if (isControl(node) && (inner?.hasControl !== true || inner.hasEditable || edited.has(node) || isEditable(node) || [...node.querySelectorAll("*")].some(isEditable)))
+        states.push("Unknown");
+      hasControl ||= isControl(node) && inner?.hasControl === true;
+      hasEditable ||= inner?.hasEditable === true;
+    }
+    return { state: ["Secret", "Unknown"].find(t => states.includes(t)) ?? "Clean", hasControl, hasEditable };
+  };
+  const hear = event => {
+    const [field, ...around] = event.composedPath();
+    if (field instanceof Element && isEditable(field))
+      around.filter(node => node instanceof Element && isControl(node)).forEach(node => edited.add(node));
+    if (state !== "Secret" && isText(field) && (isSecret(field) || /^\\d{1,6}$/.test(field.value) && hasRow(elementsOf(field.getRootNode()).filter(isText))))
+      tell();
+  };
+  const press = event => {
+    if (event.isTrusted && state !== "Secret" && (event.type === "pointerdown" || event.key === "Enter" || event.key === " "))
+      watchAll(document);
+  };
+  const handlers = [["input", hear], ["change", hear], ["focusout", hear], ["pointerdown", press], ["keydown", press]];
+  const listen = () => handlers.forEach(([name, handler]) => {
+    removeEventListener(name, handler, true);
+    addEventListener(name, handler, true);
+  });
+  listen();
+  new MutationObserver(listen).observe(document, { childList: true });
+  watchAll(document);
   globalThis.noldovaForms = () => {
+    if (document !== page && state === "Clean")
+      state = "Unknown";
     const found = state === "Secret" ? state : scan(document).state;
     if (found === "Secret")
       state = found;

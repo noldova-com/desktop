@@ -12,6 +12,7 @@ import { expect } from "@playwright/test";
 
 import type { MainProcessFixture } from "./main-process.fixture.ts";
 import { PageBridgeFixture } from "./page-bridge.fixture.ts";
+import { ViewPressFixture } from "./view-press.fixture.ts";
 import { WebViewSessionsFixture } from "./web-view-sessions.fixture.ts";
 
 interface IKeptEntry {
@@ -39,6 +40,9 @@ export class WebViewFormsFixture {
     ["written", '<iframe id="blank"></iframe><script>blank.contentDocument.open(); blank.contentDocument.write(\'<input id="secret" name="p" autocomplete="cc-number">\'); blank.contentDocument.close();</script>'],
     ["rewritten", `<script>isReady = false; setTimeout(() => { document.open(); document.write('<title>rewritten</title><input id="note" name="note"><input id="secret" name="p" autocomplete="cc-number">'); document.close(); isReady = true; }, 100);</script>`],
     ["open", '<x-field id="host"></x-field><script>customElements.define("x-field", class extends HTMLElement { static formAssociated = true; constructor() { super(); const root = this.attachShadow({ mode: "open" }); root.innerHTML = "<input type=password>"; const internals = this.attachInternals(); root.firstChild.oninput = () => internals.setFormValue(root.firstChild.value); } });</script>'],
+    ["peeked", '<x-field id="host"></x-field><script>customElements.define("x-field", class extends HTMLElement { static formAssociated = true; constructor() { super(); const root = this.attachShadow({ mode: "open" }); root.innerHTML = "<input type=password><button>Show</button>"; const internals = this.attachInternals(); const [field, button] = root.children; button.onpointerdown = () => { field.type = "text"; }; field.oninput = () => internals.setFormValue(field.value); } });</script>'],
+    ["editor", '<x-field id="host"></x-field><script>customElements.define("x-field", class extends HTMLElement { static formAssociated = true; constructor() { super(); const root = this.attachShadow({ mode: "open" }); root.innerHTML = "<div contenteditable></div><button>Bold</button><input type=checkbox><input type=hidden>"; const internals = this.attachInternals(); root.firstChild.oninput = () => internals.setFormValue(root.firstChild.textContent); } });</script>'],
+    ["touched", '<iframe id="early" src="/form/plain"></iframe><script>early.contentWindow.isEarly = true;</script>'],
     ["closed", '<x-field id="host"></x-field><script>customElements.define("x-field", class extends HTMLElement { static formAssociated = true; constructor() { super(); this.attachShadow({ mode: "closed" }).innerHTML = "<input>"; this.attachInternals(); } });</script>'],
     ["tidy", '<x-field></x-field><x-note></x-note><script>customElements.define("x-field", class extends HTMLElement { static formAssociated = true; constructor() { super(); this.attachShadow({ mode: "open" }).innerHTML = "<input><button>Clear</button>"; } }); customElements.define("x-note", class extends HTMLElement { constructor() { super(); this.attachShadow({ mode: "closed" }); } });</script>'],
     ["ads", '<script>setInterval(() => { document.querySelector("iframe")?.remove(); const ad = document.createElement("iframe"); ad.src = "/form/plain"; document.body.append(ad); }, 700);</script>'],
@@ -72,6 +76,12 @@ export class WebViewFormsFixture {
     await this.sessions.navigateAsync(`form/${page}?${++this.shown}`);
     await expect(this.sessions.title).toHaveText(page);
     await expect.poll(() => this.sessions.runAsync("document.readyState === 'complete' && (globalThis.isReady ?? true)")).toBe(true);
+  }
+
+  public async pressInShadowAsync(selector: string): Promise<void> {
+    const [x, y] = await this.sessions.runAsync<readonly [number, number]>(
+      `(() => { const box = document.getElementById("host").shadowRoot.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)]; })()`);
+    expect(await new ViewPressFixture(this.mainProcess).pressAsync(null, x, y, "left")).toBe(true);
   }
 
   public answerSlow(): void {

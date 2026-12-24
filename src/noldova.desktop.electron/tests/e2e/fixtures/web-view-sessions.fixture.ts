@@ -71,6 +71,23 @@ export class WebViewSessionsFixture {
       && (process.platform !== "linux" || !["basic_text", "unknown"].includes(safeStorage.getSelectedStorageBackend())));
   }
 
+  public async standInAsync(): Promise<void> {
+    if (process.platform !== "linux" || await this.isProtectedAsync())
+      return;
+    await this.mainProcess.prepareStartsAsync(t => t.evaluate(({ safeStorage }) => {
+      const mark = "stand-in:";
+      safeStorage.isEncryptionAvailable = () => true;
+      safeStorage.getSelectedStorageBackend = () => "gnome_libsecret";
+      safeStorage.encryptString = text => Buffer.from(mark + Buffer.from(text).toString("base64"));
+      safeStorage.decryptString = sealed => {
+        const text = sealed.toString();
+        if (!text.startsWith(mark))
+          throw new Error("The stand-in store didn't write this.");
+        return Buffer.from(text.slice(mark.length), "base64").toString();
+      };
+    }));
+  }
+
   public runAsync<T>(script: string): Promise<T> {
     return this.mainProcess.application.evaluate(({ webContents }, code): Promise<T> => {
       const [first] = webContents.getAllWebContents().filter((t: WebContents) => t.getType() === "webview").sort((a: WebContents, b: WebContents) => a.id - b.id);
