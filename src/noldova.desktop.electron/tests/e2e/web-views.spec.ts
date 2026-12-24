@@ -350,7 +350,7 @@ function readFirstViewAsync(mainProcess: MainProcessFixture, script: string): Pr
 
 async function readWorkerAddressesAsync(mainProcess: MainProcessFixture): Promise<readonly string[]> {
   return await mainProcess.application.evaluate(async ({ webContents }) => {
-    const guest = webContents.getAllWebContents().find(t => t.getType() === "webview");
+    const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
     const found = await guest?.debugger.sendCommand("Target.getTargets", { filter: [{ type: "worker" }] }) as { readonly targetInfos: readonly { readonly url: string; readonly parentFrameId?: string }[] };
     const frames = JSON.stringify(await guest?.debugger.sendCommand("Page.getFrameTree"));
     return found.targetInfos.filter(t => t.url !== "" || frames.includes(t.parentFrameId ?? "")).map(t => t.url);
