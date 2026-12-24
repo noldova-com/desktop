@@ -1898,6 +1898,7 @@ export class OpenWebViewTests {
   @TestData("link pressed", 1)
   @TestData("link pressed after the older page forwards by itself", 1)
   @TestData("forwarded by the older page to the same address", 1)
+  @TestData("forwarded by the page on show before the older page", 1)
   @TestData("refused link pressed", 1)
   @TestData("another page asked for by the engine", 1)
   @TestData("origins withdrawn", 1)
@@ -2037,6 +2038,12 @@ export class OpenWebViewTests {
       case "forwarded by the older page to the same address":
         pass();
         Assert.isFalse(contents.navigateFrame("https://example.com/b", true));
+        drop();
+        break;
+      case "forwarded by the page on show before the older page":
+        Assert.isFalse(contents.navigateFrame("https://example.com/own", true));
+        await open.judgeRequestAsync(load(3, "own"));
+        pass();
         drop();
         break;
       case "refused link pressed":
