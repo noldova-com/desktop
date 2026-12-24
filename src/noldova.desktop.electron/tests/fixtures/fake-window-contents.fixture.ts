@@ -156,6 +156,10 @@ export class FakeWindowContents implements IWindowContents {
     return preventable.isPrevented;
   }
 
+  public pressMouse(type: string, button: string, x: number, y: number): void {
+    this.listeners.emit("before-mouse-event", new FakePreventableEvent(), { type, button, clickCount: 1, x, y });
+  }
+
   public navigateFrame(url: string): boolean {
     const navigation = Object.assign(new FakePreventableEvent(), { url, isMainFrame: false, frame: null });
     this.listeners.emit("will-frame-navigate", navigation);

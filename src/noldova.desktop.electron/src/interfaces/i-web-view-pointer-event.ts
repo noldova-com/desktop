@@ -11,4 +11,6 @@ import type { IWebViewInputEvent } from "./i-web-view-input-event.js";
 export interface IWebViewPointerEvent extends IWebViewInputEvent {
   readonly x: number;
   readonly y: number;
+  readonly button?: string;
+  readonly clickCount?: number;
 }

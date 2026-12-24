@@ -394,6 +394,8 @@ export class Resources {
   public static readonly focusEmulationMethod: string = "Emulation.setFocusEmulationEnabled";
   public static readonly enabledParameter: string = "enabled";
   public static readonly focusBarrierScript: string = "0";
+  public static readonly pressOrderScript: string = "new Promise(resolve => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => { port1.close(); resolve([...document.querySelectorAll(\"webview\")]"
+    + ".flatMap(t => { const box = t.getBoundingClientRect(); try { return [{ id: t.getWebContentsId(), x: box.left, y: box.top }]; } catch { return []; } })); }; port2.postMessage(0); })";
   public static readonly layoutMetricsMethod: string = "Page.getLayoutMetrics";
   public static readonly layoutViewportField: string = "cssLayoutViewport";
   public static readonly pageXField: string = "pageX";
@@ -616,14 +618,26 @@ export class Resources {
   public static readonly buttonField: string = "button";
   public static readonly mouseTypes: readonly IWebViewMouseEvent["type"][] = ["mouseDown", "mouseUp"];
   public static readonly mouseUpType: IWebViewMouseEvent["type"] = "mouseUp";
+  public static readonly mouseMoveType: IWebViewMouseEvent["type"] = "mouseMove";
+  public static readonly heldMouseTypes: readonly IWebViewMouseEvent["type"][] = ["mouseDown", "mouseUp", "mouseMove"];
   public static readonly mouseButtons: readonly NonNullable<MouseInputEvent["button"]>[] = ["left", "middle", "right"];
+  public static readonly mainMouseButton: NonNullable<MouseInputEvent["button"]> = "left";
+  public static readonly heldButtonModifiers: Readonly<Record<NonNullable<MouseInputEvent["button"]>, NonNullable<MouseInputEvent["modifiers"]>[number]>> = {
+    left: "leftbuttondown", middle: "middlebuttondown", right: "rightbuttondown"
+  };
+  public static readonly dispatchMouseEventMethod: string = "Input.dispatchMouseEvent";
+  public static readonly buttonsField: string = "buttons";
+  public static readonly clickCountField: string = "clickCount";
+  public static readonly mouseCommandTypes: Readonly<Record<IWebViewMouseEvent["type"], string>> = { mouseDown: "mousePressed", mouseUp: "mouseReleased", mouseMove: "mouseMoved" };
+  public static readonly mouseButtonBits: Readonly<Record<NonNullable<MouseInputEvent["button"]>, number>> = { left: 1, right: 2, middle: 4 };
+  public static readonly mouseModifierBits: ReadonlyMap<NonNullable<MouseInputEvent["modifiers"]>[number], number> = new Map([["alt", 1], ["control", 2], ["meta", 4], ["shift", 8]] as const);
   public static readonly mouseModifiers: readonly NonNullable<MouseInputEvent["modifiers"]>[number][] = ["shift", "control", "alt", "meta"];
   public static readonly nonActivatingKeys: readonly string[] = ["Escape", "Accel", "Alt", "AltGraph", "CapsLock", "Control", "Fn", "FnLock", "Hyper", "Meta", "NumLock", "ScrollLock", "Shift", "ShiftLevel5", "Super", "Symbol", "SymbolLock"];
-  public static readonly relayedPressTypes: ReadonlyMap<string, string> = new Map([["Input.dispatchMouseEvent", "mousePressed"], [Resources.dispatchTouchEventMethod, "touchStart"]]);
-  public static readonly relayedReleaseTypes: ReadonlyMap<string, string> = new Map([["Input.dispatchMouseEvent", "mouseReleased"]]);
+  public static readonly relayedPressTypes: ReadonlyMap<string, string> = new Map([[Resources.dispatchMouseEventMethod, "mousePressed"], [Resources.dispatchTouchEventMethod, "touchStart"]]);
+  public static readonly relayedReleaseTypes: ReadonlyMap<string, string> = new Map([[Resources.dispatchMouseEventMethod, "mouseReleased"]]);
   public static readonly touchPointsField: string = "touchPoints";
   public static readonly touchPointIdField: string = "id";
-  public static readonly pressFreeInputMethods: readonly string[] = ["Input.dispatchMouseEvent", "Input.dispatchTouchEvent", "Input.dispatchKeyEvent", "Input.insertText"];
+  public static readonly pressFreeInputMethods: readonly string[] = [Resources.dispatchMouseEventMethod, "Input.dispatchTouchEvent", "Input.dispatchKeyEvent", "Input.insertText"];
   public static readonly inputStartKind: string = "Start";
   public static readonly inputEndKind: string = "End";
   public static readonly inputPressKind: string = "Press";
@@ -640,6 +654,7 @@ export class Resources {
   public static readonly refreshZoomStep: number = 1.001;
   public static readonly windowReturnMilliseconds: number = 2000;
   public static readonly recentInputMilliseconds: number = 5000;
+  public static readonly pressOrderMilliseconds: number = 5000;
   public static readonly fromPressField: string = "fromPress";
   public static readonly fromLinkField: string = "fromLink";
   public static readonly linkBinding: string = "noldovaNoteLink";

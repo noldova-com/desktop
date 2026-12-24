@@ -4084,6 +4084,11 @@ export interface IWebViewInputEvent {
   readonly key?: string;
 
   /**
+   * A mouse event's distance from the left edge of the screen, in pixels, the same whichever of the page's frames the pointer is over; other events have none.
+   */
+  readonly globalX?: number;
+
+  /**
    * A mouse event's distance from the top of the screen, in pixels, the same whichever of the page's frames the pointer is over; other events have none.
    */
   readonly globalY?: number;
@@ -4102,6 +4107,16 @@ export interface IWebViewPointerEvent extends IWebViewInputEvent {
    * The pointer's vertical position in the view, in device-independent pixels whatever the page's zoom.
    */
   readonly y: number;
+
+  /**
+   * The button that went down or came up, or that a moving pointer holds, such as `left`; `none` for a move without one.
+   */
+  readonly button?: string;
+
+  /**
+   * The number of presses in a row the button makes, 1 for a single click and 2 for a double click; 0 for a move.
+   */
+  readonly clickCount?: number;
 }
 
 /**
@@ -4129,9 +4144,9 @@ export interface IWebViewKeyEvent {
  */
 export interface IWebViewMouseEvent {
   /**
-   * The event's type: a button going down or coming up.
+   * The event's type: a button going down or coming up, or the pointer moving.
    */
-  readonly type: "mouseDown" | "mouseUp";
+  readonly type: "mouseDown" | "mouseUp" | "mouseMove";
 
   /**
    * The distance in pixels from the page's left edge.
@@ -4813,10 +4828,10 @@ export interface IWebViewContents {
    * Listens for each mouse event before the engine sends it to the page's main frame or any of its frames, the person's and the debugger's alike.
    *
    * @param event The event's name.
-   * @param listener Receives Electron's event and the mouse event.
+   * @param listener Receives Electron's event, which keeps the mouse event from the page when prevented, and the mouse event.
    * @returns Electron's own return value, which the main process does not use.
    */
-  on(event: "before-mouse-event", listener: (event: unknown, input: IWebViewPointerEvent) => void): unknown;
+  on(event: "before-mouse-event", listener: (event: IPreventableEvent, input: IWebViewPointerEvent) => void): unknown;
 
   /**
    * Listens for a site or a proxy asking for credentials, which the listener answers.
@@ -5706,6 +5721,26 @@ export interface IWindowContents {
    * ```
    */
   on(event: "before-input-event", listener: (event: IPreventableEvent, input: IWebViewInput) => void): unknown;
+
+  /**
+   * Listens for each mouse event before the window's own page gets it, but not for those a web view's page gets.
+   *
+   * @param event The event's name.
+   * @param listener Receives Electron's event, which keeps the mouse event from the page when prevented, and the mouse event.
+   * @returns Electron's own return value, which the main process does not use.
+   * @example
+   * ```ts
+   * import type { IWindowContents } from "@noldova/desktop.electron";
+   *
+   * export function countPresses(contents: IWindowContents, count: () => void): void {
+   *   contents.on("before-mouse-event", (_event, input) => {
+   *     if (input.type === "mouseDown")
+   *       count();
+   *   });
+   * }
+   * ```
+   */
+  on(event: "before-mouse-event", listener: (event: IPreventableEvent, input: IWebViewPointerEvent) => void): unknown;
 
   /**
    * Listens for the page asking for a context menu, which Electron reports only when the page did not cancel the

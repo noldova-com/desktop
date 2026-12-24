@@ -34,6 +34,8 @@ import type { IWebViewInputEvent } from "../interfaces/i-web-view-input-event.js
 import type { IWebViewMenuParams } from "../interfaces/i-web-view-menu-params.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permission-request.js";
+import type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-event.js";
+import type { IWebViewPressTarget } from "../interfaces/i-web-view-press-target.js";
 import type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewRequestAnswer } from "../interfaces/i-web-view-request-answer.js";
@@ -69,12 +71,13 @@ import { WebViewKeyInput } from "./web-view-key-input.js";
 import { WebViewMenu } from "./web-view-menu.js";
 import type { WebViewOriginCheck } from "./web-view-origin-check.js";
 import { WebViewPopUpAddresses } from "./web-view-pop-up-addresses.js";
+import type { WebViewPressOrder } from "./web-view-press-order.js";
 import { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
 import { WebViewSessionKeeper } from "./web-view-session-keeper.js";
 import { WebViewSiteUse } from "./web-view-site-use.js";
 
-export class OpenWebView {
+export class OpenWebView implements IWebViewPressTarget {
   private readonly session: IWebViewSession;
   private readonly check: WebViewOriginCheck;
   private readonly declaration: WebViewDeclaration;
@@ -115,6 +118,8 @@ export class OpenWebView {
   private readonly favicon: WebViewFavicon;
   private readonly menu: WebViewMenu;
   private readonly dismissal: WebViewDismissal;
+  private readonly pressOrder: WebViewPressOrder;
+  private sentMouseEvents: number = 0;
   private windowRequests: readonly number[] = [];
   private refusals: ReadonlyMap<string, number> = new Map();
   private lastInput: number | undefined;
@@ -221,7 +226,8 @@ export class OpenWebView {
     keeper: WebViewSessionKeeper,
     privacyGuard: WebViewPrivacyGuard,
     printGuard: WebViewPrintGuard,
-    openPopUp: (window: IPopUpWindow) => void) {
+    openPopUp: (window: IPopUpWindow) => void,
+    pressOrder: WebViewPressOrder) {
     this.info = info;
     this.windowId = windowId;
     this.partition = partition;
@@ -245,6 +251,7 @@ export class OpenWebView {
     this.privacyGuard = privacyGuard;
     this.printGuard = printGuard;
     this.openPopUp = openPopUp;
+    this.pressOrder = pressOrder;
     this.frameSessions = new WebViewFrameSessions(info.id, privacyGuard, printGuard, log);
     const hasRequestEnds = !Object.isUndefined(session.onRequestEnded);
     this.commit = new WebViewCommit(waitAsync, hasRequestEnds);
@@ -265,6 +272,10 @@ export class OpenWebView {
 
   public get contents(): IWebViewContents | null {
     return this.guest;
+  }
+
+  public get contentsId(): number | null {
+    return this.guest?.id ?? null;
   }
 
   public get isRestorable(): boolean {
@@ -338,6 +349,8 @@ export class OpenWebView {
       this.releaseCalls();
     }
     this.guest = guest;
+    this.pressOrder.forget(this);
+    this.sentMouseEvents = 0;
     this.siteUse.noteDocument(guest.getURL());
     const ready = Promise.withResolvers<void>();
     this.pageReady = ready.promise;
@@ -603,9 +616,14 @@ export class OpenWebView {
   }
 
   public deliverPress(event: IWebViewMouseEvent): void {
+    this.pressOrder.relay(this, event);
+  }
+
+  public sendMouse(event: IWebViewMouseEvent): void {
     const guest = this.guest;
     if (Object.isNull(guest))
       return;
+    this.sentMouseEvents += 1;
     guest.sendMouseEvent(event);
     if (event.type === Resources.mouseUpType)
       this.askRefocus(guest);
@@ -1063,9 +1081,13 @@ export class OpenWebView {
       if (this.isBound(guest))
         this.hearInput(guest, input);
     });
-    guest.on(Resources.beforeMouseEvent, (_event, input) => {
+    guest.on(Resources.beforeMouseEvent, (event, input) => {
       if (!this.isBound(guest))
         return;
+      if (this.isHeld(input)) {
+        event.preventDefault();
+        return;
+      }
       this.notePointer(input);
       if (Resources.everyFrameMouseTypes.includes(input.type)) {
         this.menu.notePress(input);
@@ -1936,6 +1958,15 @@ export class OpenWebView {
       this.relayedReleases = this.relayedReleases.slice(1);
     else
       this.askRefocus(guest);
+  }
+
+  private isHeld(input: IWebViewPointerEvent): boolean {
+    if (!Resources.heldMouseTypes.some(t => t === input.type))
+      return false;
+    if (this.sentMouseEvents === 0)
+      return this.relayedInputs === 0 && this.pressOrder.hold(this, input);
+    this.sentMouseEvents -= 1;
+    return false;
   }
 
   private askRefocus(guest: IWebViewContents): void {

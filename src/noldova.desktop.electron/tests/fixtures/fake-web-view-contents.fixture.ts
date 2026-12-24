@@ -295,14 +295,14 @@ export class FakeWebViewContents implements IWebViewContents {
 
   public inputInPage(type: string, key: string = String.empty): void {
     if (FakeWebViewContents.MOUSE_TYPES.includes(type))
-      this.listeners.emit("before-mouse-event", {}, { type });
+      this.listeners.emit("before-mouse-event", new FakePreventableEvent(), { type });
     if (FakeWebViewContents.KEY_TYPES.includes(type))
       this.keyInFrame(type, key);
     this.listeners.emit("input-event", {}, { type, key });
   }
 
   public mouseInFrame(type: string, globalY?: number, y: number = 0): void {
-    this.listeners.emit("before-mouse-event", {}, { type, ...Object.isUndefined(globalY) ? {} : { y, globalY } });
+    this.listeners.emit("before-mouse-event", new FakePreventableEvent(), { type, ...Object.isUndefined(globalY) ? {} : { y, globalY } });
   }
 
   public keyInFrame(type: string, key: string): void {
