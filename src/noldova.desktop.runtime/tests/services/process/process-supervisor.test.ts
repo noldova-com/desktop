@@ -655,6 +655,7 @@ export class NodePtyTerminalsTests {
     const output = NodePtyTerminalsTests.collect(printing);
     await ProcessSupervisorFixture.outputAsync(printing, output, () => output().includes(JSON.stringify(["printed"])));
     await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await processes.saveRecordsAsync();
     await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
     Assert.isTrue(printed.isClean, `The printing program exited with ${printed.code} ${printed.signal}.`);
@@ -1341,6 +1342,7 @@ export class ProcessSupervisorTerminalsTests {
     const exit = await terminal.exited;
     await ProcessSupervisorFixture.outputAsync(terminal, output, () => output().includes("\n"));
     await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await processes.saveRecordsAsync();
     await ProcessSupervisorFixture.recordsRemovedAsync(settings);
     const [options] = library.options;
 
@@ -1499,6 +1501,7 @@ export class ProcessSupervisorTerminalsTests {
     const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTerminalsTests.request(library, folder.path, [ProgramFixture.EXIT, "3"]));
     await WaitFixture.reachAsync("the terminal's exit", () => terminal.hasExited);
     await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await processes.saveRecordsAsync();
     await ProcessSupervisorFixture.recordsRemovedAsync(settings);
     const exit = await terminal.exited;
     const ended = await terminal.stopAsync();
@@ -1910,6 +1913,7 @@ export class ProcessSupervisorTerminalsTests {
     const laterOtherProbes = probes.filter(t => t === windows.pid).length;
     windows.exit({ exitCode: 0 });
     await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await processes.saveRecordsAsync();
     await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
     Assert.areEqual("null null", `${exit.code} ${exit.signal}`);
@@ -1987,6 +1991,7 @@ export class ProcessSupervisorTerminalsTests {
     terminal.pause();
     const exit = await ProcessSupervisorFixture.exitedAsync(terminal, () => `The diagnostics said ${JSON.stringify(settings.diagnostics.text)}; the library was called with ${library.calls.join(",")}.`);
     await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await processes.saveRecordsAsync();
     await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
     Assert.areEqual("null null", `${exit.code} ${exit.signal}`);
