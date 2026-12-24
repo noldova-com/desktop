@@ -110,15 +110,12 @@ export class WebViewEngineFolderTests {
   @TestMethod
   public listsNothingAndLogsWhyWhenTheProfileIsUnknown(): void {
     const logged: string[] = [];
-    const folder = new WebViewEngineFolder({
-      getPath: () => {
-        throw new Error("no profile");
-      },
-      setPath: () => undefined
-    }, t => logged.push(t));
+    const app = new FakeApplicationHost(true, false);
+    app.sessionData = null;
+    const folder = new WebViewEngineFolder(app, t => logged.push(t));
 
     Assert.areEqual(0, folder.list().length);
-    Assert.areEqual("A file the engine left of a web view's download could not be removed: Error: no profile", logged.join());
+    Assert.areEqual("A file the engine left of a web view's download could not be removed: Error: Failed to get 'sessionData' path", logged.join());
   }
 
   private static async runAsync(run: (app: FakeApplicationHost, folder: WebViewEngineFolder, logged: string[], profile: string) => Promise<void>): Promise<void> {

@@ -24,6 +24,7 @@ import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 const host = "127.0.0.1";
 const half = 262_144;
 const body = Buffer.from(Array.from({ length: half * 2 }, (_, index) => index % 251));
+const engineFilePattern = process.platform === "win32" ? /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp$/u : /^\.[A-Za-z0-9.-]+\.[A-Za-z0-9]{6}$/u;
 const linksPage = "<!doctype html><title>Files</title><a id=\"report\" href=\"/report.txt\" download>Report</a>"
   + "<a id=\"slow\" href=\"/slow.bin\" download>Slow</a>";
 
@@ -344,23 +345,24 @@ test.describe("web view downloads", () => {
     const engine = await locateEngineFolderAsync(mainProcess);
     await permitAsync(window, "Refuse");
     const seen = await mainProcess.application.evaluateHandle(({ webContents }, folders) => {
-      const counts: number[][] = [];
+      const names: string[][] = [];
       const files = process.getBuiltinModule("node:fs");
       const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
       first?.session.on("will-download", () => {
         const limit = Date.now() + 20000;
-        let found = folders.map(t => files.readdirSync(t).length);
-        while (found.every(t => t === 0) && Date.now() < limit)
-          found = folders.map(t => files.readdirSync(t).length);
-        counts.push(found);
+        let found = folders.map(t => files.readdirSync(t).join());
+        while (found.every(t => t === "") && Date.now() < limit)
+          found = folders.map(t => files.readdirSync(t).join());
+        names.push(found);
       });
-      return counts;
+      return names;
     }, [folder, engine]);
 
     for (const link of ["report", "slow"])
       await followAsync(mainProcess, link);
 
-    await expect.poll(() => seen.jsonValue()).toEqual([[0, 1], [0, 1]]);
+    const engineFile: unknown = expect.stringMatching(engineFilePattern);
+    await expect.poll(() => seen.jsonValue()).toEqual([[String.empty, engineFile], [String.empty, engineFile]]);
     await expect.poll(() => readdir(engine)).toEqual([]);
     expect(await readdir(folder)).toEqual([]);
     await expectPrivateAsync(engine, mainProcess.root);
