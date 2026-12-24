@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { mock } from "node:test";
 
@@ -73,6 +75,34 @@ export class RuntimeHostSettingsTests {
       const notices = events.filter(t => t.name.equals(ShellEvents.notifications)).flatMap(t => NotificationBroadcast.fromJson(t.payload).notifications);
       Assert.areEqual("desktop.settingNotSaved: Back to the last saved value: Mode (Appearance).", [...new Set(notices.map(t => `${t.post.kind.text}: ${String(t.post.text)}`))].join("|"));
       Assert.isTrue(RuntimeHostSettingsTests.readMode(fixture) !== "\"Dark\"");
+    });
+  }
+
+  @TestMethod
+  public tellsTheNextStartOnceOfAChangeThatFailedToSaveAtTheStop(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      using held = new HeldWriterFixture();
+      const record = path.join(fixture.dataDirectory.logsFolder, "unsaved-settings.json");
+      const first = await fixture.startAsync(30_000, await fixture.writeModulesAsync([]));
+      const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      await RuntimeHostSettingsTests.changeAndStopAsync(connection, held);
+      held.fail();
+      held.release();
+      await first.waitForStopAsync();
+      held.recover();
+      const isKept = existsSync(record);
+
+      const next = await fixture.startAsync(30_000, await fixture.writeModulesAsync([]));
+      await fixture.handshakeAsync("cli", RuntimeBuild.identity);
+      const isKeptUntilTheAppConnects = existsSync(record);
+      await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      const isTold = await WaitFixture.untilAsync(() => next.notifications.list.notifications.length === 1, RuntimeHostSettingsTests.WAIT_LIMIT, 1);
+      const told = next.notifications.list.notifications.map(t => `${t.post.title}: ${String(t.post.text)}`).join("|");
+      next.requestStop("test");
+      await next.waitForStopAsync();
+
+      Assert.areEqual("true true true false", [isKept, isKeptUntilTheAppConnects, isTold, existsSync(record)].join(" "));
+      Assert.areEqual("Couldn't save a setting: Back to the last saved value: Mode (Appearance).", told);
     });
   }
 
