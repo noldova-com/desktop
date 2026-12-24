@@ -399,7 +399,8 @@ export class ModuleHost {
         const settles = part.settlesRestore === true;
         await this.restoreDatabaseAsync(declaration.id, part.migrations, settles);
         database = await ModuleDatabase.openAsync(this.dataDirectory, declaration.id, part.migrations, new Date(), this.diagnostics, this.madeBackups, this.progress,
-          declaration.displayName, t => this.onDatabaseDamaged(declaration.id, t));
+          declaration.displayName, t => this.onDatabaseDamaged(declaration.id, t),
+          () => settles ? this.findRestorableAsync(declaration.id) : Promise.resolve(null));
         if (!settles)
           ModuleHost.requireSettled(database, this.dataDirectory.locateModuleDatabase(declaration.id));
       }

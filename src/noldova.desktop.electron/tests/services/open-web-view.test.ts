@@ -3066,6 +3066,32 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("mousePressed", "mouseDown")
+  @TestData("mouseReleased", "mouseUp")
+  @TestData("mouseMoved", "mouseMove")
+  @TestData("mouseWheel", "mouseWheel")
+  public async givesThePageAnAgentsMouseEventAndTheHeldOneSentRightAfterItEachAtItsOwnPoint(command: string, type: string): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
+    const { contents } = harness;
+    const answer = Promise.withResolvers<unknown>();
+    const reply = Promise.withResolvers<unknown>();
+    harness.pressOrder.noteWindow({ type: "mouseDown", button: "left", clickCount: 1, x: 250, y: 160 }, () => answer.promise);
+    OpenWebViewTests.holdDrag(contents);
+    contents.debugger.replies.set(OpenWebViewTests.MOUSE, () => reply.promise);
+    const relaying = harness.open.sendAsync(1, OpenWebViewTests.MOUSE, { type: command, x: 1, y: 2 }, 1000);
+    await Condition.waitAsync(() => contents.debugger.methods().includes(OpenWebViewTests.MOUSE));
+    answer.resolve([{ id: contents.id, x: 200, y: 100 }]);
+    await Condition.waitAsync(() => contents.mouseEvents.length === 3);
+    const agents = contents.prevent("before-mouse-event", { type, x: 1, y: 2 });
+    const held = contents.mouseEvents.find(t => t.type === type) ?? contents.mouseEvents[0];
+    const persons = contents.prevent("before-mouse-event", { type: held?.type, x: held?.x, y: held?.y });
+    reply.resolve({});
+    await relaying;
+
+    Assert.areEqual("false,false", [agents, persons].join(","));
+  }
+
+  @TestMethod
   public async holdsThePersonsPressBehindOneOfTheWindowsButNotAnAgentsAndCountsItOnceWhenItGoesOn(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
     harness.contents.onMouseEvent = event => void harness.contents.prevent("before-mouse-event", event);

@@ -59,6 +59,7 @@ export class ProcessRecordStoreTests {
     const held = JSON.stringify(settings.database.readAll(ProcessRecordStoreTests.ALL));
 
     const renewing = mock.method(ProcessRecordStore.prototype, "markSeen");
+    const readRenewals = (): readonly number[] => renewing.mock.calls.filter(t => t.arguments[0].some(record => record.processId === earlier.processId)).map(t => t.arguments[1]);
     let running = String.empty;
     let isUnchanged = false;
     let renewed = 0;
@@ -67,10 +68,10 @@ export class ProcessRecordStoreTests {
       const owned = await ProcessRecordStoreTests.startAsync(processes, folder.path);
       await ProgramFixture.readLineAsync(owned);
       await owned.stopAsync();
-      const before = renewing.mock.callCount();
-      await ProcessSupervisorFixture.waitForAsync(() => renewing.mock.callCount() > before);
+      const before = readRenewals().length;
+      await ProcessSupervisorFixture.waitForAsync(() => readRenewals().length > before);
       renewing.mock.mockImplementation(() => undefined);
-      renewed = Number(renewing.mock.calls.at(-1)?.arguments[1]);
+      renewed = Number(readRenewals().at(-1));
       running = processes.programs.map(t => t.processId).join(",");
       isUnchanged = held === JSON.stringify(settings.database.readAll(ProcessRecordStoreTests.ALL));
       holder.exec("COMMIT");

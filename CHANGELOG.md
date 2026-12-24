@@ -4,6 +4,29 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.73
+
+A module or an app must act only in this case:
+- Code with its own implementation of one of these interfaces, such as a test's stand-in, follows the change:
+  - `IBackgroundSaves` has the new call `eraseDeletedAsync` (#1187)
+  - `setPath` in `IApplicationHost` also takes `downloads`, and `defaultSession` in `ISessionHost` also tells of the downloads that start, as the new `IDownloadHost` says (#1185)
+
+**Web views**
+
+- An agent's press is no longer lost when it crosses a press of the person that the app holds until the window has answered (#1193, #1191).
+  Both presses reach the page, each at its own point.
+- A download that is refused no longer touches the person's downloads folder, not even for a moment (#1185, #1180).
+  The engine starts each download in a folder of the app's own that only the person can read, and an allowed download goes to its place from there, with its name, its mark as a file from the internet and Resume as before.
+  When that place is on another drive, a download stops after 64 MiB while its save dialog is open, and goes on once the person has chosen.
+
+**Module databases**
+
+- A module can erase what deleted rows left in its database's file: `IBackgroundSaves.eraseDeletedAsync` rewrites the file, empties its log and answers with an `EraseOutcome` (#1187, #1166).
+  Only `Erased` says that neither holds the deleted text any more.
+  New saves wait meanwhile, about 2 to 7 seconds for 900 MB and minutes for 10 GB, so a module calls it only when a person asks for their data to be gone.
+  Backups made earlier still hold the deleted text.
+- The documentation no longer says that `secure_delete` or `reclaimSpaceAsync` alone removes all of a deleted row's text from the file (#1187).
+
 ## 0.0.72
 
 An app must act on one point:

@@ -19,11 +19,16 @@ export class DatabaseDamage {
   private readonly name: string;
   private readonly file: string;
   private readonly report: (damage: DatabaseDamagedException) => void;
+  private isMetValue: boolean = false;
 
   public constructor(name: string, file: string, report: (damage: DatabaseDamagedException) => void) {
     this.name = name;
     this.file = file;
     this.report = report;
+  }
+
+  public get isMet(): boolean {
+    return this.isMetValue;
   }
 
   public describe(error: unknown): unknown {
@@ -34,6 +39,7 @@ export class DatabaseDamage {
     if (Object.isNull(errcode))
       return error;
     const damage = new DatabaseDamagedException(this.name, this.file, errcode, DatabaseIo.textOf(failure), new ExceptionOptions(error));
+    this.isMetValue = true;
     this.report(damage);
     return damage;
   }

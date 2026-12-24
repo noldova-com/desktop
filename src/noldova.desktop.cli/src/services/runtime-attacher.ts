@@ -35,10 +35,12 @@ export class RuntimeAttacher {
   private static readonly QUIET: IRuntimeClientListener = { onEvent: () => undefined, onDisconnected: () => undefined };
 
   private readonly context: CliContext;
+  private readonly now: () => number;
   private isUpdatingValue: boolean = false;
 
-  public constructor(context: CliContext) {
+  public constructor(context: CliContext, now: () => number = () => Date.now()) {
     this.context = context;
+    this.now = now;
   }
 
   public get isUpdating(): boolean {
@@ -59,7 +61,7 @@ export class RuntimeAttacher {
     listener: IRuntimeClientListener = RuntimeAttacher.QUIET): Promise<RuntimeClient> {
     const installation = this.createInstallation(deviceDirectory);
     const launcher = this.createLauncher(installation, directory);
-    const deadline = Date.now() + this.context.updateWaitMilliseconds;
+    const deadline = this.now() + this.context.updateWaitMilliseconds;
     const watch = new InstallationWatch(installation.folder, t => this.context.error.write(`${t}${Resources.lineEnd}`), this.context.platform);
     try {
       for (;;) {
@@ -67,10 +69,10 @@ export class RuntimeAttacher {
           return await this.connectAsync(launcher, clientName, options, listener);
         }
         catch (error) {
-          if (!RuntimeAttacher.isUpdateUnderWay(error) || Date.now() >= deadline)
+          if (!RuntimeAttacher.isUpdateUnderWay(error) || this.now() >= deadline)
             throw error;
         }
-        await watch.waitAsync(deadline - Date.now());
+        await watch.waitAsync(deadline - this.now());
       }
     }
     finally {

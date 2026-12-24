@@ -34,10 +34,10 @@ export class DatabaseRestoreService {
   public readonly isAsking: Signal<boolean> = this.isAskingValue.asReadonly();
 
   public ask(moduleId: string, backupMadeAt: string): void {
-    if (this.isAskingValue())
+    if (!Object.isNull(this.questionValue()))
       return;
     this.questionValue.set(new RestoreQuestion(moduleId, this.moduleStatus.nameOf(moduleId), backupMadeAt, [], []));
-    this.dialog ??= this.dialogs.open(RestoreDialogComponent, Resources.restoreCancelFocusSelector);
+    this.dialog = this.dialogs.open(RestoreDialogComponent, Resources.restoreCancelFocusSelector);
   }
 
   public cancel(): void {

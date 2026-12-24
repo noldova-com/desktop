@@ -20,6 +20,7 @@ import { CommandSearchFixture } from "./command-search.fixture.ts";
 import type { MainProcessFixture } from "./main-process.fixture.ts";
 import { PageBridgeFixture } from "./page-bridge.fixture.ts";
 import { SpellingCheckFixture } from "./spelling-check.fixture.ts";
+import { ViewPressFixture } from "./view-press.fixture.ts";
 
 export class WebViewMenuFixture {
   private static readonly HOST: string = "127.0.0.1";
@@ -145,12 +146,8 @@ export class WebViewMenuFixture {
     expect(await this.readAsync(SpellingCheckFixture.SETTLED)).toBe(true);
   }
 
-  public pressAsync(x: number, y: number): Promise<void> {
-    return this.mainProcess.application.evaluate(({ webContents }, point) => {
-      const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-      for (const type of ["mouseDown", "mouseUp"] as const)
-        first?.sendInputEvent({ type, x: point.x, y: point.y, button: "right", clickCount: 1 });
-    }, { x, y });
+  public async pressAsync(x: number, y: number): Promise<void> {
+    expect(await new ViewPressFixture(this.mainProcess).pressAsync(null, x, y, "right")).toBe(true);
   }
 
   public async clickAsync(x: number, y: number, button: "left" | "right" = "right"): Promise<void> {
