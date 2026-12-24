@@ -229,7 +229,7 @@ export class MainProcess {
     });
     this.services = new MainProcessServices(options, this.windows, this.runtime, this.device);
     this.webViews = new WebViewBridge(options, this.windows, this.runtime, this.services.shellOpener,
-      this.services.protectedStorage, () => this.phase.isReady && !Object.isNull(this.startup.connection));
+      this.services.engineFolder, this.services.protectedStorage, () => this.phase.isReady && !Object.isNull(this.startup.connection));
     this.controls = new WindowControls(electron.menu, settings, this.windows, options.spelling, t => log.write(t));
     this.layout = new LayoutKeeper(this.windows, this.runtime, this.device, t => log.write(t));
     this.router = new IpcRouter(electron.ipcMain, this.windows, {
@@ -493,6 +493,8 @@ export class MainProcess {
     this.device.begin(this.options.readDeviceAsync(this.options.deviceFolder), t => log.write(t));
     session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     session.setPermissionCheckHandler(() => false);
+    session.on(Resources.willDownloadEvent, (_event, item) => this.webViews.downloads.watch(item));
+    this.services.engineFolder.remove(this.services.engineFolder.list());
     this.router.listen();
     electron.app.on(Resources.activateEvent, () => {
       if (this.phase.hasPassedBarrier && !this.isReleased && this.windows.size === 0 && !this.quits.isQuitting)

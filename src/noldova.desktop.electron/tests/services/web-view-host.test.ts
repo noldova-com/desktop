@@ -45,6 +45,7 @@ import type { FakeWebView } from "../fixtures/fake-web-view.fixture.js";
 import type { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
 import { FakeWebViewFrame } from "../fixtures/fake-web-view-frame.fixture.js";
 import { FakeWebViewEngine } from "../fixtures/fake-web-view-engine.fixture.js";
+import { FakeWebViewEngineFolder } from "../fixtures/fake-web-view-engine-folder.fixture.js";
 import { FakeWebViewFilterCaller } from "../fixtures/fake-web-view-filter-caller.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import type { SentDebuggerCommand } from "../fixtures/sent-debugger-command.fixture.js";
@@ -3747,7 +3748,7 @@ export class WebViewHostTests {
     const environment = new FakeMainProcessEnvironment("linux");
     const opener = new ShellOpener(new FakeShellHost(), "linux", environment.files, "logs", "backups", "licenses", () => undefined);
     const mark = new WebViewDownloadMark(environment, environment.programs, () => undefined);
-    return new WebViewDownloadRegistry(opener, mark, { link, open, renameSync, rm, rmSync, rmdir, rmdirSync, stat, statfs, waitSync: () => undefined }, () => null, () => downloadsFolder, () => 0,
+    return new WebViewDownloadRegistry(opener, mark, { link, open, renameSync, rm, rmSync, rmdir, rmdirSync, stat, statfs, waitSync: () => undefined }, () => null, new FakeWebViewEngineFolder(() => downloadsFolder), () => 0,
       () => Promise.resolve(), () => Promise.resolve(null), () => undefined, () => undefined, () => undefined);
   }
 

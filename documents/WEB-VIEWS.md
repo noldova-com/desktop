@@ -411,6 +411,13 @@ A view is opened with one of three choices for the files its page downloads, a `
 | `ToDownloads` | Saves each file in the person's downloads folder without asking, under a free name, such as `report (1).pdf`, so it never replaces a file. When the system names no downloads folder, or the folder can't take a file, the download is refused. |
 
 - `handle.setDownloadsAsync(choice)` changes the choice while the view is open, from its next download on.
+- The engine writes a download's first bytes before the host decides on it, so it does that in a folder of the app's own, `downloads` in its profile, which only the person can read.
+  A refused download so never touches the person's downloads folder.
+  The engine removes the file of a refused download itself; the host removes what is still there 5 seconds later, once no save dialog is open, and what a crash left as the app starts, and only files with the engine's own names.
+  An allowed one goes to its place at once, also on another drive.
+  With `Ask`, the engine goes on writing there while the person chooses; when the downloads folder is on another drive, it stops after 64 MiB until they have, so little is left to copy.
+  `DiskFull` is also said when the drive of the app's own folder is the full one.
+  When the app can't use its own folder, the engine keeps using the downloads folder, and the app's log says so.
 - With `ToDownloads`, the engine writes into a folder of the download's own inside the downloads folder, whose name starts with `.download-`.
   The host puts the finished file under its final name only when that name is free at that moment, and tries the next number otherwise.
   It does so with a hard link, which never replaces a file, even one another program creates meanwhile; a folder that takes none, such as on an exFAT drive, gets the file moved instead, never copied, so a file under its final name is always whole.

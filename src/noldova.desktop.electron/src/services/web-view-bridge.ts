@@ -37,6 +37,7 @@ import { SynchronousWait } from "./synchronous-wait.js";
 import { WebViewDownloadDialog } from "./web-view-download-dialog.js";
 import { WebViewDownloadMark } from "./web-view-download-mark.js";
 import { WebViewDownloadRegistry } from "./web-view-download-registry.js";
+import type { WebViewEngineFolder } from "./web-view-engine-folder.js";
 import { WebViewFilterCaller } from "./web-view-filter-caller.js";
 import { WebViewHost } from "./web-view-host.js";
 import { WebViewOriginCheck } from "./web-view-origin-check.js";
@@ -55,7 +56,7 @@ export class WebViewBridge {
   private blockedSerial: number = -1;
   private connection: object | null = null;
 
-  public constructor(options: IMainProcessOptions, windows: WindowRegistry, runtime: RuntimeCaller, opener: ShellOpener, storage: ProtectedStorage,
+  public constructor(options: IMainProcessOptions, windows: WindowRegistry, runtime: RuntimeCaller, opener: ShellOpener, engineFolder: WebViewEngineFolder, storage: ProtectedStorage,
     isReady: () => boolean) {
     this.process = options.process;
     this.windows = windows;
@@ -67,7 +68,7 @@ export class WebViewBridge {
     const dialog = new WebViewDownloadDialog(options.electron.dialog, t => windows.find(t));
     this.downloads = new WebViewDownloadRegistry(opener, new WebViewDownloadMark(options.process, options.process.programs, log),
       { link, open, renameSync, rm, rmSync, rmdir, rmdirSync, stat, statfs, waitSync: SynchronousWait.wait }, t => windows.find(t),
-      () => app.getPath(Resources.downloadsPath), () => webViews.now(),
+      engineFolder, () => webViews.now(),
       t => webViews.waitAsync(t, new AbortController().signal),
       (windowId, defaultPath) => dialog.askAsync(windowId, defaultPath), (windowId, event) => this.sendEvent(windowId, event),
       t => this.host.tellRuntime(t), log);

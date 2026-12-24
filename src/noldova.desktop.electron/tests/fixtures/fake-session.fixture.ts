@@ -6,14 +6,26 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { ISpellCheckHost } from "@noldova/desktop.electron";
+import type { IDownloadHost, ISpellCheckHost, IWebViewDownloadItem } from "@noldova/desktop.electron";
 
 import { FakePermissionHost } from "./fake-permission-host.fixture.js";
+import { ListenerRegistry } from "./listener-registry.fixture.js";
 
-export class FakeSession extends FakePermissionHost implements ISpellCheckHost {
+export class FakeSession extends FakePermissionHost implements IDownloadHost, ISpellCheckHost {
+  private readonly listeners: ListenerRegistry = new ListenerRegistry();
+
   public readonly spellCalls: string[] = [];
   public isSpellChecking: boolean = true;
   public refusal: Error | null = null;
+
+  public on(event: "will-download", listener: (event: unknown, item: IWebViewDownloadItem) => void): this {
+    this.listeners.add(event, listener);
+    return this;
+  }
+
+  public download(item: IWebViewDownloadItem): void {
+    this.listeners.emit("will-download", {}, item);
+  }
 
   public setSpellCheckerEnabled(isEnabled: boolean): void {
     this.spellCalls.push(`enabled ${isEnabled}`);

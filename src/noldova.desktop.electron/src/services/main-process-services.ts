@@ -25,11 +25,13 @@ import { SecretAnswerer } from "./secret-answerer.js";
 import { SharedFileServer } from "./shared-file-server.js";
 import { ShellOpener } from "./shell-opener.js";
 import { TrashAnswerer } from "./trash-answerer.js";
+import { WebViewEngineFolder } from "./web-view-engine-folder.js";
 
 export class MainProcessServices {
   public readonly sharedFiles: SharedFileServer;
   public readonly clipboard: ClipboardCopier;
   public readonly shellOpener: ShellOpener;
+  public readonly engineFolder: WebViewEngineFolder;
   public readonly fileDialogs: FileDialogs;
   public readonly commandInstaller: CommandInstaller;
   public readonly protectedStorage: ProtectedStorage;
@@ -43,9 +45,10 @@ export class MainProcessServices {
     this.clipboard = new ClipboardCopier(electron.clipboard, process.homeFolder, dataDirectory.root, t => log.write(t));
     this.shellOpener = new ShellOpener(electron.shell, process.platform, process.files, dataDirectory.logsFolder, dataDirectory.backupsFolder,
       path.join(process.resourcesFolder, Resources.licensesFolder), t => log.write(t));
+    this.engineFolder = new WebViewEngineFolder(electron.app, t => log.write(t));
     this.fileDialogs = new FileDialogs(electron.dialog, windows,
       new FileGrantIssuer(dataDirectory.stagedFolder, process.platform, process.files, t => runtime.callAsync(ShellMethods.grantFile, t.toJson())), runtime,
-      () => electron.app.getPath(Resources.downloadsPath), t => log.write(t));
+      () => this.engineFolder.readPersonFolder(), t => log.write(t));
     this.commandInstaller = new CommandInstaller(electron.dialog, process.platform, process.execPath, t => options.createPathCommand(t), t => log.write(t));
     this.protectedStorage = new ProtectedStorage(electron.safeStorage, process.platform);
     this.secrets = new SecretAnswerer(this.protectedStorage, () => device.readAsync(), runtime, t => log.write(t));

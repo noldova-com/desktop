@@ -68,7 +68,10 @@ export class FakeApplicationHost implements IApplicationHost {
   public setPath(name: string, path: string): void {
     if (!Object.isNull(this.pathFailure))
       throw this.pathFailure;
-    this.calls.push(this.refuseAfterReady(`setPath ${name} ${path}`));
+    if (name === "downloads")
+      this.downloads = path;
+    else
+      this.calls.push(this.refuseAfterReady(`setPath ${name} ${path}`));
   }
 
   public getPath(name: string): string {

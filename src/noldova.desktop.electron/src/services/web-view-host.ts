@@ -167,6 +167,7 @@ export class WebViewHost {
     if (Object.isUndefined(declaration) || Object.isNull(info) || !this.hasRoom(windowId, info, closes, sessionKey))
       return null;
     const partition = Resources.formatWebViewPartition(owner, key);
+    this.downloads.keepApart();
     const session = this.readSession(partition);
     this.nextId += 1;
     const waitAsync = (milliseconds: number, signal: AbortSignal): Promise<void> => this.engine.waitAsync(milliseconds, signal);
@@ -578,6 +579,7 @@ export class WebViewHost {
         return;
       event.preventDefault();
       open?.refuse(Resources.downloadRequest);
+      void this.downloads.clearRefusedAsync();
     });
     this.sessions.set(partition, session);
     return session;
