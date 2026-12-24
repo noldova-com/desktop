@@ -1316,8 +1316,9 @@ export interface IWebViewHandle {
    * other. Mounting it in another element moves it there, and
    * mounting it in the same element again does nothing. The page loads once
    * the view is first mounted; a view never mounted keeps no page. A view
-   * that still has no page after 15 seconds in the window is closed: it gets
-   * its `Closed` event, and its waiting navigations fail.
+   * whose page hasn't started after 15 seconds in the window, in which the app
+   * could run, is closed: it gets its `Closed` event, and its waiting
+   * navigations fail.
    *
    * @param host The part's positioned element the view fills.
    * @example

@@ -58,7 +58,7 @@ export class WebViewHandle implements IOwnedWebView {
     this.host = host;
     this.frame = frame;
     this.guest = guest;
-    this.pageWait = new WebViewPageWait(guest, () => host.giveUp(this));
+    this.pageWait = new WebViewPageWait(guest, isLast => host.checkPageAsync(this, isLast));
   }
 
   public get isClosed(): boolean {

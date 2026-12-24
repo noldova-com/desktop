@@ -168,7 +168,7 @@ class Preload {
       zoomWebView: (moduleId: string, view: string, change: unknown): Promise<unknown> => this.invokeAsync("webViewZoom", moduleId, view, change),
       findInWebView: (moduleId: string, view: string, request: unknown): Promise<unknown> => this.invokeAsync("webViewFind", moduleId, view, request),
       closeWebView: (moduleId: string, view: string, keepsSession?: boolean): void => this.send("webViewClose", moduleId, view, keepsSession),
-      giveUpWebView: (moduleId: string, view: string): void => this.send("webViewGiveUp", moduleId, view),
+      checkWebViewPage: (moduleId: string, view: string, isLast: boolean): Promise<unknown> => this.invokeAsync("webViewPageCheck", moduleId, view, isLast),
       keepWebViewPanes: (panes: readonly unknown[]): void => this.send("webViewPanes", panes),
       keepWebViews: (views: readonly (readonly [string, string])[]): unknown => this.sendSync("webViewKeep", views),
       expectWebView: (moduleId: string, view: string): unknown => this.sendSync("webViewExpect", moduleId, view),

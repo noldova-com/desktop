@@ -83,7 +83,7 @@ export class Resources {
   public static readonly webViewNavigateChannel: string = "desktop:webViewNavigate";
   public static readonly webViewActChannel: string = "desktop:webViewAct";
   public static readonly webViewCloseChannel: string = "desktop:webViewClose";
-  public static readonly webViewGiveUpChannel: string = "desktop:webViewGiveUp";
+  public static readonly webViewPageCheckChannel: string = "desktop:webViewPageCheck";
   public static readonly webViewPanesChannel: string = "desktop:webViewPanes";
   public static readonly webViewKeepChannel: string = "desktop:webViewKeep";
   public static readonly fileOriginStorageChannel: string = "desktop:fileOriginStorage";
@@ -1129,7 +1129,7 @@ export class Resources {
     webViewAct: Resources.webViewActChannel,
     webViewAttach: Resources.webViewAttachChannel,
     webViewClose: Resources.webViewCloseChannel,
-    webViewGiveUp: Resources.webViewGiveUpChannel,
+    webViewPageCheck: Resources.webViewPageCheckChannel,
     webViewPanes: Resources.webViewPanesChannel,
     webViewDismissal: Resources.webViewDismissalChannel,
     webViewDownloadAct: Resources.webViewDownloadActChannel,

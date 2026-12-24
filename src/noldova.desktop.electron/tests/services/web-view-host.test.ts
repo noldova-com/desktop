@@ -413,7 +413,7 @@ export class WebViewHostTests {
   }
 
   @TestMethod
-  public async closesAViewItsWindowGivesUpOnWhilePagelessAnsweringItsWaitingNavigationAndLogsTheViewAndModule(): Promise<void> {
+  public async closesAViewWithoutAPageAtItsWindowsLastCheckAnsweringItsWaitingNavigationAndLogsTheViewAndModule(): Promise<void> {
     const [electron, , , process] = await WebViewHostTests.startAsync();
     const window = MainProcessStartFixture.firstWindow(electron);
     const event = MainProcessStartFixture.trustedEvent("linux");
@@ -421,17 +421,46 @@ export class WebViewHostTests {
     await WebViewHostTests.openAsync(electron);
     const navigation = WebViewHostTests.settled(electron.ipcMain.invoke("desktop:webViewNavigate", event, "browser", "1", "about:blank"));
 
-    electron.ipcMain.send("desktop:webViewGiveUp", event, "notes", "1");
-    electron.ipcMain.send("desktop:webViewGiveUp", event, "browser", "2");
+    const early = [
+      await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "notes", "1", true),
+      await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "2", true),
+      await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", false),
+      await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", "last")
+    ];
     const closedEarly = WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").length;
-    electron.ipcMain.send("desktop:webViewGiveUp", event, "browser", "1");
-    electron.ipcMain.send("desktop:webViewGiveUp", event, "browser", "1");
+    const last = [await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", true), await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", true)];
 
-    Assert.areEqual(0, closedEarly);
+    Assert.areEqual("false,false,true,true|0|false,false", `${early.join(",")}|${closedEarly}|${last.join(",")}`);
     Assert.isNull(await navigation.answer);
     Assert.areEqual("1", WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").map(t => t["view"]).join(","));
     Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "Web view 1 of browser got no page in time, so it was closed.").length);
     Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "Web view ").filter(t => t.includes("got no page in time")).length);
+  }
+
+  @TestMethod
+  public async keepsAViewWhosePageStartedOpenAtItsWindowsLastCheckUntilThePageAttachesAndClosesItOnceThatPageIsGone(): Promise<void> {
+    const answers: string[] = [];
+    for (const isGone of [false, true]) {
+      const [electron] = await WebViewHostTests.startAsync();
+      const window = MainProcessStartFixture.firstWindow(electron);
+      const event = MainProcessStartFixture.trustedEvent("linux");
+      await WebViewHostTests.openUnattachedAsync(electron);
+      const guest = electron.webViews.createGuest(window.webContents.id, WebViewHostTests.PARTITION);
+      electron.webViews.claim(window.webContents.id, WebViewHostTests.PARTITION, "1");
+      electron.webViews.attached(window.webContents.id, guest.contents);
+
+      const started = [await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", true), await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", true)];
+      if (isGone)
+        guest.contents.emit("destroyed");
+      else
+        await WebViewHostTests.attachAsync(electron, "1", guest.contents.id);
+      const next = await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", false);
+      await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", true);
+
+      answers.push(`${started.join(",")} ${String(next)} ${WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").length}`);
+    }
+
+    Assert.areEqual("false,false false 0|false,false true 1", answers.join("|"));
   }
 
   @TestMethod

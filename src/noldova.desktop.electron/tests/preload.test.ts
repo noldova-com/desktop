@@ -24,7 +24,7 @@ export class PreloadTests {
       "readLayout", "writeLayout", "request", "cancelRequest", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openBackupsFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onCommandWaiting", "onFileDialogOpened", "onQuitQuestion", "onUpdateFailure",
       "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "attachWebView",
-      "navigateWebView", "actOnWebView", "actOnWebViewMenu", "zoomWebView", "findInWebView", "closeWebView", "giveUpWebView", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput",
+      "navigateWebView", "actOnWebView", "actOnWebViewMenu", "zoomWebView", "findInWebView", "closeWebView", "checkWebViewPage", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput",
       "releaseWebViewFocus", "pressWebView", "watchWebViewDismissal", "logModule", "logError", "writeStartupPhase"
     ].join(","), Object.keys(api).join(","));
     Assert.areEqual(process.platform, api["platform"]);
@@ -181,7 +181,6 @@ export class PreloadTests {
     PreloadTests.invoke(api["keepSpelling"], true, ["en-US"]);
     PreloadTests.invoke(api["setMenuBar"], "menus");
     PreloadTests.invoke(api["closeWebView"], "browser", "1", true);
-    PreloadTests.invoke(api["giveUpWebView"], "browser", "1");
     PreloadTests.invoke(api["keepWebViewPanes"], [{ name: "browser.pane" }]);
     PreloadTests.invoke(api["setWebViewShortcuts"], ["Mod+K"]);
     PreloadTests.invoke(api["setAppShortcuts"], "shortcuts");
@@ -200,7 +199,6 @@ export class PreloadTests {
       ["desktop:spelling", true, ["en-US"]],
       ["desktop:menuBar", "menus"],
       ["desktop:webViewClose", "browser", "1", true],
-      ["desktop:webViewGiveUp", "browser", "1"],
       ["desktop:webViewPanes", [{ name: "browser.pane" }]],
       ["desktop:webViewShortcuts", ["Mod+K"]],
       ["desktop:appShortcuts", "shortcuts"],
@@ -298,6 +296,7 @@ export class PreloadTests {
       PreloadTests.invoke(api["listWebViewDownloads"], "browser"),
       PreloadTests.invoke(api["actOnWebViewDownload"], "browser", "1", "Pause"),
       PreloadTests.invoke(api["attachWebView"], "browser", "1", 7),
+      PreloadTests.invoke(api["checkWebViewPage"], "browser", "1", true),
       PreloadTests.invoke(api["navigateWebView"], "browser", "1", "https://example.com/", true, true),
       PreloadTests.invoke(api["actOnWebView"], "browser", "1", "back"),
       PreloadTests.invoke(api["actOnWebViewMenu"], "browser", "1", "ReplaceMisspelling", "world"),
@@ -348,6 +347,7 @@ export class PreloadTests {
       ["desktop:webViewDownloads", "browser"],
       ["desktop:webViewDownloadAct", "browser", "1", "Pause"],
       ["desktop:webViewAttach", "browser", "1", 7],
+      ["desktop:webViewPageCheck", "browser", "1", true],
       ["desktop:webViewNavigate", "browser", "1", "https://example.com/", true, true],
       ["desktop:webViewAct", "browser", "1", "back"],
       ["desktop:webViewMenuAct", "browser", "1", "ReplaceMisspelling", "world"],

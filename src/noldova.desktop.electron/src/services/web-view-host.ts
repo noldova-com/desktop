@@ -291,13 +291,15 @@ export class WebViewHost {
     return true;
   }
 
-  public giveUp(windowId: number, module: unknown, view: unknown): boolean {
+  public checkPage(windowId: number, module: unknown, view: unknown, isLast: unknown): boolean {
     const open = this.find(windowId, module, view);
-    if (Object.isNull(open) || !Object.isNull(open.contents))
+    if (Object.isNull(open) || !Object.isNull(open.contents) || this.unbound.has(open))
       return false;
+    if (isLast !== true)
+      return true;
     this.log(Resources.formatWebViewWithoutPage(open.info.module, open.info.id));
     this.end(open);
-    return true;
+    return false;
   }
 
   public keepPanes(windowId: number, panes: unknown): boolean {

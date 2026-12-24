@@ -12,30 +12,36 @@ import { Resources } from "../../resources.js";
 
 export class WebViewPageWait {
   private readonly guest: Element;
-  private readonly giveUp: () => void;
-  private timer: ReturnType<typeof setInterval> | undefined = undefined;
+  private readonly checkPageAsync: (isLast: boolean) => Promise<boolean>;
+  private timer: ReturnType<typeof setTimeout> | undefined = undefined;
+  private wait: number = 0;
   private checks: number = 0;
 
-  public constructor(guest: Element, giveUp: () => void) {
+  public constructor(guest: Element, checkPageAsync: (isLast: boolean) => Promise<boolean>) {
     this.guest = guest;
-    this.giveUp = giveUp;
+    this.checkPageAsync = checkPageAsync;
   }
 
   public start(): void {
     this.stop();
     this.checks = 0;
-    this.timer = setInterval(() => this.check(), Resources.webViewPageCheckInterval);
+    this.schedule(this.wait);
   }
 
   public stop(): void {
-    clearInterval(this.timer);
+    clearTimeout(this.timer);
+    this.wait++;
   }
 
-  private check(): void {
-    this.checks = this.guest.isConnected ? this.checks + 1 : 0;
-    if (this.checks < Resources.webViewPageCheckLimit)
+  private schedule(wait: number): void {
+    this.timer = setTimeout(() => void this.checkAsync(wait), Resources.webViewPageCheckInterval);
+  }
+
+  private async checkAsync(wait: number): Promise<void> {
+    const isWithoutPage = this.guest.isConnected && await this.checkPageAsync(this.checks + 1 >= Resources.webViewPageCheckLimit);
+    if (wait !== this.wait)
       return;
-    this.stop();
-    this.giveUp();
+    this.checks = isWithoutPage ? this.checks + 1 : 0;
+    this.schedule(wait);
   }
 }

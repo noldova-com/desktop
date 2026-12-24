@@ -88,7 +88,7 @@ export interface IPreloadBridge {
   zoomWebView(moduleId: string, view: string, change: string | number | null): Promise<unknown>;
   findInWebView(moduleId: string, view: string, request: string | JsonObject): Promise<unknown>;
   closeWebView(moduleId: string, view: string, keepsSession: boolean): void;
-  giveUpWebView(moduleId: string, view: string): void;
+  checkWebViewPage(moduleId: string, view: string, isLast: boolean): Promise<unknown>;
   keepWebViewPanes(panes: readonly JsonObject[]): void;
   keepWebViews(views: readonly (readonly [string, string])[]): unknown;
   expectWebView(moduleId: string, view: string): unknown;

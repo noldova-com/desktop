@@ -215,8 +215,8 @@ export class WebViewService {
     this.end(handle, true);
   }
 
-  public giveUp(handle: WebViewHandle): void {
-    this.bridge.giveUpWebView(handle.moduleId, handle.id);
+  public checkPageAsync(handle: WebViewHandle, isLast: boolean): Promise<boolean> {
+    return this.bridge.checkWebViewPageAsync(handle.moduleId, handle.id, isLast);
   }
 
   private end(handle: WebViewHandle, keepsSession: boolean): void {
