@@ -244,12 +244,12 @@ test("Restart to update stops Noldova Desktop Sample in every data directory of 
     expect(update).toEqual(expect.objectContaining({ kind: "Ready", version: VERSION }));
     if (process.platform === "win32")
       expect(update.reason).toMatch(/^The update's installer /);
-    await expect(about.locator(".nol-about-detail")).toHaveText(update.reason ?? String.empty);
     expect(MainProcessFixture.isAlive(runtime ?? 0)).toBe(false);
     for (const launched of [other, mainProcess])
       expect((await readdir(path.join(launched.dataDirectory, "backups"))).filter(t => /^desktop-before-update-\d{8}T\d{6}Z\.sqlite$/.test(t))).toHaveLength(1);
     await expectNewRuntimeAsync(mainProcess, runtime);
     await closeFailureAsync(mainProcess.window, update.reason ?? String.empty);
+    await expect(about.locator(".nol-about-detail")).toHaveText(update.reason ?? String.empty);
     await expect(about.getByRole("button", { name: "Restart to update" })).toBeVisible();
     expect(await mainProcess.isVisibleAsync()).toBe(true);
     await acceptHandoffFailureAsync(mainProcess, update.reason ?? String.empty);
