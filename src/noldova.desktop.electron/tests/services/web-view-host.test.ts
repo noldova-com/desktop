@@ -167,8 +167,9 @@ export class WebViewHostTests {
 
     const answer = await WebViewHostTests.attachAsync(electron, "1", view.contents.id);
     const permission = session.askPermission(view.contents.id, "media");
-    electron.webViews.time += 1000;
     const displayMedia = session.askDisplayMedia(view.contents.id);
+    electron.webViews.clock.advance(1000);
+    await Condition.waitAsync(() => WebViewHostTests.refusals(window) === 2);
 
     Assert.areEqual(JSON.stringify({ isAttached: true }), JSON.stringify(answer));
     Assert.areEqual("1.3", view.contents.debugger.versions.join(","));
@@ -3112,7 +3113,11 @@ export class WebViewHostTests {
     electron.webViews.time += 1;
     contents.openWindow("https://example.com/7");
     contents.openWindow(`https://example.com/${"a".repeat(32768)}`);
+    const atOnce = WebViewHostTests.refusals(window);
+    electron.webViews.clock.advance(1000);
+    await Condition.waitAsync(() => WebViewHostTests.refusals(window) > 1);
 
+    Assert.areEqual(1, atOnce);
     Assert.areEqual("0,1,2,3,4,7", WebViewHostTests.requested(WebViewHostTests.windowEvents(window)).map(t => String(t["address"]).slice(20)).join(","));
     Assert.areEqual(JSON.stringify(Array.from({ length: 2 }, () => ({ request: "newWindow", origin: "https://example.com" }))),
       JSON.stringify(WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "RequestRefused").map(t => t["details"])));

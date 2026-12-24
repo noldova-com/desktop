@@ -77,6 +77,7 @@ import { WebViewPopUpAddresses } from "./web-view-pop-up-addresses.js";
 import type { WebViewPressOrder } from "./web-view-press-order.js";
 import { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
+import { WebViewRefusals } from "./web-view-refusals.js";
 import { WebViewSessionKeeper } from "./web-view-session-keeper.js";
 import { WebViewSiteUse } from "./web-view-site-use.js";
 
@@ -118,13 +119,13 @@ export class OpenWebView implements IWebViewPressTarget {
   private readonly waiting: WebViewNavigationRequest[] = [];
   private readonly loadStop: WebViewGuestWait = new WebViewGuestWait();
   private readonly sizeWait: WebViewGuestWait = new WebViewGuestWait();
+  private readonly refusals: WebViewRefusals;
   private readonly favicon: WebViewFavicon;
   private readonly menu: WebViewMenu;
   private readonly dismissal: WebViewDismissal;
   private readonly pressOrder: WebViewPressOrder;
   private readonly mouseReports: WebViewMouseReports = new WebViewMouseReports();
   private windowRequests: readonly number[] = [];
-  private refusals: ReadonlyMap<string, number> = new Map();
   private lastInput: number | undefined;
   private lastPress: number | undefined;
   private pressRelays: number = 0;
@@ -171,6 +172,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private answeredPage: number | null = null;
   private readonly answering: Set<number> = new Set();
   private navigationCount: number = 0;
+  private pressCount: number = 0;
   private askedCount: number = 0;
   private loadedAsk: number = 0;
   private askedLoad: WebViewAskedLoad | null = null;
@@ -270,6 +272,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.dismissal = new WebViewDismissal((watch, reason) =>
       this.input(Resources.inputDismissedKind, { [Resources.dismissalField]: { [Resources.dismissalWatchField]: watch, [Resources.dismissalReasonField]: reason } }));
     this.menu = new WebViewMenu(session, allowsInspect, waitAsync);
+    this.refusals = new WebViewRefusals(waitAsync, (request, origin) => this.emit(WebViewEventKind.RequestRefused, { [Resources.requestField]: request, [Resources.originField]: origin }));
     this.favicon = new WebViewFavicon(session, check, () => this.policy.origins, waitAsync, t => this.emit(WebViewEventKind.Favicon, { [Resources.imageField]: t }));
   }
 
@@ -910,13 +913,7 @@ export class OpenWebView implements IWebViewPressTarget {
     const guest = this.guest;
     const url = Object.isNull(guest) || guest.isDestroyed() ? String.empty : guest.getURL();
     const origin = asker ?? OpenWebView.originOf(url);
-    const now = this.now();
-    const key = JSON.stringify([request, origin]);
-    this.refusals = new Map([...this.refusals].filter(([, at]) => now - at < Resources.refusalMilliseconds));
-    if (this.refusals.has(key))
-      return;
-    this.refusals = new Map([...this.refusals, [key, now]]);
-    this.emit(WebViewEventKind.RequestRefused, { [Resources.requestField]: request, [Resources.originField]: origin });
+    this.refusals.note(request, origin, this.pressCount + this.navigationCount);
   }
 
   public askFullScreen(request: IWebViewPermissionRequest): void {
@@ -954,6 +951,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.isClosed = true;
     this.closePopUp();
     this.keeper.stop();
+    this.refusals.close();
     this.asked.resolve(this.policy);
     this.favicon.close();
     this.end(WebViewFailureKind.ViewClosed);
@@ -1175,6 +1173,7 @@ export class OpenWebView implements IWebViewPressTarget {
       if (Object.isNull(this.popUp))
         this.popUpAddresses.clear();
       this.documentCount += 1;
+      this.refusals.forgetHeld();
       this.downloads.noteDocument(guest.getURL());
       this.sizeWait.end(guest);
       this.endCommits();
@@ -2058,6 +2057,7 @@ export class OpenWebView implements IWebViewPressTarget {
         this.downloads.notePress();
       if (Object.isUndefined(input.key) || !Resources.nonActivatingKeys.includes(input.key)) {
         this.lastPress = now;
+        this.pressCount += isHeld ? 0 : 1;
         this.pressRelays = this.relays;
         this.pressedLink = null;
         this.lastLinkPress = now;
