@@ -957,6 +957,13 @@ export class Resources {
   public static readonly unprotectedStorageBackends: readonly string[] = ["basic_text", "unknown"];
   public static readonly storageProbeText: string = "probe";
   public static readonly fixedKeyMark: string = "v10";
+  public static readonly secretKeyFile: string = "Local State";
+  public static readonly secretKeySection: string = "os_crypt";
+  public static readonly secretKeyField: string = "encrypted_key";
+  public static readonly secretKeyCheckInterval: number = 250;
+  public static readonly secretKeyChecks: number = 120;
+  public static readonly secretKeyUnwritten: string =
+    "Windows' key for this app's secrets wasn't written to the profile in 30 seconds, so the secret was not saved.";
   public static readonly relaunchPlatforms: readonly string[] = [Resources.linuxPlatform, Resources.macPlatform, Resources.windowsPlatform];
   public static readonly appImageVariables: readonly string[] = ["APPIMAGE", "APPDIR", "ARGV0", "OWD"];
   public static readonly appImageFolderVariable: string = "APPDIR";

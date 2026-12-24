@@ -15,15 +15,23 @@ import { CaughtFailure } from "../models/caught-failure.js";
 import { Resources } from "../resources.js";
 import type { ProtectedStorage } from "./protected-storage.js";
 import type { RuntimeCaller } from "./runtime-caller.js";
+import type { SecretKeyFile } from "./secret-key-file.js";
 
 export class SecretAnswerer {
   private readonly storage: ProtectedStorage;
+  private readonly keyFile: SecretKeyFile;
   private readonly readDeviceAsync: () => Promise<string | null>;
   private readonly runtime: RuntimeCaller;
   private readonly log: (text: string) => void;
 
-  public constructor(storage: ProtectedStorage, readDeviceAsync: () => Promise<string | null>, runtime: RuntimeCaller, log: (text: string) => void) {
+  public constructor(
+    storage: ProtectedStorage,
+    keyFile: SecretKeyFile,
+    readDeviceAsync: () => Promise<string | null>,
+    runtime: RuntimeCaller,
+    log: (text: string) => void) {
     this.storage = storage;
+    this.keyFile = keyFile;
     this.readDeviceAsync = readDeviceAsync;
     this.runtime = runtime;
     this.log = log;
@@ -53,11 +61,19 @@ export class SecretAnswerer {
     const value = command.value;
     ArgumentNullException.throwIfNull(value, Resources.secretValueParameter);
     try {
-      return command.action === SecretAction.Encrypt ? new SecretAnswered(command.call, (await this.storage.encryptAsync(value)).toString(Resources.base64Encoding))
+      return command.action === SecretAction.Encrypt ? await this.encryptAsync(command.call, value)
         : new SecretAnswered(command.call, await this.storage.decryptAsync(Buffer.from(value, Resources.base64Encoding)));
     }
     catch {
       return new SecretAnswered(command.call, null, command.action === SecretAction.Encrypt ? SecretFailureKind.Unprotected : SecretFailureKind.Undecryptable);
     }
+  }
+
+  private async encryptAsync(call: number, value: string): Promise<SecretAnswered> {
+    const sealed = await this.storage.encryptAsync(value);
+    if (await this.keyFile.waitAsync())
+      return new SecretAnswered(call, sealed.toString(Resources.base64Encoding));
+    this.log(Resources.secretKeyUnwritten);
+    return new SecretAnswered(call, null, SecretFailureKind.Unprotected);
   }
 }

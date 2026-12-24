@@ -14,16 +14,19 @@ import { Event, Failure, FailureCode, Response, SecretAction, SecretCommand, She
 import { Condition } from "../fixtures/condition.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
+import { FakeApplicationHost } from "../fixtures/fake-application-host.fixture.js";
 import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import { FakeRuntimeConnection } from "../fixtures/fake-runtime-connection.fixture.js";
 import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.js";
 import { FakeSecretStorageHost } from "../fixtures/fake-secret-storage-host.fixture.js";
 import { KeyringBackendFixture } from "../fixtures/keyring-backend.fixture.js";
+import { SecretKeyProfileFixture } from "../fixtures/secret-key-profile.fixture.js";
 import { StartedMainProcessFixture } from "../fixtures/started-main-process.fixture.js";
 import { ProtectedStorage } from "../../src/services/protected-storage.js";
 import { RuntimeCaller } from "../../src/services/runtime-caller.js";
 import { SecretAnswerer } from "../../src/services/secret-answerer.js";
+import { SecretKeyFile } from "../../src/services/secret-key-file.js";
 
 @TestClass
 export class SecretAnswererTests {
@@ -85,7 +88,8 @@ export class SecretAnswererTests {
     const storage = new ProtectedStorage(host, "linux", 1);
     const [first, second] = [new FakeRuntimeConnection(), new FakeRuntimeConnection()];
     let current = first;
-    const answerer = new SecretAnswerer(storage, () => Promise.resolve(FakeDeviceIdentity.ID), new RuntimeCaller(() => current), () => undefined);
+    const answerer = new SecretAnswerer(storage, new SecretKeyFile(new FakeApplicationHost(true, true), "linux", () => Promise.resolve()),
+      () => Promise.resolve(FakeDeviceIdentity.ID), new RuntimeCaller(() => current), () => undefined);
     const command = new SecretCommand(1, SecretAction.Decrypt, Buffer.from("sealed:s3cret").toString("base64")).toJson();
 
     const answered = answerer.answerAsync(command);
@@ -126,34 +130,74 @@ export class SecretAnswererTests {
   }
 
   @TestMethod
-  public async refusesLinuxsFallbackTextKeyButNotTheBackendNameElsewhere(): Promise<void> {
-    const answers: JsonValue[] = [];
-    const keyrings = [new KeyringBackendFixture("linux", "basic_text"), new KeyringBackendFixture("linux", "unknown"), new KeyringBackendFixture("linux", "kwallet6"),
-      new KeyringBackendFixture("win32", "unknown"), new KeyringBackendFixture("darwin", "unknown")];
-    for (const keyring of keyrings) {
-      const { electron, launcher, connection } = await SecretAnswererTests.startAsync(keyring.platform);
-      electron.safeStorage.backend = keyring.backend;
-      const answer = await this.commandAsync(launcher, connection, SecretAction.Encrypt, "s3cret");
-      answers.push(answer["failure"] ?? "sealed");
-    }
+  public async saysASecretIsSavedOnWindowsOnlyOnceItsKeyIsInTheProfile(): Promise<void> {
+    await SecretKeyProfileFixture.useAsync(async profile => {
+      const { electron, launcher, connection } = await SecretAnswererTests.startAsync("win32");
+      electron.app.sessionData = profile.folder;
 
-    Assert.areEqual("Unprotected,Unprotected,sealed,sealed,sealed", answers.join(","));
+      const saving = this.commandAsync(launcher, connection, SecretAction.Encrypt, "s3cret");
+      await this.commandAsync(launcher, connection, SecretAction.Decrypt, Buffer.from("sealed:other").toString("base64"));
+      const before = SecretAnswererTests.answers(connection).length;
+      await profile.writeAsync();
+      const saved = await saving;
+
+      Assert.areEqual(1, before);
+      Assert.areEqual("s3cret", electron.safeStorage.encrypted.join(","));
+      Assert.areEqual(Buffer.from("sealed:s3cret").toString("base64"), saved["value"]);
+    });
+  }
+
+  @TestMethod
+  public async refusesASecretWhoseKeyNeverReachesTheProfileAndLogsItWithoutTheValue(): Promise<void> {
+    const app = new FakeApplicationHost(true, true);
+    const connection = new FakeRuntimeConnection();
+    const logged: string[] = [];
+    const answerer = new SecretAnswerer(new ProtectedStorage(new FakeSecretStorageHost(), "win32"), new SecretKeyFile(app, "win32", () => Promise.resolve()),
+      () => Promise.resolve(FakeDeviceIdentity.ID), new RuntimeCaller(() => connection), t => void logged.push(t));
+
+    await answerer.answerAsync(new SecretCommand(1, SecretAction.Encrypt, "s3cret").toJson());
+
+    Assert.areEqual(JSON.stringify([{ call: 1, failure: "Unprotected" }]), JSON.stringify(SecretAnswererTests.answers(connection)));
+    Assert.areEqual("Windows' key for this app's secrets wasn't written to the profile in 30 seconds, so the secret was not saved.", logged.join("\n"));
+  }
+
+  @TestMethod
+  public async refusesLinuxsFallbackTextKeyButNotTheBackendNameElsewhere(): Promise<void> {
+    await SecretKeyProfileFixture.useAsync(async profile => {
+      await profile.writeAsync();
+      const answers: JsonValue[] = [];
+      const keyrings = [new KeyringBackendFixture("linux", "basic_text"), new KeyringBackendFixture("linux", "unknown"), new KeyringBackendFixture("linux", "kwallet6"),
+        new KeyringBackendFixture("win32", "unknown"), new KeyringBackendFixture("darwin", "unknown")];
+      for (const keyring of keyrings) {
+        const { electron, launcher, connection } = await SecretAnswererTests.startAsync(keyring.platform);
+        electron.app.sessionData = profile.folder;
+        electron.safeStorage.backend = keyring.backend;
+        const answer = await this.commandAsync(launcher, connection, SecretAction.Encrypt, "s3cret");
+        answers.push(answer["failure"] ?? "sealed");
+      }
+
+      Assert.areEqual("Unprotected,Unprotected,sealed,sealed,sealed", answers.join(","));
+    });
   }
 
   @TestMethod
   @TestData("linux", "Unprotected,Unprotected", 0)
   @TestData("win32", "sealed,s3cret", 1)
   public async refusesTheFixedKeyLinuxFallsBackToWhenItsKeyringDoesntAnswer(platform: string, expected: string, count: number): Promise<void> {
-    const { electron, launcher, connection } = await SecretAnswererTests.startAsync(platform);
-    const sealed = Buffer.from("sealed:s3cret").toString("base64");
-    electron.safeStorage.hasFixedKey = true;
+    await SecretKeyProfileFixture.useAsync(async profile => {
+      await profile.writeAsync();
+      const { electron, launcher, connection } = await SecretAnswererTests.startAsync(platform);
+      electron.app.sessionData = profile.folder;
+      const sealed = Buffer.from("sealed:s3cret").toString("base64");
+      electron.safeStorage.hasFixedKey = true;
 
-    const saved = await this.commandAsync(launcher, connection, SecretAction.Encrypt, "s3cret");
-    const read = await this.commandAsync(launcher, connection, SecretAction.Decrypt, sealed);
+      const saved = await this.commandAsync(launcher, connection, SecretAction.Encrypt, "s3cret");
+      const read = await this.commandAsync(launcher, connection, SecretAction.Decrypt, sealed);
 
-    Assert.areEqual(expected, [saved["failure"] ?? "sealed", read["failure"] ?? read["value"]].join(","));
-    Assert.areEqual(count, electron.safeStorage.encrypted.length);
-    Assert.areEqual(count, electron.safeStorage.decrypted.length);
+      Assert.areEqual(expected, [saved["failure"] ?? "sealed", read["failure"] ?? read["value"]].join(","));
+      Assert.areEqual(count, electron.safeStorage.encrypted.length);
+      Assert.areEqual(count, electron.safeStorage.decrypted.length);
+    });
   }
 
   @TestMethod
