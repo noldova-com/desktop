@@ -4136,7 +4136,7 @@ test.describe("web views", () => {
     expect(await mainProcess.application.evaluate(() => Reflect.get(globalThis, "renewedSessions") as number)).toBe(0);
   });
 
-  for (const variant of ["base", "kept", "plain", "ordered"])
+  for (const variant of ["base", "kept", "plain", "ordered", "loaded"])
   test(`probe1131${variant}`, async ({ mainProcess }) => {
     test.setTimeout(600_000);
     const window = mainProcess.window;
@@ -4180,6 +4180,7 @@ test.describe("web views", () => {
     const added = ["nestedWorker", "otherFrame", "otherFrameWorker", "sameFrame", "sameFrameWorker", "worker"];
     server.isKept = variant === "kept";
     server.isOrdered = variant === "ordered";
+    server.isLoaded = variant === "loaded";
     if (variant === "plain")
       await requestAsync(window, "pages.privacy", { exemptSites: ["c.localhost"] });
     const missed: string[] = [];
@@ -4234,12 +4235,13 @@ test.describe("web views", () => {
     expect(missed).toEqual([]);
   });
 
-  for (const variant of ["alone", "attached", "ruled", "single", "served"])
+  for (const variant of ["alone", "attached", "ruled", "single", "served", "after"])
     test(`probe1131${variant}`, async ({ mainProcess }) => {
       test.setTimeout(600_000);
       await using server = await MarkedServerFixture.startAsync();
       server.isKept = true;
       server.isOrdered = variant === "served";
+      server.isLoaded = variant === "after";
       server.isSingle = variant === "single";
       const isWanted = (name: string): boolean => variant !== "single" || !name.startsWith("other");
       const first = server.originOf("a");
