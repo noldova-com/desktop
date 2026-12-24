@@ -34,6 +34,7 @@ import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
 @TestClass
 export class DatabaseBackupTests {
+  private static readonly NO_PAUSE: number = 0;
   private static readonly REFUSAL_WAIT: number = 5;
   private static readonly RELEASE_WAIT: number = 10_000;
   private static readonly SAVES: number = 100;
@@ -997,7 +998,8 @@ export class DatabaseBackupTests {
   private static async backUpAsync(folder: string, name: string, series: string, output: TextOutputFixture): Promise<string> {
     const source = new DatabaseSync(":memory:");
     try {
-      return await DatabaseBackup.createAsync(source, folder, name, 1000, series, output);
+      return await DatabaseBackup.createAsync(
+        source, folder, name, 1000, series, output, StartProgress.none, false, DatabaseBackupTests.NO_PAUSE);
     }
     finally {
       source.close();

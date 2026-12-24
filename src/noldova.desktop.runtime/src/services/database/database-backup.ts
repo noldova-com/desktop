@@ -44,7 +44,8 @@ export class DatabaseBackup {
     series: string | null = null,
     diagnostics: Writable = process.stderr,
     progress: StartProgress = StartProgress.none,
-    writeLocked: boolean = false): Promise<string> {
+    writeLocked: boolean = false,
+    pauseMilliseconds: number = Resources.replaceRetryDelay): Promise<string> {
     await FolderCreation.createAsync(folder);
     const clone = writeLocked ? await DatabaseBackup.findCloneableAsync(source.location()) : null;
     if (Object.isNull(clone))
@@ -53,7 +54,7 @@ export class DatabaseBackup {
     const target = path.join(folder, name);
     let isChecked: boolean;
     try {
-      isChecked = await DatabaseBackup.copyAsync(source, target, progress, clone, diagnostics, waitMilliseconds);
+      isChecked = await DatabaseBackup.copyAsync(source, target, progress, clone, diagnostics, waitMilliseconds, pauseMilliseconds);
       if (isChecked)
         await BackupRecord.writeAsync(target, diagnostics);
     }
@@ -259,6 +260,10 @@ export class DatabaseBackup {
   }
 
   private static async removeLeftoverAsync(file: string, diagnostics: Writable): Promise<void> {
+    if (!file.endsWith(Resources.temporarySuffix)) {
+      await rm(file, { force: true });
+      return;
+    }
     const backup = file.slice(0, -Resources.temporarySuffix.length);
     const status = await FilePresence.unlessMissingAsync(lstat(backup, { bigint: true }));
     const isRecorded = !Object.isNull(status) && await BackupRecord.matchesAsync(backup, status);
@@ -270,7 +275,7 @@ export class DatabaseBackup {
   }
 
   private static async copyAsync(source: DatabaseSync, target: string, progress: StartProgress, clone: string | null, diagnostics: Writable,
-    waitMilliseconds: number): Promise<boolean> {
+    waitMilliseconds: number, pauseMilliseconds: number): Promise<boolean> {
     const temporary = `${target}${Resources.temporarySuffix}`;
     const isCloned = !Object.isNull(clone) && await DatabaseBackup.cloneAsync(clone, temporary, diagnostics);
     const isChecked = !isCloned || Object.isNull(UncheckedBackup.parse(path.basename(target)));
@@ -292,13 +297,13 @@ export class DatabaseBackup {
     }
     finally {
       for (const suffix of Resources.databaseFileSuffixes)
-        await DatabaseBackup.discardAsync(`${temporary}${suffix}`, diagnostics);
+        await DatabaseBackup.discardAsync(`${temporary}${suffix}`, diagnostics, pauseMilliseconds);
     }
   }
 
-  private static async discardAsync(file: string, diagnostics: Writable): Promise<void> {
+  private static async discardAsync(file: string, diagnostics: Writable, pauseMilliseconds: number): Promise<void> {
     try {
-      await HeldFileRetry.runAsync(() => rm(file, { force: true }));
+      await HeldFileRetry.runAsync(() => rm(file, { force: true }), pauseMilliseconds);
     }
     catch (error) {
       diagnostics.write(Resources.formatTemporaryBackupNotRemoved(file, String(error)));

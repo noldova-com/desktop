@@ -33,6 +33,7 @@ import { HeldRenameFixture } from "../../fixtures/held-rename.fixture.js";
 import { MigrationHistory } from "../../../src/services/database/migration-history.js";
 import { MemoryDatabaseFixture } from "../../fixtures/memory-database.fixture.js";
 import { ModuleDatabaseFixture } from "../../fixtures/module-database.fixture.js";
+import { RivalAfterStatementFixture } from "../../fixtures/rival-after-statement.fixture.js";
 import { RivalOpenerFixture } from "../../fixtures/rival-opener.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { Resources } from "../../../src/resources.js";
@@ -249,6 +250,7 @@ export class MigratedDatabaseTests {
   @TestData("all", 0, 1, "1,20,30", "")
   @TestData("first", 0, 1, "1,2,3", "levels-before-migration-2-20261002T080910Z.sqlite")
   @TestData("third", 1, 2, "1,2,30", "levels-before-migration-2-20261002T080910Z.sqlite")
+  @TestData("second", 0, 2, "1,20,3", "levels-before-migration-3-20261002T080910Z.sqlite")
   public async skipsWhatAnotherOpenerCommitsBeforeEachMigration(
     name: string, count: number, turn: number, levels: string, made: string): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
@@ -1016,6 +1018,22 @@ export class MigratedDatabaseTests {
     Assert.areEqual(`The runtime could not convert the database ${file} to incremental auto_vacuum, so it opened in its old mode, where freed space stays in the file, and the next open tries again: Error: database or disk is full\n`, diagnostics.text);
     Assert.areEqual("2", String(converted.read("PRAGMA auto_vacuum")?.["auto_vacuum"]));
     Assert.areEqual("Older row", converted.readAll("SELECT title FROM notes").map(t => t["title"]).join(","));
+  }
+
+  @TestMethod
+  @TestData("none", "1,2,3")
+  @TestData("all", "1,20,30")
+  public async opensANewDatabaseWhoseHistoryAnotherOpenerCreatesRightAfterItsTablesWereListed(name: string, levels: string): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await MigratedDatabaseTests.prepareRaceAsync(folder.path, 0);
+    const script = `${Resources.createHistoryStatement}; ${MigratedDatabaseTests.RIVALS.get(name) ?? String.empty}`;
+    using rival = new RivalAfterStatementFixture(directory.locateModuleDatabase("levels"), Resources.readTablesStatement, script);
+
+    const read = await MigratedDatabaseTests.openRaceAsync(directory);
+
+    Assert.isTrue(rival.hasCommitted, name);
+    Assert.areEqual(levels, read, name);
+    Assert.areEqual(String.empty, await MigratedDatabaseTests.listBackupsAsync(directory), name);
   }
 
   private static async prepareRaceAsync(root: string, count: number): Promise<DataDirectory> {

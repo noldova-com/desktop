@@ -1820,6 +1820,9 @@ export declare class DatabaseBackup {
    * database's write lock, as a migration's `BEGIN IMMEDIATE` does, so no
    * write can reach the file while it is cloned; false by default, which
    * always uses the online backup.
+   * @param pauseMilliseconds How long it waits before it tries again to remove
+   * its temporary file while another program holds it, up to 40 tries; 50 ms
+   * by default.
    * @returns A promise of the published backup's path.
    * @throws {BackupSpaceException} The promise rejects when the folder's drive
    * lacks the space; nothing was copied.
@@ -1844,7 +1847,7 @@ export declare class DatabaseBackup {
    * ```
    */
   public static createAsync(source: DatabaseSync, folder: string, name: string, waitMilliseconds?: number, series?: string | null, diagnostics?: Writable,
-    progress?: StartProgress, writeLocked?: boolean): Promise<string>;
+    progress?: StartProgress, writeLocked?: boolean, pauseMilliseconds?: number): Promise<string>;
 
   /**
    * Gives a verified backup a second name in its folder, a hard link to the
