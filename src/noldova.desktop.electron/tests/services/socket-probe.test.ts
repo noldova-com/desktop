@@ -14,8 +14,7 @@ import { ElectronMainFixture } from "../fixtures/electron-main.fixture.js";
 @TestClass
 export class SocketProbeTests {
   @TestMethod
-  @TestData("random")
-  @TestData("fixed")
+  @TestData("session")
   public async countsConnectionsThatFail(ports: string): Promise<void> {
     const started = ElectronMainFixture.start("socket-probe-main.fixture.js", ["--no-sandbox", "--ozone-platform=headless", ports]);
     try {
