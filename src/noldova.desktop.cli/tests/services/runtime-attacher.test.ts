@@ -9,15 +9,19 @@
 import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { PassThrough } from "node:stream";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { CliContext } from "@noldova/desktop.cli";
 import { ShellClients, ShellEvents, ShellMethods, UpdateReady, UpdateRequest } from "@noldova/desktop.protocol";
 import {
-  DataDirectory, Installation, LaunchSettings, ProcessPresence, RuntimeBuild, RuntimeEntry, RuntimeLauncher, UpdateBarrier, UpdateBarrierState
+  AttachOptions, DataDirectory, Installation, LaunchSettings, ProcessPresence, RuntimeBuild, RuntimeEntry, RuntimeLauncher, UpdateBarrier, UpdateBarrierState,
+  UpdateBarrierStatus, UpdateInProgressException
 } from "@noldova/desktop.runtime";
 
+import { RuntimeAttacher } from "../../src/services/runtime-attacher.js";
 import { CliFixture } from "../fixtures/cli.fixture.js";
 import { ProbeBuildFixture } from "../fixtures/probe-build.fixture.js";
 import { WatchLimitFixture } from "../fixtures/watch-limit.fixture.js";
@@ -45,11 +49,16 @@ export class RuntimeAttacherTests {
     const device = path.join(fixture.root, "device");
     await RuntimeAttacherTests.holdBarrierAsync(Installation.locate(device, process.execPath, process.platform));
     using _watches = new WatchLimitFixture();
+    const streams = new PassThrough();
+    const errors = new PassThrough({ encoding: "utf8" });
+    const context = new CliContext({ ...fixture.environment, SystemRoot: process.env["SystemRoot"] }, process.platform, fixture.homeFolder, process.execPath, fixture.entryPath,
+      RuntimeBuild.identity, streams, errors, streams, fixture.signals, undefined, fixture.opener, process.pid, 1);
+    const attacher = new RuntimeAttacher(context, () => errors.readableLength === 0 ? 0 : 1);
 
-    const waited = await fixture.runAsync(fixture.withDataDirectory(["commands", "--device-dir", device, "--json"]), null, { ...fixture.environment, SystemRoot: process.env["SystemRoot"] }, String.empty, undefined, 300);
+    const refused = await Assert.throwsAsync(() => attacher.attachAsync("cli", device, new DataDirectory(fixture.dataDirectory), new AttachOptions()), UpdateInProgressException);
 
-    Assert.areEqual(8, waited.code);
-    Assert.areEqual(1, waited.error.split("so the command line checks whether the update has ended every 1000 ms instead").length - 1);
+    Assert.areEqual(UpdateBarrierStatus.Held, refused.status);
+    Assert.areEqual(1, String(errors.read()).split("so the command line checks whether the update has ended every 1000 ms instead").length - 1);
   }
 
   @TestMethod
