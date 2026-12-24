@@ -48,6 +48,9 @@ export class TerminalConsoleFixture implements Disposable {
   public readonly windows: WindowsProcessApiFixture = new WindowsProcessApiFixture();
   public endsShellFirst: boolean = false;
   public keepsShell: boolean = false;
+  public holdsExit: boolean = false;
+  public grace: number = TerminalConsoleFixture.GRACE;
+  public releasedAt: number | null = null;
   public waited: number = 0;
   public onClose: () => void = () => undefined;
   public onListing: (count: number) => void = () => undefined;
@@ -88,7 +91,7 @@ export class TerminalConsoleFixture implements Disposable {
     using time = new VirtualTimeFixture();
     const clock = ProcessClock.create("win32");
     const reader = new WindowsProcessTableReader(this.windows, clock);
-    const ender = new WindowsProcessEnder(this.windows, reader, new WindowsProcessKiller(this.windows, reader), new ProcessSettings(TerminalConsoleFixture.GRACE, 600), clock);
+    const ender = new WindowsProcessEnder(this.windows, reader, new WindowsProcessKiller(this.windows, reader), new ProcessSettings(this.grace, 600), clock);
     const record = new ProcessRecord(1, "notes", TerminalConsoleFixture.SHELL, "cmd", "C:\\Windows\\System32\\cmd.exe", clock.boot, this.requested, this.requested + 1_000,
       this.requested + 1_000, clock.offset());
     const exited = Promise.withResolvers<number>();
@@ -103,6 +106,10 @@ export class TerminalConsoleFixture implements Disposable {
         return;
       this.remove(TerminalConsoleFixture.SHELL);
       this.onClose();
+      if (!this.holdsExit)
+        exited.resolve(clock.now());
+    }, () => {
+      this.releasedAt = time.elapsed;
       exited.resolve(clock.now());
     })], []);
     this.waited = time.elapsed;

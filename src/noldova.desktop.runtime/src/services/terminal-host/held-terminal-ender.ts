@@ -87,7 +87,8 @@ export class HeldTerminalEnder {
       }
       else if (terminal.isRunning) {
         program.isEnding = true;
-        running.push(new RunningProcess(program.record, terminal.started, program.exitTime, Resources.hangupSignal, () => this.beginEnd(terminal, program.record)));
+        running.push(new RunningProcess(program.record, terminal.started, program.exitTime, Resources.hangupSignal, () => this.beginEnd(terminal, program.record),
+          () => terminal.closeOutputOnceQuiet(this.settings.terminalReportMilliseconds, t => this.write(program.record, t))));
       }
       else
         exited.push(program);

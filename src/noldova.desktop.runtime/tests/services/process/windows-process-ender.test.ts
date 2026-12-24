@@ -823,7 +823,7 @@ export class WindowsProcessEnderTests {
   @TestMethod
   public async endsAProgramThatReachesATerminalsConsoleOnlyAfterItsShellHasEndedOnWindows(): Promise<void> {
     using terminal = new TerminalConsoleFixture();
-    terminal.add(TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.ENDED_PARENT, 2);
+    terminal.add(TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.ENDED_PARENT, 2, TerminalConsoleFixture.ENDED_PARENT, TerminalConsoleFixture.CONSOLE_PROGRAM);
     terminal.onListing = count => {
       if (count === 2)
         terminal.add(TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.HOST, 2);
@@ -833,6 +833,73 @@ export class WindowsProcessEnderTests {
 
     Assert.areEqual(String(TerminalConsoleFixture.PROGRAM), ending.forced.join(","));
     Assert.areEqual(`${TerminalConsoleFixture.PROGRAM} SIGKILL`, terminal.signals);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async doesNotWaitForAConsoleHostThatOnlyAProgramWhichLetGoOfItKeepsRunningOnWindows(holdsExit: boolean): Promise<void> {
+    using terminal = new TerminalConsoleFixture();
+    terminal.grace = 3_000;
+    terminal.holdsExit = holdsExit;
+    terminal.add(TerminalConsoleFixture.DETACHED, null, 2, TerminalConsoleFixture.ENDED_PARENT, TerminalConsoleFixture.CONSOLE_PROGRAM);
+
+    const ending = await terminal.stopAsync();
+
+    Assert.areEqual(0, ending.forced.length);
+    Assert.areEqual(String.empty, terminal.signals);
+    Assert.areEqual(holdsExit, !Object.isNull(terminal.releasedAt));
+    Assert.isTrue(terminal.waited <= 500, `The stop waited ${terminal.waited} ms in virtual time.`);
+    Assert.areEqual(0, terminal.windows.openHandles);
+  }
+
+  @TestMethod
+  public async releasesTheOutputOnlyOnceNoProgramIsOnTheConsoleOrOnItsWayThereInTwoReadsInARowOnWindows(): Promise<void> {
+    using terminal = new TerminalConsoleFixture();
+    terminal.grace = 3_000;
+    terminal.holdsExit = true;
+    let releasedBefore = false;
+    terminal.onListing = count => {
+      releasedBefore ||= !Object.isNull(terminal.releasedAt) && count <= 7;
+      if (count === 2)
+        terminal.add(TerminalConsoleFixture.STARTING, TerminalConsoleFixture.ENDED_PARENT, 2, TerminalConsoleFixture.ENDED_PARENT, TerminalConsoleFixture.CONSOLE_PROGRAM);
+      if (count === 4)
+        terminal.add(TerminalConsoleFixture.STARTING, TerminalConsoleFixture.HOST, 2, TerminalConsoleFixture.ENDED_PARENT, TerminalConsoleFixture.CONSOLE_PROGRAM);
+      if (count === 6)
+        terminal.remove(TerminalConsoleFixture.STARTING);
+    };
+
+    const ending = await terminal.stopAsync();
+
+    Assert.isFalse(releasedBefore);
+    Assert.isFalse(Object.isNull(terminal.releasedAt));
+    Assert.areEqual(0, ending.forced.length);
+    Assert.areEqual(String.empty, terminal.signals);
+  }
+
+  @TestMethod
+  public async waitsForNoProgramOnItsWayToAConsoleWhoseStarterStillRunsOutsideTheTerminalOnWindows(): Promise<void> {
+    using terminal = new TerminalConsoleFixture();
+    terminal.grace = 3_000;
+    terminal.holdsExit = true;
+    terminal.add(TerminalConsoleFixture.OTHER_WINDOW, TerminalConsoleFixture.OTHER_HOST, 2);
+    terminal.add(TerminalConsoleFixture.STARTING, TerminalConsoleFixture.OTHER_WINDOW, 3, TerminalConsoleFixture.OTHER_WINDOW, TerminalConsoleFixture.CONSOLE_PROGRAM);
+
+    const ending = await terminal.stopAsync();
+
+    Assert.areEqual(0, ending.forced.length);
+    Assert.isTrue(terminal.waited <= 500, `The stop waited ${terminal.waited} ms in virtual time.`);
+  }
+
+  @TestMethod
+  public async keepsTheOutputOfAShellThatRunsThroughTheGraceOnWindows(): Promise<void> {
+    using terminal = new TerminalConsoleFixture();
+    terminal.keepsShell = true;
+
+    const ending = await terminal.stopAsync();
+
+    Assert.areEqual(String(TerminalConsoleFixture.SHELL), ending.forced.join(","));
+    Assert.isNull(terminal.releasedAt);
   }
 
   @TestMethod

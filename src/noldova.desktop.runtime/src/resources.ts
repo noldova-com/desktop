@@ -1689,6 +1689,8 @@ export class Resources {
   public static readonly processFollowMilliseconds: number = 2_000;
   public static readonly processSettleMilliseconds: number = 500;
   public static readonly processPollMilliseconds: number = 50;
+  public static readonly terminalExitReportMilliseconds: number = 250;
+  public static readonly terminalSettledReads: number = 2;
   public static readonly windowsStartMargin: number = 50;
   public static readonly windowsConsoleSubsystem: number = 3;
   public static readonly posixStartMargin: number = 1_000;
@@ -1739,6 +1741,7 @@ export class Resources {
   public static readonly pseudoTerminalOutputSocket: "_socket" = "_socket";
   public static readonly pseudoTerminalOutputClose: "destroy" = "destroy";
   public static readonly pseudoTerminalOutputClosed: "destroyed" = "destroyed";
+  public static readonly pseudoTerminalOutputPaused: "isPaused" = "isPaused";
   public static readonly pseudoTerminalWatchMilliseconds: number = 1_000;
   public static readonly pseudoTerminalReportMilliseconds: number = 1_000;
   public static readonly probeSignal: number = 0;

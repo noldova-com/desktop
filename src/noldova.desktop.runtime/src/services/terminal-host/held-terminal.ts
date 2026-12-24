@@ -19,6 +19,7 @@ import { HeldTerminalMethods } from "../../models/held-terminal-methods.js";
 import type { HeldTerminalName } from "../../models/held-terminal-name.js";
 import { HeldTerminalRecord } from "../../models/held-terminal-record.js";
 import { HeldTerminalOutput } from "../../models/held-terminal-output.js";
+import { PseudoTerminalOutputCloser } from "../../models/pseudo-terminal-output-closer.js";
 import { Resources } from "../../resources.js";
 import { OutputRing } from "./output-ring.js";
 
@@ -122,6 +123,10 @@ export class HeldTerminal {
   public kill(signal: string | null): void {
     if (this.isRunning)
       this.handle.kill(signal ?? undefined);
+  }
+
+  public closeOutputOnceQuiet(quietMilliseconds: number, report: (message: string) => void): void {
+    new PseudoTerminalOutputCloser(this.handle, quietMilliseconds, report).closeOnceQuiet();
   }
 
   private receive(data: string): void {

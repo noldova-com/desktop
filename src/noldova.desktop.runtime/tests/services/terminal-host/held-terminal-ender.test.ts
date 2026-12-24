@@ -43,6 +43,29 @@ export class HeldTerminalEnderTests {
   }
 
   @TestMethod
+  public async closesTheOutputOfATerminalItsEnderReleasesAndWritesWhenItCannot(): Promise<void> {
+    const ender = new RecordingProcessEnderFixture();
+    ender.releasesOutput = true;
+    const diagnostics = new TextOutputFixture();
+    const terminals = HeldTerminalEnderFixture.create(ender, "win32", diagnostics);
+    const held = new PseudoTerminalHandleFixture();
+    PseudoTerminalHandleFixture.addSocket(held, {
+      destroy: () => {
+        held.calls.push("destroy");
+        held.exit({ exitCode: 1 });
+      }
+    });
+    const closeless = new PseudoTerminalHandleFixture(4_220);
+    const both = [held, closeless].map(t => HeldTerminalEnderTests.hold(t));
+    both.forEach(t => terminals.follow(t, terminals.now()));
+
+    await terminals.endAsync(both);
+
+    Assert.areEqual("kill,destroy", held.calls.join());
+    Assert.isTrue(diagnostics.text.includes("_socket.destroy"), diagnostics.text);
+  }
+
+  @TestMethod
   public async endsWhatATerminalThatExitedByItselfLeftOnlyWithTheTerminal(): Promise<void> {
     const ender = new RecordingProcessEnderFixture();
     ender.keepsLeft = true;

@@ -1,0 +1,78 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+
+import { PseudoTerminalOutputCloser } from "../../src/models/pseudo-terminal-output-closer.js";
+import { ProcessSupervisorFixture } from "../fixtures/process-supervisor.fixture.js";
+import { PseudoTerminalHandleFixture } from "../fixtures/pseudo-terminal-handle.fixture.js";
+
+@TestClass
+export class PseudoTerminalOutputCloserTests {
+  private static readonly QUIET_MILLISECONDS: number = 100;
+
+  private static close(handle: PseudoTerminalHandleFixture, reports: string[] = []): void {
+    new PseudoTerminalOutputCloser(handle, PseudoTerminalOutputCloserTests.QUIET_MILLISECONDS, t => reports.push(t)).closeOnceQuiet();
+  }
+
+  @TestMethod
+  public async closesTheOutputOnlyOnceItIsQuietAndNotPaused(): Promise<void> {
+    const handle = new PseudoTerminalHandleFixture();
+    const reports: string[] = [];
+    let checks = 0;
+    PseudoTerminalHandleFixture.addSocket(handle, {
+      isPaused: () => {
+        handle.calls.push("check");
+        return ++checks < 3;
+      },
+      destroy: () => handle.calls.push("destroy")
+    });
+    const starting = performance.now();
+
+    PseudoTerminalOutputCloserTests.close(handle, reports);
+    handle.emit("the last output");
+    await ProcessSupervisorFixture.waitForAsync(() => handle.calls.includes("destroy"));
+
+    Assert.areEqual("check,check,check,destroy", handle.calls.join());
+    Assert.isTrue(performance.now() - starting >= PseudoTerminalOutputCloserTests.QUIET_MILLISECONDS * 3 - 10);
+    Assert.areEqual(0, reports.length);
+  }
+
+  @TestMethod
+  public async closesNothingOnceTheTerminalHasExited(): Promise<void> {
+    const exited = new PseudoTerminalHandleFixture();
+    const later = new PseudoTerminalHandleFixture(4_211);
+    for (const handle of [exited, later])
+      PseudoTerminalHandleFixture.addSocket(handle, { destroy: () => handle.calls.push("destroy") });
+
+    PseudoTerminalOutputCloserTests.close(exited);
+    exited.exit({ exitCode: 0 });
+    PseudoTerminalOutputCloserTests.close(later);
+    await ProcessSupervisorFixture.waitForAsync(() => later.calls.length > 0);
+
+    Assert.areEqual(0, exited.calls.length);
+  }
+
+  @TestMethod
+  @TestData("no output")
+  @TestData("an output that isn't an object")
+  @TestData("an output without a close")
+  public async reportsAnOutputItCannotClose(what: string): Promise<void> {
+    const handle = new PseudoTerminalHandleFixture();
+    if (what !== "no output")
+      PseudoTerminalHandleFixture.addSocket(handle, what === "an output without a close" ? {} : null);
+    const reports: string[] = [];
+
+    PseudoTerminalOutputCloserTests.close(handle, reports);
+    await ProcessSupervisorFixture.waitForAsync(() => reports.length > 0);
+
+    Assert.areEqual("The pseudo-terminal library has no _socket.destroy, so the runtime cannot stop or close its output. Its version may have changed how it keeps it.",
+      reports.join("|"));
+  }
+}

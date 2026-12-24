@@ -17,6 +17,6 @@ import { TextOutputFixture } from "./text-output.fixture.js";
 export class HeldTerminalEnderFixture {
   public static create(ender: RecordingProcessEnderFixture = new RecordingProcessEnderFixture(), platform: string = "win32",
     diagnostics: Writable = new TextOutputFixture()): HeldTerminalEnder {
-    return new HeldTerminalEnder(platform, new ProcessSettings(300, 100), ProcessClock.create(process.platform), diagnostics, ender);
+    return new HeldTerminalEnder(platform, new ProcessSettings(300, 100, undefined, undefined, 20), ProcessClock.create(process.platform), diagnostics, ender);
   }
 }
