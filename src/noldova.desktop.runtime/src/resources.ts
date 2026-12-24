@@ -187,8 +187,17 @@ export class Resources {
   public static readonly backgroundSaveBusyTimeout: number = 1_000;
   public static readonly readBusyTimeoutStatement: string = "PRAGMA busy_timeout";
   public static readonly busyTimeoutColumn: string = "timeout";
+  public static readonly readUsedBytesStatement: string =
+    "SELECT (page_count - freelist_count) * page_size AS used_bytes FROM pragma_page_count, pragma_freelist_count, pragma_page_size";
+  public static readonly usedBytesColumn: string = "used_bytes";
+  public static readonly rewriteCopies: number = 2;
+  public static readonly rewriteTemporaryVariables: readonly string[] = ["SQLITE_TMPDIR", "TMPDIR", "TMP", "TEMP"];
+  public static readonly rewriteRemovalRetries: number = 10;
+  public static readonly rewriteRemovalRetryDelay: number = 20;
+  public static readonly noBackgroundSaves: string = "no thread saves it in the background";
+  public static readonly rewriteEndedEarly: string = "its process ended early";
   public static readonly truncateLogStatement: string = "PRAGMA wal_checkpoint(TRUNCATE)";
-  public static readonly busyColumn: string = "busy";
+  public static readonly busyColumn: "busy" = "busy";
   public static readonly checkpointBusy: number = 1;
   public static readonly writeAheadLogSuffix: string = "-wal";
   public static readonly newDatabaseLimitBytes: number = 65_536;
@@ -477,6 +486,62 @@ export class Resources {
     "      parentPort.postMessage(step === workerData.restartStep ? restart() : step === workerData.beginStep ? begin() : save());",
     "  });",
     "}"
+  ].join("\n");
+  public static readonly rewriteWatchScript: string = [
+    "const { spawn } = require('node:child_process');",
+    "const { parentPort, workerData } = require('node:worker_threads');",
+    "const { state } = workerData;",
+    "if (Atomics.compareExchange(state, workerData.stateIndex, workerData.waiting, workerData.running) === workerData.waiting) {",
+    "  let answer = null;",
+    "  process.on('exit', () => {",
+    "    Atomics.store(state, workerData.stateIndex, workerData.ended);",
+    "    Atomics.notify(state, workerData.stateIndex);",
+    "  });",
+    "  const end = () => {",
+    "    parentPort.postMessage(answer);",
+    "    parentPort.close();",
+    "  };",
+    "  const child = spawn(workerData.executable, workerData.arguments, { env: workerData.environment, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true });",
+    "  parentPort.on('message', () => child.kill(workerData.signal));",
+    "  child.once('spawn', () => child.send(workerData.request));",
+    "  child.on('message', message => {",
+    "    answer = message;",
+    "    child.kill(workerData.signal);",
+    "  });",
+    "  child.on('error', error => {",
+    "    answer ??= { errcode: 0, errstr: error.message };",
+    "    if (child.pid === undefined)",
+    "      end();",
+    "  });",
+    "  child.once('exit', end);",
+    "}"
+  ].join("\n");
+  public static readonly rewriteProcessScript: string = [
+    "const { Worker } = require('node:worker_threads');",
+    "process.once('disconnect', () => process.kill(process.pid, 'SIGKILL'));",
+    "process.once('message', request => {",
+    "  const worker = new Worker(request.script, { eval: true, workerData: request });",
+    "  worker.once('message', answer => process.send(answer));",
+    "  worker.once('exit', code => code === 0 || process.exit(code));",
+    "});"
+  ].join("\n");
+  public static readonly rewriteScript: string = [
+    "const { DatabaseSync } = require('node:sqlite');",
+    "const { parentPort, workerData } = require('node:worker_threads');",
+    "let answer = null;",
+    "let database = null;",
+    "try {",
+    "  database = new DatabaseSync(new URL(workerData.location), { timeout: workerData.timeout });",
+    "  for (const setting of workerData.settings)",
+    "    database.exec(setting);",
+    "  database.exec(workerData.rewrite);",
+    "  answer = { [workerData.busyColumn]: database.prepare(workerData.empty).get()[workerData.busyColumn] };",
+    "} catch (error) {",
+    "  answer = { errcode: error.errcode ?? 0, errstr: error.message };",
+    "} finally {",
+    "  database?.close();",
+    "}",
+    "parentPort.postMessage(answer);"
   ].join("\n");
   public static readonly shellWriterScript: string = [
     "const { DatabaseSync } = require('node:sqlite');",
@@ -2791,6 +2856,24 @@ export class Resources {
 
   public static formatBackgroundSavesEnded(file: string, reason: string): string {
     return `The thread that saves the database ${file} in the background ended, so the saves that waited for it failed, and until the next start each save waits for the disk itself: ${reason}\n`;
+  }
+
+  public static formatRewriteFolder(file: string): string {
+    return `${file}-rewrite`;
+  }
+
+  public static formatNotErased(file: string, reason: string): string {
+    return `The deleted text in the database ${file} was not erased, so parts of it may stay in the file: ${reason}\n`;
+  }
+
+  public static formatNoSpaceToErase(file: string, needed: number, free: number): string {
+    const neededMegabytes = Resources.formatMegabytes(Math.ceil(needed / Resources.bytesPerMegabyte));
+    const freeMegabytes = Resources.formatMegabytes(Math.floor(free / Resources.bytesPerMegabyte));
+    return Resources.formatNotErased(file, `that needs ${neededMegabytes} free on its drive, and it has ${freeMegabytes}`);
+  }
+
+  public static formatRewriteLeftovers(folder: string, reason: string): string {
+    return `The runtime could not remove the folder ${folder} of an earlier rewrite, and the next one or the next start tries again: ${reason}\n`;
   }
 
   public static formatShellLogEnded(file: string, reason: string): string {

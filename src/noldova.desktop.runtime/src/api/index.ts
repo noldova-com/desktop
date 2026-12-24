@@ -10,6 +10,7 @@ export { AgentControlFailure } from "../enums/agent-control-failure.js";
 export { BuildRelation } from "../enums/build-relation.js";
 export { DataDirectoryState } from "../enums/data-directory-state.js";
 export { EndpointKind } from "../enums/endpoint-kind.js";
+export { EraseOutcome } from "../enums/erase-outcome.js";
 export { LeftProgramEnd } from "../enums/left-program-end.js";
 export { PermissionDecision } from "../enums/permission-decision.js";
 export { PermissionDetailKind } from "../enums/permission-detail-kind.js";
