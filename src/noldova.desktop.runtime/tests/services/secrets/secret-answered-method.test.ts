@@ -184,11 +184,11 @@ export class SecretAnsweredMethodTests {
     const request = new AbortController();
 
     const save = new SaveSecretMethod(backend).handleAsync(new RequestContext("cli", new SecretValue(name, "late").toJson(), request.signal, 1));
-    const remove = new RemoveSecretMethod(backend).handleAsync(new RequestContext("cli", new SecretReference(name).toJson(), request.signal, 1));
-    const failures = [save, remove].map(t => Assert.throwsAsync(() => t, MethodFailureException));
     backend.answer(SecretAnsweredMethodTests.MAIN, new SecretAnswered(1, "device-1"));
     while (asked.length < 2)
       await setImmediate();
+    const remove = new RemoveSecretMethod(backend).handleAsync(new RequestContext("cli", new SecretReference(name).toJson(), request.signal, 1));
+    const failures = [save, remove].map(t => Assert.throwsAsync(() => t, MethodFailureException));
     request.abort();
     backend.answer(SecretAnsweredMethodTests.MAIN, new SecretAnswered(2, "bGF0ZQ=="));
 
