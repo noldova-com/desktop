@@ -22,6 +22,7 @@ import { ProgramFixture } from "./program.fixture.js";
 import type { PseudoTerminalLibraryFixture } from "./pseudo-terminal-library.fixture.js";
 import { SettingsFixture } from "./settings.fixture.js";
 import { WaitFixture } from "./wait.fixture.js";
+import type { WindowsProcessApiFixture } from "./windows-process-api.fixture.js";
 
 export class ProcessSupervisorFixture {
   public static readonly MODULE: string = "notes";
@@ -81,6 +82,10 @@ export class ProcessSupervisorFixture {
 
   public static programsLeftAsync(processes: ProcessSupervisor): Promise<void> {
     return WaitFixture.reachAsync("the supervisor's list without programs", () => processes.programs.length === 0);
+  }
+
+  public static handlesClosedAsync(windows: WindowsProcessApiFixture): Promise<void> {
+    return WaitFixture.reachAsync("the closing of the programs' Windows handles", () => windows.openHandles === 0);
   }
 
   public static recordsRemovedAsync(settings: SettingsFixture): Promise<void> {

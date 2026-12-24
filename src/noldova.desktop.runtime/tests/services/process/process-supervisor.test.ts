@@ -1625,6 +1625,7 @@ export class ProcessSupervisorTerminalsTests {
     handle.exit({ exitCode: undefined });
     const exit = await terminal.exited;
     await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await ProcessSupervisorFixture.handlesClosedAsync(windows);
 
     Assert.areEqual("5 null", `${exit.code} ${exit.signal}`);
     Assert.areEqual(String.empty, settings.diagnostics.text);
@@ -1645,6 +1646,7 @@ export class ProcessSupervisorTerminalsTests {
     handle.exit({ exitCode: undefined });
     const exit = await terminal.exited;
     await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await ProcessSupervisorFixture.handlesClosedAsync(windows);
     const diagnostics = settings.diagnostics.text;
 
     Assert.areEqual("null null", `${exit.code} ${exit.signal}`);
@@ -1669,6 +1671,7 @@ export class ProcessSupervisorTerminalsTests {
     handle.exit({ exitCode: undefined });
     const exit = await terminal.exited;
     await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await ProcessSupervisorFixture.handlesClosedAsync(windows);
     const diagnostics = settings.diagnostics.text;
 
     Assert.areEqual("null null", `${exit.code} ${exit.signal}`);
