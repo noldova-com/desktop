@@ -17,6 +17,7 @@ export class WebViewAskedLoad {
   private requestId: number | null = null;
   private address: string;
   private passedInputs: number | null = null;
+  private ownAddress: string | null = null;
 
   public readonly guest: IWebViewContents;
   public readonly url: string;
@@ -32,6 +33,8 @@ export class WebViewAskedLoad {
 
   public takesRequest(request: IWebViewRequest): boolean {
     const address = WebViewAskedLoad.withoutFragment(request.url);
+    if (address === this.ownAddress)
+      return true;
     if (Object.isNull(this.requestId) && address === this.address)
       this.requestId = request.id;
     if (this.owns(request.id))
@@ -51,8 +54,15 @@ export class WebViewAskedLoad {
     this.passedInputs ??= inputs;
   }
 
-  public isDropped(navigation: number, inputs: number): boolean {
-    return this.navigation === navigation && this.passedInputs === inputs;
+  public outlasts(url: string, inputs: number): boolean {
+    if (this.passedInputs !== inputs || this.isAt(url))
+      return false;
+    this.ownAddress = WebViewAskedLoad.withoutFragment(url);
+    return true;
+  }
+
+  public isDropped(navigation: number): boolean {
+    return this.navigation === navigation && !Object.isNull(this.passedInputs);
   }
 
   private static withoutFragment(url: string): string {

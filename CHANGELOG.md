@@ -4,6 +4,39 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.74
+
+**Go to this version from 0.0.71, past 0.0.72 and 0.0.73.**
+In those two, a person's click in a web view could be lost (#1205, #1172).
+The notes of both still apply, with what an app or a module must do for them.
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.116 with this version: `@noldova/desktop.window` peers on the kit at 0.0.116 or later, below 0.1.0 (#1197).
+
+**Web views**
+
+- A person's click in a web view is no longer lost when it comes just as the app sends on an earlier one it had held back, which could happen since 0.0.72 (#1205, #1192, #1172).
+  One rule now tells every mouse event of a view apart, the person's, an agent's and those the app sends on; `documents/WEB-VIEWS.md` describes it.
+  What the person does next in a view waits until the click before it has gone in, for 5 seconds at most.
+- An agent's press is refused as `Unavailable` when the page scrolls or shows another document while the press waits its turn, so its sender learns that it didn't go in (#1205).
+- An address opened just as an earlier page appears is no longer lost when a click or key comes before it answers (#1208, #1206).
+  A link the person follows there still wins, as do Stop, back, forward, reload and another address.
+- A web view's page no longer crashes when an app opens an address, or goes back, forward or reloads, while an earlier page is still arriving, after an agent worked in that view (#1204, #1194).
+  A small risk stays when a page starts a load itself and another one follows within milliseconds.
+  While a page loads, and after it until an agent's next call, `document.hasFocus()` can read false in a view the person's focus isn't in.
+
+**Module databases**
+
+- A running module whose database turned out to be damaged can offer the restore itself (#1203, #1201).
+  The database's `findRestorableAsync` answers when the newest checked backup was made, or null without one, and the module's window runs `desktop.restoreDatabase` for its own database, which asks the person first.
+  As before, only a module whose runtime part sets `settlesRestore` can be restored.
+
+**The window**
+
+- Desktop's own questions put their buttons in one order: Cancel or Close first, and the main button last, at the right (#1209, #1171).
+  Only the question about a window that hasn't finished saving has "Close anyway" first and "Keep open" last, since "Keep open" is its main button.
+  The button that has the focus as a question opens stays the same, and Tab follows the new order.
+
 ## 0.0.73
 
 A module or an app must act only in this case:
