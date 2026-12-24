@@ -106,9 +106,9 @@ export class MachineSecretBackend implements ISecretBackend {
 
   private async writeInOrderAsync(name: QualifiedName, write: (isNewest: () => boolean) => Promise<boolean>): Promise<void> {
     const key = name.text;
-    const written = (this.writes.get(key)?.settled ?? Promise.resolve()).then(() => write(() => this.writes.get(key) === entry));
-    const result = written.then(t => t ? undefined : this.writes.get(key)?.result);
-    const entry = new SecretWrite(result, written.then(() => undefined, () => undefined));
+    const written: Promise<boolean> = (this.writes.get(key)?.settled ?? Promise.resolve()).then(() => write(() => this.writes.get(key) === entry));
+    const result: Promise<void> = written.then(t => t ? undefined : this.writes.get(key)?.result);
+    const entry: SecretWrite = new SecretWrite(result, written.then(() => undefined, () => undefined));
     this.writes.set(key, entry);
     try {
       await result;
