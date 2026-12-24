@@ -25,6 +25,7 @@ import { MachineSecretBackend } from "../../../src/services/secrets/machine-secr
 import { SecretAnsweredMethod } from "../../../src/services/secrets/secret-answered-method.js";
 import { SecretTable } from "../../../src/services/secrets/secret-table.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
+import { ShellDatabaseFixture } from "../../fixtures/shell-database.fixture.js";
 
 @TestClass
 export class SecretAnsweredMethodTests {
@@ -116,11 +117,9 @@ export class SecretAnsweredMethodTests {
 
   @TestMethod
   public async writesOnlyTheNewestOfTheSavesThatWaitedForTheKeyringAndEndsTheEarlierOnesWithIt(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
-    using lock = OwnershipLock.acquire(new DataDirectory(folder.path));
-    using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
+    await using shell = await ShellDatabaseFixture.createAsync();
     const asked: SecretCommand[] = [];
-    const table = new SecretTable(database, process.stderr);
+    const table = new SecretTable(shell.database, shell.diagnostics);
     const name = QualifiedName.parse("vault.token");
     await table.saveAsync("device-1", name, "a2VwdA==");
     const backend = new MachineSecretBackend(new EventChannel(t => asked.push(SecretCommand.fromJson(t)), () => undefined));
@@ -150,11 +149,9 @@ export class SecretAnsweredMethodTests {
 
   @TestMethod
   public async failsEverySaveThatWaitedAndKeepsWhatWasSavedWhenTheAppGoesBeforeTheKeyringAnswers(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
-    using lock = OwnershipLock.acquire(new DataDirectory(folder.path));
-    using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
+    await using shell = await ShellDatabaseFixture.createAsync();
     const asked: SecretCommand[] = [];
-    const table = new SecretTable(database, process.stderr);
+    const table = new SecretTable(shell.database, shell.diagnostics);
     const name = QualifiedName.parse("vault.token");
     await table.saveAsync("device-1", name, "a2VwdA==");
     const backend = new MachineSecretBackend(new EventChannel(t => asked.push(SecretCommand.fromJson(t)), () => undefined));
