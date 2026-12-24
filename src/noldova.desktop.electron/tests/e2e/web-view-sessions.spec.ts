@@ -14,7 +14,7 @@ const unprotected = /This system protects no secrets, so no web view's session i
 const failedLoad = /Failed to load URL: \S+\/broken with error|--trace-warnings/u;
 
 test.describe("web view sessions", () => {
-  test.use({ mainProcessArguments: process.platform === "linux" ? ["--password-store=gnome-libsecret"] : [] });
+  test.use({ mainProcessArguments: process.platform === "linux" ? ["--password-store=gnome-libsecret"] : process.platform === "darwin" ? ["--use-mock-keychain"] : [] });
 
   let sessions: WebViewSessionsFixture;
 
