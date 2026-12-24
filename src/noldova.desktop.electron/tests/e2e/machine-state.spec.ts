@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 
 import "@noldova/context.core";
 import { expect, test } from "@playwright/test";
 
 import { MachineState } from "./fixtures/machine-state.ts";
+import { ProcessControl } from "./fixtures/process-control.ts";
 
 test.describe("the machine's state after a failed test", () => {
   test.skip(process.platform === "win32", "The harness reads it on Linux and macOS only.");
@@ -60,9 +60,7 @@ test.describe("the machine's state after a failed test", () => {
     await writeFile(hanging, `#!/bin/sh\nsleep 600 &\necho $! > "${file}"\nexec sleep 600\n`, { mode: 0o755 });
 
     const lines = (await MachineState.readAsync(hanging, 1_000)).split("\n");
-    const child = existsSync(file) ? Number(await readFile(file, "utf8")) : 0;
-    if (child > 0)
-      process.kill(child);
+    ProcessControl.stopWritten(file);
 
     expect(lines.at(-1)).toBe("not read: Waited 1000 ms for the output of hanging-ps, but it did not happen.");
   });
