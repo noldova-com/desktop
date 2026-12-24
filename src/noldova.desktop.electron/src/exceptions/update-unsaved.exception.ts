@@ -14,7 +14,7 @@ export class UpdateUnsavedException extends UpdateStopException {
   public readonly problems: readonly string[];
 
   public constructor(dataDirectory: string, problems: readonly string[]) {
-    super(Resources.formatUpdateUnsaved(dataDirectory, problems.join(Resources.workSeparator)));
+    super(Resources.formatUpdateUnsaved(problems.join(Resources.workSeparator)));
 
     this.dataDirectory = dataDirectory;
     this.problems = problems;

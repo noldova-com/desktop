@@ -38,6 +38,7 @@ export class UpdateController {
   private readonly now: () => number;
   private readonly schedule: (delay: number, run: () => void) => () => void;
   private readonly restartAsync: ((record: UpdateReadyRecord) => Promise<void>) | null;
+  private readonly tellFailure: (reason: string) => void;
   private current: UpdateStatus = new UpdateStatus(UpdateStateKind.UpToDate, null, null, null, null, false);
   private ready: UpdateReadyRecord | undefined;
   private choice: string = Resources.automaticUpdateChecks;
@@ -62,7 +63,8 @@ export class UpdateController {
     log: (text: string) => void,
     now: () => number,
     schedule: (delay: number, run: () => void) => () => void,
-    restartAsync: ((record: UpdateReadyRecord) => Promise<void>) | null) {
+    restartAsync: ((record: UpdateReadyRecord) => Promise<void>) | null,
+    tellFailure: (reason: string) => void) {
     this.updater = updater;
     this.record = record;
     this.lock = lock;
@@ -75,6 +77,7 @@ export class UpdateController {
     this.now = now;
     this.schedule = schedule;
     this.restartAsync = restartAsync;
+    this.tellFailure = tellFailure;
     this.ready = undefined;
     this.startedAt = undefined;
     this.lastAutomatic = undefined;
@@ -154,20 +157,28 @@ export class UpdateController {
 
   private async restartReadyAsync(ready: UpdateReadyRecord, restartAsync: (record: UpdateReadyRecord) => Promise<void>): Promise<void> {
     this.isRestarting = true;
+    const reason = await this.tryRestartAsync(ready, restartAsync);
+    if (!Object.isNull(reason))
+      this.tellFailure(reason);
+  }
+
+  private async tryRestartAsync(ready: UpdateReadyRecord, restartAsync: (record: UpdateReadyRecord) => Promise<void>): Promise<string | null> {
     if (!Object.isNull(this.current.reason))
       this.set(new UpdateStatus(UpdateStateKind.Ready, ready.version, null, this.current.checkedAt, null, false));
     try {
       await restartAsync(ready);
+      return null;
     }
     catch (error) {
       const reason = this.explain(error);
       if (!(error instanceof StaleUpdateException)) {
         this.set(new UpdateStatus(UpdateStateKind.Ready, ready.version, null, this.current.checkedAt, reason, false));
-        return;
+        return reason;
       }
       this.ready = undefined;
       this.set(new UpdateStatus(UpdateStateKind.Failed, null, null, this.current.checkedAt, reason, this.mustMove));
       await this.record.deleteAsync().catch((failure: unknown) => this.log(Resources.formatUpdateRecordDropped(String(failure))));
+      return reason;
     }
     finally {
       this.isRestarting = false;

@@ -30,12 +30,13 @@ export class UpdateTargetConnectorTests {
   private launcher: FakeRuntimeLauncher = new FakeRuntimeLauncher();
   private time: number = 0;
   private changes: number = 0;
+  private resumptions: number = 0;
   private onWait: () => Promise<void> = () => Promise.resolve();
 
   @TestMethod
   public skipsADirectoryThatNoRuntimeOwns(): Promise<void> {
     return this.runAsync(async root => {
-      const target = await this.create().connectAsync(root, () => this.change());
+      const target = await this.create().connectAsync(root, () => this.change(), () => this.resume());
 
       Assert.isNull(target);
       Assert.areEqual(0, this.launched.length);
@@ -47,7 +48,7 @@ export class UpdateTargetConnectorTests {
     return this.runAsync(async root => {
       await UpdateTargetConnectorTests.publishAsync(root, "/opt/Other.AppImage");
 
-      const target = await this.create().connectAsync(root, () => this.change());
+      const target = await this.create().connectAsync(root, () => this.change(), () => this.resume());
 
       Assert.isNull(target);
       Assert.areEqual(0, this.launched.length);
@@ -61,7 +62,7 @@ export class UpdateTargetConnectorTests {
       const connection = new FakeRuntimeConnection();
       this.launcher = new FakeRuntimeLauncher(connection);
 
-      const target = await this.create().connectAsync(root, () => this.change());
+      const target = await this.create().connectAsync(root, () => this.change(), () => this.resume());
 
       Assert.isNotNull(target);
       Assert.areEqual(root, target.dataDirectory);
@@ -83,7 +84,7 @@ export class UpdateTargetConnectorTests {
       this.launcher = new FakeRuntimeLauncher(connection);
       this.launcher.onAttach = () => writeFileSync(new DataDirectory(root).discoveryFile, UpdateTargetConnectorTests.formatDiscovery(4242, UpdateTargetConnectorTests.PROGRAM));
 
-      const target = await this.create().connectAsync(root, () => this.change());
+      const target = await this.create().connectAsync(root, () => this.change(), () => this.resume());
 
       Assert.areEqual(connection, target?.connection);
       Assert.areEqual(4242, target?.runtime.processId);
@@ -98,7 +99,7 @@ export class UpdateTargetConnectorTests {
       await UpdateTargetConnectorTests.publishHostAsync(root, UpdateTargetConnectorTests.PROGRAM);
       this.presence.unstampedRoles.add("terminal host");
 
-      const target = await this.create().connectAsync(root, () => this.change());
+      const target = await this.create().connectAsync(root, () => this.change(), () => this.resume());
 
       Assert.isNull(target);
       Assert.areEqual(0, this.launched.length);
@@ -110,7 +111,7 @@ export class UpdateTargetConnectorTests {
     return this.runAsync(async root => {
       await UpdateTargetConnectorTests.publishHostAsync(root, "/opt/Other.AppImage");
 
-      const target = await this.create().connectAsync(root, () => this.change());
+      const target = await this.create().connectAsync(root, () => this.change(), () => this.resume());
 
       Assert.isNull(target);
       Assert.areEqual(0, this.launched.length);
@@ -118,20 +119,26 @@ export class UpdateTargetConnectorTests {
   }
 
   @TestMethod
-  public reportsAChangeOnEachWorkEventAndWhenTheRuntimeDisconnects(): Promise<void> {
+  public reportsAChangeOnEachWorkEventTheEndOfAnUpdateAndBothWhenTheRuntimeDisconnects(): Promise<void> {
     return this.runAsync(async root => {
       await UpdateTargetConnectorTests.publishAsync(root, UpdateTargetConnectorTests.PROGRAM);
-      await this.create().connectAsync(root, () => this.change());
+      await this.create().connectAsync(root, () => this.change(), () => this.resume());
 
       this.launcher.listener?.onEvent(new Event(ShellEvents.updating, null));
       const afterOtherEvent = this.changes;
       this.launcher.listener?.onEvent(new Event(ShellEvents.work, { descriptions: [], sequence: 1 }));
       const afterWork = this.changes;
+      const resumedByOthers = this.resumptions;
+      this.launcher.listener?.onEvent(new Event(ShellEvents.updateEnded, null));
+      const afterEnd = [this.changes, this.resumptions].join();
       this.launcher.listener?.onDisconnected(null);
 
       Assert.areEqual(0, afterOtherEvent);
       Assert.areEqual(1, afterWork);
       Assert.areEqual(2, this.changes);
+      Assert.areEqual(0, resumedByOthers);
+      Assert.areEqual("1,1", afterEnd);
+      Assert.areEqual(2, this.resumptions);
     });
   }
 
@@ -143,7 +150,7 @@ export class UpdateTargetConnectorTests {
       this.launcher = new FakeRuntimeLauncher(connection);
       this.onWait = () => UpdateTargetConnectorTests.publishAsync(root, UpdateTargetConnectorTests.PROGRAM);
 
-      const target = await this.create().connectAsync(root, () => this.change());
+      const target = await this.create().connectAsync(root, () => this.change(), () => this.resume());
 
       Assert.areEqual(connection, target?.connection);
       Assert.areEqual(JSON.stringify([250]), JSON.stringify(this.waits));
@@ -159,7 +166,7 @@ export class UpdateTargetConnectorTests {
         return Promise.resolve();
       };
 
-      const target = await this.create().connectAsync(root, () => this.change());
+      const target = await this.create().connectAsync(root, () => this.change(), () => this.resume());
 
       Assert.isNull(target);
       Assert.areEqual(JSON.stringify([250]), JSON.stringify(this.waits));
@@ -172,7 +179,7 @@ export class UpdateTargetConnectorTests {
     return this.runAsync(async root => {
       using _lock = OwnershipLock.acquire(new DataDirectory(root));
 
-      const failure = await Assert.throwsAsync(() => this.create().connectAsync(root, () => this.change()), UpdateRuntimeStillStartingException);
+      const failure = await Assert.throwsAsync(() => this.create().connectAsync(root, () => this.change(), () => this.resume()), UpdateRuntimeStillStartingException);
 
       Assert.areEqual(`The runtime of ${root} was still starting, so it couldn't be stopped for the update.`, failure.message);
       Assert.areEqual(15_000, this.waits.reduce((total, t) => total + t, 0));
@@ -186,7 +193,7 @@ export class UpdateTargetConnectorTests {
       await UpdateTargetConnectorTests.publishAsync(root, UpdateTargetConnectorTests.PROGRAM);
       this.launcher = new FakeRuntimeLauncher(new NoRuntimeException(root));
 
-      const target = await this.create().connectAsync(root, () => this.change());
+      const target = await this.create().connectAsync(root, () => this.change(), () => this.resume());
 
       Assert.isNull(target);
     });
@@ -199,7 +206,7 @@ export class UpdateTargetConnectorTests {
       const cause = new LaunchTimedOutException();
       this.launcher = new FakeRuntimeLauncher(cause);
 
-      const failure = await Assert.throwsAsync(() => this.create().connectAsync(root, () => this.change()), UpdateRuntimeNotReachedException);
+      const failure = await Assert.throwsAsync(() => this.create().connectAsync(root, () => this.change(), () => this.resume()), UpdateRuntimeNotReachedException);
 
       Assert.areEqual(`Noldova Desktop Sample couldn't reach the runtime of ${root} to stop it for the update.`, failure.message);
       Assert.areEqual(cause, failure.cause);
@@ -213,7 +220,7 @@ export class UpdateTargetConnectorTests {
       await mkdir(join(discovery, ".."), { recursive: true });
       await writeFile(discovery, "{");
 
-      const failure = await Assert.throwsAsync(() => this.create().connectAsync(root, () => this.change()), UpdateRuntimeNotReachedException);
+      const failure = await Assert.throwsAsync(() => this.create().connectAsync(root, () => this.change(), () => this.resume()), UpdateRuntimeNotReachedException);
 
       Assert.areEqual(`Noldova Desktop Sample couldn't reach the runtime of ${root} to stop it for the update.`, failure.message);
       Assert.areEqual(0, this.launched.length);
@@ -229,10 +236,10 @@ export class UpdateTargetConnectorTests {
       this.launcher = new FakeRuntimeLauncher(unstamped, unpublished);
       this.presence.isStamping = false;
 
-      const first = await Assert.throwsAsync(() => this.create().connectAsync(root, () => this.change()), UpdateRuntimeNotFoundException);
+      const first = await Assert.throwsAsync(() => this.create().connectAsync(root, () => this.change(), () => this.resume()), UpdateRuntimeNotFoundException);
       this.presence.isStamping = true;
       this.launcher.onAttach = () => rmSync(new DataDirectory(root).discoveryFile);
-      const second = await Assert.throwsAsync(() => this.create().connectAsync(root, () => this.change()), UpdateRuntimeNotFoundException);
+      const second = await Assert.throwsAsync(() => this.create().connectAsync(root, () => this.change(), () => this.resume()), UpdateRuntimeNotFoundException);
 
       const reason = `The runtime of ${root} could not be identified, so it can't be verified to stop for the update.`;
       Assert.areEqual(reason, first.message);
@@ -244,6 +251,10 @@ export class UpdateTargetConnectorTests {
 
   private change(): void {
     this.changes += 1;
+  }
+
+  private resume(): void {
+    this.resumptions += 1;
   }
 
   private create(): UpdateTargetConnector {

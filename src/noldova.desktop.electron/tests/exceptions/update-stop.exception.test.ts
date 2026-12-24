@@ -9,8 +9,7 @@
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
   DatabasesNotBackedUpException, ElectronException, ProcessesNotExitedException, UpdateHolderNotFoundException, UpdateRefusedException, UpdateRuntimeNotFoundException,
-  UpdateRuntimeNotReachedException, UpdateRuntimeStillStartingException, UpdateSpaceException, UpdateStopException, UpdateStopFailedUnexpectedlyException, UpdateUnderWayException, UpdateUnsavedException,
-  WorkStartedMeanwhileException
+  UpdateRuntimeNotReachedException, UpdateRuntimeStillStartingException, UpdateSpaceException, UpdateStopException, UpdateStopFailedUnexpectedlyException, UpdateUnderWayException, UpdateUnsavedException
 } from "@noldova/desktop.electron";
 import { BackupSpaceException } from "@noldova/desktop.runtime";
 import { Failure, FailureCode, UpdateProcess } from "@noldova/desktop.protocol";
@@ -22,7 +21,6 @@ export class UpdateStopExceptionTests {
     const exceptions: readonly UpdateStopException[] = [
       new UpdateUnderWayException(),
       new UpdateHolderNotFoundException(),
-      new WorkStartedMeanwhileException(["Saving notes (/data)", "Export (/data)"]),
       new UpdateRuntimeNotFoundException("/data"),
       new UpdateRuntimeNotReachedException("/data"),
       new UpdateRuntimeStillStartingException("/data"),

@@ -55,6 +55,7 @@ export type { IUpdateCheckLock } from "../interfaces/i-update-check-lock.js";
 export type { IUpdateHandoff } from "../interfaces/i-update-handoff.js";
 export type { IUpdateHost } from "../interfaces/i-update-host.js";
 export type { IUpdateTarget } from "../interfaces/i-update-target.js";
+export type { IUpdateWorkAsker } from "../interfaces/i-update-work-asker.js";
 export type { IUpdater } from "../interfaces/i-updater.js";
 export type { IUpdateSetup } from "../interfaces/i-update-setup.js";
 export type { ISenderFrame } from "../interfaces/i-sender-frame.js";
@@ -174,7 +175,6 @@ export { WindowStateNotConnectedException } from "../exceptions/window-state-not
 export { WindowStateRefusedException } from "../exceptions/window-state-refused.exception.js";
 export { WindowStateRuntimeUnreachableException } from "../exceptions/window-state-runtime-unreachable.exception.js";
 export { WindowStateUnavailableException } from "../exceptions/window-state-unavailable.exception.js";
-export { WorkStartedMeanwhileException } from "../exceptions/work-started-meanwhile.exception.js";
 export { MainProcessSettings } from "../models/main-process-settings.js";
 export { DetachedStartReply } from "../models/detached-start-reply.js";
 export { DetachedStartRequest } from "../models/detached-start-request.js";
