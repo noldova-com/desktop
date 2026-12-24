@@ -1046,7 +1046,20 @@ describe("SettingsComponent", () => {
 
     expect([row.classList.contains("nol-setting-row-found"), row.getBoundingClientRect().top >= content.top, row.getBoundingClientRect().bottom <= content.bottom])
       .toEqual([true, true, true]);
-    expect(getComputedStyle(row).backgroundColor).toBe(AppearanceFixture.readColor(DefaultTheme.theme, ThemeMode.Light, "selected"));
+
+    const other = DomFixture.one(host, `tr[data-setting]:not([data-setting='${name}'])`);
+    const band = (element: Element): readonly string[] => {
+      const style = getComputedStyle(DomFixture.one(element, "td"), "::before");
+      return [style.content, style.top, style.bottom, style.left, style.right, style.borderRadius, style.zIndex];
+    };
+    const fills = (element: Element): readonly string[] => [getComputedStyle(element).backgroundColor, getComputedStyle(DomFixture.one(element, "td"), "::before").backgroundColor];
+    const selected = AppearanceFixture.readColor(DefaultTheme.theme, ThemeMode.Light, "selected");
+    const found = band(row);
+    expect(fills(row)).toEqual(["rgba(0, 0, 0, 0)", selected]);
+    await userEvent.hover(row);
+    expect([band(row), fills(row)]).toEqual([found, ["rgba(0, 0, 0, 0)", selected]]);
+    await userEvent.hover(other);
+    expect(band(other)).toEqual(found);
   });
 
   for (const mode of AppearanceFixture.modes)
