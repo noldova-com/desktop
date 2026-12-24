@@ -34,6 +34,11 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The Edit menu's Copy takes the selected text too, but not while focus is in a web view, which has a selection of its own, or in an element with a selection source.
   Text fields, and elements a part gave a selection source, such as a terminal, keep their own menu, and on a web link inside the selection the link's rows follow.
   A row of the place gets the selection's `length` in characters when the menu opens, and the link's address, as its `href` says it, as `url` when the click was on one, so its command can say whether it applies; it gets the selected `text`, and the same text as `markdown`, only when the person presses it.
+  A part that draws only some of what is selected, such as a long log that draws the lines in view, answers the browser's `copy` event on its element: it sets the whole text as `text/plain` on the event's `clipboardData` and calls `preventDefault`.
+  Copy, Copy as Markdown and every other row of the place then give that text, since Desktop raises the same event, with a `clipboardData` of its own, where the selection starts, as the menu opens and as a row is pressed; `text/markdown`, when the part sets it too, is what the rows get as Markdown.
+  So the listener only answers: it writes to no clipboard itself and shows nothing, as nothing may have been copied.
+  A part that can't give the whole text calls `preventDefault` and sets none: nothing is copied then and the menu doesn't open, rather than giving only the lines in view.
+  Where no part answers, the rows read the page's own selection.
 - A window part shows a file or a folder, selected in its parent folder, in the system's file manager through the context's `showInFolderAsync`, which never opens or runs the file and never opens the folder itself.
   The main process takes the request only from the window's own page and checks the path when the request arrives: it shows only an absolute path to an existing regular file or folder, or a link to one, and on Windows only a path on a drive.
   A network or device path is refused before it is looked at.

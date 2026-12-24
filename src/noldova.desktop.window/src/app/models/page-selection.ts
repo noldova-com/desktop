@@ -15,6 +15,8 @@ export class PageSelection {
   private readonly selection: Selection;
   private readonly range: Range;
   private readonly container: HTMLElement;
+  private answer: DataTransfer | null = null;
+  private isAsked: boolean = false;
 
   private constructor(selection: Selection, range: Range, container: HTMLElement) {
     this.selection = selection;
@@ -46,11 +48,16 @@ export class PageSelection {
   }
 
   public readText(): string {
-    return this.selection.toString();
+    const answer = this.ask();
+    return Object.isNull(answer) ? this.selection.toString() : answer.getData(Resources.plainTextType);
   }
 
   public readMarkdown(): string {
-    return MarkdownSelection.textOf(this.range);
+    const answer = this.ask();
+    if (Object.isNull(answer))
+      return MarkdownSelection.textOf(this.range);
+    const markdown = answer.getData(Resources.markdownType);
+    return markdown.length > 0 ? markdown : answer.getData(Resources.plainTextType);
   }
 
   public isAt(target: Node, x: number, y: number): boolean {
@@ -67,6 +74,17 @@ export class PageSelection {
     const view = this.element.ownerDocument.documentElement;
     const lines = [...this.range.getClientRects()].filter(t => t.width > 0);
     return lines.findLast(t => t.top >= 0 && t.bottom <= view.clientHeight) ?? lines.at(-1) ?? this.element.getBoundingClientRect();
+  }
+
+  private ask(): DataTransfer | null {
+    if (this.isAsked)
+      return this.answer;
+    this.isAsked = true;
+    const clipboardData = new DataTransfer();
+    const event = new ClipboardEvent(Resources.copyEvent, { clipboardData, bubbles: true, cancelable: true, composed: true });
+    const start = PageSelection.elementOf(this.range.startContainer) ?? this.container;
+    this.answer = start.dispatchEvent(event) ? null : clipboardData;
+    return this.answer;
   }
 
   private linesOf(node: Text): readonly DOMRect[] {
