@@ -18,6 +18,7 @@ export class WebViewFocusHold {
   private ending: Promise<void> | null = null;
   private isLoading: boolean = false;
   private isLeaving: boolean = false;
+  private isOnlyLoad: boolean = false;
   private isWanted: boolean = false;
   private loader: string | null = null;
   private waits: number = 0;
@@ -49,6 +50,7 @@ export class WebViewFocusHold {
 
   public async endForLoadAsync(guest: IWebViewContents): Promise<void> {
     this.isLoading = true;
+    this.isOnlyLoad = false;
     this.isWanted = false;
     this.loader = null;
     this.end(guest);
@@ -58,9 +60,17 @@ export class WebViewFocusHold {
   }
 
   public noteStart(guest: IWebViewContents): void {
+    this.isOnlyLoad = !this.isLoading;
     this.isLoading = true;
     this.isLeaving = true;
     this.end(guest);
+  }
+
+  public noteRefused(guest: IWebViewContents): void {
+    if (!this.isOnlyLoad)
+      return;
+    this.isLeaving = false;
+    this.endLoad(guest);
   }
 
   public noteLoader(loader: string): void {

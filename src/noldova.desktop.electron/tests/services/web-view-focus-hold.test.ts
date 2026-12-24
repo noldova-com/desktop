@@ -135,6 +135,41 @@ export class WebViewFocusHoldTests {
   }
 
   @TestMethod
+  public async endsARefusedLoadOfAPageThatStillLoadsOnlyWhenNoOtherLoadWasUnderWay(): Promise<void> {
+    const states: string[] = [];
+    this.guest.loading = true;
+    this.focus.noteStart(this.guest);
+    this.focus.noteRefused(this.guest);
+    states.push(String(this.focus.isOpen));
+    this.focus.noteStart(this.guest);
+    this.focus.want();
+    this.focus.noteRefused(this.guest);
+    states.push(`${this.focus.isOpen} ${this.read()}`);
+    this.focus.noteStart(this.guest);
+    this.focus.noteStart(this.guest);
+    this.focus.noteRefused(this.guest);
+    states.push(String(this.focus.isOpen));
+    this.focus.noteShown(this.guest, undefined);
+    await this.focus.endForLoadAsync(this.guest);
+    this.focus.noteStart(this.guest);
+    this.focus.noteRefused(this.guest);
+    states.push(String(this.focus.isOpen));
+    this.focus.noteShown(this.guest, undefined);
+    this.focus.noteStart(this.guest);
+    await this.focus.endForLoadAsync(this.guest);
+    this.focus.noteRefused(this.guest);
+    states.push(String(this.focus.isOpen));
+    this.focus.noteShown(this.guest, undefined);
+    this.focus.noteStart(this.guest);
+    this.focus.noteRefused(this.guest);
+    await this.focus.endForLoadAsync(this.guest);
+    this.focus.noteMove(this.guest);
+    states.push(String(this.focus.isOpen));
+
+    Assert.areEqual("true,false true,false,false,false,true", states.join(","));
+  }
+
+  @TestMethod
   public async keepsTheHoldOffWhileALoadWaitsForItsEndEvenWhenAnEarlierPageIsShownMeanwhile(): Promise<void> {
     await this.focus.holdAsync(this.guest);
     const answer = this.holdAnswers();

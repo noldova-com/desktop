@@ -5627,6 +5627,28 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async holdsThePagesFocusAgainAfterARefusedLinkOnAPageThatStillLoads(): Promise<void> {
+    const harness = await OpenWebViewTests.holdFocusAsync();
+    const { contents } = harness;
+    contents.loading = true;
+    contents.emit("did-start-navigation", { url: "https://example.org/", isMainFrame: true, isSameDocument: false });
+    const isInFrame = contents.navigateFrame("https://example.org/", false);
+    await OpenWebViewTests.clickAsync(harness, 2);
+    const before = OpenWebViewTests.readHolds(contents);
+    contents.emit("did-start-navigation", { url: "https://example.org/", isMainFrame: true, isSameDocument: false });
+    contents.loading = false;
+    contents.emit("did-stop-loading");
+    contents.loading = true;
+    const start = OpenWebViewTests.readHolds(contents);
+    contents.emit("did-start-navigation", { url: "https://example.org/", isMainFrame: true, isSameDocument: false });
+    const isRefused = contents.navigateFrame("https://example.org/", true);
+    await OpenWebViewTests.clickAsync(harness, 3);
+
+    Assert.areEqual("true true", `${isInFrame} ${isRefused}`);
+    Assert.areEqual("true,false|true,false,true|true,false,true,false,true", `${before}|${start}|${OpenWebViewTests.readHolds(contents)}`);
+  }
+
+  @TestMethod
   public async keepsThePagesFocusHoldOffWhenItLoadsADroppedAddressAgainUntilThatPageIsShown(): Promise<void> {
     const harness = await OpenWebViewTests.holdFocusAsync();
     const { contents, open } = harness;

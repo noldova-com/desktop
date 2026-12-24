@@ -1799,8 +1799,10 @@ export class OpenWebView implements IWebViewPressTarget {
       return;
     }
     navigation.preventDefault();
-    if (navigation.isMainFrame)
+    if (navigation.isMainFrame) {
+      this.focus.noteRefused(guest);
       this.answerInOrder(guest, this.readLink(guest, navigation.url), isFromPress => this.emitRefusedNavigation(navigation.url, false, isFromPress));
+    }
     else
       this.refuseFrame(navigation.frame, navigation.url, false, navigation.initiator ?? null);
   }
