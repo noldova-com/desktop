@@ -220,6 +220,31 @@ export class SecretAnsweredMethodTests {
     Assert.areEqual("Device null,Encrypt first", asked.map(t => `${t.action} ${String(t.value)}`).join(","));
   }
 
+  @TestMethod
+  public async failsAnEarlierSaveThatSteppedBackForANewerOneWhoseRequestEndsBeforeItIsWritten(): Promise<void> {
+    await using shell = await ShellDatabaseFixture.createAsync();
+    const asked: SecretCommand[] = [];
+    const table = new SecretTable(shell.database, shell.diagnostics);
+    const name = QualifiedName.parse("vault.token");
+    await table.saveAsync("device-1", name, "a2VwdA==");
+    const backend = SecretAnsweredMethodTests.createAskedBackend(table, asked);
+    const request = new AbortController();
+
+    const failures = [backend.saveAsync(name, "first"), backend.saveAsync(name, "second", request.signal)]
+      .map(t => Assert.throwsAsync(() => t, MethodFailureException));
+    for (const [call, value] of ["device-1", "Zmlyc3Q="].entries()) {
+      backend.answer(SecretAnsweredMethodTests.MAIN, new SecretAnswered(call + 1, value));
+      while (asked.length < call + 2)
+        await setImmediate();
+    }
+    request.abort();
+    backend.answer(SecretAnsweredMethodTests.MAIN, new SecretAnswered(3, "c2Vjb25k"));
+
+    Assert.areEqual("Cancelled,Cancelled", (await Promise.all(failures)).map(t => t.failure.code).join(","));
+    Assert.areEqual("Device null,Encrypt first,Encrypt second", asked.map(t => `${t.action} ${String(t.value)}`).join(","));
+    Assert.areEqual("a2VwdA==", table.read("device-1", name));
+  }
+
   private static createAskedBackend(table: SecretTable, asked: SecretCommand[]): MachineSecretBackend {
     const backend = new MachineSecretBackend(new EventChannel(t => asked.push(SecretCommand.fromJson(t)), () => undefined));
     backend.open(table);
