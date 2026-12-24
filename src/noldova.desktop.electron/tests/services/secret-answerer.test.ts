@@ -100,6 +100,32 @@ export class SecretAnswererTests {
   }
 
   @TestMethod
+  @TestData("linux")
+  @TestData("darwin")
+  @TestData("win32")
+  public async opensAndClosesItsWindowAndQuitsWhileASaveAndAReadWaitForAKeyringThatNeverAnswers(platform: string): Promise<void> {
+    const electron = new FakeElectron();
+    electron.safeStorage.answer = Promise.withResolvers<boolean>().promise;
+    const connection = new FakeRuntimeConnection();
+    const launcher = new FakeRuntimeLauncher(connection);
+    await MainProcessStartFixture.startReadyAsync(platform, launcher, electron);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    launcher.listener?.onEvent(new Event(ShellEvents.secretCommand, new SecretCommand(1, SecretAction.Encrypt, "s3cret").toJson()));
+    launcher.listener?.onEvent(new Event(ShellEvents.secretCommand, new SecretCommand(2, SecretAction.Decrypt, "AAEC").toJson()));
+
+    await MainProcessStartFixture.showAsync(electron, platform, window);
+    window.close();
+    await MainProcessStartFixture.answerSaveAsync(electron, platform, window, 1);
+    await Condition.waitAsync(() => window.isGone);
+    if (platform === "darwin")
+      electron.app.quit();
+    await Condition.waitAsync(() => electron.app.calls.includes("quit"));
+
+    Assert.isTrue(connection.calls.includes("desktop.stop"));
+    Assert.areEqual(0, SecretAnswererTests.answers(connection).length);
+  }
+
+  @TestMethod
   public async refusesLinuxsFallbackTextKeyButNotTheBackendNameElsewhere(): Promise<void> {
     const answers: JsonValue[] = [];
     const keyrings = [new KeyringBackendFixture("linux", "basic_text"), new KeyringBackendFixture("linux", "unknown"), new KeyringBackendFixture("linux", "kwallet6"),

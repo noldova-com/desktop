@@ -6,10 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { setImmediate } from "node:timers/promises";
+
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { FailureCode, QualifiedName, SecretAction, SecretAnswered, SecretCommand, SecretFailureKind } from "@noldova/desktop.protocol";
+import { FailureCode, QualifiedName, SecretAction, SecretAnswered, SecretCommand, SecretFailureKind, SecretFailures } from "@noldova/desktop.protocol";
 
 import { MethodFailureException } from "../../../src/exceptions/method-failure.exception.js";
 import { CaughtFailure } from "../../../src/models/caught-failure.js";
@@ -110,6 +112,61 @@ export class SecretAnsweredMethodTests {
     const failure = await Assert.throwsAsync(() => backend.saveAsync(QualifiedName.parse("vault.token"), "s3cret"), MethodFailureException);
 
     Assert.areEqual(message, failure.failure.message);
+  }
+
+  @TestMethod
+  public async writesOnlyTheNewestOfTheSavesThatWaitedForTheKeyringAndEndsTheEarlierOnesWithIt(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using lock = OwnershipLock.acquire(new DataDirectory(folder.path));
+    using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
+    const asked: SecretCommand[] = [];
+    const table = new SecretTable(database, process.stderr);
+    const name = QualifiedName.parse("vault.token");
+    await table.saveAsync("device-1", name, "a2VwdA==");
+    const backend = new MachineSecretBackend(new EventChannel(t => asked.push(SecretCommand.fromJson(t)), () => undefined));
+    backend.open(table);
+    backend.check(SecretAnsweredMethodTests.MAIN);
+    const ended: string[] = [];
+
+    const saves = ["first", "second", "third"].map(t => backend.saveAsync(name, t).then(() => ended.push(t)));
+    backend.answer(SecretAnsweredMethodTests.MAIN, new SecretAnswered(1, "device-1"));
+    while (asked.length < 2)
+      await setImmediate();
+    backend.answer(SecretAnsweredMethodTests.MAIN, new SecretAnswered(2, "Zmlyc3Q="));
+    while (asked.length < 3)
+      await setImmediate();
+    const between = [table.read("device-1", name), ended.length].join(",");
+    backend.answer(SecretAnsweredMethodTests.MAIN, new SecretAnswered(3, "dGhpcmQ="));
+    await Promise.all(saves);
+
+    Assert.areEqual("Device null,Encrypt first,Encrypt third", asked.map(t => `${t.action} ${String(t.value)}`).join(","));
+    Assert.areEqual("a2VwdA==,0", between);
+    Assert.areEqual("dGhpcmQ=", table.read("device-1", name));
+  }
+
+  @TestMethod
+  public async failsEverySaveThatWaitedAndKeepsWhatWasSavedWhenTheAppGoesBeforeTheKeyringAnswers(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using lock = OwnershipLock.acquire(new DataDirectory(folder.path));
+    using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
+    const asked: SecretCommand[] = [];
+    const table = new SecretTable(database, process.stderr);
+    const name = QualifiedName.parse("vault.token");
+    await table.saveAsync("device-1", name, "a2VwdA==");
+    const backend = new MachineSecretBackend(new EventChannel(t => asked.push(SecretCommand.fromJson(t)), () => undefined));
+    backend.open(table);
+    backend.check(SecretAnsweredMethodTests.MAIN);
+
+    const calls = [backend.saveAsync(name, "first"), backend.saveAsync(name, "second"), backend.readAsync(name)]
+      .map(t => Assert.throwsAsync(() => t, MethodFailureException));
+    backend.answer(SecretAnsweredMethodTests.MAIN, new SecretAnswered(1, "device-1"));
+    while (asked.length < 3)
+      await setImmediate();
+    backend.check(null);
+    const failures = await Promise.all(calls);
+
+    Assert.areEqual("NotConnected,NotConnected,NotConnected", failures.map(t => SecretFailures.reasonOf(t.failure)).join(","));
+    Assert.areEqual("a2VwdA==", table.read("device-1", name));
   }
 
   private static createBackend(database: ShellDatabase, published: JsonValue[]): MachineSecretBackend {

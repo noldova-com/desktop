@@ -731,11 +731,13 @@ A module keeps its tokens, keys and passwords in this machine's secret store, as
   The main process answers each with a `SecretAnswered` of the same call, holding either the answer or a failure, `NoDevice`, `Unprotected` or `Undecryptable`.
   Removing and checking need only the database and the device's identity.
 - The runtime applies the saves and removes of one name in the order they were asked: a save still waiting for its ciphertext holds back a later save or remove of that name, so a remove is never undone by a save asked before it.
+  Only the newest of the saves that wait is written: one that a later save or remove of its name overtakes isn't, and ends as the later one does.
 - The main process uses `safeStorage`'s asynchronous calls, so a keyring that asks the person first doesn't hold up the app.
   They open what an earlier version saved with the synchronous ones, and an earlier version opens what they save.
 - Before each value, the main process encrypts a short text of its own, and it encrypts or decrypts the value only when that worked; otherwise it answers `Unprotected`, and nothing is written or read.
   On Linux, the keyring must also be neither `basic_text` nor `unknown`, and that short text must not start with `v10`: when the keyring doesn't answer, `safeStorage` uses a fixed key instead, which is the same on every machine and protects nothing, and still says that encryption is available.
   A save or a read waits until the keyring has answered, however long the person takes, such as to type the keyring's password; the app's start doesn't wait for it, since the runtime activates its modules before the main process connects.
+  Meanwhile the window, the settings and every other call go on, and a quit, an update or a closed window doesn't wait: once the main process or the runtime ends, what still waits fails as `NotConnected`, and what was saved before stays.
   The main process sends an answer only over the connection that asked, so one that comes late never reaches a runtime that has started since.
   A web view and the quit wait 5 seconds at most, as [WEB-VIEWS.md](WEB-VIEWS.md) says.
   `safeStorage` asks the keyring once in each start of the app, so one that refused is asked again at the next start.
