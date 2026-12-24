@@ -451,6 +451,7 @@ SQLite holds every durable record.
   When another connection still reads, so the log can't be emptied within a second, it answers `LogKept`, and when one writes for that long, `Busy`; the deleted rows are gone from the tables whatever it answers.
   The rewrite runs in a process of its own, which a thread watches, since Node.js can't interrupt a statement that runs: when the database closes while the file is being rewritten, the thread ends that process and the close waits for its end, not for the rewrite, and the file stays whole.
   A close after that, while the log is being emptied, empties the log itself, as every close does, and that can take about 6 seconds for 900 MB and 20 seconds for 12 GB.
+  It isn't left to the next start, which would have to do the same before the module's first access to its database.
   When the runtime itself dies, that process ends itself.
   It writes its temporary copy, which holds the person's data, to the folder `<database>-rewrite` beside the database, which only the account can open on macOS and Linux, and not to the system's temporary folder.
   That folder goes away when the rewrite ends or the database closes, and after a crash the next opening of the database removes it.
