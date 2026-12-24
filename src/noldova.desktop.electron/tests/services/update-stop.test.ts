@@ -18,10 +18,10 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Failure, FailureCode, Response, UpdateProcess, UpdateReady } from "@noldova/desktop.protocol";
-import { ConnectionClosedException, DataDirectory, FolderCreation, Installation, type IProcessStarter, Migration, ModuleDatabase, RuntimeBuild, UpdateBarrier, UpdateBarrierState, UpdateBarrierStatus } from "@noldova/desktop.runtime";
+import { BackupSpaceException, ConnectionClosedException, DataDirectory, FolderCreation, Installation, type IProcessStarter, Migration, ModuleDatabase, RuntimeBuild, UpdateBarrier, UpdateBarrierState, UpdateBarrierStatus } from "@noldova/desktop.runtime";
 import {
   AppImageRestart, DatabasesNotBackedUpException, type IUpdateTarget, InstallerNotHeldException, InstallerUnsignedException, ProcessesNotExitedException,
-  QuitChoice, UpdateHolderNotFoundException, UpdateRefusedException, UpdateRuntimeNotReachedException, UpdateStop, UpdateStopException, UpdateStopFailedUnexpectedlyException,
+  QuitChoice, UpdateHolderNotFoundException, UpdateRefusedException, UpdateRuntimeNotReachedException, UpdateSpaceException, UpdateStop, UpdateStopException, UpdateStopFailedUnexpectedlyException,
   UpdateUnderWayException, UpdateUnsavedException
 } from "@noldova/desktop.electron";
 
@@ -823,6 +823,41 @@ export class UpdateStopTests {
   }
 
   @TestMethod
+  public startsNoCopyWhenTheDriveLacksTheSpaceForAllOfThem(): Promise<void> {
+    return this.runAsync(async (installation, folder) => {
+      const roots = [await this.recordAsync(installation, folder, "first"), await this.recordAsync(installation, folder, "second")];
+      const backups = join(folder, "backups");
+      const short = new BackupSpaceException(join(folder, "desktop.sqlite"), backups, 2_480_000_000, 1_900_000_000);
+      const measured: string[] = [];
+      const copied: string[] = [];
+
+      const failure = await Assert.throwsAsync(() => this.create(installation, () => false, null, t => Promise.resolve(copied.push(t)), t => {
+        measured.push(...t);
+        return Promise.reject(short);
+      }).runAsync("0.3.0", () => Promise.resolve(null)), UpdateSpaceException);
+
+      Assert.areEqual(`Noldova Desktop Sample needs more disk space for the update, so it didn't start and nothing was changed. Free up space until the drive with ${backups} `
+        + "has at least 2,480 MB free. It has 1,900 MB now. Then choose Restart to update again.", failure.message);
+      Assert.areEqual([...roots].sort().join(), measured.sort().join());
+      Assert.areEqual(0, copied.length);
+      Assert.isFalse(existsSync(installation.barrierFile));
+    });
+  }
+
+  @TestMethod
+  public saysTheSameWhenTheDriveFillsUpBeforeALaterCopy(): Promise<void> {
+    return this.runAsync(async (installation, folder) => {
+      await this.recordAsync(installation, folder, "first");
+      const short = new BackupSpaceException(join(folder, "desktop.sqlite"), folder, 2, 1);
+
+      const failure = await Assert.throwsAsync(() => this.create(installation, () => false, null, () => Promise.reject(short))
+        .runAsync("0.3.0", () => Promise.resolve(null)), UpdateSpaceException);
+
+      Assert.areEqual(short, failure.cause);
+    });
+  }
+
+  @TestMethod
   public namesTheReasonABackupFailedWhenItIsNotAnError(): Promise<void> {
     return this.runAsync(async (installation, folder) => {
       const first = await this.recordAsync(installation, folder, "first");
@@ -879,7 +914,8 @@ export class UpdateStopTests {
     installation: Installation,
     isUnused: (dataDirectory: string) => boolean = () => false,
     restart: AppImageRestart | null = null,
-    backUpAsync?: (dataDirectory: string) => Promise<unknown>): UpdateStop {
+    backUpAsync?: (dataDirectory: string) => Promise<unknown>,
+    requireSpaceAsync?: (dataDirectories: readonly string[]) => Promise<void>): UpdateStop {
     return new UpdateStop(
       installation,
       this.presence,
@@ -900,7 +936,8 @@ export class UpdateStopTests {
       },
       restart,
       t => this.lines.push(t),
-      backUpAsync);
+      backUpAsync,
+      requireSpaceAsync);
   }
 
   private report(dataDirectory: string, ...readings: (readonly string[])[]): void {

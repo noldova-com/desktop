@@ -369,7 +369,13 @@ SQLite holds every durable record.
 - Migrations are ordered, explicit and transactional.
   Before changing a database, the runtime checks that its migration history is one it knows, and backs the database up to the data directory's `backups` folder.
   An online copy passes SQLite's full integrity check before the migration; a clone is checked after the start, so neither the migration nor the start waits for it.
-  A migration always makes its own copy, even after an update.
+  Right after an update, a migration that would need an online copy first compares the database with the copy the update made, byte by byte, and gives that copy a second name when nothing changed, so an update and its migration need the space of one copy.
+  A process of its own compares them, since closing a file inside the runtime's process would drop SQLite's locks on it.
+  The writer stays reserved from before the comparison until the migration writes, so nothing changes the database in between.
+  Only 18 bytes of the file's header may differ, those SQLite writes anew in every copy, by its file format: the format's write and read versions (18 and 19), the file change counter (24 to 27), the schema cookie (40 to 43), the number the version is valid for (92 to 95) and the SQLite version that wrote last (96 to 99).
+  The person sees the same start screen as for a copy, and quitting ends the comparison.
+  Where the update's copy has no matching record, has another size or another byte, can't be read or can't get a second name, the migration makes its own copy.
+  Once the copy has its second name, the migration uses it, and a failure to write its record anew only goes to the log, since the next removal of older backups writes that record.
   It reserves the SQLite writer before the copy, reads the committed data through a separate read-only connection and holds the writer through the first pending migration.
   With the writer reserved, for each migration, it reads the history again, since another opener of the same database may have committed meanwhile: it skips what is done, names the copy by the migration that is really next, makes none when nothing is left, and refuses a history it doesn't know.
   A migration first moves the write-ahead log into the database file and then, with the writer reserved, clones the file on macOS where the file system can, as APFS does, so the copy takes no time and no space until either file changes.
@@ -490,8 +496,9 @@ SQLite holds every durable record.
 - Installing an update first backs up the shell database and each module's database of every data directory the installation has used, verified, to the same `backups` folder, as `<owner>-before-update-<timestamp>.sqlite`, where the owner is `desktop` or the module's id.
   It reads each database read-only once its runtime has exited, so an update that changes no schema still leaves a copy to go back to.
   A module's database is the one its id names, so a folder in `modules` whose name is no module's id, such as `desktop`, is skipped and said so in the log.
-  The update backup stays available independently of any later migration backup.
-  If the drive cannot hold the migration copy, the migration stops before changing the schema.
+  The update backup stays available independently of any later migration backup, also when both are two names of one file: removing one name leaves the other.
+  If the drive cannot hold a migration copy that is needed, the migration stops before changing the schema.
+  Before the first copy, the update adds up the space all databases of all these data directories need on each drive, and when one has too little, it copies nothing and says how much the drive needs and has.
 - The runtime rotates migration and update backups separately for each database owner, so an update never pushes out the backup taken before a migration.
   Once a migration publishes a verified online copy, or a clone has passed its check, the runtime tries to remove only older attempts for that owner at the same migration position.
   If one migration commits and the next fails, a retry keeps the copy from before the first migration until the runtime trims backups after startup.
@@ -511,7 +518,8 @@ SQLite holds every durable record.
   Only regular files count, so a folder or a link with a backup's name is never removed and never takes the place of a real backup.
   Backups dated ahead by a clock set wrong stay, except daily ones, which go once a later daily backup has passed its check.
   If an older backup is busy, removal retries up to 40 attempts, 50 ms apart.
-  That removal is best effort: a backup's own file goes first and its `-wal`, `-shm`, `-journal`, `-record`, `-source`, `-unchecked`, `-unreported`, `-damaged`, `-days` and `-covered` files only after it, so a backup in use keeps every file and is tried again at a later start.
+  That removal is best effort: a backup's own file goes first and its `-wal`, `-shm`, `-journal`, `-record`, `-source`, `-unchecked`, `-unreported`, `-damaged`, `-days`, `-covered` and `-linked` files only after it, so a backup in use keeps every file and is tried again at a later start.
+  A backup with a second name has an empty `-linked` file, since adding or removing a name changes the file's change time: the removal of older backups writes such a backup's record anew when its id, size and modification time still match, and removes the `-linked` file once one name is left.
   Such side files whose backup is gone are removed at a later start, and publishing a backup first removes any its name's earlier backup left.
 - The copy made before a migration goes once the app has started well with the changed database on seven different days after the day of the copy, and the current database then passes a full check.
   A process of its own makes that check while the app runs, one at a time with those of the clones, and the copy goes only right after it passes.
@@ -528,7 +536,7 @@ SQLite holds every durable record.
   While a module is off, blocked, unavailable or no longer in the build, its database isn't opened, so its copy and its list stay as they are; so they do while a clone of its database waits for its check.
   While a clone of its database is marked `-unreported` or `-damaged`, nothing is counted and every copy of it stays.
   Another migration before the seven days are over makes a copy with a count of its own, and the older copy goes as described above.
-  Only a regular file with exactly the name of a migration's backup and a record that matches it goes, with its side files and while the runtime holds the folder's guard alone; a copy that has a second name in the file system stays.
+  Only a regular file with exactly the name of a migration's backup and a record that matches it goes, with its side files and while the runtime holds the folder's guard alone; a copy that has another name in the file system stays, unless that is the update's copy with a `-linked` file, which then stays alone and gets its record anew.
   The runtime looks at that before the full check too, so a copy that couldn't go, such as one whose data directory was moved to another computer, starts no check.
   The runtime's log then names the copy, its size and the number of days; when the copy can't be removed, the next good start tries again.
   A failure, even in releasing the guard, is written to the log and never fails the start.

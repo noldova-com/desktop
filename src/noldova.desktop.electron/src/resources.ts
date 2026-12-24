@@ -914,6 +914,8 @@ export class Resources {
   public static readonly dictionaryWordPattern: RegExp = /^\S{1,100}$/u;
   public static readonly urlSeparator: string = "/";
   public static readonly listSeparator: string = ", ";
+  public static readonly bytesPerMegabyte: number = 1_000_000;
+  public static readonly megabytesLocale: string = "en-US";
   public static readonly spellingInvalid: string = "The spelling preferences must be whether to check and a list of language tags.";
   public static readonly uuidPattern: RegExp = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   public static readonly hashPrefix: string = "#";
@@ -2185,6 +2187,17 @@ export class Resources {
 
   public static formatDatabasesNotBackedUp(dataDirectory: string, reason: string): string {
     return `${Resources.applicationName} couldn't back up the databases of ${dataDirectory}, so the update didn't start: ${reason}`;
+  }
+
+  public static formatUpdateSpaceShort(folder: string, needed: number, free: number): string {
+    const neededMegabytes = Resources.formatWholeMegabytes(Math.ceil(needed / Resources.bytesPerMegabyte));
+    const freeMegabytes = Resources.formatWholeMegabytes(Math.floor(free / Resources.bytesPerMegabyte));
+    return `${Resources.applicationName} needs more disk space for the update, so it didn't start and nothing was changed. `
+      + `Free up space until the drive with ${folder} has at least ${neededMegabytes} free. It has ${freeMegabytes} now. Then choose Restart to update again.`;
+  }
+
+  public static formatWholeMegabytes(megabytes: number): string {
+    return `${megabytes.toLocaleString(Resources.megabytesLocale)} MB`;
   }
 
   public static formatRuntimeNotReached(dataDirectory: string): string {

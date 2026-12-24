@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 import { FailureCode, ShellMethods, StopPolicy, StopRequest, type UpdateProcess, UpdateReady, UpdateRequest, WorkReport } from "@noldova/desktop.protocol";
-import { ConnectionException, DataDirectory, type Installation, type ProcessPresence, ProcessSettings, UpdateBackup, UpdateBarrier, UpdateBarrierState } from "@noldova/desktop.runtime";
+import { BackupSpaceException, ConnectionException, DataDirectory, type Installation, type ProcessPresence, ProcessSettings, UpdateBackup, UpdateBarrier, UpdateBarrierState } from "@noldova/desktop.runtime";
 
 import { QuitChoice } from "../enums/quit-choice.js";
 import { DatabasesNotBackedUpException } from "../exceptions/databases-not-backed-up.exception.js";
@@ -17,6 +17,7 @@ import { ProcessesNotExitedException } from "../exceptions/processes-not-exited.
 import { UpdateHandoffException } from "../exceptions/update-handoff.exception.js";
 import { UpdateHolderNotFoundException } from "../exceptions/update-holder-not-found.exception.js";
 import { UpdateRefusedException } from "../exceptions/update-refused.exception.js";
+import { UpdateSpaceException } from "../exceptions/update-space.exception.js";
 import { UpdateStopFailedUnexpectedlyException } from "../exceptions/update-stop-failed-unexpectedly.exception.js";
 import { UpdateStopException } from "../exceptions/update-stop.exception.js";
 import { UpdateUnderWayException } from "../exceptions/update-under-way.exception.js";
@@ -39,6 +40,7 @@ export class UpdateStop {
   private readonly restart: AppImageRestart | null;
   private readonly log: (text: string) => void;
   private readonly backUpAsync: (dataDirectory: string) => Promise<unknown>;
+  private readonly requireSpaceAsync: (dataDirectories: readonly string[]) => Promise<void>;
   private readonly held: Map<string, PromiseWithResolvers<void>> = new Map();
   private changed: PromiseWithResolvers<void> = Promise.withResolvers<void>();
 
@@ -53,7 +55,8 @@ export class UpdateStop {
     wait: (milliseconds: number, signal?: AbortSignal) => Promise<void>,
     restart: AppImageRestart | null,
     log: (text: string) => void,
-    backUpAsync: (dataDirectory: string) => Promise<unknown> = t => UpdateBackup.createAsync(new DataDirectory(t))) {
+    backUpAsync: (dataDirectory: string) => Promise<unknown> = t => UpdateBackup.createAsync(new DataDirectory(t)),
+    requireSpaceAsync: (dataDirectories: readonly string[]) => Promise<void> = t => UpdateBackup.requireSpaceAsync(t.map(u => new DataDirectory(u)))) {
     this.installation = installation;
     this.presence = presence;
     this.connectAsync = connectAsync;
@@ -65,6 +68,7 @@ export class UpdateStop {
     this.restart = restart;
     this.log = log;
     this.backUpAsync = backUpAsync;
+    this.requireSpaceAsync = requireSpaceAsync;
   }
 
   public async runAsync(version: string, handOffAsync: () => Promise<number | null>): Promise<UpdateStopResult> {
@@ -98,8 +102,10 @@ export class UpdateStop {
         work = await this.rereadWorkAsync(targets);
       }
       await this.verifyAsync([...targets.map(t => t.runtime), ...processes.filter(t => t.role !== Resources.clientName)], new ProcessSettings().stopLimit + Resources.updateStopMargin);
-      for (const dataDirectory of dataDirectories)
-        await this.backUpDirectoryAsync(dataDirectory);
+      const backedUp = [...dataDirectories];
+      await UpdateStop.expectBackupAsync(backedUp.join(Resources.listSeparator), () => this.requireSpaceAsync(backedUp));
+      for (const dataDirectory of backedUp)
+        await UpdateStop.expectBackupAsync(dataDirectory, () => this.backUpAsync(dataDirectory));
       await this.installation.replaceAsync(new UpdateBarrier(holder, version, UpdateBarrierState.Closing, null));
       await this.verifyAsync(await this.listOtherMainProcessesAsync(processes), Resources.updateExitWait);
       await this.installation.replaceAsync(new UpdateBarrier(holder, version, UpdateBarrierState.HandedOff, null));
@@ -121,12 +127,12 @@ export class UpdateStop {
     }
   }
 
-  private async backUpDirectoryAsync(dataDirectory: string): Promise<void> {
+  private static async expectBackupAsync(dataDirectory: string, actionAsync: () => Promise<unknown>): Promise<void> {
     try {
-      await this.backUpAsync(dataDirectory);
+      await actionAsync();
     }
     catch (error) {
-      throw new DatabasesNotBackedUpException(dataDirectory, error);
+      throw error instanceof BackupSpaceException ? new UpdateSpaceException(error) : new DatabasesNotBackedUpException(dataDirectory, error);
     }
   }
 

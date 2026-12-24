@@ -55,7 +55,7 @@ export class BackupRetention {
 
   public static async findOwnAsync(file: string): Promise<BigIntStats | null> {
     const status = await lstat(file, { bigint: true });
-    return status.isFile() && status.nlink <= 1n && await BackupRecord.matchesAsync(file, status) ? status : null;
+    return status.isFile() && await BackupRecord.matchesAsync(file, status) && await BackupRetention.hasOwnNamesOnlyAsync(file, status) ? status : null;
   }
 
   public static async removeUnneededAsync(file: string, days: number, diagnostics: Writable): Promise<void> {
@@ -70,6 +70,7 @@ export class BackupRetention {
       if (Object.isNull(status) || await FilePresence.existsAsync(`${file}${Resources.restoredSuffix}`))
         return;
       await BackupRetention.removeAsync(file, [String.empty, ...Resources.backupSideSuffixes], diagnostics);
+      await BackupRetention.renewLinkedRecordsAsync(folder);
       if (!await FilePresence.existsAsync(file))
         diagnostics.write(Resources.formatUnneededBackupRemoved(file, Number(status.size), days));
     }
@@ -104,10 +105,12 @@ export class BackupRetention {
         return;
       }
       try {
+        await BackupRetention.renewLinkedRecordsAsync(folder);
         const names = await readdir(folder);
         const resolved = kept.map(t => path.resolve(t));
         for (const start of listSeries(names))
           await BackupRetention.removeSeriesAsync(folder, names, start, resolved, through, diagnostics);
+        await BackupRetention.renewLinkedRecordsAsync(folder);
       }
       finally {
         guard.release();
@@ -115,6 +118,35 @@ export class BackupRetention {
     }
     catch (error) {
       diagnostics.write(Resources.formatOlderBackupsNotChecked(folder, String(error)));
+    }
+  }
+
+  private static async hasOwnNamesOnlyAsync(file: string, status: BigIntStats): Promise<boolean> {
+    if (status.nlink <= 1n)
+      return true;
+    const folder = path.dirname(file);
+    let count = 0n;
+    for (const name of await BackupRetention.listLinkedAsync(folder)) {
+      const other = await FilePresence.unlessMissingAsync(lstat(path.join(folder, name), { bigint: true }));
+      if (!Object.isNull(other) && BackupRecord.haveSameContent(status, other))
+        count++;
+    }
+    return count === status.nlink;
+  }
+
+  private static async listLinkedAsync(folder: string): Promise<readonly string[]> {
+    return (await readdir(folder)).filter(t => t.endsWith(Resources.linkedSuffix) && Resources.backupSeriesPattern.test(t))
+      .map(t => t.slice(0, -Resources.linkedSuffix.length));
+  }
+
+  private static async renewLinkedRecordsAsync(folder: string): Promise<void> {
+    for (const name of await BackupRetention.listLinkedAsync(folder)) {
+      const file = path.join(folder, name);
+      const status = await FilePresence.unlessMissingAsync(lstat(file, { bigint: true }));
+      if (!Object.isNull(status) && !await BackupRecord.matchesAsync(file, status) && await BackupRecord.describesContentAsync(file, status))
+        await BackupRecord.replaceAsync(file, status);
+      if (Object.isNull(status) || status.nlink <= 1n)
+        await rm(`${file}${Resources.linkedSuffix}`, { force: true });
     }
   }
 

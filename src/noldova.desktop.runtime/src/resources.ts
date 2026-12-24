@@ -237,8 +237,9 @@ export class Resources {
   public static readonly recordSeparator: string = " ";
   public static readonly recordPattern: RegExp = /^\d+(?: \d+){4}$/u;
   public static readonly backupSideSuffixes: readonly string[] =
-    ["-wal", "-shm", "-journal", "-record", "-source", "-unchecked", "-unreported", "-damaged", "-days", "-covered", "-let-go", "-restored"];
+    ["-wal", "-shm", "-journal", "-record", "-source", "-unchecked", "-unreported", "-damaged", "-days", "-covered", "-linked", "-let-go", "-restored"];
   public static readonly restoredSuffix: string = "-restored";
+  public static readonly linkedSuffix: string = "-linked";
   public static readonly restoreSourcePattern: RegExp =
     /^(([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-(?:before-(?:migration-\d+|update)|daily(?:-\d+(?:-unprotected)?)?)-(\d{8}T\d{6}Z)\.sqlite)-restored$/u;
   public static readonly restoredDaysPattern: RegExp = /^\d{8}T\d{6}Z\n(?:\d{8}\n)*$/u;
@@ -324,6 +325,37 @@ export class Resources {
   public static readonly databaseBusyTimeout: number = 30_000;
   public static readonly flushRetryPause: number = 5;
   public static readonly messageEvent: string = "message";
+  public static readonly fileFormatVersionBytes: readonly number[] = [18, 19];
+  public static readonly fileChangeCounterBytes: readonly number[] = [24, 25, 26, 27];
+  public static readonly schemaCookieBytes: readonly number[] = [40, 41, 42, 43];
+  public static readonly versionValidForBytes: readonly number[] = [92, 93, 94, 95];
+  public static readonly sqliteVersionNumberBytes: readonly number[] = [96, 97, 98, 99];
+  public static readonly copiedHeaderBytes: readonly number[] = [...Resources.fileFormatVersionBytes, ...Resources.fileChangeCounterBytes,
+    ...Resources.schemaCookieBytes, ...Resources.versionValidForBytes, ...Resources.sqliteVersionNumberBytes];
+  public static readonly sameContentAnswer: string = "=";
+  public static readonly databaseComparisonScript: string = [
+    "const { fstatSync, openSync, readSync, writeSync } = require('node:fs');",
+    "const files = process.argv.slice(1, 3).map(file => openSync(file, 'r'));",
+    "const headerBytes = process.argv[3].split(',').map(Number);",
+    "const buffers = files.map(() => Buffer.allocUnsafe(4194304));",
+    "const fill = (file, buffer, start) => {",
+    "  let length = 0;",
+    "  for (let read = 1; read > 0 && length < buffer.length; length += read)",
+    "    read = readSync(file, buffer, length, buffer.length - length, start + length);",
+    "  return length;",
+    "};",
+    "const [size, copySize] = files.map(file => fstatSync(file).size);",
+    "let isSame = size === copySize;",
+    "for (let start = 0; isSame && start < size; start += buffers[0].length) {",
+    "  const [length, copyLength] = files.map((file, index) => fill(file, buffers[index], start));",
+    "  if (start === 0)",
+    "    for (const offset of headerBytes)",
+    "      buffers[1][offset] = buffers[0][offset];",
+    "  isSame = length > 0 && length === copyLength && buffers[0].compare(buffers[1], 0, length, 0, length) === 0;",
+    "  writeSync(1, '.');",
+    "}",
+    "writeSync(1, isSame ? '=' : '!');"
+  ].join("\n");
   public static readonly backupVerificationScript: string = [
     "const { DatabaseSync } = require('node:sqlite');",
     "const { parentPort, workerData } = require('node:worker_threads');",
@@ -633,7 +665,7 @@ export class Resources {
   public static readonly pageSizeColumn: string = "page_size";
   public static readonly backupExtension: string = ".sqlite";
   public static readonly backupGuardFileName: string = ".backup-guard";
-  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily(?:-\d+(?:-unprotected)?)?)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record(?:\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)?|-source|-unchecked|-unreported|-damaged|-days|-covered|-(?:let-go|restored)(?:\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)?|-clone)?$/u;
+  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-\d+|update)|daily(?:-\d+(?:-unprotected)?)?)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record(?:\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)?|-source|-unchecked|-unreported|-damaged|-days|-covered|-linked|-(?:let-go|restored)(?:\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)?|-clone)?$/u;
   public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-before-(?:migration|update)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
   public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:before-(?:migration-(?:[2-9]|[1-9]\d+)|update)|daily(?:-\d+(?:-unprotected)?)?)-(\d{8}T\d{6}Z)\.sqlite(?:\.tmp(?:-journal|-wal|-shm|-clone)?|-(?:record|let-go|restored)\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)$/u;
   public static readonly timestampPattern: RegExp = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/u;
@@ -2792,6 +2824,22 @@ export class Resources {
 
   public static formatMegabytes(megabytes: number): string {
     return `${megabytes.toLocaleString(Resources.megabytesLocale)} MB`;
+  }
+
+  public static formatUpdateCopyNotFound(folder: string, reason: string): string {
+    return `The runtime could not look for the update's copy in ${folder}, so a migration makes its own: ${reason}\n`;
+  }
+
+  public static formatUpdateCopyNotSettled(file: string, reason: string): string {
+    return `The runtime uses the update's copy ${file} for a migration too, but could not finish its record: ${reason}\n`;
+  }
+
+  public static formatUpdateCopyNotTaken(copy: string, reason: string): string {
+    return `The runtime could not use the update's copy ${copy} for a migration, so it makes a new one: ${reason}\n`;
+  }
+
+  public static formatComparisonUnfinished(reason: string): string {
+    return `The comparison of a database with its copy ended without a result: ${reason}`;
   }
 
   public static formatUpdateBackupNotLinked(backup: string, target: string, reason: string): string {

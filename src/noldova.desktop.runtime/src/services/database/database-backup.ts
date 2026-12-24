@@ -34,6 +34,7 @@ import { BackupSpace } from "./backup-space.js";
 import { DatabaseIo } from "./database-io.js";
 import { DatabaseSnapshot } from "./database-snapshot.js";
 import { UncheckedBackup } from "./unchecked-backup.js";
+import { UpdateCopy } from "./update-copy.js";
 
 export class DatabaseBackup {
   public static async createAsync(
@@ -138,15 +139,32 @@ export class DatabaseBackup {
     return ((await FilePresence.unlessMissingAsync(stat(`${file}${Resources.writeAheadLogSuffix}`)))?.size ?? 0) === 0 ? file : null;
   }
 
-  private static async prepareCopyAsync(source: DatabaseSync, temporary: string, progress: StartProgress, isCloned: boolean, isChecked: boolean,
-    waitMilliseconds: number): Promise<void> {
-    if (Object.isNull(progress.file))
-      return DatabaseBackup.copyAndCheckAsync(source, temporary, progress, String.empty, null, isCloned, isChecked, waitMilliseconds);
+  private static async takeUpdateCopyAsync(file: string, target: string, progress: StartProgress, diagnostics: Writable): Promise<boolean> {
+    const owner = UncheckedBackup.parse(path.basename(target))?.owner;
+    const copy = Object.isUndefined(owner) ? null : await UpdateCopy.findAsync(path.dirname(target), owner, diagnostics);
+    if (Object.isNull(copy))
+      return false;
+    let isTaken = false;
+    await DatabaseBackup.runCancellableAsync(progress, async (_id, report) => {
+      isTaken = await copy.takeAsync(file, target, report, diagnostics);
+    });
+    return isTaken;
+  }
+
+  private static async runCancellableAsync(progress: StartProgress, actionAsync: (id: string, report: () => void) => Promise<void>): Promise<void> {
+    if (Object.isNull(progress.file)) {
+      await actionAsync(String.empty, () => progress.report());
+      return;
+    }
     const id = randomUUID();
     const permit = `${progress.file}.${id}`;
     writeFileSync(permit, String.empty, { flag: Resources.exclusiveWriteFlag, mode: Resources.privateFileMode });
     try {
-      await DatabaseBackup.copyAndCheckAsync(source, temporary, progress, id, permit, isCloned, isChecked, waitMilliseconds);
+      await actionAsync(id, () => {
+        progress.report(`${Resources.copyActivity} ${id}`);
+        if (!existsSync(permit))
+          throw new StartupCancelledException();
+      });
     }
     finally {
       progress.report();
@@ -162,14 +180,8 @@ export class DatabaseBackup {
     }
   }
 
-  private static async copyAndCheckAsync(source: DatabaseSync, temporary: string, progress: StartProgress, id: string, permit: string | null,
+  private static async copyAndCheckAsync(source: DatabaseSync, temporary: string, progress: StartProgress, id: string, report: () => void,
     isCloned: boolean, isChecked: boolean, waitMilliseconds: number): Promise<void> {
-    const activity = `${Resources.copyActivity} ${id}`;
-    const report = (): void => {
-      progress.report(activity);
-      if (!Object.isNull(permit) && !existsSync(permit))
-        throw new StartupCancelledException();
-    };
     report();
     if (!isCloned)
       await DatabaseBackup.copyOnlineAsync(source, temporary, waitMilliseconds, report);
@@ -280,12 +292,16 @@ export class DatabaseBackup {
     const isCloned = !Object.isNull(clone) && await DatabaseBackup.cloneAsync(clone, temporary, diagnostics);
     const isChecked = !isCloned || Object.isNull(UncheckedBackup.parse(path.basename(target)));
     if (!isCloned) {
-      if (!Object.isNull(clone))
+      if (!Object.isNull(clone)) {
+        if (await DatabaseBackup.takeUpdateCopyAsync(clone, target, progress, diagnostics))
+          return true;
         await BackupSpace.requireAsync(clone, path.dirname(target));
+      }
       await (await open(temporary, Resources.exclusiveWriteFlag, Resources.privateFileMode)).close();
     }
     try {
-      await DatabaseBackup.prepareCopyAsync(source, temporary, progress, isCloned, isChecked, waitMilliseconds);
+      await DatabaseBackup.runCancellableAsync(progress, (id, report) =>
+        DatabaseBackup.copyAndCheckAsync(source, temporary, progress, id, report, isCloned, isChecked, waitMilliseconds));
       if (!await FilePresence.existsAsync(target)) {
         for (const suffix of Resources.backupSideSuffixes)
           await rm(`${target}${suffix}`, { force: true });

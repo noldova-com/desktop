@@ -100,7 +100,7 @@ export class ModuleDatabaseTests {
   }
 
   @TestMethod
-  public async copiesEvenAnUnchangedDatabaseAndReportsBackupAndMigrationProgress(): Promise<void> {
+  public async takesTheUpdatesCopyOfAnUnchangedDatabaseAndReportsBackupAndMigrationProgress(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
     using _clone = new FileCloneFixture(false);
@@ -120,9 +120,8 @@ export class ModuleDatabaseTests {
     Assert.areEqual("create-notes,create-tags", database.appliedMigrations.join(","));
     Assert.areEqual(migrationCopy, String(database.backup));
     Assert.areEqual(migrationCopy, made.join(","));
-    Assert.areNotEqual((await lstat(backup, { bigint: true })).ino, (await lstat(migrationCopy, { bigint: true })).ino);
-    Assert.areEqual([".backup-guard", ModuleDatabaseTests.MIGRATION_BACKUP, `${ModuleDatabaseTests.MIGRATION_BACKUP}-record`, ModuleDatabaseTests.UPDATE_BACKUP,
-      `${ModuleDatabaseTests.UPDATE_BACKUP}-record`].join(","), (await readdir(directory.backupsFolder)).sort().join(","));
+    Assert.areEqual((await lstat(backup, { bigint: true })).ino, (await lstat(migrationCopy, { bigint: true })).ino);
+    Assert.areEqual([".backup-guard", ...[ModuleDatabaseTests.MIGRATION_BACKUP, ModuleDatabaseTests.UPDATE_BACKUP].flatMap(t => [t, `${t}-linked`, `${t}-record`])].join(","), (await readdir(directory.backupsFolder)).sort().join(","));
     Assert.areEqual(String.empty, output.text);
     const [processId, count] = (await readFile(directory.startProgressFile, "utf8")).split(" ").map(t => Number(t));
     Assert.areEqual(process.pid, processId);
