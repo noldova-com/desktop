@@ -41,16 +41,17 @@ export class MachineSecretBackend implements ISecretBackend {
     this.table = table;
   }
 
-  public async saveAsync(name: QualifiedName, value: string): Promise<void> {
-    await this.writeInOrderAsync(name, async isNewest => {
-      if (!isNewest())
-        return false;
+  public async saveAsync(name: QualifiedName, value: string, signal: AbortSignal | null = null): Promise<void> {
+    await this.writeInOrderAsync(name, signal, async findNewer => {
+      const queued = findNewer();
+      if (!Object.isNull(queued))
+        return queued;
       const store = await this.requireStoreAsync();
       const ciphertext = await this.commandAsync(SecretAction.Encrypt, value, name);
-      if (!isNewest())
-        return false;
-      await store.table.saveAsync(store.device, name, ciphertext);
-      return true;
+      const newer = findNewer();
+      if (Object.isNull(newer))
+        await store.table.saveAsync(store.device, name, ciphertext);
+      return newer;
     });
   }
 
@@ -60,11 +61,12 @@ export class MachineSecretBackend implements ISecretBackend {
     return Object.isNull(ciphertext) ? null : await this.commandAsync(SecretAction.Decrypt, ciphertext, name);
   }
 
-  public async removeAsync(name: QualifiedName): Promise<void> {
-    await this.writeInOrderAsync(name, async () => {
+  public async removeAsync(name: QualifiedName, signal: AbortSignal | null = null): Promise<void> {
+    await this.writeInOrderAsync(name, signal, async findNewer => {
       const store = await this.requireStoreAsync();
+      findNewer();
       await store.table.removeAsync(store.device, name);
-      return true;
+      return null;
     });
   }
 
@@ -104,11 +106,21 @@ export class MachineSecretBackend implements ISecretBackend {
     return this.device;
   }
 
-  private async writeInOrderAsync(name: QualifiedName, write: (isNewest: () => boolean) => Promise<boolean>): Promise<void> {
+  private async writeInOrderAsync(
+    name: QualifiedName, signal: AbortSignal | null, write: (findNewer: () => SecretWrite | null) => Promise<SecretWrite | null>
+  ): Promise<void> {
     const key = name.text;
-    const written: Promise<boolean> = (this.writes.get(key)?.settled ?? Promise.resolve()).then(() => write(() => this.writes.get(key) === entry));
-    const result: Promise<void> = written.then(t => t ? undefined : this.writes.get(key)?.result);
-    const entry: SecretWrite = new SecretWrite(result, written.then(() => undefined, () => undefined));
+    const earlier = this.writes.get(key);
+    const findNewer = (): SecretWrite | null => {
+      if (entry.isEnded)
+        throw new MethodFailureException(new Failure(FailureCode.Cancelled, Resources.cancelled));
+      return entry.newer;
+    };
+    const written: Promise<SecretWrite | null> = (earlier?.settled ?? Promise.resolve()).then(() => write(findNewer));
+    const result: Promise<void> = written.then(t => t?.result);
+    const entry: SecretWrite = new SecretWrite(result, written.then(() => undefined, () => undefined), signal);
+    if (!Object.isUndefined(earlier))
+      entry.follow(earlier);
     this.writes.set(key, entry);
     try {
       await result;

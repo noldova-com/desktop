@@ -10001,6 +10001,7 @@ export interface ISecretBackend {
    *
    * @param name The name.
    * @param value The value.
+   * @param signal Ends the save: once it is aborted, a save that isn't written yet is never written.
    * @example
    * ```ts
    * import { QualifiedName } from "@noldova/desktop.protocol";
@@ -10011,7 +10012,7 @@ export interface ISecretBackend {
    * }
    * ```
    */
-  saveAsync(name: QualifiedName, value: string): Promise<void>;
+  saveAsync(name: QualifiedName, value: string, signal?: AbortSignal | null): Promise<void>;
 
   /**
    * Reads the value saved under a name.
@@ -10034,6 +10035,7 @@ export interface ISecretBackend {
    * Removes the value saved under a name, if any.
    *
    * @param name The name.
+   * @param signal Ends the remove: once it is aborted, a remove that isn't done yet is never done.
    * @example
    * ```ts
    * import { QualifiedName } from "@noldova/desktop.protocol";
@@ -10044,7 +10046,7 @@ export interface ISecretBackend {
    * }
    * ```
    */
-  removeAsync(name: QualifiedName): Promise<void>;
+  removeAsync(name: QualifiedName, signal?: AbortSignal | null): Promise<void>;
 
   /**
    * Says whether a value is saved under a name.

@@ -9,8 +9,8 @@
 import type { QualifiedName } from "@noldova/desktop.protocol";
 
 export interface ISecretBackend {
-  saveAsync(name: QualifiedName, value: string): Promise<void>;
+  saveAsync(name: QualifiedName, value: string, signal?: AbortSignal | null): Promise<void>;
   readAsync(name: QualifiedName): Promise<string | null>;
-  removeAsync(name: QualifiedName): Promise<void>;
+  removeAsync(name: QualifiedName, signal?: AbortSignal | null): Promise<void>;
   isSetAsync(name: QualifiedName): Promise<boolean>;
 }
