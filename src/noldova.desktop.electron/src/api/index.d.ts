@@ -3447,6 +3447,34 @@ export interface ISecretStorageHost {
    * ```
    */
   decryptStringAsync(encrypted: Buffer): Promise<IOpenedSecret>;
+
+  /**
+   * Whether encryption is available. Noldova Desktop no longer calls it; it is gone with Electron 46.
+   *
+   * @returns Whether encryption is available.
+   * @deprecated Use `isAsyncEncryptionAvailable`.
+   */
+  isEncryptionAvailable?(): boolean;
+
+  /**
+   * Encrypts text while the app waits. Noldova Desktop no longer calls it; it is gone with Electron 46.
+   *
+   * @param plainText The text.
+   * @returns The encrypted bytes.
+   * @throws Error when encryption fails.
+   * @deprecated Use `encryptStringAsync`.
+   */
+  encryptString?(plainText: string): Buffer;
+
+  /**
+   * Decrypts bytes while the app waits. Noldova Desktop no longer calls it; it is gone with Electron 46.
+   *
+   * @param encrypted The encrypted bytes.
+   * @returns The text.
+   * @throws Error when the bytes can't be decrypted.
+   * @deprecated Use `decryptStringAsync`.
+   */
+  decryptString?(encrypted: Buffer): string;
 }
 
 /**

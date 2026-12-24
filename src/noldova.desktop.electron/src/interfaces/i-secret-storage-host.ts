@@ -13,4 +13,7 @@ export interface ISecretStorageHost {
   getSelectedStorageBackend(): string;
   encryptStringAsync(plainText: string): Promise<Buffer>;
   decryptStringAsync(encrypted: Buffer): Promise<IOpenedSecret>;
+  isEncryptionAvailable?(): boolean;
+  encryptString?(plainText: string): Buffer;
+  decryptString?(encrypted: Buffer): string;
 }
