@@ -73,4 +73,9 @@ nol-settings-page-host .nol-setting-row-control {
 
 nol-settings-page-host .nol-setting-row-found {
   background-color: var(--nol-selected);
+
+  @media (forced-colors: active) {
+    outline: calc(var(--nol-border-width) * 2) solid Highlight;
+    outline-offset: calc(var(--nol-border-width) * -2);
+  }
 }

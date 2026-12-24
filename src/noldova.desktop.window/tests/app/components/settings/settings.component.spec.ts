@@ -1001,6 +1001,39 @@ describe("SettingsComponent", () => {
     expect(row.classList.contains("nol-setting-row-found")).toBe(false);
   });
 
+  it("outlines a found row in the highlight color with forced colors, on a module's page and in Keyboard shortcuts, and has no outline without them", async () => {
+    const context = new WindowPartContext(pageSource, new WindowPartContextHostFixture());
+    ownPages.set([new SettingsPageEntry("clock.account", "Account", "clock", new SettingsPageContribution("clock.account", () => Promise.resolve(FakeRowsComponent)), context, null)]);
+    const host = render();
+    const probe = host.appendChild(document.createElement("i"));
+    probe.style.color = "Highlight";
+    const measureAsync = async (title: string, name: string, pseudo?: string): Promise<readonly (readonly string[])[]> => {
+      TestBed.inject(SettingsPageService).open(title, name);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await expect.poll(() => host.querySelector(".nol-setting-row-found")?.getAttribute("data-setting")).toBe(name);
+      const row = DomFixture.one(host, ".nol-setting-row-found");
+      const style = getComputedStyle(Object.isUndefined(pseudo) ? row : DomFixture.one(row, "td"), pseudo);
+      const read = (): readonly string[] => [style.outlineStyle, style.outlineWidth, style.outlineOffset, String(style.outlineColor === getComputedStyle(probe).color)];
+      const plain = read();
+      await MediaFixture.forceColorsAsync("active");
+      try {
+        return [plain.slice(0, 1), read()];
+      }
+      finally {
+        await MediaFixture.forceColorsAsync("none");
+      }
+    };
+    await page.getByRole("treeitem", { name: "Keyboard shortcuts", exact: true }).click();
+    fixture.detectChanges();
+    const command = DomFixture.one(host, "tr[data-setting]").getAttribute("data-setting") ?? String.empty;
+
+    const measured = [await measureAsync("Keyboard shortcuts", command, "::before"), await measureAsync("Account", "clock.account.row3")];
+
+    const marked = [["none"], ["solid", "2px", "-2px", "true"]];
+    expect(measured).toEqual([marked, marked]);
+  });
+
   it("marks nothing when the opened page never draws the row it gave", async () => {
     const context = new WindowPartContext(pageSource, new WindowPartContextHostFixture());
     ownPages.set([new SettingsPageEntry("clock.account", "Account", "clock", new SettingsPageContribution("clock.account", () => Promise.resolve(FakeRowsComponent)), context, null)]);
