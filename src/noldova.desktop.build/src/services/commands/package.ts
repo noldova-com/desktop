@@ -38,6 +38,7 @@ import { PackagedArchitecture } from "../packaging/packaged-architecture.ts";
 import { PackagedUnpackedFiles } from "../packaging/packaged-unpacked-files.ts";
 import type { PinnedPackage } from "../../models/packaging/pinned-package.ts";
 import { SigningCredentials } from "../packaging/signing-credentials.ts";
+import { StageBundle } from "../packaging/stage-bundle.ts";
 import { ShippedFiles } from "../packaging/shipped-files.ts";
 import { UnpackedFiles } from "../packaging/unpacked-files.ts";
 import { WindowsSigning } from "../packaging/windows-signing.ts";
@@ -102,6 +103,7 @@ export class Package {
       const sourcePages = await this.stage.stageAsync(target, this.output, updateFeed, signing?.windowsPublisher ?? null, signing?.updateKeys, fixtures);
       const natives = ShippedFiles.filter(await NativeBinaries.listAsync(this.stage.folder), target);
       const unpackedFiles = new Set([...natives, ...await UnpackedFiles.listAsync(this.stage.folder, target)]);
+      await StageBundle.bundleAsync(this.stage.folder, unpackedFiles, this.output);
       const patterns = PackagedUnpackedFiles.toPatterns([...unpackedFiles]);
       await configuration.writeAsync(layout.configuration, patterns);
       await rm(layout.output, { recursive: true, force: true });

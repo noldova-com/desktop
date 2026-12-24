@@ -8,6 +8,8 @@
 
 import "@noldova/context.core";
 
+import type { BundledPackage } from "./models/packaging/bundled-package.ts";
+
 export class Resources {
   public static readonly commandName: string = "noldova-desktop-build";
   public static readonly buildCommand: string = "build";
@@ -743,6 +745,29 @@ export class Resources {
   public static readonly unpackedPatternCharacters: RegExp = /[*?[\]{}()!\\]/u;
   public static readonly unpackedPackagesFolder: string = `${Resources.nodeModulesFolder}${Resources.pathSegmentSeparator}`;
   public static readonly unpackedPackagePrefix: string = `**/${Resources.unpackedPackagesFolder}`;
+  public static readonly codeFilePattern: RegExp = /\.[cm]?js$/;
+  public static readonly codeCommentPattern: RegExp = /\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gmu;
+  public static readonly emptyModuleText: string = "export {};";
+  public static readonly importSpecifierPattern: RegExp = /\b(?:from|import)\s*\(?\s*(?:"[^"\n]*"|'[^'\n]*')/gu;
+  public static readonly moduleAddressPattern: RegExp = /\bimport\.meta\b/u;
+  public static readonly moduleFieldPattern: RegExp = /\bimport\.meta\b(?!\.(?:url|filename|dirname|main)\b|\.resolve\(["'](?:@|[a-z]))|\bimport\(\s*(?:["']\.{1,2}\/[^"'\n]*["']\s*\+|`\.{1,2}\/)/u;
+  public static readonly moduleAddressDefines: Readonly<Record<string, string>> = {
+    "import.meta.url": "noldovaModuleUrl",
+    "import.meta.filename": "noldovaModuleFile",
+    "import.meta.dirname": "noldovaModuleFolder",
+    "import.meta.main": "noldovaModuleMain"
+  };
+  public static readonly scriptFileExtension: string = ".js";
+  public static readonly sourceMapExtension: string = ".map";
+  public static readonly currentFolderPrefix: string = "./";
+  public static readonly parentFolderPrefix: string = "../";
+  public static readonly hashbang: string = "#!";
+  public static readonly sourceStacksEntryName: string = "source-stacks-entry";
+  public static readonly sourceStacksFile: string = "source-stacks.mjs";
+  public static readonly bundleAddressesPlugin: string = "module-addresses";
+  public static readonly bundleStacksPlace: string = "noldova:source-stacks";
+  public static readonly bundleBanner: string = `import "${Resources.bundleStacksPlace}";`;
+  public static readonly bundleNoEntries: string = "its package.json names no exports, so other code may import any of its files";
   public static readonly unpackedNoneVerified: string = "The package's configuration keeps no named file outside app.asar.";
   public static readonly statusWindowField: string = "window";
   public static readonly statusTitleField: string = "title";
@@ -1944,6 +1969,7 @@ export class Resources {
   public static readonly manifestDevDependenciesField: string = "devDependencies";
   public static readonly manifestFilesField: string = "files";
   public static readonly manifestExportsField: string = "exports";
+  public static readonly manifestBinField: string = "bin";
   public static readonly manifestCommitField: string = "gitHead";
   public static readonly manifestNoldovaField: string = "noldova";
   public static readonly manifestDesktopField: "desktop" = "desktop";
@@ -2517,6 +2543,55 @@ export class Resources {
 
   public static formatStagePackages(names: readonly string[]): string {
     return `Packages in the stage: ${names.join(Resources.listSeparator) || Resources.noneLabel}.\n`;
+  }
+
+  public static formatStageBundled(packages: readonly BundledPackage[]): string {
+    return packages.map(t => Object.isNull(t.reason)
+      ? `Bundled ${t.name}: ${t.before} code files are now ${t.after}.\n`
+      : `Left ${t.name}'s ${t.before} code files as they are: ${t.reason}.\n`).join(String.empty);
+  }
+
+  public static formatBundleEntriesMissing(files: readonly string[]): string {
+    return `its package.json exports files it doesn't hold: ${files.join(Resources.listSeparator)}`;
+  }
+
+  public static formatBundleFieldsUnknown(files: readonly string[]): string {
+    return `the build can't follow how these files find others at run time: ${files.join(Resources.listSeparator)}`;
+  }
+
+  public static formatBundleUnreadable(error: unknown): string {
+    return `its code can't be bundled: ${(error instanceof Error ? error.message : String(error)).replaceAll(/\s+/gu, " ")}`;
+  }
+
+  public static formatBundleFilesFixed(files: readonly string[]): string {
+    return `other code imports files that must stay as they are: ${files.join(Resources.listSeparator)}`;
+  }
+
+  public static formatBundleCopied(name: string, files: readonly string[]): string {
+    return `${name}'s bundle must hold each of the package's own files once, but holds a second copy or another package's file: ${files.join(Resources.listSeparator)}.`;
+  }
+
+  public static formatBundleEntriesLost(name: string, files: readonly string[]): string {
+    return `${name}'s bundle lacks files that are started or read by their path: ${files.join(Resources.listSeparator)}.`;
+  }
+
+  public static formatNamedFilePattern(file: string): RegExp {
+    const name = file.slice(file.lastIndexOf(Resources.pathSegmentSeparator) + 1);
+    return new RegExp(`["'\`/](?:${RegExp.escape(name)}["'\`]|${RegExp.escape(name.replace(Resources.codeFilePattern, String.empty))}\\$\\{)`, "u");
+  }
+
+  public static formatModuleAddresses(name: string, file: string, text: string): string {
+    const folder = JSON.stringify(`^(.*/node_modules/${RegExp.escape(name)}/).*$`);
+    const values = [
+      `noldovaModuleUrl = (t => t.url.replace(new RegExp(${folder}, "u"), (_, folder) => folder + ${JSON.stringify(file)}))(import.meta)`,
+      ...text.includes("import.meta.filename") || text.includes("import.meta.dirname") ? ["noldovaModuleFile = process.getBuiltinModule(\"node:url\").fileURLToPath(noldovaModuleUrl)"] : [],
+      ...text.includes("import.meta.dirname") ? ["noldovaModuleFolder = process.getBuiltinModule(\"node:path\").dirname(noldovaModuleFile)"] : [],
+      ...text.includes("import.meta.main") ? ["noldovaModuleMain = ((files, started) => process.getBuiltinModule(\"node:worker_threads\").isMainThread && files.existsSync(started) "
+        + "&& process.getBuiltinModule(\"node:url\").pathToFileURL(files.realpathSync(started)).href === noldovaModuleUrl)(process.getBuiltinModule(\"node:fs\"), process.argv[1] ?? \"\")"] : []
+    ];
+    const declaration = `const ${values.join(", ")}; `;
+    const start = text.startsWith(Resources.hashbang) ? text.indexOf("\n") + 1 : 0;
+    return `${text.slice(0, start)}${declaration}${text.slice(start)}`;
   }
 
   public static formatStageForeignAddons(addons: readonly string[]): string {

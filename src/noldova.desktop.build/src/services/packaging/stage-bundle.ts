@@ -1,0 +1,41 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { existsSync } from "node:fs";
+import { readdir } from "node:fs/promises";
+import path from "node:path";
+import type { Writable } from "node:stream";
+import { fileURLToPath } from "node:url";
+
+import "@noldova/context.core";
+import { CodePointComparer } from "@noldova/context.text";
+
+import type { BundledPackage } from "../../models/packaging/bundled-package.ts";
+import { Resources } from "../../resources.ts";
+import { PackageBundle } from "./package-bundle.ts";
+
+export class StageBundle {
+  private static readonly STACKS: string = fileURLToPath(new URL(`${Resources.sourceStacksEntryName}${path.extname(import.meta.filename)}`, import.meta.url));
+
+  public static async bundleAsync(stage: string, unpacked: ReadonlySet<string>, output: Writable): Promise<readonly BundledPackage[]> {
+    const names = await StageBundle.listNamesAsync(path.join(stage, Resources.nodeModulesFolder, Resources.noldovaScope));
+    const packages = await Promise.all(names.map(t => new PackageBundle(stage, t, unpacked).bundleAsync()));
+    const { build } = await import("esbuild");
+    await build({ entryPoints: [StageBundle.STACKS], outfile: path.join(stage, Resources.sourceStacksFile), bundle: true, format: "esm", platform: "node", target: "esnext", packages: "external",
+      legalComments: "inline", logLevel: "silent" });
+    output.write(Resources.formatStageBundled(packages));
+    return packages;
+  }
+
+  private static async listNamesAsync(scope: string): Promise<readonly string[]> {
+    return !existsSync(scope) ? [] : (await readdir(scope))
+      .filter(t => existsSync(path.join(scope, t, Resources.packageManifestFileName)))
+      .map(t => `${Resources.noldovaScope}${t}`)
+      .sort((left, right) => CodePointComparer.compare(left, right));
+  }
+}
