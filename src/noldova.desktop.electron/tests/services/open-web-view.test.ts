@@ -4265,6 +4265,21 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("render-process-gone")
+  @TestData("destroyed")
+  public async tellsNoRefusalItHeldBackOnceItsPageEnds(end: string): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
+    harness.open.refuse("permission");
+    harness.open.refuse("permission");
+
+    harness.contents.emit(end, {}, { reason: "crashed" });
+    harness.waits.elapse(1000);
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(1, harness.events.filter(t => t.kind === WebViewEventKind.RequestRefused).length);
+  }
+
+  @TestMethod
   public async answersWithoutAPageThatNeedsOneAndLoadsTheLatestNavigationOnceOneBinds(): Promise<void> {
     const harness = new OpenWebViewHarness(OpenWebViewTests.DECLARATION);
     harness.open.setAllowedOrigins(["https://example.com"]);

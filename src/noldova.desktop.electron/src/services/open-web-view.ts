@@ -1285,6 +1285,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.filtering.endRequests();
     this.guest = null;
     this.siteUse.forgetDocument();
+    this.refusals.forgetHeld();
     this.endCommits();
     this.refocusGuest = null;
     this.loadStop.end(guest);
@@ -2121,6 +2122,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.askedLoad = null;
     this.downloads.noteCrash();
     this.siteUse.forgetDocument();
+    this.refusals.forgetHeld();
     this.menu.clear();
     this.endCommits();
     this.sizeWait.end(null);
