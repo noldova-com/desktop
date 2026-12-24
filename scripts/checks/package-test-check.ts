@@ -36,9 +36,15 @@ import { TestedPackage } from "./tested-package.ts";
 export class PackageTestCheck implements ISelectableCheck {
   private static readonly PROCESSES: readonly (readonly TestProcessPart[])[] = [
     [new TestProcessPart(Resources.packageTestRuntimePackage, Resources.packageTestRuntimeProcessPaths)],
-    [new TestProcessPart(Resources.packageTestRuntimePackage, Resources.packageTestRuntimeProcessPaths, true), new TestProcessPart(Resources.packageTestElectronPackage)],
-    [new TestProcessPart(Resources.packageTestCliPackage), new TestProcessPart(Resources.packageTestBuildPackage, Resources.packageTestBuildProcessPaths)],
-    [new TestProcessPart(Resources.packageTestBuildPackage, Resources.packageTestBuildProcessPaths, true)]
+    [new TestProcessPart(Resources.packageTestRuntimePackage, Resources.packageTestRuntimeOtherProcessPaths, true), new TestProcessPart(Resources.packageTestElectronPackage)],
+    [
+      new TestProcessPart(Resources.packageTestCliPackage), new TestProcessPart(Resources.packageTestBuildPackage, Resources.packageTestBuildProcessPaths),
+      new TestProcessPart(Resources.packageTestRuntimePackage, Resources.packageTestRuntimeCliProcessPaths)
+    ],
+    [
+      new TestProcessPart(Resources.packageTestBuildPackage, Resources.packageTestBuildProcessPaths, true),
+      new TestProcessPart(Resources.packageTestRuntimePackage, Resources.packageTestRuntimeBuildProcessPaths)
+    ]
   ];
 
   private readonly root: string;
