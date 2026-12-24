@@ -12,7 +12,7 @@ import { mock } from "node:test";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { FailureCode, NotificationBroadcast, QualifiedName, Request, type Response, SettingKey, SettingValue, ShellEvents, ShellMethods, StopPolicy, StopRequest } from "@noldova/desktop.protocol";
-import { PermissionDecision, PermissionOption, RuntimeBuild, ToolDescriptor, ToolRisk, ToolSession } from "@noldova/desktop.runtime";
+import { PermissionDecision, PermissionOption, type PermissionOutcome, RuntimeBuild, type RuntimeHost, ToolDescriptor, ToolRisk, ToolSession } from "@noldova/desktop.runtime";
 
 import { ShellSaves } from "../../../src/services/database/shell-saves.js";
 import { HeldWriterFixture } from "../../fixtures/held-writer.fixture.js";
@@ -86,13 +86,7 @@ export class RuntimeHostSettingsTests {
       permissions.registerAnswerer("notes", new PermissionAnswererFixture(() => Promise.resolve(PermissionDecision.DeniedAlways)), new ModuleLogFixture());
       const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
       held.fail(1);
-      await permissions.requestAsync("notes", RuntimeHostSettingsTests.DELETE, new ModuleLogFixture(), new ToolSession("session-1", "one", {}, host.modules.tools), {
-        action: "notes.deleteItem",
-        title: "Delete the note Plans",
-        details: [],
-        risk: ToolRisk.Medium,
-        options: [PermissionOption.AllowOnce, PermissionOption.DenyAlways]
-      }, new AbortController().signal);
+      await RuntimeHostSettingsTests.denyAsync(host);
       const isOwed = await WaitFixture.untilAsync(() => host.notifications.list.notifications.length === 1, RuntimeHostSettingsTests.WAIT_LIMIT, 1);
 
       await RuntimeHostSettingsTests.changeAndStopAsync(connection, held);
@@ -101,9 +95,52 @@ export class RuntimeHostSettingsTests {
       await host.waitForStopAsync();
 
       Assert.isTrue(isOwed);
-      using database = new DatabaseSync(fixture.dataDirectory.shellDatabase, { readOnly: true });
-      Assert.areEqual("one DeniedAlways", database.prepare("SELECT scope, decision FROM remembered_permissions").all().map(t => `${String(t["scope"])} ${String(t["decision"])}`).join(","));
+      Assert.areEqual("one DeniedAlways", RuntimeHostSettingsTests.readPermissions(fixture));
     });
+  }
+
+  @TestMethod
+  public savesADeniedPermissionWhoseFirstSaveFailsWhileTheRuntimeStops(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      using held = new HeldWriterFixture();
+      const host = await fixture.startAsync();
+      const permissions = host.modules.tools.permissions;
+      mock.method(permissions, "requirePermissionsModule", () => undefined);
+      permissions.registerAnswerer("notes", new PermissionAnswererFixture(() => Promise.resolve(PermissionDecision.DeniedAlways)), new ModuleLogFixture());
+      held.hold();
+      await RuntimeHostSettingsTests.denyAsync(host);
+      const isHeld = await held.waitUntilHeldAsync();
+
+      const finishing = mock.method(ShellSaves.prototype, "finishAsync");
+      try {
+        host.requestStop("test");
+        Assert.isTrue(await WaitFixture.untilAsync(() => finishing.mock.callCount() > 0, RuntimeHostSettingsTests.WAIT_LIMIT, 1));
+      }
+      finally {
+        finishing.mock.restore();
+      }
+      held.fail(1);
+      held.release();
+      await host.waitForStopAsync();
+
+      Assert.isTrue(isHeld);
+      Assert.areEqual("one DeniedAlways", RuntimeHostSettingsTests.readPermissions(fixture));
+    });
+  }
+
+  private static denyAsync(host: RuntimeHost): Promise<PermissionOutcome> {
+    return host.modules.tools.permissions.requestAsync("notes", RuntimeHostSettingsTests.DELETE, new ModuleLogFixture(), new ToolSession("session-1", "one", {}, host.modules.tools), {
+      action: "notes.deleteItem",
+      title: "Delete the note Plans",
+      details: [],
+      risk: ToolRisk.Medium,
+      options: [PermissionOption.AllowOnce, PermissionOption.DenyAlways]
+    }, new AbortController().signal);
+  }
+
+  private static readPermissions(fixture: RuntimeHostFixture): string {
+    using database = new DatabaseSync(fixture.dataDirectory.shellDatabase, { readOnly: true });
+    return database.prepare("SELECT scope, decision FROM remembered_permissions").all().map(t => `${String(t["scope"])} ${String(t["decision"])}`).join(",");
   }
 
   private static async changeAndStopAsync(connection: RawConnectionFixture, held: HeldWriterFixture): Promise<void> {

@@ -13,6 +13,7 @@ export class ShellSave {
   public readonly changes: readonly ShellChange[];
   public readonly kind: ShellSaveKind;
   public readonly answer: PromiseWithResolvers<string | null> = Promise.withResolvers<string | null>();
+  public isTriedAgain: boolean = false;
 
   public constructor(changes: readonly ShellChange[], kind: ShellSaveKind) {
     this.changes = changes;
