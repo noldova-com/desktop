@@ -18,14 +18,15 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  type IPseudoTerminalHandle, type IPseudoTerminalLibrary, ModuleStoppingException, PosixProcessApi, ProcessClock, ProcessRequest,
+  DataDirectory, type IPseudoTerminalHandle, type IPseudoTerminalLibrary, ModuleStoppingException, OwnershipLock, PosixProcessApi, ProcessClock, ProcessRequest,
   ProcessSettings, ProcessStartException,
   ProcessStartFailedException, ProcessSupervisor, type PseudoTerminal, PseudoTerminalBatchRefusedException, PseudoTerminalCommandLineBatchRefusedException,
   PseudoTerminalCommandLineRefusedException, PseudoTerminalCommandLineWithArgumentsException, PseudoTerminalRequest, PseudoTerminalStopOutcome, SecretInput,
-  SecretInputRefusedException, SecretInputSpentException, UpdatePreparingException, WindowsProcessApi,
+  SecretInputRefusedException, SecretInputSpentException, ShellDatabase, ShellMigrations, UpdatePreparingException, WindowsProcessApi,
   WorkingFolderChangedException
 } from "@noldova/desktop.runtime";
 
+import { CrashingRuntimeFixture } from "../../fixtures/crashing-runtime.fixture.js";
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { ProcessKillFixture } from "../../fixtures/process-kill.fixture.js";
@@ -40,6 +41,7 @@ import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 import { SimulatedProcessesFixture } from "../../fixtures/simulated-processes.fixture.js";
 import { SpawnClockFixture } from "../../fixtures/spawn-clock.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
+import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
 import { WindowsProcessApiFixture } from "../../fixtures/windows-process-api.fixture.js";
 import { WindowsProcessTableReader } from "../../../src/services/process/windows-process-table.reader.js";
@@ -617,13 +619,13 @@ export class NodePtyTerminalsTests {
     }
   }
 
-  private static listOpened(terminal: PseudoTerminal): readonly number[] {
-    return WindowsProcessApi.create().listProcesses().filter(([, t]) => t === terminal.processId).map(([t]) => t);
+  private static listOpened(shell: number): readonly number[] {
+    return WindowsProcessApi.create().listProcesses().filter(([, t]) => t === shell).map(([t]) => t);
   }
 
-  private static listConsoleHosts(terminal: PseudoTerminal): readonly number[] {
+  private static listConsoleHosts(shell: number): readonly number[] {
     const api = WindowsProcessApi.create();
-    return NodePtyTerminalsTests.listOpened(terminal).map(t => WindowsProcessTableReader.readEntry(api, t, terminal.processId)?.terminal ?? 0);
+    return NodePtyTerminalsTests.listOpened(shell).map(t => WindowsProcessTableReader.readEntry(api, t, shell)?.terminal ?? 0);
   }
 
   private static async endAsync(processIds: readonly number[]): Promise<void> {
@@ -1045,10 +1047,10 @@ export class NodePtyTerminalsTests {
     try {
       await NodePtyTerminalsTests.reachesFolderAsync(terminal, output, null, folder.path);
       terminal.write(`charmap & start "" /min "${NodePtyTerminalsTests.COMMAND_PROMPT}" /d /q /k\r`);
-      await ProcessSupervisorFixture.waitForAsync(() => NodePtyTerminalsTests.listConsoleHosts(terminal).some(t => t !== 0 && t !== terminal.processId)
-        && NodePtyTerminalsTests.listOpened(terminal).length === 2,
-        () => `The shell, ${terminal.processId}, opened ${NodePtyTerminalsTests.listOpened(terminal).length} programs, their consoles hosted by ${NodePtyTerminalsTests.listConsoleHosts(terminal).join()}.`);
-      opened = NodePtyTerminalsTests.listOpened(terminal);
+      await ProcessSupervisorFixture.waitForAsync(() => NodePtyTerminalsTests.listConsoleHosts(terminal.processId).some(t => t !== 0 && t !== terminal.processId)
+        && NodePtyTerminalsTests.listOpened(terminal.processId).length === 2,
+        () => `The shell, ${terminal.processId}, opened ${NodePtyTerminalsTests.listOpened(terminal.processId).length} programs, their consoles hosted by ${NodePtyTerminalsTests.listConsoleHosts(terminal.processId).join()}.`);
+      opened = NodePtyTerminalsTests.listOpened(terminal.processId);
 
       const isClean = await terminal.stopAsync();
 
@@ -1058,6 +1060,41 @@ export class NodePtyTerminalsTests {
     }
     finally {
       await terminal.stopAsync();
+      await NodePtyTerminalsTests.endAsync(opened);
+    }
+  }
+
+  @TestMethod
+  @PlatformFixture.windowsOnly()
+  public async leavesTheAppsOpenedFromATerminalRunningWhenItCleansUpAfterACrashOnWindows(): Promise<void> {
+    await using data = await TemporaryFolderFixture.createAsync();
+    let opened: readonly number[] = [];
+    try {
+      await using crashing = await CrashingRuntimeFixture.startAsync(data.path);
+      crashing.type(`charmap & start "" /min "${NodePtyTerminalsTests.COMMAND_PROMPT}" /d /q /k`);
+      await ProcessSupervisorFixture.waitForAsync(() => NodePtyTerminalsTests.listConsoleHosts(crashing.shell).some(t => t !== 0 && t !== crashing.shell)
+        && NodePtyTerminalsTests.listOpened(crashing.shell).length === 2, () => `The shell, ${crashing.shell}, opened ${NodePtyTerminalsTests.listOpened(crashing.shell).length} programs.`);
+      opened = NodePtyTerminalsTests.listOpened(crashing.shell);
+      const isSeen = await crashing.hasSeenAsync(ProcessSupervisorFixture.WINDOWS.now());
+      await crashing.crashAsync();
+      const hasShellEnded = await ProgramFixture.waitForEndAsync(crashing.shell, ProgramFixture.LAUNCH_MILLISECONDS);
+      const afterCrash = opened.map(t => ProgramFixture.isRunning(t)).join(",");
+      using lock = OwnershipLock.acquire(new DataDirectory(data.path));
+      const diagnostics = new TextOutputFixture();
+      const database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
+      const recorded = database.readAll(ProcessSupervisorFixture.RECORDS).length;
+
+      await ProcessSupervisor.create(database, process.platform, process.env, diagnostics, ProcessSupervisorFixture.LIMITS).cleanUpAsync();
+      await database.shellSaves.endAsync();
+      const left = database.readAll(ProcessSupervisorFixture.RECORDS).length;
+      database.close();
+
+      Assert.areEqual("true,true,true,true,1", [isSeen, hasShellEnded, afterCrash, recorded].join(","));
+      Assert.areEqual("true,true", opened.map(t => ProgramFixture.isRunning(t)).join(","), diagnostics.text);
+      Assert.areEqual(String.empty, diagnostics.text);
+      Assert.areEqual(0, left);
+    }
+    finally {
       await NodePtyTerminalsTests.endAsync(opened);
     }
   }
@@ -1109,7 +1146,7 @@ export class NodePtyTerminalsTests {
       Assert.isNull(await terminal.readCommandPromptFolderAsync());
     }
     finally {
-      const opened = NodePtyTerminalsTests.listOpened(terminal);
+      const opened = NodePtyTerminalsTests.listOpened(terminal.processId);
       await terminal.stopAsync();
       await NodePtyTerminalsTests.endAsync(opened);
     }
@@ -1450,6 +1487,27 @@ export class ProcessSupervisorTerminalsTests {
       ProcessSupervisorFixture.endsTheTree(settings.diagnostics.text, left, "An earlier runtime left processes", "running, so they were ended."),
       settings.diagnostics.text);
     Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
+  }
+
+  @TestMethod
+  public async recordsThatAProgramRunsInATerminalAndSeesItWhileItRuns(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.createSeeing(settings);
+    const program = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT]));
+    const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE,
+      ProcessSupervisorTerminalsTests.request(new PseudoTerminalLibraryFixture(), folder.path, [ProgramFixture.WAIT]));
+
+    await ProcessSupervisorFixture.waitForAsync(() => {
+      const rows = settings.database.readAll(ProcessSupervisorFixture.SEEN);
+      return rows.length === 2 && rows.every(t => Number(t["seen"]) > Number(t["started"]));
+    });
+    const terminals = settings.database.readAll("SELECT process_id FROM owned_processes WHERE terminal = 1").map(t => t["process_id"]).join(",");
+    await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
+
+    Assert.isTrue(program.processId !== terminal.processId);
+    Assert.areEqual(String(terminal.processId), terminals);
+    Assert.areEqual(String.empty, settings.diagnostics.text);
   }
 
   @TestMethod

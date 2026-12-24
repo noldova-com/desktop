@@ -14,6 +14,7 @@ import { NoJobForExitCodeException } from "../../exceptions/no-job-for-exit-code
 import type { IProcessEnder } from "../../interfaces/i-process-ender.js";
 import type { IProcessTableReader } from "../../interfaces/i-process-table.reader.js";
 import type { IWindowsProcessApi } from "../../interfaces/i-windows-process-api.js";
+import { ConsoleHost } from "../../models/console-host.js";
 import { KeptProgram } from "../../models/kept-program.js";
 import { ProcessEnding } from "../../models/process-ending.js";
 import type { ProcessKilling } from "../../models/process-killing.js";
@@ -63,6 +64,11 @@ export class WindowsProcessEnder implements IProcessEnder {
     if (Object.isUndefined(job))
       throw failure;
     this.jobs.set(record, job);
+  }
+
+  public findConsoleHost(record: ProcessRecord): ConsoleHost | null {
+    const host = this.readConsoleHost(record);
+    return Object.isNull(host) ? null : new ConsoleHost(host.processId, host.started);
   }
 
   public async readExitCodeAsync(processId: number): Promise<number> {
@@ -139,16 +145,33 @@ export class WindowsProcessEnder implements IProcessEnder {
 
   public async endLeftoversAsync(records: readonly ProcessRecord[]): Promise<readonly ProcessEnding[]> {
     const table = await this.reader.readAsync();
-    return await this.killTreesAsync(records.map(t => WindowsProcessEnder.findLeftovers(table, t)));
+    const terminals = records.filter(t => t.isTerminal !== false);
+    for (const record of terminals)
+      this.terminals.set(record, new TerminalPrograms(table.findConsoleHost(record.consoleHost)));
+    try {
+      return await this.killTreesAsync(records.map(t => this.findLeftovers(table, t)));
+    }
+    finally {
+      for (const record of terminals)
+        this.terminals.delete(record);
+    }
   }
 
-  private static findLeftovers(table: ProcessTable, record: ProcessRecord): readonly [ProcessRecord, readonly ProcessTableEntry[], readonly number[]] {
+  private findLeftovers(table: ProcessTable, record: ProcessRecord): readonly [ProcessRecord, readonly ProcessTableEntry[], readonly number[]] {
+    const terminal = this.terminals.get(record);
+    const takes = terminal?.createFilter(table);
+    const attached = terminal?.findAttached(table).filter(t => t.earliest <= record.seen) ?? [];
     const holder = table.find(record.processId);
     if (!Object.isUndefined(holder) && record.isStartOf(holder) && WindowsProcessEnder.isRunBy(holder, record))
-      return [record, table.findTree(holder), []];
+      return [record, WindowsProcessEnder.join(table.findTree(holder, takes), attached), []];
     const before = holder?.started ?? Number.POSITIVE_INFINITY;
-    const orphans = table.findOrphans(record, record.seen, before);
-    return [record, orphans, table.findOrphans(record, Number.POSITIVE_INFINITY, before).filter(t => !orphans.includes(t)).map(t => t.processId)];
+    const orphans = WindowsProcessEnder.join(table.findOrphans(record, record.seen, before, takes), attached);
+    const known = table.findOrphans(record, Number.POSITIVE_INFINITY, before, record.isTerminal === true ? takes : undefined);
+    return [record, orphans, known.filter(t => !orphans.includes(t)).map(t => t.processId)];
+  }
+
+  private static join(tree: readonly ProcessTableEntry[], others: readonly ProcessTableEntry[]): readonly ProcessTableEntry[] {
+    return [...tree, ...others.filter(t => !tree.some(u => u.processId === t.processId))];
   }
 
   private static isRunBy(leader: ProcessTableEntry, record: ProcessRecord): boolean {
@@ -174,7 +197,7 @@ export class WindowsProcessEnder implements IProcessEnder {
   private addMembers(table: ProcessTable, record: ProcessRecord, tree: readonly ProcessTableEntry[]): readonly ProcessTableEntry[] {
     const members = this.listMembers(record);
     const attached = this.terminals.get(record)?.findAttached(table) ?? [];
-    return [...tree, ...table.entries.filter(t => (members.includes(t.processId) || attached.includes(t)) && !tree.some(u => u.processId === t.processId))];
+    return WindowsProcessEnder.join(tree, table.entries.filter(t => members.includes(t.processId) || attached.includes(t)));
   }
 
   private findLate(first: ProcessKilling, record: ProcessRecord, tree: readonly ProcessTableEntry[], until: number): readonly ProcessTableEntry[] {
@@ -183,10 +206,13 @@ export class WindowsProcessEnder implements IProcessEnder {
 
   private noteTerminal(record: ProcessRecord): void {
     const job = this.jobs.get(record);
-    if (Object.isUndefined(job) || !job.isTerminal)
-      return;
-    const host = job.findConsoleHost();
-    this.terminals.set(record, new TerminalPrograms(!Object.isNull(host) && record.isAfterRequest(host) ? host : null));
+    if (!Object.isUndefined(job) && job.isTerminal)
+      this.terminals.set(record, new TerminalPrograms(this.readConsoleHost(record)));
+  }
+
+  private readConsoleHost(record: ProcessRecord): ProcessTableEntry | null {
+    const host = this.jobs.get(record)?.findConsoleHost() ?? null;
+    return !Object.isNull(host) && record.isAfterRequest(host) ? host : null;
   }
 
   private forget(processId: number): void {

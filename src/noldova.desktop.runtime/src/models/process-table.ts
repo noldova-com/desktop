@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 
 import type { ProcessRecord } from "./process-record.js";
+import type { ConsoleHost } from "./console-host.js";
 import type { ProcessTableEntry } from "./process-table-entry.js";
 
 export class ProcessTable {
@@ -25,6 +26,10 @@ export class ProcessTable {
   public findLeader(record: ProcessRecord): ProcessTableEntry | undefined {
     const leader = this.find(record.processId);
     return !Object.isUndefined(leader) && record.isStartOf(leader) ? leader : undefined;
+  }
+
+  public findConsoleHost(host: ConsoleHost | null): ProcessTableEntry | null {
+    return this.entries.find(t => t.processId === host?.processId && t.started === host.started) ?? null;
   }
 
   public includes(member: ProcessTableEntry): boolean {

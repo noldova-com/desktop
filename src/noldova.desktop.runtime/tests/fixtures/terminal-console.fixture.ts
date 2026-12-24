@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 
+import { ConsoleHost } from "../../src/models/console-host.js";
 import type { ProcessEnding } from "../../src/models/process-ending.js";
 import { ProcessRecord } from "../../src/models/process-record.js";
 import { ProcessSettings } from "../../src/models/process-settings.js";
@@ -38,7 +39,9 @@ export class TerminalConsoleFixture implements Disposable {
   public static readonly WINDOWED_PROGRAM: number = 2;
   public static readonly CONSOLE_PROGRAM: number = 3;
   public static readonly GRACE: number = 300;
+  public static readonly SEEN_STEP: number = 20;
   private static readonly STEP: number = 100;
+  private static readonly EXECUTABLE: string = "C:\\Tools\\tool.exe";
 
   private readonly simulated: SimulatedProcessesFixture = new SimulatedProcessesFixture();
   private readonly parents: Map<number, number> = new Map();
@@ -84,6 +87,35 @@ export class TerminalConsoleFixture implements Disposable {
     this.starts.delete(processId);
   }
 
+  public findConsoleHost(holdsDescendants: boolean): ConsoleHost | null {
+    const clock = ProcessClock.create("win32");
+    const reader = new WindowsProcessTableReader(this.windows, clock);
+    const ender = new WindowsProcessEnder(this.windows, reader, new WindowsProcessKiller(this.windows, reader), new ProcessSettings(TerminalConsoleFixture.GRACE, 600), clock);
+    const record = new ProcessRecord(1, "notes", TerminalConsoleFixture.SHELL, "tool", TerminalConsoleFixture.EXECUTABLE, clock.boot, this.requested, this.requested + 1_000,
+      this.requested + 1_000, clock.offset());
+    this.windows.listProcesses();
+    ender.adopt(record.processId, holdsDescendants);
+    ender.claim(record);
+    if (this.endsShellFirst)
+      this.remove(TerminalConsoleFixture.SHELL);
+    return ender.findConsoleHost(record);
+  }
+
+  public async cleanUpAsync(isTerminal: boolean | null = true, knowsHost: boolean = true, hostStep: number = 0): Promise<ProcessEnding> {
+    using _time = new VirtualTimeFixture();
+    const clock = ProcessClock.create("win32");
+    const reader = new WindowsProcessTableReader(this.windows, clock);
+    const ender = new WindowsProcessEnder(this.windows, reader, new WindowsProcessKiller(this.windows, reader), new ProcessSettings(TerminalConsoleFixture.GRACE, 600), clock);
+    if (!this.keepsShell)
+      this.remove(TerminalConsoleFixture.SHELL);
+    const host = knowsHost ? new ConsoleHost(TerminalConsoleFixture.HOST, this.requested + hostStep * TerminalConsoleFixture.STEP) : null;
+    const [ending] = await ender.endLeftoversAsync([new ProcessRecord(1, "notes", TerminalConsoleFixture.SHELL, "tool", TerminalConsoleFixture.EXECUTABLE, clock.boot,
+      this.requested, this.requested + 1_000, this.requested + TerminalConsoleFixture.SEEN_STEP * TerminalConsoleFixture.STEP, clock.offset(), isTerminal, host)]);
+    if (Object.isUndefined(ending))
+      throw new MissingEndingException();
+    return ending;
+  }
+
   public async stopAsync(holdsDescendants: boolean = false): Promise<ProcessEnding> {
     using time = new VirtualTimeFixture();
     const clock = ProcessClock.create("win32");
@@ -116,6 +148,6 @@ export class TerminalConsoleFixture implements Disposable {
   }
 
   private format(): string {
-    return [...this.starts].map(([processId, started]) => `${processId}\t${this.parents.get(processId)}\t${started}\tC:\\Tools\\tool.exe`).join("\n");
+    return [...this.starts].map(([processId, started]) => `${processId}\t${this.parents.get(processId)}\t${started}\t${TerminalConsoleFixture.EXECUTABLE}`).join("\n");
   }
 }
