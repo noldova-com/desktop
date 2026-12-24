@@ -810,18 +810,19 @@ export class OpenWebView implements IWebViewPressTarget {
       this.askedLoad?.passOver(this.inputCount);
   }
 
-  private loadDroppedAgain(): void {
+  private loadDroppedAgain(): boolean {
     const load = this.askedLoad;
     if (Object.isNull(load) || !load.isDropped(this.navigationCount, this.inputCount))
-      return;
+      return false;
     this.askedLoad = null;
     if (!this.isBound(load.guest) || load.guest.isDestroyed() || !this.permits(load.url, load.policy))
-      return;
+      return false;
     this.log(Resources.formatWebViewLoadDropped(this.info.id));
     if (load.guest.isLoading())
       load.guest.stop();
     this.loadingPolicy = load.policy;
     void load.guest.loadURL(load.url).catch(() => undefined);
+    return true;
   }
 
   public noteDownload(url: string): void {
@@ -1188,12 +1189,13 @@ export class OpenWebView implements IWebViewPressTarget {
       this.endNavigation();
       this.watchLinks(guest);
       this.endPageLoad(guest);
-      this.focus.noteStop(guest);
       void this.favicon.noteStopAsync(guest);
       if (guest.isLoading())
         return;
-      this.loadDroppedAgain();
+      if (this.loadDroppedAgain())
+        return;
       this.askedLoad = null;
+      this.focus.noteStop(guest);
     });
     guest.on(Resources.consoleMessageEvent, event => {
       if (this.isBound(guest) && event.message === Resources.printRefusedText)
@@ -1211,6 +1213,8 @@ export class OpenWebView implements IWebViewPressTarget {
       this.menu.noteNavigation(processId, routingId);
       this.noteCommitted(guest);
       this.focus.noteStop(guest);
+      if (isMainFrame)
+        this.focus.noteMove(guest);
     });
     guest.on(Resources.foundInPageEvent, (_event, result) => {
       if (this.isBound(guest))

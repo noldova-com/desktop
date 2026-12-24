@@ -104,6 +104,37 @@ export class WebViewFocusHoldTests {
   }
 
   @TestMethod
+  public async endsTheHostsLoadWithAMoveWithinThePageThatStillLoadsButNoLoadToAnotherDocument(): Promise<void> {
+    const states: string[] = [];
+    this.guest.loading = true;
+    await this.focus.endForLoadAsync(this.guest);
+    this.focus.noteMove(this.guest);
+    states.push(String(this.focus.isOpen));
+    this.focus.noteStart(this.guest);
+    this.focus.noteLoader("1");
+    this.focus.noteMove(this.guest);
+    states.push(String(this.focus.isOpen));
+    this.focus.noteShown(this.guest, "1");
+    await this.focus.endForLoadAsync(this.guest);
+    this.focus.noteMove(this.guest);
+    states.push(String(this.focus.isOpen));
+    this.focus.noteStart(this.guest);
+    this.guest.loading = false;
+    this.focus.noteStop(this.guest);
+    this.guest.loading = true;
+    await this.focus.endForLoadAsync(this.guest);
+    this.focus.noteMove(this.guest);
+    states.push(String(this.focus.isOpen));
+    this.focus.noteStart(this.guest);
+    this.focus.reset();
+    await this.focus.endForLoadAsync(this.guest);
+    this.focus.noteMove(this.guest);
+    states.push(String(this.focus.isOpen));
+
+    Assert.areEqual("true,false,true,true,true", states.join(","));
+  }
+
+  @TestMethod
   public async keepsTheHoldOffWhileALoadWaitsForItsEndEvenWhenAnEarlierPageIsShownMeanwhile(): Promise<void> {
     await this.focus.holdAsync(this.guest);
     const answer = this.holdAnswers();

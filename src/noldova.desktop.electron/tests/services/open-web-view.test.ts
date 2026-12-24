@@ -5414,14 +5414,44 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async holdsThePagesFocusAgainAfterAMoveWithinItsDocument(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async holdsThePagesFocusAgainAfterAMoveWithinItsDocumentAlsoWhileThePageStillLoads(isLoading: boolean): Promise<void> {
+    const results: string[] = [];
+    for (const moveAsync of [
+      (open: OpenWebView) => open.actAsync(WebViewAction.Back),
+      (open: OpenWebView) => open.actAsync(WebViewAction.Forward),
+      (open: OpenWebView) => open.navigateAsync("https://example.com/second#part")
+    ]) {
+      const harness = await OpenWebViewTests.holdFocusAsync();
+      harness.contents.loading = isLoading;
+      await moveAsync(harness.open);
+      harness.contents.emit("did-navigate-in-page", {}, "https://example.com/second#frame", false, 1, 2);
+      const inFrame = harness.contents.loading ? await OpenWebViewTests.clickAsync(harness, 2).then(() => OpenWebViewTests.readHolds(harness.contents)) : "true,false";
+      harness.contents.emit("did-navigate-in-page", {}, "https://example.com/second#part", true, 1, 1);
+      await OpenWebViewTests.clickAsync(harness, 3);
+      results.push(`${inFrame} ${OpenWebViewTests.readHolds(harness.contents)}`);
+    }
+
+    Assert.areEqual("true,false true,false,true|true,false true,false,true|true,false true,false,true", results.join("|"));
+  }
+
+  @TestMethod
+  public async keepsThePagesFocusHoldOffWhenItLoadsADroppedAddressAgainUntilThatPageIsShown(): Promise<void> {
     const harness = await OpenWebViewTests.holdFocusAsync();
-
-    await harness.open.actAsync(WebViewAction.Back);
-    harness.contents.emit("did-navigate-in-page", {}, "https://example.com/first", true, 1, 1);
+    const { contents, open } = harness;
+    await open.navigateAsync("https://example.com/a");
+    contents.loading = true;
+    await open.navigateAsync("https://example.com/b");
     await OpenWebViewTests.clickAsync(harness, 2);
+    contents.show("https://example.com/a");
+    contents.loading = false;
+    contents.emit("did-stop-loading");
+    const again = `${contents.calls.filter(t => t === "load https://example.com/b").length} ${OpenWebViewTests.readHolds(contents)}`;
+    contents.show("https://example.com/b");
+    contents.emit("did-stop-loading");
 
-    Assert.areEqual("true,false,true", OpenWebViewTests.readHolds(harness.contents));
+    Assert.areEqual("2 true,false|true,false,true", `${again}|${OpenWebViewTests.readHolds(contents)}`);
   }
 
   @TestMethod

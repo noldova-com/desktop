@@ -718,8 +718,9 @@ The runtime part sends its views calls of the window's web engine's debugging pr
   - Before the host opens an address, goes back or forward, or reloads, it turns the emulation off and waits for the page's answer, for at most 250 ms, so a page that doesn't answer never keeps the load waiting longer.
   - When the page starts a load to another document itself, such as from a link or a script, the host turns the emulation off as soon as it sees the load.
     A stated limit: such a load has already begun by then, so when another one follows within milliseconds, the page can still crash.
-  - A call sent while a page loads goes to the page without the emulation, and the host turns it on once the page of the newest load is shown, or once loading stops.
+  - A call sent while a page loads goes to the page without the emulation, and the host turns it on once the page of the newest load is shown, or once loading stops; a load the host starts after the call forgets it.
   - With no such call, the emulation stays off until the next call that needs it, so the page left sees a `blur` when the person's focus isn't in it, and in the new page `document.hasFocus()` can read false until then.
+  - A link that only starts a download counts as a load too, so the page, which stays, sees that `blur` as well; while that page still loads something of its own, such as an image that never comes, the emulation stays off until its loading stops or another page is shown.
   The host tells the window when the call starts; once the engine answers, the host makes a round trip to the page's renderer, running a script with no effect in the main frame's own world, and only then tells the window the call has ended.
   The round trip doesn't wait for the page to finish loading, so a page whose load never ends, such as one that keeps loading an image or holds a long poll, still answers every call.
   The module gets the call's answer once the engine answered and the round trip ended, or earlier, once the engine answered and the main frame requested a navigation to another document, since its renderer then answers the round trip only once the next document comes.

@@ -17,6 +17,7 @@ export class WebViewFocusHold {
   private hold: symbol | null = null;
   private ending: Promise<void> | null = null;
   private isLoading: boolean = false;
+  private isLeaving: boolean = false;
   private isWanted: boolean = false;
   private loader: string | null = null;
   private waits: number = 0;
@@ -58,6 +59,7 @@ export class WebViewFocusHold {
 
   public noteStart(guest: IWebViewContents): void {
     this.isLoading = true;
+    this.isLeaving = true;
     this.end(guest);
   }
 
@@ -66,19 +68,29 @@ export class WebViewFocusHold {
   }
 
   public noteShown(guest: IWebViewContents, loader: JsonValue | undefined): void {
-    if (Object.isNull(this.loader) || this.loader === loader)
+    if (!Object.isNull(this.loader) && this.loader !== loader)
+      return;
+    this.isLeaving = false;
+    this.endLoad(guest);
+  }
+
+  public noteMove(guest: IWebViewContents): void {
+    if (!this.isLeaving)
       this.endLoad(guest);
   }
 
   public noteStop(guest: IWebViewContents): void {
-    if (guest.isDestroyed() || !guest.isLoading())
-      this.endLoad(guest);
+    if (!guest.isDestroyed() && guest.isLoading())
+      return;
+    this.isLeaving = false;
+    this.endLoad(guest);
   }
 
   public reset(): void {
     this.hold = null;
     this.ending = null;
     this.isLoading = false;
+    this.isLeaving = false;
     this.isWanted = false;
     this.loader = null;
   }
