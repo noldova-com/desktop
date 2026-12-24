@@ -817,7 +817,7 @@ export class OpenWebView implements IWebViewPressTarget {
 
   private loadDroppedAgain(): void {
     const load = this.askedLoad;
-    if (Object.isNull(load) || !load.isDropped(this.navigationCount, this.inputCount))
+    if (Object.isNull(load) || !load.isDropped(this.navigationCount))
       return;
     this.askedLoad = null;
     if (!this.isBound(load.guest) || load.guest.isDestroyed() || !this.permits(load.url, load.policy))
@@ -1769,7 +1769,8 @@ export class OpenWebView implements IWebViewPressTarget {
     if (navigation.isMainFrame) {
       this.lastPress = undefined;
       this.pressedLink = null;
-      this.askedLoad = null;
+      if (this.askedLoad?.outlasts(navigation.url, this.inputCount) !== true)
+        this.askedLoad = null;
       this.downloads.expect(null);
     }
     if (navigation.isMainFrame ? this.permits(navigation.url, this.policy) : this.permitsFrame(navigation.url, this.policy)) {
