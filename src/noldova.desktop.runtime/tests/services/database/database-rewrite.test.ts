@@ -16,6 +16,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { DataDirectory, EraseOutcome, ModuleDatabase } from "@noldova/desktop.runtime";
 
+import { Resources } from "../../../src/resources.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { DisposableSavesFixture } from "../../fixtures/disposable-saves.fixture.js";
 import { FailingWorkerStartFixture } from "../../fixtures/failing-worker-start.fixture.js";
@@ -122,19 +123,24 @@ export class DatabaseRewriteTests {
   }
 
   @TestMethod
-  public async saysSoWhenTheDriveRunsFullMeanwhile(): Promise<void> {
+  public async saysSoAndEmptiesTheLogWhenTheDriveRunsFullMeanwhile(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     using notes = new LoggedNotesFixture(path.join(folder.path, "notes.sqlite"));
     const output = new TextOutputFixture();
     using saves = DatabaseRewriteTests.start(notes, output);
-    using _ = new ReplacedTextFixture("vacuumStatement", `PRAGMA max_page_count = 100; ${RewritingRuntimeFixture.ENDLESS}`);
+    using _ = new ReplacedTextFixture("vacuumStatement", `PRAGMA max_page_count = 3000; ${RewritingRuntimeFixture.ENDLESS}`);
     notes.add();
 
     const outcome = await saves.eraseDeletedAsync();
+    const filled = statSync(notes.log).size;
+    await saves.readyAsync();
+    const emptied = statSync(notes.log).size;
     saves.stop();
 
     Assert.areEqual(EraseOutcome.TooLittleSpace, outcome);
     Assert.isTrue(output.text.includes("database or disk is full"), output.text);
+    Assert.isTrue(filled >= Resources.backgroundLogLimitBytes, String(filled));
+    Assert.isTrue(emptied < DatabaseRewriteTests.BEGUN_LOG_BYTES, String(emptied));
     Assert.areEqual(LoggedNotesFixture.expected(1), LoggedNotesFixture.describe(notes.file));
   }
 

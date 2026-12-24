@@ -449,11 +449,13 @@ SQLite holds every durable record.
   A module that promises a person that their deleted text is gone from the file, such as when they clear a history, calls `backgroundSaves.eraseDeletedAsync()` after the delete.
   It rewrites the whole file with `VACUUM`, then empties the log with a `TRUNCATE` checkpoint, and answers with what became of it; only `Erased` says that both hold the deleted text no more.
   When another connection still reads, so the log can't be emptied within a second, it answers `LogKept`, and when one writes for that long, `Busy`; the deleted rows are gone from the tables whatever it answers.
-  The rewrite runs in a process of its own, which a thread watches, since Node.js can't interrupt a statement that runs: when the database closes, the thread ends that process and the close waits for its end, not for the rewrite, and the file stays whole.
+  The rewrite runs in a process of its own, which a thread watches, since Node.js can't interrupt a statement that runs: when the database closes while the file is being rewritten, the thread ends that process and the close waits for its end, not for the rewrite, and the file stays whole.
+  A close after that, while the log is being emptied, empties the log itself, as every close does, and that can take about 6 seconds for 900 MB and 20 seconds for 12 GB.
   When the runtime itself dies, that process ends itself.
   It writes its temporary copy, which holds the person's data, to the folder `<database>-rewrite` beside the database, which only the account can open on macOS and Linux, and not to the system's temporary folder.
   That folder goes away when the rewrite ends or the database closes, and after a crash the next opening of the database removes it.
   The rewrite needs free space of about twice what the database holds, for that copy and for the log, and starts only when the drive has it.
+  When the drive runs full meanwhile, the thread that saves empties the log right after, so the space is free again.
   New saves wait in `readyAsync` until it has ended, about 2 to 7 seconds for 900 MB and minutes for 10 GB, while reads go on, so it isn't for every delete, nor for a database of many gigabytes while someone works.
   Calls made while one rewrite runs share one more after it.
   It covers the database's own file only: backups made earlier still hold the deleted text until they are removed.

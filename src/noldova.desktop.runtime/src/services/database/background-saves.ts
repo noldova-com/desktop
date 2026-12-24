@@ -174,7 +174,7 @@ export class BackgroundSaves implements IBackgroundSaves {
   private take(worker: Worker, step: BackgroundSaveStep): void {
     this.covered.push(...this.waiting.splice(0));
     if (step === BackgroundSaveStep.Restart)
-      this.gate = Promise.withResolvers<void>();
+      this.gate ??= Promise.withResolvers<void>();
     worker.ref();
     this.send(worker, step);
   }
@@ -229,7 +229,7 @@ export class BackgroundSaves implements IBackgroundSaves {
     if (outcome === EraseOutcome.Erased)
       this.send(worker, BackgroundSaveStep.Begin);
     else
-      this.goOn(worker);
+      this.take(worker, BackgroundSaveStep.Save);
   }
 
   private endErasing(outcome: EraseOutcome): void {

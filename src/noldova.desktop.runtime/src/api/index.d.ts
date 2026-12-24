@@ -9261,8 +9261,9 @@ export interface IBackgroundSaves {
    * {@link IModuleDatabase.reclaimSpaceAsync}, hold the runtime for up to 30 seconds and then fail. Reads go on.
    *
    * The delete never depends on it: the rows are gone from the tables whatever the outcome. Calls made while one runs
-   * share one more run after it. When the database closes, the run is ended at once, the file stays whole, and the
-   * outcome is `Stopped`.
+   * share one more run after it. When the database closes, the outcome is `Stopped` and the file stays whole. While
+   * the file is being rewritten, the close ends the run and doesn't wait for it. After that, while the log is being
+   * emptied, the close empties it itself, which can take about 6 seconds for 900 MB and 20 seconds for 12 GB.
    *
    * The rewrite runs in a process of its own and writes a temporary copy of the person's data to the folder
    * `<database>-rewrite` beside the database, and about as much again to the log, so it needs free space of about twice
