@@ -18,7 +18,7 @@ export class MarkedServerFixture implements AsyncDisposable {
   private readonly paused: Map<string, () => void> = new Map();
   private readonly workers: Map<string, string> = new Map();
   private frameCount: number = 0;
-  private frameWorker: "started" | "skipped" | "forbidden" = "started";
+  private frameWorker: "started" | "skipped" | "forbidden" | "unanswered" = "started";
 
   private constructor() {
     this.server = createServer((request, response) => this.serve(request, response));
@@ -44,7 +44,7 @@ export class MarkedServerFixture implements AsyncDisposable {
     this.seen.clear();
   }
 
-  public startFrameWorkers(way: "started" | "skipped" | "forbidden"): void {
+  public startFrameWorkers(way: "started" | "skipped" | "forbidden" | "unanswered"): void {
     this.frameWorker = way;
   }
 
@@ -101,6 +101,8 @@ export class MarkedServerFixture implements AsyncDisposable {
       response.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Disposition": "attachment; filename=\"marked.bin\"" }).end("marked");
       return;
     }
+    if (kind === "worker" && url.searchParams.has("frame") && this.frameWorker === "unanswered")
+      return;
     if (kind === "worker") {
       response.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8" }).end(tell(name) + (name === "worker" ? `new Worker(${held(`postMessage(${read})`)}).onmessage = event => ${tell("nestedWorker", "event.data")}` : String.empty));
       return;
@@ -113,7 +115,7 @@ export class MarkedServerFixture implements AsyncDisposable {
     const inner = kind === "frame"
       ? `<script>const startWorker = () => { self.keptWorker = new Worker(${JSON.stringify(this.workerAddressOf(worker))}); self.keptWorker.onerror = () => { ${tell(`${worker}Failed`, "\"error\"")} }; };
         addEventListener("securitypolicyviolation", event => { ${tell(`${worker}Failed`, "event.effectiveDirective")} });
-        addEventListener("message", event => { if (event.data === ${JSON.stringify(worker)}) startWorker(); else if (event.data === null) { ${tell(`${name}Again`)} } });
+        addEventListener("message", event => { if (event.data === ${JSON.stringify(this.workerAddressOf(worker))}) startWorker(); else if (event.data === null) { ${tell(`${name}Again`)} } });
         ${this.frameWorker === "started" ? "startWorker();" : String.empty}</script>`
       : `<iframe src="/marked-frame?name=sameFrame"></iframe><iframe src="http://b.localhost:${port}/marked-frame?name=otherFrame"></iframe><iframe srcdoc='${script("textFrame")}'></iframe>
         <script>new Worker("/marked-worker?name=worker"); new Worker(${held(tell("blobWorker"))}); new SharedWorker(${held(`onconnect = event => event.ports[0].postMessage(${read})`)}).port.onmessage = event => ${tell("sharedWorker", "event.data")}</script>`;

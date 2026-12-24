@@ -348,24 +348,29 @@ function readFirstViewAsync(mainProcess: MainProcessFixture, script: string): Pr
   }, script);
 }
 
-async function readWorkerTracesAsync(mainProcess: MainProcessFixture, server: MarkedServerFixture, name: string): Promise<readonly string[]> {
-  const isKnown = await mainProcess.application.evaluate(async ({ webContents }, address) => {
+async function readWorkerAddressesAsync(mainProcess: MainProcessFixture): Promise<readonly string[]> {
+  return await mainProcess.application.evaluate(async ({ webContents }) => {
     const guest = webContents.getAllWebContents().find(t => t.getType() === "webview");
     const found = await guest?.debugger.sendCommand("Target.getTargets", { filter: [{ type: "worker" }] }) as { readonly targetInfos: readonly { readonly url: string }[] };
-    return found.targetInfos.some(t => t.url === address);
-  }, server.workerAddressOf(name));
+    return found.targetInfos.map(t => t.url);
+  });
+}
+
+async function readWorkerTracesAsync(mainProcess: MainProcessFixture, server: MarkedServerFixture, name: string): Promise<readonly string[]> {
+  const addresses = await readWorkerAddressesAsync(mainProcess);
+  const isKnown = addresses.includes(server.workerAddressOf(name)) || addresses.includes(String.empty);
   const failure = server.places.get(`${name}Failed`);
   return [...Object.isUndefined(failure) ? [] : [failure], ...isKnown ? ["target"] : []];
 }
 
-async function startWorkerAsync(mainProcess: MainProcessFixture, name: string): Promise<void> {
-  await readLoadingViewAsync(mainProcess, `for (let index = 0; index < frames.length; index += 1) frames[index].postMessage(${JSON.stringify(name)}, "*"); null`);
+async function startWorkerAsync(mainProcess: MainProcessFixture, server: MarkedServerFixture, name: string): Promise<void> {
+  await readLoadingViewAsync(mainProcess, `for (let index = 0; index < frames.length; index += 1) frames[index].postMessage(${JSON.stringify(server.workerAddressOf(name))}, "*"); null`);
 }
 
 async function startWorkerAgainAsync(mainProcess: MainProcessFixture, server: MarkedServerFixture, name: string): Promise<void> {
   expect(await readWorkerTracesAsync(mainProcess, server, name), `${name} didn't report, though it was refused or exists`).toEqual([]);
   console.log(`${name} never ran, and nothing refused or held it, so its frame starts it once more (desktop#1131).`);
-  await startWorkerAsync(mainProcess, name);
+  await startWorkerAsync(mainProcess, server, name);
 }
 
 function readLoadingViewAsync(mainProcess: MainProcessFixture, script: string): Promise<unknown> {
@@ -4163,7 +4168,7 @@ test.describe("web views", () => {
     expect(await mainProcess.application.evaluate(() => Reflect.get(globalThis, "renewedSessions") as number)).toBe(0);
   });
 
-  test("a frame's worker that never ran is told from one a policy forbids, a filter refuses or the debugger holds, and only that one is started again", async ({ mainProcess }) => {
+  test("a frame's worker that never ran is told from one a policy forbids, a filter refuses, nothing answers or the debugger holds, and only that one is started again", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const name = "sameFrameWorker";
     await using server = await MarkedServerFixture.startAsync();
@@ -4175,7 +4180,7 @@ test.describe("web views", () => {
     await expect(view(window, 1)).toHaveAttribute("data-view", /./);
     await requestAsync(window, "pages.allow", [first, second]);
     await requestAsync(window, "pages.privacy", { script: "self.markedPage = pageOrigin;" });
-    const showAsync = async (way: "skipped" | "forbidden"): Promise<void> => {
+    const showAsync = async (way: "skipped" | "forbidden" | "unanswered"): Promise<void> => {
       server.startFrameWorkers(way);
       server.clear();
       expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${first}/marked-page` })).toEqual({ kind: "Started", origin: null });
@@ -4188,26 +4193,44 @@ test.describe("web views", () => {
     await expect.poll(() => server.places.get(name)).toBe(`${first} undefined undefined`);
     expect(await readAsync()).toEqual(["target"]);
 
+    await showAsync("skipped");
+    const older = server.workerAddressOf(name);
+    server.clear();
+    await readLoadingViewAsync(mainProcess, "document.body.append(Object.assign(document.createElement(\"iframe\"), { src: \"/marked-frame?name=sameFrame\" })); null");
+    await expect.poll(() => server.places.has("sameFrame")).toBe(true);
+    await startWorkerAgainAsync(mainProcess, server, name);
+    await expect.poll(() => server.places.get(name)).toBe(`${first} undefined undefined`);
+    expect(await readWorkerAddressesAsync(mainProcess)).toContain(server.workerAddressOf(name));
+    expect(await readWorkerAddressesAsync(mainProcess)).not.toContain(older);
+
     await requestAsync(window, "pages.privacy", { exemptSites: ["a.localhost"], script: "self.markedPage = pageOrigin;" });
     await showAsync("skipped");
-    await startWorkerAsync(mainProcess, name);
+    await startWorkerAsync(mainProcess, server, name);
     await expect.poll(() => server.places.get(name)).toBe(" undefined undefined");
     expect(await readAsync()).toEqual(["target"]);
     await requestAsync(window, "pages.privacy", { script: "self.markedPage = pageOrigin;" });
 
     await showAsync("forbidden");
-    await startWorkerAsync(mainProcess, name);
+    await startWorkerAsync(mainProcess, server, name);
     await expect.poll(readAsync).toEqual([expect.stringMatching(/^(error|worker-src)$/)]);
     await expect(startWorkerAgainAsync(mainProcess, server, name)).rejects.toThrow();
 
     await requestAsync(window, "pages.filter", { blocked: [`/marked-worker?name=${name}`], isFiltered: true });
     await showAsync("skipped");
-    await startWorkerAsync(mainProcess, name);
+    await startWorkerAsync(mainProcess, server, name);
     await expect.poll(readAsync).toEqual(expect.arrayContaining(["error"]));
     await expect(startWorkerAgainAsync(mainProcess, server, name)).rejects.toThrow();
     await requestAsync(window, "pages.filter", { blocked: [], isFiltered: false });
 
+    await showAsync("unanswered");
+    await startWorkerAsync(mainProcess, server, name);
+    await expect.poll(readAsync).toEqual(["target"]);
+    await expect(startWorkerAgainAsync(mainProcess, server, name)).rejects.toThrow();
+    expect(server.places.has(name)).toBe(false);
+
     await mainProcess.application.evaluate(({ webContents }, held) => {
+      const kept: (() => Promise<unknown>)[] = [];
+      Reflect.set(globalThis, "keptWorkers", kept);
       for (const guest of webContents.getAllWebContents().filter(t => t.getType() === "webview")) {
         const target = guest.debugger;
         const sessions = new Set<string>();
@@ -4218,15 +4241,24 @@ test.describe("web views", () => {
         const send = target.sendCommand.bind(target);
         target.sendCommand = async (method, params, session) => {
           await Promise.resolve();
-          return method === "Runtime.runIfWaitingForDebugger" && sessions.has(session ?? "") ? {} : await send(method, params, session);
+          if (method !== "Runtime.runIfWaitingForDebugger" || !sessions.has(session ?? ""))
+            return await send(method, params, session);
+          kept.push(() => send(method, params, session));
+          return {};
         };
       }
     }, name);
     await showAsync("skipped");
-    await startWorkerAsync(mainProcess, name);
-    await expect.poll(readAsync).toEqual(["target"]);
+    await startWorkerAsync(mainProcess, server, name);
+    await expect.poll(() => mainProcess.application.evaluate(() => (Reflect.get(globalThis, "keptWorkers") as unknown[]).length)).toBe(1);
+    expect(await readAsync()).toEqual(["target"]);
     await expect(startWorkerAgainAsync(mainProcess, server, name)).rejects.toThrow();
     expect(server.places.has(name)).toBe(false);
+    await mainProcess.application.evaluate(async () => {
+      for (const letGo of Reflect.get(globalThis, "keptWorkers") as (() => Promise<unknown>)[])
+        await letGo();
+    });
+    await expect.poll(() => server.places.get(name)).toBe(`${first} undefined undefined`);
   });
 
   test("a module's filter is told the page and the document each request belongs to from a page's first request on, while the view goes from one site to another", async ({ mainProcess }) => {
