@@ -74,6 +74,7 @@ export class PseudoTerminalOutputCloserTests {
 
     PseudoTerminalOutputCloserTests.close(exited);
     exited.exit({ exitCode: 0 });
+    exited.emit("output after the exit");
     PseudoTerminalOutputCloserTests.close(later);
     await ProcessSupervisorFixture.waitForAsync(() => later.calls.length > 0);
 

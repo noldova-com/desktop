@@ -15,6 +15,7 @@ export class PseudoTerminalOutputCloser {
   private readonly handle: IPseudoTerminalHandle;
   private readonly quietMilliseconds: number;
   private readonly report: (message: string) => void;
+  private quiet: NodeJS.Timeout | undefined;
 
   public constructor(handle: IPseudoTerminalHandle, quietMilliseconds: number, report: (message: string) => void) {
     this.handle = handle;
@@ -23,16 +24,24 @@ export class PseudoTerminalOutputCloser {
   }
 
   public closeOnceQuiet(): void {
-    const quiet = setTimeout(() => this.close(quiet), this.quietMilliseconds);
-    this.handle.onData(() => quiet.refresh());
-    this.handle.onExit(() => clearTimeout(quiet));
+    this.awaitQuiet();
+    const output = this.handle.onData(() => this.awaitQuiet());
+    this.handle.onExit(() => {
+      output.dispose();
+      clearTimeout(this.quiet);
+    });
   }
 
-  private close(quiet: NodeJS.Timeout): void {
+  private awaitQuiet(): void {
+    clearTimeout(this.quiet);
+    this.quiet = setTimeout(() => this.close(), this.quietMilliseconds);
+  }
+
+  private close(): void {
     const handle = this.handle;
     const socket: unknown = Resources.pseudoTerminalOutputSocket in handle ? handle[Resources.pseudoTerminalOutputSocket] : undefined;
     if (PseudoTerminalOutputCloser.isPaused(socket)) {
-      quiet.refresh();
+      this.awaitQuiet();
       return;
     }
     const close: unknown = Object.isObject(socket) && Resources.pseudoTerminalOutputClose in socket ? socket[Resources.pseudoTerminalOutputClose] : undefined;
