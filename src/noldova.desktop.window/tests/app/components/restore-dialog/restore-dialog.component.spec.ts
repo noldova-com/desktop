@@ -88,6 +88,19 @@ describe("RestoreDialogComponent", () => {
       { module: "notes", backupMadeAt: madeAt, confirmedWork: ["One", "Two", "Three", "Four", "Five", "Six"].map(t => `id of ${t}`) }]);
   });
 
+  it("keeps the open question when another module asks, and restores the module it names", async () => {
+    await askAsync();
+
+    restores.ask("clock", new Date(2026, 11, 23, 9, 5).toISOString());
+    TestBed.tick();
+    const title = texts(".nol-dialog-title");
+    button("Restore").click();
+
+    await vi.waitFor(() => expect(document.querySelector("nol-restore-dialog")).toBeNull());
+    expect(title).toEqual(["Restore Notes?"]);
+    expect(bridge.requests).toEqual([["desktop.restoreDatabase", { module: "notes", backupMadeAt: madeAt, confirmedWork: [] }]]);
+  });
+
   it("closes without a request on Cancel and on Escape", async () => {
     await askAsync();
     button("Cancel").click();
