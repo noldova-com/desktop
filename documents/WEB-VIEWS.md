@@ -211,10 +211,7 @@ A page that asks for full screen, such as from a video's button, fills the displ
   So what the person does with the window right after leaving stays, with one exception: a maximize during the third of a second in which the system is maximizing the window raises nothing of its own, and the window goes back.
   The host looks for the system's maximize for 2 seconds, or until the person maximizes, moves or resizes the window.
   In the measurements it began within 35 ms after the window went back, and one that began within the 2 seconds is undone however long it takes.
-- While macOS moves a window into full screen of its own, the window counts as hidden, and the engine would pass an Escape the page can't take back to Desktop's own content without end, which freezes the app; so there the host takes a key's press or release that comes to its window again within the same turn, with no release or press of the key between the two.
-  Stopping only releases isn't enough, since macOS sends back presses too.
-  A held key's repeats pass, except Escape's.
-  During that move the engine also goes on telling the pages that they are in full screen, so a page that leaves then would stay over the window; once the move ends, in either direction, the host has the engine send the state again, with a change of the window's zoom that it undoes at once.
+- While macOS moves a window into or out of full screen of its own, the engine goes on telling the pages that they are in full screen, so a page that leaves then would stay over the window; once the move ends, in either direction, the host has the engine send the state again, with a change of the window's zoom that it undoes at once.
 - The window then goes back as it was, with its size, its place and whether it was maximized; a window that was in full screen before stays there.
   Meanwhile the app saves the window's earlier size and place, so an app that ends during it opens as it was.
   On macOS it does so until the window has settled, so a maximize by the system is never saved.
