@@ -9103,9 +9103,10 @@ export interface IShellSaves {
   settledAsync(): Promise<void>;
 
   /**
-   * Waits as {@link IShellSaves.settledAsync} does, as the runtime stops: from now on the first change that fails, but
-   * for a program's record, gives up the changes after it, so their waits don't add up; urgent ones already waiting are
-   * still tried unless the failed one was urgent too.
+   * Waits as {@link IShellSaves.settledAsync} does, as the runtime stops: from now on a change that fails, but for a
+   * program's record, is tried once more, also when its write began before this call. The first one that fails again
+   * gives up the changes after it, so their waits don't add up; urgent ones already waiting are still tried unless the
+   * failed one was urgent too.
    *
    * @returns A promise that resolves once each change was written, failed or was given up.
    * @example

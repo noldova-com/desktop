@@ -12,7 +12,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { Worker } from "node:worker_threads";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ShellChange, ShellSaveKind } from "@noldova/desktop.runtime";
 
 import { HeldWriterFixture } from "../../fixtures/held-writer.fixture.js";
@@ -70,22 +70,51 @@ export class ShellWriterTests {
   }
 
   @TestMethod
-  public async triesAWaitingUrgentChangeAlsoAfterAnotherFailedOnceItFinishes(): Promise<void> {
+  @TestData(ShellSaveKind.Urgent, 0)
+  @TestData(ShellSaveKind.Kept, 0)
+  @TestData(ShellSaveKind.State, 0)
+  @TestData(ShellSaveKind.Urgent, 1)
+  @TestData(ShellSaveKind.Kept, 1)
+  @TestData(ShellSaveKind.State, 1)
+  public async triesAChangeAgainInItsPlaceWhenItFailsOnceItFinishes(kind: ShellSaveKind, before: number): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const file = ShellWriterTests.create(folder.path);
     using held = new HeldWriterFixture();
     const writer = new ShellWriter(file, () => undefined);
     held.hold();
-    held.fail(1);
+    held.fail(1, before);
 
-    const answers = ShellWriterTests.saveEachKindAsync(writer);
+    const answers = Promise.all(["first", "second", "third"].map(t => writer.saveAsync([ShellWriterTests.insert(t)], kind)));
+    const isHeld = await held.waitUntilHeldAsync();
     const finished = writer.finishAsync();
     held.release();
     await finished;
     await writer.endAsync();
 
-    const reason = HeldWriterFixture.REASON;
-    Assert.areEqual([reason, reason, reason, "null"].join(), (await answers).map(t => String(t)).join(","));
+    Assert.isTrue(isHeld);
+    Assert.areEqual("null,null,null", (await answers).map(t => String(t)).join(","));
+    Assert.areEqual("first,second,third", ShellWriterTests.read(file));
+  }
+
+  @TestMethod
+  public async triesAWaitingUrgentChangeAlsoAfterAnotherFailedForGoodOnceItFinishes(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = ShellWriterTests.create(folder.path);
+    using held = new HeldWriterFixture();
+    const writer = new ShellWriter(file, () => undefined);
+    held.hold();
+
+    const setting = writer.saveAsync([ShellWriterTests.LOST], ShellSaveKind.Kept);
+    const window = writer.saveAsync([ShellWriterTests.insert("window")], ShellSaveKind.State);
+    const program = writer.saveAsync([ShellWriterTests.insert("program")], ShellSaveKind.Record);
+    const revoked = writer.saveAsync([ShellWriterTests.insert("revoked")], ShellSaveKind.Urgent);
+    const finished = writer.finishAsync();
+    held.release();
+    await finished;
+    await writer.endAsync();
+
+    const reason = ShellWriterTests.FAILURE;
+    Assert.areEqual([reason, reason, reason, "null"].join(), (await Promise.all([setting, window, program, revoked])).map(t => String(t)).join(","));
     Assert.areEqual("revoked", ShellWriterTests.read(file));
   }
 
@@ -96,7 +125,7 @@ export class ShellWriterTests {
     using held = new HeldWriterFixture();
     const writer = new ShellWriter(file, () => undefined);
     held.hold();
-    held.fail(2);
+    held.fail(3);
 
     const answers = ShellWriterTests.saveEachKindAsync(writer);
     const second = writer.saveAsync([ShellWriterTests.insert("denied")], ShellSaveKind.Urgent);
