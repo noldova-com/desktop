@@ -4,6 +4,56 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.71
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.111 with this version: `@noldova/desktop.window` peers on the kit at 0.0.111 or later, below 0.1.0 (#1141, #1140).
+
+A module or an app must act only in these cases:
+- Code with its own implementation of one of these interfaces, such as a test's stand-in, adds the new members; the packages' own fakes of the first two have them:
+  - `confirmAsync` and `setSettingNote` in `IWindowPartContext` (#1138, #1094)
+  - `repairWith` and `letGoAsync` in `IModuleDailyBackup` (#1144)
+  - `tellUpdateFailure` in `IQuitPrompt` (#1150)
+- A module that opens its own menu on a right click, or with the menu key or Shift+F10, no longer gets that press on text the person has selected, since the selected text's menu opens there instead (#1147).
+  It adds its rows to the menu place `desktop.selection`, or registers a selection source for the element with `registerSelectionSource` to keep its own menu there.
+- Code that uses the main process's update classes itself passes the new parameters of the constructors of `UpdateStop`, `UpdateWorkQuestion` and `UpdateController`, of `UpdateWorkQuestion.askAsync` and of `UpdateTargetConnector.connectAsync`, and no longer catches `WorkStartedMeanwhileException`, which is gone (#1150).
+
+**Updates**
+
+- "Stop the work and update" also stops work that starts after the answer, so the update no longer fails because of it (#1150, #1142).
+  "Wait, then update" still stops nothing: the question stays open and lists the new work, and the person can still choose to stop it or cancel.
+- An update and the migration right after it need the free space of one copy of a database, not two, when nothing changed in between (#1151, #810).
+  An update with too little space says how much it needs and how much there is before it changes anything.
+- When an update fails after the person chose to install it, a dialog says so at once, with the reason and Try again (#1150).
+- Programs that keep an update from going on are named, not only numbered, and what couldn't be saved is told without a path (#1150).
+
+**Backups and restoring**
+
+- When a module can't start because its database is damaged, the person can restore the last backup that passed its check, from the module's card, its page in Modules or the notice (#1094, #1034).
+  The damaged file stays in the data folder, and a restore that fails leaves the module the database it had.
+  It is offered only for a module whose runtime part sets `settlesRestore`; the part then reads its database's `restoredFrom` and calls `settleRestored()`.
+- The notice about a damaged database has a button that opens the backups folder, and no longer shows a path (#1094).
+- A module can have each daily backup compared with the older ones, and bring back what its database lost although SQLite's check passes, with `dailyBackup.repairWith(repair)` (#1144, #1034).
+  An older backup then stays as long as it has something the others lack, three at most beside the newest.
+  The status lists them in `held` and says in `stoppedSince` since when no newer one could be made, and `dailyBackup.letGoAsync(ids)` deletes those the person agreed to.
+  Once a module has given a comparison, it gives one on every start, as `MODULES.md` says.
+- When two programs open the same database at once, the second reads the migration history again before each migration, so it no longer makes a backup under an old position, which could drop a real recovery copy (#1145, #808).
+- On Windows, a start no longer fails because another program, such as a virus scanner, holds a backup's temporary file (#1145, #808).
+
+**Terminals**
+
+- What the shell of a lasting terminal started ends with the terminal, also when it ignores the hangup (#1130, #1110).
+- `PseudoTerminal.stopOutcome` says how a stop ended: `Ended`, `Forced`, or `MayStillRun` when a process may still run or the runtime can't tell (#1139, #1081).
+  `stopAsync()` answers as before.
+
+**The window**
+
+- A right click on selected text in a module's panel opens a menu with Copy and Copy as Markdown; the menu key and Shift+F10 open it too (#1147, #1125).
+  Modules add rows to it through the new menu place `desktop.selection`, and a row gets the selected text only when the person presses it.
+  Text fields, and elements with a selection source of their own, such as a terminal, keep their menu.
+- A window part can ask the person before something can't be undone, with `confirmAsync` and a `Confirmation` (#1138, #1034).
+- A window part can show a line under one of its module's settings with `setSettingNote`, and a button beside it with a `SettingNoteAction` (#1094, #1144).
+
 ## 0.0.70
 
 An app must act on one point:
