@@ -101,6 +101,11 @@ export class MarkedServerFixture implements AsyncDisposable {
       response.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Disposition": "attachment; filename=\"marked.bin\"" }).end("marked");
       return;
     }
+    if (kind === "blank") {
+      this.seen.set(kind, String.empty);
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end("<!doctype html><title>Blank</title><body>");
+      return;
+    }
     if (kind === "worker") {
       response.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8" }).end(tell(name) + (name === "worker" ? `new Worker(${held(`postMessage(${read})`)}).onmessage = event => ${tell("nestedWorker", "event.data")}` : String.empty));
       return;

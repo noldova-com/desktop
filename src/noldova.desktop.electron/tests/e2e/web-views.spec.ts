@@ -4235,7 +4235,7 @@ test.describe("web views", () => {
     expect(missed).toEqual([]);
   });
 
-  for (const variant of ["alone", "attached", "ruled", "single", "served", "after"])
+  for (const variant of ["alone", "attached", "ruled", "single", "served", "after", "small", "pairsmall"])
     test(`probe1131${variant}`, async ({ mainProcess }) => {
       test.setTimeout(600_000);
       await using server = await MarkedServerFixture.startAsync();
@@ -4284,6 +4284,7 @@ test.describe("web views", () => {
       }, variant);
       const places = ["blobWorker", "nestedWorker", "otherFrame", "otherFrameWorker", "page", "sameFrame", "sameFrameWorker", "sharedWorker", "textFrame", "worker"];
       const added = ["nestedWorker", "otherFrame", "otherFrameWorker", "sameFrame", "sameFrameWorker", "worker"];
+      const isSmall = variant.endsWith("small");
       const missed: string[] = [];
       const waitAsync = async (step: string, names: readonly string[]): Promise<void> => {
         const started = Date.now();
@@ -4302,14 +4303,14 @@ test.describe("web views", () => {
         await mainProcess.application.evaluate(async (_electron, url) => {
           (Reflect.get(globalThis, "probeEvents") as string[]).length = 0;
           await (Reflect.get(globalThis, "probeWindow") as BrowserWindow).loadURL(url);
-        }, `${first}/marked-page`);
-        await waitAsync(`page ${rounds}`, places.filter(isWanted));
+        }, isSmall ? `${first}/marked-blank` : `${first}/marked-page`);
+        await waitAsync(`page ${rounds}`, isSmall ? ["blank"] : places.filter(isWanted));
         for (let index = 0; index < 2; index += 1) {
           server.clear();
           await mainProcess.application.evaluate(async (_electron, code) => {
             await (Reflect.get(globalThis, "probeWindow") as BrowserWindow).webContents.mainFrame.executeJavaScript(code);
-          }, `for (const address of ["/marked-frame?name=sameFrame"${variant === "single" ? "" : `, "${second}/marked-frame?name=otherFrame"`}]) document.body.append(Object.assign(document.createElement("iframe"), { src: address })); new Worker("/marked-worker?name=worker"); null`);
-          await waitAsync(`added ${rounds}`, added.filter(isWanted));
+          }, isSmall ? `document.body.append(Object.assign(document.createElement("iframe"), { src: "/marked-frame?name=sameFrame" }));${variant === "pairsmall" ? " new Worker(\"/marked-worker?name=pageWorker\");" : ""} null` : `for (const address of ["/marked-frame?name=sameFrame"${variant === "single" ? "" : `, "${second}/marked-frame?name=otherFrame"`}]) document.body.append(Object.assign(document.createElement("iframe"), { src: address })); new Worker("/marked-worker?name=worker"); null`);
+          await waitAsync(`added ${rounds}`, isSmall ? ["sameFrame", "sameFrameWorker", ...(variant === "pairsmall" ? ["pageWorker"] : [])] : added.filter(isWanted));
         }
       }
       console.log(`PROBE ROUNDS ${variant} ${rounds} misses ${missed.length}`);
