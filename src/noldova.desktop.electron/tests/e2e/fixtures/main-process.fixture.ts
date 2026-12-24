@@ -296,7 +296,10 @@ export class MainProcessFixture {
     const child = this.requireProcess();
     const exited = new Promise<unknown>(resolve => child.once("exit", resolve));
     this.killed.add(child.pid ?? 0);
-    child.kill("SIGKILL");
+    if (Object.isNull(this.mainProcessId))
+      child.kill("SIGKILL");
+    else
+      process.kill(this.mainProcessId, "SIGKILL");
     await exited;
     this.electronApplication = null;
     this.page = null;
