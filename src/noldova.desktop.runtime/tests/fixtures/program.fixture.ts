@@ -16,7 +16,7 @@ import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
-import { type OwnedProcess, ProcessRequest } from "@noldova/desktop.runtime";
+import type { OwnedProcess } from "@noldova/desktop.runtime";
 
 import { ProgramEndFixture } from "./program-end.fixture.js";
 import { ReportingProgramFixture } from "./reporting-program.fixture.js";
@@ -49,10 +49,6 @@ export class ProgramFixture {
 
   private static readonly KEPT_PREFIX: string = "NOLDOVA_DESKTOP_";
   private static readonly STARTED_PATTERN: RegExp = /started=(\d+)/gu;
-
-  public static request(workingFolder: string, launchArguments: readonly string[], signal?: AbortSignal, program: string = process.execPath): ProcessRequest {
-    return new ProcessRequest(program, [ProgramFixture.file, ...launchArguments], workingFolder, {}, [], signal);
-  }
 
   public static async locateWindowsProgramAsync(folder: string): Promise<string> {
     if (process.platform === "win32")

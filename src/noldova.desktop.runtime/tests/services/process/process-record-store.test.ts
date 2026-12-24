@@ -15,6 +15,7 @@ import { DataDirectory, type OwnedProcess, OwnershipLock, ProcessSupervisor, She
 
 import { HeldLogFixture } from "../../fixtures/held-log.fixture.js";
 import { ProcessSupervisorFixture } from "../../fixtures/process-supervisor.fixture.js";
+import { ProgramRequestFixture } from "../../fixtures/program-request.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
@@ -289,7 +290,7 @@ export class ProcessRecordStoreTests {
   }
 
   private static startAsync(processes: ProcessSupervisor, folder: string): Promise<OwnedProcess> {
-    return processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder, [ProgramFixture.WAIT]));
+    return processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder, [ProgramFixture.WAIT]));
   }
 
   private static add(store: ProcessRecordStore, processId: number, isTerminal: boolean = false): ProcessRecord {

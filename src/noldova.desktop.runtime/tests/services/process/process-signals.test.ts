@@ -12,6 +12,7 @@ import { ProcessSettings } from "@noldova/desktop.runtime";
 
 import { ProcessSupervisorFixture } from "../../fixtures/process-supervisor.fixture.js";
 import { ProcessTableFixture } from "../../fixtures/process-table.fixture.js";
+import { ProgramRequestFixture } from "../../fixtures/program-request.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 import { SimulatedProcessesFixture } from "../../fixtures/simulated-processes.fixture.js";
@@ -46,7 +47,7 @@ export class ProcessSignalsTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.createWith(settings, new ProcessSettings(300));
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.STUBBORN]));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.STUBBORN]));
     await ProgramFixture.readLineAsync(owned);
 
     const exit = await owned.stopAsync();

@@ -14,6 +14,7 @@ import { PosixProcessApi, ProcessClock, ProcessExit, ProcessSettings } from "@no
 import { ProcessClockFixture } from "../../fixtures/process-clock.fixture.js";
 import { ProcessSupervisorFixture } from "../../fixtures/process-supervisor.fixture.js";
 import { ProcessTableFixture } from "../../fixtures/process-table.fixture.js";
+import { ProgramRequestFixture } from "../../fixtures/program-request.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 import { SimulatedProcessesFixture } from "../../fixtures/simulated-processes.fixture.js";
@@ -51,7 +52,7 @@ export class WindowsProcessEnderTests {
       return now();
     };
     const processes = ProcessSupervisorFixture.create(settings, "win32", { SystemRoot: ProcessSupervisorFixture.SYSTEM_ROOT }, PosixProcessApi.create("win32"), clock, windows);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT], undefined, program));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT], undefined, program));
     await ProgramFixture.readLineAsync(owned);
 
     const exit = await owned.stopAsync();
@@ -72,7 +73,7 @@ export class WindowsProcessEnderTests {
     const windows = new WindowsProcessApiFixture([String.empty]);
     const table = new ProcessTableFixture([]);
     const processes = ProcessSupervisorFixture.createWindows(settings, windows, table, ProcessSupervisorFixture.CLEAN_EXIT_LIMITS);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT], undefined, program));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT], undefined, program));
     simulated.own(owned.processId);
     await ProgramFixture.readLineAsync(owned);
 
@@ -102,7 +103,7 @@ export class WindowsProcessEnderTests {
       ].join("\n")
     ]);
     const processes = ProcessSupervisorFixture.createWindows(settings, windows);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.STUBBORN], undefined, program));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.STUBBORN], undefined, program));
     leader = owned.processId;
     started = await ProcessSupervisorFixture.readStartedAsync(settings);
     simulated.own(leader);
@@ -135,7 +136,7 @@ export class WindowsProcessEnderTests {
       return simulated.isAlive(900_201) ? `${900_201}\t${leader}\t${started + 1}\tC:\\job.exe` : String.empty;
     };
     const processes = ProcessSupervisorFixture.createWindows(settings, windows, undefined, ProcessSupervisorFixture.CLEAN_EXIT_LIMITS);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT], undefined, program));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT], undefined, program));
     leader = owned.processId;
     started = await ProcessSupervisorFixture.readStartedAsync(settings);
     simulated.own(leader);
@@ -169,7 +170,7 @@ export class WindowsProcessEnderTests {
     const processes = ProcessSupervisorFixture.createWindows(settings, windows, undefined, limits);
     const steps = new TestStepFixture();
     const owned = await steps.runAsync("starting the program", () => ProcessSupervisorFixture.boundAsync(
-      processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.STUBBORN], undefined, program)),
+      processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.STUBBORN], undefined, program)),
       () => "Starting the program: it did not start."));
     leader = owned.processId;
     started = await ProcessSupervisorFixture.readStartedAsync(settings);
@@ -209,7 +210,7 @@ export class WindowsProcessEnderTests {
     let started = 0;
     const windows = new WindowsProcessApiFixture([() => `${leader}\t900201\t${started}\t${program}`]);
     const processes = ProcessSupervisorFixture.createWindows(settings, windows, new ProcessTableFixture([]), new ProcessSettings(300, 5_000));
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.STUBBORN], undefined, program));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.STUBBORN], undefined, program));
     leader = owned.processId;
     started = await ProcessSupervisorFixture.readStartedAsync(settings);
     simulated.endLate(leader, 100);
@@ -238,7 +239,7 @@ export class WindowsProcessEnderTests {
     };
     const processes = ProcessSupervisorFixture.create(
       settings, "win32", { SystemRoot: ProcessSupervisorFixture.SYSTEM_ROOT }, new ProcessTableFixture([]), clock, windows, ProcessSupervisorFixture.SIMULATED_LIMITS);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.STUBBORN], undefined, program));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.STUBBORN], undefined, program));
     leader = owned.processId;
     simulated.own(leader);
     simulated.add(900_211, 0);
@@ -357,7 +358,7 @@ export class WindowsProcessEnderTests {
     const program = await ProgramFixture.locateWindowsProgramAsync(folder.path);
     const windows = new WindowsProcessApiFixture();
     const processes = ProcessSupervisorFixture.createWindows(settings, windows);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "4"], undefined, program));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.EXIT, "4"], undefined, program));
 
     const exit = await owned.exited;
     await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
@@ -380,10 +381,11 @@ export class WindowsProcessEnderTests {
     let processId = 0;
     windows.rest = () => `${processId}\t${process.pid}\t${ProcessSupervisorFixture.WINDOWS.now()}\t${program}`;
     const processes = ProcessSupervisorFixture.createWindows(settings, windows);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
     processId = owned.processId;
 
     await owned.exited;
+    await owned.left;
     await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
     Assert.areEqual(0, processes.programs.length);
@@ -402,11 +404,12 @@ export class WindowsProcessEnderTests {
     let processId = 0;
     windows.rest = () => `${processId}\t${process.pid}\t${ProcessSupervisorFixture.WINDOWS.now()}\t${program}`;
     const processes = ProcessSupervisorFixture.createWindows(settings, windows, undefined, ProcessSupervisorFixture.HANG_GUARD_LIMITS);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
     processId = owned.processId;
     windows.unseenExits.set(processId, 2);
 
     await owned.exited;
+    await owned.left;
     await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
     Assert.areEqual(0, processes.programs.length);
@@ -476,7 +479,7 @@ export class WindowsProcessEnderTests {
     ]);
     windows.held = [900_302];
     const processes = ProcessSupervisorFixture.createWindows(settings, windows);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.STUBBORN], undefined, program));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.STUBBORN], undefined, program));
     leader = owned.processId;
     started = await ProcessSupervisorFixture.readStartedAsync(settings);
     simulated.own(leader);
@@ -504,7 +507,7 @@ export class WindowsProcessEnderTests {
     windows.held = [900_303];
     simulated.add(900_303, 0);
     const processes = ProcessSupervisorFixture.createWindows(settings, windows);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
 
     await owned.exited;
     await ProcessSupervisorFixture.programExitedAsync(processes);
@@ -533,11 +536,12 @@ export class WindowsProcessEnderTests {
     windows.held = [900_308];
     simulated.add(900_308, 0);
     const processes = ProcessSupervisorFixture.createWindows(settings, windows, undefined, ProcessSupervisorFixture.HANG_GUARD_LIMITS);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
 
     await owned.exited;
     await ProcessSupervisorFixture.programExitedAsync(processes);
     const listed = processes.programs.map(t => `${t.processId} ${t.hasExited}`).join(",");
+    await processes.saveRecordsAsync();
     simulated.remove(900_308);
     await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
@@ -560,7 +564,7 @@ export class WindowsProcessEnderTests {
     windows.held = [900_310];
     simulated.add(900_310, 0);
     const processes = ProcessSupervisorFixture.createWindows(settings, windows, undefined, ProcessSupervisorFixture.HANG_GUARD_LIMITS);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
 
     await owned.exited;
     await ProcessSupervisorFixture.programExitedAsync(processes);
@@ -589,7 +593,7 @@ export class WindowsProcessEnderTests {
     windows.held = [900_311];
     simulated.add(900_311, 0);
     const processes = ProcessSupervisorFixture.createWindows(settings, windows, undefined, ProcessSupervisorFixture.HANG_GUARD_LIMITS);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
 
     await owned.exited;
     await ProcessSupervisorFixture.programExitedAsync(processes);
@@ -630,7 +634,7 @@ export class WindowsProcessEnderTests {
     windows.held = [900_309];
     simulated.add(900_309, 0);
     const processes = ProcessSupervisorFixture.createWindows(settings, windows, undefined, ProcessSupervisorFixture.HANG_GUARD_LIMITS);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
 
     await owned.exited;
     await ProcessSupervisorFixture.programExitedAsync(processes);
@@ -657,9 +661,10 @@ export class WindowsProcessEnderTests {
     windows.held = [900_304];
     simulated.add(900_304, 0);
     const processes = ProcessSupervisorFixture.createWindows(settings, windows);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "3"], undefined, program));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.EXIT, "3"], undefined, program));
 
     const exit = await owned.exited;
+    await owned.left;
     await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
     Assert.areEqual(3, exit.code);
@@ -678,7 +683,7 @@ export class WindowsProcessEnderTests {
     const windows = new WindowsProcessApiFixture([String.empty]);
     windows.assignmentError = 8;
     const processes = ProcessSupervisorFixture.createWindows(settings, windows, undefined, ProcessSupervisorFixture.CLEAN_EXIT_LIMITS);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT], undefined, program));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT], undefined, program));
     await ProgramFixture.readLineAsync(owned);
 
     const exit = await owned.stopAsync();
@@ -700,11 +705,12 @@ export class WindowsProcessEnderTests {
     const windows = new WindowsProcessApiFixture();
     windows.assignmentError = 8;
     const processes = ProcessSupervisorFixture.createWindows(settings, windows);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT], undefined, program));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT], undefined, program));
     await ProgramFixture.readLineAsync(owned);
 
     owned.input.end();
     const exit = await owned.exited;
+    await owned.left;
     await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
     Assert.isTrue(exit.isClean);

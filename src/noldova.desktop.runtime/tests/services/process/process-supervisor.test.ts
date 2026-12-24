@@ -33,6 +33,7 @@ import { ProcessKillFixture } from "../../fixtures/process-kill.fixture.js";
 import { ProcessSupervisorFixture } from "../../fixtures/process-supervisor.fixture.js";
 import { ProcessTableFixture } from "../../fixtures/process-table.fixture.js";
 import { ProgramEndFixture } from "../../fixtures/program-end.fixture.js";
+import { ProgramRequestFixture } from "../../fixtures/program-request.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { PseudoTerminalHandleFixture } from "../../fixtures/pseudo-terminal-handle.fixture.js";
 import { PseudoTerminalLibraryFixture } from "../../fixtures/pseudo-terminal-library.fixture.js";
@@ -55,10 +56,10 @@ export class ProcessSupervisorTests {
     const processes = ProcessSupervisorFixture.create(settings);
 
     const missingFolder = await Assert.throwsAsync(
-      () => processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(path.join(folder.path, "missing"), [ProgramFixture.WAIT])),
+      () => processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(path.join(folder.path, "missing"), [ProgramFixture.WAIT])),
       ProcessStartFailedException);
     const invalidArgument = await Assert.throwsAsync(
-      () => processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, ["nul\0"])),
+      () => processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, ["nul\0"])),
       ProcessStartFailedException);
 
     Assert.areEqual(`${process.execPath} could not be started.`, missingFolder.message);
@@ -96,12 +97,12 @@ export class ProcessSupervisorTests {
     const changes: string[] = [];
     const watching = processes.onChanged(() => changes.push(`${processes.status.sequence}:${processes.status.programs.map(t => `${t.moduleId} ${t.hasExited}`).join(",")}`));
 
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT]));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT]));
     await ProgramFixture.readLineAsync(owned);
     const listed = processes.status;
     await owned.stopAsync();
     watching[Symbol.dispose]();
-    const later = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT]));
+    const later = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT]));
     await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
     await later.exited;
 
@@ -119,7 +120,7 @@ export class ProcessSupervisorTests {
     const changes: string[] = [];
     processes.onChanged(() => changes.push(`${processes.status.sequence}:${processes.status.programs.map(t => `${t.processId} ${t.hasExited}`).join(",")}`));
 
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.PARENT, "0"]));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.PARENT, "0"]));
     await ProgramFixture.readLineAsync(owned);
     await owned.exited;
     await ProcessSupervisorFixture.changedAsync(processes, () => changes.length === 2);
@@ -141,13 +142,13 @@ export class ProcessSupervisorTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT]));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT]));
 
     processes.pause();
-    const refused = await Assert.throwsAsync(() => processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT])), UpdatePreparingException);
+    const refused = await Assert.throwsAsync(() => processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT])), UpdatePreparingException);
     const listed = processes.updateProcesses;
     processes.resume();
-    const resumed = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT]));
+    const resumed = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT]));
     await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
 
     Assert.areEqual(`${process.execPath} was not started for the module notes, because the runtime is preparing for an update.`, refused.message);
@@ -235,7 +236,7 @@ export class ProcessSupervisorTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
-    const made = ProgramFixture.request(folder.path, [ProgramFixture.WAIT]);
+    const made = ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT]);
     const request: ProcessRequest = {
       program: made.program, arguments: made.arguments, workingFolder: made.workingFolder, environment: made.environment, inherit: made.inherit,
       signal: made.signal, isVerbatim: made.isVerbatim
@@ -402,7 +403,7 @@ export class ProcessSupervisorTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.LAUNCH]));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.LAUNCH]));
     let output = String.empty;
     owned.output.setEncoding("utf8");
     owned.output.on("data", (t: string) => {
@@ -435,7 +436,7 @@ export class ProcessSupervisorTests {
     const processes = ProcessSupervisorFixture.create(settings);
 
     const failure = await Assert.throwsAsync(
-      () => processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT], AbortSignal.abort())),
+      () => processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT], AbortSignal.abort())),
       Error);
 
     Assert.areEqual("AbortError", failure.name);
@@ -450,11 +451,11 @@ export class ProcessSupervisorTests {
     const running = new AbortController();
     const starting = new AbortController();
 
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT], running.signal));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT], running.signal));
     const ready = await ProgramFixture.readLineAsync(owned);
     running.abort();
     await owned.exited;
-    const pending = processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT], starting.signal));
+    const pending = processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT], starting.signal));
     starting.abort();
     const refused = await Assert.throwsAsync(() => pending, Error);
     await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
@@ -511,7 +512,7 @@ export class ProcessSupervisorTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const earlier = ProcessSupervisorFixture.create(settings);
-    const owned = await earlier.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT]));
+    const owned = await earlier.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT]));
     await ProgramFixture.readLineAsync(owned);
     const later = ProcessSupervisorFixture.create(settings);
 
@@ -532,19 +533,19 @@ export class ProcessSupervisorTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
-    const notes = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT]));
-    const tasks = await processes.startAsync("tasks", ProgramFixture.request(folder.path, [ProgramFixture.WAIT]));
+    const notes = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT]));
+    const tasks = await processes.startAsync("tasks", ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT]));
     await ProgramFixture.readLineAsync(notes);
     await ProgramFixture.readLineAsync(tasks);
 
     const stopping = processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
     const refused = await Assert.throwsAsync(
-      () => processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT])),
+      () => processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT])),
       ModuleStoppingException);
     await stopping;
     const tasksRunning = processes.programs.map(t => t.moduleId);
     const stoppingAll = processes.stopAllAsync();
-    const refusedAll = await Assert.throwsAsync(() => processes.startAsync("tasks", ProgramFixture.request(folder.path, [ProgramFixture.WAIT])), ModuleStoppingException);
+    const refusedAll = await Assert.throwsAsync(() => processes.startAsync("tasks", ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT])), ModuleStoppingException);
     await stoppingAll;
     await Promise.all([notes.exited, tasks.exited]);
 
@@ -1494,7 +1495,7 @@ export class ProcessSupervisorTerminalsTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.createSeeing(settings);
-    const program = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT]));
+    const program = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT]));
     const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE,
       ProcessSupervisorTerminalsTests.request(new PseudoTerminalLibraryFixture(), folder.path, [ProgramFixture.WAIT]));
 
