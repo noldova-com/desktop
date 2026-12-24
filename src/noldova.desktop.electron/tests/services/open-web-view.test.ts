@@ -206,6 +206,12 @@ export class OpenWebViewTests {
     events: ["Page.frameNavigated", "Page.frameRequestedNavigation", "Page.frameStartedNavigating"]
   });
   private static readonly POP_UPS: WebViewDeclaration = new WebViewDeclaration(OpenWebViewTests.PAGE_CALLS.methods, OpenWebViewTests.PAGE_CALLS.events, [], true, [], [], null, null, true);
+  private static readonly LOADS: ReadonlyMap<string, (open: OpenWebView) => Promise<JsonObject | null>> = new Map([
+    ["address", (t: OpenWebView) => t.navigateAsync("https://example.com/next")],
+    ["back", (t: OpenWebView) => t.actAsync(WebViewAction.Back)],
+    ["forward", (t: OpenWebView) => t.actAsync(WebViewAction.Forward)],
+    ["reload", (t: OpenWebView) => t.actAsync(WebViewAction.Reload)]
+  ]);
   private static readonly REQUESTED: string = "Page.frameRequestedNavigation";
   private static readonly STARTED: string = "Page.frameStartedNavigating";
   private static readonly NAVIGATED: string = "Page.frameNavigated";
@@ -5052,7 +5058,7 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async answersTheFirstPageCallWhileTheMainFramesRequestedNavigationIsPendingWithoutWaitingForTheFocusAndHoldsTheFocusOnceItAnswers(): Promise<void> {
+  public async answersPageCallsWhileTheMainFramesRequestedNavigationIsPendingWithoutTheFocusAndHoldsTheFocusOnceItsPageIsShown(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.NAVIGATIONS).startAsync();
     harness.contents.debugger.receive(OpenWebViewTests.NAVIGATED, { frame: { id: "main", url: "https://example.com/" } });
     const release = OpenWebViewTests.holdRoundTrips(harness.contents);
@@ -5061,15 +5067,17 @@ export class OpenWebViewTests {
     harness.contents.emit("did-start-navigation", { url: "https://example.com/next", isMainFrame: true, isSameDocument: false });
     harness.contents.debugger.receive(OpenWebViewTests.REQUESTED, { frameId: "main", reason: "scriptInitiated", url: "https://example.com/next", disposition: "currentTab" });
 
+    const countHolds = (): number => harness.contents.debugger.methods().filter(t => t === OpenWebViewTests.FOCUS_EMULATION).length;
     const first = await OpenWebViewTests.isAnsweredBeforeRoundTripAsync(harness, 1);
-    focus.resolve({});
-    await OpenWebViewTests.drainAsync();
     const second = await OpenWebViewTests.isAnsweredBeforeRoundTripAsync(harness, 2);
+    const whilePending = countHolds();
+    harness.contents.debugger.receive(OpenWebViewTests.NAVIGATED, { frame: { id: "main", url: "https://example.com/next" } });
+    focus.resolve({});
     release();
     await OpenWebViewTests.drainAsync();
 
     Assert.areEqual("true true", `${first} ${second}`);
-    Assert.areEqual(1, harness.contents.debugger.methods().filter(t => t === OpenWebViewTests.FOCUS_EMULATION).length);
+    Assert.areEqual("0 1", `${whilePending} ${countHolds()}`);
   }
 
   @TestMethod
@@ -5079,7 +5087,6 @@ export class OpenWebViewTests {
     const release = OpenWebViewTests.holdRoundTrips(harness.contents);
     const focus = Promise.withResolvers<unknown>();
     harness.contents.debugger.replies.set(OpenWebViewTests.FOCUS_EMULATION, () => focus.promise);
-    harness.contents.emit("did-start-navigation", { url: "https://example.com/next", isMainFrame: true, isSameDocument: false });
     let isAnswered = false;
 
     const answering = harness.open.sendAsync(1, OpenWebViewTests.MOUSE, { type: "mouseMoved", x: 1, y: 1 }, 1000).finally(() => {
@@ -5289,6 +5296,132 @@ export class OpenWebViewTests {
     Assert.areEqual(JSON.stringify([{ enabled: true }, { enabled: true }, { enabled: false }, { enabled: true }]),
       JSON.stringify(harness.contents.debugger.sent.filter(t => t.method === OpenWebViewTests.FOCUS_EMULATION).map(t => t.params)));
     Assert.areEqual(3, harness.contents.debugger.sent.filter(t => t.method === OpenWebViewTests.MOUSE).length);
+  }
+
+  @TestMethod
+  public async endsThePagesFocusHoldAndWaitsForItsAnswerBeforeEachLoadOfItsOwnAndHoldsItAgainForTheNextCall(): Promise<void> {
+    const steps: string[] = [];
+    for (const [name, moveAsync] of OpenWebViewTests.LOADS) {
+      const harness = await OpenWebViewTests.holdFocusAsync();
+      const ended = Promise.withResolvers<unknown>();
+      harness.contents.debugger.replies.set(OpenWebViewTests.FOCUS_EMULATION, () => ended.promise);
+      const calls = harness.contents.calls.length;
+
+      const moving = moveAsync(harness.open);
+      await OpenWebViewTests.drainAsync();
+      const whileEnding = `${OpenWebViewTests.readHolds(harness.contents)} ${harness.contents.calls.length - calls}`;
+      ended.resolve({});
+      await moving;
+      await OpenWebViewTests.clickAsync(harness, 2);
+      const whileLoading = OpenWebViewTests.readHolds(harness.contents);
+      harness.contents.emit("did-stop-loading");
+      steps.push(`${name}: ${whileEnding}, ${harness.contents.calls.slice(calls).join(" ")}, ${whileLoading}, ${OpenWebViewTests.readHolds(harness.contents)}`);
+    }
+
+    Assert.areEqual([
+      "address: true,false 0, load https://example.com/next, true,false, true,false,true",
+      "back: true,false 0, back, true,false, true,false,true",
+      "forward: true,false 0, forward, true,false, true,false,true",
+      "reload: true,false 0, reload, true,false, true,false,true"
+    ].join("|"), steps.join("|"));
+  }
+
+  @TestMethod
+  public async loadsAfterAQuarterOfASecondWhenThePageDoesNotAnswerThatItsFocusHoldEnded(): Promise<void> {
+    const started: string[] = [];
+    for (const [name, moveAsync] of OpenWebViewTests.LOADS) {
+      const harness = await OpenWebViewTests.holdFocusAsync();
+      harness.contents.debugger.replies.set(OpenWebViewTests.FOCUS_EMULATION, () => new Promise(() => undefined));
+      const calls = harness.contents.calls.length;
+
+      const moving = moveAsync(harness.open);
+      await OpenWebViewTests.drainAsync();
+      const before = harness.contents.calls.length - calls;
+      harness.waits.elapse(250);
+      await moving;
+      started.push(`${name} ${before} ${harness.contents.calls.length - calls}`);
+    }
+
+    Assert.areEqual("address 0 1|back 0 1|forward 0 1|reload 0 1", started.join("|"));
+  }
+
+  @TestMethod
+  public async refusesALoadWhoseAddressIsNoLongerAllowedOnceTheFocusHoldEndedAndHoldsTheFocusForTheNextCall(): Promise<void> {
+    const results: string[] = [];
+    for (const [name, moveAsync] of OpenWebViewTests.LOADS) {
+      const harness = await OpenWebViewTests.holdFocusAsync();
+      const ended = Promise.withResolvers<unknown>();
+      harness.contents.debugger.replies.set(OpenWebViewTests.FOCUS_EMULATION, () => ended.promise);
+      const calls = harness.contents.calls.length;
+
+      const moving = moveAsync(harness.open);
+      await OpenWebViewTests.drainAsync();
+      harness.open.setAllowedOrigins([]);
+      ended.resolve({});
+      const answer = await moving;
+      await OpenWebViewTests.clickAsync(harness, 2);
+      results.push(`${name} ${String(answer?.["kind"])} ${harness.contents.calls.length - calls} ${OpenWebViewTests.readHolds(harness.contents)}`);
+    }
+
+    Assert.areEqual(["address", "back", "forward", "reload"].map(t => `${t} Refused 0 true,false,true`).join("|"), results.join("|"));
+  }
+
+  @TestMethod
+  public async movesOnTheNewPageWhenTheOldOneWasReplacedWhileItsFocusHoldEnded(): Promise<void> {
+    const results: string[] = [];
+    for (const isAllowed of [true, false]) {
+      const harness = await OpenWebViewTests.holdFocusAsync();
+      const ended = Promise.withResolvers<unknown>();
+      harness.contents.debugger.replies.set(OpenWebViewTests.FOCUS_EMULATION, () => ended.promise);
+      const fresh = new FakeWebView(8, 3, OpenWebViewHarness.PARTITION).contents;
+      const calls = harness.contents.calls.length;
+
+      const moving = harness.open.actAsync(WebViewAction.Back);
+      await OpenWebViewTests.drainAsync();
+      await harness.open.bindAsync(fresh);
+      if (!isAllowed)
+        harness.open.setAllowedOrigins([]);
+      ended.resolve({});
+      await moving;
+      results.push(`${harness.contents.calls.slice(calls).filter(t => t === "back").length} ${OpenWebViewTests.readHolds(fresh)}`);
+    }
+
+    Assert.areEqual("0 |0 ", results.join("|"));
+  }
+
+  @TestMethod
+  public async endsThePagesFocusHoldAsThePageStartsALoadItselfAndHoldsItForACallMeanwhileOnlyOnceTheNewestPageIsShown(): Promise<void> {
+    const harness = await OpenWebViewTests.holdFocusAsync(OpenWebViewTests.NAVIGATIONS);
+    const start = (loaderId: string, isSameDocument: boolean = false): void => {
+      harness.contents.emit("did-start-navigation", { url: `https://example.com/${loaderId}`, isMainFrame: true, isSameDocument });
+      harness.contents.debugger.receive(OpenWebViewTests.STARTED, { frameId: "main", url: `https://example.com/${loaderId}`, loaderId, navigationType: isSameDocument ? "sameDocument" : "differentDocument" });
+    };
+    const show = (loaderId: string): void => harness.contents.debugger.receive(OpenWebViewTests.NAVIGATED, { frame: { id: "main", loaderId, url: `https://example.com/${loaderId}` } });
+
+    show("0");
+    start("within", true);
+    const within = OpenWebViewTests.readHolds(harness.contents);
+    start("1");
+    const started = OpenWebViewTests.readHolds(harness.contents);
+    await OpenWebViewTests.clickAsync(harness, 2);
+    start("2");
+    show("1");
+    const onEarlier = OpenWebViewTests.readHolds(harness.contents);
+    show("2");
+    const onNewest = OpenWebViewTests.readHolds(harness.contents);
+
+    Assert.areEqual("true|true,false|true,false|true,false,true", [within, started, onEarlier, onNewest].join("|"));
+  }
+
+  @TestMethod
+  public async holdsThePagesFocusAgainAfterAMoveWithinItsDocument(): Promise<void> {
+    const harness = await OpenWebViewTests.holdFocusAsync();
+
+    await harness.open.actAsync(WebViewAction.Back);
+    harness.contents.emit("did-navigate-in-page", {}, "https://example.com/first", true, 1, 1);
+    await OpenWebViewTests.clickAsync(harness, 2);
+
+    Assert.areEqual("true,false,true", OpenWebViewTests.readHolds(harness.contents));
   }
 
   @TestMethod
@@ -6143,6 +6276,24 @@ export class OpenWebViewTests {
     const harness = await new OpenWebViewHarness(declaration).startAsync();
     harness.open.setAllowedOrigins(["https://example.com"]);
     return harness;
+  }
+
+  private static async holdFocusAsync(declaration: WebViewDeclaration = OpenWebViewTests.PAGE_CALLS): Promise<OpenWebViewHarness> {
+    const harness = await new OpenWebViewHarness(declaration).startAsync();
+    harness.open.setAllowedOrigins(["https://example.com"]);
+    harness.contents.history = ["https://example.com/first", "https://example.com/second", "https://example.com/third"];
+    harness.contents.index = 1;
+    harness.contents.url = "https://example.com/second";
+    await OpenWebViewTests.clickAsync(harness, 1);
+    return harness;
+  }
+
+  private static clickAsync(harness: OpenWebViewHarness, call: number): Promise<WebViewAnswered> {
+    return harness.open.sendAsync(call, OpenWebViewTests.MOUSE, { type: "mousePressed", x: 1, y: 1 }, 1000);
+  }
+
+  private static readHolds(contents: FakeWebViewContents): string {
+    return contents.debugger.sent.filter(t => t.method === OpenWebViewTests.FOCUS_EMULATION).map(t => String(Reflect.get(t.params, "enabled"))).join(",");
   }
 
   private static drainAsync(): Promise<void> {
