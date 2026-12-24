@@ -25,6 +25,7 @@ import { MediaFixture } from "./fixtures/media.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import { PressRecordFixture } from "./fixtures/press-record.fixture.ts";
 import { TabDragFixture } from "./fixtures/tab-drag.fixture.ts";
+import { ViewPressFixture } from "./fixtures/view-press.fixture.ts";
 import { WebViewLookFixture } from "./fixtures/web-view-look.fixture.ts";
 import { WindowModeFixture } from "./fixtures/window-mode.fixture.ts";
 
@@ -262,6 +263,37 @@ function holdAnswersAsync(mainProcess: MainProcessFixture): Promise<void> {
   });
 }
 
+function holdAnswersUntilAgentsPressAsync(mainProcess: MainProcessFixture): Promise<void> {
+  return mainProcess.application.evaluate(({ webContents }) => {
+    const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    const shell = guest?.hostWebContents;
+    if (guest === undefined || !shell)
+      throw new Error("The window has no view.");
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const run = shell.executeJavaScript.bind(shell);
+    const send = guest.debugger.sendCommand.bind(guest.debugger);
+    const waiting = new Set<string>();
+    Object.assign(globalThis, { isAnswerHeld: false });
+    shell.executeJavaScript = async (code: string): Promise<unknown> => {
+      waiting.add(code);
+      const answer: unknown = await run(code);
+      waiting.delete(code);
+      Object.assign(globalThis, { isAnswerHeld: waiting.size === 0 });
+      await promise;
+      return answer;
+    };
+    guest.debugger.sendCommand = (method, params, session) => {
+      const sent = send(method, params, session);
+      if (method === "Input.dispatchMouseEvent") {
+        guest.debugger.sendCommand = send;
+        shell.executeJavaScript = run;
+        resolve();
+      }
+      return sent;
+    };
+  });
+}
+
 function letAnswersGoAsync(mainProcess: MainProcessFixture): Promise<void> {
   return mainProcess.application.evaluate(() => {
     const letGo: unknown = Reflect.get(globalThis, "letAnswersGo");
@@ -482,22 +514,11 @@ function waitForNextPageAsync(mainProcess: MainProcessFixture, index: number): P
 }
 
 function clickInFirstViewAsync(mainProcess: MainProcessFixture, x: number, y: number, button: "left" | "middle" = "left"): Promise<boolean> {
-  return mainProcess.application.evaluate(({ webContents }, [left, top, pressed]) => {
-    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    if (first === undefined)
-      return false;
-    for (const type of ["mouseDown", "mouseUp"] as const)
-      first.sendInputEvent({ type, x: left, y: top, button: pressed, clickCount: 1 });
-    return true;
-  }, [x, y, button] as const);
+  return new ViewPressFixture(mainProcess).pressAsync(null, x, y, button);
 }
 
-function clickInViewAtAsync(mainProcess: MainProcessFixture, url: string, x: number, y: number): Promise<void> {
-  return mainProcess.application.evaluate(({ webContents }, [address, left, top]) => {
-    const guest = webContents.getAllWebContents().find(t => t.getType() === "webview" && t.getURL() === address);
-    for (const type of ["mouseDown", "mouseUp"] as const)
-      guest?.sendInputEvent({ type, x: left, y: top, button: "left", clickCount: 1 });
-  }, [url, x, y] as const);
+function clickInViewAtAsync(mainProcess: MainProcessFixture, url: string, x: number, y: number): Promise<boolean> {
+  return new ViewPressFixture(mainProcess).pressAsync(url, x, y, "left");
 }
 
 function readCoveringViewAsync(window: Page): Promise<string | null> {
@@ -509,16 +530,7 @@ function readCoveringViewAsync(window: Page): Promise<string | null> {
 }
 
 function commandClickInFirstViewAsync(mainProcess: MainProcessFixture, x: number, y: number): Promise<boolean> {
-  return mainProcess.application.evaluate(({ webContents }, point) => {
-    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    if (first === undefined)
-      return false;
-    const modifier = process.platform === "darwin" ? "meta" : "control";
-    const types: readonly ("mouseDown" | "mouseUp")[] = ["mouseDown", "mouseUp"];
-    for (const type of types)
-      first.sendInputEvent({ type, x: point.left, y: point.top, button: "left", clickCount: 1, modifiers: [modifier] });
-    return true;
-  }, { left: x, top: y });
+  return new ViewPressFixture(mainProcess).pressAsync(null, x, y, "left", true);
 }
 
 function isFirstDebuggerAttachedAsync(mainProcess: MainProcessFixture): Promise<boolean> {
@@ -1670,6 +1682,42 @@ test.describe("web views", () => {
         await stopServerAsync(server);
       }
     });
+
+  test("an agent's click and the person's held one that the app sends on in the same moment both reach the page, each at its own point", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/clicks` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Clicks 0");
+      await expect.poll(async () => {
+        await requestAsync(window, "pages.click", { view: 0, x: 60, y: 120 });
+        return await view(window, 0).textContent();
+      }).not.toBe("Clicks 0");
+      const box = await readViewBoxAsync(window);
+      if (box === null)
+        throw new Error("The page's view has no box.");
+      expect(await runInFirstViewAsync(mainProcess, "globalThis.got = []; for (const type of ['mousedown', 'mouseup']) addEventListener(type, event => globalThis.got.push(`${type} ${event.clientX}`)); true")).toBe(true);
+
+      await holdAnswersUntilAgentsPressAsync(mainProcess);
+      const left = Math.ceil(box.x);
+      const top = Math.ceil(box.y);
+      await inputPastTheWindowAsync(mainProcess, left, top, [new PastInput(true, "mouseUp", 5 - left, 5 - top), new PastInput(false, "mouseDown", 30, 50), new PastInput(false, "mouseUp", 30, 50)], 0, 0, 0);
+      await expect.poll(() => mainProcess.application.evaluate(() => Reflect.get(globalThis, "isAnswerHeld"))).toBe(true);
+      await requestAsync(window, "pages.click", { view: 0, x: 60, y: 120 });
+
+      await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.got.toSorted().join()")).toBe("mousedown 30,mousedown 60,mouseup 30,mouseup 60");
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
 
   test("the person's click into a view once its tab shows again, on a page that loaded behind another document, and the typing once the keyboard's focus is in the page's field, all reach the page, each of thirty times", async ({ mainProcess }) => {
     test.setTimeout(240_000);
@@ -3857,8 +3905,8 @@ test.describe("web views", () => {
         () => pressEscapeInWindowAsync(mainProcess)
       ];
       for (const [index, endAsync] of ends.entries()) {
-        await clickInViewAtAsync(mainProcess, sideUrl, 20, 300);
-        await clickInViewAtAsync(mainProcess, firstUrl, 50, 50);
+        expect(await clickInViewAtAsync(mainProcess, sideUrl, 20, 300)).toBe(true);
+        expect(await clickInViewAtAsync(mainProcess, firstUrl, 50, 50)).toBe(true);
         await expect.poll(() => readCoveringViewAsync(window), { message: `the first page covers, end ${index}` }).toBe(firstId);
         expect(await runInViewAtAsync(mainProcess, sideUrl, "document.getElementById('v').requestFullscreen().then(() => 'full', error => String(error))")).toBe("full");
         await expect.poll(() => readCoveringViewAsync(window), { message: `the second page covers, end ${index}` }).toBe(sideId);

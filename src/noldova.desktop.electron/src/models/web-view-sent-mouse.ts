@@ -11,16 +11,16 @@ import type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-even
 import type { IWebViewSentInput } from "../interfaces/i-web-view-sent-input.js";
 
 export class WebViewSentMouse {
-  private readonly event: IWebViewMouseEvent;
+  private readonly type: IWebViewMouseEvent["type"];
   private readonly source: IWebViewSentInput | null;
 
-  public constructor(event: IWebViewMouseEvent, source: IWebViewSentInput | null) {
-    this.event = event;
+  public constructor(type: IWebViewMouseEvent["type"], source: IWebViewSentInput | null) {
+    this.type = type;
     this.source = source;
   }
 
   public is(input: IWebViewPointerEvent): boolean {
-    return this.event.type === input.type;
+    return this.type === input.type;
   }
 
   public drop(): void {
