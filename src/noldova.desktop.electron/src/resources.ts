@@ -437,8 +437,6 @@ export class Resources {
   public static readonly pageStateField: string = "pageState";
   public static readonly webViewSessionsUnprotected: string =
     "This system protects no secrets, so no web view's session is kept for the next start.";
-  public static readonly webViewSessionsUnanswered: string =
-    "The system's keyring hasn't answered, so the app quits without keeping its web views' sessions.";
   public static readonly keyringAnswerLimit: number = 5_000;
   public static readonly webViewScrollUnread: string = "its restored page did not answer where it was scrolled";
   public static readonly webViewScrollUnbound: string = "its page was replaced or closed while it loaded";

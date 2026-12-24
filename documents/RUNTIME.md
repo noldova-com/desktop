@@ -735,13 +735,14 @@ A module keeps its tokens, keys and passwords in this machine's secret store, as
   They open what an earlier version saved with the synchronous ones, and an earlier version opens what they save.
 - Before each value, the main process encrypts a short text of its own, and it encrypts or decrypts the value only when that worked; otherwise it answers `Unprotected`, and nothing is written or read.
   On Linux, the keyring must also be neither `basic_text` nor `unknown`, and that short text must not start with `v10`: when the keyring doesn't answer, `safeStorage` uses a fixed key instead, which is the same on every machine and protects nothing, and still says that encryption is available.
-  `safeStorage` asks the keyring once in each start of the app, so a keyring unlocked later is used from the next start on.
+  A keyring that hasn't answered within 5 seconds counts as none until it answers, so it never holds up the app's start, a web view or a module.
+  `safeStorage` asks the keyring once in each start of the app, so one that refused is asked again at the next start.
   A ciphertext it can't decrypt, such as one from before the keyring was reset, is `Undecryptable`, and the module saves the value again.
 - Every refusal is `Unavailable`, and its `details` are `{ "reason": <SecretFailureReason> }`, the reason in parentheses below, which `SecretFailures.reasonOf` reads:
   - while no main process has connected since the runtime started, every call, saying to open the app, since the runtime doesn't know the device (`NotConnected`);
   - once the main process has gone, a save or a read still waiting, and later saves and reads until it connects again (`NotConnected`); removing and checking go on when the runtime already has the identity, and fail otherwise (`NotConnected`);
   - when the main process has no device identity, every call (`NoDevice`);
-  - when the system has no keyring that protects a value, a save, saying nothing was saved, and a read, naming the secret it didn't read (`Unprotected`);
+  - when the system has no keyring that protects a value, a save, saying that nothing was saved and what helps on that system, and a read, naming the secret it didn't read (`Unprotected`);
   - when the keyring can't decrypt a value, a read (`Undecryptable`).
 - A command the main process can't read is logged without its value and left unanswered.
   A value never appears in the log, a failure's message, a notification or settings, and a model that refuses a value leaves it out of its message.

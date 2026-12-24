@@ -32,7 +32,7 @@ class StoreHarness {
   }
 
   public create(platform: string = "linux", answerLimit?: number): WebViewSessionStore {
-    return new WebViewSessionStore(() => this.root, new ProtectedStorage(this.storage, platform), t => this.logs.push(t), answerLimit);
+    return new WebViewSessionStore(() => this.root, new ProtectedStorage(this.storage, platform, answerLimit), t => this.logs.push(t));
   }
 
   public profile(name: string): string {
@@ -147,7 +147,7 @@ export class WebViewSessionStoreTests {
       await written;
 
       Assert.areEqual(0, (await harness.filesAsync()).length);
-      Assert.areEqual("The system's keyring hasn't answered, so the app quits without keeping its web views' sessions.", harness.logs.join("|"));
+      Assert.areEqual("This system protects no secrets, so no web view's session is kept for the next start.", harness.logs.join("|"));
     });
   }
 

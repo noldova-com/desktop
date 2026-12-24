@@ -22,6 +22,7 @@ import type { SecretTable } from "./secret-table.js";
 export class MachineSecretBackend implements ISecretBackend {
   private readonly channel: EventChannel | null;
   private readonly answerLimit: number;
+  private readonly platform: string;
   private readonly calls: Map<number, SecretCall> = new Map();
   private readonly writes: Map<string, Promise<void>> = new Map();
   private target: SecretTarget | null = null;
@@ -29,9 +30,10 @@ export class MachineSecretBackend implements ISecretBackend {
   private device: Promise<string> | null = null;
   private nextCall: number = 1;
 
-  public constructor(channel: EventChannel | null = null, answerLimit: number = Resources.secretAnswerLimit) {
+  public constructor(channel: EventChannel | null = null, answerLimit: number = Resources.secretAnswerLimit, platform: string = process.platform) {
     this.channel = channel;
     this.answerLimit = answerLimit;
+    this.platform = platform;
   }
 
   public open(table: SecretTable): void {
@@ -71,7 +73,7 @@ export class MachineSecretBackend implements ISecretBackend {
     if (!Object.isNull(answered.value))
       call.complete(answered.value);
     else if (!Object.isNull(answered.failure))
-      call.fail(MachineSecretBackend.failureOf(answered.failure, call.action, call.name));
+      call.fail(this.failureOf(answered.failure, call.action, call.name));
   }
 
   public check(connection: number | null): void {
@@ -135,20 +137,20 @@ export class MachineSecretBackend implements ISecretBackend {
     call.fail(MachineSecretBackend.unavailable(SecretFailureReason.NotConnected, Resources.formatSecretsNotAnswered(ProductInfo.current.name)));
   }
 
-  private static needsApp(): MethodFailureException {
-    return MachineSecretBackend.unavailable(SecretFailureReason.NotConnected, Resources.formatSecretsNeedApp(ProductInfo.current.name));
-  }
-
-  private static failureOf(kind: SecretFailureKind, action: SecretAction, name: QualifiedName | null): MethodFailureException {
+  private failureOf(kind: SecretFailureKind, action: SecretAction, name: QualifiedName | null): MethodFailureException {
     switch (kind) {
       case SecretFailureKind.NoDevice:
         return MachineSecretBackend.unavailable(SecretFailureReason.NoDevice, Resources.formatSecretsNoDevice(ProductInfo.current.name));
       case SecretFailureKind.Unprotected:
         return MachineSecretBackend.unavailable(SecretFailureReason.Unprotected, action === SecretAction.Decrypt
-          ? Resources.formatSecretUnreadable(ProductInfo.current.name, String(name)) : Resources.formatSecretsUnprotected(ProductInfo.current.name));
+          ? Resources.formatSecretUnreadable(ProductInfo.current.name, String(name)) : Resources.formatSecretsUnprotected(ProductInfo.current.name, this.platform));
       default:
         return MachineSecretBackend.unavailable(SecretFailureReason.Undecryptable, Resources.formatSecretUndecryptable(String(name)));
     }
+  }
+
+  private static needsApp(): MethodFailureException {
+    return MachineSecretBackend.unavailable(SecretFailureReason.NotConnected, Resources.formatSecretsNeedApp(ProductInfo.current.name));
   }
 
   private static unavailable(reason: SecretFailureReason, message: string): MethodFailureException {

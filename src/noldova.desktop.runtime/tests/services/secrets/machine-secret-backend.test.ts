@@ -150,7 +150,7 @@ export class MachineSecretBackendTests {
       Assert.areEqual(FailureCode.Unavailable, noDevice.failure?.code);
       Assert.isTrue(noDevice.failure?.message.includes("no device identity") === true);
       Assert.areEqual(FailureCode.Unavailable, unprotected.failure?.code);
-      Assert.isTrue(unprotected.failure?.message.includes("nothing was saved") === true);
+      Assert.isTrue(unprotected.failure?.message.startsWith("Nothing was saved. ") === true);
       Assert.areEqual("false", JSON.stringify(unset.payload));
       Assert.areEqual("NoDevice,Unprotected", [noDevice, unprotected].map(t => MachineSecretBackendTests.reasonOf(t)).join(","));
       Assert.areEqual("{\"error\":\"MethodFailureException\",\"code\":\"Unavailable\",\"message\":\"This machine's secret store can't decrypt the secret vault.token; save it again.\",\"reason\":\"Undecryptable\"}",

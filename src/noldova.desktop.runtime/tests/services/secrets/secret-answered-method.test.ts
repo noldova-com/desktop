@@ -8,8 +8,8 @@
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { FailureCode, QualifiedName, SecretAnswered, SecretFailureKind } from "@noldova/desktop.protocol";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { FailureCode, QualifiedName, SecretAction, SecretAnswered, SecretCommand, SecretFailureKind } from "@noldova/desktop.protocol";
 
 import { MethodFailureException } from "../../../src/exceptions/method-failure.exception.js";
 import { CaughtFailure } from "../../../src/models/caught-failure.js";
@@ -88,6 +88,28 @@ export class SecretAnsweredMethodTests {
     Assert.areEqual(JSON.stringify([FailureCode.Unavailable, "Noldova Desktop Sample did not say in time which device it runs on, so this machine's secret store was not used."]),
       JSON.stringify([lapsed?.code, lapsed?.message]));
     Assert.areEqual(JSON.stringify(["device-1", [{ call: 1, action: "Device" }, { call: 2, action: "Device" }]]), JSON.stringify([await again, published]));
+  }
+
+  @TestMethod
+  @TestData("darwin", "Nothing was saved. Noldova Desktop Sample keeps keys and sign-ins in your Mac's Keychain, and the Keychain doesn't answer. Unlock it, restart Noldova Desktop Sample, then try again.")
+  @TestData("linux", "Nothing was saved. Noldova Desktop Sample keeps keys and sign-ins in your system's keyring, and the keyring doesn't answer. Unlock it or set one up, restart Noldova Desktop Sample, then try again.")
+  @TestData("win32", "Nothing was saved. Windows couldn't protect it. Restart your computer, then try again.")
+  public async saysWhatWasNotSavedAndWhatHelpsOnEachSystem(platform: string, message: string): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using lock = OwnershipLock.acquire(new DataDirectory(folder.path));
+    using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
+    const channel = new EventChannel(t => {
+      const command = SecretCommand.fromJson(t);
+      backend.answer(SecretAnsweredMethodTests.MAIN, command.action === SecretAction.Device ? new SecretAnswered(command.call, "device-1")
+        : new SecretAnswered(command.call, null, SecretFailureKind.Unprotected));
+    }, () => undefined);
+    const backend: MachineSecretBackend = new MachineSecretBackend(channel, undefined, platform);
+    backend.open(new SecretTable(database, process.stderr));
+    backend.check(SecretAnsweredMethodTests.MAIN);
+
+    const failure = await Assert.throwsAsync(() => backend.saveAsync(QualifiedName.parse("vault.token"), "s3cret"), MethodFailureException);
+
+    Assert.areEqual(message, failure.failure.message);
   }
 
   private static createBackend(database: ShellDatabase, published: JsonValue[]): MachineSecretBackend {

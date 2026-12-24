@@ -24,17 +24,14 @@ export class WebViewSessionStore {
   private readonly locateProfiles: () => string;
   private readonly storage: ProtectedStorage;
   private readonly log: (text: string) => void;
-  private readonly answerLimit: number;
-  private readonly ending: PromiseWithResolvers<null> = Promise.withResolvers<null>();
   private work: Promise<void> = Promise.resolve();
   private isRefusalLogged: boolean = false;
   private pending: number = 0;
 
-  public constructor(locateProfiles: () => string, storage: ProtectedStorage, log: (text: string) => void, answerLimit: number = Resources.keyringAnswerLimit) {
+  public constructor(locateProfiles: () => string, storage: ProtectedStorage, log: (text: string) => void) {
     this.locateProfiles = locateProfiles;
     this.storage = storage;
     this.log = log;
-    this.answerLimit = answerLimit;
   }
 
   public async readAsync(profileFolder: string, key: WebViewSessionKey): Promise<WebViewSavedSession | null> {
@@ -96,15 +93,10 @@ export class WebViewSessionStore {
   }
 
   public settle(then: () => void): void {
-    if (this.pending === 0) {
+    if (this.pending === 0)
       then();
-      return;
-    }
-    const limit = setTimeout(() => this.ending.resolve(null), this.answerLimit);
-    void this.work.then(() => {
-      clearTimeout(limit);
-      then();
-    });
+    else
+      void this.work.then(then);
   }
 
   private dropWhere(test: (name: string) => boolean): void {
@@ -135,11 +127,10 @@ export class WebViewSessionStore {
   }
 
   private async canProtectAsync(): Promise<boolean> {
-    const isProtected = await Promise.race([this.storage.isProtectedAsync(), this.ending.promise]);
-    if (isProtected === true)
+    if (await this.storage.isProtectedAsync())
       return true;
     if (!this.isRefusalLogged)
-      this.log(Object.isNull(isProtected) ? Resources.webViewSessionsUnanswered : Resources.webViewSessionsUnprotected);
+      this.log(Resources.webViewSessionsUnprotected);
     this.isRefusalLogged = true;
     return false;
   }
