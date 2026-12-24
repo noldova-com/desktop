@@ -375,6 +375,7 @@ SQLite holds every durable record.
   Only 18 bytes of the file's header may differ, those SQLite writes anew in every copy, by its file format: the format's write and read versions (18 and 19), the file change counter (24 to 27), the schema cookie (40 to 43), the number the version is valid for (92 to 95) and the SQLite version that wrote last (96 to 99).
   The person sees the same start screen as for a copy, and quitting ends the comparison.
   Where the update's copy has no matching record, has another size or another byte, can't be read or can't get a second name, the migration makes its own copy.
+  Once the copy has its second name, the migration uses it, and a failure to write its record anew only goes to the log, since the next removal of older backups writes that record.
   It reserves the SQLite writer before the copy, reads the committed data through a separate read-only connection and holds the writer through the first pending migration.
   With the writer reserved, for each migration, it reads the history again, since another opener of the same database may have committed meanwhile: it skips what is done, names the copy by the migration that is really next, makes none when nothing is left, and refuses a history it doesn't know.
   A migration first moves the write-ahead log into the database file and then, with the writer reserved, clones the file on macOS where the file system can, as APFS does, so the copy takes no time and no space until either file changes.

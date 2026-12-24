@@ -2826,6 +2826,14 @@ export class Resources {
     return `${megabytes.toLocaleString(Resources.megabytesLocale)} MB`;
   }
 
+  public static formatUpdateCopyNotFound(folder: string, reason: string): string {
+    return `The runtime could not look for the update's copy in ${folder}, so a migration makes its own: ${reason}\n`;
+  }
+
+  public static formatUpdateCopyNotSettled(file: string, reason: string): string {
+    return `The runtime uses the update's copy ${file} for a migration too, but could not finish its record: ${reason}\n`;
+  }
+
   public static formatUpdateCopyNotTaken(copy: string, reason: string): string {
     return `The runtime could not use the update's copy ${copy} for a migration, so it makes a new one: ${reason}\n`;
   }

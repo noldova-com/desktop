@@ -30,7 +30,36 @@ export class UpdateCopy {
     this.status = status;
   }
 
-  public static async findAsync(folder: string, owner: string): Promise<UpdateCopy | null> {
+  public static async findAsync(folder: string, owner: string, diagnostics: Writable): Promise<UpdateCopy | null> {
+    try {
+      return await UpdateCopy.findNewestAsync(folder, owner);
+    }
+    catch (error) {
+      diagnostics.write(Resources.formatUpdateCopyNotFound(folder, String(error)));
+      return null;
+    }
+  }
+
+  public async takeAsync(database: string, target: string, report: () => void, diagnostics: Writable): Promise<boolean> {
+    let linked: BigIntStats | null;
+    try {
+      if ((await stat(database, { bigint: true })).size !== this.status.size || !await DatabaseComparison.areSameAsync(database, this.file, report))
+        return false;
+      linked = await this.linkAsync(target);
+    }
+    catch (error) {
+      if (error instanceof StartupCancelledException)
+        throw error;
+      diagnostics.write(Resources.formatUpdateCopyNotTaken(this.file, String(error)));
+      return false;
+    }
+    if (Object.isNull(linked))
+      return false;
+    await this.settleAsync(linked, diagnostics);
+    return true;
+  }
+
+  private static async findNewestAsync(folder: string, owner: string): Promise<UpdateCopy | null> {
     const series = Resources.formatUpdateBackupSeries(owner);
     const newest = (await readdir(folder)).map(t => BackupFileName.parse(t, series)).filter(t => !Object.isNull(t)).sort((a, b) => b.compare(a)).at(0);
     if (Object.isUndefined(newest))
@@ -40,36 +69,34 @@ export class UpdateCopy {
     return status.isFile() && await BackupRecord.describesContentAsync(file, status) ? new UpdateCopy(file, status) : null;
   }
 
-  public async takeAsync(database: string, target: string, report: () => void, diagnostics: Writable): Promise<boolean> {
+  private async settleAsync(status: BigIntStats, diagnostics: Writable): Promise<void> {
     try {
-      if ((await stat(database, { bigint: true })).size !== this.status.size)
-        return false;
-      return await DatabaseComparison.areSameAsync(database, this.file, report) && await this.linkAsync(target);
+      await BackupRecord.replaceAsync(this.file, status);
+      await FileFlush.flushFolderAsync(path.dirname(this.file));
     }
     catch (error) {
-      if (error instanceof StartupCancelledException)
-        throw error;
-      diagnostics.write(Resources.formatUpdateCopyNotTaken(this.file, String(error)));
-      return false;
+      diagnostics.write(Resources.formatUpdateCopyNotSettled(this.file, String(error)));
     }
   }
 
-  private async linkAsync(target: string): Promise<boolean> {
+  private async linkAsync(target: string): Promise<BigIntStats | null> {
     if (await FilePresence.existsAsync(target))
-      return false;
+      return null;
     for (const suffix of Resources.backupSideSuffixes)
       await rm(`${target}${suffix}`, { force: true });
     for (const file of [this.file, target])
       await writeFile(`${file}${Resources.linkedSuffix}`, String.empty, { mode: Resources.privateFileMode });
     await link(this.file, target);
-    const status = await lstat(target, { bigint: true });
-    if (!BackupRecord.haveSameContent(this.status, status)) {
-      for (const suffix of [String.empty, Resources.linkedSuffix])
-        await rm(`${target}${suffix}`, { force: true });
-      return false;
+    let isSame = false;
+    try {
+      const status = await lstat(target, { bigint: true });
+      isSame = BackupRecord.haveSameContent(this.status, status);
+      return isSame ? status : null;
     }
-    await BackupRecord.replaceAsync(this.file, status);
-    await FileFlush.flushFolderAsync(path.dirname(target));
-    return true;
+    finally {
+      if (!isSame)
+        for (const suffix of [String.empty, Resources.linkedSuffix])
+          await rm(`${target}${suffix}`, { force: true });
+    }
   }
 }

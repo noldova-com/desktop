@@ -2233,8 +2233,9 @@ export declare class MigratedDatabase implements Disposable {
    * {@link DatabaseBackup.createAsync} does: an online copy verified and with its record, a clone to be checked after
    * the runtime's start, so the migration doesn't wait for that check. The migration first moves the write-ahead log into the database file,
    * then reserves the SQLite writer while it copies the committed data and holds it through the first pending
-   * migration, so the copy is a clone where the file system can make one. It always makes its own copy, even after an
-   * update. Once a verified backup is published, it tries to remove earlier attempts for the same owner
+   * migration, so the copy is a clone where the file system can make one. Where it would need an online copy, it gives
+   * the update's copy a second name instead when a comparison of all bytes proves that the database hasn't changed
+   * since that copy was made. Once a verified backup is published, it tries to remove earlier attempts for the same owner
    * and migration position. Copies from other positions remain until the runtime trims backups after startup.
    * First it removes interrupted backups' leftovers from the backups folder, as
    * {@link DatabaseBackup.removeLeftoversAsync} does.

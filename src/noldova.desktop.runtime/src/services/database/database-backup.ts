@@ -141,7 +141,7 @@ export class DatabaseBackup {
 
   private static async takeUpdateCopyAsync(file: string, target: string, progress: StartProgress, diagnostics: Writable): Promise<boolean> {
     const owner = UncheckedBackup.parse(path.basename(target))?.owner;
-    const copy = Object.isUndefined(owner) ? null : await UpdateCopy.findAsync(path.dirname(target), owner);
+    const copy = Object.isUndefined(owner) ? null : await UpdateCopy.findAsync(path.dirname(target), owner, diagnostics);
     if (Object.isNull(copy))
       return false;
     let isTaken = false;

@@ -21,6 +21,7 @@ import { BackupSpaceException, DatabaseBackup, DataDirectory, Migration, ModuleD
 import { BackupRecord } from "../../../src/services/database/backup-record.js";
 import { BackupRetention } from "../../../src/services/database/backup-retention.js";
 import { DatabaseComparison } from "../../../src/services/database/database-comparison.js";
+import { FileFlush } from "../../../src/services/files/file-flush.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { DriveSpaceFixture } from "../../fixtures/drive-space.fixture.js";
 import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
@@ -198,6 +199,7 @@ export class UpdateCopyTests {
   @TestData("the drive has no second names")
   @TestData("the copy changes meanwhile")
   @TestData("the record is missing")
+  @TestData("the record says nothing")
   @TestData("the record cannot be read")
   public async makesItsOwnCopyWhen(problem: string): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
@@ -221,8 +223,12 @@ export class UpdateCopyTests {
     syncBuiltinESMExports();
     if (problem === "the record is missing")
       await rm(`${update}-record`);
-    if (problem === "the record cannot be read")
+    if (problem === "the record says nothing")
       await writeFile(`${update}-record`, "nothing");
+    if (problem === "the record cannot be read") {
+      await rm(`${update}-record`);
+      await mkdir(`${update}-record`);
+    }
     try {
       await migrateAsync(directory, UpdateCopyTests.MIGRATIONS, UpdateCopyTests.MOMENT, output);
     }
@@ -235,9 +241,47 @@ export class UpdateCopyTests {
     await expectOwnCopyAsync(directory, UpdateCopyTests.UPDATE_COPY, UpdateCopyTests.MIGRATION_COPY);
     const reasons = new Map([["the comparison fails", "Error: The drive failed."], ["the drive has no second names", "Error: EPERM: operation not permitted"]]);
     const reason = reasons.get(problem);
-    Assert.areEqual(Object.isUndefined(reason) ? String.empty
-      : `The runtime could not use the update's copy ${update} for a migration, so it makes a new one: ${reason}\n`, output.text);
+    if (problem === "the record cannot be read")
+      Assert.isTrue(output.text.startsWith(
+        `The runtime could not look for the update's copy in ${directory.backupsFolder}, so a migration makes its own: Error: E`), output.text);
+    else
+      Assert.areEqual(Object.isUndefined(reason) ? String.empty
+        : `The runtime could not use the update's copy ${update} for a migration, so it makes a new one: ${reason}\n`, output.text);
     Assert.isFalse(existsSync(path.join(directory.backupsFolder, `${UpdateCopyTests.MIGRATION_COPY}-linked`)));
+  }
+
+  @TestMethod
+  @TestData("record")
+  @TestData("folder")
+  public async usesTheUpdatesCopyThatHasItsSecondNameAlsoWhenThisFails(step: string): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await createAsync(folder.path);
+    using _clone = new FileCloneFixture(false);
+    await UpdateBackup.createAsync(directory, UpdateCopyTests.UPDATED, new TextOutputFixture());
+    const update = path.join(directory.backupsFolder, UpdateCopyTests.UPDATE_COPY);
+    const migration = path.join(directory.backupsFolder, UpdateCopyTests.MIGRATION_COPY);
+    const output = new TextOutputFixture();
+    const replaceAsync = BackupRecord.replaceAsync;
+    const flushFolderAsync = FileFlush.flushFolderAsync;
+    let flushes = 0;
+    const recording = mock.method(BackupRecord, "replaceAsync", (file: string, status: BigIntStats): Promise<void> =>
+      step === "record" ? Promise.reject(new Error("EBUSY: resource busy or locked")) : replaceAsync(file, status));
+    const flushing = mock.method(FileFlush, "flushFolderAsync", (place: string): Promise<void> =>
+      step === "folder" && place === directory.backupsFolder && ++flushes === 2 ? Promise.reject(new Error("EIO: i/o error")) : flushFolderAsync(place));
+    try {
+      await migrateAsync(directory, UpdateCopyTests.MIGRATIONS, UpdateCopyTests.MOMENT, output);
+    }
+    finally {
+      flushing.mock.restore();
+      recording.mock.restore();
+    }
+
+    const reason = step === "record" ? "Error: EBUSY: resource busy or locked" : "Error: EIO: i/o error";
+    Assert.areEqual(`The runtime uses the update's copy ${update} for a migration too, but could not finish its record: ${reason}\n`, output.text);
+    Assert.areEqual((await lstat(update, { bigint: true })).ino, (await lstat(migration, { bigint: true })).ino);
+    Assert.isTrue(await isRecordedAsync(migration));
+    await BackupRetention.trimAsync(directory.backupsFolder, [], UpdateCopyTests.MOMENT, new TextOutputFixture(), new Set(["notes"]));
+    Assert.areEqual("true,true", (await Promise.all([update, migration].map(t => isRecordedAsync(t)))).join());
   }
 
   @TestMethod
