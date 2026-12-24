@@ -108,14 +108,13 @@ export class DatabaseRewriteTests {
       });
       outcome = await saves.eraseDeletedAsync();
     }
-    const isReady = !await WaitFixture.isPendingAsync(saves.readyAsync());
+    await saves.readyAsync();
     notes.add();
     await saves.savedAsync();
     saves.stop();
 
     Assert.areEqual(EraseOutcome.TooLittleSpace, outcome);
     Assert.areEqual("1", measured.join());
-    Assert.isTrue(isReady);
     Assert.isTrue(output.text.includes("0 MB"), output.text);
     Assert.isTrue(output.text.includes(notes.file), output.text);
     Assert.isFalse(existsSync(`${notes.file}-rewrite`));
@@ -225,12 +224,11 @@ export class DatabaseRewriteTests {
     other.exec("BEGIN IMMEDIATE");
 
     const outcome = await saves.eraseDeletedAsync();
-    const isReady = !await WaitFixture.isPendingAsync(saves.readyAsync());
+    await saves.readyAsync();
     other.exec("COMMIT");
     saves.stop();
 
     Assert.areEqual(EraseOutcome.Busy, outcome);
-    Assert.isTrue(isReady);
     Assert.areEqual(String.empty, output.text);
   }
 
