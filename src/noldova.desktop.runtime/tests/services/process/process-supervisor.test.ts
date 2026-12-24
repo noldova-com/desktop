@@ -18,8 +18,8 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  DataDirectory, type IPseudoTerminalHandle, type IPseudoTerminalLibrary, ModuleStoppingException, OwnershipLock, PosixProcessApi, ProcessClock, ProcessRequest,
-  ProcessSettings, ProcessStartException,
+  AddonMissingException, DataDirectory, type IPseudoTerminalHandle, type IPseudoTerminalLibrary, ModuleStoppingException, OwnershipLock, PosixProcessApi,
+  ProcessClock, ProcessRequest, ProcessSettings, ProcessStartException,
   ProcessStartFailedException, ProcessSupervisor, type PseudoTerminal, PseudoTerminalBatchRefusedException, PseudoTerminalCommandLineBatchRefusedException,
   PseudoTerminalCommandLineRefusedException, PseudoTerminalCommandLineWithArgumentsException, PseudoTerminalRequest, PseudoTerminalStopOutcome, SecretInput,
   SecretInputRefusedException, SecretInputSpentException, ShellDatabase, ShellMigrations, UpdatePreparingException, WindowsProcessApi,
@@ -565,6 +565,9 @@ export class ProcessSupervisorTests {
 export class NodePtyTerminalsTests {
   private static readonly ENVIRONMENT: Readonly<Record<string, string>> =
     Object.fromEntries(Object.entries(process.env).filter((t): t is [string, string] => !Object.isUndefined(t[1])));
+  private static readonly SHELL_ENVIRONMENT: Readonly<Record<string, string>> = {
+    ...NodePtyTerminalsTests.ENVIRONMENT, PSModulePath: path.join(ProcessSupervisorFixture.SYSTEM_ROOT, "System32", "WindowsPowerShell", "v1.0", "Modules")
+  };
   private static readonly DEVICE_QUERY: string = "\u001b[c";
   private static readonly DEVICE_ANSWER: string = "\u001b[?1;2c";
   private static readonly SHELL: string = "/bin/bash";
@@ -998,6 +1001,39 @@ export class NodePtyTerminalsTests {
 
       Assert.isNull(await terminal.readForegroundProcessGroupAsync());
       Assert.isNull(await terminal.readForegroundProcessAsync());
+    }
+    finally {
+      await terminal.stopAsync();
+    }
+  }
+
+  @TestMethod
+  @TestData("System32\\cmd.exe", "/d /q /k")
+  @TestData("System32\\WindowsPowerShell\\v1.0\\powershell.exe", "-NoLogo -NoProfile")
+  @TestData("..\\Program Files\\PowerShell\\7\\pwsh.exe", "-NoLogo -NoProfile")
+  @PlatformFixture.windowsOnly()
+  public async readsTheCommandAWindowsShellRunsAndNullAtItsPrompt(shell: string, commandLine: string): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const program = path.join(ProcessSupervisorFixture.SYSTEM_ROOT, shell);
+    const terminal = await ProcessSupervisorFixture.create(settings).startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE,
+      new PseudoTerminalRequest(pty, program, [], folder.path, 240, 24, NodePtyTerminalsTests.SHELL_ENVIRONMENT, { commandLine }));
+    const output = NodePtyTerminalsTests.collect(terminal);
+    const printed = (): string => `The shell printed: ${JSON.stringify(output())}`;
+    try {
+      Assert.isTrue(await WaitFixture.untilAsync(() => output().includes(`${path.basename(folder.path)}>`), ProgramFixture.LAUNCH_MILLISECONDS), printed());
+      const atPrompt = await terminal.readForegroundProcessAsync();
+      terminal.write(`${path.basename(shell) === "cmd.exe" ? String.empty : "& "}"${process.execPath}" "${ProgramFixture.file}" ${ProgramFixture.WAIT} "a b"\r`);
+      Assert.isTrue(await WaitFixture.untilAsync(() => output().includes(ProgramFixture.READY), ProgramFixture.LAUNCH_MILLISECONDS), printed());
+      const running = await terminal.readForegroundProcessAsync();
+      terminal.write("\u0003");
+      const hasEnded = await WaitFixture.untilAsync(async () => Object.isNull(await terminal.readForegroundProcessAsync()), ProgramFixture.LAUNCH_MILLISECONDS);
+
+      Assert.isNull(atPrompt, printed());
+      Assert.areEqual(process.execPath.toLowerCase(), running?.program?.toLowerCase(), printed());
+      Assert.isTrue(String(running?.commandLine).endsWith(`${ProgramFixture.WAIT} "a b"`), String(running?.commandLine));
+      Assert.isTrue(running?.group !== terminal.processId && running?.isTerminalProgram === false && running.terminalProgram.toLowerCase() === path.resolve(program).toLowerCase(), JSON.stringify(running));
+      Assert.isTrue(hasEnded && !terminal.hasExited, printed());
     }
     finally {
       await terminal.stopAsync();
@@ -1699,6 +1735,24 @@ export class ProcessSupervisorTerminalsTests {
   }
 
   @TestMethod
+  @PlatformFixture.posixOnly()
+  public async asksTheWindowsAddonForWhatAWindowsTerminalRuns(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const handle = new PseudoTerminalHandleFixture(4_240);
+    const processes = ProcessSupervisorFixture.createWindows(settings, new WindowsProcessApiFixture([]));
+    const terminal = await ProcessSupervisorTerminalsTests.start(processes, handle, await ProcessSupervisorTerminalsTests.writeProgramAsync(folder.path), folder.path);
+
+    const missing = await Assert.throwsAsync(() => terminal.readForegroundProcessAsync(), AddonMissingException);
+    handle.exit({ exitCode: 0 });
+    await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await processes.saveRecordsAsync();
+    await ProcessSupervisorFixture.recordsRemovedAsync(settings);
+
+    Assert.isTrue(missing.message.includes("windows-process.node"), missing.message);
+  }
+
+  @TestMethod
   public async closesTheOutputOfAStoppedTerminalWhoseShellHasEndedWithoutAReportAndWritesWhenItCannotOnWindows(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
@@ -1725,6 +1779,8 @@ export class ProcessSupervisorTerminalsTests {
     Assert.isFalse(terminals[1]?.hasExited ?? true);
     Assert.isTrue(settings.diagnostics.text.includes("_socket.destroy"), settings.diagnostics.text);
     closeless.exit({ exitCode: 0 });
+    await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await processes.saveRecordsAsync();
     await ProcessSupervisorFixture.recordsRemovedAsync(settings);
   }
 
