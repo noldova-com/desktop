@@ -17,6 +17,7 @@ import { JsonReader } from "@noldova/context.json";
 
 import { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
+import { ProcessControl } from "./fixtures/process-control.ts";
 
 test.describe("the programs modules run", () => {
   const startProgramAsync = async (dataDirectory: string, ...commandArguments: string[]): Promise<number[]> => {
@@ -67,7 +68,7 @@ test.describe("the programs modules run", () => {
       }
 
       mainProcess.acceptRuntimeEnds();
-      process.kill(runtime, "SIGKILL");
+      ProcessControl.stop(runtime);
       await expect.poll(() => MainProcessFixture.isAlive(runtime)).toBe(false);
       if (process.platform !== "win32")
         expect(MainProcessFixture.isAlive(programs[1] ?? 0)).toBe(true);

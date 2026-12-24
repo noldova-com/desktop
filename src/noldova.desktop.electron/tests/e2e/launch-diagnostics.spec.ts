@@ -33,7 +33,7 @@ test("a launch that fails says what the window, the data directory's lock, the p
     "Processor load: \\d+ processors, busy each second: (?:not sampled|[\\d, ]+ %)\\.$"
   ].join(String.empty), "s"));
   const attachments = new Map(testInfo.attachments.map(t => [t.name, t]));
-  expect([...attachments.keys()]).toEqual(expect.arrayContaining(["trace.zip", "windows.json", "page-0.png", "page-0.html"]));
+  expect([...attachments.keys()]).toEqual(expect.arrayContaining(["trace.zip", "windows.json", "page-0.png", "page-0.html", ...process.platform === "win32" ? [] : ["machine.txt"]]));
   expect(JSON.parse(String(attachments.get("windows.json")?.body))).toEqual([expect.objectContaining({ isVisible: true, isCrashed: false })]);
   expect(String(attachments.get("page-0.html")?.body)).toContain("nol-");
   expect([...attachments.keys()].some(t => /^start-.+\.log$/.test(t))).toBe(true);

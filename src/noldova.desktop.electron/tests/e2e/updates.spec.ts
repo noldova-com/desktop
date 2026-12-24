@@ -65,7 +65,7 @@ const withReadyUpdateAsync = async (
     failure = { error };
   }
   const cleanup = await CleanupSteps.collectFailuresAsync([
-    ...mainProcesses.map(t => () => t.disposeAsync()),
+    ...mainProcesses.map(t => () => t.disposeAsync(Object.isNull(failure) ? undefined : true)),
     async () => {
       await feed?.disposeAsync();
     },

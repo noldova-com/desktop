@@ -17,6 +17,7 @@ import { MediaFixture } from "./fixtures/media.fixture.ts";
 import { NotesOptionsFixture } from "./fixtures/notes-options.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import type { IKeptRecord, IReconnectRecord, IStartupRecord } from "./fixtures/page-globals.d.ts";
+import { ProcessControl } from "./fixtures/process-control.ts";
 import { SettingsFixture } from "./fixtures/settings.fixture.ts";
 import { StartupsFixture } from "./fixtures/startups.fixture.ts";
 import { TabContentFixture } from "./fixtures/tab-content.fixture.ts";
@@ -178,7 +179,7 @@ test.describe("reconnecting", () => {
     await watchAsync(window);
 
     mainProcess.acceptRuntimeEnds();
-    process.kill(killed ?? 0, "SIGKILL");
+    ProcessControl.stop(killed ?? 0);
 
     await expect.poll(() => window.evaluate(() => globalThis.reconnecting?.wasInert)).toBe(true);
     await expect(window.locator(".nol-window-reconnecting")).toHaveCount(0);
