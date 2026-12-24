@@ -9,7 +9,7 @@
 import type { MouseInputEvent } from "electron";
 
 export interface IWebViewMouseEvent {
-  readonly type: "mouseDown" | "mouseUp";
+  readonly type: "mouseDown" | "mouseUp" | "mouseMove";
   readonly x: number;
   readonly y: number;
   readonly button: NonNullable<MouseInputEvent["button"]>;

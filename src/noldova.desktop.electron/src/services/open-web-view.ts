@@ -34,10 +34,13 @@ import type { IWebViewInputEvent } from "../interfaces/i-web-view-input-event.js
 import type { IWebViewMenuParams } from "../interfaces/i-web-view-menu-params.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permission-request.js";
+import type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-event.js";
+import type { IWebViewPressTarget } from "../interfaces/i-web-view-press-target.js";
 import type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewRequestAnswer } from "../interfaces/i-web-view-request-answer.js";
 import type { IWebViewResponseAnswer } from "../interfaces/i-web-view-response-answer.js";
+import type { IWebViewSentInput } from "../interfaces/i-web-view-sent-input.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import type { IWindowNavigation } from "../interfaces/i-window-navigation.js";
 import type { IWindowOpenDetails } from "../interfaces/i-window-open-details.js";
@@ -52,6 +55,7 @@ import { WebViewNavigationPolicy } from "../models/web-view-navigation-policy.js
 import { WebViewNavigationRequest } from "../models/web-view-navigation-request.js";
 import type { WebViewRefusedPage } from "../models/web-view-refused-page.js";
 import { WebViewSavedSession } from "../models/web-view-saved-session.js";
+import { WebViewSentMouse } from "../models/web-view-sent-mouse.js";
 import { WindowOpenAnswer } from "../models/window-open-answer.js";
 import { Resources } from "../resources.js";
 import { WebViewAskedLoad } from "./web-view-asked-load.js";
@@ -69,12 +73,13 @@ import { WebViewKeyInput } from "./web-view-key-input.js";
 import { WebViewMenu } from "./web-view-menu.js";
 import type { WebViewOriginCheck } from "./web-view-origin-check.js";
 import { WebViewPopUpAddresses } from "./web-view-pop-up-addresses.js";
+import type { WebViewPressOrder } from "./web-view-press-order.js";
 import { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
 import { WebViewSessionKeeper } from "./web-view-session-keeper.js";
 import { WebViewSiteUse } from "./web-view-site-use.js";
 
-export class OpenWebView {
+export class OpenWebView implements IWebViewPressTarget {
   private readonly session: IWebViewSession;
   private readonly check: WebViewOriginCheck;
   private readonly declaration: WebViewDeclaration;
@@ -115,6 +120,8 @@ export class OpenWebView {
   private readonly favicon: WebViewFavicon;
   private readonly menu: WebViewMenu;
   private readonly dismissal: WebViewDismissal;
+  private readonly pressOrder: WebViewPressOrder;
+  private sentMouse: readonly WebViewSentMouse[] = [];
   private windowRequests: readonly number[] = [];
   private refusals: ReadonlyMap<string, number> = new Map();
   private lastInput: number | undefined;
@@ -221,7 +228,8 @@ export class OpenWebView {
     keeper: WebViewSessionKeeper,
     privacyGuard: WebViewPrivacyGuard,
     printGuard: WebViewPrintGuard,
-    openPopUp: (window: IPopUpWindow) => void) {
+    openPopUp: (window: IPopUpWindow) => void,
+    pressOrder: WebViewPressOrder) {
     this.info = info;
     this.windowId = windowId;
     this.partition = partition;
@@ -245,6 +253,7 @@ export class OpenWebView {
     this.privacyGuard = privacyGuard;
     this.printGuard = printGuard;
     this.openPopUp = openPopUp;
+    this.pressOrder = pressOrder;
     this.frameSessions = new WebViewFrameSessions(info.id, privacyGuard, printGuard, log);
     const hasRequestEnds = !Object.isUndefined(session.onRequestEnded);
     this.commit = new WebViewCommit(waitAsync, hasRequestEnds);
@@ -265,6 +274,10 @@ export class OpenWebView {
 
   public get contents(): IWebViewContents | null {
     return this.guest;
+  }
+
+  public get contentsId(): number | null {
+    return this.guest?.id ?? null;
   }
 
   public get isRestorable(): boolean {
@@ -338,6 +351,8 @@ export class OpenWebView {
       this.releaseCalls();
     }
     this.guest = guest;
+    this.pressOrder.forget(this);
+    this.sentMouse = [];
     this.siteUse.noteDocument(guest.getURL());
     const ready = Promise.withResolvers<void>();
     this.pageReady = ready.promise;
@@ -603,10 +618,19 @@ export class OpenWebView {
   }
 
   public deliverPress(event: IWebViewMouseEvent): void {
+    this.pressOrder.relay(this, event);
+  }
+
+  public sendMouse(event: IWebViewMouseEvent, source: IWebViewSentInput | null): void {
     const guest = this.guest;
     if (Object.isNull(guest))
       return;
-    guest.sendMouseEvent(event);
+    const sent = new WebViewSentMouse(event, source);
+    this.sentMouse = [...this.sentMouse, sent];
+    void guest.sendMouseEvent(event).then(isEnded => {
+      if (isEnded)
+        this.sentMouse = this.sentMouse.filter(t => t !== sent);
+    });
     if (event.type === Resources.mouseUpType)
       this.askRefocus(guest);
   }
@@ -1063,9 +1087,13 @@ export class OpenWebView {
       if (this.isBound(guest))
         this.hearInput(guest, input);
     });
-    guest.on(Resources.beforeMouseEvent, (_event, input) => {
+    guest.on(Resources.beforeMouseEvent, (event, input) => {
       if (!this.isBound(guest))
         return;
+      if (this.isHeld(input)) {
+        event.preventDefault();
+        return;
+      }
       this.notePointer(input);
       if (Resources.everyFrameMouseTypes.includes(input.type)) {
         this.menu.notePress(input);
@@ -1076,6 +1104,8 @@ export class OpenWebView {
     guest.on(Resources.willFrameNavigateEvent, navigation => this.judgeFrame(guest, navigation));
     guest.on(Resources.didStartNavigationEvent, navigation => this.noteStart(guest, navigation));
     guest.on(Resources.beforeInputEvent, (event, input) => {
+      if (this.relayedInputs === 0)
+        this.pressOrder.noteKey(input);
       if (this.isBound(guest))
         this.hearKey(guest, event, input);
     });
@@ -1092,8 +1122,10 @@ export class OpenWebView {
     guest.on(Resources.didFrameNavigateEvent, (_event, _url, _code, _status, isMainFrame, processId, routingId) => {
       if (!isMainFrame)
         this.endFrameCommit(guest, processId, routingId);
-      if (this.isBound(guest))
-        this.menu.noteNavigation(processId, routingId);
+      if (!this.isBound(guest))
+        return;
+      this.menu.noteNavigation(processId, routingId);
+      this.dropHeld();
     });
     guest.on(Resources.didFailLoadEvent, (_event, code, description, url, isMainFrame, processId, routingId) => {
       if (!isMainFrame)
@@ -1930,12 +1962,30 @@ export class OpenWebView {
   private hearInput(guest: IWebViewContents, input: IWebViewInputEvent): void {
     if (!Resources.everyFrameMouseTypes.includes(input.type) && !Resources.everyFrameKeyTypes.includes(input.type))
       this.noteInput(input);
+    if (input.type === Resources.gestureScrollUpdateType)
+      this.dropHeld();
     if (input.type !== Resources.mouseUpType)
       return;
     if (this.relayedReleases.length > 0)
       this.relayedReleases = this.relayedReleases.slice(1);
     else
       this.askRefocus(guest);
+  }
+
+  private isHeld(input: IWebViewPointerEvent): boolean {
+    if (!Resources.heldMouseTypes.some(t => t === input.type))
+      return false;
+    const sent = this.sentMouse.find(t => t.is(input));
+    if (Object.isUndefined(sent))
+      return this.relayedInputs === 0 && this.pressOrder.hold(this, input);
+    this.sentMouse = this.sentMouse.slice(this.sentMouse.indexOf(sent) + 1);
+    return !sent.takes(input);
+  }
+
+  private dropHeld(): void {
+    this.pressOrder.forget(this);
+    for (const sent of this.sentMouse)
+      sent.drop();
   }
 
   private askRefocus(guest: IWebViewContents): void {

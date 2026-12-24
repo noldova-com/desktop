@@ -40,7 +40,9 @@ import type { IWebViewEngine } from "../interfaces/i-web-view-engine.js";
 import type { IWebViewFilterCaller } from "../interfaces/i-web-view-filter-caller.js";
 import type { IWebViewHeadersAnswer } from "../interfaces/i-web-view-headers-answer.js";
 import type { IPopUpWindow } from "../interfaces/i-pop-up-window.js";
+import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
+import type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-event.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import type { IWebViewStorageReader } from "../interfaces/i-web-view-storage.reader.js";
@@ -57,6 +59,7 @@ import { WebViewFiltering } from "./web-view-filtering.js";
 import { WebViewOriginCheck } from "./web-view-origin-check.js";
 import { WebViewPopUp } from "./web-view-pop-up.js";
 import { WebViewPopUpFilter } from "./web-view-pop-up-filter.js";
+import { WebViewPressOrder } from "./web-view-press-order.js";
 import { WebViewPrintGuard } from "./web-view-print-guard.js";
 import { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
 import { WebViewPrivacyHeaders } from "./web-view-privacy-headers.js";
@@ -101,6 +104,7 @@ export class WebViewHost {
   private readonly sessions: Map<string, IWebViewSession> = new Map();
   private readonly privacies: Map<string, WebViewPrivacy> = new Map();
   private readonly shortcuts: Map<number, readonly KeyChord[]> = new Map();
+  private readonly pressOrders: Map<number, WebViewPressOrder> = new Map();
   private readonly windowCloses: Map<number, number> = new Map();
   private readonly profileClears: Map<string, number> = new Map();
   private readonly shortcutPresses: Map<string, ShortcutPress> = new Map();
@@ -180,7 +184,7 @@ export class WebViewHost {
       new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, () => this.readWindowTop(windowId),
       new WebViewFiltering(info.id, declaration.filter, this.filterCaller, this.log), allowsInspect, keeper,
       new WebViewPrivacyGuard(info.id, () => this.privacies.get(partition) ?? null, waitAsync, this.log),
-      new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log), t => this.startPopUp(open, session, declaration, t));
+      new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log), t => this.startPopUp(open, session, declaration, t), this.pressOrderOf(windowId));
     if (this.clearsOf(partition) !== clears)
       open.clearProfile();
     this.views.set(info.id, open);
@@ -317,6 +321,18 @@ export class WebViewHost {
     return true;
   }
 
+  public noteWindowPress(windowId: number, input: IWebViewPointerEvent, askAsync: () => Promise<unknown>): void {
+    this.pressOrders.get(windowId)?.noteWindow(input, askAsync);
+  }
+
+  public noteWindowKey(windowId: number, input: IWebViewInput): void {
+    this.pressOrders.get(windowId)?.noteKey(input);
+  }
+
+  public forgetWindowKeys(windowId: number): void {
+    this.pressOrders.get(windowId)?.forgetKeys();
+  }
+
   public watchDismissal(windowId: number, module: unknown, view: unknown, watch: unknown): boolean {
     const open = this.find(windowId, module, view);
     if (Object.isNull(open) || (!Object.isNull(watch) && !Number.isSafeInteger(watch)))
@@ -366,6 +382,8 @@ export class WebViewHost {
     for (const open of [...this.views.values()].filter(t => t.windowId === windowId))
       this.end(open);
     this.shortcuts.delete(windowId);
+    this.pressOrders.get(windowId)?.clear();
+    this.pressOrders.delete(windowId);
     this.windowCloses.set(windowId, this.closesOf(windowId) + 1);
   }
 
@@ -813,6 +831,12 @@ export class WebViewHost {
     if (Object.isUndefined(type) || Object.isUndefined(button) || x < 0 || y < 0 || clickCount < 1 || modifiers.length !== names.length)
       return null;
     return { type, x, y, button, clickCount, modifiers };
+  }
+
+  private pressOrderOf(windowId: number): WebViewPressOrder {
+    const order = this.pressOrders.get(windowId) ?? new WebViewPressOrder((milliseconds, signal) => this.engine.waitAsync(milliseconds, signal));
+    this.pressOrders.set(windowId, order);
+    return order;
   }
 
   private static isSessionKey(value: unknown): value is string | null {

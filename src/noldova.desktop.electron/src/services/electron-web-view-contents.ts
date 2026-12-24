@@ -19,6 +19,7 @@ import type { IWebViewMenuFrame } from "../interfaces/i-web-view-menu-frame.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWindowOpenDetails } from "../interfaces/i-window-open-details.js";
 import { WebViewHistory } from "../models/web-view-history.js";
+import { WebViewMouseCommand } from "../models/web-view-mouse-command.js";
 import type { WindowOpenAnswer } from "../models/window-open-answer.js";
 import { Resources } from "../resources.js";
 import { ElectronPopUpWindow } from "./electron-pop-up-window.js";
@@ -151,8 +152,14 @@ export class ElectronWebViewContents implements IWebViewContents {
     this.page.sendInputEvent({ type: event.type, keyCode: event.keyCode, modifiers: [...event.modifiers] });
   }
 
-  public sendMouseEvent(event: IWebViewMouseEvent): void {
-    this.page.sendInputEvent({ type: event.type, x: event.x, y: event.y, button: event.button, clickCount: event.clickCount, modifiers: [...event.modifiers] });
+  public async sendMouseEvent(event: IWebViewMouseEvent): Promise<boolean> {
+    if (this.page.debugger.isAttached()) {
+      await this.page.debugger.sendCommand(Resources.dispatchMouseEventMethod, new WebViewMouseCommand(event, this.page.getZoomFactor()).toParams()).catch(() => undefined);
+      return true;
+    }
+    const held = event.type === Resources.mouseDownType ? [Resources.heldButtonModifiers[event.button]] : [];
+    this.page.sendInputEvent({ type: event.type, x: event.x, y: event.y, button: event.button, clickCount: event.clickCount, modifiers: [...event.modifiers, ...held] });
+    return false;
   }
 
   public isKeyboardOnHost(): boolean {

@@ -2290,6 +2290,51 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async holdsWhatFollowsAPressOnTheWindowUntilTheWindowSendsItOnOrAnswersAndNothingBeforeItHasAView(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    const window = MainProcessStartFixture.firstWindow(electron);
+    window.webContents.pressMouse("mouseDown", "left", 40, 50);
+    const early = window.webContents.ran.length;
+    await WebViewHostTests.openAsync(electron);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    const up = { type: "mouseUp", button: "left", clickCount: 1, x: 12, y: 30, globalX: 40, globalY: 50 };
+
+    window.webContents.pressMouse("mouseDown", "left", 40, 50);
+    const isHeld = contents.prevent("before-mouse-event", up);
+    electron.ipcMain.send("desktop:webViewPress", MainProcessStartFixture.trustedEvent("linux", window.id), "browser", "1", { kind: "mouseDown", x: 12, y: 30, button: 0, count: 1, modifiers: [] });
+    const asked = window.webContents.ran.length - early;
+
+    Assert.areEqual("0,1,true|mouseDown,mouseUp", [[early, asked, isHeld].join(","), contents.mouseEvents.map(t => t.type).join(",")].join("|"));
+  }
+
+  @TestMethod
+  public async sendsHeldInputWithTheKeysThePersonHoldsInTheWindowOrInAPageButNotThoseFromBeforeTheWindowGotTheFocusBack(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await WebViewHostTests.openAsync(electron);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    contents.onMouseEvent = event => void contents.prevent("before-mouse-event", event);
+    const clickAsync = async (): Promise<void> => {
+      window.webContents.script = () => Promise.resolve([{ id: contents.id, x: 28, y: 20 }]);
+      window.webContents.pressMouse("mouseDown", "left", 5, 5);
+      for (const type of ["mouseDown", "mouseUp"])
+        contents.prevent("before-mouse-event", { type, button: "left", clickCount: 1, x: 12, y: 30, globalX: 40, globalY: 50 });
+      const count = contents.mouseEvents.length + 2;
+      await Condition.waitAsync(() => contents.mouseEvents.length === count);
+    };
+
+    window.webContents.pressKey("keyDown", "Control");
+    await clickAsync();
+    contents.keyInFrame("keyDown", "Shift");
+    await clickAsync();
+    window.gainFocus();
+    await clickAsync();
+
+    Assert.areEqual("mouseDown 12,30 control|mouseUp 12,30 control|mouseDown 12,30 shift|mouseUp 12,30 shift|mouseDown 12,30 |mouseUp 12,30 ",
+      contents.mouseEvents.map(t => `${t.type} ${t.x},${t.y} ${t.modifiers.join("+")}`).join("|"));
+  }
+
+  @TestMethod
   @TestData("linux", true)
   @TestData("win32", true)
   @TestData("darwin", false)

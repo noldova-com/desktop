@@ -63,6 +63,7 @@ const formScript = "[document.querySelector(\"input\").value, Math.round(scrollY
 const focusPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"><input id=\"first\" style=\"position:absolute;left:10px;top:10px;width:150px;height:30px\"><input id=\"second\" style=\"position:absolute;left:200px;top:10px;width:150px;height:30px\"><p style=\"position:absolute;left:400px;top:10px;margin:0\">Focus</p><a href=\"/focus?linked\" style=\"position:absolute;left:10px;top:60px;width:150px;height:30px;display:block\">Next</a><script>const first = document.getElementById(\"first\"); const second = document.getElementById(\"second\"); const keys = []; let painted = false; let blurs = 0; const show = () => { if (painted) document.title = [\"Focus\", first.value || \"-\", second.value || \"-\", document.activeElement?.id || \"-\", blurs, ...keys].join(\" \"); }; new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); painted = true; show(); } }).observe({ type: \"paint\", buffered: true }); for (const field of [first, second]) { field.addEventListener(\"input\", show); field.addEventListener(\"focus\", show); } addEventListener(\"blur\", () => { blurs += 1; show(); }); addEventListener(\"keydown\", event => { keys.push(event.key); show(); });</script></body>";
 const fieldPage = `<!doctype html><title>Field</title><body style="margin:0"><input style="position:fixed;inset:0;box-sizing:border-box;width:100%;height:100%"><script>globalThis.pressed = false; globalThis.blurs = 0; addEventListener("mousedown", event => { if (event.isTrusted) globalThis.pressed = true; }, true); addEventListener("blur", event => { if (event.isTrusted && globalThis.pressed) globalThis.blurs += 1; }, true); ${PressRecordFixture.pageScript}</script></body>`;
 const clicksPage ="<!doctype html><title>Clicks 0</title><body style=\"margin:0;height:100vh\"><script>let clicks = 0; addEventListener(\"mousedown\", () => { clicks += 1; document.title = `Clicks ${clicks}`; });</script></body>";
+const pressedPage = "<!doctype html><title>Loading</title><body style=\"margin:0;height:100vh\"><p style=\"margin:0;font:20px/40px monospace\">one two three four five</p><script>globalThis.got = []; for (const type of [\"mousedown\", \"mouseup\", \"click\", \"auxclick\", \"dblclick\", \"contextmenu\"]) addEventListener(type, event => { globalThis.got.push(`${type} ${event.clientX},${event.clientY}`); if (type === \"contextmenu\") event.preventDefault(); }); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Pressed\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
 const linksPage = "<!doctype html><title>Loading</title><body style=\"margin:0;display:flex\"><a id=\"l\" href=\"/first\" style=\"width:50px;height:50px\">L</a><div id=\"d\" style=\"width:50px;height:50px\">D</div><a id=\"p\" href=\"/second\" style=\"width:50px;height:50px\">P</a><script>const d = document.getElementById(\"d\"); const p = document.getElementById(\"p\"); d.addEventListener(\"mousedown\", e => { if (e.button === 1) e.preventDefault(); }); d.addEventListener(\"auxclick\", e => { if (e.button === 1) window.open(\"/a\"); }); for (const type of [\"auxclick\", \"click\"]) p.addEventListener(type, e => { e.preventDefault(); window.open(p.href); }); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Links\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
 const pressPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"><div id=\"d\" style=\"width:200px;height:100px\">D</div><script>const d = document.getElementById(\"d\"); d.addEventListener(\"pointerdown\", e => { if (e.button === 1) { e.preventDefault(); window.open(\"/a\"); window.open(\"/b\"); } else if (e.pointerType === \"mouse\" && e.button === 0) window.open(\"/r\"); }); addEventListener(\"touchend\", () => window.open(\"/t\")); addEventListener(\"keydown\", e => window.open(\"/k/\" + e.key)); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Presses\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
 const fullScreenPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"><div id=\"v\" style=\"width:200px;height:100px\">Play</div><script>const v = document.getElementById(\"v\"); let changes = 0; v.addEventListener(\"click\", () => void v.requestFullscreen()); document.addEventListener(\"fullscreenchange\", () => { changes += 1; document.title = `${document.fullscreenElement === null ? \"Windowed\" : \"Full\"} ${changes}`; }); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Windowed 0\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
@@ -85,6 +86,24 @@ interface IPopUpRequest {
   readonly features?: string;
   readonly isBusy?: boolean;
   readonly isFramed?: boolean;
+}
+
+class PastInput {
+  public readonly isWindows: boolean;
+  public readonly type: "mouseDown" | "mouseUp" | "mouseMove";
+  public readonly x: number;
+  public readonly y: number;
+  public readonly button: "left" | "right";
+  public readonly clickCount: number;
+
+  public constructor(isWindows: boolean, type: "mouseDown" | "mouseUp" | "mouseMove", x: number, y: number, button: "left" | "right" = "left", clickCount: number = 1) {
+    this.isWindows = isWindows;
+    this.type = type;
+    this.x = x;
+    this.y = y;
+    this.button = button;
+    this.clickCount = clickCount;
+  }
 }
 
 function popUpOpenerPath(request: IPopUpRequest): string {
@@ -201,6 +220,61 @@ function pressAsTabShowsAsync(mainProcess: MainProcessFixture, tabX: number, tab
     for (const type of ["mouseDown", "mouseUp"] as const)
       shell.sendInputEvent({ type, x: pageX, y: pageY, button: "left", clickCount: 1 });
   }, [tabX, tabY, x, y] as const);
+}
+
+function zoomFirstViewAsync(mainProcess: MainProcessFixture, factor: number): Promise<void> {
+  return mainProcess.application.evaluate(({ webContents }, zoom) => {
+    webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0]?.setZoomFactor(zoom);
+  }, factor);
+}
+
+function inputPastTheWindowAsync(mainProcess: MainProcessFixture, windowX: number, windowY: number, inputs: readonly PastInput[], frameX: number, frameY: number, moved: number): Promise<void> {
+  return mainProcess.application.evaluate(({ webContents }, [left, top, sent, originX, originY, shift]) => {
+    const all = webContents.getAllWebContents();
+    const shell = all.find(t => t.getType() === "window");
+    const [guest] = all.filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    if (shell === undefined || guest === undefined)
+      throw new Error("The window has no page or no view.");
+    void shell.executeJavaScript(`(() => { const until = performance.now() + 300; while (performance.now() < until) continue; Object.assign(document.querySelector("webview").style, { position: "relative", left: "${String(shift)}px" }); })()`);
+    for (const input of sent) {
+      const { type, button, clickCount } = input;
+      const at = { type, button, clickCount, globalX: 100 + left + input.x, globalY: 100 + top + input.y };
+      if (input.isWindows)
+        shell.sendInputEvent({ ...at, x: left + input.x, y: top + input.y });
+      else
+        guest.sendInputEvent({ ...at, x: input.x - originX, y: input.y - originY, modifiers: type === "mouseMove" ? ["leftbuttondown"] : [] });
+    }
+  }, [windowX, windowY, inputs, frameX, frameY, moved] as const);
+}
+
+function holdAnswersAsync(mainProcess: MainProcessFixture): Promise<void> {
+  return mainProcess.application.evaluate(({ webContents }) => {
+    const shell = webContents.getAllWebContents().find(t => t.getType() === "window");
+    if (shell === undefined)
+      throw new Error("The window has no page.");
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const run = shell.executeJavaScript.bind(shell);
+    shell.executeJavaScript = (code: string): Promise<unknown> => promise.then(() => run(code));
+    Object.assign(globalThis, { letAnswersGo: (): void => {
+      shell.executeJavaScript = run;
+      resolve();
+    } });
+  });
+}
+
+function letAnswersGoAsync(mainProcess: MainProcessFixture): Promise<void> {
+  return mainProcess.application.evaluate(() => {
+    const letGo: unknown = Reflect.get(globalThis, "letAnswersGo");
+    if (typeof letGo === "function")
+      letGo();
+  });
+}
+
+function scrollFirstViewAsync(mainProcess: MainProcessFixture, distance: number): Promise<void> {
+  return mainProcess.application.evaluate(({ webContents }, deltaY) => {
+    const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    guest?.sendInputEvent({ type: "mouseWheel", x: 8, y: 20, deltaX: 0, deltaY: -deltaY, wheelTicksX: 0, wheelTicksY: 0, hasPreciseScrollingDeltas: true, canScroll: true });
+  }, distance);
 }
 
 function readViewIdsAsync(mainProcess: MainProcessFixture): Promise<number[]> {
@@ -727,6 +801,10 @@ async function startServerAsync(hasDefaultIcon: boolean = false): Promise<Server
     }
     if (request.url === "/loading") {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).write("<!doctype html><title>Loading page</title><p>Loading page</p>");
+      return;
+    }
+    if (request.url === "/pressed") {
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(pressedPage);
       return;
     }
     if (request.url === "/clicks") {
@@ -1478,6 +1556,109 @@ test.describe("web views", () => {
       await stopServerAsync(server);
     }
   });
+
+  for (const isFramed of [false, true])
+    test(`what the person's button does ${isFramed ? "in another site's frame" : "on a page"} right after a press the window gets comes after that press, while the window is busy: a click, a double click, a drag and the right button, alone when the press was the window's own, and not at all once the view moved${isFramed ? String.empty : " or the page scrolled"}`, async ({ mainProcess }) => {
+      const window = mainProcess.window;
+      const server = await startServerAsync();
+      try {
+        const origin = `http://${host}:${portOf(server)}`;
+        const frameOrigin = `http://localhost:${portOf(server)}`;
+        await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+        await CommandSearchFixture.searchAsync(window, "Open the page");
+        await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+        await window.keyboard.press("Enter");
+        await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+        await requestAsync(window, "pages.allow", [origin, frameOrigin]);
+        const page = isFramed ? `${origin}/framed?${encodeURIComponent(`${frameOrigin}/pressed`)}` : `${origin}/pressed`;
+        expect(await requestAsync(window, "pages.navigate", { view: 0, url: page })).toEqual({ kind: "Started", origin: null });
+        const readAsync = async (script: string): Promise<unknown> => isFramed ? (await readFirstFrameAsync(mainProcess, script))?.value : readFirstViewAsync(mainProcess, script);
+        await expect.poll(() => readAsync("document.title")).toBe("Pressed");
+        await expect(view(window, 0)).toHaveText(isFramed ? "Framed" : "Pressed");
+        const frame = isFramed ? await readFirstViewAsync(mainProcess, "(() => { const box = document.querySelector(\"iframe\").getBoundingClientRect(); return [box.left, box.top]; })()") : [0, 0];
+        const [frameX, frameY] = Array.isArray(frame) ? frame.map(Number) : [];
+        const box = await readViewBoxAsync(window);
+        if (box === null || frameX === undefined || frameY === undefined)
+          throw new Error("The page's view or its frame has no box.");
+        const x = frameX + 8;
+        const y = frameY + 20;
+        const left = Math.ceil(box.x);
+        const top = Math.ceil(box.y);
+        const got = (): Promise<unknown> => readAsync("[...globalThis.got, getSelection().toString().trim()].join()");
+        let scale = 1;
+        const actAsync = async (inputs: readonly PastInput[], shift: number = 0): Promise<void> => {
+          await readAsync("getSelection().removeAllRanges(); globalThis.got = []; 0");
+          await inputPastTheWindowAsync(mainProcess, left, top, inputs, frameX * scale, frameY * scale, shift);
+        };
+        let moves = 0;
+        const pointAsync = async (zoom: number): Promise<void> => {
+          await readAsync("globalThis.isPointed = false; addEventListener('pointermove', () => { globalThis.isPointed = true; }); 0");
+          await expect(async () => {
+            moves += 1;
+            await window.mouse.move(left + x * zoom + moves % 2, top + y * zoom);
+            expect(await readAsync("globalThis.isPointed === true")).toBe(true);
+          }).toPass({ timeout: 20000 });
+        };
+        await pointAsync(1);
+
+        await actAsync([new PastInput(true, "mouseDown", x, y), new PastInput(false, "mouseUp", x, y)]);
+        await expect.poll(got).toBe("mousedown 8,20,mouseup 8,20,click 8,20,");
+        await actAsync([new PastInput(true, "mouseDown", x, y), new PastInput(false, "mouseUp", x, y), new PastInput(true, "mouseDown", x, y, "left", 2), new PastInput(false, "mouseUp", x, y, "left", 2)]);
+        await expect.poll(got).toBe("mousedown 8,20,mouseup 8,20,click 8,20,mousedown 8,20,mouseup 8,20,click 8,20,dblclick 8,20,one");
+        await actAsync([new PastInput(true, "mouseDown", x, y), new PastInput(false, "mouseMove", x + 40, y), new PastInput(false, "mouseMove", x + 200, y), new PastInput(false, "mouseUp", x + 200, y)]);
+        await expect.poll(got).toMatch(/^mousedown 8,20,mouseup 208,20,click 208,20,o?ne two three/u);
+        await actAsync([new PastInput(true, "mouseDown", x, y, "right"), new PastInput(false, "mouseUp", x, y, "right")]);
+        await expect.poll(got).toMatch(process.platform === "win32" ? /^mousedown 8,20,mouseup 8,20,auxclick 8,20,contextmenu 8,20,/u : /^mousedown 8,20,contextmenu 8,20,mouseup 8,20,auxclick 8,20,/u);
+        await actAsync([new PastInput(true, "mouseDown", x, y)]);
+        await expect.poll(got).toBe("mousedown 8,20,");
+        await readAsync("globalThis.got = []; 0");
+        await window.mouse.move(left + x, top + y);
+        await window.mouse.up();
+        await expect.poll(got).toBe("mouseup 8,20,click 8,20,");
+        await actAsync([new PastInput(true, "mouseUp", 5 - left, 5 - top), new PastInput(false, "mouseDown", x, y), new PastInput(false, "mouseUp", x, y)]);
+        await expect.poll(got).toBe("mousedown 8,20,mouseup 8,20,click 8,20,");
+        const own = new PastInput(true, "mouseUp", 5 - left, 5 - top);
+        const click = [new PastInput(false, "mouseDown", x, y), new PastInput(false, "mouseUp", x, y)];
+        const moved = 24;
+        for (const press of [own, new PastInput(true, "mouseDown", x + 40, y)]) {
+          if (press !== own)
+            await window.evaluate(shift => addEventListener("mousedown", () => {
+              Object.assign(document.querySelector<HTMLElement>("webview")?.style ?? {}, { position: "relative", left: `${String(shift)}px` });
+            }, { capture: true, once: true }), moved);
+          await actAsync([press, ...press === own ? [new PastInput(false, "mouseDown", x + 40, y)] : [], new PastInput(false, "mouseUp", x + 40, y)], moved);
+          await expect.poll(async () => (await readViewBoxAsync(window))?.x).toBe(box.x + moved);
+          await inputPastTheWindowAsync(mainProcess, left + moved, top, [new PastInput(true, "mouseUp", 5 - left - moved, 5 - top), ...click], frameX, frameY, moved);
+          await expect.poll(got).toBe("mousedown 8,20,mouseup 8,20,click 8,20,");
+          await actAsync([own]);
+          await expect.poll(async () => (await readViewBoxAsync(window))?.x).toBe(box.x);
+        }
+        if (!isFramed) {
+          await readAsync("document.body.style.height = '900vh'; 0");
+          await expect(async () => {
+            await scrollFirstViewAsync(mainProcess, 40);
+            await expect.poll(() => readAsync("scrollY"), { timeout: 1000 }).toBeGreaterThan(0);
+          }).toPass({ timeout: 20000 });
+          await readAsync("scrollTo(0, 0); 0");
+          await holdAnswersAsync(mainProcess);
+          await actAsync([own, new PastInput(false, "mouseDown", x + 40, y), new PastInput(false, "mouseUp", x + 40, y)]);
+          await scrollFirstViewAsync(mainProcess, 40);
+          await expect.poll(() => readAsync("scrollY")).toBeGreaterThan(0);
+          await letAnswersGoAsync(mainProcess);
+          await inputPastTheWindowAsync(mainProcess, left, top, [own, ...click], frameX, frameY, 0);
+          await expect.poll(got).toBe("mousedown 8,20,mouseup 8,20,click 8,20,");
+          await readAsync("scrollTo(0, 0); document.body.style.height = '100vh'; 0");
+        }
+        const zoom = 1.25;
+        scale = zoom;
+        await zoomFirstViewAsync(mainProcess, zoom);
+        await pointAsync(zoom);
+        await actAsync([new PastInput(true, "mouseDown", x * zoom, y * zoom), new PastInput(false, "mouseUp", x * zoom, y * zoom)]);
+        await expect.poll(got).toBe("mousedown 8,20,mouseup 8,20,click 8,20,");
+      }
+      finally {
+        await stopServerAsync(server);
+      }
+    });
 
   test("the person's click into a view once its tab shows again, on a page that loaded behind another document, and the typing once the keyboard's focus is in the page's field, all reach the page, each of thirty times", async ({ mainProcess }) => {
     test.setTimeout(240_000);
