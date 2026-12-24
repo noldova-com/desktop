@@ -25,6 +25,13 @@ import { WindowsProcessApiFixture } from "../../fixtures/windows-process-api.fix
 
 @TestClass
 export class WindowsProcessEnderTests {
+  private static addOpened(terminal: TerminalConsoleFixture): void {
+    terminal.add(TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.HOST, 2, TerminalConsoleFixture.SHELL, TerminalConsoleFixture.CONSOLE_PROGRAM);
+    terminal.add(TerminalConsoleFixture.WINDOWED, TerminalConsoleFixture.SHELL, 2, TerminalConsoleFixture.SHELL, TerminalConsoleFixture.WINDOWED_PROGRAM);
+    terminal.add(TerminalConsoleFixture.LAUNCHED, TerminalConsoleFixture.WINDOWED, 3, TerminalConsoleFixture.WINDOWED, TerminalConsoleFixture.CONSOLE_PROGRAM);
+    terminal.add(TerminalConsoleFixture.OTHER_WINDOW, TerminalConsoleFixture.OTHER_HOST, 2, TerminalConsoleFixture.SHELL, TerminalConsoleFixture.CONSOLE_PROGRAM);
+  }
+
   @TestMethod
   public async putsAProgramInAJobThatHoldsWhatItStartsBeforeItRecordsItOnWindows(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
@@ -779,6 +786,100 @@ export class WindowsProcessEnderTests {
     Assert.areEqual(ended.map(t => `${t} SIGKILL`).join(","), terminal.signals);
     Assert.areEqual(0, ending.left.length);
     Assert.areEqual(0, terminal.windows.openHandles);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async endsATerminalsConsoleProgramsAndLeavesItsAppsOpenWhenItCleansUpOnWindows(keepsShell: boolean): Promise<void> {
+    using terminal = new TerminalConsoleFixture();
+    terminal.keepsShell = keepsShell;
+    WindowsProcessEnderTests.addOpened(terminal);
+    terminal.add(TerminalConsoleFixture.STARTING, TerminalConsoleFixture.SHELL, 2, TerminalConsoleFixture.SHELL, TerminalConsoleFixture.CONSOLE_PROGRAM);
+    terminal.add(TerminalConsoleFixture.EARLIER, TerminalConsoleFixture.HOST, 3);
+    terminal.add(TerminalConsoleFixture.LATE, TerminalConsoleFixture.HOST, TerminalConsoleFixture.SEEN_STEP + 10);
+    const ended = [...keepsShell ? [TerminalConsoleFixture.SHELL] : [], TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.STARTING, TerminalConsoleFixture.EARLIER,
+      TerminalConsoleFixture.LATE];
+
+    const ending = await terminal.cleanUpAsync();
+
+    Assert.areEqual(ended.join(","), ending.forced.join(","));
+    Assert.areEqual(ended.map(t => `${t} SIGKILL`).join(","), terminal.signals);
+    Assert.areEqual(0, ending.left.length);
+    Assert.areEqual(0, terminal.windows.openHandles);
+  }
+
+  @TestMethod
+  public async leavesTheAppsATerminalsProgramLaunchesWhileACleanUpEndsItOnWindows(): Promise<void> {
+    using terminal = new TerminalConsoleFixture();
+    terminal.add(TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.HOST, 2, TerminalConsoleFixture.SHELL, TerminalConsoleFixture.CONSOLE_PROGRAM);
+    terminal.onListing = () => {
+      if (terminal.signals === String.empty)
+        return;
+      terminal.add(TerminalConsoleFixture.LATE, TerminalConsoleFixture.PROGRAM, 4, TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.CONSOLE_PROGRAM);
+      terminal.add(TerminalConsoleFixture.WINDOWED, TerminalConsoleFixture.PROGRAM, 4, TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.WINDOWED_PROGRAM);
+    };
+
+    const ending = await terminal.cleanUpAsync();
+
+    Assert.areEqual(`${TerminalConsoleFixture.PROGRAM},${TerminalConsoleFixture.LATE}`, ending.forced.join(","));
+  }
+
+  @TestMethod
+  @TestData(true, 0)
+  @TestData(true, 1)
+  @TestData(false, 0)
+  public async leavesWhatATerminalStartedWhenItsConsolesHostIsNotKnownForCertainOnWindows(knowsHost: boolean, hostStep: number): Promise<void> {
+    using terminal = new TerminalConsoleFixture();
+    WindowsProcessEnderTests.addOpened(terminal);
+
+    const ending = await terminal.cleanUpAsync(true, knowsHost, hostStep);
+
+    Assert.areEqual(knowsHost && hostStep === 0 ? `${TerminalConsoleFixture.PROGRAM} SIGKILL` : String.empty, terminal.signals);
+    Assert.areEqual(0, ending.left.length);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async leavesAndTellsWhatAProgramStartedWhoseRecordDoesNotSayWhetherItWasATerminalOnWindows(keepsShell: boolean): Promise<void> {
+    using terminal = new TerminalConsoleFixture();
+    terminal.keepsShell = keepsShell;
+    WindowsProcessEnderTests.addOpened(terminal);
+
+    const ending = await terminal.cleanUpAsync(null, false);
+
+    Assert.areEqual(keepsShell ? `${TerminalConsoleFixture.SHELL} SIGKILL` : String.empty, terminal.signals);
+    Assert.areEqual([TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.WINDOWED, TerminalConsoleFixture.LAUNCHED, TerminalConsoleFixture.OTHER_WINDOW].join(","), ending.left.join(","));
+  }
+
+  @TestMethod
+  public async endsEverythingAProgramWithoutATerminalStartedWhenItCleansUpOnWindows(): Promise<void> {
+    using terminal = new TerminalConsoleFixture();
+    WindowsProcessEnderTests.addOpened(terminal);
+
+    const ending = await terminal.cleanUpAsync(false, false);
+
+    Assert.areEqual([TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.WINDOWED, TerminalConsoleFixture.LAUNCHED, TerminalConsoleFixture.OTHER_WINDOW].join(","), ending.forced.join(","));
+  }
+
+  @TestMethod
+  @TestData("terminal", TerminalConsoleFixture.HOST)
+  @TestData("program", null)
+  @TestData("terminal whose shell has ended", null)
+  @TestData("terminal whose shell is still starting", null)
+  public tellsOnlyARunningTerminalsConsoleHostOnWindows(what: string, expected: number | null): void {
+    using terminal = new TerminalConsoleFixture();
+    terminal.endsShellFirst = what === "terminal whose shell has ended";
+    if (what === "terminal whose shell is still starting") {
+      terminal.add(TerminalConsoleFixture.EARLIER, null, -5);
+      terminal.windows.consoleHosts.set(TerminalConsoleFixture.SHELL, TerminalConsoleFixture.EARLIER);
+    }
+
+    const host = terminal.findConsoleHost(what === "program");
+
+    Assert.areEqual(expected, host?.processId ?? null);
+    Assert.areEqual(Object.isNull(expected), Object.isNull(host));
   }
 
   @TestMethod

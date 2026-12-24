@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { ConsoleHost } from "./console-host.js";
 import type { ProcessTableEntry } from "./process-table-entry.js";
 
 export class ProcessRecord {
@@ -19,6 +20,8 @@ export class ProcessRecord {
   public readonly started: number;
   public readonly seen: number;
   public readonly clockOffset: number;
+  public readonly isTerminal: boolean | null;
+  public readonly consoleHost: ConsoleHost | null;
 
   public constructor(
     id: number,
@@ -30,7 +33,9 @@ export class ProcessRecord {
     requested: number,
     started: number,
     seen: number,
-    clockOffset: number) {
+    clockOffset: number,
+    isTerminal: boolean | null = false,
+    consoleHost: ConsoleHost | null = null) {
     this.id = id;
     this.moduleId = moduleId;
     this.processId = processId;
@@ -41,6 +46,8 @@ export class ProcessRecord {
     this.started = started;
     this.seen = seen;
     this.clockOffset = clockOffset;
+    this.isTerminal = isTerminal;
+    this.consoleHost = consoleHost;
   }
 
   public isStartOf(entry: ProcessTableEntry): boolean {

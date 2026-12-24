@@ -18,6 +18,7 @@ export class ShellMigrations {
     new Migration(Resources.ownedProcessesMigration, [Resources.createOwnedProcessesStatement]),
     new Migration(Resources.recentCommandsMigration, [Resources.createRecentCommandsStatement]),
     new Migration(Resources.rememberedPermissionsMigration, [Resources.createRememberedPermissionsStatement, Resources.indexRememberedPermissionsStatement]),
-    new Migration(Resources.secretsMigration, [Resources.createSecretsStatement])
+    new Migration(Resources.secretsMigration, [Resources.createSecretsStatement]),
+    new Migration(Resources.ownedTerminalsMigration, [Resources.addTerminalColumnStatement, Resources.addConsoleHostColumnStatement, Resources.addConsoleHostStartedColumnStatement])
   ];
 }
