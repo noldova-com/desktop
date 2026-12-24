@@ -88,6 +88,19 @@ describe("PageSelection", () => {
     expect(asked).toEqual([one(0), one(0)]);
   });
 
+  it("asks the page's body when the whole document is selected, which starts in no element", () => {
+    const listening = new AbortController();
+    document.body.addEventListener("copy", event => {
+      event.clipboardData?.setData("text/plain", "whole page");
+      event.preventDefault();
+    }, { signal: listening.signal });
+    getSelection()?.setBaseAndExtent(document, 0, document, document.childNodes.length);
+    const text = PageSelection.in(document)?.readText();
+    listening.abort();
+
+    expect(text).toBe("whole page");
+  });
+
   it("reads the page when no part answers a copy: one that only looks, and one beside the selection", () => {
     const beside = document.createElement("div");
     page.append(beside);
