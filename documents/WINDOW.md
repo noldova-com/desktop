@@ -315,7 +315,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A change of the binding takes effect at once, and with the binding removed no key is taken.
 - A press of the stop key while none of the app's windows is in front shows a notification that agents are stopped, and so does each later press while they are; a click on it brings the app forward, where the bar with Resume is.
 - When the system refuses the stop key, because another program holds it, a notification says so once per key while the app runs, the tray's Stop agents says the key works only in the app, and the key still works inside the app.
-  On Linux under Wayland the main process asks the desktop's GlobalShortcuts portal for the key, with Chromium's `GlobalShortcutsPortalPreferredTrigger` feature added to any `--enable-features` the app was started with, so that GNOME is asked too, and the portal never tells the app the answer: GNOME asks the person once and KDE Plasma takes the key without asking.
+  On Linux under Wayland the main process asks the desktop's GlobalShortcuts portal for the key, on GNOME too, and the portal never tells the app the answer: GNOME asks the person once and KDE Plasma takes the key without asking.
   When the person declined, or the desktop runs no portal, the key works only inside the app and no notice says so, while the tray's Stop agents always works.
 - Spell checking runs only from the dictionaries the app ships, and never downloads one; on macOS the system chooses the languages.
   Chromium looks for one file name per language, such as `en-US-10-2.bdic`, and a new Electron can ask for a newer one, so an app that moves to it ships the dictionary with that name; with another name nothing is checked on Linux.

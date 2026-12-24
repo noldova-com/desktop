@@ -1022,7 +1022,6 @@ export class Resources {
   public static readonly enableFeaturesSwitch: string = "enable-features";
   public static readonly ozonePlatformSwitch: string = "ozone-platform";
   public static readonly waylandPlatform: string = "wayland";
-  public static readonly globalShortcutsPortalFeature: string = "GlobalShortcutsPortalPreferredTrigger";
   public static readonly partitionConnectionsFeature: string = "PartitionConnectionsByNetworkIsolationKey";
   public static readonly disableBlinkFeaturesSwitch: string = "disable-blink-features";
   public static readonly webBluetoothFeature: string = "WebBluetooth";

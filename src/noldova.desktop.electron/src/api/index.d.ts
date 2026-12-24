@@ -3083,8 +3083,8 @@ export interface ICommandLineHost {
    * ```ts
    * import type { IApplicationHost } from "@noldova/desktop.electron";
    *
-   * export function enablePortal(app: IApplicationHost): void {
-   *   app.commandLine.appendSwitch("enable-features", "GlobalShortcutsPortalPreferredTrigger");
+   * export function drawDecorations(app: IApplicationHost): void {
+   *   app.commandLine.appendSwitch("enable-features", "WaylandWindowDecorations");
    * }
    * ```
    */

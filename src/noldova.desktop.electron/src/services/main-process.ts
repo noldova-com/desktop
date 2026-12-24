@@ -406,11 +406,10 @@ export class MainProcess {
 
   private static prepareBeforeReady(electron: IElectron, process: IMainProcessEnvironment, log: MainProcessLog): boolean {
     const app = electron.app;
-    const added = [...process.platform === Resources.linuxPlatform ? [Resources.globalShortcutsPortalFeature] : [],
-      ...MainProcess.readPartitioned(process, log) ? [Resources.partitionConnectionsFeature] : []];
-    if (added.length > 0) {
+    if (MainProcess.readPartitioned(process, log)) {
       const features = app.commandLine.getSwitchValue(Resources.enableFeaturesSwitch);
-      app.commandLine.appendSwitch(Resources.enableFeaturesSwitch, added.reduce((t, u) => t.length === 0 ? u : Resources.formatFeatureList(t, u), features));
+      app.commandLine.appendSwitch(Resources.enableFeaturesSwitch,
+        features.length === 0 ? Resources.partitionConnectionsFeature : Resources.formatFeatureList(features, Resources.partitionConnectionsFeature));
     }
     MainProcess.refuseBluetooth(app);
     if (!app.requestSingleInstanceLock(new LaunchFolder(AppImageEnvironment.locateStartFolder(process)).toJson())) {
