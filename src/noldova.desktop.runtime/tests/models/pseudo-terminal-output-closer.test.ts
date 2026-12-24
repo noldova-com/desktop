@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
 import { PseudoTerminalOutputCloser } from "../../src/models/pseudo-terminal-output-closer.js";
+import { MockedTimersFixture } from "../fixtures/mocked-timers.fixture.js";
 import { ProcessSupervisorFixture } from "../fixtures/process-supervisor.fixture.js";
 import { PseudoTerminalHandleFixture } from "../fixtures/pseudo-terminal-handle.fixture.js";
 
@@ -42,6 +43,26 @@ export class PseudoTerminalOutputCloserTests {
     Assert.areEqual("check,check,check,destroy", handle.calls.join());
     Assert.isTrue(performance.now() - starting >= PseudoTerminalOutputCloserTests.QUIET_MILLISECONDS * 3 - 10);
     Assert.areEqual(0, reports.length);
+  }
+
+  @TestMethod
+  public closesTheOutputOnlyAfterTheLastOfLateBurstsAllDeliveredInOrder(): void {
+    using timers = new MockedTimersFixture();
+    const handle = new PseudoTerminalHandleFixture();
+    PseudoTerminalHandleFixture.addSocket(handle, { destroy: () => handle.calls.push("destroy") });
+    handle.onData(t => handle.calls.push(t));
+
+    PseudoTerminalOutputCloserTests.close(handle);
+    for (const burst of ["first", "second", "third"]) {
+      timers.tick(PseudoTerminalOutputCloserTests.QUIET_MILLISECONDS - 1);
+      handle.emit(burst);
+      handle.emit(`${burst} again`);
+    }
+    timers.tick(PseudoTerminalOutputCloserTests.QUIET_MILLISECONDS - 1);
+    Assert.areEqual("first,first again,second,second again,third,third again", handle.calls.join());
+    timers.tick(1);
+
+    Assert.areEqual("first,first again,second,second again,third,third again,destroy", handle.calls.join());
   }
 
   @TestMethod
