@@ -419,6 +419,16 @@ describe("WindowPartContext", () => {
     expect(host.calls.filter(t => t.startsWith("run "))).toEqual(allowed.map(() => "run desktop.maximizeDock"));
   });
 
+  it("runs desktop.restoreDatabase for its own module's database only", async () => {
+    const own = { module: "notes", backupMadeAt: "2026-10-01T08:00:00.000Z" };
+
+    expect(await context.runCommandAsync("desktop.restoreDatabase", own)).toEqual({ name: "desktop.restoreDatabase", commandArguments: own });
+    expect(() => context.runCommandAsync("desktop.restoreDatabase", { ...own, module: "tasks" })).toThrowError(WindowPartAccessException);
+    expect(() => context.runCommandAsync("desktop.restoreDatabase", { backupMadeAt: own.backupMadeAt })).toThrowError(WindowPartAccessException);
+    expect(() => context.runCommandAsync("desktop.restoreDatabase")).toThrowError(WindowPartAccessException);
+    expect(host.calls.filter(t => t.startsWith("run "))).toEqual(["run desktop.restoreDatabase"]);
+  });
+
   it("registers its declared status bar items in declared order and lets them change within its own and its dependencies' commands", () => {
     const sync = context.registerStatusBarItem(new StatusBarItemContribution("notes.sync", StatusBarSide.Right, new StatusBarItemState("Synced", { command: "tasks.sync" })));
     const count = context.registerStatusBarItem(new StatusBarItemContribution("notes.count", StatusBarSide.Left, new StatusBarItemState("2 notes")));

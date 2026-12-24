@@ -54,7 +54,7 @@ test.describe("200% zoom", () => {
     await expect(asking).toBeVisible();
 
     expect(await LayoutFixture.findProblemsAsync(window.locator("nol-dialog"), LayoutFixture.OVERLAY_INSET)).toEqual([]);
-    expect(await LayoutFixture.findFocusProblemsAsync(window, "Tab", await asking.getByRole("button").count() + 1)).toEqual([]);
+    expect(await LayoutFixture.findFocusProblemsAsync(window, "Tab", await LayoutFixture.countTabStopsAsync(window.locator("nol-dialog")))).toEqual([]);
     await mainProcess.checkpointAsync("zoom-dialog");
     await window.keyboard.press("Escape");
     await expect(asking).toHaveCount(0);

@@ -58,7 +58,7 @@ describe("UpdateFailureDialogComponent", () => {
 
     expect(title).toBe("The update failed");
     expect(texts).toEqual([REASON, `Nothing was installed. If it fails again, quit ${ProductName.current}, open it and update from there.`]);
-    expect(buttons).toEqual(["Try again", "Close"]);
+    expect(buttons).toEqual(["Close", "Try again"]);
     expect(bridge.updateActions).toEqual(["Restart"]);
   });
 

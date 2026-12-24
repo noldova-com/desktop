@@ -13,6 +13,7 @@ import type { IWebViewPressTarget } from "../interfaces/i-web-view-press-target.
 import { Resources } from "../resources.js";
 import type { WebViewHeldMouse } from "./web-view-held-mouse.js";
 import { WebViewPlace } from "./web-view-place.js";
+import { WebViewPoint } from "./web-view-point.js";
 
 export class WebViewWindowPress implements IWebViewHeldPress {
   private readonly input: IWebViewPointerEvent;
@@ -51,6 +52,14 @@ export class WebViewWindowPress implements IWebViewHeldPress {
 
   public isWithPage(view: IWebViewPressTarget): boolean {
     return this.page === view;
+  }
+
+  public isOnScreenAt(input: IWebViewPointerEvent): boolean {
+    return new WebViewPoint(this.screenX, this.screenY).isOnScreenAt(input);
+  }
+
+  public toEvent(event: IWebViewMouseEvent): IWebViewMouseEvent {
+    return { ...event, globalX: this.screenX, globalY: this.screenY };
   }
 
   public isTakenAt(view: IWebViewPressTarget, input: IWebViewPointerEvent): boolean {

@@ -54,7 +54,7 @@ describe("ConfirmationDialogComponent", () => {
 
     expect(await asked).toBe(true);
     await closedAsync();
-    expect(shown).toEqual([["Delete this note?"], ["It is deleted for good."], ["Delete the note", "Cancel"]]);
+    expect(shown).toEqual([["Delete this note?"], ["It is deleted for good."], ["Cancel", "Delete the note"]]);
     expect(confirmations.question()).toBeNull();
   });
 

@@ -509,9 +509,11 @@ It reads one line at a time: it refuses an assertion that a line break splits fr
 ### Memory in window specs
 
 A spec that checks that something left memory holds it through a `WeakRef`, calls `MemoryFixture.collectTwiceAsync()`, in `src/noldova.desktop.window/tests/fixtures/memory.fixture.ts`, and expects `deref()` to give `undefined`.
-The fixture always runs two full collections, one straight after the other, because one isn't always enough: on the Linux x64 CI runner a removed element was still there after the first in 10 of 84 tries, though nothing held it, and the second freed it every time.
+The fixture first lets the animation frame that is already queued pass: the CDK's overlay queues one as a dialog opens, and until it runs its callback holds that overlay, closed or not, and with it the element the focus goes back to.
+This hides no leak, since what the app holds outlives a frame.
+Then it always runs two full collections, one straight after the other, because one isn't always enough: on the Linux x64 CI runner a removed element was still there after the first in 10 of 84 tries, though nothing held it, and the second freed it every time.
 The likely reason is a collection the engine had already begun: a forced collection then ends that cycle, which keeps what was in use when it was marked, and only the next full one frees it.
-Two collections don't hide a leak, since what the app holds stays through any number of them, so a spec never repeats its check or waits for the memory to go.
+Two collections don't hide a leak, since what the app holds stays through any number of them, so a spec never repeats its check or waits for the memory to go itself.
 
 ### Window dates
 

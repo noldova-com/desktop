@@ -9,6 +9,9 @@
 import type { IWebViewPointerEvent } from "./i-web-view-pointer-event.js";
 
 export interface IWebViewSentInput {
+  readonly hasPlace: boolean;
+
   drop(): void;
+  isReportedAt(input: IWebViewPointerEvent): boolean;
   takes(input: IWebViewPointerEvent): boolean;
 }

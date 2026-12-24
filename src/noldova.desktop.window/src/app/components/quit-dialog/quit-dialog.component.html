@@ -22,14 +22,14 @@ LICENSE file in the root directory of this source tree.
     @if (!question.isWaiting) {
       <p class="nol-quit-text">{{ resources.quitHint }}</p>
     }
-    @if (!question.isWaiting) {
-      <button nol-button nolDialogAction type="button" [attr.data-nol-quit]="choices.Wait" (click)="quit.answer(choices.Wait)">{{ question.isUpdate ? resources.waitThenUpdate : resources.waitThenQuit }}</button>
-    }
+    <button #cancel nol-button nolDialogAction="cancel" type="button" [variant]="secondary" [attr.data-nol-quit]="choices.Cancel" (click)="quit.answer(choices.Cancel)">
+      {{ resources.cancel }}
+    </button>
     <button nol-button nolDialogAction type="button" [variant]="secondary" [attr.data-nol-quit]="choices.Stop" (click)="quit.answer(choices.Stop)">
       {{ question.isUpdate ? resources.stopWorkAndUpdate : resources.stopWorkAndQuit }}
     </button>
-    <button #cancel nol-button nolDialogAction type="button" [variant]="secondary" [attr.data-nol-quit]="choices.Cancel" (click)="quit.answer(choices.Cancel)">
-      {{ resources.cancel }}
-    </button>
+    @if (!question.isWaiting) {
+      <button nol-button nolDialogAction="main" type="button" [attr.data-nol-quit]="choices.Wait" (click)="quit.answer(choices.Wait)">{{ question.isUpdate ? resources.waitThenUpdate : resources.waitThenQuit }}</button>
+    }
   </nol-dialog>
 }

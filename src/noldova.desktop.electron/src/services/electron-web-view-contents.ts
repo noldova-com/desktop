@@ -158,7 +158,7 @@ export class ElectronWebViewContents implements IWebViewContents {
       return true;
     }
     const held = event.type === Resources.mouseDownType ? [Resources.heldButtonModifiers[event.button]] : [];
-    this.page.sendInputEvent({ type: event.type, x: event.x, y: event.y, button: event.button, clickCount: event.clickCount, modifiers: [...event.modifiers, ...held] });
+    this.page.sendInputEvent({ type: event.type, x: event.x, y: event.y, globalX: event.globalX ?? 0, globalY: event.globalY ?? 0, button: event.button, clickCount: event.clickCount, modifiers: [...event.modifiers, ...held] });
     return false;
   }
 

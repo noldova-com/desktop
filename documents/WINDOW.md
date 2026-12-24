@@ -307,6 +307,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The call rejects with what the loading rejects with, or with what the component throws as it is created, and leaves no palette open.
   A palette closes on a pointer outside it, on Escape that it doesn't handle itself, when the window row moves away or is hidden, when its part is withdrawn, or when asked; its `closed` resolves once, and focus goes back where it was when that is still there.
 - A window part asks the person to confirm something with its context's `confirmAsync`, which opens a dialog with the module's title, its text, a button that says what it does, and Cancel, which has the focus.
+  Desktop's own questions mark their buttons for the kit's dialog, which puts Cancel or Close first in the row, the main button last and any other choice between them.
   A screen reader reads the text with the title, and a confirmation that destroys something says so with `isDestructive`, which gives its button the danger look.
   It answers true only once the person presses that button: Cancel, Escape, closing the dialog and withdrawing the part all answer false.
   The window asks one such question at a time, and answers false to another one meanwhile.
@@ -343,7 +344,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   It is as tall as the row's buttons and level with them, drawn as an input edged in the menu border color, or with forced colours in the button text colour, its text and key cap too, and gives way to the window row's drag region on both sides; when the buttons before it are wider than those after it, it moves off the window's centre only as far as the row's middle needs.
 - Clicking the field or pressing its key opens the search palette in the field's place, 40rem wide, its top at the field's top, with its field focused; the key of `desktop.showCommands`, Ctrl+Shift+P by default, opens it with `>` typed.
   The field keeps its place, hidden, while the palette covers it.
-  `desktop.search` with `{ "source": name }`, the name of a source, opens the palette under that source's filter; it, `desktop.openSettings` and `desktop.maximizeDock` are the three Noldova Desktop commands a window part may run with its context's `runCommandAsync`; the View menu runs `desktop.search` and `desktop.showCommands` as Search and Show all commands.
+  `desktop.search` with `{ "source": name }`, the name of a source, opens the palette under that source's filter; it, `desktop.openSettings`, `desktop.maximizeDock` and, for the module's own database, `desktop.restoreDatabase` are the four Noldova Desktop commands a window part may run with its context's `runCommandAsync`; the View menu runs `desktop.search` and `desktop.showCommands` as Search and Show all commands.
 - The search palette accepts up to 256 characters, counting Unicode code points including spaces and the commands prefix.
   A longer query stays editable and shows “Search takes up to 256 characters.” The palette cancels the previous search and sends no query to sources until the text fits again.
 - Escape, a pointer outside the palette and opening a result close it, and focus goes back where it was when that is still there.
