@@ -34,9 +34,10 @@ export class EditTargetService {
     const options: AddEventListenerOptions = { capture: true, signal: listening.signal };
     this.document.addEventListener(Resources.focusInEvent, event => untracked(() => this.follow(event.target)), options);
     this.document.addEventListener(Resources.focusOutEvent, event => untracked(() => this.keep(event.target, event.relatedTarget)), options);
+    this.document.addEventListener(Resources.mouseDownEvent, event => untracked(() => this.leaveWebView(event.target)), options);
     this.document.addEventListener(Resources.selectionChangeEvent, () => untracked(() => this.followPageSelection()), options);
     this.document.defaultView?.addEventListener(Resources.windowFocusEvent, () => untracked(() => this.hasFocusValue.set(true)), { signal: listening.signal });
-    this.document.defaultView?.addEventListener(Resources.windowBlurEvent, () => untracked(() => this.hasFocusValue.set(false)), { signal: listening.signal });
+    this.document.defaultView?.addEventListener(Resources.windowBlurEvent, () => untracked(() => this.leaveWindow()), { signal: listening.signal });
     inject(DestroyRef).onDestroy(() => listening.abort());
   }
 
@@ -117,6 +118,19 @@ export class EditTargetService {
     this.focusedElement.set(element);
     this.sourceElement.set(this.sourceOf(element));
     this.targetValue.set(EditTarget.isEditable(element) ? EditTarget.capture(element, this.document) : null);
+  }
+
+  private leaveWindow(): void {
+    this.hasFocusValue.set(false);
+    const active = this.document.activeElement;
+    if (active?.localName === Resources.webViewElement)
+      this.follow(active);
+  }
+
+  private leaveWebView(pressed: EventTarget | null): void {
+    if (this.focusedElement()?.localName === Resources.webViewElement && pressed instanceof Element
+      && Object.isNull(pressed.closest(Resources.transientFocusSelector)))
+      this.focusedElement.set(null);
   }
 
   private keep(element: EventTarget | null, next: EventTarget | null): void {
