@@ -443,9 +443,9 @@ export class RuntimeLauncherTests {
     const client = await UpdateBarrierFixture.createLauncher(launch.createSettings(), RuntimeBuild.identity, launch.starter).attachAsync("main", new ClientListenerFixture());
     const processId = await launch.readProcessIdAsync();
 
-    const files = (await readdir(launch.dataDirectory.logsFolder)).sort();
     Assert.isFalse((await client.stopAsync(StopPolicy.IfIdle)).hasFailed);
     Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
+    const files = (await readdir(launch.dataDirectory.logsFolder)).sort();
 
     Assert.areEqual(4, files.length, files.join(","));
     Assert.isTrue(/^start-[0-9a-f-]{36}\.log$/u.test(String(files[3])), files.join(","));
@@ -459,9 +459,9 @@ export class RuntimeLauncherTests {
     const client = await UpdateBarrierFixture.createLauncher(launch.createSettings(), RuntimeBuild.identity, launch.starter).attachAsync("main", new ClientListenerFixture());
     const processId = await launch.readProcessIdAsync();
 
-    const files = (await readdir(launch.dataDirectory.logsFolder)).sort();
     Assert.isFalse((await client.stopAsync(StopPolicy.IfIdle)).hasFailed);
     Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
+    const files = (await readdir(launch.dataDirectory.logsFolder)).sort();
 
     Assert.areEqual(1, held.attempts);
     Assert.isTrue(files.some(t => /^start-[0-9a-f-]{36}\.log$/u.test(t)), files.join(","));
