@@ -60,7 +60,7 @@ test.describe("the programs modules run", () => {
     try {
       const runtime = await mainProcess.readRuntimeProcessIdAsync() ?? 0;
       expect([...programs, ...terminals].every(t => MainProcessFixture.isAlive(t))).toBe(true);
-      expect(readRecorded(mainProcess.dataDirectory, recorded)).toEqual(recorded);
+      await expect.poll(() => readRecorded(mainProcess.dataDirectory, recorded)).toEqual(recorded);
       for (let renewal = 0; renewal < 2; renewal++) {
         const seen = readSeen(mainProcess.dataDirectory);
         await expect.poll(() => readSeen(mainProcess.dataDirectory) > seen, { timeout: 15_000 }).toBe(true);
