@@ -213,11 +213,12 @@ export class UpdateRestartTests {
     const handoff = new FakeUpdateHandoff();
     const target = new FakeRuntimeConnection();
     target.answers.set("desktop.update", Response.failure("r", new Failure(FailureCode.Internal, "The runtime is stopping.")));
-    await UpdateRestartTests.restartToUpdateAsync("linux", handoff, async electron => {
+    await UpdateRestartTests.restartToUpdateAsync("linux", handoff, async (electron, _mainProcess, _installation, launcher) => {
       const window = MainProcessStartFixture.firstWindow(electron);
       const failures = (): unknown[] => window.webContents.sent.filter(t => t[0] === "desktop:updateFailure").map(t => t[1]);
       await Condition.waitAsync(() => failures().length === 1);
       const reason = JsonReader.fromValue(electron.ipcMain.invoke("desktop:readUpdate", MainProcessStartFixture.trustedEvent("linux"))).readNullableString("reason");
+      launcher.answerNext(target);
       const restarted = electron.ipcMain.invoke("desktop:updateAction", MainProcessStartFixture.trustedEvent("linux"), "Restart");
       await Condition.waitAsync(() => failures().length === 2);
 
