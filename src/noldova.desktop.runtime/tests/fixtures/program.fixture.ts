@@ -8,7 +8,7 @@
 
 import { type ChildProcessByStdio, spawn } from "node:child_process";
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { symlink } from "node:fs/promises";
 import { connect } from "node:net";
 import path from "node:path";
@@ -133,6 +133,8 @@ export class ProgramFixture {
         break;
       case ProgramFixture.EXIT:
         process.exitCode = Number(launchArguments[0]);
+        if (!Object.isUndefined(launchArguments[1]))
+          writeFileSync(launchArguments[1], `${performance.timeOrigin} ${Date.now()} ${Math.round(process.cpuUsage().user / 1_000)} ${Math.round(process.cpuUsage().system / 1_000)}`);
         break;
       case ProgramFixture.PARENT:
         ProgramFixture.startChild(launchArguments[0] ?? ProgramFixture.WAIT);

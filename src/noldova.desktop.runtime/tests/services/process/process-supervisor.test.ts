@@ -1406,6 +1406,40 @@ export class ProcessSupervisorTerminalsTests {
   }
 
   @TestMethod
+  public async probesWhereTheTimeOfAShortProgramGoes(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.create(settings);
+    const library = new PseudoTerminalLibraryFixture();
+    const light = path.join(folder.path, "light.mjs");
+    await writeFile(light, "import { writeFileSync } from 'node:fs'; writeFileSync(process.argv[3], `${performance.timeOrigin} ${Date.now()} ${Math.round(process.cpuUsage().user / 1000)} ${Math.round(process.cpuUsage().system / 1000)}`); process.exitCode = 3;");
+    for (let round = 0; round < 3; round++)
+      for (const program of [ProgramFixture.file, light]) {
+        const report = path.join(folder.path, `report-${round}-${path.basename(program)}`);
+        const asked = Date.now();
+        let last = performance.now();
+        let lag = 0;
+        const watch = setInterval(() => {
+          lag = Math.max(lag, performance.now() - last - 20);
+          last = performance.now();
+        }, 20);
+        const launch = program === light ? [light, "exit", report] : [ProgramFixture.file, ProgramFixture.EXIT, "3", report];
+        const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, new PseudoTerminalRequest(library, process.execPath, launch, folder.path, 80, 24,
+          process.platform === "win32" ? { SystemRoot: ProcessSupervisorFixture.SYSTEM_ROOT } : {}));
+        const started = Date.now();
+        await terminal.exited;
+        const exited = Date.now();
+        await ProcessSupervisorFixture.programsLeftAsync(processes);
+        await ProcessSupervisorFixture.recordsRemovedAsync(settings);
+        const settled = Date.now();
+        clearInterval(watch);
+        const [origin, ran, user, system] = readFileSync(report, "utf8").split(" ").map(t => Math.round(Number(t)));
+        console.log(`PROBE ${program === light ? "light" : "full"} spawn=${started - asked} begin=${Number(origin) - started} load=${Number(ran) - Number(origin)} end=${exited - Number(ran)} settle=${settled - exited} total=${settled - asked} cpu=${user}+${system} lag=${Math.round(lag)}`);
+      }
+    Assert.isTrue(true);
+  }
+
+  @TestMethod
   public async resolvesAnExitThatCameBeforeAnyoneAwaitedItAndAnswersALaterStopAtOnce(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
