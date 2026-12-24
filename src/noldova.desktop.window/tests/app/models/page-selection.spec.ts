@@ -67,6 +67,50 @@ describe("PageSelection", () => {
     expect([first, second].map(t => selection?.isAt(page, (t?.left ?? Number.NaN) + 12, (t?.top ?? Number.NaN) + 12))).toEqual([true, false]);
   });
 
+  it("reads what the part around its start answers a copy with, asked once, and the text as its Markdown when the part gives no other", () => {
+    const answers = [new Map([["text/plain", "one two\nhidden"]]), new Map([["text/plain", "one two\nhidden"], ["text/markdown", "**one** two\n\nhidden"]])];
+    const asked: (EventTarget | null)[] = [];
+    const read = answers.map(t => {
+      const listening = new AbortController();
+      page.addEventListener("copy", event => {
+        asked.push(event.target);
+        t.forEach((text, type) => event.clipboardData?.setData(type, text));
+        event.preventDefault();
+      }, { signal: listening.signal });
+      getSelection()?.selectAllChildren(one(0));
+      const selection = PageSelection.in(document);
+      const texts = [selection?.readText(), selection?.readMarkdown()];
+      listening.abort();
+      return texts;
+    });
+
+    expect(read).toEqual([["one two\nhidden", "one two\nhidden"], ["one two\nhidden", "**one** two\n\nhidden"]]);
+    expect(asked).toEqual([one(0), one(0)]);
+  });
+
+  it("reads the page when no part answers a copy: one that only looks, and one beside the selection", () => {
+    const beside = document.createElement("div");
+    page.append(beside);
+    page.addEventListener("copy", event => event.clipboardData?.setData("text/plain", "unanswered"), { once: true });
+    beside.addEventListener("copy", event => {
+      event.clipboardData?.setData("text/plain", "beside");
+      event.preventDefault();
+    });
+    getSelection()?.selectAllChildren(blocks);
+    const looked = PageSelection.in(document);
+    const read = [looked?.readText(), looked?.readMarkdown()];
+
+    expect(read).toEqual([getSelection()?.toString(), "one two\n\nthree four"]);
+  });
+
+  it("reads nothing when the part answers with no text, never only the part of the selection that is drawn", () => {
+    page.addEventListener("copy", event => event.preventDefault(), { once: true });
+    getSelection()?.selectAllChildren(blocks);
+    const selection = PageSelection.in(document);
+
+    expect([selection?.readText(), selection?.readMarkdown()]).toEqual(["", ""]);
+  });
+
   it("ends with its last line once every line is out of view, and with its element when it has no line", () => {
     page.style.cssText = "position: fixed; top: -400px; left: 40px; font: 16px/24px monospace;";
     getSelection()?.selectAllChildren(blocks);
