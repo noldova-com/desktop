@@ -38,8 +38,9 @@ export class SecretAnswerer {
       this.log(Resources.formatSecretCommandInvalid(CaughtFailure.expect(error, JsonException).message));
       return;
     }
+    const asking = this.runtime.pinnedIfConnected();
     const answer = await this.answerOfAsync(command);
-    await this.runtime.callAsync(ShellMethods.secretAnswered, answer.toJson());
+    await asking.callAsync(ShellMethods.secretAnswered, answer.toJson());
   }
 
   private async answerOfAsync(command: SecretCommand): Promise<SecretAnswered> {

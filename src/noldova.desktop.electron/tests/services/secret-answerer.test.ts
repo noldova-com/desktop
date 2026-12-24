@@ -18,8 +18,12 @@ import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js"
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import { FakeRuntimeConnection } from "../fixtures/fake-runtime-connection.fixture.js";
 import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.js";
+import { FakeSecretStorageHost } from "../fixtures/fake-secret-storage-host.fixture.js";
 import { KeyringBackendFixture } from "../fixtures/keyring-backend.fixture.js";
 import { StartedMainProcessFixture } from "../fixtures/started-main-process.fixture.js";
+import { ProtectedStorage } from "../../src/services/protected-storage.js";
+import { RuntimeCaller } from "../../src/services/runtime-caller.js";
+import { SecretAnswerer } from "../../src/services/secret-answerer.js";
 
 @TestClass
 export class SecretAnswererTests {
@@ -71,6 +75,28 @@ export class SecretAnswererTests {
 
     Assert.areEqual(JSON.stringify({ call: 1, failure: "Unprotected" }), JSON.stringify(refused));
     Assert.areEqual(Buffer.from("sealed:s3cret").toString("base64"), saved["value"]);
+  }
+
+  @TestMethod
+  public async opensASecretOnceTheKeyringAnswersAfterTheLimitAndAnswersOnlyTheRuntimeThatAsked(): Promise<void> {
+    const host = new FakeSecretStorageHost();
+    const keyring = Promise.withResolvers<boolean>();
+    host.answer = keyring.promise;
+    const storage = new ProtectedStorage(host, "linux", 1);
+    const [first, second] = [new FakeRuntimeConnection(), new FakeRuntimeConnection()];
+    let current = first;
+    const answerer = new SecretAnswerer(storage, () => Promise.resolve(FakeDeviceIdentity.ID), new RuntimeCaller(() => current), () => undefined);
+    const command = new SecretCommand(1, SecretAction.Decrypt, Buffer.from("sealed:s3cret").toString("base64")).toJson();
+
+    const answered = answerer.answerAsync(command);
+    const inTime = await storage.isProtectedInTimeAsync();
+    const before = SecretAnswererTests.answers(first).length;
+    current = second;
+    keyring.resolve(true);
+    await answered;
+
+    Assert.areEqual("false,0,0", [inTime, before, SecretAnswererTests.answers(second).length].join(","));
+    Assert.areEqual(JSON.stringify([{ call: 1, value: "s3cret" }]), JSON.stringify(SecretAnswererTests.answers(first)));
   }
 
   @TestMethod

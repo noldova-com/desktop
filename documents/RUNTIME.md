@@ -735,7 +735,9 @@ A module keeps its tokens, keys and passwords in this machine's secret store, as
   They open what an earlier version saved with the synchronous ones, and an earlier version opens what they save.
 - Before each value, the main process encrypts a short text of its own, and it encrypts or decrypts the value only when that worked; otherwise it answers `Unprotected`, and nothing is written or read.
   On Linux, the keyring must also be neither `basic_text` nor `unknown`, and that short text must not start with `v10`: when the keyring doesn't answer, `safeStorage` uses a fixed key instead, which is the same on every machine and protects nothing, and still says that encryption is available.
-  A keyring that hasn't answered within 5 seconds counts as none until it answers, so it never holds up the app's start, a web view or a module.
+  A save or a read waits until the keyring has answered, however long the person takes, such as to type the keyring's password; the app's start doesn't wait for it, since the runtime activates its modules before the main process connects.
+  The main process sends an answer only over the connection that asked, so one that comes late never reaches a runtime that has started since.
+  A web view and the quit wait 5 seconds at most, as [WEB-VIEWS.md](WEB-VIEWS.md) says.
   `safeStorage` asks the keyring once in each start of the app, so one that refused is asked again at the next start.
   A ciphertext it can't decrypt, such as one from before the keyring was reset, is `Undecryptable`, and the module saves the value again.
 - Every refusal is `Unavailable`, and its `details` are `{ "reason": <SecretFailureReason> }`, the reason in parentheses below, which `SecretFailures.reasonOf` reads:
