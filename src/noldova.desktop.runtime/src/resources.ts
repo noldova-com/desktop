@@ -270,7 +270,7 @@ export class Resources {
   public static readonly migratingDatabase: string = "Updating your data";
   public static readonly restoringBackup: string = "Restoring your backup";
   public static readonly historyTableName: string = "migration_history";
-  public static readonly createHistoryStatement: string = "CREATE TABLE migration_history (position INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE) STRICT";
+  public static readonly createHistoryStatement: string = "CREATE TABLE IF NOT EXISTS migration_history (position INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE) STRICT";
   public static readonly readHistoryStatement: string = "SELECT position, id FROM migration_history ORDER BY position";
   public static readonly insertHistoryStatement: string = "INSERT INTO migration_history (position, id) VALUES (?, ?)";
   public static readonly readTablesStatement: string = "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name";
@@ -2823,6 +2823,10 @@ export class Resources {
 
   public static formatUnmeasuredStartProgress(processId: number, count: number, wait: number): string {
     return `${processId} ${count} ${wait}`;
+  }
+
+  public static formatTemporaryBackupNotRemoved(file: string, reason: string): string {
+    return `The runtime could not remove the backup's temporary file ${file}, so the next start removes it: ${reason}\n`;
   }
 
   public static formatCloneFolderNotRemoved(folder: string, reason: string): string {

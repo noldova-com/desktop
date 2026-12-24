@@ -17,18 +17,22 @@ import { Resources } from "../../resources.js";
 
 export class MigrationHistory {
   public static prepare(connection: DatabaseSync, name: string, migrations: readonly Migration[]): readonly string[] {
-    const applied = MigrationHistory.read(connection, name, migrations);
-    if (!Object.isNull(applied))
-      return applied;
-    if (MigrationHistory.listTables(connection).length > 0)
+    const tables = MigrationHistory.listTables(connection);
+    if (tables.includes(Resources.historyTableName))
+      return MigrationHistory.readApplied(connection, name, migrations);
+    if (tables.length > 0)
       throw new UnknownSchemaException(UnknownSchemaFailure.TablesWithoutHistory, name);
     connection.exec(Resources.createHistoryStatement);
     return [];
   }
 
   public static read(connection: DatabaseSync, name: string, migrations: readonly Migration[]): readonly string[] | null {
-    if (!MigrationHistory.listTables(connection).includes(Resources.historyTableName))
-      return null;
+    return MigrationHistory.listTables(connection).includes(Resources.historyTableName)
+      ? MigrationHistory.readApplied(connection, name, migrations)
+      : null;
+  }
+
+  private static readApplied(connection: DatabaseSync, name: string, migrations: readonly Migration[]): readonly string[] {
     const history = connection.prepare(Resources.readHistoryStatement).all();
     if (history.length > migrations.length)
       throw new UnknownSchemaException(UnknownSchemaFailure.HistoryNewer, name);
