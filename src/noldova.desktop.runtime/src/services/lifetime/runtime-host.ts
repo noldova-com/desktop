@@ -422,7 +422,10 @@ export class RuntimeHost implements IIdleParticipant {
     this.secrets.check(mainProcess);
     this.trash.check(mainProcess);
     this.learnDevice();
-    if (!Object.isNull(mainProcess) && !this.isStopping)
+  }
+
+  private tellUnsaved(): void {
+    if (!this.isStopping)
       void this.unsaved?.tellAsync();
   }
 
@@ -774,7 +777,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.readWindowLayout, new WindowStateReadMethod(store, WindowStateKind.Layout));
     this.methods.register(ShellMethods.writeWindowLayout, new WindowStateWriteMethod(store, WindowStateKind.Layout));
     this.methods.register(ShellMethods.forgetWindowState, new WindowStateForgetMethod(store));
-    this.methods.register(ShellMethods.notifications, new NotificationsMethod(this.notifications, this.notificationSettings));
+    this.methods.register(ShellMethods.notifications, new NotificationsMethod(this.notifications, this.notificationSettings, () => this.tellUnsaved()));
     this.methods.register(ShellMethods.postNotification, new PostNotificationMethod(this.notifications, this.modules.notificationPolicy));
     this.methods.register(ShellMethods.dismissNotification, new DismissNotificationMethod(this.notifications));
     this.methods.register(ShellMethods.markNotificationsRead, new MarkNotificationsReadMethod(this.notifications));
