@@ -4184,7 +4184,7 @@ test.describe("web views", () => {
       server.startFrameWorkers(way);
       server.clear();
       expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${first}/marked-page` })).toEqual({ kind: "Started", origin: null });
-      await expect.poll(() => server.places.has("sameFrame")).toBe(true);
+      await expect.poll(() => ["blobWorker", "nestedWorker", "sameFrame", "worker"].filter(t => !server.places.has(t))).toEqual([]);
     };
     const readAsync = (): Promise<readonly string[]> => readWorkerTracesAsync(mainProcess, server, name);
 
@@ -4223,6 +4223,7 @@ test.describe("web views", () => {
     await requestAsync(window, "pages.filter", { blocked: [], isFiltered: false });
 
     await showAsync("unanswered");
+    expect(await readAsync()).toEqual([]);
     await startWorkerAsync(mainProcess, server, name);
     await expect.poll(readAsync).toEqual(["target"]);
     await expect(startWorkerAgainAsync(mainProcess, server, name)).rejects.toThrow();
@@ -4251,7 +4252,7 @@ test.describe("web views", () => {
     await showAsync("skipped");
     await startWorkerAsync(mainProcess, server, name);
     await expect.poll(() => mainProcess.application.evaluate(() => (Reflect.get(globalThis, "keptWorkers") as unknown[]).length)).toBe(1);
-    expect(await readAsync()).toEqual(["target"]);
+    expect(await readWorkerAddressesAsync(mainProcess)).toContain(server.workerAddressOf(name));
     await expect(startWorkerAgainAsync(mainProcess, server, name)).rejects.toThrow();
     expect(server.places.has(name)).toBe(false);
     await mainProcess.application.evaluate(async () => {
