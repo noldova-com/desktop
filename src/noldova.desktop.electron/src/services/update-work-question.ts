@@ -16,13 +16,13 @@ import { QuitQuestion } from "../models/quit-question.js";
 export class UpdateWorkQuestion implements IUpdateWorkAsker {
   private readonly findPromptAsync: () => Promise<IQuitPrompt | null>;
   private readonly finished: AbortController = new AbortController();
+  private readonly agreed: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private prompt: IQuitPrompt | null = null;
   private outcome: PromiseWithResolvers<QuitChoice> = Promise.withResolvers<QuitChoice>();
   private ended: QuitChoice | null = null;
   private work: readonly string[] = [];
   private isWaiting: boolean = false;
   private isShown: boolean = false;
-  private wait: () => void = () => undefined;
 
   public constructor(findPromptAsync: () => Promise<IQuitPrompt | null>) {
     this.findPromptAsync = findPromptAsync;
@@ -39,10 +39,8 @@ export class UpdateWorkQuestion implements IUpdateWorkAsker {
     const outcome = Promise.withResolvers<QuitChoice>();
     this.outcome = outcome;
     this.work = work;
-    this.wait = () => void this.waitAsync(readWorkAsync, waitForChangeAsync);
     this.present();
-    if (this.isWaiting)
-      this.wait();
+    void this.waitAsync(readWorkAsync, waitForChangeAsync);
     return outcome.promise;
   }
 
@@ -52,7 +50,7 @@ export class UpdateWorkQuestion implements IUpdateWorkAsker {
     if (choice === QuitChoice.Wait && !this.isWaiting) {
       this.isWaiting = true;
       this.present();
-      this.wait();
+      this.agreed.resolve();
     }
     else if (choice === QuitChoice.Stop || choice === QuitChoice.Cancel)
       this.finish(choice);
@@ -74,6 +72,7 @@ export class UpdateWorkQuestion implements IUpdateWorkAsker {
   }
 
   private async waitAsync(readWorkAsync: () => Promise<readonly string[]>, waitForChangeAsync: (signal: AbortSignal) => Promise<void>): Promise<void> {
+    await this.agreed.promise;
     while (Object.isNull(this.ended)) {
       try {
         await waitForChangeAsync(this.finished.signal);
