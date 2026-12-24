@@ -34,7 +34,7 @@ export class EditTargetService {
     const options: AddEventListenerOptions = { capture: true, signal: listening.signal };
     this.document.addEventListener(Resources.focusInEvent, event => untracked(() => this.follow(event.target)), options);
     this.document.addEventListener(Resources.focusOutEvent, event => untracked(() => this.keep(event.target, event.relatedTarget)), options);
-    this.document.addEventListener(Resources.selectionChangeEvent, () => untracked(() => this.hasPageSelectionValue.set(!Object.isNull(PageSelection.in(this.document)))), options);
+    this.document.addEventListener(Resources.selectionChangeEvent, () => untracked(() => this.followPageSelection()), options);
     this.document.defaultView?.addEventListener(Resources.windowFocusEvent, () => untracked(() => this.hasFocusValue.set(true)), { signal: listening.signal });
     this.document.defaultView?.addEventListener(Resources.windowBlurEvent, () => untracked(() => this.hasFocusValue.set(false)), { signal: listening.signal });
     inject(DestroyRef).onDestroy(() => listening.abort());
@@ -61,6 +61,10 @@ export class EditTargetService {
 
   public sourceOf(element: Node): HTMLElement | null {
     return [...this.sources.keys()].filter(t => t.contains(element)).reduce<HTMLElement | null>((t, u) => Object.isNull(t) || t.contains(u) ? u : t, null);
+  }
+
+  public followPageSelection(): void {
+    this.hasPageSelectionValue.set(!Object.isNull(PageSelection.in(this.document)));
   }
 
   public hasPageSelection(): boolean {

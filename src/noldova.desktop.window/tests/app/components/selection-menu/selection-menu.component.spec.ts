@@ -33,6 +33,9 @@ import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
     </div>
     <input class="field" value="typed" style="position: fixed; top: 300px; left: 100px;">
     <div class="rich" contenteditable="true" style="position: fixed; top: 340px; left: 100px;">rich text</div>
+    <div style="position: fixed; top: 440px; left: 100px;">
+      <div class="blocks" style="display: contents;"><p class="opening">one two</p><p class="closing">three four</p></div>
+    </div>
     <div class="terminal" tabindex="0" style="position: fixed; top: 400px; left: 100px;">total 8</div>
     <nol-selection-menu />
   `
@@ -141,6 +144,28 @@ describe("SelectionMenuComponent", () => {
     expect(known.every(t => JSON.stringify(t) === "{\"length\":10}")).toBe(true);
     expect(pressed).toEqual([{ length: 10, text: "beta gamma", markdown: "beta gamma" }]);
     expect([getSelection()?.toString(), menu()]).toEqual(["beta gamma", null]);
+  });
+
+  it("stays open on a selection over several paragraphs of a block without a box of its own, as a message's text is", async () => {
+    select(".opening", 0, ".closing", 5);
+    await rightClickAsync(".opening", boxOf(".opening", 0, 3));
+    await settledAsync();
+    await settledAsync();
+
+    expect(commands()).toEqual(["desktop.copy", "desktop.copyAsMarkdown", "notes.quote", "notes.more"]);
+  });
+
+  it("offers both copies as it opens, before the browser has said that the selection changed", () => {
+    const isTold = vi.fn();
+    document.addEventListener("selectionchange", isTold, { once: true });
+    select(".first", 0, ".first", 5);
+    const { left, top } = boxOf(".first", 0, 5);
+    one(".first").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: left + 4, clientY: top + 4, button: 2 }));
+    fixture.detectChanges();
+    const rows = ["desktop.copy", "desktop.copyAsMarkdown"].map(t => menu()?.querySelector(`[data-command="${t}"]`)?.getAttribute("aria-disabled"));
+    document.removeEventListener("selectionchange", isTold);
+
+    expect([rows, isTold.mock.calls.length]).toEqual([[null, null], 0]);
   });
 
   it("gives a submenu's row the text with its press too", async () => {

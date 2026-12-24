@@ -14,13 +14,19 @@ import { Resources } from "../../resources.js";
 export class PageSelection {
   private readonly selection: Selection;
   private readonly range: Range;
+  private readonly container: HTMLElement;
 
-  public readonly element: HTMLElement;
-
-  private constructor(selection: Selection, range: Range, element: HTMLElement) {
+  private constructor(selection: Selection, range: Range, container: HTMLElement) {
     this.selection = selection;
     this.range = range;
-    this.element = element;
+    this.container = container;
+  }
+
+  public get element(): HTMLElement {
+    for (let around: HTMLElement | null = this.container; !Object.isNull(around); around = around.parentElement)
+      if (around.getClientRects().length > 0)
+        return around;
+    return this.container;
   }
 
   public static in(document: Document): PageSelection | null {
@@ -28,8 +34,8 @@ export class PageSelection {
     if (Object.isNull(selection) || selection.rangeCount === 0 || selection.isCollapsed)
       return null;
     const range = selection.getRangeAt(0);
-    const element = PageSelection.elementOf(range.commonAncestorContainer) ?? document.body;
-    return element.isContentEditable ? null : new PageSelection(selection, range, element);
+    const container = PageSelection.elementOf(range.commonAncestorContainer) ?? document.body;
+    return container.isContentEditable ? null : new PageSelection(selection, range, container);
   }
 
   public static elementOf(target: EventTarget | null): HTMLElement | null {

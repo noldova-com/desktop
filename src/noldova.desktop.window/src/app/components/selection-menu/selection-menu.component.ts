@@ -88,6 +88,7 @@ export class SelectionMenuComponent {
   private prepare(selection: PageSelection, target: HTMLElement | null): boolean {
     const { length } = selection.readText().trim();
     const link = target?.closest(Resources.linkSelector) ?? null;
+    this.edits.followPageSelection();
     this.request.set(length === 0 ? null : new SelectionMenuRequest(length, link?.getAttribute(Resources.hrefAttribute) ?? null));
     this.changes.detectChanges();
     return this.sections().length > 0;
