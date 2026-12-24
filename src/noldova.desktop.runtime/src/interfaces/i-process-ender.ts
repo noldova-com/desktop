@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { ConsoleHost } from "../models/console-host.js";
 import type { KeptProgram } from "../models/kept-program.js";
 import type { ProcessEnding } from "../models/process-ending.js";
 import type { ProcessRecord } from "../models/process-record.js";
@@ -15,6 +16,8 @@ export interface IProcessEnder {
   adopt(processId: number, holdsDescendants: boolean): void;
 
   claim(record: ProcessRecord): void;
+
+  findConsoleHost(record: ProcessRecord): ConsoleHost | null;
 
   readExitCodeAsync(processId: number): Promise<number | undefined>;
 

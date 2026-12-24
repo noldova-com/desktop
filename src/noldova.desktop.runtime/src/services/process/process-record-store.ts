@@ -13,6 +13,7 @@ import "@noldova/context.core";
 import { ShellSaveKind } from "../../enums/shell-save-kind.js";
 import type { IModuleDatabase } from "../../interfaces/i-module-database.js";
 import type { IShellSaves } from "../../interfaces/i-shell-saves.js";
+import { ConsoleHost } from "../../models/console-host.js";
 import { KeptProcessRecord } from "../../models/kept-process-record.js";
 import { ProcessRecord } from "../../models/process-record.js";
 import { ShellChange } from "../../models/shell-change.js";
@@ -40,18 +41,20 @@ export class ProcessRecordStore {
     return !this.saves.hasEnded && (this.owed.size > 0 || !Object.isNull(this.sending));
   }
 
-  public add(moduleId: string, processId: number, program: string, executable: string, boot: string, requested: number, started: number, clockOffset: number): ProcessRecord {
-    const record = new ProcessRecord(this.ids.next(), moduleId, processId, program, executable, boot, requested, started, started, clockOffset);
+  public add(moduleId: string, processId: number, program: string, executable: string, boot: string, requested: number, started: number, clockOffset: number, isTerminal: boolean): ProcessRecord {
+    const record = new ProcessRecord(this.ids.next(), moduleId, processId, program, executable, boot, requested, started, started, clockOffset, isTerminal);
     this.kept.set(record.id, new KeptProcessRecord(record));
     this.owed.add(record.id);
     this.send();
     return record;
   }
 
-  public markSeen(records: readonly ProcessRecord[], seen: number, clockOffset: number): void {
+  public markSeen(records: readonly ProcessRecord[], seen: number, clockOffset: number, findConsoleHost: (record: ProcessRecord) => ConsoleHost | null): void {
     for (const kept of records.map(t => this.kept.get(t.id)).filter(t => !Object.isUndefined(t))) {
       kept.seen = seen;
       kept.clockOffset = clockOffset;
+      if (kept.record.isTerminal === true)
+        kept.consoleHost ??= findConsoleHost(kept.record);
       this.owed.add(kept.record.id);
     }
     this.send();
@@ -110,10 +113,12 @@ export class ProcessRecordStore {
     kept.isSent = true;
     const record = kept.record;
     return new ShellChange(Resources.writeOwnedProcessStatement, id, record.moduleId, record.processId, record.program, record.executable, record.boot, record.requested,
-      record.started, kept.seen, kept.clockOffset);
+      record.started, kept.seen, kept.clockOffset, Number(record.isTerminal), kept.consoleHost?.processId ?? null, kept.consoleHost?.started ?? null);
   }
 
   private static toRecord(row: Record<string, SQLOutputValue>): ProcessRecord {
+    const terminal = row[Resources.terminalColumn];
+    const host = row[Resources.consoleHostColumn];
     return new ProcessRecord(
       Number(row[Resources.idColumn]),
       String(row[Resources.moduleColumn]),
@@ -124,6 +129,8 @@ export class ProcessRecordStore {
       Number(row[Resources.requestedColumn]),
       Number(row[Resources.startedColumn]),
       Number(row[Resources.seenColumn]),
-      Number(row[Resources.clockOffsetColumn]));
+      Number(row[Resources.clockOffsetColumn]),
+      Object.isNumber(terminal) ? terminal === 1 : null,
+      Object.isNumber(host) ? new ConsoleHost(host, Number(row[Resources.consoleHostStartedColumn])) : null);
   }
 }

@@ -10,6 +10,8 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { type IPseudoTerminalHandle, type IPseudoTerminalLibrary, ProcessSettings, type ProcessSupervisor, type PseudoTerminal, PseudoTerminalRequest } from "@noldova/desktop.runtime";
 
+import { PosixProcessEnder } from "../../../src/services/process/posix-process-ender.js";
+import { PosixProcessTableReader } from "../../../src/services/process/posix-process-table.reader.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { ProcessSupervisorFixture } from "../../fixtures/process-supervisor.fixture.js";
 import { ProcessTableFixture } from "../../fixtures/process-table.fixture.js";
@@ -33,6 +35,13 @@ export class PosixProcessEnderTests {
   private static startShellAsync(processes: ProcessSupervisor, shell: PseudoTerminalHandleFixture, folder: string): Promise<PseudoTerminal> {
     const library: IPseudoTerminalLibrary = { spawn: (): IPseudoTerminalHandle => shell };
     return processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, new PseudoTerminalRequest(library, process.execPath, [], folder, 80, 24, {}));
+  }
+
+  @TestMethod
+  public tellsNoConsoleHostOnPosix(): void {
+    const ender = new PosixProcessEnder(new PosixProcessTableReader(new ProcessTableFixture([])), ProcessSupervisorFixture.SIMULATED_LIMITS);
+
+    Assert.isNull(ender.findConsoleHost());
   }
 
   @TestMethod

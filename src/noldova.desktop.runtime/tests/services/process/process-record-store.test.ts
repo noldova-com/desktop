@@ -19,6 +19,7 @@ import { ProgramRequestFixture } from "../../fixtures/program-request.fixture.js
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
+import { ConsoleHost } from "../../../src/models/console-host.js";
 import type { ProcessRecord } from "../../../src/models/process-record.js";
 import { ProcessRecordStore } from "../../../src/services/process/process-record-store.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
@@ -152,12 +153,12 @@ export class ProcessRecordStoreTests {
 
     const sent = ProcessRecordStoreTests.add(store, 1);
     const waiting = ProcessRecordStoreTests.add(store, 2);
-    store.markSeen([sent, waiting], 200, 3);
+    store.markSeen([sent, waiting], 200, 3, () => null);
     store.remove(waiting);
     store.remove(sent);
-    store.markSeen([sent, waiting], 300, 4);
+    store.markSeen([sent, waiting], 300, 4, () => null);
     const kept = ProcessRecordStoreTests.add(store, 3);
-    store.markSeen([kept], 400, 5);
+    store.markSeen([kept], 400, 5, () => null);
     const isOwed = store.isOwed;
     holder.exec("COMMIT");
     await settings.database.shellSaves.settledAsync();
@@ -179,7 +180,7 @@ export class ProcessRecordStoreTests {
     const failed = ProcessRecordStoreTests.add(store, 1);
     await settings.database.shellSaves.settledAsync();
     const isOwed = store.isOwed;
-    store.markSeen([failed], 200, 3);
+    store.markSeen([failed], 200, 3, () => null);
     await settings.database.shellSaves.settledAsync();
     settings.database.run("ALTER TABLE moved RENAME TO owned_processes");
     store.remove(failed);
@@ -260,12 +261,40 @@ export class ProcessRecordStoreTests {
     Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
+  @TestMethod
+  public async recordsWhichProgramsAreTerminalsAndEachOnesConsoleHostOnceItIsKnown(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const store = new ProcessRecordStore(settings.database, settings.database.shellSaves, () => undefined);
+    const program = ProcessRecordStoreTests.add(store, 11);
+    const terminal = ProcessRecordStoreTests.add(store, 12, true);
+    const asked: number[] = [];
+    const seeAsync = async (host: ConsoleHost | null): Promise<string> => {
+      store.markSeen([program, terminal], 200, 3, t => {
+        asked.push(t.processId);
+        return host;
+      });
+      await settings.database.shellSaves.settledAsync();
+      return store.readAll().map(t => `${t.processId} ${String(t.isTerminal)} ${String(t.consoleHost?.processId)} ${String(t.consoleHost?.started)}`).join("|");
+    };
+
+    const unknown = await seeAsync(null);
+    const known = await seeAsync(new ConsoleHost(21, 150));
+    const later = await seeAsync(new ConsoleHost(22, 160));
+    settings.database.run("UPDATE owned_processes SET terminal = NULL, console_host = NULL, console_host_started = NULL");
+
+    Assert.areEqual("11 false undefined undefined|12 true undefined undefined", unknown);
+    Assert.areEqual("11 false undefined undefined|12 true 21 150", known);
+    Assert.areEqual(known, later);
+    Assert.areEqual("12,12", asked.join(","));
+    Assert.areEqual("null null,null null", store.readAll().map(t => `${String(t.isTerminal)} ${String(t.consoleHost)}`).join(","));
+  }
+
   private static startAsync(processes: ProcessSupervisor, folder: string): Promise<OwnedProcess> {
     return processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder, [ProgramFixture.WAIT]));
   }
 
-  private static add(store: ProcessRecordStore, processId: number): ProcessRecord {
-    return store.add("notes", processId, "tool", "/usr/bin/tool", "boot", 100, 100, 0);
+  private static add(store: ProcessRecordStore, processId: number, isTerminal: boolean = false): ProcessRecord {
+    return store.add("notes", processId, "tool", "/usr/bin/tool", "boot", 100, 100, 0, isTerminal);
   }
 
   private static connect(settings: SettingsFixture): DatabaseSync {

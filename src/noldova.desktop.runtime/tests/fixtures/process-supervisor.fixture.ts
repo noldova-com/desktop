@@ -28,7 +28,7 @@ export class ProcessSupervisorFixture {
   public static readonly MODULE: string = "notes";
   public static readonly RECORDS: string = "SELECT module, program, process_id FROM owned_processes";
   public static readonly INSERT: string =
-    "INSERT INTO owned_processes (module, process_id, program, executable, boot, requested, started, seen, clock_offset) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    "INSERT INTO owned_processes (module, process_id, program, executable, boot, requested, started, seen, clock_offset, terminal) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)";
   public static readonly SEEN: string = "SELECT started, seen FROM owned_processes";
   public static readonly HOUR: number = 3_600_000;
   public static readonly HANG_MILLISECONDS: number = 20_000;
