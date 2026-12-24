@@ -318,6 +318,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   On Linux under Wayland the main process asks the desktop's GlobalShortcuts portal for the key, with Chromium's `GlobalShortcutsPortalPreferredTrigger` feature added to any `--enable-features` the app was started with, so that GNOME is asked too, and the portal never tells the app the answer: GNOME asks the person once and KDE Plasma takes the key without asking.
   When the person declined, or the desktop runs no portal, the key works only inside the app and no notice says so, while the tray's Stop agents always works.
 - Spell checking runs only from the dictionaries the app ships, and never downloads one; on macOS the system chooses the languages.
+  Chromium looks for one file name per language, such as `en-US-10-2.bdic`, and a new Electron can ask for a newer one, so an app that moves to it ships the dictionary with that name; with another name nothing is checked on Linux.
 
 ### Menu groups
 

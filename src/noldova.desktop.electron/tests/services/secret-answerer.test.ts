@@ -61,6 +61,19 @@ export class SecretAnswererTests {
   }
 
   @TestMethod
+  public async refusesASecretThatFailsToEncryptOnceTheKeyringHasAnswered(): Promise<void> {
+    const { electron, launcher, connection } = await SecretAnswererTests.startAsync();
+    electron.safeStorage.saveFailure = new Error("The keychain refused.");
+
+    const refused = await this.commandAsync(launcher, connection, SecretAction.Encrypt, "s3cret");
+    electron.safeStorage.saveFailure = null;
+    const saved = await this.commandAsync(launcher, connection, SecretAction.Encrypt, "s3cret");
+
+    Assert.areEqual(JSON.stringify({ call: 1, failure: "Unprotected" }), JSON.stringify(refused));
+    Assert.areEqual(Buffer.from("sealed:s3cret").toString("base64"), saved["value"]);
+  }
+
+  @TestMethod
   public async refusesLinuxsFallbackTextKeyButNotTheBackendNameElsewhere(): Promise<void> {
     const answers: JsonValue[] = [];
     const keyrings = [new KeyringBackendFixture("linux", "basic_text"), new KeyringBackendFixture("linux", "unknown"), new KeyringBackendFixture("linux", "kwallet6"),

@@ -19,6 +19,7 @@ export class FakeSecretStorageHost implements ISecretStorageHost {
   public probes: number = 0;
   public backend: string = "gnome_libsecret";
   public encryptFailure: Error | null = null;
+  public saveFailure: Error | null = null;
   public onDecrypt: () => void = () => undefined;
   public readonly encrypted: string[] = [];
   public readonly decrypted: string[] = [];
@@ -36,8 +37,10 @@ export class FakeSecretStorageHost implements ISecretStorageHost {
       throw this.encryptFailure;
     if (plainText === FakeSecretStorageHost.PROBE)
       this.probes += 1;
-    else
+    else if (Object.isNull(this.saveFailure))
       this.encrypted.push(plainText);
+    else
+      throw this.saveFailure;
     return Buffer.from((this.hasFixedKey ? FakeSecretStorageHost.FIXED_KEY_SEAL : FakeSecretStorageHost.SEAL) + plainText);
   }
 
