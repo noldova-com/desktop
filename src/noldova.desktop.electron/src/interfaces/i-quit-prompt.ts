@@ -10,4 +10,5 @@ import type { QuitQuestion } from "../models/quit-question.js";
 
 export interface IQuitPrompt {
   show(question: QuitQuestion | null): boolean;
+  tellUpdateFailure(reason: string): boolean;
 }

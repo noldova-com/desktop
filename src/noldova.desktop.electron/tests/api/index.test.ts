@@ -163,8 +163,7 @@ export class MainProcessApiTests {
         "WindowStateNotConnectedException",
         "WindowStateRefusedException",
         "WindowStateRuntimeUnreachableException",
-        "WindowStateUnavailableException",
-        "WorkStartedMeanwhileException"
+        "WindowStateUnavailableException"
       ].sort()),
       JSON.stringify(Object.keys(api).sort()));
   }

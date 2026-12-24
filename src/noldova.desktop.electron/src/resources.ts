@@ -245,6 +245,7 @@ export class Resources {
   public static readonly commandWaitingChannel: string = "desktop:commandWaiting";
   public static readonly fileDialogOpenedChannel: string = "desktop:fileDialogOpened";
   public static readonly quitQuestionChannel: string = "desktop:quitQuestion";
+  public static readonly updateFailureChannel: string = "desktop:updateFailure";
   public static readonly readTrayAvailableChannel: string = "desktop:readTrayAvailable";
   public static readonly trayAvailableChannel: string = "desktop:trayAvailable";
   public static readonly readFullScreenChannel: string = "desktop:readFullScreen";
@@ -1089,6 +1090,7 @@ export class Resources {
     takeOpenPath: Resources.takeOpenPathChannel,
     trayAvailable: Resources.trayAvailableChannel,
     updateAction: Resources.updateActionChannel,
+    updateFailure: Resources.updateFailureChannel,
     updateSaveAnswer: Resources.updateSaveAnswerChannel,
     updateSaveRequest: Resources.updateSaveRequestChannel,
     updateState: Resources.updateStateChannel,
@@ -1329,6 +1331,7 @@ export class Resources {
   public static readonly barrierRecheckCodes: readonly string[] = ["EPERM", "EACCES", "EBUSY", "EINVAL", "EIO", "EAGAIN", "EMFILE", "ENFILE"];
   public static readonly updatePrepareTimeout: number = 15000;
   public static readonly updateExitWait: number = 10000;
+  public static readonly updateResumeWait: number = 10000;
   public static readonly updateStopMargin: number = 10000;
   public static readonly updateExitInterval: number = 250;
   public static readonly runtimeStartWait: number = 15000;
@@ -2580,20 +2583,16 @@ export class Resources {
     return `${description} (${dataDirectory})`;
   }
 
-  public static formatWorkStartedMeanwhile(work: string): string {
-    return `Work started while ${Resources.applicationName} prepared to update: ${work}`;
-  }
-
   public static formatUpdateRefused(dataDirectory: string, message: string): string {
     return `The runtime of ${dataDirectory} could not prepare for the update: ${message}`;
   }
 
-  public static formatUpdateUnsaved(dataDirectory: string, problems: string): string {
-    return `Not everything of ${dataDirectory} was saved: ${problems}`;
+  public static formatUpdateUnsaved(problems: string): string {
+    return `Not everything was saved: ${problems}`;
   }
 
   public static formatProcessesNotExited(processes: string, seconds: number): string {
-    return `These processes did not exit within ${seconds} seconds: ${processes}`;
+    return `These programs were still running after ${seconds} seconds: ${processes}.`;
   }
 
   public static formatUpdateSavedUnsent(message: string): string {

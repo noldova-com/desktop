@@ -16,9 +16,13 @@ export class ProcessesNotExitedException extends UpdateStopException {
   public readonly milliseconds: number;
 
   public constructor(processes: readonly UpdateProcess[], milliseconds: number) {
-    super(Resources.formatProcessesNotExited(processes.map(t => Resources.formatProcessEntry(t.role, t.processId)).join(Resources.workSeparator), milliseconds / Resources.millisecondsPerSecond));
+    super(Resources.formatProcessesNotExited([...new Set(processes.map(t => ProcessesNotExitedException.describe(t)))].join(Resources.workSeparator), milliseconds / Resources.millisecondsPerSecond));
 
     this.processes = processes;
     this.milliseconds = milliseconds;
+  }
+
+  private static describe(process: UpdateProcess): string {
+    return process.name ?? (process.role === Resources.clientName ? Resources.applicationName : Resources.formatProcessEntry(process.role, process.processId));
   }
 }

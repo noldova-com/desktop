@@ -18,7 +18,7 @@ export class UpdateUnsavedExceptionTests {
 
     const failure = new UpdateUnsavedException(dataDirectory, problems);
 
-    Assert.areEqual("Not everything of /data was saved: notes.md; todo.md", failure.message);
+    Assert.areEqual("Not everything was saved: notes.md; todo.md", failure.message);
     Assert.areEqual(dataDirectory, failure.dataDirectory);
     Assert.areEqual(problems, failure.problems);
     Assert.isUndefined(failure.cause);

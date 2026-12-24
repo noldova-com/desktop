@@ -11,10 +11,16 @@ import type { IQuitPrompt, QuitQuestion } from "@noldova/desktop.electron";
 
 export class FakeQuitPrompt implements IQuitPrompt {
   public readonly shown: string[] = [];
+  public readonly failures: string[] = [];
   public canShow: boolean = true;
 
   public show(question: QuitQuestion | null): boolean {
     this.shown.push(Object.isNull(question) ? "none" : `${question.descriptions.join("+")}${question.isWaiting ? " waiting" : String.empty}${question.isUpdate ? " update" : String.empty}`);
+    return this.canShow;
+  }
+
+  public tellUpdateFailure(reason: string): boolean {
+    this.failures.push(reason);
     return this.canShow;
   }
 }

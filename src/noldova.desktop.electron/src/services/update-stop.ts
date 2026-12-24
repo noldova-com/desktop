@@ -8,9 +8,10 @@
 
 import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
-import { ShellMethods, StopPolicy, StopRequest, type UpdateProcess, UpdateReady, UpdateRequest, WorkReport } from "@noldova/desktop.protocol";
+import { FailureCode, ShellMethods, StopPolicy, StopRequest, type UpdateProcess, UpdateReady, UpdateRequest, WorkReport } from "@noldova/desktop.protocol";
 import { ConnectionException, DataDirectory, type Installation, type ProcessPresence, ProcessSettings, UpdateBackup, UpdateBarrier, UpdateBarrierState } from "@noldova/desktop.runtime";
 
+import { QuitChoice } from "../enums/quit-choice.js";
 import { DatabasesNotBackedUpException } from "../exceptions/databases-not-backed-up.exception.js";
 import { ProcessesNotExitedException } from "../exceptions/processes-not-exited.exception.js";
 import { UpdateHandoffException } from "../exceptions/update-handoff.exception.js";
@@ -20,8 +21,8 @@ import { UpdateStopFailedUnexpectedlyException } from "../exceptions/update-stop
 import { UpdateStopException } from "../exceptions/update-stop.exception.js";
 import { UpdateUnderWayException } from "../exceptions/update-under-way.exception.js";
 import { UpdateUnsavedException } from "../exceptions/update-unsaved.exception.js";
-import { WorkStartedMeanwhileException } from "../exceptions/work-started-meanwhile.exception.js";
 import type { IUpdateTarget } from "../interfaces/i-update-target.js";
+import type { IUpdateWorkAsker } from "../interfaces/i-update-work-asker.js";
 import { UpdateStopResult } from "../models/update-stop-result.js";
 import { Resources } from "../resources.js";
 import type { AppImageRestart } from "./app-image-restart.js";
@@ -29,33 +30,34 @@ import type { AppImageRestart } from "./app-image-restart.js";
 export class UpdateStop {
   private readonly installation: Installation;
   private readonly presence: Pick<ProcessPresence, "stampAsync" | "isRunningAsync">;
-  private readonly connectAsync: (dataDirectory: string, onChange: () => void) => Promise<IUpdateTarget | null>;
-  private readonly askAsync: (work: readonly string[], readWorkAsync: () => Promise<readonly string[]>, waitForChangeAsync: (signal: AbortSignal) => Promise<void>) => Promise<readonly string[] | null>;
+  private readonly connectAsync: (dataDirectory: string, onChange: () => void, onResumed: () => void) => Promise<IUpdateTarget | null>;
+  private readonly asker: IUpdateWorkAsker;
   private readonly processId: number;
   private readonly productVersion: string;
   private readonly now: () => number;
-  private readonly wait: (milliseconds: number) => Promise<void>;
+  private readonly wait: (milliseconds: number, signal?: AbortSignal) => Promise<void>;
   private readonly restart: AppImageRestart | null;
   private readonly log: (text: string) => void;
   private readonly backUpAsync: (dataDirectory: string) => Promise<unknown>;
+  private readonly held: Map<string, PromiseWithResolvers<void>> = new Map();
   private changed: PromiseWithResolvers<void> = Promise.withResolvers<void>();
 
   public constructor(
     installation: Installation,
     presence: Pick<ProcessPresence, "stampAsync" | "isRunningAsync">,
-    connectAsync: (dataDirectory: string, onChange: () => void) => Promise<IUpdateTarget | null>,
-    askAsync: (work: readonly string[], readWorkAsync: () => Promise<readonly string[]>, waitForChangeAsync: (signal: AbortSignal) => Promise<void>) => Promise<readonly string[] | null>,
+    connectAsync: (dataDirectory: string, onChange: () => void, onResumed: () => void) => Promise<IUpdateTarget | null>,
+    asker: IUpdateWorkAsker,
     processId: number,
     productVersion: string,
     now: () => number,
-    wait: (milliseconds: number) => Promise<void>,
+    wait: (milliseconds: number, signal?: AbortSignal) => Promise<void>,
     restart: AppImageRestart | null,
     log: (text: string) => void,
     backUpAsync: (dataDirectory: string) => Promise<unknown> = t => UpdateBackup.createAsync(new DataDirectory(t))) {
     this.installation = installation;
     this.presence = presence;
     this.connectAsync = connectAsync;
-    this.askAsync = askAsync;
+    this.asker = asker;
     this.processId = processId;
     this.productVersion = productVersion;
     this.now = now;
@@ -72,26 +74,31 @@ export class UpdateStop {
     this.changed = Promise.withResolvers<void>();
     try {
       targets.push(...await this.connectAllAsync(await this.installation.listDataDirectoriesAsync()));
-      const work = await this.readWorkAsync(targets);
-      const answer = work.length > 0 ? await this.askAsync(work, () => this.rereadWorkAsync(targets), t => this.waitForChangeAsync(t)) : [];
-      if (Object.isNull(answer))
-        return UpdateStopResult.cancelled();
-      const agreed = new Set(answer);
-      const holder = await this.stampSelfAsync();
-      isHeld = await this.installation.holdAsync(new UpdateBarrier(holder, version, UpdateBarrierState.Preparing, null), this.productVersion);
-      if (!isHeld)
-        throw new UpdateUnderWayException();
-      const known = new Set(targets.map(t => t.dataDirectory));
-      const dataDirectories = await this.installation.listDataDirectoriesAsync();
-      targets.push(...await this.connectAllAsync(dataDirectories.filter(t => !known.has(t))));
-      const processes = (await Promise.all(targets.map(t => this.prepareAsync(t)))).flat();
-      const remaining = await Promise.all(targets.map(async (t): Promise<readonly [IUpdateTarget, readonly string[]]> => [t, await this.readTargetWorkAsync(t)]));
-      const unseen = remaining.flatMap(([, t]) => t).filter(t => !agreed.has(t));
-      if (unseen.length > 0)
-        throw new WorkStartedMeanwhileException(unseen);
-      await Promise.all(remaining.map(([target, t]) => this.stopAsync(target, t.length > 0 ? StopPolicy.StopWork : StopPolicy.IfIdle)));
+      const dataDirectories = new Set(targets.map(t => t.dataDirectory));
+      let work = await this.readWorkAsync(targets);
+      let holder: UpdateProcess;
+      let processes: readonly UpdateProcess[];
+      for (;;) {
+        if (work.length > 0 && await this.asker.askAsync(work, () => this.rereadWorkAsync(targets), t => this.waitForChangeAsync(t)) === QuitChoice.Cancel)
+          return UpdateStopResult.cancelled();
+        holder = await this.stampSelfAsync();
+        isHeld = await this.installation.holdAsync(new UpdateBarrier(holder, version, UpdateBarrierState.Preparing, null), this.productVersion);
+        if (!isHeld)
+          throw new UpdateUnderWayException();
+        const recorded = await this.installation.listDataDirectoriesAsync();
+        recorded.forEach(t => dataDirectories.add(t));
+        targets.push(...await this.connectAllAsync(recorded.filter(t => !targets.some(u => u.dataDirectory === t))));
+        processes = (await Promise.all(targets.map(t => this.prepareAsync(t)))).flat();
+        if (await this.stopAllAsync(targets))
+          break;
+        isHeld = false;
+        await this.letGoAsync();
+        if (this.asker.choice === QuitChoice.Cancel)
+          return UpdateStopResult.cancelled();
+        work = await this.rereadWorkAsync(targets);
+      }
       await this.verifyAsync([...targets.map(t => t.runtime), ...processes.filter(t => t.role !== Resources.clientName)], new ProcessSettings().stopLimit + Resources.updateStopMargin);
-      for (const dataDirectory of new Set([...known, ...dataDirectories]))
+      for (const dataDirectory of dataDirectories)
         await this.backUpDirectoryAsync(dataDirectory);
       await this.installation.replaceAsync(new UpdateBarrier(holder, version, UpdateBarrierState.Closing, null));
       await this.verifyAsync(await this.listOtherMainProcessesAsync(processes), Resources.updateExitWait);
@@ -125,7 +132,7 @@ export class UpdateStop {
 
   private async connectAllAsync(dataDirectories: readonly string[]): Promise<readonly IUpdateTarget[]> {
     const failures: unknown[] = [];
-    const results = await Promise.all(dataDirectories.map(t => this.connectAsync(t, () => this.changed.resolve()).catch((error: unknown) => {
+    const results = await Promise.all(dataDirectories.map(t => this.connectAsync(t, () => this.changed.resolve(), () => this.held.get(t)?.resolve()).catch((error: unknown) => {
       failures.push(error);
       return null;
     })));
@@ -220,7 +227,15 @@ export class UpdateStop {
     }
   }
 
+  private async letGoAsync(): Promise<void> {
+    await this.releaseAsync();
+    const resumed = new AbortController();
+    await Promise.race([Promise.all([...this.held.values()].map(t => t.promise)), this.wait(Resources.updateResumeWait, resumed.signal)]);
+    resumed.abort();
+  }
+
   private async prepareAsync(target: IUpdateTarget): Promise<readonly UpdateProcess[]> {
+    this.held.set(target.dataDirectory, Promise.withResolvers<void>());
     const response = await target.connection.callAsync(ShellMethods.update, new UpdateRequest(this.installation.folder).toJson(), Resources.updatePrepareTimeout);
     if (!Object.isUndefined(response.failure))
       throw new UpdateRefusedException(target.dataDirectory, response.failure);
@@ -230,10 +245,25 @@ export class UpdateStop {
     return ready.processes;
   }
 
-  private async stopAsync(target: IUpdateTarget, policy: StopPolicy): Promise<void> {
+  private async stopAllAsync(targets: readonly IUpdateTarget[]): Promise<boolean> {
+    const isWorkLeft = this.asker.choice !== QuitChoice.Stop && (await this.readWorkAsync(targets)).length > 0;
+    const choice = this.asker.choice;
+    if (choice === QuitChoice.Cancel || (choice !== QuitChoice.Stop && isWorkLeft))
+      return false;
+    this.asker.withdraw();
+    const policy = choice === QuitChoice.Stop ? StopPolicy.StopWork : StopPolicy.IfIdle;
+    const refusals = (await Promise.all(targets.map(t => this.stopAsync(t, policy)))).filter(t => !Object.isNull(t));
+    const [refusal] = refusals;
+    if (Object.isUndefined(refusal))
+      return true;
+    if (policy === StopPolicy.IfIdle && refusals.length === targets.length && refusals.every(t => t.failure.code === FailureCode.Conflict))
+      return false;
+    throw refusal;
+  }
+
+  private async stopAsync(target: IUpdateTarget, policy: StopPolicy): Promise<UpdateRefusedException | null> {
     const response = await target.connection.callAsync(ShellMethods.stop, new StopRequest(policy).toJson(), Resources.updatePrepareTimeout);
-    if (!Object.isUndefined(response.failure))
-      throw new UpdateRefusedException(target.dataDirectory, response.failure);
+    return Object.isUndefined(response.failure) ? null : new UpdateRefusedException(target.dataDirectory, response.failure);
   }
 
   private async verifyAsync(processes: readonly UpdateProcess[], milliseconds: number): Promise<void> {

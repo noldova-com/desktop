@@ -149,7 +149,7 @@ export class ProcessSupervisorTests {
     await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
 
     Assert.areEqual(`${process.execPath} was not started for the module notes, because the runtime is preparing for an update.`, refused.message);
-    Assert.areEqual(`${owned.processId} program`, listed.map(t => `${t.processId} ${t.role}`).join(","));
+    Assert.areEqual(`${owned.processId} program ${path.basename(process.execPath)}`, listed.map(t => `${t.processId} ${t.role} ${t.name}`).join(","));
     Assert.isTrue(listed.every(t => t.earliest <= t.latest));
     Assert.areNotEqual(owned.processId, resumed.processId);
   }
@@ -1400,7 +1400,7 @@ export class ProcessSupervisorTerminalsTests {
 
     await terminal.exited;
     const ended = await terminal.stopAsync();
-    await ProcessSupervisorFixture.waitForAsync(() => terminal.stopOutcome !== PseudoTerminalStopOutcome.MayStillRun);
+    await WaitFixture.reachAsync("the end of the check after the program's exit", () => terminal.stopOutcome !== PseudoTerminalStopOutcome.MayStillRun);
 
     Assert.areEqual("true Ended", `${ended} ${terminal.stopOutcome}`);
   }

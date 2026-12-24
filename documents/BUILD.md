@@ -464,15 +464,16 @@ Before the handoff replaces its files, every process of the installation stops w
   The main process that ran the update itself reconnects only once its own restart has ended, so its window is ready again only after it has the reason the update failed.
 - **Order:** the main process where the person chose Restart to update connects to the runtime of every data directory in the record, starting one where none runs but the installation's terminal host still holds lasting pseudo-terminals, then:
   1. asks the person about work in progress, if any, and while they wait reads it again each time a runtime announces a change of its work or disconnects; closing the window that asks answers Cancel, so the restart is cancelled and a Quit held meanwhile goes on;
-  2. creates the barrier and asks each runtime to prepare with `desktop.update`, so no new client or program starts;
+  2. creates the barrier and asks each runtime to prepare with `desktop.update`, so no new client or program starts until the update is done or given up;
   3. waits up to 6 seconds for every client to save;
-  4. asks each runtime to stop, stopping only the work the person agreed to stop;
+  4. asks each runtime to stop: after "Stop the work and update", with all its work, also what started since the answer, as quitting does; otherwise only while idle, and when work started since the last look, it removes the barrier, waits until every runtime runs on, and goes back to the first step, where a person who chose to wait sees the new work in the same question;
   5. waits for every runtime, program and terminal host to exit, checked by process id and start time;
   6. backs up the databases of every data directory in the record, as [RUNTIME.md](RUNTIME.md) says;
   7. waits for the installation's other main processes to exit, checked the same way;
   8. sets the barrier to `HandedOff` and calls the handoff.
 - **Failure:** any failure before the handoff, including a process that can't be checked, a step that runs out of time or a backup that fails, stops the update and removes the barrier, so every process carries on; uncertainty never counts as a stop.
-  A failed backup's reason is shown to the person.
+  Once the person chose Restart to update, a failure is shown at once, in a dialog of the window that asked or, when none is open, of a new one: it gives the reason, such as a failed backup's, and offers Try again, which restarts to the update again or, when the downloaded update is no longer usable, checks for updates.
+  A person who chose Quit meanwhile gets no dialog, since the app then quits.
 
 ## Install folder
 

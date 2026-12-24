@@ -209,6 +209,67 @@ export class UpdateRestartTests {
   }
 
   @TestMethod
+  public async tellsThePersonAtOnceWhyTheUpdateFailedAndRestartsAgainWhenTheyTryAgain(): Promise<void> {
+    const handoff = new FakeUpdateHandoff();
+    const target = new FakeRuntimeConnection();
+    target.answers.set("desktop.update", Response.failure("r", new Failure(FailureCode.Internal, "The runtime is stopping.")));
+    await UpdateRestartTests.restartToUpdateAsync("linux", handoff, async (electron, _mainProcess, _installation, launcher) => {
+      const window = MainProcessStartFixture.firstWindow(electron);
+      const failures = (): unknown[] => window.webContents.sent.filter(t => t[0] === "desktop:updateFailure").map(t => t[1]);
+      await Condition.waitAsync(() => failures().length === 1);
+      const reason = JsonReader.fromValue(electron.ipcMain.invoke("desktop:readUpdate", MainProcessStartFixture.trustedEvent("linux"))).readNullableString("reason");
+      launcher.answerNext(target);
+      const restarted = electron.ipcMain.invoke("desktop:updateAction", MainProcessStartFixture.trustedEvent("linux"), "Restart");
+      await Condition.waitAsync(() => failures().length === 2);
+
+      Assert.isTrue(reason?.endsWith("could not prepare for the update: The runtime is stopping.") === true, String(reason));
+      Assert.areEqual(JSON.stringify([reason, reason]), JSON.stringify(failures()));
+      Assert.areEqual(true, restarted);
+      Assert.areEqual(0, handoff.handedOff.length);
+    }, target);
+  }
+
+  @TestMethod
+  public async showsNoFailedUpdateToAPersonWhoQuitMeanwhile(): Promise<void> {
+    const handoff = new FakeUpdateHandoff();
+    const target = new FakeRuntimeConnection();
+    const refused = Promise.withResolvers<Response>();
+    target.deferred.set("desktop.update", () => refused.promise);
+    await UpdateRestartTests.restartToUpdateAsync("linux", handoff, async electron => {
+      const window = MainProcessStartFixture.firstWindow(electron);
+      await Condition.waitAsync(() => target.calls.includes("desktop.update"));
+
+      electron.app.quit();
+      refused.resolve(Response.failure("r", new Failure(FailureCode.Internal, "The runtime is stopping.")));
+      await Condition.waitAsync(() => MainProcessStartFixture.closeRequests(window).length === 1);
+      electron.ipcMain.invoke("desktop:closeAnswer", MainProcessStartFixture.trustedEvent("linux"), MainProcessStartFixture.closeRequests(window)[0], false);
+      await setImmediate();
+
+      Assert.isFalse(window.webContents.sent.some(t => t[0] === "desktop:updateFailure"));
+    }, target);
+  }
+
+  @TestMethod
+  public async stopsTheWorkThatStartsAfterThePersonChoseStop(): Promise<void> {
+    const handoff = new FakeUpdateHandoff();
+    const target = new FakeRuntimeConnection();
+    target.answers.set("desktop.update", Response.success("r", new UpdateReady([], []).toJson()));
+    target.answers.set("desktop.work", Response.success("r", { descriptions: ["Indexing the project"], sequence: 1 }));
+    target.answers.set("desktop.stop", Response.failure("r", new Failure(FailureCode.Internal, "The runtime is stopping.")));
+    await UpdateRestartTests.restartToUpdateAsync("linux", handoff, async electron => {
+      const window = MainProcessStartFixture.firstWindow(electron);
+      await Condition.waitAsync(() => UpdateRestartTests.quitQuestions(window).length === 1);
+      target.answers.set("desktop.work", Response.success("r", { descriptions: ["Indexing the project", "Saving the notes"], sequence: 2 }));
+
+      electron.ipcMain.invoke("desktop:quitAnswer", MainProcessStartFixture.trustedEvent("linux"), "Stop");
+      await Condition.waitAsync(() => window.webContents.sent.some(t => t[0] === "desktop:updateFailure"));
+
+      Assert.areEqual(JSON.stringify({ policy: "StopWork" }), JSON.stringify(target.payloads[target.calls.indexOf("desktop.stop")]));
+      Assert.isNull(UpdateRestartTests.quitQuestions(window).at(-1));
+    }, target);
+  }
+
+  @TestMethod
   public async getsItsRuntimeBackByItselfOnceAHandoffFailedAfterTheRuntimeStopped(): Promise<void> {
     const handoff = new FakeUpdateHandoff();
     handoff.handOff = () => Promise.reject(new InstallerNotHeldException(32));
