@@ -1057,7 +1057,7 @@ export class NodePtyTerminalsTests {
       await NodePtyTerminalsTests.reachesFolderAsync(terminal, output, null, folder.path);
       if (isUnread)
         terminal.pause();
-      terminal.write(`type lines.txt & "${NodePtyTerminalsTests.COMMAND_PROMPT}" /d /q /c start "" /b "${process.execPath}" free.cjs\r`);
+      terminal.write(`type lines.txt & "${NodePtyTerminalsTests.COMMAND_PROMPT}" /d /q /c start "" /b "${process.execPath}" --no-warnings free.cjs\r`);
       Assert.isTrue(await WaitFixture.untilAsync(() => existsSync(path.join(folder.path, "freed.txt")), ProgramFixture.LAUNCH_MILLISECONDS), output());
       program = Number(await readFile(path.join(folder.path, "freed.txt"), "utf8"));
       if (isUnread)
