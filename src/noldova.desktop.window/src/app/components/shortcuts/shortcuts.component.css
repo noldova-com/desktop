@@ -100,4 +100,9 @@
   inset-inline: calc(var(--nol-configuration-table-row-room) * -1);
   border-radius: var(--nol-radius-medium);
   background-color: var(--nol-configuration-table-band);
+
+  @media (forced-colors: active) {
+    outline: calc(var(--nol-border-width) * 2) solid Highlight;
+    outline-offset: calc(var(--nol-border-width) * -2);
+  }
 }
