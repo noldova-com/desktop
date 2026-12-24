@@ -31,6 +31,7 @@ import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { ProcessKillFixture } from "../../fixtures/process-kill.fixture.js";
 import { ProcessSupervisorFixture } from "../../fixtures/process-supervisor.fixture.js";
+import type { ProcessTableEntry } from "../../../src/models/process-table-entry.js";
 import { ProcessTableFixture } from "../../fixtures/process-table.fixture.js";
 import { ProgramEndFixture } from "../../fixtures/program-end.fixture.js";
 import { ProgramRequestFixture } from "../../fixtures/program-request.fixture.js";
@@ -578,6 +579,8 @@ export class NodePtyTerminalsTests {
   private static readonly PROMPT_PATTERN: RegExp = /[$#] /u;
   private static readonly FLOODED: number = 65_536;
   private static readonly COMMAND_PROMPT: string = path.join(ProcessSupervisorFixture.SYSTEM_ROOT, "System32", "cmd.exe");
+  private static readonly WINDOWED_APP: string = "charmap.exe";
+  private static readonly CONSOLE_APP: string = "cmd.exe";
 
   private static request(folder: string, launchArguments: readonly string[]): PseudoTerminalRequest {
     return new PseudoTerminalRequest(pty, process.execPath, [ProgramFixture.file, ...launchArguments], folder, 80, 24, NodePtyTerminalsTests.ENVIRONMENT);
@@ -623,13 +626,25 @@ export class NodePtyTerminalsTests {
     }
   }
 
-  private static listOpened(shell: number): readonly number[] {
-    return WindowsProcessApi.create().listProcesses().filter(([, t]) => t === shell).map(([t]) => t);
+  private static listOpened(shell: number): readonly ProcessTableEntry[] {
+    const api = WindowsProcessApi.create();
+    const started = WindowsProcessTableReader.readEntry(api, shell, 0)?.started ?? Number.POSITIVE_INFINITY;
+    return api.listProcesses().filter(([, t]) => t === shell).flatMap(([t]) => WindowsProcessTableReader.readEntry(api, t, shell) ?? []).filter(t => t.started >= started);
   }
 
-  private static listConsoleHosts(shell: number): readonly number[] {
-    const api = WindowsProcessApi.create();
-    return NodePtyTerminalsTests.listOpened(shell).map(t => WindowsProcessTableReader.readEntry(api, t, shell)?.terminal ?? 0);
+  private static async waitForAppsAsync(shell: number): Promise<readonly number[]> {
+    const nameOf = (entry: ProcessTableEntry): string => path.win32.basename(entry.executable ?? String.empty).toLowerCase();
+    const isOpened = await WaitFixture.untilAsync(() => {
+      const listed = NodePtyTerminalsTests.listOpened(shell);
+      return listed.some(t => nameOf(t) === NodePtyTerminalsTests.WINDOWED_APP) &&
+        listed.some(t => nameOf(t) === NodePtyTerminalsTests.CONSOLE_APP && t.terminal !== 0 && t.terminal !== shell);
+    }, ProgramFixture.LAUNCH_MILLISECONDS);
+    const opened = NodePtyTerminalsTests.listOpened(shell);
+    if (!isOpened)
+      await NodePtyTerminalsTests.endAsync(opened.map(t => t.processId));
+    const seen = opened.map(t => `${t.processId} ${t.executable} with its console hosted by ${t.terminal}`).join(", ");
+    Assert.isTrue(isOpened, `The shell, ${shell}, didn't open the two apps; it opened: ${seen}.`);
+    return opened.filter(t => [NodePtyTerminalsTests.WINDOWED_APP, NodePtyTerminalsTests.CONSOLE_APP].includes(nameOf(t))).map(t => t.processId);
   }
 
   private static async endAsync(processIds: readonly number[]): Promise<void> {
@@ -1133,10 +1148,7 @@ export class NodePtyTerminalsTests {
     try {
       await NodePtyTerminalsTests.reachesFolderAsync(terminal, output, null, folder.path);
       terminal.write(`charmap & start "" /min "${NodePtyTerminalsTests.COMMAND_PROMPT}" /d /q /k\r`);
-      await ProcessSupervisorFixture.waitForAsync(() => NodePtyTerminalsTests.listConsoleHosts(terminal.processId).some(t => t !== 0 && t !== terminal.processId)
-        && NodePtyTerminalsTests.listOpened(terminal.processId).length === 2,
-        () => `The shell, ${terminal.processId}, opened ${NodePtyTerminalsTests.listOpened(terminal.processId).length} programs, their consoles hosted by ${NodePtyTerminalsTests.listConsoleHosts(terminal.processId).join()}.`);
-      opened = NodePtyTerminalsTests.listOpened(terminal.processId);
+      opened = await NodePtyTerminalsTests.waitForAppsAsync(terminal.processId);
 
       const isClean = await terminal.stopAsync();
 
@@ -1158,9 +1170,7 @@ export class NodePtyTerminalsTests {
     try {
       await using crashing = await CrashingRuntimeFixture.startAsync(data.path);
       crashing.type(`charmap & start "" /min "${NodePtyTerminalsTests.COMMAND_PROMPT}" /d /q /k`);
-      await ProcessSupervisorFixture.waitForAsync(() => NodePtyTerminalsTests.listConsoleHosts(crashing.shell).some(t => t !== 0 && t !== crashing.shell)
-        && NodePtyTerminalsTests.listOpened(crashing.shell).length === 2, () => `The shell, ${crashing.shell}, opened ${NodePtyTerminalsTests.listOpened(crashing.shell).length} programs.`);
-      opened = NodePtyTerminalsTests.listOpened(crashing.shell);
+      opened = await NodePtyTerminalsTests.waitForAppsAsync(crashing.shell);
       const isSeen = await crashing.hasSeenAsync(ProcessSupervisorFixture.WINDOWS.now());
       await crashing.crashAsync();
       const hasShellEnded = await ProgramFixture.waitForEndAsync(crashing.shell, ProgramFixture.LAUNCH_MILLISECONDS);
@@ -1255,7 +1265,7 @@ export class NodePtyTerminalsTests {
       Assert.isNull(await terminal.readCommandPromptFolderAsync());
     }
     finally {
-      const opened = NodePtyTerminalsTests.listOpened(terminal.processId);
+      const opened = NodePtyTerminalsTests.listOpened(terminal.processId).map(t => t.processId);
       await terminal.stopAsync();
       await NodePtyTerminalsTests.endAsync(opened);
     }
