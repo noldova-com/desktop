@@ -1946,6 +1946,14 @@ export class OpenWebViewTests {
   @TestData("dropped after its own redirect", 2)
   @TestData("dropped after the older page's redirect", 2)
   @TestData("dropped under a moving pointer", 2)
+  @TestData("dropped after a click in the older page", 2)
+  @TestData("dropped after a key in the older page", 2)
+  @TestData("dropped after a click before the older page's load failed", 2)
+  @TestData("dropped after a click that moves within the older page", 2)
+  @TestData("dropped before the older page forwards by itself", 2)
+  @TestData("dropped before the older page's own page shows", 2)
+  @TestData("dropped before the older page forwards twice", 2)
+  @TestData("dropped before the older page forwards to a refused address", 2)
   @TestData("dropped for a page without an address", 2)
   @TestData("dropped and then not found", 2)
   @TestData("still loading", 1)
@@ -1959,9 +1967,10 @@ export class OpenWebViewTests {
   @TestData("moved back", 1)
   @TestData("reloaded", 1)
   @TestData("link pressed", 1)
+  @TestData("link pressed after the older page forwards by itself", 1)
+  @TestData("forwarded by the older page to the same address", 1)
+  @TestData("forwarded by the page on show before the older page", 1)
   @TestData("refused link pressed", 1)
-  @TestData("page pressed", 1)
-  @TestData("page pressed before its own load failed", 1)
   @TestData("another page asked for by the engine", 1)
   @TestData("origins withdrawn", 1)
   @TestData("public navigation withdrawn", 1)
@@ -2084,20 +2093,84 @@ export class OpenWebViewTests {
         break;
       case "link pressed":
         pass();
+        contents.inputInPage("mouseDown");
+        contents.inputInPage("mouseUp");
         Assert.isFalse(contents.navigateFrame("https://example.com/link", true));
+        drop();
+        break;
+      case "link pressed after the older page forwards by itself":
+        pass();
+        Assert.isFalse(contents.navigateFrame("https://example.com/own", true));
+        contents.inputInPage("mouseDown");
+        contents.inputInPage("mouseUp");
+        Assert.isFalse(contents.navigateFrame("https://example.com/link", true));
+        drop();
+        break;
+      case "forwarded by the older page to the same address":
+        pass();
+        Assert.isFalse(contents.navigateFrame("https://example.com/b", true));
+        drop();
+        break;
+      case "forwarded by the page on show before the older page":
+        Assert.isFalse(contents.navigateFrame("https://example.com/own", true));
+        await open.judgeRequestAsync(load(3, "own"));
+        pass();
         drop();
         break;
       case "refused link pressed":
         pass();
+        contents.inputInPage("mouseDown");
+        contents.inputInPage("mouseUp");
         Assert.isTrue(contents.navigateFrame("https://example.org/", true));
         drop();
         break;
-      case "page pressed":
+      case "dropped before the older page forwards by itself":
         pass();
-        contents.inputInPage("mouseDown");
+        Assert.isFalse(contents.navigateFrame("https://example.com/own", true));
+        await open.judgeRequestAsync(load(3, "own"));
         drop();
         break;
-      case "page pressed before its own load failed":
+      case "dropped before the older page's own page shows":
+        pass();
+        Assert.isFalse(contents.navigateFrame("https://example.com/own", true));
+        await open.judgeRequestAsync(load(3, "own"));
+        await open.judgeResponseAsync({ ...load(3, "own"), statusCode: 200 });
+        contents.show("https://example.com/own");
+        drop();
+        break;
+      case "dropped before the older page forwards twice":
+        pass();
+        Assert.isFalse(contents.navigateFrame("https://example.com/own", true));
+        await open.judgeRequestAsync(load(3, "own"));
+        Assert.isFalse(contents.navigateFrame("https://example.com/next", true));
+        await open.judgeRequestAsync(load(4, "next"));
+        drop();
+        break;
+      case "dropped before the older page forwards to a refused address":
+        pass();
+        Assert.isTrue(contents.navigateFrame("https://example.org/", true));
+        drop();
+        break;
+      case "dropped after a click in the older page":
+        pass();
+        contents.inputInPage("mouseDown");
+        contents.inputInPage("mouseUp");
+        drop();
+        break;
+      case "dropped after a key in the older page":
+        pass();
+        contents.inputInPage("rawKeyDown", "a");
+        contents.inputInPage("keyUp", "a");
+        drop();
+        break;
+      case "dropped after a click that moves within the older page":
+        pass();
+        contents.inputInPage("mouseDown");
+        contents.inputInPage("mouseUp");
+        contents.emit("did-navigate-in-page", {}, "https://example.com/a#part", true, 1, 1);
+        drop();
+        break;
+      case "dropped after a click before the older page's load failed":
         pass();
         contents.inputInPage("mouseDown");
         contents.emit("did-fail-load", {}, -106, "ERR_INTERNET_DISCONNECTED", "https://example.com/a", true, 7, 1);
