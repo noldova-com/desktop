@@ -41,10 +41,7 @@ export class PackageTestCheck implements ISelectableCheck {
       new TestProcessPart(Resources.packageTestCliPackage), new TestProcessPart(Resources.packageTestBuildPackage, Resources.packageTestBuildProcessPaths),
       new TestProcessPart(Resources.packageTestRuntimePackage, Resources.packageTestRuntimeCliProcessPaths)
     ],
-    [
-      new TestProcessPart(Resources.packageTestBuildPackage, Resources.packageTestBuildProcessPaths, true),
-      new TestProcessPart(Resources.packageTestRuntimePackage, Resources.packageTestRuntimeBuildProcessPaths)
-    ]
+    [new TestProcessPart(Resources.packageTestBuildPackage, Resources.packageTestBuildProcessPaths, true)]
   ];
 
   private readonly root: string;
