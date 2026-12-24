@@ -226,6 +226,7 @@ export class PosixProcessEnderTests {
     simulated.add(900_021, leader);
     simulated.fail(-leader, "SIGTERM", PosixProcessEnderTests.refused());
     const exit = await owned.exited;
+    await owned.left;
     await WaitFixture.reachAsync("the removal of the program's record, or a failure in the log", () => ProcessSupervisorFixture.recordCountOf(settings) === 0 || settings.diagnostics.text.length > 0);
     await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
 

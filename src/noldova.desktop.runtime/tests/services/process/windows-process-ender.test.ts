@@ -385,6 +385,7 @@ export class WindowsProcessEnderTests {
     processId = owned.processId;
 
     await owned.exited;
+    await owned.left;
     await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
     Assert.areEqual(0, processes.programs.length);
@@ -408,6 +409,7 @@ export class WindowsProcessEnderTests {
     windows.unseenExits.set(processId, 2);
 
     await owned.exited;
+    await owned.left;
     await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
     Assert.areEqual(0, processes.programs.length);
@@ -539,6 +541,7 @@ export class WindowsProcessEnderTests {
     await owned.exited;
     await ProcessSupervisorFixture.programExitedAsync(processes);
     const listed = processes.programs.map(t => `${t.processId} ${t.hasExited}`).join(",");
+    await processes.saveRecordsAsync();
     simulated.remove(900_308);
     await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
@@ -661,6 +664,7 @@ export class WindowsProcessEnderTests {
     const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.EXIT, "3"], undefined, program));
 
     const exit = await owned.exited;
+    await owned.left;
     await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
     Assert.areEqual(3, exit.code);
@@ -706,6 +710,7 @@ export class WindowsProcessEnderTests {
 
     owned.input.end();
     const exit = await owned.exited;
+    await owned.left;
     await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
     Assert.isTrue(exit.isClean);
