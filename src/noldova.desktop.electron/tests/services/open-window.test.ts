@@ -320,6 +320,18 @@ export class OpenWindowTests {
   }
 
   @TestMethod
+  public tellsThatItsPageShowsTheQuestionOnlyToTheOneWhoFollowsIt(): void {
+    const open = new OpenWindow(new FakeMainProcessWindow({}, 1), new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "win32");
+    const told: string[] = [];
+
+    open.markQuestionShown();
+    open.followQuestion(() => told.push("question"), () => told.push("shown"));
+    open.markQuestionShown();
+
+    Assert.areEqual("shown", told.join(","));
+  }
+
+  @TestMethod
   public async showsAWindowWhosePageNeverReportsItsPaintAfterTheLimitAndRecordsWhy(): Promise<void> {
     const pages = [{ loading: false, crashed: false }, { loading: true, crashed: false }, { loading: true, crashed: true }];
     const windows = pages.map((t, i) => {
