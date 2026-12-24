@@ -75,6 +75,18 @@ export class ProcessSupervisorFixture {
     Assert.isTrue(held, held ? String.empty : `The condition did not hold within ${milliseconds / 1_000} seconds.${describe().length === 0 ? String.empty : ` ${describe()}`}`);
   }
 
+  public static programExitedAsync(processes: ProcessSupervisor): Promise<void> {
+    return WaitFixture.reachAsync("a program's exit", () => processes.programs.some(t => t.hasExited));
+  }
+
+  public static programsLeftAsync(processes: ProcessSupervisor): Promise<void> {
+    return WaitFixture.reachAsync("the supervisor's list without programs", () => processes.programs.length === 0);
+  }
+
+  public static recordsRemovedAsync(settings: SettingsFixture): Promise<void> {
+    return WaitFixture.reachAsync("the removal of the programs' records", () => ProcessSupervisorFixture.recordCountOf(settings) === 0);
+  }
+
   public static async changedAsync(processes: ProcessSupervisor, condition: () => boolean, describe: () => string = () => String.empty): Promise<void> {
     const held = Promise.withResolvers<void>();
     const registration = processes.onChanged(() => {

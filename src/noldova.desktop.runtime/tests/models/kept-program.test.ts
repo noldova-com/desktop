@@ -27,7 +27,7 @@ export class KeptProgramTests {
     const child = Number(await ProgramFixture.readLineAsync(owned));
 
     await owned.exited;
-    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.some(t => t.hasExited));
+    await ProcessSupervisorFixture.programExitedAsync(processes);
     const keptAfterExit = ProgramFixture.isRunning(child);
     const listedAfterExit = processes.programs.map(t => `${t.processId} ${t.hasExited}`);
     const recordedAfterExit = (await ProcessSupervisorFixture.recordsAsync(settings)).length;
