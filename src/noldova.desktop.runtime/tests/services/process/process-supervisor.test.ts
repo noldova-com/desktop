@@ -1400,7 +1400,7 @@ export class ProcessSupervisorTerminalsTests {
 
     await terminal.exited;
     const ended = await terminal.stopAsync();
-    await ProcessSupervisorFixture.waitForAsync(() => terminal.stopOutcome !== PseudoTerminalStopOutcome.MayStillRun);
+    await WaitFixture.reachAsync("the end of the check after the program's exit", () => terminal.stopOutcome !== PseudoTerminalStopOutcome.MayStillRun);
 
     Assert.areEqual("true Ended", `${ended} ${terminal.stopOutcome}`);
   }
