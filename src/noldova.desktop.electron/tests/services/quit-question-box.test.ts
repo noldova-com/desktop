@@ -10,8 +10,9 @@ import { mock } from "node:test";
 import { setImmediate } from "node:timers/promises";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { OpenWindow, QuitQuestion } from "@noldova/desktop.electron";
 
+import { QuitQuestion } from "../../src/models/quit-question.js";
+import { OpenWindow } from "../../src/services/open-window.js";
 import { QuitQuestionBox } from "../../src/services/quit-question-box.js";
 import { FakeCloseGuard } from "../fixtures/fake-close-guard.fixture.js";
 import { FakeDialogHost } from "../fixtures/fake-dialog-host.fixture.js";
