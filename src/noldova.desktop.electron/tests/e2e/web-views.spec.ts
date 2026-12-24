@@ -2503,6 +2503,7 @@ test.describe("web views", () => {
 
       await requestAsync(window, "pages.click", { view: 0, x: 20, y: 20 });
       await expect.poll(() => refusalsAsync(window)).toEqual([`${id} ${outside} false`]);
+      await window.evaluate(() => document.querySelector<HTMLElement>("webview")?.focus());
       await pressInFirstViewAsync(mainProcess, "K");
       expect(await runInFirstViewAsync(mainProcess, `void (location.href = ${JSON.stringify(outside)})`)).toBe(true);
       await expect.poll(() => refusalsAsync(window)).toEqual([`${id} ${outside} false`, `${id} ${outside} false`]);
