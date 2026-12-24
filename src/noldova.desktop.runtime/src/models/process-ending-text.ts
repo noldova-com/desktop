@@ -20,8 +20,15 @@ export class ProcessEndingText {
     return [
       ...ending.forced.length > 0 ? [forced] : [],
       ...ending.remaining.length > 0 ? [Resources.formatProcessesRemaining(ending.remaining)] : [],
-      ...ending.left.length > 0 ? [Resources.formatProcessesLeft(ending.left)] : [],
+      ...ending.left.length > 0 ? [ProcessEndingText.describeLeft(ending)] : [],
       ...Object.isUndefined(ending.jobFailure) ? [] : [Resources.formatJobsNotHungUp(inspect(ending.jobFailure))]
     ];
+  }
+
+  private static describeLeft(ending: ProcessEnding): string {
+    const record = ending.record;
+    return Object.isNull(record.isTerminal) && [...ending.forced, ...ending.remaining].includes(record.processId)
+      ? Resources.formatProcessesOfEarlierVersionLeft(ending.left)
+      : Resources.formatProcessesLeft(ending.left);
   }
 }

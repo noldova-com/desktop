@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DataDirectory, OwnershipLock, ShellDatabase, ShellMigrations } from "@noldova/desktop.runtime";
 
+import { ProcessRecordStore } from "../../../src/services/process/process-record-store.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
@@ -58,6 +59,22 @@ export class ShellMigrationsTests {
       { name: "desktop.panelSize", device: "d2", value: "14" }
     ]), JSON.stringify(values));
     Assert.areEqual(0, tables.length);
+  }
+
+  @TestMethod
+  public async keepsAnEarlierVersionsProgramRecordsAndDoesNotKnowWhetherTheyWereTerminals(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using lock = OwnershipLock.acquire(new DataDirectory(folder.path));
+    const before = await ShellDatabase.openAsync(lock, ShellMigrations.all.slice(0, ShellMigrationsTests.indexOf("owned-terminals")));
+    before.run("INSERT INTO owned_processes (module, process_id, program, executable, boot, requested, started, seen, clock_offset) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "notes", 11, "tool", "/usr/bin/tool", "boot", 1, 2, 3, 0);
+    before.close();
+
+    const database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
+    const records = new ProcessRecordStore(database, database.shellSaves, () => undefined).readAll();
+    database.close();
+
+    Assert.areEqual("11 3 null null", records.map(t => `${t.processId} ${t.seen} ${String(t.isTerminal)} ${String(t.consoleHost)}`).join(","));
   }
 
   private static indexOf(id: string): number {

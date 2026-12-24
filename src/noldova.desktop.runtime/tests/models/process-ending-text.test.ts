@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
 import { ProcessEnding } from "../../src/models/process-ending.js";
 import { ProcessEndingText } from "../../src/models/process-ending-text.js";
@@ -26,6 +26,18 @@ export class ProcessEndingTextTests {
     Assert.areEqual(["Forced.", "Processes 5, 6 were still running after they were ended forcefully.", "It was no longer running, and nothing showed that processes 7 were what it started, so they were left running."].join("|"), all.slice(0, 3).join("|"));
     Assert.areEqual(4, all.length);
     Assert.isTrue(all[3]?.startsWith("Its jobs could not all be hung up after it ended: ") === true && all[3].includes("The jobs can't be read."), all[3]);
+  }
+
+  @TestMethod
+  @TestData(true, false)
+  @TestData(false, true)
+  public tellsWhyItLeftWhatARunningProgramOfAnEarlierVersionStarted(isForced: boolean, isRemaining: boolean): void {
+    const record = new ProcessRecord(1, "notes", 4_210, "node", "C:\\node.exe", "boot", 1, 2, 3, 0, null);
+
+    const texts = ProcessEndingText.list(new ProcessEnding(record, isForced ? [4_210] : [], isRemaining ? [4_210] : [], [7, 8]), "Forced.");
+
+    Assert.areEqual("The version that started it didn't record whether it ran in a terminal, so processes 7, 8, which it started, were left running.", texts[1]);
+    Assert.areEqual(2, texts.length);
   }
 
   @TestMethod

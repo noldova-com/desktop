@@ -35,6 +35,10 @@ export class PosixProcessEnder implements IProcessEnder {
   public claim(): void {
   }
 
+  public findConsoleHost(): null {
+    return null;
+  }
+
   public readExitCodeAsync(): Promise<number | undefined> {
     return Promise.resolve(undefined);
   }
