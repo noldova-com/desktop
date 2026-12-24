@@ -621,6 +621,9 @@ export class Resources {
   public static readonly mouseMoveType: IWebViewMouseEvent["type"] = "mouseMove";
   public static readonly heldMouseTypes: readonly IWebViewMouseEvent["type"][] = ["mouseDown", "mouseUp", "mouseMove"];
   public static readonly mouseButtons: readonly NonNullable<MouseInputEvent["button"]>[] = ["left", "middle", "right"];
+  public static readonly pointTolerance: number = 1;
+  public static readonly gestureScrollUpdateType: string = "gestureScrollUpdate";
+  public static readonly noMouseButton: string = "none";
   public static readonly mainMouseButton: NonNullable<MouseInputEvent["button"]> = "left";
   public static readonly heldButtonModifiers: Readonly<Record<NonNullable<MouseInputEvent["button"]>, NonNullable<MouseInputEvent["modifiers"]>[number]>> = {
     left: "leftbuttondown", middle: "middlebuttondown", right: "rightbuttondown"
@@ -632,6 +635,7 @@ export class Resources {
   public static readonly mouseButtonBits: Readonly<Record<NonNullable<MouseInputEvent["button"]>, number>> = { left: 1, right: 2, middle: 4 };
   public static readonly mouseModifierBits: ReadonlyMap<NonNullable<MouseInputEvent["modifiers"]>[number], number> = new Map([["alt", 1], ["control", 2], ["meta", 4], ["shift", 8]] as const);
   public static readonly mouseModifiers: readonly NonNullable<MouseInputEvent["modifiers"]>[number][] = ["shift", "control", "alt", "meta"];
+  public static readonly heldKeys: readonly ("shift" | "control" | "alt" | "meta")[] = ["shift", "control", "alt", "meta"];
   public static readonly nonActivatingKeys: readonly string[] = ["Escape", "Accel", "Alt", "AltGraph", "CapsLock", "Control", "Fn", "FnLock", "Hyper", "Meta", "NumLock", "ScrollLock", "Shift", "ShiftLevel5", "Super", "Symbol", "SymbolLock"];
   public static readonly relayedPressTypes: ReadonlyMap<string, string> = new Map([[Resources.dispatchMouseEventMethod, "mousePressed"], [Resources.dispatchTouchEventMethod, "touchStart"]]);
   public static readonly relayedReleaseTypes: ReadonlyMap<string, string> = new Map([[Resources.dispatchMouseEventMethod, "mouseReleased"]]);

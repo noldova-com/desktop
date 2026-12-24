@@ -56,7 +56,7 @@ export interface IWebViewContents {
   findInPage(text: string, options: IFindInPageOptions): number;
   stopFindInPage(action: "clearSelection"): void;
   sendInputEvent(event: IWebViewKeyEvent): void;
-  sendMouseEvent(event: IWebViewMouseEvent): void;
+  sendMouseEvent(event: IWebViewMouseEvent): Promise<boolean>;
   isKeyboardOnHost(): boolean;
   readFocusedFrame(): IWebViewMenuFrame | null;
   isEditableFocusedAsync(): Promise<boolean>;

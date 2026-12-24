@@ -40,6 +40,7 @@ import type { IWebViewEngine } from "../interfaces/i-web-view-engine.js";
 import type { IWebViewFilterCaller } from "../interfaces/i-web-view-filter-caller.js";
 import type { IWebViewHeadersAnswer } from "../interfaces/i-web-view-headers-answer.js";
 import type { IPopUpWindow } from "../interfaces/i-pop-up-window.js";
+import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-event.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
@@ -322,6 +323,14 @@ export class WebViewHost {
 
   public noteWindowPress(windowId: number, input: IWebViewPointerEvent, askAsync: () => Promise<unknown>): void {
     this.pressOrders.get(windowId)?.noteWindow(input, askAsync);
+  }
+
+  public noteWindowKey(windowId: number, input: IWebViewInput): void {
+    this.pressOrders.get(windowId)?.noteKey(input);
+  }
+
+  public forgetWindowKeys(windowId: number): void {
+    this.pressOrders.get(windowId)?.forgetKeys();
   }
 
   public watchDismissal(windowId: number, module: unknown, view: unknown, watch: unknown): boolean {

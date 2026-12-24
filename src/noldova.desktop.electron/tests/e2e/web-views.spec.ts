@@ -228,23 +228,30 @@ function zoomFirstViewAsync(mainProcess: MainProcessFixture, factor: number): Pr
   }, factor);
 }
 
-function inputPastTheWindowAsync(mainProcess: MainProcessFixture, windowX: number, windowY: number, inputs: readonly PastInput[]): Promise<void> {
-  return mainProcess.application.evaluate(({ webContents }, [left, top, sent]) => {
+function inputPastTheWindowAsync(mainProcess: MainProcessFixture, windowX: number, windowY: number, inputs: readonly PastInput[], frameX: number, frameY: number, moved: number): Promise<void> {
+  return mainProcess.application.evaluate(({ webContents }, [left, top, sent, originX, originY, shift]) => {
     const all = webContents.getAllWebContents();
     const shell = all.find(t => t.getType() === "window");
     const [guest] = all.filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
     if (shell === undefined || guest === undefined)
       throw new Error("The window has no page or no view.");
-    void shell.executeJavaScript("(() => { const until = performance.now() + 300; while (performance.now() < until) continue; })()");
+    void shell.executeJavaScript(`(() => { const until = performance.now() + 300; while (performance.now() < until) continue; Object.assign(document.querySelector("webview").style, { position: "relative", left: "${String(shift)}px" }); })()`);
     for (const input of sent) {
       const { type, button, clickCount } = input;
       const at = { type, button, clickCount, globalX: 100 + left + input.x, globalY: 100 + top + input.y };
       if (input.isWindows)
         shell.sendInputEvent({ ...at, x: left + input.x, y: top + input.y });
       else
-        guest.sendInputEvent({ ...at, x: input.x, y: input.y, modifiers: type === "mouseMove" ? ["leftbuttondown"] : [] });
+        guest.sendInputEvent({ ...at, x: input.x - originX, y: input.y - originY, modifiers: type === "mouseMove" ? ["leftbuttondown"] : [] });
     }
-  }, [windowX, windowY, inputs] as const);
+  }, [windowX, windowY, inputs, frameX, frameY, moved] as const);
+}
+
+function scrollFirstViewAsync(mainProcess: MainProcessFixture, distance: number): Promise<void> {
+  return mainProcess.application.evaluate(({ webContents }, deltaY) => {
+    const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    guest?.sendInputEvent({ type: "mouseWheel", x: 8, y: 20, deltaX: 0, deltaY: -deltaY, wheelTicksX: 0, wheelTicksY: 0, hasPreciseScrollingDeltas: true, canScroll: true });
+  }, distance);
 }
 
 function readViewIdsAsync(mainProcess: MainProcessFixture): Promise<number[]> {
@@ -1528,7 +1535,7 @@ test.describe("web views", () => {
   });
 
   for (const isFramed of [false, true])
-    test(`what the person's button does ${isFramed ? "in another site's frame" : "on a page"} right after a press the window gets comes after that press, while the window is busy: a click, a double click, a drag and the right button, and alone when the press was the window's own`, async ({ mainProcess }) => {
+    test(`what the person's button does ${isFramed ? "in another site's frame" : "on a page"} right after a press the window gets comes after that press, while the window is busy: a click, a double click, a drag and the right button, alone when the press was the window's own, and not at all once the view moved${isFramed ? String.empty : " or the page scrolled"}`, async ({ mainProcess }) => {
       const window = mainProcess.window;
       const server = await startServerAsync();
       try {
@@ -1555,9 +1562,10 @@ test.describe("web views", () => {
         const left = Math.ceil(box.x);
         const top = Math.ceil(box.y);
         const got = (): Promise<unknown> => readAsync("[...globalThis.got, getSelection().toString().trim()].join()");
-        const actAsync = async (inputs: readonly PastInput[]): Promise<void> => {
+        let scale = 1;
+        const actAsync = async (inputs: readonly PastInput[], shift: number = 0): Promise<void> => {
           await readAsync("getSelection().removeAllRanges(); globalThis.got = []; 0");
-          await inputPastTheWindowAsync(mainProcess, left, top, inputs);
+          await inputPastTheWindowAsync(mainProcess, left, top, inputs, frameX * scale, frameY * scale, shift);
         };
         let moves = 0;
         const pointAsync = async (zoom: number): Promise<void> => {
@@ -1586,7 +1594,26 @@ test.describe("web views", () => {
         await expect.poll(got).toBe("mouseup 8,20,click 8,20,");
         await actAsync([new PastInput(true, "mouseUp", 5 - left, 5 - top), new PastInput(false, "mouseDown", x, y), new PastInput(false, "mouseUp", x, y)]);
         await expect.poll(got).toBe("mousedown 8,20,mouseup 8,20,click 8,20,");
+        const own = new PastInput(true, "mouseUp", 5 - left, 5 - top);
+        const click = [new PastInput(false, "mouseDown", x, y), new PastInput(false, "mouseUp", x, y)];
+        const moved = 24;
+        await actAsync([own, new PastInput(false, "mouseDown", x + 40, y), new PastInput(false, "mouseUp", x + 40, y)], moved);
+        await expect.poll(async () => (await readViewBoxAsync(window))?.x).toBe(box.x + moved);
+        await inputPastTheWindowAsync(mainProcess, left + moved, top, [new PastInput(true, "mouseUp", 5 - left - moved, 5 - top), ...click], frameX, frameY, moved);
+        await expect.poll(got).toBe("mousedown 8,20,mouseup 8,20,click 8,20,");
+        await actAsync([own]);
+        await expect.poll(async () => (await readViewBoxAsync(window))?.x).toBe(box.x);
+        if (!isFramed) {
+          await readAsync("document.body.style.height = '300vh'; new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve))))");
+          await actAsync([own, new PastInput(false, "mouseDown", x + 40, y), new PastInput(false, "mouseUp", x + 40, y)]);
+          await scrollFirstViewAsync(mainProcess, 40);
+          await expect.poll(() => readAsync("scrollY")).toBe(40);
+          await inputPastTheWindowAsync(mainProcess, left, top, [own, ...click], frameX, frameY, 0);
+          await expect.poll(got).toBe("mousedown 8,20,mouseup 8,20,click 8,20,");
+          await readAsync("document.body.style.height = '100vh'; 0");
+        }
         const zoom = 1.25;
+        scale = zoom;
         await zoomFirstViewAsync(mainProcess, zoom);
         await pointAsync(zoom);
         await actAsync([new PastInput(true, "mouseDown", x * zoom, y * zoom), new PastInput(false, "mouseUp", x * zoom, y * zoom)]);

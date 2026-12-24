@@ -637,6 +637,7 @@ export class MainProcess {
     });
     window.webContents.on(Resources.beforeMouseEvent, (_event, input) =>
       this.webViews.host.noteWindowPress(contentsId, input, () => window.webContents.executeJavaScript(Resources.pressOrderScript)));
+    window.webContents.on(Resources.beforeInputEvent, (_event, input) => this.webViews.host.noteWindowKey(contentsId, input));
     window.webContents.on(Resources.renderProcessGoneEvent, () => {
       const ended = this.windows.endPage(contentsId);
       if (!Object.isNull(ended))
@@ -659,6 +660,7 @@ export class MainProcess {
       this.windows.noteFocus(contentsId, open);
       this.list.focus(key);
       this.controls.focusWindow(contentsId);
+      this.webViews.host.forgetWindowKeys(contentsId);
     });
     window.on(Resources.pageTitleUpdatedEvent, (_event, title) => describe(title));
     window.on(Resources.closeEvent, () => this.webViews.host.saveSessions(contentsId));

@@ -4509,8 +4509,9 @@ export interface IWebViewContents {
    * Sends a mouse button event straight to the page, at a point in the page, without hit-testing the window above it.
    *
    * @param event The event, at the page's own coordinates.
+   * @returns Whether the page's answer to the event was waited for, so it doesn't come any more.
    */
-  sendMouseEvent(event: IWebViewMouseEvent): void;
+  sendMouseEvent(event: IWebViewMouseEvent): Promise<boolean>;
 
   /**
    * Whether the keyboard's focus is still on the window's own page rather than in a frame of a view, as the engine

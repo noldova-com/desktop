@@ -11,11 +11,11 @@ import { type JsonReader } from "@noldova/context.json";
 import { Resources } from "../resources.js";
 
 export class WebViewPlace {
-  public readonly contentsId: number;
+  public readonly contentsId: number | null;
   public readonly x: number;
   public readonly y: number;
 
-  public constructor(contentsId: number, x: number, y: number) {
+  public constructor(contentsId: number | null, x: number, y: number) {
     this.contentsId = contentsId;
     this.x = x;
     this.y = y;

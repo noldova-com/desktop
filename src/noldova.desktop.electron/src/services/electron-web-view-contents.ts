@@ -152,13 +152,14 @@ export class ElectronWebViewContents implements IWebViewContents {
     this.page.sendInputEvent({ type: event.type, keyCode: event.keyCode, modifiers: [...event.modifiers] });
   }
 
-  public sendMouseEvent(event: IWebViewMouseEvent): void {
+  public async sendMouseEvent(event: IWebViewMouseEvent): Promise<boolean> {
     if (this.page.debugger.isAttached()) {
-      void this.page.debugger.sendCommand(Resources.dispatchMouseEventMethod, new WebViewMouseCommand(event, this.page.getZoomFactor()).toParams()).catch(() => undefined);
-      return;
+      await this.page.debugger.sendCommand(Resources.dispatchMouseEventMethod, new WebViewMouseCommand(event, this.page.getZoomFactor()).toParams()).catch(() => undefined);
+      return true;
     }
     const held = event.type === Resources.mouseDownType ? [Resources.heldButtonModifiers[event.button]] : [];
     this.page.sendInputEvent({ type: event.type, x: event.x, y: event.y, button: event.button, clickCount: event.clickCount, modifiers: [...event.modifiers, ...held] });
+    return false;
   }
 
   public isKeyboardOnHost(): boolean {

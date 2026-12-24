@@ -3058,7 +3058,7 @@ export class OpenWebViewTests {
     harness.contents.debugger.replies.set(OpenWebViewTests.MOUSE, () => reply.promise);
     const relaying = harness.open.sendAsync(1, OpenWebViewTests.MOUSE, { type: "mouseReleased", x: 1, y: 1 }, 1000);
     await Condition.waitAsync(() => harness.contents.debugger.methods().includes(OpenWebViewTests.MOUSE));
-    const isHeld = harness.contents.prevent("before-mouse-event", { type: "mouseUp", button: "left", clickCount: 1, x: 1, y: 1 });
+    const isHeld = harness.contents.prevent("before-mouse-event", { type: "mouseUp", button: "left", clickCount: 1, x: 1, y: 1, globalX: 1, globalY: 1 });
     reply.resolve({});
     await relaying;
 
@@ -3068,9 +3068,9 @@ export class OpenWebViewTests {
   @TestMethod
   public async holdsThePersonsPressBehindOneOfTheWindowsButNotAnAgentsAndCountsItOnceWhenItGoesOn(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
-    harness.contents.onMouseEvent = event => harness.contents.inputInPage(event.type);
+    harness.contents.onMouseEvent = event => void harness.contents.prevent("before-mouse-event", event);
     const answer = Promise.withResolvers<unknown>();
-    const up = { type: "mouseUp", button: "left", clickCount: 1, x: 70, y: 80 };
+    const up = { type: "mouseUp", button: "left", clickCount: 1, x: 70, y: 80, globalX: 270, globalY: 180 };
 
     harness.pressOrder.noteWindow({ type: "mouseDown", button: "left", clickCount: 1, x: 250, y: 160 }, () => answer.promise);
     const isEnterHeld = harness.contents.prevent("before-mouse-event", { type: "mouseEnter", x: 70, y: 80 });
@@ -3082,6 +3082,87 @@ export class OpenWebViewTests {
 
     Assert.areEqual("false,true,false|mouseDown 50,60,mouseUp 70,80|true,false", [[isEnterHeld, isHeld, isHeldAfter].join(","),
       harness.contents.mouseEvents.map(t => `${t.type} ${t.x},${t.y}`).join(","), windows.join(",")].join("|"));
+  }
+
+  @TestMethod
+  @TestData("still", "false,false,false", 200, 0)
+  @TestData("moved", "true,true,true", 230, 0)
+  @TestData("frame that is still", "false,false,false", 170, 30)
+  @TestData("frame that moved", "true,true,true", 190, 30)
+  public async givesThePageAHeldClickOnlyWhereThePersonMadeIt(_case: string, expected: string, viewX: number, frameX: number): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
+    const { contents } = harness;
+    const answer = Promise.withResolvers<unknown>();
+    harness.pressOrder.noteWindow({ type: "mouseDown", button: "left", clickCount: 1, x: 250, y: 160 }, () => answer.promise);
+    OpenWebViewTests.holdDrag(contents);
+    answer.resolve([{ id: contents.id, x: viewX, y: 100 }]);
+    await Condition.waitAsync(() => contents.mouseEvents.length === 3);
+    const dropped = contents.mouseEvents.map(t => contents.prevent("before-mouse-event", { type: t.type, x: t.x - frameX, y: t.y }));
+
+    Assert.areEqual(expected, dropped.join(","));
+  }
+
+  @TestMethod
+  @TestData(false, "true,true,true")
+  @TestData(true, "true")
+  public async dropsTheReleaseAndTheDragOfAHeldPressItDroppedThoughTheViewIsBackByThen(comesAtOnce: boolean, expected: string): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
+    const { contents } = harness;
+    const dropped: boolean[] = [];
+    const come = (event: IWebViewMouseEvent): void => void dropped.push(contents.prevent("before-mouse-event", { type: event.type, x: dropped.length === 0 ? 40 : 70, y: 80 }));
+    if (comesAtOnce)
+      contents.onMouseEvent = come;
+    const answer = Promise.withResolvers<unknown>();
+    harness.pressOrder.noteWindow({ type: "mouseDown", button: "left", clickCount: 1, x: 250, y: 160 }, () => answer.promise);
+    OpenWebViewTests.holdDrag(contents);
+    answer.resolve([{ id: contents.id, x: 200, y: 100 }]);
+    await Condition.waitAsync(() => contents.mouseEvents.length === (comesAtOnce ? 1 : 3));
+    if (!comesAtOnce)
+      contents.mouseEvents.forEach(come);
+
+    Assert.areEqual(expected, dropped.join(","));
+  }
+
+  @TestMethod
+  @TestData("did-frame-navigate")
+  @TestData("input-event")
+  public async dropsAHeldClickOnceItsPageShowsAnotherDocumentOrScrolledAlsoOneOnItsWay(event: string): Promise<void> {
+    const waiting = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
+    const sent = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
+    const change = (harness: OpenWebViewHarness): void => {
+      if (event === "input-event")
+        harness.contents.inputInPage("gestureScrollUpdate");
+      else
+        harness.contents.prevent(event, "https://example.com/next", 200, "OK", true, 1, 1);
+    };
+    for (const harness of [waiting, sent]) {
+      const answer = Promise.withResolvers<unknown>();
+      harness.pressOrder.noteWindow({ type: "mouseDown", button: "left", clickCount: 1, x: 250, y: 160 }, () => answer.promise);
+      OpenWebViewTests.holdDrag(harness.contents);
+      if (harness === waiting)
+        change(harness);
+      answer.resolve([{ id: harness.contents.id, x: 200, y: 100 }]);
+    }
+    await Condition.waitAsync(() => sent.contents.mouseEvents.length === 3);
+    change(sent);
+    const dropped = sent.contents.mouseEvents.map(t => sent.contents.prevent("before-mouse-event", t));
+
+    Assert.areEqual("0|true,true,true", [waiting.contents.mouseEvents.length, dropped.join(",")].join("|"));
+  }
+
+  @TestMethod
+  public async takesAPressForThePersonsOwnOnceTheHeldOneSentBeforeItEndedWithoutComingBack(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
+    const { contents } = harness;
+    contents.isMouseEnded = true;
+    const answer = Promise.withResolvers<unknown>();
+    harness.pressOrder.noteWindow({ type: "mouseDown", button: "left", clickCount: 1, x: 250, y: 160 }, () => answer.promise);
+    OpenWebViewTests.holdDrag(contents);
+    answer.resolve([{ id: contents.id, x: 200, y: 100 }]);
+    await Condition.waitAsync(() => contents.mouseEvents.length === 3);
+    await Promise.resolve();
+
+    Assert.isFalse(contents.prevent("before-mouse-event", { type: "mouseDown", button: "left", clickCount: 1, x: 10, y: 20, globalX: 210, globalY: 120 }));
   }
 
   @TestMethod
@@ -5950,6 +6031,11 @@ export class OpenWebViewTests {
     const last = harness.describe().split("|").at(-1) ?? String.empty;
     Assert.isTrue(last.startsWith(`NewWindowRequested {"address":${JSON.stringify(address)}`), harness.describe());
     return last.includes('"fromLink":true');
+  }
+
+  private static holdDrag(contents: FakeWebViewContents): void {
+    for (const type of ["mouseDown", "mouseMove", "mouseUp"])
+      contents.prevent("before-mouse-event", { type, button: "left", clickCount: 1, x: 70, y: 80, globalX: 270, globalY: 180 });
   }
 
   private static press(type: IWebViewMouseEvent["type"]): IWebViewMouseEvent {

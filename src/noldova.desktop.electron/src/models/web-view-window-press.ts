@@ -13,15 +13,18 @@ import { WebViewPlace } from "./web-view-place.js";
 export class WebViewWindowPress {
   private readonly input: IWebViewPointerEvent;
 
-  public constructor(input: IWebViewPointerEvent) {
+  public readonly keys: IWebViewMouseEvent["modifiers"];
+
+  public constructor(input: IWebViewPointerEvent, keys: IWebViewMouseEvent["modifiers"]) {
     this.input = input;
+    this.keys = keys;
   }
 
   public takes(event: IWebViewMouseEvent): boolean {
     return this.input.type === event.type && this.input.button === event.button;
   }
 
-  public placeOf(contentsId: number, event: IWebViewMouseEvent): WebViewPlace {
+  public placeOf(contentsId: number | null, event: IWebViewMouseEvent): WebViewPlace {
     return new WebViewPlace(contentsId, this.screenX - event.x, this.screenY - event.y);
   }
 
