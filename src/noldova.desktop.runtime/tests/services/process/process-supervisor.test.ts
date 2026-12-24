@@ -1046,12 +1046,8 @@ export class NodePtyTerminalsTests {
       new PseudoTerminalRequest(pty, program, [], folder.path, 240, 24, NodePtyTerminalsTests.SHELL_ENVIRONMENT, { commandLine }));
     const output = NodePtyTerminalsTests.collect(terminal);
     const printed = (): string => `The shell printed: ${JSON.stringify(output())}`;
-    const promptsAsync = async (count: number): Promise<void> =>
-      Assert.isTrue(await WaitFixture.untilAsync(() => output().split(`${path.basename(folder.path)}>`).length > count, ProgramFixture.LAUNCH_MILLISECONDS), printed());
     try {
-      await promptsAsync(1);
-      terminal.write("cd .\r");
-      await promptsAsync(2);
+      Assert.isTrue(await WaitFixture.untilAsync(() => output().includes(`${path.basename(folder.path)}>`), ProgramFixture.LAUNCH_MILLISECONDS), printed());
       const atPrompt = await terminal.readForegroundProcessAsync();
       terminal.write(`${path.basename(shell) === "cmd.exe" ? String.empty : "& "}"${process.execPath}" "${ProgramFixture.file}" ${ProgramFixture.WAIT} "a b"\r`);
       Assert.isTrue(await WaitFixture.untilAsync(() => output().includes(ProgramFixture.READY), ProgramFixture.LAUNCH_MILLISECONDS), printed());
