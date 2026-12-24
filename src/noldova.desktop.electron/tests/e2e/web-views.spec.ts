@@ -474,6 +474,13 @@ function readViewAddressAsync(mainProcess: MainProcessFixture, index: number): P
   }, index);
 }
 
+function waitForNextPageAsync(mainProcess: MainProcessFixture, index: number): Promise<string | null> {
+  return mainProcess.application.evaluate(({ webContents }, place) => {
+    const view = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[place];
+    return view === undefined ? null : new Promise<string>(resolve => view.once("did-navigate", () => view.once("did-stop-loading", () => resolve(view.getURL()))));
+  }, index);
+}
+
 function clickInFirstViewAsync(mainProcess: MainProcessFixture, x: number, y: number, button: "left" | "middle" = "left"): Promise<boolean> {
   return mainProcess.application.evaluate(({ webContents }, [left, top, pressed]) => {
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
@@ -3090,8 +3097,11 @@ test.describe("web views", () => {
         expect(await clickInFirstViewAsync(mainProcess, 20, 20)).toBe(true);
         await expect(view(window, 0)).toHaveAttribute("data-requests", `${script}${popup}${link}`);
         await expect(view(window, 1)).toHaveText("First page");
+        await expect.poll(() => readViewAddressAsync(mainProcess, 1)).toEqual({ address: `${origin}/first`, isLoading: false });
+        const clicked = waitForNextPageAsync(mainProcess, 1);
         expect(await clickInFirstViewAsync(mainProcess, 20, 20, "middle")).toBe(true);
         await expect(view(window, 0)).toHaveAttribute("data-requests", `${script}${popup}${link}${origin}/first true ${origin} background-tab true\n`);
+        expect(await clicked).toBe(`${origin}/first`);
       }
       finally {
         await holdClockAsync(mainProcess, false);
