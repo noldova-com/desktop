@@ -4,6 +4,24 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.76
+
+**Window**
+
+- A command a person starts by a shortcut in a page's full screen runs once the window has left full screen, so the focus it moves stays where the command put it (#1223, #901).
+  The same goes for a close request, the question on quitting and a failed update.
+  A page that hangs or is gone holds nothing up.
+
+**Web views**
+
+- A view that gets no page within 15 seconds is closed, and `main.log` names it, instead of staying blank for good (#1229, #300).
+  The navigation that waits fails with `WebViewClosedException`, and the module gets the view's `Closed` event.
+
+**Linux**
+
+- The app quits instead of crashing when the system stops all of its processes at once, as a logout or a shutdown does (#1227, #552).
+  `IApplicationHost` has a new event for it, and `ICommandLineHost` has `removeSwitch`.
+
 ## 0.0.75
 
 An app must act on one point:
