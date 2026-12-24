@@ -33,29 +33,6 @@ export class BackupRetention {
       await BackupRetention.removeOlderAsync(path.dirname(file), () => [series], [file], name.stamp, diagnostics);
   }
 
-  public static keepOnlyAsync(file: string, series: string, diagnostics: Writable): Promise<void> {
-    return BackupRetention.removeOlderAsync(path.dirname(file), () => [series], [file], Resources.lastTimestamp, diagnostics);
-  }
-
-  public static async removeUnfinishedAsync(folder: string, series: string, diagnostics: Writable): Promise<void> {
-    const guard = await BackupGuard.holdAloneAsync(folder);
-    if (Object.isNull(guard)) {
-      diagnostics.write(Resources.formatOlderBackupsBusy(folder));
-      return;
-    }
-    try {
-      const names = await readdir(folder);
-      for (const name of names.filter(t => !Object.isNull(BackupFileName.parse(t, series)) && !BackupRetention.isKept(names, t))) {
-        const file = path.join(folder, name);
-        if ((await lstat(file)).isFile() && !await BackupRecord.isRecordedAsync(file))
-          await BackupRetention.removeAsync(file, [String.empty, ...Resources.backupSideSuffixes], diagnostics);
-      }
-    }
-    finally {
-      guard.release();
-    }
-  }
-
   public static async findNewestAsync(folder: string, owner: string): Promise<string | null> {
     const newest = (await BackupRetention.listOwnCheckedAsync(folder, owner)).at(0);
     return Object.isUndefined(newest) ? null : path.join(folder, newest.name);
@@ -72,7 +49,8 @@ export class BackupRetention {
       for (const parsed of series.map(t => BackupFileName.parse(name, t)))
         if (!Object.isNull(parsed) && await BackupRetention.isVerifiedAsync(path.join(folder, name)))
           found.push(parsed);
-    return found.sort((a, b) => b.compare(a));
+    const daily = found.filter(t => t.isDaily).sort((a, b) => b.compareNumber(a));
+    return found.sort((a, b) => b.compare(a)).flatMap(t => t.isDaily ? daily.splice(0, 1) : [t]);
   }
 
   public static async findOwnAsync(file: string): Promise<BigIntStats | null> {
@@ -98,6 +76,17 @@ export class BackupRetention {
     finally {
       guard.release();
     }
+  }
+
+  public static removeDailyAsync(file: string, diagnostics: Writable): Promise<void> {
+    return BackupRetention.removeAsync(file, [String.empty, ...Resources.backupSideSuffixes], diagnostics);
+  }
+
+  public static async removeOrphansAsync(folder: string, names: readonly string[], series: string, diagnostics: Writable): Promise<void> {
+    const orphans = names.filter(t => Resources.backupSideSuffixes.some(u =>
+      t.endsWith(u) && !names.includes(t.slice(0, -u.length)) && !Object.isNull(BackupFileName.parse(t.slice(0, -u.length), series))));
+    for (const orphan of orphans)
+      await BackupRetention.removeAsync(path.join(folder, orphan), [String.empty], diagnostics);
   }
 
   private static async removeOlderAsync(
@@ -136,8 +125,7 @@ export class BackupRetention {
       if (Object.isNull(match))
         continue;
       const start = String(match[1]);
-      const infix = start.endsWith(Resources.dailyBackupInfix) ? Resources.dailyBackupInfix : Resources.backupInfix;
-      if (start.endsWith(Resources.updateBackupInfix) || owners.has(start.slice(0, -infix.length)))
+      if (start.endsWith(Resources.updateBackupInfix) || owners.has(start.slice(0, -Resources.backupInfix.length)))
         series.add(start);
     }
     return [...series];
@@ -169,10 +157,7 @@ export class BackupRetention {
     const older = own.length > 0 ? files.filter(t => !own.includes(t)) : files.filter(t => !Object.isUndefined(newest) && t.compare(newest) < 0);
     for (const backup of older)
       await BackupRetention.removeAsync(path.join(folder, backup.name), [String.empty, ...Resources.backupSideSuffixes], diagnostics);
-    const orphans = names.filter(t => Resources.backupSideSuffixes.some(u =>
-      t.endsWith(u) && !names.includes(t.slice(0, -u.length)) && !Object.isNull(BackupFileName.parse(t.slice(0, -u.length), series))));
-    for (const orphan of orphans)
-      await BackupRetention.removeAsync(path.join(folder, orphan), [String.empty], diagnostics);
+    await BackupRetention.removeOrphansAsync(folder, names, series, diagnostics);
   }
 
   private static isKept(names: readonly string[], name: string): boolean {
@@ -187,18 +172,21 @@ export class BackupRetention {
   private static async removeAsync(file: string, suffixes: readonly string[], diagnostics: Writable): Promise<void> {
     try {
       for (const suffix of suffixes)
-        await BackupRetention.discardAsync(`${file}${suffix}`);
+        if (!await BackupRetention.discardAsync(`${file}${suffix}`))
+          return;
     }
     catch (error) {
       diagnostics.write(Resources.formatOlderBackupNotRemoved(file, String(error)));
     }
   }
 
-  private static async discardAsync(file: string): Promise<void> {
+  private static async discardAsync(file: string): Promise<boolean> {
     for (let attempt = 1; ; attempt++) {
+      if (await FilePresence.existsAsync(`${file}${Resources.restoredSuffix}`))
+        return false;
       try {
         await rm(file, { force: true });
-        return;
+        return true;
       }
       catch (error) {
         if (attempt >= Resources.replaceAttempts || !SystemErrorCode.isAny(error, Resources.busyFileErrorCodes))

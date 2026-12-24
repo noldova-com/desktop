@@ -18,15 +18,17 @@ export class ChildTerminalFixture implements IPseudoTerminalHandle {
   private readonly child: ChildProcessWithoutNullStreams;
   private readonly calls: string[];
   private readonly holdsExit: boolean;
+  private readonly outlivesConsole: boolean;
   private readonly held: (() => void)[] = [];
 
   public readonly pid: number;
   public readonly exited: Promise<void>;
 
-  public constructor(child: ChildProcessWithoutNullStreams, calls: string[], holdsExit: boolean = false) {
+  public constructor(child: ChildProcessWithoutNullStreams, calls: string[], holdsExit: boolean = false, outlivesConsole: boolean = false) {
     this.child = child;
     this.calls = calls;
     this.holdsExit = holdsExit;
+    this.outlivesConsole = outlivesConsole;
     this.pid = child.pid ?? 0;
     this.exited = new Promise<void>(resolve => child.once("exit", () => resolve()));
     child.stdout.setEncoding("utf8");
@@ -78,6 +80,8 @@ export class ChildTerminalFixture implements IPseudoTerminalHandle {
 
   public kill(signal?: string): void {
     this.calls.push(Object.isUndefined(signal) ? "kill" : `kill ${signal}`);
+    if (this.outlivesConsole)
+      return;
     if (process.platform === "win32")
       this.child.kill();
     else

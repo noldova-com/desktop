@@ -16,6 +16,7 @@ import { type SettingDefinition, SettingKind, type SettingOption } from "@noldov
 
 import { Resources } from "../../../resources.js";
 import { DescribedCheckboxDirective } from "../../directives/described-checkbox.directive.js";
+import type { SettingNoteAction } from "../../models/setting-note-action.js";
 import { TextEntry } from "../../models/text-entry.js";
 import { HighlightedTextComponent } from "../highlighted-text/highlighted-text.component.js";
 import { SettingListComponent } from "../setting-list/setting-list.component.js";
@@ -107,6 +108,8 @@ export class SettingRowComponent {
   public readonly modules = input<readonly SelectOption[]>([]);
   public readonly languages = input<readonly SelectOption[]>([]);
   public readonly note = input<string | null>(null);
+  public readonly noteAction = input<SettingNoteAction | null>(null);
+  public readonly canRunNote = input<boolean>(false);
   public readonly isRequired = input<boolean>(false);
   public readonly isInverse = input<boolean>(false);
   public readonly canRun = input<boolean>(false);
@@ -116,6 +119,7 @@ export class SettingRowComponent {
   public readonly drafted = output<string>();
   public readonly reset = output<void>();
   public readonly run = output<void>();
+  public readonly noteRun = output<SettingNoteAction>();
 
   protected choose(value: JsonValue): void {
     this.error.set(null);

@@ -56,7 +56,7 @@ export class CorruptDatabaseFixture {
     let root: number;
     let size: number;
     try {
-      database.exec("CREATE TABLE t (a TEXT); CREATE INDEX i ON t (a);");
+      database.exec("PRAGMA synchronous = OFF; CREATE TABLE t (a TEXT); CREATE INDEX i ON t (a);");
       for (let index = 0; index < 5; index++)
         database.prepare("INSERT INTO t VALUES (?)").run(`key-${index}`);
       root = Number(database.prepare("SELECT rootpage FROM sqlite_schema WHERE name = 'i'").get()?.["rootpage"]);

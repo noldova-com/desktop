@@ -6,15 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import fs, { existsSync } from "node:fs";
-import { mkdir, readdir, writeFile } from "node:fs/promises";
+import fs, { existsSync, writeFileSync } from "node:fs";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { mock } from "node:test";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
 import { BackupGuard } from "../../../src/services/database/backup-guard.js";
 import { BackupRecord } from "../../../src/services/database/backup-record.js";
@@ -35,11 +35,11 @@ export class BackupRetentionTests {
     const removed = ["desktop-before-update-20261001T080910Z.sqlite", "desktop-before-update-20261002T080910Z.sqlite",
       "desktop-before-migration-9-20261011T080910Z.sqlite", "desktop-before-migration-10-20261010T080910Z.sqlite",
       "notes-before-update-20261001T080910Z.sqlite", "notes-before-update-20261002T080910Z.sqlite",
-      "team-notes-before-migration-1-20261001T080910Z.sqlite", "team-notes-before-update-20261001T080910Z.sqlite", "team-notes-daily-20261001T080910Z.sqlite"];
+      "team-notes-before-migration-1-20261001T080910Z.sqlite", "team-notes-before-update-20261001T080910Z.sqlite"];
     const kept = ["desktop-before-update-20261019T120000Z.sqlite", "desktop-before-update-20271101T080910Z.sqlite",
       "desktop-before-migration-10-20261011T080910Z.sqlite", "notes-before-update-20261003T080910Z.sqlite",
-      "team-notes-before-migration-1-20261002T080910Z.sqlite", "team-notes-before-update-20261002T080910Z.sqlite", "team-notes-daily-20261002T080910Z.sqlite",
-      "tasks-daily-20261001T080910Z.sqlite", "tasks-daily-20261002T080910Z.sqlite"];
+      "team-notes-before-migration-1-20261002T080910Z.sqlite", "team-notes-before-update-20261002T080910Z.sqlite", "team-notes-daily-1-20261002T080910Z.sqlite",
+      "team-notes-daily-2-20261001T080910Z.sqlite", "team-notes-daily-20261001T080910Z.sqlite", "tasks-daily-20261001T080910Z.sqlite", "tasks-daily-20261002T080910Z.sqlite"];
     for (const name of [...removed, ...kept])
       await BackupRetentionTests.writeBackupAsync(folder.path, name);
     const others = ["desktop-before-update-20261001T080910Z.sqlite.tmp", "desktop-before-update-20261019T120000Z.sqlite-wal", "notes.sqlite",
@@ -57,10 +57,11 @@ export class BackupRetentionTests {
   @TestMethod
   public async findsTheNewestCheckedBackupOfAnyKind(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
-    const daily = "notes-daily-20261003T080910Z.sqlite";
-    for (const name of ["notes-before-migration-1-20261002T080910Z.sqlite", "notes-before-update-20261001T080910Z.sqlite", daily])
+    const daily = "notes-daily-3-20261003T080910Z.sqlite";
+    for (const name of ["notes-before-migration-1-20261002T080910Z.sqlite", "notes-before-update-20261001T080910Z.sqlite",
+      "notes-daily-2-20261005T080910Z.sqlite", "notes-daily-20261006T080910Z.sqlite", daily])
       await BackupRetentionTests.writeBackupAsync(folder.path, name);
-    await writeFile(path.join(folder.path, "notes-daily-20261004T080910Z.sqlite"), "unchecked");
+    await writeFile(path.join(folder.path, "notes-daily-4-20261004T080910Z.sqlite"), "unchecked");
 
     Assert.areEqual(path.join(folder.path, daily), await BackupRetention.findNewestAsync(folder.path, "notes"));
   }
@@ -233,6 +234,30 @@ export class BackupRetentionTests {
   }
 
   @TestMethod
+  @TestData("a newer one replaces")
+  @TestData("the person lets go")
+  @TestData("had its seven days")
+  public async keepsABackupThatARestoreProtectsWhileItsDeletionIsTriedAgain(which: string): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const stuck = await BackupRetentionTests.writeStuckAsync(folder.path);
+    const file = path.join(folder.path, stuck);
+    const output = new TextOutputFixture();
+
+    await BackupRetentionTests.failingRemovalAsync(file, async () => {
+      if (which === "a newer one replaces")
+        await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output, new Set<string>());
+      else if (which === "had its seven days")
+        await BackupRetention.removeUnneededAsync(file, 7, output);
+      else
+        await BackupRetention.removeDailyAsync(file, output);
+    }, 1, () => writeFileSync(`${file}-restored`, "20261019T110000Z\n"));
+
+    Assert.areEqual(`${BackupRetentionTests.HEADER}${stuck}`, await readFile(file, "utf8"), which);
+    Assert.isTrue(existsSync(`${file}-record`) && existsSync(`${file}-restored`));
+    Assert.areEqual(String.empty, output.text);
+  }
+
+  @TestMethod
   public async keepsACopyNoLongerNeededThatItCannotRemove(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const copy = "desktop-before-migration-2-20261001T080910Z.sqlite";
@@ -263,11 +288,15 @@ export class BackupRetentionTests {
     Assert.isTrue(output.text.startsWith(said), output.text);
   }
 
-  private static async failingRemovalAsync(file: string, action: () => Promise<void>, failures: number = Number.POSITIVE_INFINITY): Promise<void> {
+  private static async failingRemovalAsync(file: string, action: () => Promise<void>, failures: number = Number.POSITIVE_INFINITY,
+    onFailure: () => void = () => undefined): Promise<void> {
     const rm = fs.promises.rm;
-    const removal = mock.method(fs.promises, "rm", (target: fs.PathLike, options?: fs.RmOptions): Promise<void> => String(target) === file && failures-- > 0
-      ? Promise.reject(Object.assign(new Error(`EBUSY: resource busy or locked, unlink '${file}'`), { code: "EBUSY" }))
-      : rm(target, options));
+    const removal = mock.method(fs.promises, "rm", (target: fs.PathLike, options?: fs.RmOptions): Promise<void> => {
+      if (String(target) !== file || failures-- <= 0)
+        return rm(target, options);
+      onFailure();
+      return Promise.reject(Object.assign(new Error(`EBUSY: resource busy or locked, unlink '${file}'`), { code: "EBUSY" }));
+    });
     syncBuiltinESMExports();
     try {
       await action();

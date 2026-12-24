@@ -23,6 +23,7 @@ import { FileClone } from "../files/file-clone.js";
 import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
+import { HeldFileRetry } from "../files/held-file-retry.js";
 import { StartProgress } from "../lifetime/start-progress.js";
 import { BackupFileName } from "./backup-file-name.js";
 import { BackupVerification } from "./backup-verification.js";
@@ -43,7 +44,8 @@ export class DatabaseBackup {
     series: string | null = null,
     diagnostics: Writable = process.stderr,
     progress: StartProgress = StartProgress.none,
-    writeLocked: boolean = false): Promise<string> {
+    writeLocked: boolean = false,
+    pauseMilliseconds: number = Resources.replaceRetryDelay): Promise<string> {
     await FolderCreation.createAsync(folder);
     const clone = writeLocked ? await DatabaseBackup.findCloneableAsync(source.location()) : null;
     if (Object.isNull(clone))
@@ -52,7 +54,7 @@ export class DatabaseBackup {
     const target = path.join(folder, name);
     let isChecked: boolean;
     try {
-      isChecked = await DatabaseBackup.copyAsync(source, target, progress, clone, diagnostics, waitMilliseconds);
+      isChecked = await DatabaseBackup.copyAsync(source, target, progress, clone, diagnostics, waitMilliseconds, pauseMilliseconds);
       if (isChecked)
         await BackupRecord.writeAsync(target, diagnostics);
     }
@@ -248,7 +250,7 @@ export class DatabaseBackup {
             continue;
         }
         else
-          await rm(path.join(folder, name), { force: true });
+          await DatabaseBackup.removeLeftoverAsync(path.join(folder, name), diagnostics);
         removed.push(name);
       }
       catch (error) {
@@ -257,8 +259,23 @@ export class DatabaseBackup {
     return removed;
   }
 
+  private static async removeLeftoverAsync(file: string, diagnostics: Writable): Promise<void> {
+    if (!file.endsWith(Resources.temporarySuffix)) {
+      await rm(file, { force: true });
+      return;
+    }
+    const backup = file.slice(0, -Resources.temporarySuffix.length);
+    const status = await FilePresence.unlessMissingAsync(lstat(backup, { bigint: true }));
+    const isRecorded = !Object.isNull(status) && await BackupRecord.matchesAsync(backup, status);
+    await rm(file, { force: true });
+    if (!isRecorded)
+      return;
+    await rm(`${backup}${Resources.recordSuffix}`, { force: true });
+    await BackupRecord.writeAsync(backup, diagnostics);
+  }
+
   private static async copyAsync(source: DatabaseSync, target: string, progress: StartProgress, clone: string | null, diagnostics: Writable,
-    waitMilliseconds: number): Promise<boolean> {
+    waitMilliseconds: number, pauseMilliseconds: number): Promise<boolean> {
     const temporary = `${target}${Resources.temporarySuffix}`;
     const isCloned = !Object.isNull(clone) && await DatabaseBackup.cloneAsync(clone, temporary, diagnostics);
     const isChecked = !isCloned || Object.isNull(UncheckedBackup.parse(path.basename(target)));
@@ -280,7 +297,16 @@ export class DatabaseBackup {
     }
     finally {
       for (const suffix of Resources.databaseFileSuffixes)
-        await rm(`${temporary}${suffix}`, { force: true });
+        await DatabaseBackup.discardAsync(`${temporary}${suffix}`, diagnostics, pauseMilliseconds);
+    }
+  }
+
+  private static async discardAsync(file: string, diagnostics: Writable, pauseMilliseconds: number): Promise<void> {
+    try {
+      await HeldFileRetry.runAsync(() => rm(file, { force: true }), pauseMilliseconds);
+    }
+    catch (error) {
+      diagnostics.write(Resources.formatTemporaryBackupNotRemoved(file, String(error)));
     }
   }
 }

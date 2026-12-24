@@ -9,6 +9,8 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { ProcessEnding } from "../../src/models/process-ending.js";
+import { ProcessRecord } from "../../src/models/process-record.js";
 import { ProcessSupervisorFixture } from "../fixtures/process-supervisor.fixture.js";
 import { ProcessTableFixture } from "../fixtures/process-table.fixture.js";
 import { ProgramFixture } from "../fixtures/program.fixture.js";
@@ -19,6 +21,24 @@ import { WindowsProcessApiFixture } from "../fixtures/windows-process-api.fixtur
 
 @TestClass
 export class ProcessEndingTests {
+  @TestMethod
+  public tellsAForcedEndFromOneThatMayHaveLeftAProcessRunning(): void {
+    const record = new ProcessRecord(1, "notes", 5, "node", "/bin/node", "boot", 1, 2, 3, 0);
+    const failure = new Error("The end failed.");
+    const clean = new ProcessEnding(record);
+    const forced = new ProcessEnding(record, [5]);
+    const unsure = [
+      new ProcessEnding(record, [5], [5]), new ProcessEnding(record, [], [], [6]), new ProcessEnding(record, [], [], [], failure),
+      new ProcessEnding(record, [], [], [], undefined, failure)
+    ];
+
+    Assert.areEqual("Ended", ProcessEnding.outcomeOf([clean]));
+    Assert.areEqual("Forced", ProcessEnding.outcomeOf([clean, forced]));
+    Assert.areEqual("MayStillRun,MayStillRun,MayStillRun,MayStillRun", unsure.map(t => ProcessEnding.outcomeOf([forced, t])).join());
+    Assert.areEqual("MayStillRun", ProcessEnding.outcomeOf([]));
+    Assert.areEqual("false,false,true,false,true,false", [clean, forced, ...unsure].map(t => t.isUnended).join());
+  }
+
   @TestMethod
   public async killsTheGroupThatOutlastsAnErrorExitAndReportsWhatStaysOnPosix(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();

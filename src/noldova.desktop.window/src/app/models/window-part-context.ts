@@ -64,6 +64,7 @@ import { NotificationHandle } from "./notification-handle.js";
 import type { PlaceholderContribution } from "./placeholder-contribution.js";
 import { ProductName } from "./product-name.js";
 import type { SearchSourceContribution } from "./search-source-contribution.js";
+import type { SettingNoteAction } from "./setting-note-action.js";
 import type { SettingsPageContribution } from "./settings-page-contribution.js";
 import type { SettingsRow } from "./settings/settings-row.js";
 import { StatusBarItem } from "./status-bar-item.js";
@@ -429,7 +430,7 @@ export class WindowPartContext implements IWindowPartContext {
     }));
   }
 
-  public setSettingNote(setting: string, note: string | null): void {
+  public setSettingNote(setting: string, note: string | null, action: SettingNoteAction | null = null): void {
     return untracked(() => {
       this.requireOwn(setting);
       if (!this.host.declaresSetting(setting))
@@ -440,7 +441,7 @@ export class WindowPartContext implements IWindowPartContext {
         this.notedSettings.delete(setting);
       else
         this.notedSettings.add(setting);
-      this.host.setSettingNote(setting, note);
+      this.host.setSettingNote(setting, note, action);
     });
   }
 
@@ -1036,7 +1037,7 @@ export class WindowPartContext implements IWindowPartContext {
         this.host.setViewBadge(view, null);
       this.badgedViews.clear();
       for (const setting of [...this.notedSettings])
-        this.host.setSettingNote(setting, null);
+        this.host.setSettingNote(setting, null, null);
       this.notedSettings.clear();
       for (const [key, marks] of this.workingTabs) {
         marks.clear();

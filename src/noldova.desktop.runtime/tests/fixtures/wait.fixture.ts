@@ -8,6 +8,8 @@
 
 import { setTimeout as delay } from "node:timers/promises";
 
+import { TestStepFixture } from "./test-step.fixture.js";
+
 export class WaitFixture {
   private static readonly INTERVAL: number = 25;
 
@@ -19,6 +21,13 @@ export class WaitFixture {
       await delay(intervalMilliseconds);
     }
     return true;
+  }
+
+  public static reachAsync(step: string, condition: () => boolean): Promise<void> {
+    return new TestStepFixture().runAsync(step, async () => {
+      while (!condition())
+        await delay(WaitFixture.INTERVAL);
+    });
   }
 
   public static async isPendingAsync(promise: Promise<unknown>): Promise<boolean> {

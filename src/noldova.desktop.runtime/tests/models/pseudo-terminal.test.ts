@@ -11,7 +11,7 @@ import { constants } from "node:os";
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ForegroundProcess, PseudoTerminal } from "@noldova/desktop.runtime";
+import { ForegroundProcess, PseudoTerminal, PseudoTerminalStopOutcome } from "@noldova/desktop.runtime";
 
 import { PseudoTerminalHandleFixture } from "../fixtures/pseudo-terminal-handle.fixture.js";
 
@@ -234,5 +234,23 @@ export class PseudoTerminalTests {
     Assert.areEqual(first, second);
     Assert.isFalse(await second);
     Assert.areEqual(1, asked);
+  }
+
+  @TestMethod
+  public async tellsHowTheStopEndedOnlyOnceItHasEnded(): Promise<void> {
+    const ended = PseudoTerminalTests.create(new PseudoTerminalHandleFixture());
+    const unknown = PseudoTerminalTests.create(new PseudoTerminalHandleFixture(), async () => false);
+    const failed = PseudoTerminalTests.create(new PseudoTerminalHandleFixture(), () => Promise.reject(new Error("The stop failed.")));
+    const known = new PseudoTerminal(new PseudoTerminalHandleFixture(), "/bin/bash", new Date(0), async () => false, undefined, undefined, null, undefined, undefined,
+      () => PseudoTerminalStopOutcome.Forced);
+    const terminals = [ended, unknown, failed, known];
+
+    const stops = terminals.map(t => t.stopAsync());
+    const before = terminals.map(t => String(t.stopOutcome)).join();
+    const answers = await Promise.allSettled(stops);
+
+    Assert.areEqual("null,null,null,null", before);
+    Assert.areEqual("fulfilled,fulfilled,rejected,fulfilled", answers.map(t => t.status).join());
+    Assert.areEqual("Ended,MayStillRun,MayStillRun,Forced", terminals.map(t => t.stopOutcome).join());
   }
 }
