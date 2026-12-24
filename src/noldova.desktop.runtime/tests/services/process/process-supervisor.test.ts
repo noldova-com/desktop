@@ -1049,7 +1049,7 @@ export class NodePtyTerminalsTests {
         writeFileSync("freeing.txt", String(process.pid));
         renameSync("freeing.txt", "freed.txt");
       }
-      setTimeout(() => undefined, 60_000);`);
+      setInterval(() => process.uptime() > 60 && process.exit(), 1000);`);
     await writeFile(path.join(folder.path, "lines.txt"), `${"line\r\n".repeat(500)}the last line\r\n`);
     const terminal = await ProcessSupervisorFixture.create(settings).startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE,
       NodePtyTerminalsTests.requestLine(folder.path, "/d /q /k", {}));
