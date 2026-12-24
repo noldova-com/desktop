@@ -21,6 +21,8 @@ export class WebViewFocusHold {
   private isOnlyLoad: boolean = false;
   private isWanted: boolean = false;
   private loader: string | null = null;
+  private askedUrl: string | null = null;
+  private request: number | null = null;
   private waits: number = 0;
 
   public constructor(waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>) {
@@ -48,9 +50,11 @@ export class WebViewFocusHold {
     this.end(guest);
   }
 
-  public async endForLoadAsync(guest: IWebViewContents): Promise<void> {
+  public async endForLoadAsync(guest: IWebViewContents, url: string): Promise<void> {
+    this.isOnlyLoad = !this.isLoading;
     this.isLoading = true;
-    this.isOnlyLoad = false;
+    this.askedUrl = url;
+    this.request = null;
     this.isWanted = false;
     this.loader = null;
     this.end(guest);
@@ -59,15 +63,23 @@ export class WebViewFocusHold {
     this.waits -= 1;
   }
 
-  public noteStart(guest: IWebViewContents): void {
-    this.isOnlyLoad = !this.isLoading;
+  public noteStart(guest: IWebViewContents, url: string): void {
+    if (url === this.askedUrl)
+      this.askedUrl = null;
+    else
+      this.isOnlyLoad = !this.isLoading;
+    this.request = null;
     this.isLoading = true;
     this.isLeaving = true;
     this.end(guest);
   }
 
-  public noteRefused(guest: IWebViewContents): void {
-    if (!this.isOnlyLoad)
+  public noteRequest(request: number): void {
+    this.request = request;
+  }
+
+  public noteRefused(guest: IWebViewContents, request: number | null): void {
+    if (!this.isOnlyLoad || this.request !== request)
       return;
     this.isLeaving = false;
     this.endLoad(guest);
@@ -103,6 +115,8 @@ export class WebViewFocusHold {
     this.isLeaving = false;
     this.isWanted = false;
     this.loader = null;
+    this.askedUrl = null;
+    this.request = null;
   }
 
   private endLoad(guest: IWebViewContents): void {
@@ -111,6 +125,7 @@ export class WebViewFocusHold {
     const isWanted = this.isWanted;
     this.isLoading = false;
     this.isWanted = false;
+    this.askedUrl = null;
     if (isWanted)
       void this.holdAsync(guest);
   }

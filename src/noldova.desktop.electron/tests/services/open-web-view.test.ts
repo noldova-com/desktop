@@ -5722,6 +5722,49 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("link", "https://example.com/next", true)
+  @TestData("link", "https://example.com/next", false)
+  @TestData("address", "https://example.com/next", true)
+  @TestData("address", "https://example.com/next", false)
+  @TestData("address", "https://example.com", true)
+  @TestData("back", "https://example.com/first", true)
+  @TestData("reload", "https://example.com/second", false)
+  public async holdsThePagesFocusAgainAfterALoadIsRefusedAtItsRequestOnAPageThatStillLoads(kind: string, url: string, isRedirect: boolean): Promise<void> {
+    const harness = await OpenWebViewTests.holdFocusAsync();
+    const { contents, open, session } = harness;
+    contents.loading = true;
+    if (kind === "address")
+      await open.navigateAsync(url);
+    if (kind === "back")
+      await open.actAsync(WebViewAction.Back);
+    if (kind === "reload")
+      await open.actAsync(WebViewAction.Reload);
+    const address = new URL(url).href;
+    contents.emit("did-start-navigation", { url: address, isMainFrame: true, isSameDocument: false });
+    const page: IWebViewRequest = { id: 1, url: address, webContentsId: 7, resourceType: "mainFrame" };
+    if (!isRedirect)
+      session.addresses.set("example.com", ["10.0.0.1"]);
+    const answers = [await OpenWebViewTests.allowsAsync(open, page)];
+    if (isRedirect) {
+      open.noteRedirect({ id: page.id, url: address, redirectURL: "https://example.org/" });
+      answers.push(await OpenWebViewTests.allowsAsync(open, { ...page, url: "https://example.org/" }));
+    }
+    const before = OpenWebViewTests.readHolds(contents);
+    await OpenWebViewTests.clickAsync(harness, 2);
+
+    Assert.areEqual(isRedirect ? "true,false" : "false", answers.join(","));
+    Assert.areEqual("true,false|true,false,true", `${before}|${OpenWebViewTests.readHolds(contents)}`);
+  }
+
+  @TestMethod
+  public async refusesAPagesRequestBeforeTheViewHasItsWebContents(): Promise<void> {
+    const { open } = new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS);
+    open.setAllowedOrigins(["https://example.com"]);
+
+    Assert.isFalse(await OpenWebViewTests.allowsAsync(open, { id: 1, url: "https://example.org/", resourceType: "mainFrame" }));
+  }
+
+  @TestMethod
   public async keepsThePagesFocusHoldOffWhenItLoadsADroppedAddressAgainUntilThatPageIsShown(): Promise<void> {
     const harness = await OpenWebViewTests.holdFocusAsync();
     const { contents, open } = harness;

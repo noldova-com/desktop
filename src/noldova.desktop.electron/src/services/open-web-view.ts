@@ -657,6 +657,7 @@ export class OpenWebView implements IWebViewPressTarget {
       this.askedLoad = null;
     if (isPage && (!isRedirect || this.pageLoad?.id === request.id)) {
       this.pageLoad = request;
+      this.focus.noteRequest(request.id);
       this.printGuard.noteLeave(request.id);
     }
     const policy = isPage && isRedirect
@@ -682,7 +683,7 @@ export class OpenWebView implements IWebViewPressTarget {
     if (!answer.cancel && this.guest === guest && (isAdmitted || this.admits(request, isPage ? policy : this.policy)))
       return answer;
     this.endRequest(request.id);
-    this.endAskedLoad(request.id);
+    this.endRefusedLoad(request.id);
     return { cancel: true };
   }
 
@@ -1728,7 +1729,7 @@ export class OpenWebView implements IWebViewPressTarget {
 
   private async leavesAsync(guest: IWebViewContents, url: string, policy: WebViewNavigationPolicy): Promise<boolean> {
     if (this.guest === guest)
-      await this.focus.endForLoadAsync(guest);
+      await this.focus.endForLoadAsync(guest, new URL(url).href);
     const isPermitted = this.permits(url, policy);
     if (!isPermitted && this.guest === guest)
       this.focus.noteStop(guest);
@@ -1770,8 +1771,14 @@ export class OpenWebView implements IWebViewPressTarget {
       && (policy === this.policy || this.check.allowsConnection(url, this.policy.origins, t)));
   }
 
+  private endRefusedLoad(requestId: number): void {
+    this.endAskedLoad(requestId);
+    if (!Object.isNull(this.guest))
+      this.focus.noteRefused(this.guest, requestId);
+  }
+
   private refuseLoad(request: IWebViewRequest, isRedirect: boolean): void {
-    this.endAskedLoad(request.id);
+    this.endRefusedLoad(request.id);
     if (request.resourceType === Resources.mainFrameResource)
       this.answerInOrder(this.guest, null, () => this.emitRefusedNavigation(request.url, isRedirect, false));
     if (request.resourceType === Resources.subFrameResource)
@@ -1801,7 +1808,7 @@ export class OpenWebView implements IWebViewPressTarget {
     }
     navigation.preventDefault();
     if (navigation.isMainFrame) {
-      this.focus.noteRefused(guest);
+      this.focus.noteRefused(guest, null);
       this.answerInOrder(guest, this.readLink(guest, navigation.url), isFromPress => this.emitRefusedNavigation(navigation.url, false, isFromPress));
     }
     else
@@ -1852,7 +1859,7 @@ export class OpenWebView implements IWebViewPressTarget {
     }
     if (this.isBound(guest) && navigation.isMainFrame && !navigation.isSameDocument) {
       this.isNavigating = true;
-      this.focus.noteStart(guest);
+      this.focus.noteStart(guest, navigation.url);
     }
     if (this.isBound(guest) && navigation.isMainFrame && !navigation.isSameDocument && OpenWebView.isSourceDocument(navigation.url))
       this.answerInOrder(guest, null, () => this.emitRefusedNavigation(navigation.url, false, false));
