@@ -3007,6 +3007,16 @@ export interface IApplicationHost {
   on(event: "before-quit", listener: (event: IPreventableEvent) => void): unknown;
 
   /**
+   * Listens for a helper process of Chromium's, such as its GPU process, that
+   * ended or couldn't start. A window's page isn't one.
+   *
+   * @param event The event's name.
+   * @param listener Called with Electron's event and what is known of the process.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "child-process-gone", listener: (event: unknown, details: IChildProcessGoneDetails) => void): unknown;
+
+  /**
    * Listens for each web contents the application creates, its windows', its
    * web views' and any other, before it loads anything.
    *
@@ -3048,11 +3058,24 @@ export interface IDeviceChooserContents {
 }
 
 /**
+ * A helper process of Chromium's that ended or couldn't start, as Electron's
+ * `child-process-gone` event describes it.
+ */
+export interface IChildProcessGoneDetails {
+  /** The process's type, such as `GPU` or `Utility`. */
+  readonly type: string;
+
+  /** Why it is gone, such as `killed`, `crashed` or `launch-failed`. */
+  readonly reason: string;
+}
+
+/**
  * Chromium's command line, as Electron's `app.commandLine` provides it.
  */
 export interface ICommandLineHost {
   /**
-   * Adds a switch to Chromium's command line, before the application is ready.
+   * Adds a switch to Chromium's command line, before the application is ready
+   * unless Chromium reads the switch each time it needs it.
    *
    * @param name The switch's name, without its leading dashes.
    * @param value The switch's value, if it takes one.
@@ -3066,6 +3089,22 @@ export interface ICommandLineHost {
    * ```
    */
   appendSwitch(name: string, value?: string): void;
+
+  /**
+   * Takes a switch away from Chromium's command line, which has an effect only
+   * on a switch Chromium reads each time it needs it.
+   *
+   * @param name The switch's name, without its leading dashes.
+   * @example
+   * ```ts
+   * import type { IApplicationHost } from "@noldova/desktop.electron";
+   *
+   * export function limitGraphicsCrashes(app: IApplicationHost): void {
+   *   app.commandLine.removeSwitch("disable-gpu-process-crash-limit");
+   * }
+   * ```
+   */
+  removeSwitch(name: string): void;
 
   /**
    * Reads a switch's value from Chromium's command line, such as one the person started the application with.

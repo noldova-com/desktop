@@ -17,6 +17,8 @@ import { FakePreventableEvent } from "./fake-preventable-event.fixture.js";
 import { ListenerRegistry } from "./listener-registry.fixture.js";
 
 export class FakeApplicationHost implements IApplicationHost {
+  private static readonly READ_EACH_TIME: string = "disable-gpu-process-crash-limit";
+
   private readonly listeners: ListenerRegistry = new ListenerRegistry();
   private readonly readiness: PromiseWithResolvers<void> = Promise.withResolvers<void>();
 
@@ -35,7 +37,8 @@ export class FakeApplicationHost implements IApplicationHost {
   public isReady: boolean = false;
   public readonly switches: Map<string, string> = new Map();
   public readonly commandLine: ICommandLineHost = {
-    appendSwitch: (name, value) => void this.calls.push(this.refuseAfterReady(`appendSwitch ${name} ${value}`)),
+    appendSwitch: (name, value) => void this.calls.push(name === FakeApplicationHost.READ_EACH_TIME ? `appendSwitch ${name}` : this.refuseAfterReady(`appendSwitch ${name} ${value}`)),
+    removeSwitch: name => void this.calls.push(`removeSwitch ${name}`),
     getSwitchValue: name => this.switches.get(name) ?? String.empty
   };
 

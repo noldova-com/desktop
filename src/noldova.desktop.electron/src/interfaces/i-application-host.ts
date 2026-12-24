@@ -10,6 +10,7 @@ import type { Task } from "electron";
 
 import type { JsonObject } from "@noldova/context.json";
 
+import type { IChildProcessGoneDetails } from "./i-child-process-gone-details.js";
 import type { ICommandLineHost } from "./i-command-line-host.js";
 import type { IDeviceChooserContents } from "./i-device-chooser-contents.js";
 import type { IDockHost } from "./i-dock-host.js";
@@ -41,5 +42,6 @@ export interface IApplicationHost {
   on(event: "open-file", listener: (event: IPreventableEvent, path: string) => void): unknown;
   on(event: "will-quit", listener: () => void): unknown;
   on(event: "before-quit", listener: (event: IPreventableEvent) => void): unknown;
+  on(event: "child-process-gone", listener: (event: unknown, details: IChildProcessGoneDetails) => void): unknown;
   on(event: "web-contents-created", listener: (event: unknown, contents: IDeviceChooserContents) => void): unknown;
 }

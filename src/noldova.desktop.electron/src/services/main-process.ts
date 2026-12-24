@@ -67,6 +67,7 @@ import { ApplicationMenu } from "./application-menu.js";
 import { DeviceSettingFollower } from "./device-setting-follower.js";
 import { DeviceState } from "./device-state.js";
 import { FileOriginStorage } from "./file-origin-storage.js";
+import { GraphicsStarts } from "./graphics-starts.js";
 import { InstallFolderMove } from "./install-folder-move.js";
 import { IpcRouter } from "./ipc-router.js";
 import { KeepAwakeController } from "./keep-awake-controller.js";
@@ -463,6 +464,10 @@ export class MainProcess {
       if (!this.keepsRunningWithoutWindows())
         app.quit();
     });
+    if (this.options.settings.platform === Resources.linuxPlatform) {
+      const starts = new GraphicsStarts(app.commandLine, t => delay(t), () => void this.quitWithoutGraphicsAsync());
+      app.on(Resources.childProcessGoneEvent, (_event, details) => starts.note(details));
+    }
     app.on(Resources.willQuitEvent, () => {
       this.release();
       this.startup.close();
@@ -822,6 +827,14 @@ export class MainProcess {
   private openWaiting(command: CommandRun): void {
     this.reopen();
     this.windows.last?.giveCommand(command);
+  }
+
+  private async quitWithoutGraphicsAsync(): Promise<void> {
+    if (this.phase.isExiting)
+      return;
+    this.options.log.write(Resources.graphicsLostRecord);
+    await Promise.race([Promise.allSettled([this.quits.stopIdleRuntimeAsync()]), delay(Resources.graphicsRuntimeStopTimeout)]);
+    this.exitNow();
   }
 
   private exitNow(): void {

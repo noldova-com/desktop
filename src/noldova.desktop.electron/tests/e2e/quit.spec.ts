@@ -35,6 +35,10 @@ async function waitForExitAsync(mainProcess: MainProcessFixture): Promise<number
   });
 }
 
+async function waitForCloseAsync(mainProcess: MainProcessFixture): Promise<number | null> {
+  return await new Promise<number | null>(resolve => mainProcess.application.process().once("close", resolve));
+}
+
 test.describe("quitting on macOS while the system doesn't answer a closed folder watch", () => {
   test.skip(process.platform !== "darwin", "Only on macOS does closing a folder watch wait for the system.");
 
@@ -52,6 +56,29 @@ test.describe("quitting on macOS while the system doesn't answer a closed folder
 
     expect(await mainProcess.closeAsync()).toBe(0);
   });
+});
+
+test.describe("stopping every process of the app at once on Linux, as at logout", () => {
+  const graphicsLost = /^main: \S+ Chromium's GPU process can't start any more, as when the system stops every process of the app at once, so the app quits\.$/;
+  const savesToEndedPage = /^main: (?:Error sending from webContents: {2}Error: Render frame was disposed before WebFrameMain could be accessed|(?:\S+\s{4})?at )/;
+  test.skip(process.platform !== "linux", "Only Linux starts Chromium's processes from one that such a stop ends too.");
+
+  for (const signal of ["SIGTERM", "SIGHUP"] as const)
+    test(`${signal} to the app's process group ends it as a quit does, with the runtime`, async ({ mainProcess }) => {
+      await expect(mainProcess.window.locator("nol-tab[data-tab-key=\"document/notes.note/2\"]")).toBeVisible();
+      const runtime = await mainProcess.readRuntimeProcessIdAsync() ?? 0;
+      const group = mainProcess.application.process().pid ?? 0;
+      expect(MainProcessFixture.isAlive(runtime)).toBe(true);
+      expect(group).toBeGreaterThan(1);
+      const closed = waitForCloseAsync(mainProcess);
+
+      process.kill(-group, signal);
+
+      expect(await closed).toBe(0);
+      await expect.poll(() => MainProcessFixture.isAlive(runtime), { timeout: 30_000 }).toBe(false);
+      expect(mainProcess.acceptFailures(graphicsLost)).toHaveLength(1);
+      mainProcess.acceptFailures(savesToEndedPage);
+    });
 });
 
 test.describe("quitting while a module works", () => {
