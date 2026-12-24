@@ -55,6 +55,8 @@ test.describe("quitting on macOS while the system doesn't answer a closed folder
 });
 
 test.describe("stopping every process of the app at once on Linux, as at logout", () => {
+  const graphicsLost = /^main: \S+ Chromium's GPU process can't start any more, as when the system stops every process of the app at once, so the app quits\.$/;
+  const savesToEndedPage = /^main: (?:Error sending from webContents: {2}Error: Render frame was disposed before WebFrameMain could be accessed|\s*at )/;
   test.skip(process.platform !== "linux", "Only Linux starts Chromium's processes from one that such a stop ends too.");
 
   for (const signal of ["SIGTERM", "SIGHUP"] as const)
@@ -70,6 +72,9 @@ test.describe("stopping every process of the app at once on Linux, as at logout"
 
       expect(await exited).toBe(0);
       await expect.poll(() => MainProcessFixture.isAlive(runtime), { timeout: 30_000 }).toBe(false);
+      await expect.poll(() => mainProcess.failures.filter(t => graphicsLost.test(t)).length).toBe(1);
+      mainProcess.acceptFailures(graphicsLost);
+      mainProcess.acceptFailures(savesToEndedPage);
     });
 });
 
