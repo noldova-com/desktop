@@ -744,6 +744,7 @@ A module keeps its tokens, keys and passwords in this machine's secret store, as
   Until then a crash would lose the key, and with it what it encrypted, so the main process answers a save only once that file holds a key.
   A save in the first seconds of the very first start therefore takes that long; every later start has the key already.
   When the key isn't there after 30 seconds, the save fails as `Unprotected`, and the log says why.
+  The main process can only see that the file holds a key, not that it is the one in use: when Windows can no longer open an old key there, `safeStorage` replaces it, and a crash in the seconds before the new key is written loses what was saved in them.
 - A save or a read waits until the keyring has answered, however long the person takes, such as to type the keyring's password; the app's start doesn't wait for it, since the runtime activates its modules before the main process connects.
   A window's or the command line's request to save or remove a secret still ends after 10 minutes, like any request, or when it is cancelled, as by closing its window; the save or remove is then never done, so what the window or the command line said stays true, and an earlier save that waits is written instead.
   Meanwhile the window, the settings and every other call go on, and a quit, an update or a closed window doesn't wait: once the main process or the runtime ends, what still waits fails as `NotConnected`, and what was saved before stays.
