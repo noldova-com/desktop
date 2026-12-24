@@ -2580,12 +2580,12 @@ export class Resources {
     return `The runtime of ${dataDirectory} could not prepare for the update: ${message}`;
   }
 
-  public static formatUpdateUnsaved(dataDirectory: string, problems: string): string {
-    return `Not everything of ${dataDirectory} was saved: ${problems}`;
+  public static formatUpdateUnsaved(problems: string): string {
+    return `Not everything was saved: ${problems}`;
   }
 
   public static formatProcessesNotExited(processes: string, seconds: number): string {
-    return `These processes did not exit within ${seconds} seconds: ${processes}`;
+    return `These programs were still running after ${seconds} seconds: ${processes}.`;
   }
 
   public static formatUpdateSavedUnsent(message: string): string {

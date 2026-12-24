@@ -515,7 +515,7 @@ export class UpdateStopTests {
 
       const failure = await this.failAsync(installation, ProcessesNotExitedException);
 
-      Assert.areEqual("These processes did not exit within 10 seconds: main 4140", failure.message);
+      Assert.areEqual("These programs were still running after 10 seconds: main 4140.", failure.message);
       Assert.isFalse(existsSync(installation.barrierFile));
     });
   }
@@ -535,7 +535,7 @@ export class UpdateStopTests {
       const unstopped = await this.failAsync(installation, UpdateRefusedException);
 
       Assert.areEqual(`The runtime of ${first} could not prepare for the update: Noldova Desktop Sample is preparing to install an update.`, refused.message);
-      Assert.areEqual(`Not everything of ${first} was saved: Notes couldn't save; A cli client did not answer in time.`, unsaved.message);
+      Assert.areEqual("Not everything was saved: Notes couldn't save; A cli client did not answer in time.", unsaved.message);
       Assert.areEqual(`The runtime of ${first} could not prepare for the update: Noldova Desktop Sample is preparing to install an update.`, unstopped.message);
       Assert.isFalse(existsSync(installation.barrierFile));
     });
@@ -545,7 +545,7 @@ export class UpdateStopTests {
   public failsAndLetsEverythingResumeWhenAProcessDoesNotExitInTimeOrCannotBeChecked(): Promise<void> {
     return this.runAsync(async (installation, folder) => {
       const first = await this.recordAsync(installation, folder, "first");
-      this.ready(first, [new UpdateProcess(7001, 1500, 1501, "program")]);
+      this.ready(first, [new UpdateProcess(7001, 1500, 1501, "program", "node")]);
       this.presence.running.add(7001);
       const late = await this.failAsync(installation, ProcessesNotExitedException);
       const waited = this.waits.length;
@@ -555,7 +555,7 @@ export class UpdateStopTests {
       this.presence.failure = unreadable;
       const unchecked = await this.failAsync(installation, UpdateStopFailedUnexpectedlyException);
 
-      Assert.areEqual("These processes did not exit within 28 seconds: program 7001", late.message);
+      Assert.areEqual("These programs were still running after 28 seconds: node.", late.message);
       Assert.areEqual(112, waited);
       Assert.areEqual("The update stopped on an unexpected error.", unchecked.message);
       Assert.areEqual(unreadable, unchecked.cause);

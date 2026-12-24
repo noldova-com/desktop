@@ -26,6 +26,17 @@ export class UpdateProcessTests {
   }
 
   @TestMethod
+  public keepsAKnownNameOnTheWire(): void {
+    const text = "{\"processId\":4188,\"earliest\":1600,\"latest\":1601,\"role\":\"program\",\"name\":\"node\"}";
+
+    const process = UpdateProcess.fromJson(JsonReader.parse(text).toJson());
+
+    Assert.areEqual("node", process.name);
+    Assert.areEqual(text, JSON.stringify(process.toJson()));
+    Assert.isNull(new UpdateProcess(4188, 1600, 1601, "program").name);
+  }
+
+  @TestMethod
   public rejectsAnInvalidIdStartRangeOrRole(): void {
     Assert.areEqual("processId", Assert.throws(() => new UpdateProcess(0, 1, 1, "cli"), ArgumentOutOfRangeException).parameterName);
     Assert.areEqual("latest", Assert.throws(() => new UpdateProcess(1, 2, 1, "cli"), ArgumentOutOfRangeException).parameterName);

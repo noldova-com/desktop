@@ -171,7 +171,7 @@ export class ProcessSupervisor {
   }
 
   public get updateProcesses(): readonly UpdateProcess[] {
-    return [...this.running.values(), ...this.kept.keys()].map(t => new UpdateProcess(t.record.processId, t.record.requested, t.record.started, Resources.programRole));
+    return [...this.running.values(), ...this.kept.keys()].map(t => new UpdateProcess(t.record.processId, t.record.requested, t.record.started, Resources.programRole, path.basename(t.record.program)));
   }
 
   public pause(): void {

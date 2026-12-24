@@ -13475,7 +13475,8 @@ export declare class DatabasesNotBackedUpException extends UpdateStopException {
 }
 
 /**
- * The exception thrown when processes do not exit in time; its message lists them.
+ * The exception thrown when processes do not exit in time; its message lists them by name, or by role and process id when
+ * the name isn't known.
  */
 export declare class ProcessesNotExitedException extends UpdateStopException {
   /**
