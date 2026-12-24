@@ -3121,6 +3121,10 @@ export class Resources {
     return `It was no longer running, and nothing showed that processes ${processIds.join(", ")} were what it started, so they were left running.`;
   }
 
+  public static formatProcessesOfEarlierVersionLeft(processIds: readonly number[]): string {
+    return `The version that started it didn't record whether it ran in a terminal, so processes ${processIds.join(", ")}, which it started, were left running.`;
+  }
+
   public static formatSecretInputSpent(program: string): string {
     return `${program} was given a secret input that an earlier start already took; a secret input serves one start, so create a new one for each.`;
   }

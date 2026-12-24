@@ -798,7 +798,8 @@ export class WindowsProcessEnderTests {
     terminal.add(TerminalConsoleFixture.STARTING, TerminalConsoleFixture.SHELL, 2, TerminalConsoleFixture.SHELL, TerminalConsoleFixture.CONSOLE_PROGRAM);
     terminal.add(TerminalConsoleFixture.EARLIER, TerminalConsoleFixture.HOST, 3);
     terminal.add(TerminalConsoleFixture.LATE, TerminalConsoleFixture.HOST, TerminalConsoleFixture.SEEN_STEP + 10);
-    const ended = [...keepsShell ? [TerminalConsoleFixture.SHELL] : [], TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.STARTING, TerminalConsoleFixture.EARLIER];
+    const ended = [...keepsShell ? [TerminalConsoleFixture.SHELL] : [], TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.STARTING, TerminalConsoleFixture.EARLIER,
+      TerminalConsoleFixture.LATE];
 
     const ending = await terminal.cleanUpAsync();
 
@@ -839,13 +840,16 @@ export class WindowsProcessEnderTests {
   }
 
   @TestMethod
-  public async leavesAndTellsWhatAProgramStartedWhoseRecordDoesNotSayWhetherItWasATerminalOnWindows(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async leavesAndTellsWhatAProgramStartedWhoseRecordDoesNotSayWhetherItWasATerminalOnWindows(keepsShell: boolean): Promise<void> {
     using terminal = new TerminalConsoleFixture();
+    terminal.keepsShell = keepsShell;
     WindowsProcessEnderTests.addOpened(terminal);
 
     const ending = await terminal.cleanUpAsync(null, false);
 
-    Assert.areEqual(String.empty, terminal.signals);
+    Assert.areEqual(keepsShell ? `${TerminalConsoleFixture.SHELL} SIGKILL` : String.empty, terminal.signals);
     Assert.areEqual([TerminalConsoleFixture.PROGRAM, TerminalConsoleFixture.WINDOWED, TerminalConsoleFixture.LAUNCHED, TerminalConsoleFixture.OTHER_WINDOW].join(","), ending.left.join(","));
   }
 

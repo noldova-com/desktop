@@ -160,14 +160,20 @@ export class WindowsProcessEnder implements IProcessEnder {
   private findLeftovers(table: ProcessTable, record: ProcessRecord): readonly [ProcessRecord, readonly ProcessTableEntry[], readonly number[]] {
     const terminal = this.terminals.get(record);
     const takes = terminal?.createFilter(table);
-    const attached = terminal?.findAttached(table).filter(t => t.earliest <= record.seen) ?? [];
+    const attached = terminal?.findAttached(table) ?? [];
     const holder = table.find(record.processId);
-    if (!Object.isUndefined(holder) && record.isStartOf(holder) && WindowsProcessEnder.isRunBy(holder, record))
-      return [record, WindowsProcessEnder.join(table.findTree(holder, takes), attached), []];
+    if (!Object.isUndefined(holder) && record.isStartOf(holder) && WindowsProcessEnder.isRunBy(holder, record)) {
+      const tree = WindowsProcessEnder.join(table.findTree(holder, takes), attached);
+      return [record, tree, Object.isNull(record.isTerminal) ? WindowsProcessEnder.listOthers(table.findTree(holder), tree) : []];
+    }
     const before = holder?.started ?? Number.POSITIVE_INFINITY;
     const orphans = WindowsProcessEnder.join(table.findOrphans(record, record.seen, before, takes), attached);
     const known = table.findOrphans(record, Number.POSITIVE_INFINITY, before, record.isTerminal === true ? takes : undefined);
-    return [record, orphans, known.filter(t => !orphans.includes(t)).map(t => t.processId)];
+    return [record, orphans, WindowsProcessEnder.listOthers(known, orphans)];
+  }
+
+  private static listOthers(known: readonly ProcessTableEntry[], ended: readonly ProcessTableEntry[]): readonly number[] {
+    return known.filter(t => !ended.includes(t)).map(t => t.processId);
   }
 
   private static join(tree: readonly ProcessTableEntry[], others: readonly ProcessTableEntry[]): readonly ProcessTableEntry[] {

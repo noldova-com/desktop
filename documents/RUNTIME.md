@@ -267,7 +267,7 @@ A runtime part starts a program only through its context, and the runtime, not t
   On every platform, before any module activates, a starting runtime ends the recorded programs that are certainly its own, and logs what it leaves running.
   On Windows a program's record also says whether it was started in a pseudo-terminal, and, from the first time the runtime sees it running, which process hosts its console, by id and start.
   So the starting runtime ends a terminal's leftovers by the same rule as a terminal's stop: the console programs attached to that console or still starting are ended, and an app with a window of its own, a window that `start` opened and what they started stay open and aren't logged.
-  When that host isn't known, or its process id belongs to another process by now, only what is still starting counts as the terminal's.
+  When that host isn't known or has ended, or its process id belongs to another process by now, only what is still starting counts as the terminal's.
   What a program outside a terminal started is ended with it.
   A record that an earlier version wrote doesn't say which of the two it was, so what that program started is left running and logged.
   On macOS and Linux, once a program's process group has lost the program, as when the program ends on the hangup of its pseudo-terminal, the starting runtime takes a process left in that group as the program's only if it started at least 1 second, the start time's margin, before the earlier runtime last recorded the program running, which it does every 5 seconds.
