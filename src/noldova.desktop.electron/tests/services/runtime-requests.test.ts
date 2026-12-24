@@ -157,8 +157,8 @@ export class RuntimeRequestsTests {
     const quiet = await RuntimeRequestsTests.requestAsync(electron, event, "desktop.setDoNotDisturb", { isOn: true });
     const noDevice = await RuntimeRequestsTests.requestAsync(lost, event, "desktop.notifications", {});
 
-    const sent = connection.calls.map((t, index) => `${t} ${JSON.stringify(connection.payloads[index])}`).slice(start).filter(t => t.startsWith("desktop.notifications") || t.startsWith("desktop.setDoNotDisturb"));
-    Assert.areEqual(JSON.stringify([`desktop.notifications {"device":"${FakeDeviceIdentity.ID}"}`]), JSON.stringify(sent));
+    const sent = connection.calls.map((t, index) => `${t} ${JSON.stringify(connection.payloads[index])} ${connection.windows[index]}`).slice(start).filter(t => t.startsWith("desktop.notifications") || t.startsWith("desktop.setDoNotDisturb"));
+    Assert.areEqual(JSON.stringify([`desktop.notifications {"device":"${FakeDeviceIdentity.ID}"} ${event.sender.id}`]), JSON.stringify(sent));
     Assert.areEqual("{\"notifications\":[],\"isDoNotDisturb\":true,\"mutedModules\":[\"notes\"],\"sequence\":2}", JSON.stringify(state.payload));
     Assert.areEqual(FailureCode.Unauthorized, quiet.failure?.code);
     Assert.areEqual(FailureCode.Unavailable, noDevice.failure?.code);

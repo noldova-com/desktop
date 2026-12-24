@@ -127,6 +127,7 @@ import { SettingsReadMethod } from "../settings/settings-read-method.js";
 import { SettingsService } from "../settings/settings.service.js";
 import { ShellSettings } from "../settings/shell-settings.js";
 import { UnsavedSettings } from "../settings/unsaved-settings.js";
+import { UnsavedSettingsRecord } from "../settings/unsaved-settings-record.js";
 import { AgentControl } from "../tools/agent-control.js";
 import { ReadWebViewBlockedPortsMethod } from "../web-views/read-web-view-blocked-ports-method.js";
 import { WebViewAnsweredMethod } from "../web-views/web-view-answered-method.js";
@@ -177,6 +178,7 @@ export class RuntimeHost implements IIdleParticipant {
   private readonly environment: NodeJS.ProcessEnv;
   private database: ShellDatabase | null;
   private settings: SettingsService | null = null;
+  private unsaved: UnsavedSettingsRecord | null = null;
   private windowStates: WindowStateStore | null = null;
   private recentCommands: RecentCommandsStore | null = null;
   private processes: ProcessSupervisor | null = null;
@@ -420,6 +422,11 @@ export class RuntimeHost implements IIdleParticipant {
     this.secrets.check(mainProcess);
     this.trash.check(mainProcess);
     this.learnDevice();
+  }
+
+  private tellUnsaved(): void {
+    if (!this.isStopping)
+      void this.unsaved?.tellAsync();
   }
 
   private get keepsTerminalsOnQuit(): boolean {
@@ -760,6 +767,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.settings, new SettingsReadMethod(settings));
     this.methods.register(ShellMethods.readSetting, new SettingReadMethod(settings));
     const unsaved = new UnsavedSettings(this.notifications, this.platform);
+    this.unsaved = new UnsavedSettingsRecord(path.join(this.lock.dataDirectory.logsFolder, Resources.unsavedSettingsFileName), settings, unsaved, this.log.diagnostics);
     this.methods.register(ShellMethods.setSetting, new SettingWriteMethod(settings, unsaved));
     this.methods.register(ShellMethods.resetSetting, new SettingResetMethod(settings, unsaved));
     this.settings = settings;
@@ -769,7 +777,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.readWindowLayout, new WindowStateReadMethod(store, WindowStateKind.Layout));
     this.methods.register(ShellMethods.writeWindowLayout, new WindowStateWriteMethod(store, WindowStateKind.Layout));
     this.methods.register(ShellMethods.forgetWindowState, new WindowStateForgetMethod(store));
-    this.methods.register(ShellMethods.notifications, new NotificationsMethod(this.notifications, this.notificationSettings));
+    this.methods.register(ShellMethods.notifications, new NotificationsMethod(this.notifications, this.notificationSettings, () => this.tellUnsaved()));
     this.methods.register(ShellMethods.postNotification, new PostNotificationMethod(this.notifications, this.modules.notificationPolicy));
     this.methods.register(ShellMethods.dismissNotification, new DismissNotificationMethod(this.notifications));
     this.methods.register(ShellMethods.markNotificationsRead, new MarkNotificationsReadMethod(this.notifications));
@@ -833,6 +841,7 @@ export class RuntimeHost implements IIdleParticipant {
     await steps.runAsync(() => this.processes?.saveRecordsAsync());
     await steps.runAsync(() => this.database?.shellSaves.endAsync());
     await steps.runAsync(() => this.database?.close());
+    await steps.runAsync(() => this.unsaved?.saveAsync());
     await steps.runAsync(() => RuntimeHost.closeAsync(this.log, this.copyRecord));
     await steps.runAsync(() => this.lock.release());
     steps.complete();

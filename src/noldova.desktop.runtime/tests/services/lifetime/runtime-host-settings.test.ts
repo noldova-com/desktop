@@ -6,12 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { FailureCode, NotificationBroadcast, QualifiedName, Request, type Response, SettingKey, SettingValue, ShellEvents, ShellMethods, StopPolicy, StopRequest } from "@noldova/desktop.protocol";
+import { FailureCode, NotificationBroadcast, NotificationState, NotificationsQuery, QualifiedName, Request, type Response, SettingKey, SettingValue, ShellEvents, ShellMethods, StopPolicy, StopRequest } from "@noldova/desktop.protocol";
 import { PermissionDecision, PermissionOption, type PermissionOutcome, RuntimeBuild, type RuntimeHost, ToolDescriptor, ToolRisk, ToolSession } from "@noldova/desktop.runtime";
 
 import { ShellSaves } from "../../../src/services/database/shell-saves.js";
@@ -73,6 +75,44 @@ export class RuntimeHostSettingsTests {
       const notices = events.filter(t => t.name.equals(ShellEvents.notifications)).flatMap(t => NotificationBroadcast.fromJson(t.payload).notifications);
       Assert.areEqual("desktop.settingNotSaved: Back to the last saved value: Mode (Appearance).", [...new Set(notices.map(t => `${t.post.kind.text}: ${String(t.post.text)}`))].join("|"));
       Assert.isTrue(RuntimeHostSettingsTests.readMode(fixture) !== "\"Dark\"");
+    });
+  }
+
+  @TestMethod
+  public tellsTheNextStartOnceOfAChangeThatFailedToSaveAtTheStop(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      using held = new HeldWriterFixture();
+      const record = path.join(fixture.dataDirectory.logsFolder, "unsaved-settings.json");
+      const first = await fixture.startAsync(30_000, await fixture.writeModulesAsync([]));
+      const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      await RuntimeHostSettingsTests.changeAndStopAsync(connection, held);
+      held.fail();
+      held.release();
+      await first.waitForStopAsync();
+      held.recover();
+      const isKept = existsSync(record);
+
+      const next = await fixture.startAsync(30_000, await fixture.writeModulesAsync([]));
+      await fixture.handshakeAsync("cli", RuntimeBuild.identity);
+      const isKeptForACommandLine = existsSync(record);
+      const app = (await fixture.handshakeAsync("main", RuntimeBuild.identity)).connection;
+      const query = new NotificationsQuery("laptop").toJson();
+      const read = async (id: string, window?: number): Promise<NotificationState> => {
+        app.sendMessages(new Request(id, ShellMethods.notifications, query, undefined, window));
+        return NotificationState.fromJson((await app.readAnswerAsync(id)).payload);
+      };
+      await read("main:1");
+      const isKeptForTheTray = existsSync(record);
+      const firstRead = await read("main:2", 1);
+      const isTold = await WaitFixture.untilAsync(() => next.notifications.list.notifications.length === 1, RuntimeHostSettingsTests.WAIT_LIMIT, 1);
+      const isNew = next.notifications.list.notifications.every(t => t.sequence > firstRead.sequence);
+      await read("main:3", 1);
+      const told = next.notifications.list.notifications.map(t => `${t.post.title}: ${String(t.post.text)}`).join("|");
+      next.requestStop("test");
+      await next.waitForStopAsync();
+
+      Assert.areEqual("true true true 0 true true false", [isKept, isKeptForACommandLine, isKeptForTheTray, firstRead.notifications.length, isTold, isNew, existsSync(record)].join(" "));
+      Assert.areEqual("Couldn't save a setting: Back to the last saved value: Mode (Appearance).", told);
     });
   }
 

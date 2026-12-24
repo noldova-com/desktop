@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { KeyText, NotificationPost, NotificationSeverity, type SettingDefinition, type SettingKey, ShellNotifications } from "@noldova/desktop.protocol";
+import { KeyText, NotificationPost, NotificationSeverity, type QualifiedName, type SettingDefinition, type SettingKey, ShellNotifications } from "@noldova/desktop.protocol";
 
 import { Resources } from "../../resources.js";
 import type { NotificationCenter } from "../notifications/notification-center.js";
@@ -16,6 +16,7 @@ export class UnsavedSettings {
   private readonly notifications: NotificationCenter;
   private readonly platform: string;
   private readonly names: Map<string, string> = new Map();
+  private readonly failed: Map<string, SettingKey> = new Map();
   private notice: string = String.empty;
 
   public constructor(notifications: NotificationCenter, platform: string) {
@@ -23,12 +24,27 @@ export class UnsavedSettings {
     this.platform = platform;
   }
 
+  public get unread(): readonly SettingKey[] {
+    return this.notifications.find(this.notice)?.isRead === false ? [...this.failed.values()] : [];
+  }
+
   public add(definition: SettingDefinition, key: SettingKey): void {
-    this.names.set(UnsavedSettings.identify(key), Resources.formatUnsavedSetting(KeyText.format(definition.title, this.platform), definition.page));
+    this.failed.set(UnsavedSettings.identify(key), key);
+    this.tell([key], () => definition);
+  }
+
+  public tell(keys: readonly SettingKey[], define: (name: QualifiedName) => SettingDefinition): void {
+    if (keys.length === 0)
+      return;
+    for (const key of keys) {
+      const definition = define(key.name);
+      this.names.set(UnsavedSettings.identify(key), Resources.formatUnsavedSetting(KeyText.format(definition.title, this.platform), definition.page));
+    }
     this.notice = this.notifications.post(this.describe());
   }
 
   public remove(key: SettingKey): void {
+    this.failed.delete(UnsavedSettings.identify(key));
     if (!this.names.delete(UnsavedSettings.identify(key)))
       return;
     if (this.names.size === 0)
