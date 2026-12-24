@@ -23,6 +23,7 @@ import { CommandContribution } from "../../../../src/app/models/command-contribu
 import type { IWindowPartContext } from "../../../../src/app/interfaces/i-window-part-context";
 import { WindowPartFailureException } from "../../../../src/app/exceptions/window-part-failure.exception";
 import { ModuleFailure } from "../../../../src/app/models/module-failure";
+import { SettingNoteAction } from "../../../../src/app/models/setting-note-action";
 import { SettingsPageContribution } from "../../../../src/app/models/settings-page-contribution";
 import { SettingsPageEntry } from "../../../../src/app/models/settings/settings-page-entry";
 import { SettingsRow } from "../../../../src/app/models/settings/settings-row";
@@ -1206,10 +1207,10 @@ describe("SettingsComponent", () => {
     await searchAsync("greeting");
     const note = (): string | null | undefined => element().querySelector("[data-setting='clock.greeting'] .nol-setting-row-note")?.textContent;
     const before = note();
-    TestBed.inject(SettingNoteService).set("clock.greeting", "Said at noon.");
+    TestBed.inject(SettingNoteService).set("clock.greeting", "Said at noon.", null);
     fixture.detectChanges();
     const during = note();
-    TestBed.inject(SettingNoteService).set("clock.greeting", null);
+    TestBed.inject(SettingNoteService).set("clock.greeting", null, null);
     fixture.detectChanges();
 
     expect([before, during, note()]).toEqual([undefined, "Said at noon.", undefined]);
@@ -1264,6 +1265,28 @@ describe("SettingsComponent", () => {
 
     expect(off).toEqual(["desktop.trayIcon"]);
     expect([...element().querySelectorAll(selector)].map(t => t.getAttribute("data-setting"))).toEqual(["desktop.trayIcon", "desktop.hideDockWithoutWindows"]);
+  });
+
+  it("runs the command of a line's button, and disables the button while the command is not registered", async () => {
+    const runs: string[] = [];
+    render();
+    await fixture.whenStable();
+    await searchAsync("greeting");
+    TestBed.inject(SettingNoteService).set("clock.greeting", "Said at noon.", new SettingNoteAction("Say again", "clock.sayAgain"));
+    fixture.detectChanges();
+    const isDisabled = (): boolean => DomFixture.oneOf(element(), "[data-setting='clock.greeting'] .nol-setting-row-note button", HTMLButtonElement).disabled;
+    const before = isDisabled();
+    TestBed.inject(CommandService).setCommands([new CommandContribution("clock.sayAgain", "Say again", null, null, async () => {
+      runs.push("clock.sayAgain");
+      return null;
+    })]);
+    fixture.detectChanges();
+    const after = isDisabled();
+    await page.getByRole("button", { name: "Say again", exact: true }).click();
+
+    expect([before, after]).toEqual([true, false]);
+    expect(runs).toEqual(["clock.sayAgain"]);
+    expect(settings.calls).toEqual([]);
   });
 
   it("runs an action's command from its row, stores nothing, and finds the row by its label", async () => {

@@ -15,7 +15,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { FailureCode } from "@noldova/desktop.protocol";
 import {
   LastingPseudoTerminalOptions, MethodFailureException, PosixProcessApi, ProcessClock, ProcessStartFailedException, ProcessSupervisor, PseudoTerminalKeyTakenException,
-  PseudoTerminalNotFoundException, PseudoTerminalRequest, UpdatePreparingException, WindowsProcessApi
+  PseudoTerminalNotFoundException, PseudoTerminalRequest, PseudoTerminalStopOutcome, UpdatePreparingException, WindowsProcessApi
 } from "@noldova/desktop.runtime";
 
 import type { ITerminalHostConnector } from "../../../src/interfaces/i-terminal-host-connector.js";
@@ -96,6 +96,25 @@ export class LastingPseudoTerminalsTests {
     await processes.stopAllAsync();
 
     Assert.isTrue(isEnded);
+    Assert.areEqual(PseudoTerminalStopOutcome.MayStillRun, started.stopOutcome);
+  }
+
+  @TestMethod
+  public async answersAStopAsBeforeAndTellsWhetherTheTerminalHostHadToForceIt(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const ender = new RecordingProcessEnderFixture();
+    await using host = await HeldTerminalLinkFixture.createAsync(ender);
+    const processes = LastingPseudoTerminalsTests.create(settings, host);
+    const first = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, LastingPseudoTerminalsTests.request(host, "shell-1"));
+    const second = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, LastingPseudoTerminalsTests.request(host, "shell-2"));
+
+    const isEnded = await first.stopAsync();
+    ender.forced.push(7);
+    const isForcedEnded = await second.stopAsync();
+    await processes.stopAllAsync();
+
+    Assert.areEqual("true true", `${isEnded} ${isForcedEnded}`);
+    Assert.areEqual("Ended Forced", `${first.stopOutcome} ${second.stopOutcome}`);
   }
 
   @TestMethod
@@ -129,6 +148,7 @@ export class LastingPseudoTerminalsTests {
     await processes.stopAllAsync();
 
     Assert.areEqual(FailureCode.Internal, failure.failure.code);
+    Assert.areEqual(PseudoTerminalStopOutcome.MayStillRun, started.stopOutcome);
   }
 
   @TestMethod

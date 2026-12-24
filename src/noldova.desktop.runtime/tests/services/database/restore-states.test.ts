@@ -20,6 +20,7 @@ import { RestoreRequest } from "../../../src/services/database/restore-request.j
 import { MemoryFileFixture } from "../../fixtures/memory-file.fixture.js";
 import { MemoryRestoreDriveFixture } from "../../fixtures/memory-restore-drive.fixture.js";
 import { MemoryRestoreSourceFixture } from "../../fixtures/memory-restore-source.fixture.js";
+import { ShortErrorsFixture } from "../../fixtures/short-errors.fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
 @TestClass
@@ -36,34 +37,50 @@ export class RestoreStatesTests {
     RestoreStatesTests.COPY, `${RestoreStatesTests.COPY}-wal`
   ];
   private static readonly KINDS: ReadonlyMap<string, readonly string[]> = new Map([
-    [RestoreState.Asked, ["-ote", "-", "-", "-hznt", "-t"]],
-    [RestoreState.Moving, ["-ote", "-ote", "-ote", "-cte", "-t"]],
-    [RestoreState.Returning, ["-ote", "-ote", "-ote", "-cte", "-t"]]
+    [RestoreState.Asked, ["-", "-", "-hznt", "-t"]],
+    [RestoreState.Moving, ["-ote", "-ote", "-cte", "-t"]],
+    [RestoreState.Returning, ["-ote", "-ote", "-cte", "-t"]]
   ]);
 
   @TestMethod
-  @TestData(RestoreState.Asked, true, true, "-ote")
-  @TestData(RestoreState.Asked, true, false, "-ote")
-  @TestData(RestoreState.Moving, true, true, "-o")
-  @TestData(RestoreState.Moving, true, true, "cte")
-  @TestData(RestoreState.Moving, true, false, "-o")
-  @TestData(RestoreState.Moving, true, false, "cte")
-  @TestData(RestoreState.Moving, false, true, "-octe")
-  @TestData(RestoreState.Returning, true, true, "-o")
-  @TestData(RestoreState.Returning, true, true, "cte")
-  @TestData(RestoreState.Returning, false, true, "-octe")
+  @TestData(RestoreState.Asked, true, true, "-ote", "-ote")
+  @TestData(RestoreState.Asked, true, false, "-ote", "-ote")
+  @TestData(RestoreState.Moving, true, true, "-", "-o")
+  @TestData(RestoreState.Moving, true, true, "-", "te")
+  @TestData(RestoreState.Moving, true, true, "o", "-o")
+  @TestData(RestoreState.Moving, true, true, "o", "te")
+  @TestData(RestoreState.Moving, true, true, "c", "-o")
+  @TestData(RestoreState.Moving, true, true, "c", "te")
+  @TestData(RestoreState.Moving, true, true, "te", "-o")
+  @TestData(RestoreState.Moving, true, true, "te", "te")
+  @TestData(RestoreState.Moving, true, false, "-", "-o")
+  @TestData(RestoreState.Moving, true, false, "-", "te")
+  @TestData(RestoreState.Moving, true, false, "o", "-o")
+  @TestData(RestoreState.Moving, true, false, "o", "te")
+  @TestData(RestoreState.Moving, true, false, "c", "-o")
+  @TestData(RestoreState.Moving, true, false, "c", "te")
+  @TestData(RestoreState.Moving, true, false, "te", "-o")
+  @TestData(RestoreState.Moving, true, false, "te", "te")
+  @TestData(RestoreState.Moving, false, true, "-octe", "-ote")
+  @TestData(RestoreState.Returning, true, true, "-o", "-o")
+  @TestData(RestoreState.Returning, true, true, "-o", "te")
+  @TestData(RestoreState.Returning, true, true, "cte", "-o")
+  @TestData(RestoreState.Returning, true, true, "cte", "te")
+  @TestData(RestoreState.Returning, false, true, "-octe", "-ote")
   public async keepsEveryFileAndNeverMixesTwoDatabasesFromAnyState(
-    state: RestoreState, hasLog: boolean, isBackupGood: boolean, databases: string): Promise<void> {
+    state: RestoreState, hasLog: boolean, isBackupGood: boolean, databases: string, logs: string): Promise<void> {
+    using _traces = new ShortErrorsFixture();
+    const seen = new Set<string>();
     const problems: string[] = [];
     let runs = 0;
-    for (const files of RestoreStatesTests.combine([databases, ...RestoreStatesTests.KINDS.get(state) ?? []])) {
-      const steps = await RestoreStatesTests.tryAsync(state, files, hasLog, isBackupGood, "none", 0, problems);
+    for (const files of RestoreStatesTests.combine([databases, logs, ...RestoreStatesTests.KINDS.get(state) ?? []])) {
+      const steps = await RestoreStatesTests.tryAsync(state, files, hasLog, isBackupGood, "none", 0, problems, seen);
       runs++;
       if (files.includes("e") || (!hasLog && /^(?:.{2})*.o/u.test(files)))
         continue;
       for (let step = 1; step <= steps; step++)
         for (const disturbance of RestoreStatesTests.listDisturbances(state, files)) {
-          await RestoreStatesTests.tryAsync(state, files, hasLog, isBackupGood, disturbance, step, problems);
+          await RestoreStatesTests.tryAsync(state, files, hasLog, isBackupGood, disturbance, step, problems, seen);
           runs++;
         }
     }
@@ -128,7 +145,7 @@ export class RestoreStatesTests {
 
   private static async tryAsync(
     state: RestoreState, files: string, hasLog: boolean, isBackupGood: boolean, disturbance: string, step: number,
-    problems: string[]): Promise<number> {
+    problems: string[], seen: Set<string>): Promise<number> {
     const drive = await RestoreStatesTests.prepareAsync(state, files, hasLog);
     const seeded = new Map(drive.files);
     const isIntruder = disturbance.startsWith("intruder");
@@ -155,6 +172,12 @@ export class RestoreStatesTests {
       if (drive.isIdle || (start === 1 && disturbance === "cut and tidied" && !drive.tidy()))
         return steps;
       const after = RestoreStatesTests.describe(drive).replace(/\nAsked\n\d+ 7\n[\d ]*\n/u, "\nAsked\n");
+      if (start === 1 && Object.isNull(outcome)) {
+        const state = `${files} ${RestoreStatesTests.describeWhole(drive, placed, told)}`;
+        if (seen.has(state))
+          return steps;
+        seen.add(state);
+      }
       isResting = after === before;
       before = after;
     }
@@ -266,6 +289,13 @@ export class RestoreStatesTests {
 
   private static combine(kinds: readonly string[]): readonly string[] {
     return kinds.reduce<readonly string[]>((t, u) => t.flatMap(v => [...u].map(w => `${v}${w}`)), [String.empty]);
+  }
+
+  private static describeWhole(drive: MemoryRestoreDriveFixture, placed: ReadonlyMap<string, MemoryFileFixture>, told: ReadonlySet<string>): string {
+    const files = [...drive.births].map(([file, name]) =>
+      [file.id, name, file.owner, file.version, file.text, drive.edited.has(file), drive.taken.has(file), drive.late.has(file)].join());
+    const places = [drive.files, placed].map(t => [...t].map(([name, file]) => `${name}=${file.id}`).sort().join());
+    return [drive.steps < drive.disturbedStep ? drive.disturbance : String.empty, ...files.sort(), ...places, [...drive.folders].sort().join(), [...told].sort().join()].join("|");
   }
 
   private static describe(drive: MemoryRestoreDriveFixture): string {

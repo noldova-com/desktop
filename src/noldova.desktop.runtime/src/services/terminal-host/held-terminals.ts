@@ -150,7 +150,7 @@ export class HeldTerminals {
     return this.act(signal.name, t => t.kill(signal.signal));
   }
 
-  private async forgetAsync(name: HeldTerminalName): Promise<null> {
+  private async forgetAsync(name: HeldTerminalName): Promise<string> {
     const terminal = this.find(name);
     const module = this.terminals.get(name.moduleId);
     module?.delete(name.key);
@@ -162,7 +162,7 @@ export class HeldTerminals {
       this.changed();
       throw new MethodFailureException(new Failure(FailureCode.Internal, Resources.formatHeldTerminalNotEnded(name.key)));
     }
-    return null;
+    return terminal.stopOutcome;
   }
 
   private async endAsync(terminals: readonly HeldTerminal[]): Promise<readonly HeldTerminal[]> {

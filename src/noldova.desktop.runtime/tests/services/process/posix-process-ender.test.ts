@@ -19,6 +19,7 @@ import { PseudoTerminalLibraryFixture } from "../../fixtures/pseudo-terminal-lib
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 import { SimulatedProcessesFixture } from "../../fixtures/simulated-processes.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
+import { WaitFixture } from "../../fixtures/wait.fixture.js";
 
 @TestClass
 export class PosixProcessEnderTests {
@@ -64,7 +65,7 @@ export class PosixProcessEnderTests {
     leader = owned.processId;
     simulated.add(900_011, leader);
     await owned.exited;
-    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.some(t => t.hasExited));
+    await ProcessSupervisorFixture.programExitedAsync(processes);
     const listed = processes.programs.map(t => `${t.moduleId} ${t.program} ${t.processId} ${t.started.getTime()} ${t.hasExited}`);
     await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
 
@@ -90,7 +91,7 @@ export class PosixProcessEnderTests {
     leader = owned.processId;
     simulated.add(900_012, leader);
     await owned.exited;
-    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.some(t => t.hasExited));
+    await ProcessSupervisorFixture.programExitedAsync(processes);
     simulated.remove(900_012);
     simulated.add(900_013, leader);
     await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
@@ -115,7 +116,7 @@ export class PosixProcessEnderTests {
     leader = clean.processId;
     simulated.add(900_021, leader);
     await clean.exited;
-    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.some(t => t.hasExited));
+    await ProcessSupervisorFixture.programExitedAsync(processes);
     const running = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT]));
     simulated.own(running.processId);
     await ProgramFixture.readLineAsync(running);
@@ -215,7 +216,7 @@ export class PosixProcessEnderTests {
     simulated.add(900_021, leader);
     simulated.fail(-leader, "SIGTERM", PosixProcessEnderTests.refused());
     const exit = await owned.exited;
-    await ProcessSupervisorFixture.waitForAsync(() => settings.database.readAll(ProcessSupervisorFixture.RECORDS).length === 0 || settings.diagnostics.text.length > 0);
+    await WaitFixture.reachAsync("the removal of the program's record, or a failure in the log", () => ProcessSupervisorFixture.recordCountOf(settings) === 0 || settings.diagnostics.text.length > 0);
     await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
 
     Assert.areEqual(3, exit.code);
@@ -293,7 +294,7 @@ export class PosixProcessEnderTests {
     leader = kept.processId;
     simulated.add(900_022, leader);
     await kept.exited;
-    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.some(t => t.hasExited));
+    await ProcessSupervisorFixture.programExitedAsync(processes);
     simulated.fail(-kept.processId, "SIGTERM", PosixProcessEnderTests.refused());
 
     await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);

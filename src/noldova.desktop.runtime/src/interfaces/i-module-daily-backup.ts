@@ -7,11 +7,16 @@
  */
 
 import type { DailyBackupStatus } from "../models/daily-backup-status.js";
+import type { IDailyBackupRepair } from "./i-daily-backup-repair.js";
 
 export interface IModuleDailyBackup {
   turn(isOn: boolean): void;
 
+  repairWith(repair: IDailyBackupRepair): void;
+
   readStatusAsync(): Promise<DailyBackupStatus>;
+
+  letGoAsync(ids: readonly string[]): Promise<boolean>;
 
   onChanged(listener: () => void): () => void;
 }

@@ -133,6 +133,19 @@ export class RestoreSourcesTests {
   }
 
   @TestMethod
+  public async protectsOnlyABackupThatIsStillThere(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, RestoreSourcesTests.DAILY);
+
+    const missing = await Assert.throwsAsync(() => RestoreSources.protectAsync(file, "20261002T080000Z"), Error);
+    await writeFile(file, "backup");
+    await RestoreSources.protectAsync(file, "20261002T080000Z");
+
+    Assert.isTrue(missing.message.includes("ENOENT"), missing.message);
+    Assert.areEqual("20261002T080000Z\n", await readFile(`${file}-restored`, "utf8"));
+  }
+
+  @TestMethod
   public async saysWhenItCannotCount(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const output = new TextOutputFixture();
@@ -150,7 +163,7 @@ export class RestoreSourcesTests {
 
   private static trimAsync(folder: string, name: string, newer: string, output: TextOutputFixture): Promise<void> {
     return name.startsWith(RestoreSourcesTests.SERIES)
-      ? BackupRetention.keepOnlyAsync(path.join(folder, newer), RestoreSourcesTests.SERIES, output)
+      ? BackupRetention.removeDailyAsync(path.join(folder, name), output)
       : BackupRetention.trimAsync(folder, [path.join(folder, newer)], new Date("2026-10-20T12:00:00Z"), output, RestoreSourcesTests.NOTES);
   }
 

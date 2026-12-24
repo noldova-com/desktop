@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { existsSync } from "node:fs";
 import { lstat, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { mock } from "node:test";
@@ -28,7 +29,7 @@ export class BackupRecordTests {
     const seen: string[] = [];
     const flushAsync = FileFlush.flushAsync.bind(FileFlush);
     const flushing = mock.method(FileFlush, "flushAsync", async (temporary: string) => {
-      seen.push(`${String(await BackupRecord.isRecordedAsync(file))} ${await readFile(temporary, "utf8")}`);
+      seen.push(`${String(existsSync(`${file}-record`))} ${await readFile(temporary, "utf8")}`);
       await flushAsync(temporary);
     });
 

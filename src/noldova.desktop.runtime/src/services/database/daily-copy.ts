@@ -24,84 +24,96 @@ import { BackupGuard } from "./backup-guard.js";
 import { BackupRecord } from "./backup-record.js";
 import { BackupRetention } from "./backup-retention.js";
 import { BackupSpace } from "./backup-space.js";
+import { DatabaseBackup } from "./database-backup.js";
 import { DatabaseIo } from "./database-io.js";
 import { DatabaseSnapshot } from "./database-snapshot.js";
+import { KnownFile } from "./known-file.js";
 import { UncheckedBackup } from "./unchecked-backup.js";
 
 export class DailyCopy {
   private readonly source: string;
   private readonly folder: string;
+  private readonly owner: string;
   private readonly signal: AbortSignal;
   private readonly diagnostics: Writable;
+  private earlier: readonly string[] = [];
+  private guard: BackupGuard | null = null;
+  private isBegun: boolean = false;
+  private checked: BigIntStats | null = null;
 
-  public constructor(source: string, folder: string, signal: AbortSignal, diagnostics: Writable) {
+  public readonly stamp: string;
+  public readonly file: string;
+
+  public constructor(source: string, folder: string, owner: string, stamp: string, signal: AbortSignal, diagnostics: Writable) {
     this.source = source;
     this.folder = folder;
+    this.owner = owner;
+    this.stamp = stamp;
+    this.file = path.join(folder, Resources.formatDailyCopyName(owner, stamp));
     this.signal = signal;
     this.diagnostics = diagnostics;
   }
 
-  public async makeAsync(owner: string, moment: Date, checks: BackupChecks): Promise<string | null> {
+  public async makeAsync(checks: BackupChecks): Promise<string | null> {
     await FolderCreation.createAsync(this.folder);
-    const series = Resources.formatDailyBackupSeries(owner);
-    await checks.runInTurnAsync(() => BackupRetention.removeUnfinishedAsync(this.folder, series, this.diagnostics));
+    await checks.runInTurnAsync(async () => {
+      await DatabaseBackup.removeLeftoversAsync(this.folder, this.diagnostics);
+    });
     this.requireFree(await BackupSpace.measureNeededAsync(this.source));
-    const earlier = (await readdir(this.folder)).filter(t => UncheckedBackup.parse(t)?.owner === owner);
-    const target = path.join(this.folder, Resources.formatDailyBackupName(owner, Resources.formatTimestamp(moment)));
-    const guard = await BackupGuard.holdAsync(this.folder);
-    try {
-      const problem = await this.publishAsync(target, checks);
-      if (!Object.isNull(problem))
-        return problem;
-      await this.coverAsync(earlier);
-    }
-    finally {
-      guard.release();
-    }
-    await checks.runInTurnAsync(() => BackupRetention.keepOnlyAsync(target, series, this.diagnostics));
-    return null;
+    this.earlier = (await readdir(this.folder)).filter(t => UncheckedBackup.parse(t)?.owner === this.owner);
+    this.guard = await BackupGuard.holdAsync(this.folder);
+    await (await open(this.file, Resources.exclusiveWriteFlag, Resources.privateFileMode)).close();
+    this.isBegun = true;
+    await this.copyAsync();
+    await FileFlush.flushAsync(this.file);
+    this.checked = await lstat(this.file, { bigint: true });
+    const problem = await checks.checkCopyAsync(this.file, this.signal);
+    this.signal.throwIfAborted();
+    return problem;
   }
 
-  private async publishAsync(target: string, checks: BackupChecks): Promise<string | null> {
-    const temporary = `${target}${Resources.temporarySuffix}`;
-    await (await open(temporary, Resources.exclusiveWriteFlag, Resources.privateFileMode)).close();
+  public async publishAsync(target: string): Promise<KnownFile> {
+    await DailyCopy.discardAsync(target, Resources.backupSideSuffixes);
+    await link(this.file, target);
+    let published: KnownFile;
     try {
-      await this.copyAsync(temporary);
-      await FileFlush.flushAsync(temporary);
-      const checked = await lstat(temporary, { bigint: true });
-      const problem = await checks.checkCopyAsync(temporary, this.signal);
-      if (!Object.isNull(problem))
-        return problem;
-      this.signal.throwIfAborted();
-      await DailyCopy.discardAsync(target, Resources.backupSideSuffixes);
-      await link(temporary, target);
-      try {
-        await DailyCopy.discardAsync(temporary, Resources.databaseFileSuffixes);
-        await this.recordAsync(target, checked);
-      }
-      catch (error) {
-        await DailyCopy.discardAsync(target, [String.empty, Resources.recordSuffix]);
-        throw error;
-      }
-      return null;
+      await DailyCopy.discardAsync(this.file, Resources.databaseFileSuffixes);
+      published = await this.recordAsync(target);
+    }
+    catch (error) {
+      await DailyCopy.discardAsync(target, [String.empty, Resources.recordSuffix]);
+      throw error;
+    }
+    await this.coverAsync();
+    return published;
+  }
+
+  public async endAsync(): Promise<void> {
+    if (Object.isNull(this.guard))
+      return;
+    try {
+      if (this.isBegun)
+        await DailyCopy.discardAsync(this.file, Resources.databaseFileSuffixes);
     }
     finally {
-      await DailyCopy.discardAsync(temporary, Resources.databaseFileSuffixes);
+      this.guard.release();
+      this.guard = null;
     }
   }
 
-  private async recordAsync(target: string, checked: BigIntStats): Promise<void> {
+  private async recordAsync(target: string): Promise<KnownFile> {
     const status = await lstat(target, { bigint: true });
-    if (!BackupRecord.haveSameContent(checked, status))
+    if (Object.isNull(this.checked) || !BackupRecord.haveSameContent(this.checked, status))
       throw new RuntimeException(Resources.formatDailyBackupChanged(target));
     await BackupRecord.writeAsync(target, this.diagnostics, status);
     if (Object.isNull(await BackupRetention.findOwnAsync(target)))
       throw new RuntimeException(Resources.formatDailyBackupUnrecorded(target));
     await FileFlush.flushFolderAsync(this.folder);
+    return new KnownFile(target, status);
   }
 
-  private async coverAsync(earlier: readonly string[]): Promise<void> {
-    for (const name of earlier)
+  private async coverAsync(): Promise<void> {
+    for (const name of this.earlier)
       try {
         await writeFile(path.join(this.folder, `${name}${Resources.coveredSuffix}`), String.empty, { mode: Resources.privateFileMode });
       }
@@ -110,12 +122,12 @@ export class DailyCopy {
       }
   }
 
-  private async copyAsync(temporary: string): Promise<void> {
+  private async copyAsync(): Promise<void> {
     const snapshot = await DatabaseSnapshot.openAsync(this.source, Resources.backupGuardWaitMilliseconds, () => this.signal.throwIfAborted());
     try {
       const row = snapshot.connection.prepare(Resources.pageSizeStatement).get();
       const pageSize = Number(row?.[Resources.pageSizeColumn]);
-      await DatabaseIo.runAsync(temporary, () => backup(snapshot.connection, temporary, {
+      await DatabaseIo.runAsync(this.file, () => backup(snapshot.connection, this.file, {
         rate: Resources.backupPagesPerStep,
         progress: t => this.checkStep(t.remainingPages * pageSize)
       }));
@@ -123,8 +135,8 @@ export class DailyCopy {
     finally {
       snapshot.close();
     }
-    DatabaseIo.run(temporary, () => {
-      const copy = new DatabaseSync(temporary);
+    DatabaseIo.run(this.file, () => {
+      const copy = new DatabaseSync(this.file);
       try {
         copy.exec(Resources.rollbackJournalStatement);
       }

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { lstat, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Writable } from "node:stream";
 
@@ -31,6 +31,11 @@ export class RestoreSources {
 
   public static markAsync(backup: string, stamp: string): Promise<void> {
     return OneStepFile.replaceAsync(`${backup}${Resources.restoredSuffix}`, `${stamp}${Resources.lineSeparator}`);
+  }
+
+  public static async protectAsync(backup: string, stamp: string): Promise<void> {
+    await RestoreSources.markAsync(backup, stamp);
+    await lstat(backup);
   }
 
   public static async takeAsync(folder: string, diagnostics: Writable): Promise<RestoreSources> {
