@@ -6,12 +6,19 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { IWebViewHeldPress } from "../interfaces/i-web-view-held-press.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-event.js";
+import type { IWebViewPressTarget } from "../interfaces/i-web-view-press-target.js";
+import { Resources } from "../resources.js";
+import type { WebViewHeldMouse } from "./web-view-held-mouse.js";
 import { WebViewPlace } from "./web-view-place.js";
 
-export class WebViewWindowPress {
+export class WebViewWindowPress implements IWebViewHeldPress {
   private readonly input: IWebViewPointerEvent;
+  private readonly followers: Map<IWebViewPressTarget, WebViewHeldMouse> = new Map();
+  private readonly droppedIn: Set<IWebViewPressTarget> = new Set();
+  private page: IWebViewPressTarget | null = null;
 
   public readonly keys: IWebViewMouseEvent["modifiers"];
 
@@ -22,6 +29,37 @@ export class WebViewWindowPress {
 
   public takes(event: IWebViewMouseEvent): boolean {
     return this.input.type === event.type && this.input.button === event.button;
+  }
+
+  public presses(button: string | undefined): boolean {
+    return this.input.type === Resources.mouseDownType && this.input.button === button;
+  }
+
+  public follow(held: WebViewHeldMouse): void {
+    if (!this.followers.has(held.view))
+      this.followers.set(held.view, held);
+  }
+
+  public drop(view: IWebViewPressTarget): void {
+    if (this.input.type === Resources.mouseDownType && !this.isWithPage(view))
+      this.droppedIn.add(view);
+  }
+
+  public isDroppedIn(view: IWebViewPressTarget): boolean {
+    return this.droppedIn.has(view);
+  }
+
+  public isWithPage(view: IWebViewPressTarget): boolean {
+    return this.page === view;
+  }
+
+  public isTakenAt(view: IWebViewPressTarget, input: IWebViewPointerEvent): boolean {
+    if (this.followers.get(view)?.hasPressAt(input, this.screenX, this.screenY) === false)
+      this.drop(view);
+    if (this.isDroppedIn(view))
+      return false;
+    this.page = view;
+    return true;
   }
 
   public placeOf(contentsId: number | null, event: IWebViewMouseEvent): WebViewPlace {

@@ -95,6 +95,62 @@ export class WebViewPressOrderTests {
   }
 
   @TestMethod
+  @TestData("held", 0)
+  @TestData("live", 0)
+  @TestData("none", 1)
+  public async dropsAPressTheWindowSendsOnAfterItsTimeUnlessItsReleaseIsStillToCome(release: string, expected: number): Promise<void> {
+    this.window("mouseDown", 1, "right");
+    this.window("mouseDown");
+    if (release === "held")
+      this.hold("mouseUp");
+    this.limits.forEach(t => t.resolve());
+    await this.settleAsync();
+    if (release === "live")
+      this.hold("mouseUp");
+    this.relay("mouseDown");
+
+    Assert.areEqual(expected, this.sent.length);
+  }
+
+  @TestMethod
+  public async dropsAPressThatWaitsBehindAnotherWithItsReleaseOnceItsViewForgetsThem(): Promise<void> {
+    this.window("mouseUp", 1, "right");
+    this.window("mouseDown");
+    this.relay("mouseDown");
+    this.hold("mouseUp");
+    this.order.forget(this.view);
+    this.order.hold(new FakePressTarget(8, this.sent), WebViewPressOrderTests.input("mouseUp", 1, "left", 60));
+    await this.answerAsync(0);
+
+    Assert.areEqual("mouseUp 60,20 left 1 ", this.sent.join(","));
+  }
+
+  @TestMethod
+  public async givesThePageTheReleaseOfAPressOfItsOwnWhereItWasMadeWhenTheWindowDoesntAnswer(): Promise<void> {
+    this.window("mouseDown", 1, "right");
+    this.hold("mouseMove", 0);
+    this.hold("mouseUp");
+    this.order.forget(this.view);
+    this.limits.at(0)?.resolve();
+    await this.settleAsync();
+
+    Assert.areEqual("mouseUp 10,20 left 1 ", this.sent.join(","));
+  }
+
+  @TestMethod
+  public async dropsAPressWithAReleaseThatCameWhileThePressWaitedBehindAnother(): Promise<void> {
+    this.window("mouseUp", 1, "right");
+    this.window("mouseDown");
+    this.relay("mouseDown");
+    this.order.hold(new FakePressTarget(8, this.sent), WebViewPressOrderTests.input("mouseUp", 1, "left", 60));
+    this.hold("mouseUp");
+    this.order.forget(this.view);
+    await this.answerAsync(0);
+
+    Assert.areEqual("mouseUp 60,20 left 1 ", this.sent.join(","));
+  }
+
+  @TestMethod
   public async letsAClickOnAnotherViewWaitForTheAnswerThatSaysWhereThatViewIs(): Promise<void> {
     const other = new FakePressTarget(8, this.sent);
     this.window("mouseDown", 1, "right");

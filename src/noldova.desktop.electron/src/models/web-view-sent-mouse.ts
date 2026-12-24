@@ -8,15 +8,15 @@
 
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-event.js";
-import type { WebViewHeldMouse } from "./web-view-held-mouse.js";
+import type { IWebViewSentInput } from "../interfaces/i-web-view-sent-input.js";
 
 export class WebViewSentMouse {
   private readonly event: IWebViewMouseEvent;
-  private readonly held: WebViewHeldMouse | null;
+  private readonly source: IWebViewSentInput | null;
 
-  public constructor(event: IWebViewMouseEvent, held: WebViewHeldMouse | null) {
+  public constructor(event: IWebViewMouseEvent, source: IWebViewSentInput | null) {
     this.event = event;
-    this.held = held;
+    this.source = source;
   }
 
   public is(input: IWebViewPointerEvent): boolean {
@@ -24,14 +24,10 @@ export class WebViewSentMouse {
   }
 
   public drop(): void {
-    this.held?.drop();
+    this.source?.drop();
   }
 
   public takes(input: IWebViewPointerEvent): boolean {
-    if (Object.isNull(this.held))
-      return true;
-    if (!this.held.isWhereItWas(input))
-      this.held.drop();
-    return !this.held.isDropped;
+    return Object.isNull(this.source) || this.source.takes(input);
   }
 }

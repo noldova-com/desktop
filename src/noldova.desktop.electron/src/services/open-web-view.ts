@@ -40,6 +40,7 @@ import type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewRequestAnswer } from "../interfaces/i-web-view-request-answer.js";
 import type { IWebViewResponseAnswer } from "../interfaces/i-web-view-response-answer.js";
+import type { IWebViewSentInput } from "../interfaces/i-web-view-sent-input.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import type { IWindowNavigation } from "../interfaces/i-window-navigation.js";
 import type { IWindowOpenDetails } from "../interfaces/i-window-open-details.js";
@@ -49,7 +50,6 @@ import { HeldWatchedKey } from "../models/held-watched-key.js";
 import { ObservedPreventableEvent } from "../models/observed-preventable-event.js";
 import { ScrollPosition } from "../models/scroll-position.js";
 import { WebViewHeldInput } from "../models/web-view-held-input.js";
-import type { WebViewHeldMouse } from "../models/web-view-held-mouse.js";
 import type { WebViewHistory } from "../models/web-view-history.js";
 import { WebViewNavigationPolicy } from "../models/web-view-navigation-policy.js";
 import { WebViewNavigationRequest } from "../models/web-view-navigation-request.js";
@@ -621,11 +621,11 @@ export class OpenWebView implements IWebViewPressTarget {
     this.pressOrder.relay(this, event);
   }
 
-  public sendMouse(event: IWebViewMouseEvent, held: WebViewHeldMouse | null): void {
+  public sendMouse(event: IWebViewMouseEvent, source: IWebViewSentInput | null): void {
     const guest = this.guest;
     if (Object.isNull(guest))
       return;
-    const sent = new WebViewSentMouse(event, held);
+    const sent = new WebViewSentMouse(event, source);
     this.sentMouse = [...this.sentMouse, sent];
     void guest.sendMouseEvent(event).then(isEnded => {
       if (isEnded)

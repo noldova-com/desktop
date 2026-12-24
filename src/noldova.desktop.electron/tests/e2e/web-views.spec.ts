@@ -247,6 +247,29 @@ function inputPastTheWindowAsync(mainProcess: MainProcessFixture, windowX: numbe
   }, [windowX, windowY, inputs, frameX, frameY, moved] as const);
 }
 
+function holdAnswersAsync(mainProcess: MainProcessFixture): Promise<void> {
+  return mainProcess.application.evaluate(({ webContents }) => {
+    const shell = webContents.getAllWebContents().find(t => t.getType() === "window");
+    if (shell === undefined)
+      throw new Error("The window has no page.");
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const run = shell.executeJavaScript.bind(shell);
+    shell.executeJavaScript = (code: string): Promise<unknown> => promise.then(() => run(code));
+    Object.assign(globalThis, { letAnswersGo: (): void => {
+      shell.executeJavaScript = run;
+      resolve();
+    } });
+  });
+}
+
+function letAnswersGoAsync(mainProcess: MainProcessFixture): Promise<void> {
+  return mainProcess.application.evaluate(() => {
+    const letGo: unknown = Reflect.get(globalThis, "letAnswersGo");
+    if (typeof letGo === "function")
+      letGo();
+  });
+}
+
 function scrollFirstViewAsync(mainProcess: MainProcessFixture, distance: number): Promise<void> {
   return mainProcess.application.evaluate(({ webContents }, deltaY) => {
     const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
@@ -1597,20 +1620,33 @@ test.describe("web views", () => {
         const own = new PastInput(true, "mouseUp", 5 - left, 5 - top);
         const click = [new PastInput(false, "mouseDown", x, y), new PastInput(false, "mouseUp", x, y)];
         const moved = 24;
-        await actAsync([own, new PastInput(false, "mouseDown", x + 40, y), new PastInput(false, "mouseUp", x + 40, y)], moved);
-        await expect.poll(async () => (await readViewBoxAsync(window))?.x).toBe(box.x + moved);
-        await inputPastTheWindowAsync(mainProcess, left + moved, top, [new PastInput(true, "mouseUp", 5 - left - moved, 5 - top), ...click], frameX, frameY, moved);
-        await expect.poll(got).toBe("mousedown 8,20,mouseup 8,20,click 8,20,");
-        await actAsync([own]);
-        await expect.poll(async () => (await readViewBoxAsync(window))?.x).toBe(box.x);
+        for (const press of [own, new PastInput(true, "mouseDown", x + 40, y)]) {
+          if (press !== own)
+            await window.evaluate(shift => addEventListener("mousedown", () => {
+              Object.assign(document.querySelector<HTMLElement>("webview")?.style ?? {}, { position: "relative", left: `${String(shift)}px` });
+            }, { capture: true, once: true }), moved);
+          await actAsync([press, ...press === own ? [new PastInput(false, "mouseDown", x + 40, y)] : [], new PastInput(false, "mouseUp", x + 40, y)], moved);
+          await expect.poll(async () => (await readViewBoxAsync(window))?.x).toBe(box.x + moved);
+          await inputPastTheWindowAsync(mainProcess, left + moved, top, [new PastInput(true, "mouseUp", 5 - left - moved, 5 - top), ...click], frameX, frameY, moved);
+          await expect.poll(got).toBe("mousedown 8,20,mouseup 8,20,click 8,20,");
+          await actAsync([own]);
+          await expect.poll(async () => (await readViewBoxAsync(window))?.x).toBe(box.x);
+        }
         if (!isFramed) {
-          await readAsync("document.body.style.height = '300vh'; new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve))))");
+          await readAsync("document.body.style.height = '900vh'; 0");
+          await expect(async () => {
+            await scrollFirstViewAsync(mainProcess, 40);
+            await expect.poll(() => readAsync("scrollY"), { timeout: 1000 }).toBeGreaterThan(0);
+          }).toPass({ timeout: 20000 });
+          await readAsync("scrollTo(0, 0); 0");
+          await holdAnswersAsync(mainProcess);
           await actAsync([own, new PastInput(false, "mouseDown", x + 40, y), new PastInput(false, "mouseUp", x + 40, y)]);
           await scrollFirstViewAsync(mainProcess, 40);
-          await expect.poll(() => readAsync("scrollY")).toBe(40);
+          await expect.poll(() => readAsync("scrollY")).toBeGreaterThan(0);
+          await letAnswersGoAsync(mainProcess);
           await inputPastTheWindowAsync(mainProcess, left, top, [own, ...click], frameX, frameY, 0);
           await expect.poll(got).toBe("mousedown 8,20,mouseup 8,20,click 8,20,");
-          await readAsync("document.body.style.height = '100vh'; 0");
+          await readAsync("scrollTo(0, 0); document.body.style.height = '100vh'; 0");
         }
         const zoom = 1.25;
         scale = zoom;

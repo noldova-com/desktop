@@ -6,11 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { WebViewHeldMouse } from "../models/web-view-held-mouse.js";
 import type { IWebViewMouseEvent } from "./i-web-view-mouse-event.js";
+import type { IWebViewSentInput } from "./i-web-view-sent-input.js";
 
 export interface IWebViewPressTarget {
   readonly contentsId: number | null;
 
-  sendMouse(event: IWebViewMouseEvent, held: WebViewHeldMouse | null): void;
+  sendMouse(event: IWebViewMouseEvent, source: IWebViewSentInput | null): void;
 }
