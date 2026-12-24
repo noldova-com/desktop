@@ -11,6 +11,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
 import { PlatformFixture } from "../fixtures/platform.fixture.js";
 import { ProcessSupervisorFixture } from "../fixtures/process-supervisor.fixture.js";
+import { ProgramRequestFixture } from "../fixtures/program-request.fixture.js";
 import { ProgramFixture } from "../fixtures/program.fixture.js";
 import { SettingsFixture } from "../fixtures/settings.fixture.js";
 import { TemporaryFolderFixture } from "../../src/testing/models/temporary-folder-fixture.js";
@@ -23,7 +24,7 @@ export class KeptProgramTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.PARENT, "0"]));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.PARENT, "0"]));
     const child = Number(await ProgramFixture.readLineAsync(owned));
 
     await owned.exited;

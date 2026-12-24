@@ -26,6 +26,7 @@ import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.
 import { EventSinkFixture } from "../../fixtures/event-sink.fixture.js";
 import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
 import { ModuleHostFixture } from "../../fixtures/module-host.fixture.js";
+import { ProgramRequestFixture } from "../../fixtures/program-request.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { RuntimePartFixture } from "../../fixtures/runtime-part.fixture.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
@@ -206,7 +207,7 @@ export class ModuleHostTests {
     const log: string[] = [];
     const started: Promise<OwnedProcess>[] = [];
     const start = (context: IRuntimePartContext): void => {
-      const launch = context.startProcessAsync(ProgramFixture.request(folder.path, [ProgramFixture.WAIT]));
+      const launch = context.startProcessAsync(ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT]));
       void launch.catch(() => undefined);
       started.push(launch);
     };
@@ -242,7 +243,7 @@ export class ModuleHostTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const started: Promise<OwnedProcess>[] = [];
     const start = (context: IRuntimePartContext): void => {
-      started.push(context.startProcessAsync(ProgramFixture.request(folder.path, [ProgramFixture.STUBBORN])));
+      started.push(context.startProcessAsync(ProgramRequestFixture.create(folder.path, [ProgramFixture.STUBBORN])));
     };
     const parts = new Map<string, IRuntimePart>([
       ["tasks-runtime", new RuntimePartFixture("tasks", [], start)],
@@ -277,7 +278,7 @@ export class ModuleHostTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const started: Promise<OwnedProcess>[] = [];
     const start = (context: IRuntimePartContext): void => {
-      started.push(context.startProcessAsync(ProgramFixture.request(folder.path, [ProgramFixture.WAIT])));
+      started.push(context.startProcessAsync(ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT])));
     };
     const parts = new Map<string, IRuntimePart>([
       ["tasks-runtime", new RuntimePartFixture("tasks", [], start)],

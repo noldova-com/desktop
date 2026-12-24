@@ -15,6 +15,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
 import { ErrorCodeFixture } from "./error-code.fixture.js";
 import { PlatformFixture } from "./platform.fixture.js";
+import { ProgramRequestFixture } from "./program-request.fixture.js";
 import { ProgramFixture } from "./program.fixture.js";
 import { StartedProgramsFixture } from "./started-programs.fixture.js";
 import { TemporaryFolderFixture } from "../../src/testing/models/temporary-folder-fixture.js";
@@ -69,8 +70,8 @@ export class StartedProgramsFixtureTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const programs = new StartedProgramsFixture();
 
-    const missingFolder = await Assert.throwsAsync(() => programs.startProcessAsync(ProgramFixture.request(path.join(folder.path, "missing"), [ProgramFixture.WAIT])), ProcessStartFailedException);
-    const invalidArgument = await Assert.throwsAsync(() => programs.startProcessAsync(ProgramFixture.request(folder.path, ["nul\0"])), ProcessStartFailedException);
+    const missingFolder = await Assert.throwsAsync(() => programs.startProcessAsync(ProgramRequestFixture.create(path.join(folder.path, "missing"), [ProgramFixture.WAIT])), ProcessStartFailedException);
+    const invalidArgument = await Assert.throwsAsync(() => programs.startProcessAsync(ProgramRequestFixture.create(folder.path, ["nul\0"])), ProcessStartFailedException);
 
     Assert.areEqual(`${process.execPath} could not be started.`, missingFolder.message);
     Assert.areEqual("ENOENT", ErrorCodeFixture.of(missingFolder.cause));
@@ -99,7 +100,7 @@ export class StartedProgramsFixtureTests {
     const programs = new StartedProgramsFixture();
     const controller = new AbortController();
 
-    const owned = await programs.startProcessAsync(ProgramFixture.request(folder.path, [ProgramFixture.WAIT], controller.signal));
+    const owned = await programs.startProcessAsync(ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT], controller.signal));
     const wasRunning = programs.running.length;
     controller.abort();
     const exit = await owned.exited;
@@ -114,7 +115,7 @@ export class StartedProgramsFixtureTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const programs = new StartedProgramsFixture();
 
-    const owned = await programs.startProcessAsync(ProgramFixture.request(folder.path, [ProgramFixture.STUBBORN]));
+    const owned = await programs.startProcessAsync(ProgramRequestFixture.create(folder.path, [ProgramFixture.STUBBORN]));
     const ready = await ProgramFixture.readLineAsync(owned);
     const exit = await owned.stopAsync();
 
@@ -129,7 +130,7 @@ export class StartedProgramsFixtureTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const programs = new StartedProgramsFixture();
 
-    const owned = await programs.startProcessAsync(ProgramFixture.request(folder.path, [ProgramFixture.WAIT]));
+    const owned = await programs.startProcessAsync(ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT]));
     const isHeard = owned.input.emit("error", new Error("write EPIPE"));
     await owned.stopAsync();
 
@@ -141,7 +142,7 @@ export class StartedProgramsFixtureTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const programs = new StartedProgramsFixture();
 
-    const owned = await programs.startProcessAsync(ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"]));
+    const owned = await programs.startProcessAsync(ProgramRequestFixture.create(folder.path, [ProgramFixture.EXIT, "0"]));
     await owned.exited;
     const failure = await new Promise<Error | null | undefined>(resolve => owned.input.write("late\n", resolve));
 
@@ -153,7 +154,7 @@ export class StartedProgramsFixtureTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const programs = new StartedProgramsFixture();
 
-    await Assert.throwsAsync(() => programs.startProcessAsync(ProgramFixture.request(folder.path, [ProgramFixture.WAIT], AbortSignal.abort())), DOMException);
+    await Assert.throwsAsync(() => programs.startProcessAsync(ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT], AbortSignal.abort())), DOMException);
 
     Assert.areEqual(0, programs.children.length);
   }

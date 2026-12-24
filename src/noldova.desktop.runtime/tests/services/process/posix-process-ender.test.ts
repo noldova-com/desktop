@@ -13,6 +13,7 @@ import { type IPseudoTerminalHandle, type IPseudoTerminalLibrary, ProcessSetting
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { ProcessSupervisorFixture } from "../../fixtures/process-supervisor.fixture.js";
 import { ProcessTableFixture } from "../../fixtures/process-table.fixture.js";
+import { ProgramRequestFixture } from "../../fixtures/program-request.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { PseudoTerminalHandleFixture } from "../../fixtures/pseudo-terminal-handle.fixture.js";
 import { PseudoTerminalLibraryFixture } from "../../fixtures/pseudo-terminal-library.fixture.js";
@@ -40,7 +41,7 @@ export class PosixProcessEnderTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.PARENT, "3"]));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.PARENT, "3"]));
     const child = Number(await ProgramFixture.readLineAsync(owned));
 
     const exit = await owned.exited;
@@ -61,7 +62,7 @@ export class PosixProcessEnderTests {
     const table = new ProcessTableFixture([rows, rows]);
     const processes = ProcessSupervisorFixture.createLinux(settings, table);
 
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"]));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.EXIT, "0"]));
     leader = owned.processId;
     simulated.add(900_011, leader);
     await owned.exited;
@@ -87,7 +88,7 @@ export class PosixProcessEnderTests {
     const rows = (): Promise<string> => Promise.resolve(simulated.list(t => `${t} 1 ${leader} 00:00`));
     const processes = ProcessSupervisorFixture.createLinux(settings, new ProcessTableFixture([rows, rows]));
 
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"]));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.EXIT, "0"]));
     leader = owned.processId;
     simulated.add(900_012, leader);
     await owned.exited;
@@ -112,12 +113,12 @@ export class PosixProcessEnderTests {
     let leader = 0;
     const rows = (): Promise<string> => Promise.resolve(simulated.list(t => `${t} 1 ${leader} 00:00`));
     const processes = ProcessSupervisorFixture.createLinux(settings, new ProcessTableFixture([rows, rows]));
-    const clean = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"]));
+    const clean = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.EXIT, "0"]));
     leader = clean.processId;
     simulated.add(900_021, leader);
     await clean.exited;
     await ProcessSupervisorFixture.programExitedAsync(processes);
-    const running = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT]));
+    const running = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT]));
     simulated.own(running.processId);
     await ProgramFixture.readLineAsync(running);
     simulated.fail(-running.processId, "SIGTERM", "denied");
@@ -138,7 +139,7 @@ export class PosixProcessEnderTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     using simulated = new SimulatedProcessesFixture();
     const processes = ProcessSupervisorFixture.createLinux(settings, new ProcessTableFixture([]), new ProcessSettings());
-    const running = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT]));
+    const running = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT]));
     simulated.own(running.processId);
     await ProgramFixture.readLineAsync(running);
     simulated.refuseWhileRunning(-running.processId, "SIGTERM", PosixProcessEnderTests.refused());
@@ -160,7 +161,7 @@ export class PosixProcessEnderTests {
     using simulated = new SimulatedProcessesFixture();
     let leader = 0;
     const processes = ProcessSupervisorFixture.createLinux(settings, new ProcessTableFixture([() => Promise.resolve(`${leader} 1 ${leader} 00:00`)]));
-    const running = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT]));
+    const running = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT]));
     leader = running.processId;
     simulated.own(running.processId);
     await ProgramFixture.readLineAsync(running);
@@ -185,7 +186,7 @@ export class PosixProcessEnderTests {
     let leader = 0;
     const table = new ProcessTableFixture([() => Promise.resolve(`900031 1 ${leader} 00:00 Z`)]);
     const processes = ProcessSupervisorFixture.createLinux(settings, table, new ProcessSettings());
-    const running = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT]));
+    const running = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT]));
     leader = running.processId;
     simulated.own(running.processId);
     await ProgramFixture.readLineAsync(running);
@@ -211,7 +212,7 @@ export class PosixProcessEnderTests {
     const table = new ProcessTableFixture([() => Promise.resolve(`900021 1 ${leader} 00:00 Z`)]);
     const processes = ProcessSupervisorFixture.createLinux(settings, table, new ProcessSettings());
 
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "3"]));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.EXIT, "3"]));
     leader = owned.processId;
     simulated.add(900_021, leader);
     simulated.fail(-leader, "SIGTERM", PosixProcessEnderTests.refused());
@@ -232,7 +233,7 @@ export class PosixProcessEnderTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     using simulated = new SimulatedProcessesFixture();
     const processes = ProcessSupervisorFixture.createLinux(settings, new ProcessTableFixture([new Error("The table could not be read.")]), new ProcessSettings());
-    const running = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT]));
+    const running = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT]));
     simulated.own(running.processId);
     await ProgramFixture.readLineAsync(running);
     simulated.fail(-running.processId, "SIGTERM", PosixProcessEnderTests.refused());
@@ -259,8 +260,8 @@ export class PosixProcessEnderTests {
     };
     const table = new ProcessTableFixture(Array.from({ length: 40 }, () => rows));
     const processes = ProcessSupervisorFixture.createLinux(settings, table, new ProcessSettings(1_000, 500));
-    const refusing = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT]));
-    const stubborn = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.STUBBORN]));
+    const refusing = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT]));
+    const stubborn = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.STUBBORN]));
     for (const owned of [refusing, stubborn]) {
       simulated.own(owned.processId);
       await ProgramFixture.readLineAsync(owned);
@@ -290,7 +291,7 @@ export class PosixProcessEnderTests {
     let leader = 0;
     const rows = (): Promise<string> => Promise.resolve(simulated.list(t => `${t} 1 ${leader} 00:00`));
     const processes = ProcessSupervisorFixture.createLinux(settings, new ProcessTableFixture([rows, rows]));
-    const kept = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"]));
+    const kept = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.EXIT, "0"]));
     leader = kept.processId;
     simulated.add(900_022, leader);
     await kept.exited;
@@ -668,9 +669,9 @@ export class PosixProcessEnderTests {
     using simulated = new SimulatedProcessesFixture();
     const table = new ProcessTableFixture([]);
     const processes = ProcessSupervisorFixture.createLinux(settings, table, ProcessSupervisorFixture.CLEAN_EXIT_LIMITS);
-    const ended = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "2"]));
+    const ended = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.EXIT, "2"]));
     await ended.exited;
-    const running = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT]));
+    const running = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT]));
     simulated.own(running.processId);
     await ProgramFixture.readLineAsync(running);
 

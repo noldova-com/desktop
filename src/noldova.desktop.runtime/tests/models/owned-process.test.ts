@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
 import { ProcessSupervisorFixture } from "../fixtures/process-supervisor.fixture.js";
+import { ProgramRequestFixture } from "../fixtures/program-request.fixture.js";
 import { ProgramFixture } from "../fixtures/program.fixture.js";
 import { SettingsFixture } from "../fixtures/settings.fixture.js";
 import { TemporaryFolderFixture } from "../../src/testing/models/temporary-folder-fixture.js";
@@ -21,7 +22,7 @@ export class OwnedProcessTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.PARENT, ProgramFixture.WAIT]));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.PARENT, ProgramFixture.WAIT]));
     const child = Number(await ProgramFixture.readLineAsync(owned));
 
     const stopping = owned.stopAsync();
@@ -39,7 +40,7 @@ export class OwnedProcessTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT]));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT]));
 
     owned.input.emit("error", new Error("write EPIPE"));
     await owned.stopAsync();

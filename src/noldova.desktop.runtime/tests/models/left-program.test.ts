@@ -13,6 +13,7 @@ import { LeftProgram, LeftProgramEnd, type OwnedProcess, ProcessSettings, type P
 import { PlatformFixture } from "../fixtures/platform.fixture.js";
 import { ProcessSupervisorFixture } from "../fixtures/process-supervisor.fixture.js";
 import { ProcessTableFixture } from "../fixtures/process-table.fixture.js";
+import { ProgramRequestFixture } from "../fixtures/program-request.fixture.js";
 import { ProgramFixture } from "../fixtures/program.fixture.js";
 import { SettingsFixture } from "../fixtures/settings.fixture.js";
 import { SimulatedProcessesFixture } from "../fixtures/simulated-processes.fixture.js";
@@ -31,7 +32,7 @@ export class LeftProgramTests {
   }
 
   private static startAsync(processes: ProcessSupervisor, folder: string, program?: string): Promise<OwnedProcess> {
-    return processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder, [ProgramFixture.EXIT, "0"], undefined, program));
+    return processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder, [ProgramFixture.EXIT, "0"], undefined, program));
   }
 
   private static async leftOfAsync(owned: OwnedProcess): Promise<LeftProgram> {
@@ -81,7 +82,7 @@ export class LeftProgramTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.LEAVER]));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.LEAVER]));
     const child = Number(await ProgramFixture.readLineAsync(owned));
 
     await owned.exited;
@@ -103,7 +104,7 @@ export class LeftProgramTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.PARENT, "3"]));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.PARENT, "3"]));
     const child = Number(await ProgramFixture.readLineAsync(owned));
 
     const left = await ProcessSupervisorFixture.boundAsync(owned.left, () => "What the program left was not read.");
@@ -118,7 +119,7 @@ export class LeftProgramTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
-    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.PARENT, ProgramFixture.WAIT]));
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.PARENT, ProgramFixture.WAIT]));
     await ProgramFixture.readLineAsync(owned);
 
     await owned.stopAsync();

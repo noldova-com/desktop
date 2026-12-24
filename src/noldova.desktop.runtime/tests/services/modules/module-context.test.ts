@@ -63,6 +63,7 @@ import {
 import { EventSinkFixture } from "../../fixtures/event-sink.fixture.js";
 import { ModuleContextFixture } from "../../fixtures/module-context.fixture.js";
 import { PermissionAnswererFixture } from "../../fixtures/permission-answerer.fixture.js";
+import { ProgramRequestFixture } from "../../fixtures/program-request.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { PseudoTerminalLibraryFixture } from "../../fixtures/pseudo-terminal-library.fixture.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
@@ -227,7 +228,7 @@ export class ModuleContextTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const context = ModuleContextFixture.create(settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry());
 
-    const owned = await context.startProcessAsync(ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"]));
+    const owned = await context.startProcessAsync(ProgramRequestFixture.create(folder.path, [ProgramFixture.EXIT, "0"]));
     const owners = settings.processes.programs.map(t => t.moduleId).join(",");
     await owned.exited;
 
@@ -848,7 +849,7 @@ export class ModuleContextTests {
     const ended = item.signal.aborted;
     item[Symbol.dispose]();
     Assert.throws(() => late.beginWork(" "), ArgumentException);
-    const program = await Assert.throwsAsync(() => late.startProcessAsync(ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"])), ModuleDeactivatedException);
+    const program = await Assert.throwsAsync(() => late.startProcessAsync(ProgramRequestFixture.create(folder.path, [ProgramFixture.EXIT, "0"])), ModuleDeactivatedException);
     const terminal = await Assert.throwsAsync(
       () => lateTerminals.startPseudoTerminalAsync(new PseudoTerminalRequest(library, process.execPath, [ProgramFixture.file, ProgramFixture.EXIT, "0"], folder.path, 80, 24, {})), ModuleDeactivatedException);
     const listing = await Assert.throwsAsync(() => lateTerminals.listLastingPseudoTerminalsAsync(), ModuleDeactivatedException);
