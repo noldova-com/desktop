@@ -1029,7 +1029,7 @@ export class NodePtyTerminalsTests {
 
       Assert.isNull(atPrompt, printed());
       Assert.areEqual(process.execPath.toLowerCase(), running?.program?.toLowerCase(), printed());
-      Assert.isTrue(running?.commandLine?.endsWith(`${ProgramFixture.WAIT} "a b"`), String(running?.commandLine));
+      Assert.isTrue(String(running?.commandLine).endsWith(`${ProgramFixture.WAIT} "a b"`), String(running?.commandLine));
       Assert.isTrue(running?.group !== terminal.processId && running?.isTerminalProgram === false && running.terminalProgram.toLowerCase() === path.resolve(program).toLowerCase(), JSON.stringify(running));
       Assert.isTrue(hasEnded && !terminal.hasExited, printed());
     }
