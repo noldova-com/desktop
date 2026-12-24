@@ -7,8 +7,8 @@
  */
 
 import { execFile, execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, symlinkSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { existsSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, symlinkSync } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { mock } from "node:test";
 import { promisify } from "node:util";
@@ -656,6 +656,7 @@ export class NodePtyTerminalsTests {
     const output = NodePtyTerminalsTests.collect(printing);
     await ProcessSupervisorFixture.outputAsync(printing, output, () => output().includes(JSON.stringify(["printed"])));
     await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await processes.saveRecordsAsync();
     await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
     Assert.isTrue(printed.isClean, `The printing program exited with ${printed.code} ${printed.signal}.`);
@@ -1038,6 +1039,53 @@ export class NodePtyTerminalsTests {
 
   @TestMethod
   @PlatformFixture.windowsOnly()
+  @TestData(false)
+  @TestData(true)
+  public async reportsTheExitAndAllOutputOfAStoppedShellWhoseConsoleAProgramThatLetGoOfItKeepsRunningOnWindows(isUnread: boolean): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    await writeFile(path.join(folder.path, "free.cjs"), `
+      const { renameSync, writeFileSync } = require("node:fs");
+      const { functions } = require("node:ffi").dlopen("kernel32.dll", { FreeConsole: { return: "int32", arguments: [] } });
+      if (functions.FreeConsole() !== 0) {
+        writeFileSync("freeing.txt", String(process.pid));
+        renameSync("freeing.txt", "freed.txt");
+      }
+      setInterval(() => process.uptime() > 60 && process.exit(), 1000);`);
+    await writeFile(path.join(folder.path, "lines.txt"), `${"line\r\n".repeat(500)}the last line\r\n`);
+    const terminal = await ProcessSupervisorFixture.create(settings).startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE,
+      NodePtyTerminalsTests.requestLine(folder.path, "/d /q /k", {}));
+    const output = NodePtyTerminalsTests.collect(terminal);
+    let program = 0;
+    try {
+      await NodePtyTerminalsTests.reachesFolderAsync(terminal, output, null, folder.path);
+      if (isUnread)
+        terminal.pause();
+      terminal.write(`type lines.txt & "${NodePtyTerminalsTests.COMMAND_PROMPT}" /d /q /c start "" /b "${process.execPath}" --no-warnings free.cjs\r`);
+      Assert.isTrue(await WaitFixture.untilAsync(() => existsSync(path.join(folder.path, "freed.txt")), ProgramFixture.LAUNCH_MILLISECONDS), output());
+      program = Number(await readFile(path.join(folder.path, "freed.txt"), "utf8"));
+      if (isUnread)
+        Assert.isFalse(output().includes("the last line"), output());
+      else
+        await ProcessSupervisorFixture.printedAsync(terminal, output, /the last line/u);
+
+      const isClean = await terminal.stopAsync();
+
+      Assert.isTrue(terminal.hasExited, settings.diagnostics.text);
+      Assert.isTrue(isClean, settings.diagnostics.text);
+      Assert.isTrue(ProgramFixture.isRunning(program), settings.diagnostics.text);
+      Assert.areEqual(String.empty, settings.diagnostics.text);
+      Assert.isTrue(output().includes("the last line"), JSON.stringify(output().slice(-500)));
+    }
+    finally {
+      await terminal.stopAsync();
+      if (program > 0)
+        await NodePtyTerminalsTests.endAsync([program]);
+    }
+  }
+
+  @TestMethod
+  @PlatformFixture.windowsOnly()
   public async endsATerminalWithoutEndingTheAppsOpenedStraightFromItsShellOnWindows(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
@@ -1295,6 +1343,7 @@ export class ProcessSupervisorTerminalsTests {
     const exit = await terminal.exited;
     await ProcessSupervisorFixture.outputAsync(terminal, output, () => output().includes("\n"));
     await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await processes.saveRecordsAsync();
     await ProcessSupervisorFixture.recordsRemovedAsync(settings);
     const [options] = library.options;
 
@@ -1453,6 +1502,7 @@ export class ProcessSupervisorTerminalsTests {
     const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTerminalsTests.request(library, folder.path, [ProgramFixture.EXIT, "3"]));
     await WaitFixture.reachAsync("the terminal's exit", () => terminal.hasExited);
     await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await processes.saveRecordsAsync();
     await ProcessSupervisorFixture.recordsRemovedAsync(settings);
     const exit = await terminal.exited;
     const ended = await terminal.stopAsync();
@@ -1649,6 +1699,36 @@ export class ProcessSupervisorTerminalsTests {
   }
 
   @TestMethod
+  public async closesTheOutputOfAStoppedTerminalWhoseShellHasEndedWithoutAReportAndWritesWhenItCannotOnWindows(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const program = await ProcessSupervisorTerminalsTests.writeProgramAsync(folder.path);
+    const processes = ProcessSupervisorFixture.create(settings, "win32", process.env, undefined, undefined, new WindowsProcessApiFixture([]),
+      new ProcessSettings(1_000, 300, 5_000, 100, 20));
+    const held = new PseudoTerminalHandleFixture(4_243);
+    const closeless = new PseudoTerminalHandleFixture(4_244);
+    using _ = new ProcessKillFixture(() => false);
+    for (const handle of [held, closeless])
+      PseudoTerminalHandleFixture.addWorker(handle, () => undefined);
+    PseudoTerminalHandleFixture.addSocket(held, {
+      destroy: () => {
+        held.calls.push("destroy");
+        held.exit({ exitCode: 7 });
+      }
+    });
+    const terminals = await Promise.all([held, closeless].map(t => ProcessSupervisorTerminalsTests.start(processes, t, program, folder.path)));
+
+    await Promise.all(terminals.map(t => t.stopAsync()));
+
+    Assert.areEqual("resume,kill,destroy", held.calls.join(","));
+    Assert.areEqual(7, (await terminals[0]?.exited)?.code);
+    Assert.isFalse(terminals[1]?.hasExited ?? true);
+    Assert.isTrue(settings.diagnostics.text.includes("_socket.destroy"), settings.diagnostics.text);
+    closeless.exit({ exitCode: 0 });
+    await ProcessSupervisorFixture.recordsRemovedAsync(settings);
+  }
+
+  @TestMethod
   public async putsATerminalsProgramInAJobThatLetsWhatItStartsLeaveBeforeItRecordsItOnWindows(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
@@ -1834,6 +1914,7 @@ export class ProcessSupervisorTerminalsTests {
     const laterOtherProbes = probes.filter(t => t === windows.pid).length;
     windows.exit({ exitCode: 0 });
     await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await processes.saveRecordsAsync();
     await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
     Assert.areEqual("null null", `${exit.code} ${exit.signal}`);
@@ -1911,6 +1992,7 @@ export class ProcessSupervisorTerminalsTests {
     terminal.pause();
     const exit = await ProcessSupervisorFixture.exitedAsync(terminal, () => `The diagnostics said ${JSON.stringify(settings.diagnostics.text)}; the library was called with ${library.calls.join(",")}.`);
     await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await processes.saveRecordsAsync();
     await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
     Assert.areEqual("null null", `${exit.code} ${exit.signal}`);

@@ -12386,7 +12386,9 @@ export declare class ProcessSettings {
   /**
    * On macOS and Linux, how long the runtime waits for the pseudo-terminal
    * library to report the exit of a program found gone before the terminal
-   * ends without a code.
+   * ends without a code. On Windows, how long the output of a stopped
+   * terminal whose program has ended must be quiet before the runtime closes
+   * it, when another program keeps its console open.
    */
   public readonly terminalReportMilliseconds: number;
 
@@ -12419,7 +12421,9 @@ export declare class ProcessSettings {
    * default.
    * @param terminalReportMilliseconds On macOS and Linux, how long the
    * pseudo-terminal library may take to report the exit of a program found
-   * gone; 1 second by default.
+   * gone, and on Windows how long the output of a stopped terminal whose
+   * program has ended must be quiet before the runtime closes it; 1 second by
+   * default.
    * @param followMilliseconds How often the runtime reads what an ended program
    * left running; 2 seconds by default.
    * @throws {ArgumentOutOfRangeException} When a time is not a positive

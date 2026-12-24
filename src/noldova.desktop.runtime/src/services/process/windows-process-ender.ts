@@ -24,6 +24,7 @@ import { ProcessTable } from "../../models/process-table.js";
 import type { ProcessTableEntry } from "../../models/process-table-entry.js";
 import type { RunningProcess } from "../../models/running-process.js";
 import { TerminalPrograms } from "../../models/terminal-programs.js";
+import { Resources } from "../../resources.js";
 import type { ProcessClock } from "./process-clock.js";
 import { ProcessSignals } from "./process-signals.js";
 import { WindowsProcessJob } from "./windows-process-job.js";
@@ -86,12 +87,12 @@ export class WindowsProcessEnder implements IProcessEnder {
     try {
       const bound = Date.now() + this.settings.graceMilliseconds;
       const deadline = this.clock.now() + this.settings.graceMilliseconds;
-      const exits = await Promise.all(running.map(async t => [t.record, await ProcessSignals.waitForAsync(t.exitTime, this.settings.graceMilliseconds)] as const));
+      const exits = await Promise.all(running.map(async t => [t.record, await this.waitForExitAsync(t)] as const));
       const isSpent = exits.some(([, exited]) => Object.isUndefined(exited));
       let table = new ProcessTable([]);
       await ProcessSignals.waitAsync(async () => {
         table = await this.reader.readAsync();
-        return isSpent || this.clock.now() >= deadline || exits.every(([record, exited]) => !this.terminals.get(record)?.hasConsole(table) && this.addMembers(table, record, this.findTree(table, record, exited)).length === 0);
+        return isSpent || this.clock.now() >= deadline || exits.every(([record, exited]) => this.isSettled(table, record, exited));
       }, bound - Date.now());
       return await this.killTreesAsync([
         ...exits.map(([record, exited]) => [record, this.addMembers(table, record, this.findTree(table, record, exited)), []] as const),
@@ -219,6 +220,26 @@ export class WindowsProcessEnder implements IProcessEnder {
   private readConsoleHost(record: ProcessRecord): ProcessTableEntry | null {
     const host = this.jobs.get(record)?.findConsoleHost() ?? null;
     return !Object.isNull(host) && record.isAfterRequest(host) ? host : null;
+  }
+
+  private async waitForExitAsync(item: RunningProcess): Promise<number | undefined> {
+    const bound = Date.now() + this.settings.graceMilliseconds;
+    const early = await ProcessSignals.waitForAsync(item.exitTime, Math.min(Resources.terminalExitReportMilliseconds, this.settings.graceMilliseconds));
+    const job = this.jobs.get(item.record);
+    if (!Object.isUndefined(early) || Object.isUndefined(job) || !job.isTerminal)
+      return early ?? await ProcessSignals.waitForAsync(item.exitTime, bound - Date.now());
+    const exit = ProcessSignals.waitForAsync(item.exitTime, bound - Date.now());
+    const waiting = new AbortController();
+    void exit.then(() => waiting.abort());
+    await ProcessSignals.waitAsync(async () => waiting.signal.aborted || job.hasExited && this.isSettled(await this.reader.readAsync(), item.record, undefined), bound - Date.now());
+    if (!waiting.signal.aborted && job.hasExited)
+      item.releaseOutput();
+    return await exit;
+  }
+
+  private isSettled(table: ProcessTable, record: ProcessRecord, exited: number | undefined): boolean {
+    const isIdle = this.addMembers(table, record, this.findTree(table, record, exited)).length === 0;
+    return this.terminals.get(record)?.isSettled(table, isIdle) ?? isIdle;
   }
 
   private forget(processId: number): void {

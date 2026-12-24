@@ -24,6 +24,7 @@ export class RecordingProcessEnderFixture implements IProcessEnder {
   public exitFailure: Error | null = null;
   public stopFailure: Error | null = null;
   public keepsLeft: boolean = false;
+  public releasesOutput: boolean = false;
   public readonly forced: number[] = [];
 
   public constructor(graceMilliseconds: number = 300) {
@@ -56,8 +57,11 @@ export class RecordingProcessEnderFixture implements IProcessEnder {
     this.calls.push(`stop ${running.map(t => `${t.record.processId} ${t.signal}`).join()}|${kept.map(t => t.record.processId).join()}`);
     if (!Object.isNull(this.stopFailure))
       throw this.stopFailure;
-    for (const item of running)
+    for (const item of running) {
       item.beginEnd();
+      if (this.releasesOutput)
+        item.releaseOutput();
+    }
     const ends = await Promise.all(running.map(t => ProcessSignals.waitForAsync(Promise.race([t.exitTime, this.released.promise]), this.graceMilliseconds)));
     return [
       ...running.map((t, u) => new ProcessEnding(t.record, this.forced, Object.isUndefined(ends[u]) ? [t.record.processId] : [])),

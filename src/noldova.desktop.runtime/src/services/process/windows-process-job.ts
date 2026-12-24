@@ -54,6 +54,10 @@ export class WindowsProcessJob {
     return !this.holdsDescendants;
   }
 
+  public get hasExited(): boolean {
+    return Object.isNull(this.process) || this.api.hasExited(this.process);
+  }
+
   public listProcessIds(): readonly number[] {
     return this.api.listJobProcesses(this.handle).filter(t => t !== this.processId || Object.isNull(this.process) || !this.api.hasExited(this.process));
   }
@@ -67,11 +71,11 @@ export class WindowsProcessJob {
   }
 
   public async waitForExitAsync(milliseconds: number): Promise<void> {
-    await ProcessSignals.waitAsync(() => Object.isNull(this.process) || this.api.hasExited(this.process), milliseconds);
+    await ProcessSignals.waitAsync(() => this.hasExited, milliseconds);
   }
 
   public async readExitCodeAsync(milliseconds: number): Promise<number> {
-    const hasEnded = await ProcessSignals.waitAsync(() => Object.isNull(this.process) || this.api.hasExited(this.process), milliseconds);
+    const hasEnded = await ProcessSignals.waitAsync(() => this.hasExited, milliseconds);
     if (Object.isNull(this.process))
       throw new JobClosedBeforeExitException(this.processId);
     if (!hasEnded)

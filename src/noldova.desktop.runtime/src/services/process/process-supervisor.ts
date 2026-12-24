@@ -55,6 +55,7 @@ import type { ProcessRequest } from "../../models/process-request.js";
 import { PseudoTerminal } from "../../models/pseudo-terminal.js";
 import { PseudoTerminalConsole } from "../../models/pseudo-terminal-console.js";
 import { PseudoTerminalExit } from "../../models/pseudo-terminal-exit.js";
+import { PseudoTerminalOutputCloser } from "../../models/pseudo-terminal-output-closer.js";
 import type { PseudoTerminalRequest } from "../../models/pseudo-terminal-request.js";
 import { ProcessSettings } from "../../models/process-settings.js";
 import { Registration } from "../../models/registration.js";
@@ -381,13 +382,15 @@ export class ProcessSupervisor {
       handle.watch(t => this.diagnostics.write(Resources.formatProcessDiagnostic(moduleId, program, handle.pid, t)));
     const record = this.records.add(moduleId, handle.pid, program, launch.executable, this.clock.boot, requested, created, this.clock.offset(), true);
     this.claim(record);
+    const output = new PseudoTerminalOutputCloser(library, this.terminalReportMilliseconds,
+      t => this.diagnostics.write(Resources.formatProcessDiagnostic(moduleId, program, handle.pid, t)));
     const askToEnd = (): void => {
       terminal.resume();
       handle.watchClosely();
       if (this.platform === Resources.windowsPlatform)
         this.closeConsole(terminalConsole, record);
     };
-    this.running.set(terminal, new RunningProcess(record, terminal.started, exitTime, Resources.hangupSignal, askToEnd));
+    this.running.set(terminal, new RunningProcess(record, terminal.started, exitTime, Resources.hangupSignal, askToEnd, () => output.closeOnceQuiet()));
     this.watch();
     this.publish();
     if (!Object.isUndefined(request.signal)) {

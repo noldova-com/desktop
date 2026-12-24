@@ -9,6 +9,8 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { ProcessRecord } from "../../src/models/process-record.js";
+import { RunningProcess } from "../../src/models/running-process.js";
 import { ProcessClockFixture } from "../fixtures/process-clock.fixture.js";
 import { ProcessSupervisorFixture } from "../fixtures/process-supervisor.fixture.js";
 import { ProcessTableFixture } from "../fixtures/process-table.fixture.js";
@@ -21,6 +23,23 @@ import { WindowsProcessApiFixture } from "../fixtures/windows-process-api.fixtur
 
 @TestClass
 export class RunningProcessTests {
+  @TestMethod
+  public asksItsProgramToEndAndReleasesAnOutputOnlyWhenItHasOne(): void {
+    const record = new ProcessRecord(1, "notes", 4_210, "cmd", "cmd.exe", "boot", 0, 0, 0, 0);
+    const calls: string[] = [];
+    const programs = [
+      new RunningProcess(record, new Date(), Promise.resolve(0), "SIGTERM", () => calls.push("begin")),
+      new RunningProcess(record, new Date(), Promise.resolve(0), "SIGHUP", () => calls.push("begin terminal"), () => calls.push("release terminal"))
+    ];
+
+    for (const program of programs) {
+      program.beginEnd();
+      program.releaseOutput();
+    }
+
+    Assert.areEqual("begin,begin terminal,release terminal", calls.join(","));
+  }
+
   @TestMethod
   public async boundsWhatAProgramThatExitedDuringTheGracePeriodStartedByWhenItExitedOnWindows(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();

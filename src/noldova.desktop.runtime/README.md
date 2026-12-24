@@ -78,8 +78,9 @@ These stay synchronous, each for its reason:
 
 ## 6. Private members it reads
 
-Three things the runtime needs have no public API, so it reads private members, each checked where it is read:
+Four things the runtime needs have no public API, so it reads private members, each checked where it is read:
 - `PosixPeerProcessApi` reads a socket's `_handle.fd` to ask the system which process is on the other end, and fails with a `RuntimeException` naming the member when it is missing.
 - `PseudoTerminalConsole` stops node-pty's output worker on Windows through its agent's private members, so the terminal's process can end, and fails the same way when one is missing.
 - `WatchedPseudoTerminalHandle` closes node-pty's output socket when the terminal ends, and goes on without it when the member is missing.
+- `PseudoTerminalOutputCloser` closes the same socket of a stopped terminal on Windows once it is quiet and not paused, and says so in the log when the member is missing.
 Each is a stand-in until node-pty and Node.js offer a public way.
