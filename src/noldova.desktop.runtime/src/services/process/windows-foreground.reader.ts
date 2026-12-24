@@ -60,26 +60,22 @@ export class WindowsForegroundReader {
     if (Object.isNull(host) || Object.isNull(ownProgram) || Object.isNull(ownCommandLine))
       return null;
     const listed = processes.list().toSorted(([, , t], [, , u]) => Number(t - u));
-    const passed = new Set<number>();
-    let current = own;
-    for (;;) {
-      passed.add(current.processId);
-      const child = this.findChild(processes, listed.filter(([t, u, v]) => u === current.processId && !passed.has(t) && v >= current.created), host);
-      if (Object.isNull(child))
-        return null;
+    return this.findCommand(processes, listed, own, host, ownProgram, ownCommandLine);
+  }
+
+  private findCommand(processes: WindowsOpenedProcesses, listed: readonly (readonly [number, number, bigint])[], shell: OpenedProcess, host: number, ownProgram: string,
+    ownCommandLine: string): ForegroundProcess | null {
+    for (const [processId, , created] of listed.filter(([t, u, v]) => u === shell.processId && t !== shell.processId && v >= shell.created)) {
+      const child = processes.open(processId);
+      if (Object.isNull(child) || child.created !== created || processes.hasExited(child) || this.readConsoleHost(child) !== host)
+        continue;
       const program = processes.readProgram(child);
       const commandLine = this.readCommandLine(child);
       if (!WindowsForegroundReader.isCopy(program, commandLine, ownProgram, ownCommandLine))
         return new ForegroundProcess(child.processId, program, commandLine, ownProgram, ownCommandLine);
-      current = child;
-    }
-  }
-
-  private findChild(processes: WindowsOpenedProcesses, listed: readonly (readonly [number, number, bigint])[], host: number): OpenedProcess | null {
-    for (const [processId, , created] of listed) {
-      const child = processes.open(processId);
-      if (!Object.isNull(child) && child.created === created && !processes.hasExited(child) && this.readConsoleHost(child) === host)
-        return child;
+      const command = this.findCommand(processes, listed, child, host, ownProgram, ownCommandLine);
+      if (!Object.isNull(command))
+        return command;
     }
     return null;
   }

@@ -115,6 +115,8 @@ export class WindowsForegroundReaderTests {
 
     Assert.areEqual("null opened 10,11 left 0", await WindowsForegroundReaderTests.readAsync(rows));
     Assert.areEqual(`12 ${ping} ping false opened 10,11,12 left 0`, await WindowsForegroundReaderTests.readAsync([...rows, WindowsForegroundReaderTests.row(12, 11, 6, ping, "ping")]));
+    Assert.areEqual(`13 ${ping} ping false opened 10,11,12,13 left 0`, await WindowsForegroundReaderTests.readAsync([
+      ...rows, WindowsForegroundReaderTests.row(12, 11, 6, inner, "BASH.EXE --login -i"), WindowsForegroundReaderTests.row(13, 11, 7, ping, "ping")]));
     Assert.areEqual(`11 ${inner} bash build.sh false opened 10,11 left 0`, await WindowsForegroundReaderTests.readAsync(
       [rows[0] ?? String.empty, WindowsForegroundReaderTests.row(11, 10, 5, inner, "bash build.sh")]));
     Assert.areEqual(`11 ${inner} null false opened 10,11 left 0`, await WindowsForegroundReaderTests.readAsync(

@@ -13578,7 +13578,9 @@ export declare class PseudoTerminal {
    * `Start-Sleep`. A program with a window of its own doesn't count, and one
    * the shell left running in the same console, as `start /b` does, counts
    * until it ends. A shell that starts itself again with the same arguments,
-   * as Git's `bin\bash.exe` does, counts as one shell.
+   * as Git's `bin\bash.exe` does, counts as one shell. While Git Bash runs
+   * one of Git's own programs, such as `cat` or `vim`, it answers null too,
+   * since the copy of Bash that started the program has ended by then.
    *
    * @returns The group with the programs; null once the program has exited,
    * when the process id is no longer the program's, while no group holds the

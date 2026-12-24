@@ -18,7 +18,7 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  AddonMissingException, DataDirectory, type IPseudoTerminalHandle, type IPseudoTerminalLibrary, ModuleStoppingException, OwnershipLock, PosixProcessApi,
+  AddonMissingException, DataDirectory, ForegroundGroupReadFailedException, type IPseudoTerminalHandle, type IPseudoTerminalLibrary, ModuleStoppingException, OwnershipLock, PosixProcessApi,
   ProcessClock, ProcessRequest, ProcessSettings, ProcessStartException,
   ProcessStartFailedException, ProcessSupervisor, type PseudoTerminal, PseudoTerminalBatchRefusedException, PseudoTerminalCommandLineBatchRefusedException,
   PseudoTerminalCommandLineRefusedException, PseudoTerminalCommandLineWithArgumentsException, PseudoTerminalRequest, PseudoTerminalStopOutcome, SecretInput,
@@ -1011,6 +1011,7 @@ export class NodePtyTerminalsTests {
   @TestData("System32\\cmd.exe", "/d /q /k")
   @TestData("System32\\WindowsPowerShell\\v1.0\\powershell.exe", "-NoLogo -NoProfile")
   @TestData("..\\Program Files\\PowerShell\\7\\pwsh.exe", "-NoLogo -NoProfile")
+  @TestData("..\\Program Files\\Git\\bin\\bash.exe", "--noprofile --norc -i")
   @PlatformFixture.windowsOnly()
   public async readsTheCommandAWindowsShellRunsAndNullAtItsPrompt(shell: string, commandLine: string): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
@@ -1021,9 +1022,9 @@ export class NodePtyTerminalsTests {
     const output = NodePtyTerminalsTests.collect(terminal);
     const printed = (): string => `The shell printed: ${JSON.stringify(output())}`;
     try {
-      Assert.isTrue(await WaitFixture.untilAsync(() => output().includes(`${path.basename(folder.path)}>`), ProgramFixture.LAUNCH_MILLISECONDS), printed());
+      Assert.isTrue(await WaitFixture.untilAsync(() => output().includes(shell.endsWith("bash.exe") ? "$ " : `${path.basename(folder.path)}>`), ProgramFixture.LAUNCH_MILLISECONDS), printed());
       const atPrompt = await terminal.readForegroundProcessAsync();
-      terminal.write(`${path.basename(shell) === "cmd.exe" ? String.empty : "& "}"${process.execPath}" "${ProgramFixture.file}" ${ProgramFixture.WAIT} "a b"\r`);
+      terminal.write(`${/(?:cmd|bash)\.exe$/u.test(shell) ? String.empty : "& "}"${process.execPath}" "${ProgramFixture.file}" ${ProgramFixture.WAIT} "a b"\r`);
       Assert.isTrue(await WaitFixture.untilAsync(() => output().includes(ProgramFixture.READY), ProgramFixture.LAUNCH_MILLISECONDS), printed());
       const running = await terminal.readForegroundProcessAsync();
       terminal.write("\u0003");
@@ -1181,6 +1182,29 @@ export class NodePtyTerminalsTests {
     }
     finally {
       await NodePtyTerminalsTests.endAsync(opened);
+    }
+  }
+
+  @TestMethod
+  @PlatformFixture.windowsOnly()
+  public async readsNullWhileGitBashRunsAProgramOfItsOwnOnWindows(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const program = path.join(ProcessSupervisorFixture.SYSTEM_ROOT, "..\\Program Files\\Git\\bin\\bash.exe");
+    const terminal = await ProcessSupervisorFixture.create(settings).startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE,
+      new PseudoTerminalRequest(pty, program, [], folder.path, 240, 24, NodePtyTerminalsTests.SHELL_ENVIRONMENT, { commandLine: "--noprofile --norc -i" }));
+    const output = NodePtyTerminalsTests.collect(terminal);
+    const printed = (): string => `The shell printed: ${JSON.stringify(output())}`;
+    try {
+      Assert.isTrue(await WaitFixture.untilAsync(() => output().includes("$ "), ProgramFixture.LAUNCH_MILLISECONDS), printed());
+      terminal.write("cat\rfirst\r");
+      Assert.isTrue(await WaitFixture.untilAsync(() => output().split("first").length > 2, ProgramFixture.LAUNCH_MILLISECONDS), printed());
+
+      Assert.isTrue(await WaitFixture.untilAsync(async () => Object.isNull(await terminal.readForegroundProcessAsync()), ProgramFixture.LAUNCH_MILLISECONDS), printed());
+      Assert.isFalse(terminal.hasExited || output().includes("$ ", output().indexOf("first")), printed());
+    }
+    finally {
+      await terminal.stopAsync();
     }
   }
 
@@ -1354,6 +1378,11 @@ export class ProcessSupervisorTerminalsTests {
     await ProcessSupervisorFixture.waitForAsync(() => handle.listenerCount === 3);
     handle.exit({ exitCode: undefined });
     return (await Assert.throwsAsync(() => starting, ProcessStartFailedException)).message;
+  }
+
+  private static async failReadingAsync(terminal: PseudoTerminal): Promise<ForegroundGroupReadFailedException> {
+    using _ = new ProcessKillFixture(() => true);
+    return await Assert.throwsAsync(() => terminal.readForegroundProcessAsync(), ForegroundGroupReadFailedException);
   }
 
   private static collect(terminal: PseudoTerminal): () => string {
@@ -1732,6 +1761,23 @@ export class ProcessSupervisorTerminalsTests {
     Assert.areEqual("kill,terminate", windows.calls.join(","));
     Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
     Assert.isFalse(settings.diagnostics.text.includes("gave its exit code"), settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async asksTheProcessGroupForWhatALinuxTerminalRuns(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const handle = new PseudoTerminalHandleFixture(99_999_999);
+    const processes = ProcessSupervisorFixture.createLinux(settings, new ProcessTableFixture([]));
+    const terminal = await ProcessSupervisorTerminalsTests.start(processes, handle, process.execPath, folder.path);
+
+    const failure = await ProcessSupervisorTerminalsTests.failReadingAsync(terminal);
+    handle.exit({ exitCode: 0 });
+    await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await processes.saveRecordsAsync();
+    await ProcessSupervisorFixture.recordsRemovedAsync(settings);
+
+    Assert.isTrue(failure.message.includes("99999999"), failure.message);
   }
 
   @TestMethod
