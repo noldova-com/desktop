@@ -21,7 +21,9 @@ export class WebViewPressOrderTests {
   private readonly sent: string[] = [];
   private readonly turns: string[] = [];
   private readonly view: FakePressTarget = new FakePressTarget(7, this.sent);
-  private readonly order: WebViewPressOrder = new WebViewPressOrder((_milliseconds, signal) => {
+  private readonly order: WebViewPressOrder = new WebViewPressOrder((milliseconds, signal) => {
+    if (milliseconds === 0)
+      return Promise.resolve();
     const limit = Promise.withResolvers<void>();
     signal.addEventListener("abort", () => limit.reject(new Error("The wait ended.")));
     this.limits.push(limit);
@@ -29,10 +31,11 @@ export class WebViewPressOrderTests {
   });
 
   @TestMethod
-  public sendsAClickInOrderThoughThePageGotItsReleaseFirst(): void {
+  public async sendsAClickInOrderThoughThePageGotItsReleaseFirst(): Promise<void> {
     this.window("mouseDown");
     const isHeld = this.hold("mouseUp");
     this.relay("mouseDown");
+    await this.settleAsync();
 
     Assert.areEqual("true|mouseDown 10,20 left 1 shift,mouseUp 10,20 left 1 shift", [isHeld, this.sent.join(",")].join("|"));
   }
@@ -44,6 +47,7 @@ export class WebViewPressOrderTests {
     this.window("mouseDown", 2);
     this.hold("mouseUp", 2);
     this.relay("mouseDown", 1);
+    await this.settleAsync();
     const first = this.sent.length;
     this.relay("mouseDown", 2);
     await this.settleAsync();
@@ -167,7 +171,7 @@ export class WebViewPressOrderTests {
     const early = this.sent.length;
     await this.answerAsync(0, [{ id: 8, x: 110, y: 200 }]);
 
-    Assert.areEqual("0|mouseDown 50,20 left 1 ,mouseUp 50,20 left 1 ,mouseDown 10,20 left 1 shift,mouseUp 10,20 left 1 shift", [early, this.sent.join(",")].join("|"));
+    Assert.areEqual("0|mouseDown 50,20 left 1 ,mouseDown 10,20 left 1 shift,mouseUp 50,20 left 1 shift,mouseUp 10,20 left 1 shift", [early, this.sent.join(",")].join("|"));
   }
 
   @TestMethod
@@ -202,12 +206,13 @@ export class WebViewPressOrderTests {
   }
 
   @TestMethod
-  public takesTheKeysOfThePressTheWindowSentOnUntilTheyChange(): void {
+  public async takesTheKeysOfThePressTheWindowSentOnUntilTheyChange(): Promise<void> {
     this.window("mouseDown");
     this.hold("mouseMove", 0, "left");
     this.key("keyDown", "Alt");
     this.hold("mouseUp");
     this.relay("mouseDown");
+    await this.settleAsync();
 
     Assert.areEqual("mouseDown 10,20 left 1 shift,mouseMove 10,20 left 0 shift+leftbuttondown,mouseUp 10,20 left 1 alt", this.sent.join(","));
   }
@@ -217,6 +222,7 @@ export class WebViewPressOrderTests {
     this.window("mouseDown");
     this.holdInFrame(this.view);
     this.relay("mouseDown");
+    await this.settleAsync();
     this.window("mouseDown");
     this.holdInFrame(this.view);
     await this.answerAsync(1, [{ id: 7, x: 90, y: 180 }]);
@@ -224,6 +230,7 @@ export class WebViewPressOrderTests {
     this.window("mouseDown");
     this.holdInFrame(unattached);
     this.order.relay(unattached, WebViewPressOrderTests.press("mouseDown", 1));
+    await this.settleAsync();
     this.window("mouseDown");
     this.holdInFrame(this.view);
     await this.answerAsync(3, "none");
@@ -257,11 +264,16 @@ export class WebViewPressOrderTests {
     this.window("mouseDown");
     this.hold("mouseUp");
     this.relay("mouseDown");
+    const alone = this.sent.length;
+    this.view.sources[0]?.takes(WebViewPressOrderTests.input("mouseDown", 1, "left", 10));
+    await this.settleAsync();
+    this.view.sources[1]?.takes(WebViewPressOrderTests.input("mouseUp", 1, "left", 10));
     const held = [this.hold("mouseDown", 1, "left", 30), this.hold("mouseUp", 1, "left", 30),
       this.order.hold(new FakePressTarget(8, this.sent), WebViewPressOrderTests.input("mouseUp", 1, "left", 60))];
     this.window("mouseUp", 1, "right");
     await this.answerAsync(1);
     const early = this.sent.length;
+    this.view.sources[2]?.takes(WebViewPressOrderTests.input("mouseDown", 1, "left", 30));
     if (end === "ended")
       ending.resolve();
     else if (end === "failed")
@@ -271,8 +283,8 @@ export class WebViewPressOrderTests {
     await this.elapseAsync();
     const isHeldAfter = this.hold("mouseUp");
 
-    Assert.areEqual("true,true,false|2|mouseDown 10,mouseUp 10,mouseDown 30,mouseUp 30|false",
-      [held.join(","), early, this.sent.map(t => t.split(",")[0]).join(","), isHeldAfter].join("|"));
+    Assert.areEqual("true,true,false|1,3|mouseDown 10,mouseUp 10,mouseDown 30,mouseUp 30|false",
+      [held.join(","), `${alone},${early}`, this.sent.map(t => t.split(",")[0]).join(","), isHeldAfter].join("|"));
   }
 
   @TestMethod
@@ -298,6 +310,33 @@ export class WebViewPressOrderTests {
     await this.settleAsync();
 
     Assert.areEqual(expected, this.sent.map(t => t.split(" ")[0]).filter(t => t !== "mouseMove").join(","));
+  }
+
+  @TestMethod
+  @TestData("window's", "none", "mouseDown 10,mouseDown 10,mouseUp 10")
+  @TestData("window's", "own", "mouseDown 10,mouseDown 5,mouseUp 10")
+  @TestData("held", "none", "mouseDown 10")
+  public async takesWhatCameInTheMeantimeForTheReportOfWhatItSentOnlyWhenThatHadNoneAndSendsItOnceMoreAtMost(press: string, report: string, expected: string): Promise<void> {
+    const ending = Promise.withResolvers<void>();
+    this.view.ending = ending.promise;
+    this.window("mouseDown", 1, press === "held" ? "right" : "left");
+    if (press === "held") {
+      this.hold("mouseDown");
+      await this.answerAsync(0);
+    }
+    else
+      this.relay("mouseDown");
+    if (report === "own")
+      this.view.sources[0]?.takes(WebViewPressOrderTests.input("mouseDown", 1, "left", 10));
+    const held = [this.order.hold(this.view, { ...WebViewPressOrderTests.input("mouseDown", 1, "left", 5), globalX: 505 }),
+      this.order.hold(this.view, { ...WebViewPressOrderTests.input("mouseUp", 1, "left", 5), globalX: 510 })];
+    ending.resolve();
+    await this.settleAsync();
+    const second = this.view.sources[1];
+    const isTold = second?.hasPlace === false && second.isReportedAt(WebViewPressOrderTests.input("mouseDown", 1, "left", 400));
+
+    Assert.areEqual(`true,true|${press !== "held" && report === "none"}|${expected}`,
+      [held.join(","), isTold, this.sent.map(t => t.split(",")[0]).join(",")].join("|"));
   }
 
   @TestMethod

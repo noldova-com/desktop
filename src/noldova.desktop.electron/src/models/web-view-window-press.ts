@@ -58,6 +58,10 @@ export class WebViewWindowPress implements IWebViewHeldPress {
     return new WebViewPoint(this.screenX, this.screenY).isOnScreenAt(input);
   }
 
+  public toEvent(event: IWebViewMouseEvent): IWebViewMouseEvent {
+    return { ...event, globalX: this.screenX, globalY: this.screenY };
+  }
+
   public isTakenAt(view: IWebViewPressTarget, input: IWebViewPointerEvent): boolean {
     if (this.followers.get(view)?.hasPressAt(input, this.screenX, this.screenY) === false)
       this.drop(view);

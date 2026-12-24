@@ -210,16 +210,17 @@ function readPlacesAsync(window: Page): Promise<unknown> {
 }
 
 function pressAsTabShowsAsync(mainProcess: MainProcessFixture, tabX: number, tabY: number, x: number, y: number): Promise<void> {
-  return mainProcess.application.evaluate(async ({ webContents }, [left, top, pageX, pageY]) => {
+  return mainProcess.application.evaluate(async ({ BrowserWindow, webContents }, [left, top, pageX, pageY]) => {
     const shell = webContents.getAllWebContents().find(t => t.getType() === "window");
-    if (shell === undefined)
+    const bounds = shell === undefined ? undefined : BrowserWindow.fromWebContents(shell)?.getContentBounds();
+    if (shell === undefined || bounds === undefined)
       throw new Error("The window has no page.");
     for (const type of ["mouseDown", "mouseUp"] as const)
-      shell.sendInputEvent({ type, x: left, y: top, button: "left", clickCount: 1 });
+      shell.sendInputEvent({ type, x: left, y: top, globalX: bounds.x + left, globalY: bounds.y + top, button: "left", clickCount: 1 });
     while (await shell.executeJavaScript("document.querySelector(\"webview\")?.checkVisibility({ visibilityProperty: true }) === true") !== true)
       continue;
     for (const type of ["mouseDown", "mouseUp"] as const)
-      shell.sendInputEvent({ type, x: pageX, y: pageY, button: "left", clickCount: 1 });
+      shell.sendInputEvent({ type, x: pageX, y: pageY, globalX: bounds.x + pageX, globalY: bounds.y + pageY, button: "left", clickCount: 1 });
   }, [tabX, tabY, x, y] as const);
 }
 
@@ -1699,11 +1700,55 @@ test.describe("web views", () => {
       const top = Math.ceil(box.y);
       await inputPastTheWindowAsync(mainProcess, left, top, [new PastInput(true, "mouseUp", 5 - left, 5 - top), new PastInput(false, "mouseDown", 30, 50), new PastInput(false, "mouseUp", 30, 50)], 0, 0, 0);
       const clicking = requestAsync(window, "pages.click", { view: 0, x: 60, y: 120 });
+      await requestAsync(window, "pages.focus", { view: 0, id: "none" });
       await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.got.join()")).toBe(String.empty);
       await letAnswersGoAsync(mainProcess);
       await clicking;
 
       await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.got.join()")).toBe("mousedown 30,mouseup 30,mousedown 60,mouseup 60");
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a click that the app sends on into a scaled frame of another site reaches it once, whether the window or the frame got its press, and so does the next one", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      const frameOrigin = `http://localhost:${portOf(server)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin, frameOrigin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/framed?${encodeURIComponent(`${frameOrigin}/pressed`)}` })).toEqual({ kind: "Started", origin: null });
+      const readAsync = async (script: string): Promise<unknown> => (await readFirstFrameAsync(mainProcess, script))?.value;
+      await expect.poll(() => readAsync("document.title")).toBe("Pressed");
+      const frame = await readFirstViewAsync(mainProcess, "(() => { const frame = document.querySelector('iframe'); Object.assign(frame.style, { transformOrigin: '0 0', transform: 'scale(0.75)' }); const box = frame.getBoundingClientRect(); return [box.left, box.top]; })()");
+      const [frameX, frameY] = Array.isArray(frame) ? frame.map(Number) : [];
+      const box = await readViewBoxAsync(window);
+      if (box === null || frameX === undefined || frameY === undefined)
+        throw new Error("The page's view or its frame has no box.");
+      const left = Math.ceil(box.x);
+      const top = Math.ceil(box.y);
+      const x = frameX + 30;
+      const y = frameY + 15;
+      await readAsync("addEventListener('pointermove', () => { globalThis.isPointed = true; }); 0");
+      let moves = 0;
+      await expect(async () => {
+        moves += 1;
+        await window.mouse.move(left + x + moves % 2, top + y);
+        expect(await readAsync("globalThis.isPointed === true")).toBe(true);
+      }).toPass({ timeout: 20000 });
+
+      for (const presses of [[new PastInput(true, "mouseDown", x, y)], [new PastInput(true, "mouseUp", 5 - left, 5 - top), new PastInput(false, "mouseDown", x, y)]]) {
+        await readAsync("globalThis.got = []; 0");
+        await inputPastTheWindowAsync(mainProcess, left, top, [...presses, new PastInput(false, "mouseUp", x, y)], x - 40, y - 20, 0);
+        await expect.poll(() => readAsync("globalThis.got.join()")).toBe("mousedown 40,20,mouseup 40,20,click 40,20");
+      }
     }
     finally {
       await stopServerAsync(server);

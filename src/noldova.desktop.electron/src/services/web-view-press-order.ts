@@ -18,6 +18,7 @@ import type { WebViewAgentTurn } from "../models/web-view-agent-turn.js";
 import { WebViewHeldMouse } from "../models/web-view-held-mouse.js";
 import { WebViewPlace } from "../models/web-view-place.js";
 import { WebViewRelayedPress } from "../models/web-view-relayed-press.js";
+import { WebViewSending } from "../models/web-view-sending.js";
 import { WebViewWindowPress } from "../models/web-view-window-press.js";
 import { Resources } from "../resources.js";
 
@@ -27,7 +28,7 @@ export class WebViewPressOrder {
   private readonly relayedKeys: Map<IWebViewMouseEvent["modifiers"], IWebViewMouseEvent["modifiers"]> = new Map();
   private asked: readonly WebViewWindowPress[] = [];
   private entries: readonly (WebViewWindowPress | WebViewRelayedPress | WebViewHeldMouse)[] = [];
-  private sending: readonly (WebViewRelayedPress | WebViewHeldMouse)[] = [];
+  private sending: readonly WebViewSending[] = [];
   private turns: readonly WebViewAgentTurn[] = [];
   private keys: IWebViewMouseEvent["modifiers"] = [];
 
@@ -96,7 +97,7 @@ export class WebViewPressOrder {
     this.asked = this.asked.filter(t => t !== press);
     if (!this.entries.includes(press)) {
       if (!relayed.isDropped)
-        this.send(relayed, event);
+        this.send(relayed, relayed.toEvent());
       return;
     }
     this.entries = this.entries.map(t => t === press ? relayed : t);
@@ -135,7 +136,7 @@ export class WebViewPressOrder {
   }
 
   private findPress(view: IWebViewPressTarget, button: string | undefined): IWebViewHeldPress | null {
-    const press = [...this.sending, ...this.entries].findLast(t => t instanceof WebViewWindowPress ? t.presses(button)
+    const press = [...this.sending.map(t => t.source), ...this.entries].findLast(t => t instanceof WebViewWindowPress ? t.presses(button)
       : t instanceof WebViewRelayedPress ? t.view === view && t.press.presses(button) : t.presses(view, button));
     return press instanceof WebViewRelayedPress ? press.press : press ?? null;
   }
@@ -149,14 +150,15 @@ export class WebViewPressOrder {
   private flush(): void {
     const next = this.entries.findIndex(t => t instanceof WebViewWindowPress);
     const ready = next < 0 ? this.entries : this.entries.slice(0, next);
-    const busy = new Set(this.sending.map(t => t.view));
-    const due = ready.filter(t => !(t instanceof WebViewWindowPress) && !busy.has(t.view));
-    this.entries = this.entries.filter(t => !due.includes(t));
-    for (const entry of due)
+    for (const entry of ready) {
+      if (entry instanceof WebViewWindowPress || this.sending.some(t => t.view === entry.view && !t.isReported))
+        continue;
+      this.entries = this.entries.filter(t => t !== entry);
       if (entry instanceof WebViewRelayedPress)
         this.sendRelayed(entry);
-      else if (entry instanceof WebViewHeldMouse)
+      else
         this.sendHeld(entry);
+    }
     if (this.entries.length === 0 && this.sending.length === 0) {
       this.places.clear();
       this.relayedKeys.clear();
@@ -172,7 +174,7 @@ export class WebViewPressOrder {
       return;
     this.places.set(relayed.view.contentsId, relayed.place);
     this.relayedKeys.set(relayed.press.keys, relayed.event.modifiers);
-    this.send(relayed, relayed.event);
+    this.send(relayed, relayed.toEvent());
   }
 
   private sendHeld(held: WebViewHeldMouse): void {
@@ -183,14 +185,30 @@ export class WebViewPressOrder {
       this.send(held, held.toEvent(place, this.relayedKeys.get(held.keys) ?? held.keys));
   }
 
-  private send(source: WebViewRelayedPress | WebViewHeldMouse, event: IWebViewMouseEvent): void {
-    this.sending = [...this.sending, source];
+  private send(source: WebViewRelayedPress | WebViewHeldMouse, event: IWebViewMouseEvent, hasPlace: boolean = true): void {
+    const sending = new WebViewSending(source, event, this.entries, hasPlace);
+    this.sending = [...this.sending, sending];
     const limit = new AbortController();
-    void Promise.race([source.view.sendMouseAsync(event, source), this.waitAsync(Resources.pressOrderMilliseconds, limit.signal)]).catch(() => undefined).then(() => {
+    void Promise.race([source.view.sendMouseAsync(event, sending), this.waitAsync(Resources.pressOrderMilliseconds, limit.signal)]).catch(() => undefined).then(() => {
       limit.abort();
-      this.sending = this.sending.filter(t => t !== source);
-      this.flush();
+      this.sending = this.sending.filter(t => t !== sending);
+      if (this.takesReport(sending))
+        this.send(source, event, false);
+      else
+        this.flush();
     });
+    void sending.reported.then(() => this.waitAsync(0, limit.signal)).then(() => this.flush(), () => undefined);
+  }
+
+  private takesReport(sending: WebViewSending): boolean {
+    const report = sending.findReport(this.entries);
+    if (Object.isNull(report))
+      return false;
+    this.entries = this.entries.filter(t => t !== report);
+    for (const entry of this.entries)
+      if (entry instanceof WebViewHeldMouse)
+        entry.follow(sending.press, report);
+    return sending.source.takes(report.inPage);
   }
 
   private notePlaces(press: WebViewWindowPress, answer: unknown): void {

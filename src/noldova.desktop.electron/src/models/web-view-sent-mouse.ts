@@ -26,11 +26,11 @@ export class WebViewSentMouse {
   }
 
   public get hasPlace(): boolean {
-    return !Object.isNull(this.source);
+    return this.source?.hasPlace === true;
   }
 
   public is(input: IWebViewPointerEvent): boolean {
-    return this.isOf(input.type, input.button) && (Object.isNull(this.source) || this.source.isOnScreenAt(input));
+    return this.isOf(input.type, input.button) && (Object.isNull(this.source) || this.source.isReportedAt(input));
   }
 
   public isLike(sent: WebViewSentMouse): boolean {

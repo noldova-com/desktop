@@ -4181,6 +4181,16 @@ export interface IWebViewMouseEvent {
   readonly y: number;
 
   /**
+   * The distance in pixels from the screen's left edge, 0 for the page when left out.
+   */
+  readonly globalX?: number;
+
+  /**
+   * The distance in pixels from the screen's top edge, 0 for the page when left out.
+   */
+  readonly globalY?: number;
+
+  /**
    * The button: `left`, `middle` or `right`.
    */
   readonly button: NonNullable<MouseInputEvent["button"]>;

@@ -9,11 +9,10 @@
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-event.js";
 import type { IWebViewPressTarget } from "../interfaces/i-web-view-press-target.js";
-import type { IWebViewSentInput } from "../interfaces/i-web-view-sent-input.js";
 import type { WebViewPlace } from "./web-view-place.js";
 import type { WebViewWindowPress } from "./web-view-window-press.js";
 
-export class WebViewRelayedPress implements IWebViewSentInput {
+export class WebViewRelayedPress {
   public readonly view: IWebViewPressTarget;
   public readonly event: IWebViewMouseEvent;
   public readonly press: WebViewWindowPress;
@@ -32,11 +31,15 @@ export class WebViewRelayedPress implements IWebViewSentInput {
     return this.press.isDroppedIn(this.view);
   }
 
+  public toEvent(): IWebViewMouseEvent {
+    return this.press.toEvent(this.event);
+  }
+
   public drop(): void {
     this.press.drop(this.view);
   }
 
-  public isOnScreenAt(input: IWebViewPointerEvent): boolean {
+  public isReportedAt(input: IWebViewPointerEvent): boolean {
     return this.press.isOnScreenAt(input);
   }
 

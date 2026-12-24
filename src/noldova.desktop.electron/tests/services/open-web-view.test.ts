@@ -163,12 +163,14 @@ class MouseCrossing {
   private readonly type: IWebViewMouseEvent["type"];
   private readonly viewX: number;
   private readonly frameX: number;
+  private readonly shift: number;
 
-  public constructor(harness: OpenWebViewHarness, type: IWebViewMouseEvent["type"], hasMoved: boolean, frameX: number) {
+  public constructor(harness: OpenWebViewHarness, type: IWebViewMouseEvent["type"], hasMoved: boolean, frameX: number, shift: number) {
     this.harness = harness;
     this.type = type;
     this.viewX = hasMoved ? 230 : 200;
     this.frameX = frameX;
+    this.shift = shift;
   }
 
   public async sendAsync(kinds: readonly string[]): Promise<void> {
@@ -196,9 +198,9 @@ class MouseCrossing {
     const { contents } = this.harness;
     switch (kind) {
       case "held":
-        return contents.prevent("before-mouse-event", this.input(this.viewX, 270 - this.viewX, 80));
+        return contents.prevent("before-mouse-event", this.input(this.viewX, 270 - this.viewX, 80, this.shift));
       case "windows":
-        return contents.prevent("before-mouse-event", this.input(200, 50, 60));
+        return contents.prevent("before-mouse-event", this.input(200, 50, 60, this.shift));
       case "agents":
         return contents.prevent("before-mouse-event", this.input(200, 1, 2));
       default:
@@ -206,8 +208,8 @@ class MouseCrossing {
     }
   }
 
-  private input(viewX: number, x: number, y: number): IWebViewPointerEvent {
-    return { type: this.type, button: "left", clickCount: 1, x: x - this.frameX, y, globalX: viewX + x, globalY: 100 + y };
+  private input(viewX: number, x: number, y: number, shift: number = 0): IWebViewPointerEvent {
+    return { type: this.type, button: "left", clickCount: 1, x: x - this.frameX, y, globalX: viewX + x + shift, globalY: 100 + y };
   }
 
   private settleAsync(): Promise<void> {
@@ -3145,14 +3147,14 @@ export class OpenWebViewTests {
     const outcomes: string[] = [];
     for (const type of ["mouseDown", "mouseUp", "mouseMove"] as const)
       for (const hasMoved of [false, true])
-        for (const frameX of [0, 30]) {
+        for (const [frameX, shift] of [[0, 0], [30, 0], [0, 12]] as const) {
           const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
-          const crossing = new MouseCrossing(harness, type, hasMoved, frameX);
+          const crossing = new MouseCrossing(harness, type, hasMoved, frameX, shift);
           const kinds = [first, second].filter(t => t !== "windows" || type !== "mouseMove");
           await crossing.sendAsync(kinds);
           const wrong = kinds.filter(t => crossing.isDropped(t) !== (t === "held" && hasMoved && type !== "mouseUp"));
           if (wrong.length > 0)
-            outcomes.push(`${type} ${hasMoved ? "moved" : "still"} ${frameX}: ${wrong.join("+")}`);
+            outcomes.push(`${type} ${hasMoved ? "moved" : "still"} ${frameX} ${shift}: ${wrong.join("+")}`);
         }
 
     Assert.areEqual(String.empty, outcomes.join(", "));
@@ -3249,6 +3251,27 @@ export class OpenWebViewTests {
     const sent = contents.prevent("before-mouse-event", { type: "mouseDown", button: "left", clickCount: 1, x: 50, y: 60, globalX: 750, globalY: 660 });
 
     Assert.areEqual("false,false", [next, sent].join(","));
+  }
+
+  @TestMethod
+  @TestData(true, 0.5, -25, "true,false,false|mouseDown 50,60 250,160,mouseDown 50,60 250,160,mouseUp 50,60 250,160")
+  @TestData(true, 1, 40, "false,false|mouseDown 50,60 250,160,mouseUp 50,60 250,160")
+  @TestData(false, 1, -250, "false,false|mouseDown 50,60 250,160,mouseUp 50,60 250,160")
+  public async givesThePageWhatItSentThoughTheEngineNamesAnotherPlaceAndSendsNothingWithoutEnd(isEnded: boolean, scale: number, shift: number, expected: string): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
+    const { contents } = harness;
+    const dropped: boolean[] = [];
+    contents.isMouseEnded = isEnded;
+    contents.onMouseEvent = ({ type, button, x, y }) => {
+      if (dropped.length < 10)
+        dropped.push(contents.prevent("before-mouse-event", { type, button, clickCount: 1, x: x * scale, y: y * scale, globalX: 200 + x + shift, globalY: 100 + y }));
+    };
+    harness.pressOrder.noteWindow({ type: "mouseDown", button: "left", clickCount: 1, x: 250, y: 160 }, () => Promise.withResolvers<unknown>().promise);
+    contents.prevent("before-mouse-event", { type: "mouseUp", button: "left", clickCount: 1, x: 50 * scale, y: 60 * scale, globalX: 250, globalY: 160 });
+    harness.open.deliverPress(OpenWebViewTests.press("mouseDown"));
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(expected, [dropped.join(","), contents.mouseEvents.map(t => `${t.type} ${t.x},${t.y} ${t.globalX},${t.globalY}`).join(",")].join("|"));
   }
 
   @TestMethod

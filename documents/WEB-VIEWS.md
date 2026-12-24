@@ -87,6 +87,7 @@ A keep that comes while a restored page still waits for its scroll-back keeps th
   [How the main process tells mouse events apart](#mouse-events-told-apart) says which event it takes for which.
   A press and its release share one fate: a press the window sends on is dropped too once its release was, also after those 5 seconds, or when its release shows that the view moved in between, and the page always gets the release of a press it already has.
   An agent's mouse input waits its turn in the same way, behind what waits for that view, and a press is refused as `Unavailable` when the view's page or one of its frames shows another document or the page scrolls meanwhile, so its sender learns that it didn't go in.
+  An agent's keys and text don't wait behind its own mouse input, so a module that sends both waits for the answer of the first before it sends the second.
   An agent's other input isn't held, nor is a button other than the left, middle and right one, which couldn't be sent on, nor the pointer moving without a button, unless input before it is held; the wheel is never held, since the window sends none on.
   The engine can leave the keyboard's focus on the window's own page after such a press, and now and then after a press it routed to the page itself, most often on macOS, though the view's element and the page's field have focus, so the person's keys would reach neither; focusing the view's contents from the main process, before the press or after its release, doesn't move it.
   So once the view's renderer has taken the person's release of a press, whether forwarded or routed, but not the release of an agent's click, the main process reads the window's focused frame, and only while it is still the window's own page does it ask the window to take the focus off the view's element and give it back, while the element still has the window's focus, which moves the keyboard's focus into the view's page.
@@ -99,11 +100,16 @@ The engine reports every mouse event that comes to a view's page, also the ones 
 
 | Event | How it is told | What happens |
 | --- | --- | --- |
-| Input of the person that was held, or a press the window sent on | The same type and button, at the same place on the screen as the person made it, within a pixel | It reaches the page, or is dropped when the view moved, scrolled or shows another document since |
+| Input of the person that was held, or a press the window sent on | The same type and button, at the same place on the screen as the person made it, or else at the point of the page or frame it was made at or sent to, within a pixel | It reaches the page, or is dropped when the view moved, scrolled or shows another document since |
 | An agent's | The same type and button as an agent's command that hasn't ended | It reaches the page |
 | The person's own | Neither of these | It reaches the page at once, or is held while something before it waits for that view |
 
 - The place on the screen is what a held event keeps when its view moves, so it tells the event though its point in the page has changed.
+  The engine works that place out itself for what the main process sends, from where it thinks the page or frame starts, so it can be another one in a scaled frame of another site or right after the view moved; then the point tells the event.
+- What waits for a view goes there one by one, each once the engine has reported the one before it or has ended it, so a report has no two events sent at once to choose from.
+- When neither fits, the report counts as the person's next event and is held, as everything is while something sent is on its way there.
+  Once what was sent has ended without a report, the first such event of its type and button was its report, so it's taken away, and what was sent goes in once more, told by its type and button alone, or is dropped when the point shows that the view moved.
+  So nothing the main process sent is ever taken for the person's and sent on again.
   An event of the person at the same place, of the same type and with the same button is the same event to the page, so either may be taken for the other.
 - A report also ends the wait for whatever was sent before it, since the engine then won't report that any more, except for an agent's command and for what has the same type and button.
 - An agent's command names a point in the page, and the engine reports a point in the frame that takes it, so its place can't tell it from the person's.
