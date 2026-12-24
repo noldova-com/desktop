@@ -88,6 +88,44 @@ test.describe("web view menus", () => {
     expect(await mainProcess.application.evaluate(({ clipboard }) => clipboard.readText())).toBe("secret");
   });
 
+  test("after a click into a page, the Edit menu's Copy leaves alone the text still selected in a panel, until a click in the panel", async ({ mainProcess }) => {
+    test.skip(process.platform === "darwin", "On macOS the menu bar's Copy is the system's own while a page has the focus.");
+    const window = mainProcess.window;
+    const copy = window.locator(".cdk-overlay-container nol-menu.nol-place-menu").getByRole("menuitem", { name: "Copy", exact: true });
+    const list = window.locator("[data-fixture-content=notes-list]");
+    const openEditAsync = (): Promise<void> => window.locator("nol-menu-bar").getByRole("menuitem", { name: "Edit", exact: true }).click();
+    await using menus = await WebViewMenuFixture.openAsync(mainProcess);
+    await mainProcess.application.evaluate(({ clipboard }) => clipboard.writeText("kept"));
+    await menus.focusWindowAsync();
+    await window.evaluate(() => document.querySelector<HTMLElement>("#window-field")?.blur());
+    await list.selectText();
+    await openEditAsync();
+    await expect(copy).toBeVisible();
+    await expect(copy).not.toHaveAttribute("aria-disabled", "true");
+    await window.keyboard.press("Escape");
+    await expect(copy).toHaveCount(0);
+
+    await menus.clickAsync(100, 70, "left");
+    await expect.poll(() => menus.readFocusAsync()).toBe(`${menus.origin}/menus`);
+    expect(await window.evaluate(() => getSelection()?.toString())).toBe("The notes list");
+    for (let opening = 0; opening < 2; opening++) {
+      await openEditAsync();
+      await expect(copy).toHaveAttribute("aria-disabled", "true");
+      await copy.click({ force: true });
+      await window.keyboard.press("Escape");
+      await expect(copy).toHaveCount(0);
+    }
+
+    expect(await mainProcess.application.evaluate(({ clipboard }) => clipboard.readText())).toBe("kept");
+
+    await list.click();
+    await list.selectText();
+    await openEditAsync();
+    await expect(copy).not.toHaveAttribute("aria-disabled", "true");
+    await copy.click();
+    await expect.poll(() => mainProcess.application.evaluate(({ clipboard }) => clipboard.readText())).toBe("The notes list");
+  });
+
   test("once the window gives the focus back to the view, an edit reaches the menu's field and its selection, in the page and in a frame of its own or another site", async ({ mainProcess }) => {
     await using menus = await WebViewMenuFixture.openAsync(mainProcess);
     await mainProcess.application.evaluate(({ clipboard }) => clipboard.writeText("XY"));

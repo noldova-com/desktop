@@ -62,6 +62,68 @@ describe("EditTargetService", () => {
     expect([field.selectionStart, field.selectionEnd, field.selectionDirection]).toEqual([0, 7, "backward"]);
   });
 
+  it("lets Copy follow text selected on the page once focus left the field and the source, and tells when the selection goes", async () => {
+    const edits = TestBed.inject(EditTargetService);
+    const terminal = page.find(".terminal", HTMLElement);
+    edits.registerSource(terminal, { hasSelection: () => false, readSelection: () => "" });
+    getSelection()?.selectAllChildren(page.find(".plain", HTMLElement));
+    await vi.waitFor(() => expect(edits.hasPageSelection()).toBe(true));
+    const onPage = actions(edits);
+    terminal.focus();
+    const inTerminal = [edits.hasPageSelection(), edits.canRun(EditAction.Copy)];
+    terminal.blur();
+    const afterTerminal = edits.hasPageSelection();
+    getSelection()?.selectAllChildren(page.find(".rich", HTMLElement));
+    await vi.waitFor(() => expect(edits.hasPageSelection()).toBe(false));
+    getSelection()?.removeAllRanges();
+
+    expect([onPage, inTerminal, afterTerminal]).toEqual([[EditAction.Copy], [false, false], true]);
+  });
+
+  it("leaves Copy to a web view while it has the focus, though the page's text stays selected, and takes it back once focus left", async () => {
+    const edits = TestBed.inject(EditTargetService);
+    const guest = page.find(".guest", HTMLElement);
+    getSelection()?.selectAllChildren(page.find(".plain", HTMLElement));
+    await vi.waitFor(() => expect(edits.hasPageSelection()).toBe(true));
+    guest.focus();
+    const inWebView = [edits.hasPageSelection(), edits.canRun(EditAction.Copy), getSelection()?.isCollapsed];
+    guest.blur();
+    const afterWebView = [edits.hasPageSelection(), edits.canRun(EditAction.Copy)];
+    getSelection()?.removeAllRanges();
+
+    expect([inWebView, afterWebView]).toEqual([[false, false, false], [true, true]]);
+  });
+
+  it("gives Copy to a web view a click went into, as the window's blur says, keeps it for a menu, and takes it back at a press on the page", async () => {
+    const edits = TestBed.inject(EditTargetService);
+    const plain = page.find(".plain", HTMLElement);
+    const press = (element: HTMLElement): boolean => element.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    const read = (): readonly boolean[] => [edits.hasPageSelection(), edits.canRun(EditAction.Copy), edits.isEditFocused()];
+    page.find(".field", HTMLInputElement).focus();
+    window.dispatchEvent(new FocusEvent("blur"));
+    const inField = edits.isEditFocused();
+    elsewhere.focus();
+    getSelection()?.selectAllChildren(plain);
+    await vi.waitFor(() => expect(edits.hasPageSelection()).toBe(true));
+    press(plain);
+    const onPage = read();
+    window.addEventListener("focusin", event => event.stopImmediatePropagation(), { capture: true, once: true });
+    page.find(".guest", HTMLElement).focus();
+    const untold = read();
+    window.dispatchEvent(new FocusEvent("blur"));
+    const inWebView = read();
+    press(overlay);
+    overlay.focus();
+    const inMenu = read();
+    press(plain);
+    const afterPress = read();
+    getSelection()?.removeAllRanges();
+
+    expect(inField).toBe(true);
+    expect([onPage, untold]).toEqual([[true, true, false], [true, true, false]]);
+    expect([inWebView, inMenu, afterPress]).toEqual([[false, false, true], [false, false, true], [true, true, false]]);
+  });
+
   it("allows only what a field can do: no copy or cut without a selection, and nothing that writes into a read-only field", () => {
     const edits = TestBed.inject(EditTargetService);
     const field = page.find(".field", HTMLInputElement);

@@ -1,0 +1,78 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { MarkdownSelection } from "@noldova/ui.components.angular";
+
+import { Resources } from "../../resources.js";
+
+export class PageSelection {
+  private readonly selection: Selection;
+  private readonly range: Range;
+  private readonly container: HTMLElement;
+
+  private constructor(selection: Selection, range: Range, container: HTMLElement) {
+    this.selection = selection;
+    this.range = range;
+    this.container = container;
+  }
+
+  public get element(): HTMLElement {
+    for (let around: HTMLElement | null = this.container; !Object.isNull(around); around = around.parentElement)
+      if (around.getClientRects().length > 0)
+        return around;
+    return this.container;
+  }
+
+  public static in(document: Document): PageSelection | null {
+    const selection = document.getSelection();
+    if (Object.isNull(selection) || selection.rangeCount === 0 || selection.isCollapsed)
+      return null;
+    const range = selection.getRangeAt(0);
+    const container = PageSelection.elementOf(range.commonAncestorContainer) ?? document.body;
+    return container.isContentEditable ? null : new PageSelection(selection, range, container);
+  }
+
+  public static elementOf(target: EventTarget | null): HTMLElement | null {
+    let node = target instanceof Node ? target : null;
+    while (!Object.isNull(node) && !(node instanceof HTMLElement))
+      node = node.parentNode;
+    return node;
+  }
+
+  public readText(): string {
+    return this.selection.toString();
+  }
+
+  public readMarkdown(): string {
+    return MarkdownSelection.textOf(this.range);
+  }
+
+  public isAt(target: Node, x: number, y: number): boolean {
+    const place = target.ownerDocument?.caretPositionFromPoint(x, y);
+    if (Object.isNullOrUndefined(place) || !(place.offsetNode instanceof Text) || !target.contains(place.offsetNode) || !this.range.intersectsNode(place.offsetNode))
+      return false;
+    return this.linesOf(place.offsetNode).some(t => {
+      const slack = t.height / Resources.selectionLineSlack;
+      return x >= t.left && x <= t.right && y >= t.top - slack && y <= t.bottom + slack;
+    });
+  }
+
+  public lastShownLine(): DOMRect {
+    const view = this.element.ownerDocument.documentElement;
+    const lines = [...this.range.getClientRects()].filter(t => t.width > 0);
+    return lines.findLast(t => t.top >= 0 && t.bottom <= view.clientHeight) ?? lines.at(-1) ?? this.element.getBoundingClientRect();
+  }
+
+  private linesOf(node: Text): readonly DOMRect[] {
+    const chosen = node.ownerDocument.createRange();
+    chosen.setStart(node, node === this.range.startContainer ? this.range.startOffset : 0);
+    chosen.setEnd(node, node === this.range.endContainer ? this.range.endOffset : node.length);
+    return [...chosen.getClientRects()];
+  }
+}

@@ -153,9 +153,9 @@ export class WebViewMenuFixture {
     }, { x, y });
   }
 
-  public async clickAsync(x: number, y: number): Promise<void> {
+  public async clickAsync(x: number, y: number, button: "left" | "right" = "right"): Promise<void> {
     const edge = await this.readEdgeAsync();
-    await this.window.mouse.click(edge.x + x, edge.y + y, { button: "right" });
+    await this.window.mouse.click(edge.x + x, edge.y + y, { button });
   }
 
   public async readMenusAsync(): Promise<readonly JsonReader[]> {

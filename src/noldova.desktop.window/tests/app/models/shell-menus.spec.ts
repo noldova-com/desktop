@@ -18,9 +18,11 @@ describe("ShellMenus", () => {
     expect([mac.moduleId, other.moduleId]).toEqual(["desktop", "desktop"]);
     expect(mac.places).toEqual(other.places);
     expect(mac.places.filter(t => t.isMenuBar).map(t => t.name)).toEqual(["desktop.file", "desktop.edit", "desktop.view", "desktop.window", "desktop.help"]);
-    expect(mac.places.length).toBe(16);
+    expect(mac.places.length).toBe(17);
     expect(mac.groups.filter(t => t.place === "desktop.link").map(t => [t.name, t.items.map(u => u.command)]))
       .toEqual([["desktop.linkOpen", ["desktop.openLinkInApp", "desktop.openLinkInBrowser"]]]);
+    expect(mac.groups.filter(t => t.place === "desktop.selection").map(t => [t.name, t.items.map(u => u.command)]))
+      .toEqual([["desktop.selectionCopy", ["desktop.copy", "desktop.copyAsMarkdown"]]]);
     expect(mac.places.find(t => t.name === "desktop.field")?.isMenuBar).toBe(false);
     expect(mac.groups.some(t => t.name === "desktop.editing")).toBe(false);
     expect(other.groups.slice(2, -2)).toEqual(mac.groups.slice(1));
@@ -89,6 +91,7 @@ describe("ShellMenus", () => {
       ["desktop.panelList", ["desktop.panels"]],
       ["desktop.quit", ["desktop.file"]],
       ["desktop.search", ["desktop.view"]],
+      ["desktop.selectionCopy", ["desktop.selection"]],
       ["desktop.settings", ["desktop.app"]],
       ["desktop.support", ["desktop.help"]],
       ["desktop.tabArrange", ["desktop.tab"]],

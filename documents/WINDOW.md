@@ -29,6 +29,11 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The in-app browser gets a link only when the same `LinkPolicy`, from `@noldova/desktop.protocol`, allows it, and in its normalized form; any other link goes to the main process, which refuses it.
 - A web link's menu, which the context's `showLinkMenu` shows at the pointer and a right-click on a link that no part handled shows too, offers "Open in" the product's name while a part is the in-app browser, then "Open in your browser"; it is the `desktop.link` menu place, with the commands `desktop.openLinkInApp` and `desktop.openLinkInBrowser`, which take the link as `url`.
   Neither command is offered for a link `LinkPolicy` refuses, and each opens the link in its normalized form.
+- Selected text's menu opens on a right click on the selected text, and at the selection with the menu key or Shift+F10; it is the `desktop.selection` menu place and offers Copy and Copy as Markdown.
+  A right click beside the selection, or with nothing selected, doesn't open it, on macOS too, where such a click selects no word in the window.
+  The Edit menu's Copy takes the selected text too, but not while focus is in a web view, which has a selection of its own, or in an element with a selection source.
+  Text fields, and elements a part gave a selection source, such as a terminal, keep their own menu, and on a web link inside the selection the link's rows follow.
+  A row of the place gets the selection's `length` in characters when the menu opens, and the link's address, as its `href` says it, as `url` when the click was on one, so its command can say whether it applies; it gets the selected `text`, and the same text as `markdown`, only when the person presses it.
 - A window part shows a file or a folder, selected in its parent folder, in the system's file manager through the context's `showInFolderAsync`, which never opens or runs the file and never opens the folder itself.
   The main process takes the request only from the window's own page and checks the path when the request arrives: it shows only an absolute path to an existing regular file or folder, or a link to one, and on Windows only a path on a drive.
   A network or device path is refused before it is looked at.
@@ -325,6 +330,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   - `desktop.tab`: `desktop.tabArrange`, `desktop.tabToolbars` and `desktop.tabClose`; its submenus `desktop.tabMoveTo`, `desktop.tabSplit` and `desktop.tabDock`: `desktop.tabDestinations`, `desktop.tabSplitEdges` and `desktop.tabDockSides`.
   - `desktop.field`: `desktop.fieldSpelling` and `desktop.fieldEditing`.
   - `desktop.link`: `desktop.linkOpen`.
+  - `desktop.selection`: `desktop.selectionCopy`.
   - `desktop.layoutMenu`: `desktop.layoutDocks`, `desktop.layoutViews` and `desktop.layoutReset`; the window row shows no layout button when the menu has no rows, and none on macOS when the app sets `hideMacLayoutButton`, as [BUILD.md](BUILD.md#an-apps-inputs) says.
   - `desktop.panels`, the View menu's Panels: `desktop.panelList`.
   - `desktop.toolbars`: `desktop.toolbarList`; `desktop.toolbar`: `desktop.toolbarMove`, `desktop.toolbarHide` and `desktop.toolbarsSubmenu`.

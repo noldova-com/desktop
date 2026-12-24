@@ -34,6 +34,7 @@ import { TabTarget } from "../models/tab-target.js";
 import { TabMove } from "../models/tab-move.js";
 import { ClosingFocus } from "../models/closing-focus.js";
 import { FocusableGroup } from "../models/focusable-group.js";
+import { PageSelection } from "../models/page-selection.js";
 import { ProductName } from "../models/product-name.js";
 import { Resources } from "../../resources.js";
 import { SearchPaletteService } from "./search-palette.service.js";
@@ -135,6 +136,8 @@ export class ShellCommandsService {
       }),
     ...Object.values(EditAction).map(action => new CommandContribution(Resources.editCommands[action], Resources.editTitles[action], Resources.editGlyphs[action], null,
       () => this.editAsync(action), () => this.canEdit(action))),
+    new CommandContribution(Resources.copyAsMarkdownCommand, Resources.copyAsMarkdownTitle, Resources.copyAsMarkdownGlyph, null,
+      () => this.copyAsMarkdownAsync(), () => this.edits.hasPageSelection()),
     new CommandContribution(Resources.replaceMisspellingCommand, Resources.replaceMisspellingTitle, null, null,
       commandArguments => this.replaceMisspellingAsync(commandArguments), commandArguments => !Object.isNull(ShellCommandsService.textOf(commandArguments, Resources.textArgument))),
     new CommandContribution(Resources.addToDictionaryCommand, Resources.addToDictionaryTitle, Resources.addToDictionaryGlyph, null,
@@ -499,6 +502,10 @@ export class ShellCommandsService {
       await this.undo.undoAsync();
       return null;
     }
+    if (action === EditAction.Copy && this.edits.hasPageSelection()) {
+      await this.bridge.editAsync(action);
+      return null;
+    }
     const selection = action === EditAction.Copy ? this.edits.readSelection() : null;
     if (!Object.isNull(selection))
       await this.copySelectionAsync(selection);
@@ -507,8 +514,19 @@ export class ShellCommandsService {
     return null;
   }
 
+  private async copyAsMarkdownAsync(): Promise<JsonValue> {
+    const markdown = PageSelection.in(this.document)?.readMarkdown() ?? String.empty;
+    if (markdown.length > 0)
+      await this.writeSelectionAsync(markdown);
+    return null;
+  }
+
   private async copySelectionAsync(selection: string): Promise<void> {
     await this.edits.restoreAsync();
+    await this.writeSelectionAsync(selection);
+  }
+
+  private async writeSelectionAsync(selection: string): Promise<void> {
     try {
       if (!await this.bridge.writeTextAsync(selection))
         this.bridge.logError(null, Resources.selectionCopyRefused);
