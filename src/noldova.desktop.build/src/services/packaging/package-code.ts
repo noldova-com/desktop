@@ -28,7 +28,7 @@ export class PackageCode {
 
   public listEntries(): readonly string[] {
     const empty = new Set(this.listEmpty());
-    const entries = new Set([...this.exported, ...[...this.texts.keys()].filter(t => this.isReachedByPath(t))]);
+    const entries = new Set([...this.exported, ...[...this.texts].filter(([file, text]) => this.isReachedByPath(file, text)).map(([file]) => file)]);
     const reached = this.reach(entries);
     for (;;) {
       const rest = [...this.texts.keys()].filter(t => !reached.has(t) && !empty.has(t) && this.importsOf(t).length > 0);
@@ -60,8 +60,8 @@ export class PackageCode {
     return [...this.imports].some(([from, imports]) => !empty.has(from) && imports.includes(file));
   }
 
-  private isReachedByPath(file: string): boolean {
-    if (Resources.moduleAddressPattern.test(this.texts.get(file) ?? String.empty))
+  private isReachedByPath(file: string, text: string): boolean {
+    if (Resources.moduleAddressPattern.test(text))
       return true;
     const name = Resources.formatNamedFilePattern(file);
     return [...this.texts.values()].some(t => name.test(t.replaceAll(Resources.importSpecifierPattern, String.empty)));

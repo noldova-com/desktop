@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync } from "node:fs";
 import { readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -35,6 +34,16 @@ export class PackageBundle {
     this.name = name;
     this.folder = path.join(stage, Resources.nodeModulesFolder, ...name.split(Resources.pathSegmentSeparator));
     this.unpacked = unpacked;
+  }
+
+  public static verify(name: string, result: Metafile, entries: readonly string[]): void {
+    const held = Object.values(result.outputs).flatMap(t => Object.entries(t.inputs)).filter(([, input]) => input.bytesInOutput > 0).map(([file]) => file);
+    const wrong = held.filter((t, index) => held.indexOf(t) !== index || t.startsWith(Resources.parentFolderPrefix));
+    if (wrong.length > 0)
+      throw new BuildException(Resources.formatBundleCopied(name, wrong));
+    const lost = entries.filter(t => !(t in result.outputs));
+    if (lost.length > 0)
+      throw new BuildException(Resources.formatBundleEntriesLost(name, lost));
   }
 
   public async bundleAsync(): Promise<BundledPackage> {
@@ -69,7 +78,7 @@ export class PackageBundle {
 
     const banner = PackageNaming.isContext(this.name) ? String.empty : Resources.bundleBanner;
     const result = await build({ ...this.createOptions(entries), banner: { js: banner }, define: Resources.moduleAddressDefines, plugins: [this.createAddresses(texts)], metafile: true, write: false });
-    PackageBundle.verifyOnce(this.name, result.metafile);
+    PackageBundle.verify(this.name, result.metafile, entries);
     for (const file of new Set([...bundled, ...code.listEmpty()]))
       for (const old of [file, `${file}${Resources.sourceMapExtension}`])
         await rm(path.join(this.folder, old), { force: true });
@@ -77,9 +86,6 @@ export class PackageBundle {
       await FolderCreation.createAsync(path.dirname(output.path));
       await writeFile(output.path, output.text.replace(Resources.bundleStacksPlace, this.locateStacks(output.path)));
     }
-    const lost = entries.filter(t => !existsSync(path.join(this.folder, t)));
-    if (lost.length > 0)
-      throw new BuildException(Resources.formatBundleEntriesLost(this.name, lost));
     return new BundledPackage(this.name, files.length, (await this.listCodeAsync()).length);
   }
 
@@ -97,13 +103,6 @@ export class PackageBundle {
     if (Object.isString(value))
       return [value];
     return Object.isPlainObject(value) || Array.isArray(value) ? Object.values(value).flatMap(t => PackageBundle.listTexts(t)) : [];
-  }
-
-  private static verifyOnce(name: string, result: Metafile): void {
-    const held = Object.values(result.outputs).flatMap(t => Object.entries(t.inputs)).filter(([, input]) => input.bytesInOutput > 0).map(([file]) => file);
-    const wrong = held.filter((t, index) => held.indexOf(t) !== index || t.startsWith(Resources.parentFolderPrefix));
-    if (wrong.length > 0)
-      throw new BuildException(Resources.formatBundleCopied(name, wrong));
   }
 
   private leave(files: readonly string[], reason: string): BundledPackage {

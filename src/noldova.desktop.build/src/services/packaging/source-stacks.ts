@@ -21,7 +21,6 @@ export class SourceStacks {
   private static readonly UNNAMED: string = "<error>";
 
   private readonly maps: Map<string, SourceMap | null> = new Map();
-  private isReading: boolean = false;
 
   public static install(target: ErrorConstructor): void {
     const stacks = new SourceStacks();
@@ -29,18 +28,13 @@ export class SourceStacks {
   }
 
   public format(error: unknown, sites: readonly unknown[]): string {
-    const plain = `${SourceStacks.describe(error)}${sites.map(t => `${SourceStacks.FRAME_PREFIX}${String(t)}`).join(String.empty)}`;
-    if (this.isReading)
-      return plain;
-    this.isReading = true;
+    const head = SourceStacks.describe(error);
+    const frames = sites.map(t => `${SourceStacks.FRAME_PREFIX}${String(t)}`).join(String.empty);
     try {
-      return plain.replaceAll(SourceStacks.FRAME, (place: string, file: string, line: string, column: string) => this.locate(place, file, Number(line), Number(column)));
+      return head + frames.replaceAll(SourceStacks.FRAME, (place: string, file: string, line: string, column: string) => this.locate(place, file, Number(line), Number(column)));
     }
     catch {
-      return plain;
-    }
-    finally {
-      this.isReading = false;
+      return head + frames;
     }
   }
 
@@ -74,6 +68,7 @@ export class SourceStacks {
   private locate(place: string, file: string, line: number, column: number): string {
     let map = this.maps.get(file);
     if (Object.isUndefined(map)) {
+      this.maps.set(file, null);
       map = SourceStacks.readMap(file);
       this.maps.set(file, map);
     }

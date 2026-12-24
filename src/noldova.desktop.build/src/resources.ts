@@ -759,6 +759,8 @@ export class Resources {
   };
   public static readonly scriptFileExtension: string = ".js";
   public static readonly sourceMapExtension: string = ".map";
+  public static readonly sourceMapSourcesField: string = "sources";
+  public static readonly packagedMapPattern: RegExp = /^node_modules\/(@noldova\/[^/]+)\/.*\.js\.map$/u;
   public static readonly currentFolderPrefix: string = "./";
   public static readonly parentFolderPrefix: string = "../";
   public static readonly hashbang: string = "#!";
@@ -2546,7 +2548,7 @@ export class Resources {
   }
 
   public static formatStageBundled(packages: readonly BundledPackage[]): string {
-    return packages.map(t => Object.isNull(t.reason)
+    return packages.filter(t => t.before > 0).map(t => Object.isNull(t.reason)
       ? `Bundled ${t.name}: ${t.before} code files are now ${t.after}.\n`
       : `Left ${t.name}'s ${t.before} code files as they are: ${t.reason}.\n`).join(String.empty);
   }
@@ -2560,7 +2562,7 @@ export class Resources {
   }
 
   public static formatBundleUnreadable(error: unknown): string {
-    return `its code can't be bundled: ${(error instanceof Error ? error.message : String(error)).replaceAll(/\s+/gu, " ")}`;
+    return `its code can't be bundled: ${String(error).replaceAll(/\s+/gu, " ")}`;
   }
 
   public static formatBundleFilesFixed(files: readonly string[]): string {
@@ -2573,6 +2575,14 @@ export class Resources {
 
   public static formatBundleEntriesLost(name: string, files: readonly string[]): string {
     return `${name}'s bundle lacks files that are started or read by their path: ${files.join(Resources.listSeparator)}.`;
+  }
+
+  public static formatPackagedCopy(archive: string, source: string, first: string, second: string): string {
+    return `The installed ${archive} holds two copies of ${source}, in ${first} and ${second}; two copies share no state, and instanceof fails between them.`;
+  }
+
+  public static formatPackagedOnce(sources: number, packages: number): string {
+    return `The installed package holds each of its ${sources} source files with a map once, from ${packages} of the company's packages.`;
   }
 
   public static formatNamedFilePattern(file: string): RegExp {

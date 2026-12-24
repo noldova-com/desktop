@@ -18,6 +18,9 @@ import { promisify } from "node:util";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { BuildException } from "../../../src/exceptions/build.exception.js";
+import { PackageBundle } from "../../../src/services/packaging/package-bundle.js";
+import { PackageCode } from "../../../src/services/packaging/package-code.js";
 import { StageBundle } from "../../../src/services/packaging/stage-bundle.js";
 import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
 
@@ -67,9 +70,11 @@ export class StageBundleTests {
       ["package.json", "{ \"name\": \"@noldova/down\", \"type\": \"module\", \"exports\": \"./index.js\" }"],
       ["index.js", "import { add } from \"./add.js\";\nexport { add };\n"],
       ["add.js", "import { Kept } from \"@noldova/up\";\nexport const add = value => { Kept.count += 1; return value instanceof Kept; };\n"]
-    ])]]));
+    ])], ["node_modules/@noldova/data", new Map([["package.json", "{ \"name\": \"@noldova/data\" }"]])]]));
 
-    await StageBundleTests.bundleAsync(stage.path);
+    const output = await StageBundleTests.bundleAsync(stage.path);
+
+    Assert.isFalse(output.includes("@noldova/data"), output);
 
     Assert.areEqual("true 1", await StageBundleTests.runAsync(stage.path, "import { add } from \"@noldova/down\"; import { Kept } from \"@noldova/up\"; console.log(add(new Kept()), Kept.count);"));
   }
@@ -98,12 +103,65 @@ export class StageBundleTests {
     const manifest = "{ \"name\": \"@noldova/up\", \"type\": \"module\", \"exports\": \"./index.js\" }";
 
     await StageBundleTests.checkLeftAsync(new Map([["package.json", "{ \"name\": \"@noldova/up\" }"], ["index.js", "export const a = 1;\n"]]), "its package.json names no exports, so other code may import any of its files");
-    await StageBundleTests.checkLeftAsync(new Map([["package.json", manifest]]), "its package.json exports files it doesn't hold: index.js");
+    await StageBundleTests.checkLeftAsync(new Map([["package.json", manifest], ["other.js", "export const a = 1;\n"]]), "its package.json exports files it doesn't hold: index.js");
     await StageBundleTests.checkLeftAsync(new Map([["package.json", manifest], ["index.js", "export const a = t => import(`./${t}`);\n"]]),
       "the build can't follow how these files find others at run time: index.js");
     await StageBundleTests.checkLeftAsync(new Map([["package.json", manifest], ["index.js", "export { a } from \"./gone.js\";\n"]]), "its code can't be bundled: ");
     await StageBundleTests.checkLeftAsync(new Map([["package.json", manifest], ["index.js", "import \"./own.js\";\n"], ["own.js", "globalThis.own = 1;\n"]]),
       "other code imports files that must stay as they are: own.js", new Set([`${StageBundleTests.UP}/own.js`]));
+  }
+
+  @TestMethod
+  public async keepsTwoFilesThatOnlyImportEachOther(): Promise<void> {
+    await using stage = await StageBundleTests.createStageAsync(new Map([[StageBundleTests.UP, new Map([
+      ["package.json", "{ \"name\": \"@noldova/up\", \"type\": \"module\", \"exports\": { \".\": \"./index.js\", \"./old\": null } }"],
+      ["index.js", "export const a = 1;\n"],
+      ["left.js", "import { right } from \"./right.js\";\nexport const left = () => right;\n"],
+      ["right.js", "import { left } from \"./left.js\";\nexport const right = () => left;\n"]
+    ])]]));
+
+    await StageBundleTests.bundleAsync(stage.path);
+
+    Assert.areEqual("function", await StageBundleTests.runAsync(stage.path, "const { left } = await import(\"./node_modules/@noldova/up/left.js\"); console.log(typeof left());"));
+  }
+
+  @TestMethod
+  public async loadsTheStacksInNoContextPackageSinceTheStacksUseThem(): Promise<void> {
+    const files = new Map([["package.json", "{ \"name\": \"@noldova/context.sample\", \"type\": \"module\", \"exports\": \"./index.js\" }"], ["index.js", "export const a = 1;\n"]]);
+    await using stage = await StageBundleTests.createStageAsync(new Map([["node_modules/@noldova/context.sample", files]]));
+
+    await StageBundleTests.bundleAsync(stage.path);
+
+    Assert.isFalse((await StageBundleTests.readCodeAsync(stage.path, "node_modules/@noldova/context.sample")).includes("source-stacks"));
+    Assert.areEqual("1", await StageBundleTests.runAsync(stage.path, "import { a } from \"@noldova/context.sample\"; console.log(a);"));
+  }
+
+  @TestMethod
+  public followsAnImportOfAFileThatIsNotCode(): void {
+    const code = new PackageCode(new Map([["index.js", "import data from \"./data.json\";"]]), new Map([["index.js", ["data.json"]]]), ["index.js"]);
+
+    Assert.areEqual(JSON.stringify(["index.js", "data.json"]), JSON.stringify([...code.reach(code.listEntries())]));
+  }
+
+  @TestMethod
+  public refusesABundleThatHoldsAFileTwiceOrLosesAnEntry(): void {
+    const input = { bytes: 1, imports: [] };
+    const output = { bytes: 1, imports: [], exports: [] };
+    const held = { bytesInOutput: 1 };
+
+    const copied = Assert.throws(() => PackageBundle.verify("@noldova/up", { inputs: { "a.js": input }, outputs: { "a.js": { ...output, inputs: { "a.js": held } }, "b.js": { ...output, inputs: { "a.js": held, "../other/c.js": held } } } }, []),
+      BuildException);
+    const lost = Assert.throws(() => PackageBundle.verify("@noldova/up", { inputs: { "a.js": input }, outputs: { "a.js": { ...output, inputs: { "a.js": held } } } }, ["a.js", "worker.js"]), BuildException);
+
+    Assert.areEqual("@noldova/up's bundle must hold each of the package's own files once, but holds a second copy or another package's file: a.js, ../other/c.js.", copied.message);
+    Assert.areEqual("@noldova/up's bundle lacks files that are started or read by their path: worker.js.", lost.message);
+  }
+
+  @TestMethod
+  public async bundlesNothingInAStageWithoutTheCompanysPackages(): Promise<void> {
+    await using stage = await TemporaryFolderFixture.createAsync("stage-bundle-");
+
+    Assert.areEqual(String.empty, await StageBundleTests.bundleAsync(stage.path));
   }
 
   private static async checkLeftAsync(files: ReadonlyMap<string, string>, reason: string, unpacked: ReadonlySet<string> = new Set()): Promise<void> {

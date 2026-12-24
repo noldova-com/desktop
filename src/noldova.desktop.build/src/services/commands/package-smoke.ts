@@ -24,6 +24,7 @@ import { OtherUserAccount } from "../packaging/other-user-account.ts";
 import { PackageInstaller } from "../packaging/package-installer.ts";
 import { PackageLayout } from "../packaging/package-layout.ts";
 import { PackagedArchitecture } from "../packaging/packaged-architecture.ts";
+import { PackagedBundles } from "../packaging/packaged-bundles.ts";
 import { PackagedModules } from "../packaging/packaged-modules.ts";
 import { PackagedLastingTerminal } from "../packaging/packaged-lasting-terminal.ts";
 import { PackagedWindow } from "../packaging/packaged-window.ts";
@@ -192,6 +193,7 @@ export class PackageSmoke {
     this.output.write(Resources.formatOutputLine(await PackagedPublisherCheck.verifyAsync(path.join(installed.resources, Resources.packagedArchiveFile), publisher.length === 0 ? null : publisher)));
     this.output.write(Resources.formatOutputLine(await (Object.isNull(this.contents) ? PackagedUnpackedFiles.verifyAsync(installed.resources, new PackageLayout(this.root).configuration)
       : PackagedUnpackedFiles.verifyListAsync(installed.resources, this.contents.unpackedFiles))));
+    this.output.write(Resources.formatOutputLine(await PackagedBundles.verifyAsync(path.join(installed.resources, Resources.packagedArchiveFile))));
     if (!Object.isNull(installed.command))
       await this.requireOnPathAsync(userPath, installed.command, Resources.smokePathHoldsIntro);
     const data = path.join(folder, Resources.smokeDataFolder);
