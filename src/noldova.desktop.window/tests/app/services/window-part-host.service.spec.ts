@@ -3368,16 +3368,6 @@ describe("WindowPartHostService", () => {
     expect(provide).toHaveBeenCalledWith("notes.sites", check);
   });
 
-  it("asks the person through the confirmation service", async () => {
-    const { host } = start([], []);
-    const confirm = vi.spyOn(TestBed.inject(ConfirmationService), "confirmAsync").mockResolvedValue(true);
-    const question = new Confirmation("Delete this note?", "It is deleted for good.", "Delete the note");
-    const signal = new AbortController().signal;
-
-    expect(await host.confirmAsync(question, signal)).toBe(true);
-    expect(confirm).toHaveBeenCalledWith(question, signal);
-  });
-
   it("asks the setting note service whether a setting is declared and passes on its line", () => {
     const { host } = start([], []);
     const notes = TestBed.inject(SettingNoteService);
@@ -3389,6 +3379,16 @@ describe("WindowPartHostService", () => {
     expect(isSetting).toHaveBeenCalledWith("notes.sync");
     expect(notes.read("notes.sync")).toBe("Last synced at noon.");
     expect(notes.readAction("notes.sync")).toBe(action);
+  });
+
+  it("asks the person through the confirmation service", async () => {
+    const { host } = start([], []);
+    const confirm = vi.spyOn(TestBed.inject(ConfirmationService), "confirmAsync").mockResolvedValue(true);
+    const question = new Confirmation("Delete this note?", "It is deleted for good.", "Delete the note");
+    const signal = new AbortController().signal;
+
+    expect(await host.confirmAsync(question, signal)).toBe(true);
+    expect(confirm).toHaveBeenCalledWith(question, signal);
   });
 
   it("does nothing before the runtime is ready", async () => {
