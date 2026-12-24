@@ -79,6 +79,7 @@ export class RuntimeApiTests {
       "DiscoveryReader",
       "Endpoint",
       "EndpointKind",
+      "EraseOutcome",
       "EventChannel",
       "EventRegistry",
       "FileGrantTable",

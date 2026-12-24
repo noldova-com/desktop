@@ -15,11 +15,13 @@ import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 
 import { BackgroundSaveStep } from "../../enums/background-save-step.js";
+import { EraseOutcome } from "../../enums/erase-outcome.js";
 import { SaveNotFlushedException } from "../../exceptions/save-not-flushed.exception.js";
 import type { IBackgroundSaves } from "../../interfaces/i-background-saves.js";
 import { Resources } from "../../resources.js";
 import { DatabaseFlush } from "./database-flush.js";
 import { DatabaseIo } from "./database-io.js";
+import { DatabaseRewrite } from "./database-rewrite.js";
 
 export class BackgroundSaves implements IBackgroundSaves {
   private readonly connection: DatabaseSync;
@@ -34,6 +36,8 @@ export class BackgroundSaves implements IBackgroundSaves {
   private worker: Worker | null = null;
   private step: BackgroundSaveStep | null = null;
   private gate: PromiseWithResolvers<void> | null = null;
+  private nextErase: PromiseWithResolvers<EraseOutcome> | null = null;
+  private rewrite: DatabaseRewrite | null = null;
   private synchronous: string = Resources.openSynchronousStatement;
   private isStarted: boolean = false;
   private isFlushOwed: boolean = false;
@@ -80,10 +84,25 @@ export class BackgroundSaves implements IBackgroundSaves {
     return saved;
   }
 
+  public eraseDeletedAsync(): Promise<EraseOutcome> {
+    if (Object.isNull(this.worker)) {
+      if (!this.connection.isOpen)
+        return Promise.resolve(EraseOutcome.Stopped);
+      this.diagnostics.write(Resources.formatNotErased(this.file, Resources.noBackgroundSaves));
+      return Promise.resolve(EraseOutcome.Failed);
+    }
+    this.nextErase ??= Promise.withResolvers<EraseOutcome>();
+    const { promise } = this.nextErase;
+    if (Object.isNull(this.step))
+      this.goOn(this.worker);
+    return promise;
+  }
+
   public stop(): void {
     const worker = this.worker;
     if (!Object.isNull(worker)) {
       this.worker = null;
+      this.endErasing(EraseOutcome.Stopped);
       this.isFlushOwed = true;
       Atomics.store(this.state, Resources.flushStopIndex, 1);
       worker.postMessage(null);
@@ -177,15 +196,47 @@ export class BackgroundSaves implements IBackgroundSaves {
       this.send(worker, BackgroundSaveStep.Begin);
       return;
     }
-    this.openGate();
-    if (step === BackgroundSaveStep.Save && answer)
+    if (step === BackgroundSaveStep.Save && answer && Object.isNull(this.nextErase))
       this.take(worker, BackgroundSaveStep.Restart);
-    else if (this.waiting.length > 0)
+    else
+      this.goOn(worker);
+  }
+
+  private goOn(worker: Worker): void {
+    if (Object.isNull(this.nextErase))
+      this.openGate();
+    else
+      this.gate ??= Promise.withResolvers<void>();
+    if (this.waiting.length > 0)
       this.take(worker, BackgroundSaveStep.Save);
+    else if (!Object.isNull(this.nextErase))
+      void this.eraseAsync(worker, this.nextErase);
     else {
       this.step = null;
       worker.unref();
     }
+  }
+
+  private async eraseAsync(worker: Worker, erase: PromiseWithResolvers<EraseOutcome>): Promise<void> {
+    this.nextErase = null;
+    this.step = BackgroundSaveStep.Erase;
+    this.rewrite = new DatabaseRewrite(this.connection, this.file, this.describe, this.diagnostics, this.busyTimeout);
+    const outcome = await this.rewrite.runAsync();
+    erase.resolve(outcome);
+    if (worker !== this.worker)
+      return;
+    this.rewrite = null;
+    if (outcome === EraseOutcome.Erased)
+      this.send(worker, BackgroundSaveStep.Begin);
+    else
+      this.goOn(worker);
+  }
+
+  private endErasing(outcome: EraseOutcome): void {
+    this.rewrite?.stop();
+    this.rewrite = null;
+    this.nextErase?.resolve(outcome);
+    this.nextErase = null;
   }
 
   private fail(worker: Worker, reason: string, error?: unknown): void {
@@ -193,6 +244,7 @@ export class BackgroundSaves implements IBackgroundSaves {
       return;
     this.worker = null;
     this.isFlushOwed = true;
+    this.endErasing(EraseOutcome.Failed);
     this.diagnostics.write(Resources.formatBackgroundSavesEnded(this.file, reason));
     this.openGate();
     this.refuse(new SaveNotFlushedException(this.file, reason, new ExceptionOptions(this.describe(error))));

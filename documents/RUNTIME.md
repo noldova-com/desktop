@@ -439,12 +439,25 @@ SQLite holds every durable record.
   A close waits, without a limit, for the step the thread is at, since the thread must not write once the close has returned and another process may own the database, and then flushes the log itself; when that flush fails, the waiting saves reject and the runtime logs it.
   When a disk holds that step for good, the app ends the runtime's process after its stop limit, which ends the thread and frees the database together.
   On macOS the thread asks the drive to empty its cache, which SQLite doesn't do for a commit, so `savedAsync` takes longer there than a commit does otherwise.
-  Every database opens with `secure_delete` on, so SQLite overwrites a deleted row's bytes with zeros, and with incremental `auto_vacuum`, so the pages a delete frees can go back to the file system.
+  Every database opens with `secure_delete` on, so SQLite overwrites a row's bytes with zeros as it is deleted, and with incremental `auto_vacuum`, so the pages a delete frees can go back to the file system.
+  SQLite also moves rows between pages as a table or an index grows, and doesn't clear the older copies, which `secure_delete` doesn't reach, so deleted text can stay readable in the unused space of pages, also after `reclaimSpaceAsync`.
   A file in another `auto_vacuum` mode, such as one an earlier version created, is converted once as it opens, after its migrations, with `VACUUM` outside any transaction, which rewrites the whole file, then a `TRUNCATE` checkpoint, so the log doesn't keep a copy of it; a file already in that mode opens without it.
   When the conversion fails, for example for want of disk space for its temporary copy or because another connection kept the file past the wait, the runtime writes why to its diagnostics and opens the file in its old mode, where `reclaimSpaceAsync` can't shrink it, and the next open tries again.
   A module's runtime part gives its database's freed pages back with `reclaimSpaceAsync`, which runs `PRAGMA incremental_vacuum` 1,024 pages at a time, each step read to its end, as many steps as the free pages need, yielding to the event loop between steps.
   It then writes the log back into the file with a `TRUNCATE` checkpoint, since in WAL mode the freed and zeroed pages are only in the log until then, so the file and its log shrink.
   When another connection keeps writing the database until the wait runs out, a step can't run, and when one keeps reading or writing it, the checkpoint can't finish; either way the call rejects with `DatabaseBusyException`, the space staying free in the file, or the zeroed pages in the log, until a later call succeeds.
+  A module that promises a person that their deleted text is gone from the file, such as when they clear a history, calls `backgroundSaves.eraseDeletedAsync()` after the delete.
+  It rewrites the whole file with `VACUUM`, then empties the log with a `TRUNCATE` checkpoint, and answers with what became of it; only `Erased` says that both hold the deleted text no more.
+  When another connection still reads, so the log can't be emptied within a second, it answers `LogKept`, and when one writes for that long, `Busy`; the deleted rows are gone from the tables whatever it answers.
+  The rewrite runs in a process of its own, which a thread watches, since Node.js can't interrupt a statement that runs: when the database closes, the thread ends that process and the close waits for its end, not for the rewrite, and the file stays whole.
+  When the runtime itself dies, that process ends itself.
+  It writes its temporary copy, which holds the person's data, to the folder `<database>-rewrite` beside the database, which only the account can open on macOS and Linux, and not to the system's temporary folder.
+  That folder goes away when the rewrite ends or the database closes, and after a crash the next opening of the database removes it.
+  The rewrite needs free space of about twice what the database holds, for that copy and for the log, and starts only when the drive has it.
+  New saves wait in `readyAsync` until it has ended, about 2 to 7 seconds for 900 MB and minutes for 10 GB, while reads go on, so it isn't for every delete, nor for a database of many gigabytes while someone works.
+  Calls made while one rewrite runs share one more after it.
+  It covers the database's own file only: backups made earlier still hold the deleted text until they are removed.
+  `VACUUM` may give new row numbers to a table without an `INTEGER PRIMARY KEY`, so a module that keeps such numbers elsewhere, as in a search index, rebuilds that afterwards.
   A statement on the runtime's own connection runs on its event loop, and while another connection writes to the same database it waits up to 30 seconds for it rather than failing.
   The shell database's changes are written off the event loop, by a thread of the runtime's with its own connection, so neither a slow disk nor another connection holds the runtime: settings, secrets, remembered permissions, recent commands, windows' bounds and layouts, and the programs' records.
   The runtime reads each of these tables once, as it starts, and answers reads from memory; a table it can't read then is logged and read again when it is asked for, so it fails only its own requests.

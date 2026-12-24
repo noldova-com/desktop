@@ -2161,8 +2161,10 @@ export declare class MigratedDatabase implements Disposable {
 
   /**
    * Gives the pages that deletes freed back to the file system. The database
-   * opens with `secure_delete` on, so a deleted row's bytes are zeroed, and
-   * with incremental `auto_vacuum`; a file an earlier version created in
+   * opens with `secure_delete` on, which zeroes a row as it is deleted but not
+   * older copies SQLite left in other pages, so deleted text can stay in the
+   * file after this call; {@link IBackgroundSaves.eraseDeletedAsync} erases it.
+   * It also opens with incremental `auto_vacuum`; a file an earlier version created in
    * another mode is converted once, with `VACUUM`, as it opens, or opens in
    * its old mode, which this call can't shrink, when that fails. This runs
    * `PRAGMA incremental_vacuum` 1,024 pages at a time, each step read to its
@@ -9139,6 +9141,46 @@ export interface IShellSaves {
 }
 
 /**
+ * What became of {@link IBackgroundSaves.eraseDeletedAsync}. Only `Erased` says that the deleted text is gone from the
+ * database's file and its log. The deleted rows are gone from the tables whatever it says.
+ */
+export declare enum EraseOutcome {
+  /**
+   * The file was rewritten and the log emptied, so neither holds the deleted text any more.
+   */
+  Erased = "Erased",
+
+  /**
+   * The file was rewritten, but another connection still read the database, as a backup does while it copies, so the
+   * log couldn't be emptied within a second and parts of the deleted text may stay in both. Calling again later erases
+   * them.
+   */
+  LogKept = "LogKept",
+
+  /**
+   * Another connection wrote to the database for longer than a second, so nothing was rewritten. Calling again later
+   * may work.
+   */
+  Busy = "Busy",
+
+  /**
+   * The database's drive has too little free space for the temporary copy and the log, or it ran full meanwhile.
+   */
+  TooLittleSpace = "TooLittleSpace",
+
+  /**
+   * The database closed before the rewrite had ended, or was closed already.
+   */
+  Stopped = "Stopped",
+
+  /**
+   * The rewrite failed, or no thread saves in the background, since {@link IBackgroundSaves.start} wasn't called or the
+   * thread ended. The diagnostics say why.
+   */
+  Failed = "Failed"
+}
+
+/**
  * Saves a database's changes in the background: `run` and `transaction` return once SQLite has written the change to
  * its write-ahead log, which outlives a crash of the process, and a thread of the runtime's makes it outlive a power
  * loss. {@link IBackgroundSaves.savedAsync} says when it does; until then a power loss may undo the change, whole.
@@ -9164,11 +9206,11 @@ export interface IBackgroundSaves {
 
   /**
    * Waits while the thread moves the write-ahead log into the file and begins it anew, which it does each time the log
-   * reaches about 4 MB, so a save right after it doesn't hold the calling thread. A save that doesn't wait for it is as
+   * reaches about 4 MB, and while {@link IBackgroundSaves.eraseDeletedAsync} rewrites the file, so a save right after it doesn't hold the calling thread. A save that doesn't wait for it is as
    * safe, but may hold the thread until the log has started. When another connection locks the emptied log first, it
    * waits until that one lets go, as the save itself would. Never wait for it inside a transaction.
    *
-   * @returns A promise that resolves at once unless the log is starting anew.
+   * @returns A promise that resolves at once unless the log is starting anew or the file is being rewritten.
    * @example
    * ```ts
    * import type { IBackgroundSaves, IModuleDatabase } from "@noldova/desktop.runtime";
@@ -9207,6 +9249,43 @@ export interface IBackgroundSaves {
    * ```
    */
   savedAsync(): Promise<void>;
+
+  /**
+   * Erases what deleted rows left behind in the database's own file. `secure_delete` clears a row as it is deleted, but
+   * SQLite also leaves older copies of rows in pages it moved them from, so deleted text can stay readable in the file.
+   * This rewrites the whole file with `VACUUM` and then empties the write-ahead log. It covers every change committed
+   * before the call. Call it after the delete has been saved, and only when a person asks for their data to be gone,
+   * such as when they clear a history: never after every delete, and not for a database of many gigabytes while someone
+   * works, since {@link IBackgroundSaves.readyAsync} holds new saves back until it has ended, about 2 to 7 seconds for
+   * 900 MB and minutes for 10 GB. Every save meanwhile must wait for `readyAsync`: one that doesn't, and
+   * {@link IModuleDatabase.reclaimSpaceAsync}, hold the runtime for up to 30 seconds and then fail. Reads go on.
+   *
+   * The delete never depends on it: the rows are gone from the tables whatever the outcome. Calls made while one runs
+   * share one more run after it. When the database closes, the run is ended at once, the file stays whole, and the
+   * outcome is `Stopped`.
+   *
+   * The rewrite runs in a process of its own and writes a temporary copy of the person's data to the folder
+   * `<database>-rewrite` beside the database, and about as much again to the log, so it needs free space of about twice
+   * what the database holds. The folder is removed when the run ends; after a crash, the next opening removes it.
+   *
+   * It has two limits. Backups made earlier still hold the deleted text until they are removed. And `VACUUM` may give
+   * new row numbers to a table without an `INTEGER PRIMARY KEY`, so a module that keeps such numbers elsewhere, as in a
+   * search index, rebuilds that afterwards.
+   *
+   * @returns A promise that resolves with what became of it, and never rejects; the diagnostics say why it failed.
+   * @example
+   * ```ts
+   * import { EraseOutcome, type IBackgroundSaves, type IModuleDatabase } from "@noldova/desktop.runtime";
+   *
+   * export async function clearHistoryAsync(database: IModuleDatabase, saves: IBackgroundSaves): Promise<boolean> {
+   *   await saves.readyAsync();
+   *   database.run("DELETE FROM visits");
+   *   await saves.savedAsync();
+   *   return await saves.eraseDeletedAsync() === EraseOutcome.Erased;
+   * }
+   * ```
+   */
+  eraseDeletedAsync(): Promise<EraseOutcome>;
 }
 
 /**
@@ -9421,10 +9500,12 @@ export interface IModuleDatabase {
   /**
    * Gives the pages that deletes freed back to the file system, as
    * {@link MigratedDatabase.reclaimSpaceAsync} does: the database opens with
-   * `secure_delete` on, so a deleted row's bytes are zeroed, and with
    * incremental `auto_vacuum`, so this call can shrink the file. Call it
    * after a delete that frees much, such as a whole chat's, never inside a
-   * transaction.
+   * transaction. Deleted text can stay in the file after it: the database
+   * opens with `secure_delete` on, which zeroes a row as it is deleted, but
+   * not older copies SQLite left in other pages.
+   * {@link IBackgroundSaves.eraseDeletedAsync} erases those too.
    *
    * @returns A promise that resolves once no page is free and the log is
    * written back into the file.

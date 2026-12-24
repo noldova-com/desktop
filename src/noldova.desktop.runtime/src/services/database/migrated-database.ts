@@ -27,6 +27,7 @@ import { DatabaseBackup } from "./database-backup.js";
 import { DatabaseFlush } from "./database-flush.js";
 import { StartProgress } from "../lifetime/start-progress.js";
 import { DatabaseIo } from "./database-io.js";
+import { DatabaseRewrite } from "./database-rewrite.js";
 import { MigrationHistory } from "./migration-history.js";
 import { MigrationSpace } from "./migration-space.js";
 
@@ -160,6 +161,7 @@ export class MigratedDatabase implements Disposable {
     made: string[],
     progress: StartProgress = StartProgress.none): Promise<[DatabaseSync, readonly string[]]> {
     await DatabaseBackup.removeLeftoversAsync(backupsFolder, diagnostics);
+    DatabaseRewrite.removeLeftovers(file, diagnostics);
     const hasLog = await MigratedDatabase.measureAsync(`${file}${Resources.writeAheadLogSuffix}`) > 0;
     const isNew = await MigratedDatabase.prepareFileAsync(file, moment, diagnostics);
     const connection = DatabaseIo.run(file, () => new DatabaseSync(file, { timeout: Resources.databaseBusyTimeout }));
