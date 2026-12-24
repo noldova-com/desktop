@@ -175,6 +175,7 @@ export class RuntimeApiTests {
       "PseudoTerminalKeyTakenException",
       "PseudoTerminalNotFoundException",
       "PseudoTerminalRequest",
+      "PseudoTerminalStopOutcome",
       "Refusal",
       "Registration",
       "AnswererRegisteredException",

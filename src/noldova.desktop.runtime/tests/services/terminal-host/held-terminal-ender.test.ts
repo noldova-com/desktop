@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
+import { PseudoTerminalStopOutcome } from "../../../src/enums/pseudo-terminal-stop-outcome.js";
 import { HeldTerminalName } from "../../../src/models/held-terminal-name.js";
 import { HeldTerminal } from "../../../src/services/terminal-host/held-terminal.js";
 import { HeldTerminalEnderFixture } from "../../fixtures/held-terminal-ender.fixture.js";
@@ -37,6 +38,7 @@ export class HeldTerminalEnderTests {
     Assert.areEqual(0, unended.length);
     Assert.areEqual("adopt 4210 false,claim notes 4210,stop 4210 SIGHUP|", ender.calls.join());
     Assert.areEqual(calls, handle.calls.join());
+    Assert.areEqual(PseudoTerminalStopOutcome.Forced, terminal.stopOutcome);
     Assert.isTrue(diagnostics.text.includes("4211"), diagnostics.text);
   }
 
@@ -54,6 +56,7 @@ export class HeldTerminalEnderTests {
     await terminals.endAsync([terminal]);
 
     Assert.areEqual("adopt 4210 false,claim notes 4210,exited 4210 true,stop |4210", ender.calls.join());
+    Assert.areEqual(PseudoTerminalStopOutcome.Ended, terminal.stopOutcome);
     Assert.areEqual(String.empty, handle.calls.join());
   }
 
@@ -76,6 +79,7 @@ export class HeldTerminalEnderTests {
     unread.exit({ exitCode: 1 });
     await terminals.endAsync([second]);
 
+    Assert.areEqual("Forced MayStillRun", `${first.stopOutcome} ${second.stopOutcome}`);
     Assert.areEqual("exited 4210 false,exited 4220 false", ender.calls.filter(t => t.startsWith("exited") || t.startsWith("stop")).join());
     Assert.isTrue(diagnostics.text.includes("4211"), diagnostics.text);
     Assert.isTrue(diagnostics.text.includes("The process list can't be read."), diagnostics.text);

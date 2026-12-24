@@ -22,6 +22,7 @@ import { ProgramFixture } from "./program.fixture.js";
 import type { PseudoTerminalLibraryFixture } from "./pseudo-terminal-library.fixture.js";
 import { SettingsFixture } from "./settings.fixture.js";
 import { WaitFixture } from "./wait.fixture.js";
+import type { WindowsProcessApiFixture } from "./windows-process-api.fixture.js";
 
 export class ProcessSupervisorFixture {
   public static readonly MODULE: string = "notes";
@@ -73,6 +74,22 @@ export class ProcessSupervisorFixture {
   public static async waitForAsync(condition: () => boolean, describe: () => string = () => String.empty, milliseconds: number = 5_000): Promise<void> {
     const held = await WaitFixture.untilAsync(condition, milliseconds);
     Assert.isTrue(held, held ? String.empty : `The condition did not hold within ${milliseconds / 1_000} seconds.${describe().length === 0 ? String.empty : ` ${describe()}`}`);
+  }
+
+  public static programExitedAsync(processes: ProcessSupervisor): Promise<void> {
+    return WaitFixture.reachAsync("a program's exit", () => processes.programs.some(t => t.hasExited));
+  }
+
+  public static programsLeftAsync(processes: ProcessSupervisor): Promise<void> {
+    return WaitFixture.reachAsync("the supervisor's list without programs", () => processes.programs.length === 0);
+  }
+
+  public static handlesClosedAsync(windows: WindowsProcessApiFixture): Promise<void> {
+    return WaitFixture.reachAsync("the closing of the programs' Windows handles", () => windows.openHandles === 0);
+  }
+
+  public static recordsRemovedAsync(settings: SettingsFixture): Promise<void> {
+    return WaitFixture.reachAsync("the removal of the programs' records", () => ProcessSupervisorFixture.recordCountOf(settings) === 0);
   }
 
   public static async changedAsync(processes: ProcessSupervisor, condition: () => boolean, describe: () => string = () => String.empty): Promise<void> {

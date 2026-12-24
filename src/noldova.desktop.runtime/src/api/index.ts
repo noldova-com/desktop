@@ -14,6 +14,7 @@ export { LeftProgramEnd } from "../enums/left-program-end.js";
 export { PermissionDecision } from "../enums/permission-decision.js";
 export { PermissionDetailKind } from "../enums/permission-detail-kind.js";
 export { PermissionOption } from "../enums/permission-option.js";
+export { PseudoTerminalStopOutcome } from "../enums/pseudo-terminal-stop-outcome.js";
 export { ShellSaveKind } from "../enums/shell-save-kind.js";
 export { ToolAbortReason } from "../enums/tool-abort-reason.js";
 export { ToolContentKind } from "../enums/tool-content-kind.js";

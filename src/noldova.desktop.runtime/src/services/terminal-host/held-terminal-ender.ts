@@ -14,7 +14,7 @@ import "@noldova/context.core";
 import type { IProcessEnder } from "../../interfaces/i-process-ender.js";
 import { HeldProgram } from "../../models/held-program.js";
 import { KeptProgram } from "../../models/kept-program.js";
-import type { ProcessEnding } from "../../models/process-ending.js";
+import { ProcessEnding } from "../../models/process-ending.js";
 import { ProcessEndingText } from "../../models/process-ending-text.js";
 import { ProcessRecord } from "../../models/process-record.js";
 import type { ProcessSettings } from "../../models/process-settings.js";
@@ -71,7 +71,7 @@ export class HeldTerminalEnder {
     }
     void program.exitTime.then(t => {
       if (!program.isEnding)
-        program.left = this.leaveAsync(terminal, record, t);
+        program.left = this.leaveAsync(terminal, program, t);
     });
   }
 
@@ -92,10 +92,14 @@ export class HeldTerminalEnder {
       else
         exited.push(program);
     }
-    const [stillRunning] = await Promise.all([this.stopAsync(running, []), ...exited.map(t => this.endLeftAsync(t))]);
+    const endings = (await Promise.all([this.stopAsync(running, []), ...exited.map(t => this.endLeftAsync(t))])).flat();
     for (const terminal of terminals) {
       const program = this.programs.get(terminal);
-      if (terminal.isRunning && !Object.isUndefined(program) && stillRunning.includes(program.record)) {
+      if (Object.isUndefined(program))
+        continue;
+      const own = endings.filter(t => t.record === program.record);
+      terminal.stopOutcome = ProcessEnding.outcomeOf(own);
+      if (terminal.isRunning && own.some(t => t.isUnended)) {
         program.isEnding = false;
         unended.push(terminal);
       }
@@ -116,23 +120,23 @@ export class HeldTerminalEnder {
     }
   }
 
-  private async endLeftAsync(program: HeldProgram): Promise<void> {
+  private async endLeftAsync(program: HeldProgram): Promise<readonly ProcessEnding[]> {
     await program.exitTime;
     const left = await program.left;
-    if (!Object.isNull(left))
-      await this.stopAsync([], [left]);
+    return Object.isNull(left) ? program.endings : this.stopAsync([], [left]);
   }
 
-  private async leaveAsync(terminal: HeldTerminal, record: ProcessRecord, exited: number): Promise<KeptProgram | null> {
+  private async leaveAsync(terminal: HeldTerminal, program: HeldProgram, exited: number): Promise<KeptProgram | null> {
     try {
-      const ended = await this.ender.endAfterExitAsync(record, terminal.isClean, exited);
+      const ended = await this.ender.endAfterExitAsync(program.record, terminal.isClean, exited);
       if (ended instanceof KeptProgram)
         return ended;
-      this.report(ended);
+      program.endings = ended;
     }
     catch (error) {
-      this.write(record, inspect(error));
+      program.endings = [HeldTerminalEnder.fail(program.record, error)];
     }
+    this.report(program.endings);
     return null;
   }
 
@@ -147,21 +151,23 @@ export class HeldTerminalEnder {
     }
   }
 
-  private async stopAsync(running: readonly RunningProcess[], kept: readonly KeptProgram[]): Promise<readonly ProcessRecord[]> {
+  private async stopAsync(running: readonly RunningProcess[], kept: readonly KeptProgram[]): Promise<readonly ProcessEnding[]> {
     if (running.length === 0 && kept.length === 0)
       return [];
-    let unended = [...running, ...kept].map(t => t.record);
+    let endings: readonly ProcessEnding[];
     try {
-      const endings = await this.ender.stopAsync(running, kept);
-      this.report(endings);
-      unended = endings.filter(t => !Object.isUndefined(t.failure) || t.remaining.includes(t.record.processId)).map(t => t.record);
+      endings = await this.ender.stopAsync(running, kept);
     }
     catch (error) {
-      for (const record of unended)
-        this.write(record, inspect(error));
+      endings = [...running, ...kept].map(t => HeldTerminalEnder.fail(t.record, error));
     }
+    this.report(endings);
     await Promise.all(running.map(t => ProcessSignals.waitForAsync(t.exitTime, this.settings.endMilliseconds)));
-    return unended;
+    return endings;
+  }
+
+  private static fail(record: ProcessRecord, error: unknown): ProcessEnding {
+    return new ProcessEnding(record, [], [], [], error);
   }
 
   private report(endings: readonly ProcessEnding[]): void {

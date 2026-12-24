@@ -355,7 +355,7 @@ export class HeldTerminalsTests {
     Assert.areEqual(`1 terminals.exited ${JSON.stringify({ module: "notes", key: "shell-1", exit: { exitCode: 0, signal: 15 } })}`, sent[0]);
     Assert.areEqual("release /copies/notes", copies.calls[1]);
     Assert.areEqual(0, handle.calls.length);
-    Assert.isNull(forgotten);
+    Assert.areEqual("Ended", forgotten);
     Assert.areEqual(FailureCode.NotFound, gone.failure.code);
     Assert.areEqual("No pseudo-terminal with the key shell-1 is held.", gone.failure.message);
     Assert.areEqual(0, terminals.count);

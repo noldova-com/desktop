@@ -377,7 +377,7 @@ export class WindowsProcessEnderTests {
     processId = owned.processId;
 
     await owned.exited;
-    await ProcessSupervisorFixture.waitForAsync(() => settings.database.readAll(ProcessSupervisorFixture.RECORDS).length === 0);
+    await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
     Assert.areEqual(0, processes.programs.length);
     Assert.areEqual(0, windows.listings);
@@ -400,7 +400,7 @@ export class WindowsProcessEnderTests {
     windows.unseenExits.set(processId, 2);
 
     await owned.exited;
-    await ProcessSupervisorFixture.waitForAsync(() => settings.database.readAll(ProcessSupervisorFixture.RECORDS).length === 0);
+    await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
     Assert.areEqual(0, processes.programs.length);
     Assert.areEqual(0, windows.unseenExits.get(processId));
@@ -500,7 +500,7 @@ export class WindowsProcessEnderTests {
     const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
 
     await owned.exited;
-    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.some(t => t.hasExited));
+    await ProcessSupervisorFixture.programExitedAsync(processes);
     const listed = processes.programs.map(t => `${t.processId} ${t.hasExited}`).join(",");
     const signals = simulated.signals.join(",");
     await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
@@ -529,10 +529,10 @@ export class WindowsProcessEnderTests {
     const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
 
     await owned.exited;
-    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.some(t => t.hasExited));
+    await ProcessSupervisorFixture.programExitedAsync(processes);
     const listed = processes.programs.map(t => `${t.processId} ${t.hasExited}`).join(",");
     simulated.remove(900_308);
-    await ProcessSupervisorFixture.waitForAsync(() => settings.database.readAll(ProcessSupervisorFixture.RECORDS).length === 0);
+    await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
     Assert.areEqual(`${owned.processId} true`, listed);
     Assert.areEqual(0, processes.programs.length);
@@ -556,7 +556,7 @@ export class WindowsProcessEnderTests {
     const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
 
     await owned.exited;
-    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.some(t => t.hasExited));
+    await ProcessSupervisorFixture.programExitedAsync(processes);
     let isStopped = false;
     const stopping = processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE).then(() => {
       isStopped = true;
@@ -585,7 +585,7 @@ export class WindowsProcessEnderTests {
     const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
 
     await owned.exited;
-    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.some(t => t.hasExited));
+    await ProcessSupervisorFixture.programExitedAsync(processes);
     let isPastEndWait = false;
     mock.timers.enable({ apis: ["Date"], now: Date.now() });
     try {
@@ -626,7 +626,7 @@ export class WindowsProcessEnderTests {
     const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
 
     await owned.exited;
-    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.some(t => t.hasExited));
+    await ProcessSupervisorFixture.programExitedAsync(processes);
     windows.jobListingFailure = new Error("The job could not be listed.");
     await ProcessSupervisorFixture.waitForAsync(() => settings.diagnostics.text.includes("The job could not be listed."));
     windows.jobListingFailure = null;
@@ -653,7 +653,7 @@ export class WindowsProcessEnderTests {
     const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "3"], undefined, program));
 
     const exit = await owned.exited;
-    await ProcessSupervisorFixture.waitForAsync(() => settings.database.readAll(ProcessSupervisorFixture.RECORDS).length === 0);
+    await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
     Assert.areEqual(3, exit.code);
     Assert.areEqual("900304 SIGKILL", simulated.signals.join(","));
@@ -698,7 +698,7 @@ export class WindowsProcessEnderTests {
 
     owned.input.end();
     const exit = await owned.exited;
-    await ProcessSupervisorFixture.waitForAsync(() => settings.database.readAll(ProcessSupervisorFixture.RECORDS).length === 0);
+    await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
     Assert.isTrue(exit.isClean);
     Assert.areEqual(0, windows.listings);
