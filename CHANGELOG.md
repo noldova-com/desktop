@@ -14,6 +14,8 @@ A module or an app must act only in these cases:
   - `confirmAsync` and `setSettingNote` in `IWindowPartContext` (#1138, #1094)
   - `repairWith` and `letGoAsync` in `IModuleDailyBackup` (#1144)
   - `tellUpdateFailure` in `IQuitPrompt` (#1150)
+- A module that opens its own menu on a right click, or with the menu key or Shift+F10, no longer gets that press on text the person has selected, since the selected text's menu opens there instead (#1147).
+  It adds its rows to the menu place `desktop.selection`, or registers a selection source for the element with `registerSelectionSource` to keep its own menu there.
 - Code that uses the main process's update classes itself passes the new parameters of the constructors of `UpdateStop`, `UpdateWorkQuestion` and `UpdateController`, of `UpdateWorkQuestion.askAsync` and of `UpdateTargetConnector.connectAsync`, and no longer catches `WorkStartedMeanwhileException`, which is gone (#1150).
 
 **Updates**
