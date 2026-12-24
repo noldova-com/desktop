@@ -457,6 +457,10 @@ export class OpenWebView implements IWebViewPressTarget {
     this.popUpAddresses.note(url);
   }
 
+  public notePopUpRefusal(origin: string): void {
+    this.emit(WebViewEventKind.PopUpRefused, { [Resources.originField]: origin });
+  }
+
   public notePopUpUse(origin: string): void {
     this.emit(WebViewEventKind.PageUsed, { [Resources.originField]: origin, [Resources.isPopUpField]: true });
   }

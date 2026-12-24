@@ -865,6 +865,15 @@ async function startServerAsync(hasDefaultIcon: boolean = false): Promise<Server
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(popUpOpenerPage(asked, Number(request.socket.localPort)));
       return;
     }
+    if (request.url === "/moves-on/redirect") {
+      response.writeHead(302, { Location: `http://localhost:${request.socket.localPort}/sign-in?code=secret` }).end();
+      return;
+    }
+    if (request.url === "/moves-on/link" || request.url === "/moves-on/script") {
+      const move = request.url.endsWith("link") ? "document.querySelector(\"a\").click()" : "location.href = document.querySelector(\"a\").href";
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>Moves on</title><a href="http://localhost:${request.socket.localPort}/sign-in?code=secret">On</a><script>addEventListener("load", () => setTimeout(() => ${move}));</script>`);
+      return;
+    }
     if (request.url === "/away-and-back") {
       response.writeHead(302, { Location: `http://localhost:${request.socket.localPort}/back` }).end();
       return;
@@ -3458,6 +3467,51 @@ test.describe("web views", () => {
       expect(reports.filter(t => t.startsWith("Page.windowOpen ")).map(t => t.includes("/leaking"))).toEqual([false, false]);
       expect(reports.filter(t => t.includes("/leaking?code=secret") || t.includes("Signed in at"))).toEqual([]);
       expect(mainProcess.acceptFailures(/^main: \S+ Web view \d+ opened a pop-up for a page's popup request on the person's press$/)).toHaveLength(2);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a pop-up that moves on to a site its view doesn't allow, by a link, a script or a redirect, closes, the module's window alone is told the site, and the next press opens another", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const port = portOf(server);
+      const origin = `http://${host}:${port}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      const refusals: string[] = [];
+
+      for (const how of ["link", "script", "redirect"]) {
+        const address = `${origin}${popUpOpenerPath({ url: `/moves-on/${how}` })}`;
+        expect(await requestAsync(window, "pages.navigate", { view: 0, url: address })).toEqual({ kind: "Started", origin: null });
+        await expect(view(window, 0)).toHaveAttribute("data-address", address);
+        await expect(view(window, 0)).toHaveText("Sign-in opener");
+        expect(await clickInFirstViewAsync(mainProcess, 50, 20)).toBe(true);
+        refusals.push(`PopUpRefused http://localhost:${port}\n`);
+
+        await expect(view(window, 0), `The window wasn't told of the ${how}.`).toHaveAttribute("data-requests", refusals.join(String.empty));
+        await expect.poll(() => countPopUpsAsync(mainProcess), { message: `The pop-up stayed after the ${how}.` }).toBe(0);
+        await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.popUp.closed")).toBe(true);
+      }
+      const holding = `${origin}${popUpOpenerPath({ url: "/holding" })}`;
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: holding })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveAttribute("data-address", holding);
+      await expect(view(window, 0)).toHaveText("Sign-in opener");
+      expect(await clickInFirstViewAsync(mainProcess, 50, 20)).toBe(true);
+      await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.answer ?? null")).toBe("shown");
+
+      expect(await countPopUpsAsync(mainProcess)).toBe(1);
+      await closePopUpsAsync(mainProcess);
+      await expect.poll(() => countPopUpsAsync(mainProcess)).toBe(0);
+      expect((await eventsAsync(window)).filter(t => t.includes("PopUpRefused") || t.includes("localhost"))).toEqual([]);
+      expect(mainProcess.acceptFailures(/^main: \S+ Web view \d+ opened a pop-up for a page's popup request on the person's press$/)).toHaveLength(4);
+      expect(mainProcess.acceptFailures(/^main: \S+ Web view \d+'s pop-up refused a page its view's allowed sites leave out$/)).toHaveLength(3);
     }
     finally {
       await stopServerAsync(server);
