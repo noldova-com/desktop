@@ -31,6 +31,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Neither command is offered for a link `LinkPolicy` refuses, and each opens the link in its normalized form.
 - Selected text's menu opens on a right click on the selected text, and at the selection with the menu key or Shift+F10; it is the `desktop.selection` menu place and offers Copy and Copy as Markdown.
   A right click beside the selection, or with nothing selected, doesn't open it, on macOS too, where such a click selects no word in the window.
+  The Edit menu's Copy takes the selected text too, but not while focus is in a web view, which has a selection of its own, or in an element with a selection source.
   Text fields, and elements a part gave a selection source, such as a terminal, keep their own menu, and on a web link inside the selection the link's rows follow.
   A row of the place gets the selection's `length` in characters when the menu opens, and the link's address, as its `href` says it, as `url` when the click was on one, so its command can say whether it applies; it gets the selected `text`, and the same text as `markdown`, only when the person presses it.
 - A window part shows a file or a folder, selected in its parent folder, in the system's file manager through the context's `showInFolderAsync`, which never opens or runs the file and never opens the folder itself.

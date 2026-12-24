@@ -70,7 +70,8 @@ export class EditTargetService {
   public hasPageSelection(): boolean {
     const source = this.sourceElement();
     const focused = this.focusedElement();
-    return this.hasPageSelectionValue() && (Object.isNull(source) || Object.isNull(focused) || !source.contains(focused));
+    const isElsewhere = !Object.isNull(focused) && (focused.localName === Resources.webViewElement || source?.contains(focused) === true);
+    return this.hasPageSelectionValue() && !isElsewhere;
   }
 
   public readSelection(): string | null {

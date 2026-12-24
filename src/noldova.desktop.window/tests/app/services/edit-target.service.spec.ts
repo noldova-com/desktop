@@ -80,6 +80,20 @@ describe("EditTargetService", () => {
     expect([onPage, inTerminal, afterTerminal]).toEqual([[EditAction.Copy], [false, false], true]);
   });
 
+  it("leaves Copy to a web view while it has the focus, though the page's text stays selected, and takes it back once focus left", async () => {
+    const edits = TestBed.inject(EditTargetService);
+    const guest = page.find(".guest", HTMLElement);
+    getSelection()?.selectAllChildren(page.find(".plain", HTMLElement));
+    await vi.waitFor(() => expect(edits.hasPageSelection()).toBe(true));
+    guest.focus();
+    const inWebView = [edits.hasPageSelection(), edits.canRun(EditAction.Copy), getSelection()?.isCollapsed];
+    guest.blur();
+    const afterWebView = [edits.hasPageSelection(), edits.canRun(EditAction.Copy)];
+    getSelection()?.removeAllRanges();
+
+    expect([inWebView, afterWebView]).toEqual([[false, false, false], [true, true]]);
+  });
+
   it("allows only what a field can do: no copy or cut without a selection, and nothing that writes into a read-only field", () => {
     const edits = TestBed.inject(EditTargetService);
     const field = page.find(".field", HTMLInputElement);
