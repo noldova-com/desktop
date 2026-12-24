@@ -1015,16 +1015,18 @@ export class NodePtyTerminalsTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const program = path.join(ProcessSupervisorFixture.SYSTEM_ROOT, shell);
     const terminal = await ProcessSupervisorFixture.create(settings).startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE,
-      new PseudoTerminalRequest(pty, program, [], folder.path, 80, 24, NodePtyTerminalsTests.SHELL_ENVIRONMENT, { commandLine }));
+      new PseudoTerminalRequest(pty, program, [], folder.path, 240, 24, NodePtyTerminalsTests.SHELL_ENVIRONMENT, { commandLine }));
     const output = NodePtyTerminalsTests.collect(terminal);
     const printed = (): string => `The shell printed: ${JSON.stringify(output())}`;
-    const printsAsync = async (text: string): Promise<void> => Assert.isTrue(await WaitFixture.untilAsync(() => output().includes(text), ProgramFixture.LAUNCH_MILLISECONDS), printed());
+    const promptsAsync = async (count: number): Promise<void> =>
+      Assert.isTrue(await WaitFixture.untilAsync(() => output().split(`${path.basename(folder.path)}>`).length > count, ProgramFixture.LAUNCH_MILLISECONDS), printed());
     try {
+      await promptsAsync(1);
       terminal.write("cd .\r");
-      await printsAsync("cd .");
+      await promptsAsync(2);
       const atPrompt = await terminal.readForegroundProcessAsync();
       terminal.write(`${path.basename(shell) === "cmd.exe" ? String.empty : "& "}"${process.execPath}" "${ProgramFixture.file}" ${ProgramFixture.WAIT} "a b"\r`);
-      await printsAsync(ProgramFixture.READY);
+      Assert.isTrue(await WaitFixture.untilAsync(() => output().includes(ProgramFixture.READY), ProgramFixture.LAUNCH_MILLISECONDS), printed());
       const running = await terminal.readForegroundProcessAsync();
       terminal.write("\u0003");
       const hasEnded = await WaitFixture.untilAsync(async () => Object.isNull(await terminal.readForegroundProcessAsync()), ProgramFixture.LAUNCH_MILLISECONDS);
