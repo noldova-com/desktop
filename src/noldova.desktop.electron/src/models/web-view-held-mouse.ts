@@ -10,20 +10,19 @@ import type { IWebViewHeldPress } from "../interfaces/i-web-view-held-press.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-event.js";
 import type { IWebViewPressTarget } from "../interfaces/i-web-view-press-target.js";
-import type { IWebViewSentInput } from "../interfaces/i-web-view-sent-input.js";
 import { Resources } from "../resources.js";
 import type { WebViewPlace } from "./web-view-place.js";
 import { WebViewPoint } from "./web-view-point.js";
 
-export class WebViewHeldMouse implements IWebViewHeldPress, IWebViewSentInput {
+export class WebViewHeldMouse implements IWebViewHeldPress {
   private readonly onScreen: IWebViewMouseEvent;
-  private readonly inPage: IWebViewPointerEvent;
   private readonly isHovering: boolean;
-  private readonly press: IWebViewHeldPress | null;
+  private press: IWebViewHeldPress | null;
   private isOwnDropped: boolean = false;
   private isTaken: boolean = false;
 
   public readonly view: IWebViewPressTarget;
+  public readonly inPage: IWebViewPointerEvent;
 
   public constructor(view: IWebViewPressTarget, onScreen: IWebViewMouseEvent, inPage: IWebViewPointerEvent, isHovering: boolean, press: IWebViewHeldPress | null) {
     this.view = view;
@@ -39,6 +38,11 @@ export class WebViewHeldMouse implements IWebViewHeldPress, IWebViewSentInput {
 
   public get isDropped(): boolean {
     return this.isOwnDropped || this.press?.isDroppedIn(this.view) === true;
+  }
+
+  public follow(press: IWebViewHeldPress, instead: IWebViewHeldPress): void {
+    if (this.press === instead)
+      this.press = press;
   }
 
   public drop(): void {
@@ -60,6 +64,14 @@ export class WebViewHeldMouse implements IWebViewHeldPress, IWebViewSentInput {
     return this.view === view && this.onScreen.type === Resources.mouseDownType && this.onScreen.button === button;
   }
 
+  public isLike(event: IWebViewMouseEvent): boolean {
+    return this.onScreen.type === event.type && this.onScreen.button === event.button;
+  }
+
+  public isReportedAt(input: IWebViewPointerEvent): boolean {
+    return new WebViewPoint(this.onScreen.x, this.onScreen.y).isOnScreenAt(input) || new WebViewPoint(this.inPage.x, this.inPage.y).isAt(input);
+  }
+
   public takes(input: IWebViewPointerEvent): boolean {
     if (!new WebViewPoint(this.inPage.x, this.inPage.y).isAt(input))
       this.drop();
@@ -76,7 +88,7 @@ export class WebViewHeldMouse implements IWebViewHeldPress, IWebViewSentInput {
     const isDragging = type === Resources.mouseMoveType && !this.isHovering;
     const x = Object.isUndefined(place) ? this.inPage.x : this.onScreen.x - place.x;
     const y = Object.isUndefined(place) ? this.inPage.y : this.onScreen.y - place.y;
-    return { type, x, y, button, clickCount, modifiers: isDragging ? [...keys, Resources.heldButtonModifiers[button]] : keys };
+    return { type, x, y, globalX: this.onScreen.x, globalY: this.onScreen.y, button, clickCount, modifiers: isDragging ? [...keys, Resources.heldButtonModifiers[button]] : keys };
   }
 
   private endsPressOfPage(): boolean {

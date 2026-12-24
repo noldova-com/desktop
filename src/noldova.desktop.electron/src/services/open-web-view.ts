@@ -49,13 +49,13 @@ import { EnabledDomain } from "../models/enabled-domain.js";
 import { HeldWatchedKey } from "../models/held-watched-key.js";
 import { ObservedPreventableEvent } from "../models/observed-preventable-event.js";
 import { ScrollPosition } from "../models/scroll-position.js";
+import { WebViewAgentTurn } from "../models/web-view-agent-turn.js";
 import { WebViewHeldInput } from "../models/web-view-held-input.js";
 import type { WebViewHistory } from "../models/web-view-history.js";
 import { WebViewNavigationPolicy } from "../models/web-view-navigation-policy.js";
 import { WebViewNavigationRequest } from "../models/web-view-navigation-request.js";
 import type { WebViewRefusedPage } from "../models/web-view-refused-page.js";
 import { WebViewSavedSession } from "../models/web-view-saved-session.js";
-import { WebViewSentMouse } from "../models/web-view-sent-mouse.js";
 import { WindowOpenAnswer } from "../models/window-open-answer.js";
 import { Resources } from "../resources.js";
 import { WebViewAskedLoad } from "./web-view-asked-load.js";
@@ -71,6 +71,7 @@ import { WebViewFrameSessions } from "./web-view-frame-sessions.js";
 import { WebViewGuestWait } from "./web-view-guest-wait.js";
 import { WebViewKeyInput } from "./web-view-key-input.js";
 import { WebViewMenu } from "./web-view-menu.js";
+import { WebViewMouseReports } from "./web-view-mouse-reports.js";
 import type { WebViewOriginCheck } from "./web-view-origin-check.js";
 import { WebViewPopUpAddresses } from "./web-view-pop-up-addresses.js";
 import type { WebViewPressOrder } from "./web-view-press-order.js";
@@ -121,7 +122,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private readonly menu: WebViewMenu;
   private readonly dismissal: WebViewDismissal;
   private readonly pressOrder: WebViewPressOrder;
-  private sentMouse: readonly WebViewSentMouse[] = [];
+  private readonly mouseReports: WebViewMouseReports = new WebViewMouseReports();
   private windowRequests: readonly number[] = [];
   private refusals: ReadonlyMap<string, number> = new Map();
   private lastInput: number | undefined;
@@ -352,7 +353,7 @@ export class OpenWebView implements IWebViewPressTarget {
     }
     this.guest = guest;
     this.pressOrder.forget(this);
-    this.sentMouse = [];
+    this.mouseReports.clear();
     this.siteUse.noteDocument(guest.getURL());
     const ready = Promise.withResolvers<void>();
     this.pageReady = ready.promise;
@@ -591,10 +592,19 @@ export class OpenWebView implements IWebViewPressTarget {
       const end = (kind: WebViewFailureKind): void => finish(OpenWebView.fail(call, kind));
       const go = (guest: IWebViewContents): void => {
         this.attachWaits.delete(go);
-        if (this.printGuard.isOwed && method.startsWith(Resources.inputDomainPrefix))
-          return end(WebViewFailureKind.Unavailable);
         this.endings.add(end);
-        this.relay(guest, call, method, params, finish);
+        const relay = (): void => {
+          if (abort.signal.aborted)
+            return;
+          if (this.printGuard.isOwed && method.startsWith(Resources.inputDomainPrefix))
+            end(WebViewFailureKind.Unavailable);
+          else
+            this.relay(guest, call, method, params, finish);
+        };
+        if (method === Resources.dispatchMouseEventMethod)
+          this.pressOrder.takeTurn(new WebViewAgentTurn(this, params[Resources.typeField] === Resources.mouseCommandTypes.mouseDown, relay, () => end(WebViewFailureKind.Unavailable)));
+        else
+          relay();
       };
       this.waitAsync(timeoutMilliseconds, abort.signal).then(() => end(WebViewFailureKind.TimedOut), () => undefined);
       const guest = this.guest;
@@ -621,18 +631,16 @@ export class OpenWebView implements IWebViewPressTarget {
     this.pressOrder.relay(this, event);
   }
 
-  public sendMouse(event: IWebViewMouseEvent, source: IWebViewSentInput | null): void {
+  public async sendMouseAsync(event: IWebViewMouseEvent, source: IWebViewSentInput | null): Promise<void> {
     const guest = this.guest;
     if (Object.isNull(guest))
       return;
-    const sent = new WebViewSentMouse(event.type, source);
-    this.sentMouse = [...this.sentMouse, sent];
-    void guest.sendMouseEvent(event).then(isEnded => {
-      if (isEnded)
-        this.forgetSent(sent);
-    });
+    const sent = this.mouseReports.expect(event, source);
+    const ended = guest.sendMouseEvent(event);
     if (event.type === Resources.mouseUpType)
       this.askRefocus(guest);
+    if (await ended)
+      this.mouseReports.forget(sent);
   }
 
   public async judgeRequestAsync(request: IWebViewRequest): Promise<IWebViewRequestAnswer> {
@@ -1975,11 +1983,8 @@ export class OpenWebView implements IWebViewPressTarget {
   private isHeld(input: IWebViewPointerEvent): boolean {
     if (!Resources.heldMouseTypes.some(t => t === input.type))
       return false;
-    const sent = this.sentMouse.find(t => t.is(input));
-    if (Object.isUndefined(sent))
-      return this.relayedInputs === 0 && this.pressOrder.hold(this, input);
-    this.sentMouse = this.sentMouse.slice(this.sentMouse.indexOf(sent) + 1);
-    return !sent.takes(input);
+    const sent = this.mouseReports.match(input);
+    return Object.isNull(sent) ? this.uncountedInputs === 0 && this.pressOrder.hold(this, input) : !sent.takes(input);
   }
 
   private sendRelayedAsync(guest: IWebViewContents, method: string, params: JsonObject): Promise<unknown> {
@@ -1988,19 +1993,14 @@ export class OpenWebView implements IWebViewPressTarget {
       : undefined;
     if (Object.isUndefined(type))
       return OpenWebView.relayAsync(guest, method, params);
-    const sent = new WebViewSentMouse(type, null);
-    this.sentMouse = [...this.sentMouse, sent];
-    return OpenWebView.relayAsync(guest, method, params).finally(() => this.forgetSent(sent));
-  }
-
-  private forgetSent(sent: WebViewSentMouse): void {
-    this.sentMouse = this.sentMouse.filter(t => t !== sent);
+    const button = params[Resources.buttonField];
+    const sent = this.mouseReports.expectAgents(type, Object.isString(button) ? String(button) : Resources.noMouseButton);
+    return OpenWebView.relayAsync(guest, method, params).finally(() => this.mouseReports.forget(sent));
   }
 
   private dropHeld(): void {
     this.pressOrder.forget(this);
-    for (const sent of this.sentMouse)
-      sent.drop();
+    this.mouseReports.drop();
   }
 
   private askRefocus(guest: IWebViewContents): void {

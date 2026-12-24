@@ -2304,6 +2304,7 @@ export class WebViewHostTests {
     const isHeld = contents.prevent("before-mouse-event", up);
     electron.ipcMain.send("desktop:webViewPress", MainProcessStartFixture.trustedEvent("linux", window.id), "browser", "1", { kind: "mouseDown", x: 12, y: 30, button: 0, count: 1, modifiers: [] });
     const asked = window.webContents.ran.length - early;
+    await Condition.waitAsync(() => contents.mouseEvents.length === 2);
 
     Assert.areEqual("0,1,true|mouseDown,mouseUp", [[early, asked, isHeld].join(","), contents.mouseEvents.map(t => t.type).join(",")].join("|"));
   }
