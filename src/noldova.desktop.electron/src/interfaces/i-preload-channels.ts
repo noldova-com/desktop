@@ -65,6 +65,7 @@ export interface IPreloadChannels {
   readonly takeOpenPath: string;
   readonly trayAvailable: string;
   readonly updateAction: string;
+  readonly updateFailure: string;
   readonly updateSaveAnswer: string;
   readonly updateSaveRequest: string;
   readonly updateState: string;

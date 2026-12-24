@@ -267,6 +267,67 @@ export interface IQuitPrompt {
    * ```
    */
   show(question: QuitQuestion | null): boolean;
+
+  /**
+   * Tells the person that an update failed after they chose to install it, with a way to try again.
+   *
+   * @param reason Why the update failed, as the person reads it.
+   * @returns Whether the window can tell them.
+   * @example
+   * ```ts
+   * import type { IQuitPrompt } from "@noldova/desktop.electron";
+   *
+   * export function tell(prompt: IQuitPrompt): boolean {
+   *   return prompt.tellUpdateFailure("Another update of Noldova Desktop Sample is under way.");
+   * }
+   * ```
+   */
+  tellUpdateFailure(reason: string): boolean;
+}
+
+/**
+ * Asks the person about the work in progress before an update, and keeps their choice while the update is prepared.
+ */
+export interface IUpdateWorkAsker {
+  /**
+   * What the person has chosen so far: `Wait` from when they chose to wait, `Stop` or `Cancel` once they chose it, also
+   * while the update is being prepared; `null` while they have chosen nothing.
+   */
+  readonly choice: QuitChoice | null;
+
+  /**
+   * Asks about the work, or goes on waiting for it when the person already chose to wait.
+   *
+   * @param work The work in progress, each named with its data directory.
+   * @param readWorkAsync Reads the work again while the person waits; a runtime that has gone leaves the list.
+   * @param waitForChangeAsync Resolves once the work may have changed since the last reading, at once when a change
+   * came meanwhile, or rejects when the signal aborts.
+   * @returns A promise of the choice: `Stop`, `Cancel`, or `Wait` once the person waited until no work was left.
+   * @throws Error Rejected with the error of a reading that fails while the person waits.
+   * @example
+   * ```ts
+   * import type { IUpdateWorkAsker, QuitChoice } from "@noldova/desktop.electron";
+   *
+   * export function askAsync(asker: IUpdateWorkAsker, readWorkAsync: () => Promise<readonly string[]>): Promise<QuitChoice> {
+   *   return asker.askAsync(["Indexing the project (/work/data)"], readWorkAsync, () => Promise.resolve());
+   * }
+   * ```
+   */
+  askAsync(work: readonly string[], readWorkAsync: () => Promise<readonly string[]>, waitForChangeAsync: (signal: AbortSignal) => Promise<void>): Promise<QuitChoice>;
+
+  /**
+   * Takes the question away once the work is being stopped; asking again shows it again.
+   *
+   * @example
+   * ```ts
+   * import type { IUpdateWorkAsker } from "@noldova/desktop.electron";
+   *
+   * export function end(asker: IUpdateWorkAsker): void {
+   *   asker.withdraw();
+   * }
+   * ```
+   */
+  withdraw(): void;
 }
 
 /**
@@ -525,13 +586,12 @@ export declare class UpdateStop {
    * @param installation The installation whose record and launch barrier it uses.
    * @param presence Finds processes in the process table.
    * @param connectAsync Connects to the runtime of a recorded data directory as the client `update`, without starting
-   * one, calling the given callback each time the runtime reports a change of its work or disconnects; resolves `null`
-   * when the directory is not in use by this installation.
-   * @param askAsync Asks the person about the work in progress, listed by data directory, and can read it again to
+   * one, calling the first callback each time the runtime reports a change of its work or disconnects, and the second
+   * once the runtime runs on after an update given up, or disconnects; resolves `null` when the directory is not in use
+   * by this installation.
+   * @param asker Asks the person about the work in progress, listed by data directory, and can read it again to
    * keep the list current while the person waits for it, waiting between readings for a runtime's change: the wait
-   * ends at once for a change that came since the last one ended, and rejects when its signal aborts. It resolves the
-   * work the person agreed to stop, the list shown when they chose Stop or empty when they waited until none was left,
-   * or `null` to cancel the update.
+   * ends at once for a change that came since the last one ended, and rejects when its signal aborts.
    * @param processId The coordinating main process's process id.
    * @param productVersion The coordinating main process's product version.
    * @param now Reads the current time, in milliseconds.
@@ -546,13 +606,13 @@ export declare class UpdateStop {
    * ```ts
    * import { setTimeout as delay } from "node:timers/promises";
    *
-   * import { AppImageRestart, UpdateStop } from "@noldova/desktop.electron";
+   * import { AppImageRestart, UpdateStop, UpdateWorkQuestion } from "@noldova/desktop.electron";
    * import { ChildProcessStarter, type Installation, ProcessPresence } from "@noldova/desktop.runtime";
    *
    * export function create(installation: Installation, errorFile: string): UpdateStop {
    *   const restart = AppImageRestart.find(process.platform, process.env, process.execPath, process.argv.slice(1), new ChildProcessStarter(), process.pid, errorFile);
    *   return new UpdateStop(
-   *     installation, ProcessPresence.create(process.platform), () => Promise.resolve(null), () => Promise.resolve(null),
+   *     installation, ProcessPresence.create(process.platform), () => Promise.resolve(null), new UpdateWorkQuestion(() => Promise.resolve(null)),
    *     process.pid, "0.2.0", Date.now, t => delay(t), restart, console.error);
    * }
    * ```
@@ -560,8 +620,8 @@ export declare class UpdateStop {
   public constructor(
     installation: Installation,
     presence: Pick<ProcessPresence, "stampAsync" | "isRunningAsync">,
-    connectAsync: (dataDirectory: string, onChange: () => void) => Promise<IUpdateTarget | null>,
-    askAsync: (work: readonly string[], readWorkAsync: () => Promise<readonly string[]>, waitForChangeAsync: (signal: AbortSignal) => Promise<void>) => Promise<readonly string[] | null>,
+    connectAsync: (dataDirectory: string, onChange: () => void, onResumed: () => void) => Promise<IUpdateTarget | null>,
+    asker: IUpdateWorkAsker,
     processId: number,
     productVersion: string,
     now: () => number,
@@ -571,10 +631,11 @@ export declare class UpdateStop {
     backUpAsync?: (dataDirectory: string) => Promise<unknown>);
 
   /**
-   * Stops the installation for an update and calls the handoff. It holds the launch barrier as `Preparing`, asks each
-   * runtime `desktop.update`, then reads each runtime's work again: work the person did not agree to stop fails the
-   * update, and `desktop.stop` stops the work of a runtime that still has the work they agreed to stop and otherwise
-   * stops only if idle. It waits for every runtime and every process they listed except the main processes to exit, for as
+   * Stops the installation for an update and calls the handoff. It asks about work in progress, holds the launch barrier
+   * as `Preparing` and asks each runtime `desktop.update`, so no new work starts. When the person chose Stop,
+   * `desktop.stop` then stops all work, also what started since they answered. Otherwise it stops only idle runtimes:
+   * when work started since the last reading, it releases the barrier, waits up to 10 seconds for the runtimes to run
+   * on, and asks, or waits, again. It waits for every runtime and every process they listed except the main processes to exit, for as
    * long as a runtime's stop may take: the default `ProcessSettings.stopLimit` plus 10 seconds, 28 seconds. It
    * backs up the databases of every recorded data directory, one after another, sets the barrier to `Closing`, waits up to 10 seconds for the other main processes, those the runtimes listed and
    * those recorded in the installation that still run, then sets it to `HandedOff`. From an AppImage, it then starts the
@@ -588,8 +649,8 @@ export declare class UpdateStop {
    * process's id, or `null` when the platform does not give one.
    * @returns A promise of the result: handed off once the handoff has run, with whether the barrier records the
    * process that took over, or cancelled when the person cancelled at the question about work, with nothing changed.
-   * @throws {UpdateStopException} Rejected with the reason when another update holds the barrier, work started
-   * meanwhile, a runtime refused or something did not save, a process or main process did not exit in time, or a data
+   * @throws {UpdateStopException} Rejected with the reason when another update holds the barrier, a runtime
+   * refused or something did not save, a process or main process did not exit in time, or a data
    * directory's databases could not be backed up, with the backup's failure as its cause; any other
    * failure, as of reading the process table, starting the AppImage restart or the handoff, gives the reason that the
    * update stopped on an unexpected error, with the failure as its cause. The barrier it held is removed first, so
@@ -699,6 +760,7 @@ export declare class UpdateTargetConnector {
    *
    * @param root The data directory's root.
    * @param onChange Called each time the runtime publishes `desktop.work` and when the connection ends.
+   * @param onResumed Called when the runtime publishes `desktop.updateEnded`, so it runs on, and when the connection ends.
    * @returns A promise of the runtime, its process and the connection, or `null` when the directory is skipped or its
    * runtime stopped before the connection.
    * @throws {UpdateStopException} Rejected with a readable reason when the runtime cannot be reached or its process
@@ -708,11 +770,11 @@ export declare class UpdateTargetConnector {
    * import type { IUpdateTarget, UpdateTargetConnector } from "@noldova/desktop.electron";
    *
    * export function connectAsync(connector: UpdateTargetConnector): Promise<IUpdateTarget | null> {
-   *   return connector.connectAsync("/home/person/.noldova-desktop", () => undefined);
+   *   return connector.connectAsync("/home/person/.noldova-desktop", () => undefined, () => undefined);
    * }
    * ```
    */
-  public connectAsync(root: string, onChange: () => void): Promise<IUpdateTarget | null>;
+  public connectAsync(root: string, onChange: () => void, onResumed: () => void): Promise<IUpdateTarget | null>;
 }
 
 /**
@@ -8454,6 +8516,223 @@ export declare class CloseCoordinator {
 /**
  * Asks in the window where an update began whether to wait for the work in progress or to stop it, listing the work by
  * data directory. Waiting keeps the list current, reading the work again each time a runtime reports a change of its
+ * work or disconnects, and goes on once none is left. The question then stays in the window until it is withdrawn, so
+ * the person can still choose Stop or Cancel, and work that starts meanwhile joins its list when it asks again.
+ * Cancel, or a window that can no longer ask, ends the update with nothing changed.
+ */
+export declare class UpdateWorkQuestion implements IUpdateWorkAsker {
+  /**
+   * Creates the question.
+   *
+   * @param findPromptAsync Finds the window that asks, or `null` when none can; it is called once, for the first question.
+   * @example
+   * ```ts
+   * import { type IQuitPrompt, UpdateWorkQuestion } from "@noldova/desktop.electron";
+   *
+   * export function create(prompt: IQuitPrompt): UpdateWorkQuestion {
+   *   return new UpdateWorkQuestion(() => Promise.resolve(prompt));
+   * }
+   * ```
+   */
+  public constructor(findPromptAsync: () => Promise<IQuitPrompt | null>);
+
+  /**
+   * What the person has chosen so far: `Wait` from when they chose to wait, `Stop` or `Cancel` once they chose it;
+   * `null` while they have chosen nothing.
+   */
+  public get choice(): QuitChoice | null;
+
+  /**
+   * Shows the question and settles with the person's choice. Asked again after a wait, it goes on waiting, with the new
+   * list; once the person chose Stop or Cancel, it answers that at once.
+   *
+   * @param work The work in progress, each named with its data directory.
+   * @param readWorkAsync Reads the work again while the person waits; a runtime that has gone leaves the list.
+   * @param waitForChangeAsync Resolves once the work may have changed since the last reading, at once when a change
+   * came meanwhile, or rejects when the signal aborts.
+   * @returns A promise of the choice: `Stop`, `Cancel`, or `Wait` once the person waited until no work was left.
+   * @throws Error Rejected with the error of a reading that fails while the person waits.
+   * @example
+   * ```ts
+   * import type { QuitChoice, UpdateWorkQuestion } from "@noldova/desktop.electron";
+   *
+   * export function askAsync(question: UpdateWorkQuestion, readWorkAsync: () => Promise<readonly string[]>): Promise<QuitChoice> {
+   *   return question.askAsync(["Indexing the project (/work/data)"], readWorkAsync, () => Promise.resolve());
+   * }
+   * ```
+   */
+  public askAsync(work: readonly string[], readWorkAsync: () => Promise<readonly string[]>, waitForChangeAsync: (signal: AbortSignal) => Promise<void>): Promise<QuitChoice>;
+
+  /**
+   * Takes the person's choice from the window that asks.
+   *
+   * @param prompt The window that answered.
+   * @param choice `Wait`, `Stop` or `Cancel`.
+   * @returns `true` when the answer was taken; `false` for another window, an unknown choice, a second Wait or a
+   * question that is not shown.
+   * @example
+   * ```ts
+   * import { type IQuitPrompt, QuitChoice, type UpdateWorkQuestion } from "@noldova/desktop.electron";
+   *
+   * export function stop(question: UpdateWorkQuestion, prompt: IQuitPrompt): boolean {
+   *   return question.answer(prompt, QuitChoice.Stop);
+   * }
+   * ```
+   */
+  public answer(prompt: IQuitPrompt, choice: unknown): boolean;
+
+  /**
+   * Counts as Cancel once the window that asks closes, so the restart is cancelled rather than left waiting for good.
+   *
+   * @param prompt The window that closed; any other window changes nothing.
+   * @example
+   * ```ts
+   * import type { IQuitPrompt, UpdateWorkQuestion } from "@noldova/desktop.electron";
+   *
+   * export function closed(question: UpdateWorkQuestion, prompt: IQuitPrompt): void {
+   *   question.dismiss(prompt);
+   * }
+   * ```
+   */
+  public dismiss(prompt: IQuitPrompt): void;
+
+  /**
+   * Takes the question away from the window, once the work is being stopped or the update has ended.
+   *
+   * @example
+   * ```ts
+   * import type { UpdateWorkQuestion } from "@noldova/desktop.electron";
+   *
+   * export function end(question: UpdateWorkQuestion): void {
+   *   question.withdraw();
+   * }
+   * ```
+   */
+  public withdraw(): void;
+}
+
+/**
+ * Asks one window to save before it closes, and decides whether it may close: a window that reports a failed save,
+ * or a document it asked that stays open, stays open. A timeout permits closing unless the page reported unsaved text.
+ * A window that holds its request is waited for past the timeout.
+ */
+export declare class CloseCoordinator {
+  /**
+   * Creates the coordinator.
+   *
+   * @param send Sends a close request with its id, and what it asks, to the window; returns `false` when the window is gone.
+   * @param timeout How long to wait for an answer, in milliseconds; a positive integer.
+   * @throws ArgumentOutOfRangeException synchronously when the timeout is not a positive integer.
+   * @example
+   * ```ts
+   * import { CloseCoordinator } from "@noldova/desktop.electron";
+   *
+   * export const coordinator: CloseCoordinator = new CloseCoordinator(() => true, 5000);
+   * ```
+   */
+  public constructor(send: (requestId: string, kind: CloseRequestKind) => boolean, timeout: number);
+
+  /**
+   * Whether the newest refusal came from a page with unsaved text that didn't answer in time, not from the page's own answer.
+   */
+  public get isKeptByTimeout(): boolean;
+
+  /**
+   * Provides the native question for a page that reported unsaved text and timed out.
+   * Without a question, or if the question fails, the window stays open.
+   *
+   * @param confirmAsync Asks whether to close anyway. The signal cancels an obsolete question.
+   * @example
+   * ```ts
+   * import type { CloseCoordinator } from "@noldova/desktop.electron";
+   *
+   * export function keepDrafts(coordinator: CloseCoordinator): void {
+   *   coordinator.onUnsavedTextTimeout(() => Promise.resolve(false));
+   * }
+   * ```
+   */
+  public onUnsavedTextTimeout(confirmAsync: (signal: AbortSignal) => Promise<boolean>): void;
+
+  /**
+   * Records whether this page has unsaved text. Releasing the page clears the report.
+   * `false` while the native question is open takes the question away and lets the waiting close go on.
+   *
+   * @param value The flag from the trusted page.
+   * @returns Whether the flag was a boolean.
+   * @example
+   * ```ts
+   * import type { CloseCoordinator } from "@noldova/desktop.electron";
+   *
+   * export function reportDraft(coordinator: CloseCoordinator): boolean {
+   *   return coordinator.setUnsavedText(true);
+   * }
+   * ```
+   */
+  public setUnsavedText(value: unknown): boolean;
+
+  /**
+   * Asks the window to save.
+   *
+   * @param kind What the request asks; `Close` by default.
+   * @returns Whether the window may close. A timeout with unsaved text needs explicit consent,
+   * shared across overlapping requests and the save phases of the same quit.
+   * @example
+   * ```ts
+   * import { CloseCoordinator } from "@noldova/desktop.electron";
+   *
+   * const coordinator = new CloseCoordinator(t => coordinator.answer(t, true), 5000);
+   * export const canClose: boolean = await coordinator.requestAsync();
+   * ```
+   */
+  public requestAsync(kind?: CloseRequestKind): Promise<boolean>;
+
+  /**
+   * Takes the window's answer to a request.
+   *
+   * @param requestId The request's id, as the window sent it.
+   * @param isSaved Whether the window saved.
+   * @returns `true` when the answer settled a waiting request; `false` for an unknown or late id or a malformed answer.
+   * @example
+   * ```ts
+   * import { CloseCoordinator } from "@noldova/desktop.electron";
+   *
+   * export const isAccepted: boolean = new CloseCoordinator(() => true, 5000).answer("unknown", true);
+   * ```
+   */
+  public answer(requestId: unknown, isSaved: unknown): boolean;
+
+  /**
+   * Waits past the timeout for a request, while the window asks its documents whether they may close; their questions
+   * can take as long as the person does.
+   *
+   * @param requestId The request's id, as the window sent it.
+   * @returns `true` when the request was waiting on its timeout; `false` for an unknown, settled or already held id.
+   * @example
+   * ```ts
+   * import { CloseCoordinator } from "@noldova/desktop.electron";
+   *
+   * export const isHeld: boolean = new CloseCoordinator(() => true, 5000).hold("unknown");
+   * ```
+   */
+  public hold(requestId: unknown): boolean;
+
+  /**
+   * Releases requests awaiting the page, including held requests, when the page goes away or reloads.
+   * Clears the unsaved text report and cancels any outstanding native question.
+   *
+   * @example
+   * ```ts
+   * import { CloseCoordinator } from "@noldova/desktop.electron";
+   *
+   * new CloseCoordinator(() => true, 5000).release();
+   * ```
+   */
+  public release(): void;
+}
+
+/**
+ * Asks in the window where an update began whether to wait for the work in progress or to stop it, listing the work by
+ * data directory. Waiting keeps the list current, reading the work again each time a runtime reports a change of its
  * work or disconnects, and goes on once none is left; Cancel, or a window that can no longer ask, ends the update with
  * nothing changed.
  */
@@ -8750,6 +9029,22 @@ export declare class OpenWindow implements IQuitPrompt {
    * ```
    */
   public show(question: QuitQuestion | null): boolean;
+
+  /**
+   * Tells the page that an update failed after the person chose to install it, so it shows why and offers to try again.
+   *
+   * @param reason Why the update failed, as the person reads it.
+   * @returns Whether the page can show it: false when the window is gone or its page has crashed.
+   * @example
+   * ```ts
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function tell(open: OpenWindow): boolean {
+   *   return open.tellUpdateFailure("Another update of Noldova Desktop Sample is under way.");
+   * }
+   * ```
+   */
+  public tellUpdateFailure(reason: string): boolean;
 
   /**
    * Whether the page has really painted. It stays false for a window shown unpainted when its paint wait ran out.
@@ -12520,6 +12815,8 @@ export declare class UpdateController {
    * @param schedule Runs a callback after a delay and gives what cancels it.
    * @param restartAsync Restarts to install a ready update: asks about work in progress, stops the installation and
    * hands the update over, resolving when the person cancels; or `null` while Restart to update is refused.
+   * @param tellFailure Receives the reason of each restart that failed, once its state is published and another restart
+   * can begin.
    * @example
    * ```ts
    * import { DeviceFileStore, type IUpdateCheckLock, type IUpdater, UpdateController } from "@noldova/desktop.electron";
@@ -12529,7 +12826,7 @@ export declare class UpdateController {
    *     () => Promise.resolve(true), console.error, Date.now, (wait, run) => {
    *       const timer = setTimeout(run, wait);
    *       return () => clearTimeout(timer);
-   *     }, null);
+   *     }, null, console.error);
    * }
    * ```
    */
@@ -12545,7 +12842,8 @@ export declare class UpdateController {
     log: (text: string) => void,
     now: () => number,
     schedule: (delay: number, run: () => void) => () => void,
-    restartAsync: ((record: UpdateReadyRecord) => Promise<void>) | null);
+    restartAsync: ((record: UpdateReadyRecord) => Promise<void>) | null,
+    tellFailure: (reason: string) => void);
 
   /**
    * Gives a file's SHA-512.
@@ -13143,7 +13441,7 @@ export declare class UpdateNoLongerOfferedException extends StaleUpdateException
 
 /**
  * The category of the exceptions thrown when an update cannot stop the installation; the message is the reason the updater shows.
- * Its subclasses name each condition: {@link UpdateUnderWayException}, {@link UpdateHolderNotFoundException}, {@link WorkStartedMeanwhileException}, {@link UpdateRuntimeNotFoundException}, {@link UpdateRuntimeNotReachedException}, {@link UpdateRuntimeStillStartingException}, {@link UpdateRefusedException}, {@link UpdateUnsavedException}, {@link DatabasesNotBackedUpException}, {@link ProcessesNotExitedException}, {@link UpdateStopFailedUnexpectedlyException}.
+ * Its subclasses name each condition: {@link UpdateUnderWayException}, {@link UpdateHolderNotFoundException}, {@link UpdateRuntimeNotFoundException}, {@link UpdateRuntimeNotReachedException}, {@link UpdateRuntimeStillStartingException}, {@link UpdateRefusedException}, {@link UpdateUnsavedException}, {@link DatabasesNotBackedUpException}, {@link ProcessesNotExitedException}, {@link UpdateStopFailedUnexpectedlyException}.
  */
 export declare abstract class UpdateStopException extends ElectronException {
   /**
@@ -13187,29 +13485,6 @@ export declare class UpdateHolderNotFoundException extends UpdateStopException {
    * ```
    */
   public constructor();
-}
-
-/**
- * The exception thrown when work starts while the update is being prepared; its message lists the work.
- */
-export declare class WorkStartedMeanwhileException extends UpdateStopException {
-  /**
-   * The work that started meanwhile, each with its data folder.
-   */
-  public readonly work: readonly string[];
-
-  /**
-   * Creates the exception, with its message from the package's own text.
-   *
-   * @param work The work that started meanwhile, each with its data folder.
-   * @example
-   * ```ts
-   * import { WorkStartedMeanwhileException } from "@noldova/desktop.electron";
-   *
-   * export const failure: WorkStartedMeanwhileException = new WorkStartedMeanwhileException(["Saving notes (/home/person/data)"]);
-   * ```
-   */
-  public constructor(work: readonly string[]);
 }
 
 /**

@@ -244,6 +244,7 @@ export class Resources {
   public static readonly commandWaitingChannel: string = "desktop:commandWaiting";
   public static readonly fileDialogOpenedChannel: string = "desktop:fileDialogOpened";
   public static readonly quitQuestionChannel: string = "desktop:quitQuestion";
+  public static readonly updateFailureChannel: string = "desktop:updateFailure";
   public static readonly readTrayAvailableChannel: string = "desktop:readTrayAvailable";
   public static readonly trayAvailableChannel: string = "desktop:trayAvailable";
   public static readonly readFullScreenChannel: string = "desktop:readFullScreen";
@@ -1086,6 +1087,7 @@ export class Resources {
     takeOpenPath: Resources.takeOpenPathChannel,
     trayAvailable: Resources.trayAvailableChannel,
     updateAction: Resources.updateActionChannel,
+    updateFailure: Resources.updateFailureChannel,
     updateSaveAnswer: Resources.updateSaveAnswerChannel,
     updateSaveRequest: Resources.updateSaveRequestChannel,
     updateState: Resources.updateStateChannel,
@@ -1326,6 +1328,7 @@ export class Resources {
   public static readonly barrierRecheckCodes: readonly string[] = ["EPERM", "EACCES", "EBUSY", "EINVAL", "EIO", "EAGAIN", "EMFILE", "ENFILE"];
   public static readonly updatePrepareTimeout: number = 15000;
   public static readonly updateExitWait: number = 10000;
+  public static readonly updateResumeWait: number = 10000;
   public static readonly updateStopMargin: number = 10000;
   public static readonly updateExitInterval: number = 250;
   public static readonly runtimeStartWait: number = 15000;
@@ -2571,10 +2574,6 @@ export class Resources {
 
   public static formatUpdateWork(description: string, dataDirectory: string): string {
     return `${description} (${dataDirectory})`;
-  }
-
-  public static formatWorkStartedMeanwhile(work: string): string {
-    return `Work started while ${Resources.applicationName} prepared to update: ${work}`;
   }
 
   public static formatUpdateRefused(dataDirectory: string, message: string): string {

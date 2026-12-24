@@ -88,6 +88,7 @@ describe("PreloadBridgeService", () => {
     onCommandWaiting: (): (() => void) => () => undefined,
     onFileDialogOpened: (): (() => void) => () => undefined,
     onQuitQuestion: (): (() => void) => () => undefined,
+    onUpdateFailure: (): (() => void) => () => undefined,
     answerQuit: (): Promise<boolean> => Promise.resolve(true),
     readTrayAvailable: (): Promise<unknown> => Promise.resolve(true),
     onTrayAvailable: (): (() => void) => () => undefined,
@@ -176,6 +177,7 @@ describe("PreloadBridgeService", () => {
     ["no onCommandWaiting", { ...complete, onCommandWaiting: null }],
     ["no onFileDialogOpened", { ...complete, onFileDialogOpened: null }],
     ["no onQuitQuestion", { ...complete, onQuitQuestion: null }],
+    ["no onUpdateFailure", { ...complete, onUpdateFailure: null }],
     ["no answerQuit", { ...complete, answerQuit: null }],
     ["no readTrayAvailable", { ...complete, readTrayAvailable: null }],
     ["no onTrayAvailable", { ...complete, onTrayAvailable: null }],
@@ -781,6 +783,19 @@ describe("PreloadBridgeService", () => {
     expect(requests.map(t => [t.x, t.y, t.isKeyboard, t.toContext()])).toEqual([[10, 20, false, { word: "wrold", suggestions: ["world"] }]]);
     expect(answers).toEqual([true, true]);
     expect([bridge.replacements, bridge.addedWords]).toEqual([["world"], ["Noldova Desktop Sample"]]);
+  });
+
+  it("passes on why an update failed and leaves out anything but text", () => {
+    const bridge = PreloadBridgeFixture.install();
+    const reasons: string[] = [];
+
+    const stop = TestBed.inject(PreloadBridgeService).onUpdateFailure(t => reasons.push(t));
+    bridge.tellUpdateFailure(null);
+    bridge.tellUpdateFailure("Another update is under way.");
+    stop();
+    bridge.tellUpdateFailure("Another update is under way.");
+
+    expect(reasons).toEqual(["Another update is under way."]);
   });
 
   it("passes on the question about work in progress or its end, answers it and writes a module's log lines through the main process", async () => {

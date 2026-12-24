@@ -342,6 +342,13 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.onQuitQuestion(t => this.runOutOfFullScreen(() => listener(Object.isNull(t) ? null : QuitQuestion.fromJson(t))));
   }
 
+  public onUpdateFailure(listener: (reason: string) => void): () => void {
+    return this.bridge.onUpdateFailure(t => {
+      if (Object.isString(t))
+        this.runOutOfFullScreen(() => listener(t));
+    });
+  }
+
   public answerQuitAsync(choice: QuitChoice): Promise<boolean> {
     return this.bridge.answerQuit(choice);
   }
@@ -743,6 +750,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onCommandWaiting))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onFileDialogOpened))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onQuitQuestion))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onUpdateFailure))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.answerQuit))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readTrayAvailable))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onTrayAvailable))) &&

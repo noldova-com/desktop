@@ -21,13 +21,14 @@ import { Failure, FailureCode, Response, UpdateProcess, UpdateReady } from "@nol
 import { ConnectionClosedException, DataDirectory, FolderCreation, Installation, type IProcessStarter, Migration, ModuleDatabase, RuntimeBuild, UpdateBarrier, UpdateBarrierState, UpdateBarrierStatus } from "@noldova/desktop.runtime";
 import {
   AppImageRestart, DatabasesNotBackedUpException, type IUpdateTarget, InstallerNotHeldException, InstallerUnsignedException, ProcessesNotExitedException,
-  UpdateHolderNotFoundException, UpdateRefusedException, UpdateRuntimeNotReachedException, UpdateStop, UpdateStopException, UpdateStopFailedUnexpectedlyException,
-  UpdateUnderWayException, UpdateUnsavedException, WorkStartedMeanwhileException
+  QuitChoice, UpdateHolderNotFoundException, UpdateRefusedException, UpdateRuntimeNotReachedException, UpdateStop, UpdateStopException, UpdateStopFailedUnexpectedlyException,
+  UpdateUnderWayException, UpdateUnsavedException
 } from "@noldova/desktop.electron";
 
 import { FailingFileCallFixture } from "../fixtures/failing-file-call.fixture.js";
 import { FakeProcessPresence } from "../fixtures/fake-process-presence.fixture.js";
 import { FakeRuntimeConnection } from "../fixtures/fake-runtime-connection.fixture.js";
+import { FakeUpdateWorkAsker } from "../fixtures/fake-update-work-asker.fixture.js";
 import { LinuxLaunchFixture } from "../fixtures/linux-launch.fixture.js";
 
 @TestClass
@@ -37,22 +38,16 @@ export class UpdateStopTests {
 
   private readonly presence: FakeProcessPresence = new FakeProcessPresence();
   private readonly connections: Map<string, FakeRuntimeConnection> = new Map();
-  private readonly asked: (readonly string[])[] = [];
+  private readonly asker: FakeUpdateWorkAsker = new FakeUpdateWorkAsker();
   private readonly waits: number[] = [];
   private readonly lines: string[] = [];
   private readonly changes: Map<string, () => void> = new Map();
-  private answer: boolean = true;
-  private rereads: boolean = false;
-  private isWaitedOut: boolean = false;
-  private onAsk: (() => void) | undefined;
-  private onWait: (() => void) | undefined;
+  private readonly resumes: Map<string, () => void> = new Map();
+  private onWait: ((milliseconds: number) => Promise<void> | undefined) | undefined;
   private time: number = 0;
   private onConnect: ((dataDirectory: string) => Promise<void>) | undefined;
-  private onQuestion: ((readWorkAsync: () => Promise<readonly string[]>, waitForChangeAsync: (signal: AbortSignal) => Promise<void>) => Promise<void>) | undefined;
 
   public constructor() {
-    this.onQuestion = undefined;
-    this.onAsk = undefined;
     this.onWait = undefined;
     this.onConnect = undefined;
   }
@@ -98,7 +93,7 @@ export class UpdateStopTests {
       Assert.isTrue([...this.connections.values()].every(t => t.isClosed));
       Assert.areEqual("250|250", this.waits.join("|"));
       Assert.areEqual(1, this.presence.checked.filter(t => t === UpdateStopTests.SELF).length);
-      Assert.areEqual(0, this.asked.length);
+      Assert.areEqual(0, this.asker.asked.length);
     });
   }
 
@@ -106,7 +101,7 @@ export class UpdateStopTests {
   public cancelsWithNothingChangedWhenThePersonKeepsTheWork(): Promise<void> {
     return this.runAsync(async (installation, folder) => {
       const first = await this.recordAsync(installation, folder, "first");
-      this.answer = false;
+      this.asker.answer = QuitChoice.Cancel;
       this.connection(first).answers.set("desktop.work", Response.success("r", { descriptions: ["A reply"], sequence: 1 }));
       let isHandedOff = false;
 
@@ -118,7 +113,7 @@ export class UpdateStopTests {
       Assert.isFalse(result.isHandedOff);
       Assert.isFalse(result.isHandoffRecorded);
       Assert.isFalse(isHandedOff);
-      Assert.areEqual(JSON.stringify([[`A reply (${first})`]]), JSON.stringify(this.asked));
+      Assert.areEqual(JSON.stringify([[`A reply (${first})`]]), JSON.stringify(this.asker.asked));
       Assert.areEqual("desktop.work", this.connection(first).calls.join("|"));
       Assert.isTrue(this.connection(first).isClosed);
       Assert.isFalse(existsSync(installation.barrierFile));
@@ -126,24 +121,24 @@ export class UpdateStopTests {
   }
 
   @TestMethod
-  public stopsOnlyTheWorkThePersonAgreedToAndSkipsADirectoryNotInUse(): Promise<void> {
+  public stopsAllWorkOnceThePersonChoseStopAndSkipsADirectoryNotInUse(): Promise<void> {
     return this.runAsync(async (installation, folder) => {
       const first = await this.recordAsync(installation, folder, "first");
       const unused = await this.recordAsync(installation, folder, "unused");
       const idle = await this.recordAsync(installation, folder, "idle");
       this.connection(first).answers.set("desktop.work", Response.success("r", { descriptions: ["A reply"], sequence: 1 }));
       this.ready(first, []);
-      this.rereads = true;
+      this.asker.rereads = true;
 
       const result = await this.create(installation, t => t === unused).runAsync("0.3.0", () => Promise.resolve(null));
 
       Assert.isTrue(result.isHandedOff);
-      Assert.areEqual(JSON.stringify([[`A reply (${first})`], [`A reply (${first})`]]), JSON.stringify(this.asked));
-      Assert.areEqual("desktop.work|desktop.work|desktop.update|desktop.work|desktop.stop", this.connection(first).calls.join("|"));
+      Assert.areEqual(JSON.stringify([[`A reply (${first})`], [`A reply (${first})`]]), JSON.stringify(this.asker.asked));
+      Assert.areEqual("desktop.work|desktop.work|desktop.update|desktop.stop", this.connection(first).calls.join("|"));
       Assert.isFalse(this.connections.has(unused));
-      Assert.areEqual(JSON.stringify({ policy: "StopWork" }), JSON.stringify(this.connection(first).payloads[4]));
-      Assert.areEqual("desktop.work|desktop.work|desktop.update|desktop.work|desktop.stop", this.connection(idle).calls.join("|"));
-      Assert.areEqual(JSON.stringify({ policy: "IfIdle" }), JSON.stringify(this.connection(idle).payloads[4]));
+      Assert.areEqual(JSON.stringify({ policy: "StopWork" }), JSON.stringify(this.connection(first).payloads[3]));
+      Assert.areEqual("desktop.work|desktop.work|desktop.update|desktop.stop", this.connection(idle).calls.join("|"));
+      Assert.areEqual(JSON.stringify({ policy: "StopWork" }), JSON.stringify(this.connection(idle).payloads[3]));
     });
   }
 
@@ -154,38 +149,38 @@ export class UpdateStopTests {
       const second = await this.recordAsync(installation, folder, "second");
       this.connection(first).answers.set("desktop.work", Response.success("r", { descriptions: ["A reply"], sequence: 1 }));
       this.connection(second).answers.set("desktop.work", Response.success("r", { descriptions: ["A command"], sequence: 1 }));
-      this.rereads = true;
-      this.onAsk = () => {
+      this.asker.rereads = true;
+      this.asker.onAsk = () => {
         this.connection(second).rejection = new ConnectionClosedException();
       };
 
-      const result = await this.create(installation, t => t === second && this.asked.length > 0).runAsync("0.3.0", () => Promise.resolve(null));
+      const result = await this.create(installation, t => t === second && this.asker.asked.length > 0).runAsync("0.3.0", () => Promise.resolve(null));
 
       Assert.isTrue(result.isHandedOff);
-      Assert.areEqual(JSON.stringify([`A command (${second})`, `A reply (${first})`]), JSON.stringify([...this.asked[0] ?? []].sort()));
-      Assert.areEqual(JSON.stringify([`A reply (${first})`]), JSON.stringify(this.asked[1]));
+      Assert.areEqual(JSON.stringify([`A command (${second})`, `A reply (${first})`]), JSON.stringify([...this.asker.asked[0] ?? []].sort()));
+      Assert.areEqual(JSON.stringify([`A reply (${first})`]), JSON.stringify(this.asker.asked[1]));
       Assert.isTrue(this.connection(second).isClosed);
       Assert.areEqual("desktop.work|desktop.work", this.connection(second).calls.join("|"));
-      Assert.areEqual("desktop.work|desktop.work|desktop.update|desktop.work|desktop.stop", this.connection(first).calls.join("|"));
+      Assert.areEqual("desktop.work|desktop.work|desktop.update|desktop.stop", this.connection(first).calls.join("|"));
     });
   }
 
   @TestMethod
-  public stopsTheWorkShownWhenThePersonChoseStopIncludingWorkThatStartedWhileTheyWaited(): Promise<void> {
+  public stopsTheWorkThatStartedWhileThePersonWaitedOnceTheyChooseStop(): Promise<void> {
     return this.runAsync(async (installation, folder) => {
       const first = await this.recordAsync(installation, folder, "first");
       this.connection(first).answers.set("desktop.work", Response.success("r", { descriptions: ["A reply"], sequence: 1 }));
-      this.rereads = true;
-      this.onAsk = () => {
+      this.asker.rereads = true;
+      this.asker.onAsk = () => {
         this.connection(first).answers.set("desktop.work", Response.success("r", { descriptions: ["A reply", "A command"], sequence: 2 }));
       };
 
       const result = await this.create(installation).runAsync("0.3.0", () => Promise.resolve(null));
 
       Assert.isTrue(result.isHandedOff);
-      Assert.areEqual(JSON.stringify([`A reply (${first})`, `A command (${first})`]), JSON.stringify(this.asked[1]));
-      Assert.areEqual("desktop.work|desktop.work|desktop.update|desktop.work|desktop.stop", this.connection(first).calls.join("|"));
-      Assert.areEqual(JSON.stringify({ policy: "StopWork" }), JSON.stringify(this.connection(first).payloads[4]));
+      Assert.areEqual(JSON.stringify([`A reply (${first})`, `A command (${first})`]), JSON.stringify(this.asker.asked[1]));
+      Assert.areEqual("desktop.work|desktop.work|desktop.update|desktop.stop", this.connection(first).calls.join("|"));
+      Assert.areEqual(JSON.stringify({ policy: "StopWork" }), JSON.stringify(this.connection(first).payloads[3]));
     });
   }
 
@@ -194,9 +189,9 @@ export class UpdateStopTests {
     return this.runAsync(async (installation, folder) => {
       const first = await this.recordAsync(installation, folder, "first");
       this.connection(first).answers.set("desktop.work", Response.success("r", { descriptions: ["A reply"], sequence: 1 }));
-      this.answer = false;
+      this.asker.answer = QuitChoice.Cancel;
       const outcomes: unknown[] = [];
-      this.onQuestion = async (_read, waitForChange) => {
+      this.asker.onQuestion = async (_read, waitForChange) => {
         const question = new AbortController();
         this.change(first);
         await waitForChange(question.signal);
@@ -228,9 +223,9 @@ export class UpdateStopTests {
       const second = await this.recordAsync(installation, folder, "second");
       this.connection(first).answers.set("desktop.work", Response.success("r", { descriptions: ["A reply"], sequence: 1 }));
       this.connection(second).answers.set("desktop.work", Response.success("r", { descriptions: ["A command"], sequence: 1 }));
-      this.answer = false;
+      this.asker.answer = QuitChoice.Cancel;
       const reads: (readonly string[])[] = [];
-      this.onQuestion = async (read, waitForChange) => {
+      this.asker.onQuestion = async (read, waitForChange) => {
         this.connection(second).rejection = new ConnectionClosedException();
         this.change(second);
         await waitForChange(new AbortController().signal);
@@ -245,16 +240,116 @@ export class UpdateStopTests {
   }
 
   @TestMethod
-  public failsWhenWorkStartsAgainAfterThePersonWaitedForItToFinish(): Promise<void> {
+  public waitsForTheWorkThatStartsBeforeTheHoldAndGoesOnOnceNoneIsLeft(): Promise<void> {
     return this.runAsync(async (installation, folder) => {
       const first = await this.recordAsync(installation, folder, "first");
-      this.connection(first).answers.set("desktop.work", Response.success("r", { descriptions: ["A reply"], sequence: 1 }));
-      this.isWaitedOut = true;
+      this.report(first, ["A reply"], ["A command"], ["A command"], []);
+      this.asker.answer = QuitChoice.Wait;
+      const held: boolean[] = [];
+      this.asker.onAsk = () => held.push(existsSync(installation.barrierFile));
 
-      const failure = await this.failAsync(installation, WorkStartedMeanwhileException);
+      const result = await this.create(installation).runAsync("0.3.0", () => Promise.resolve(null));
 
-      Assert.areEqual(`Work started while Noldova Desktop Sample prepared to update: A reply (${first})`, failure.message);
+      Assert.isTrue(result.isHandedOff);
+      Assert.areEqual(JSON.stringify([[`A reply (${first})`], [`A command (${first})`]]), JSON.stringify(this.asker.asked));
+      Assert.areEqual(JSON.stringify([false, false]), JSON.stringify(held));
+      Assert.areEqual("desktop.work|desktop.update|desktop.work|desktop.work|desktop.update|desktop.work|desktop.stop", this.connection(first).calls.join("|"));
+      Assert.areEqual(JSON.stringify({ policy: "IfIdle" }), JSON.stringify(this.connection(first).payloads.at(-1)));
+      Assert.areEqual(1, this.asker.withdrawals);
+    });
+  }
+
+  @TestMethod
+  public asksAgainOnlyOnceEveryRuntimeRunsOnAfterTheHoldIsGivenUp(): Promise<void> {
+    return this.runAsync(async (installation, folder) => {
+      const first = await this.recordAsync(installation, folder, "first");
+      const second = await this.recordAsync(installation, folder, "second");
+      this.report(first, ["A reply"], ["A command"], ["A command"], []);
+      this.asker.answer = QuitChoice.Wait;
+      const givenUp = Promise.withResolvers<void>();
+      this.onWait = t => {
+        if (t !== 10_000)
+          return undefined;
+        givenUp.resolve();
+        return new Promise<void>(() => undefined);
+      };
+
+      const running = this.create(installation).runAsync("0.3.0", () => Promise.resolve(null));
+      await givenUp.promise;
+      const isHeld = existsSync(installation.barrierFile);
+      this.resumes.get(first)?.();
+      await setImmediate();
+      const askedBefore = this.asker.asked.length;
+      this.resumes.get(second)?.();
+      const result = await running;
+
+      Assert.isFalse(isHeld);
+      Assert.areEqual(1, askedBefore);
+      Assert.areEqual(2, this.asker.asked.length);
+      Assert.isTrue(result.isHandedOff);
+    });
+  }
+
+  @TestMethod
+  public changesNothingWhenThePersonCancelsWhileTheUpdateIsPrepared(): Promise<void> {
+    return this.runAsync(async (installation, folder) => {
+      const first = await this.recordAsync(installation, folder, "first");
+      this.report(first, ["A reply"], []);
+      this.asker.answer = QuitChoice.Wait;
+      this.connection(first).onCall = () => {
+        if (this.connection(first).calls.at(-1) === "desktop.update")
+          this.asker.choice = QuitChoice.Cancel;
+      };
+
+      const result = await this.create(installation).runAsync("0.3.0", () => Promise.resolve(null));
+
+      Assert.isFalse(result.isHandedOff);
       Assert.areEqual("desktop.work|desktop.update|desktop.work", this.connection(first).calls.join("|"));
+      Assert.isFalse(existsSync(installation.barrierFile));
+      Assert.areEqual(1, this.asker.asked.length);
+    });
+  }
+
+  @TestMethod
+  public stopsTheNewWorkWhenThePersonWaitedAndChoosesStopWhileTheUpdateIsPrepared(): Promise<void> {
+    return this.runAsync(async (installation, folder) => {
+      const first = await this.recordAsync(installation, folder, "first");
+      this.report(first, ["A reply"], ["A command"]);
+      this.asker.answer = QuitChoice.Wait;
+      this.connection(first).onCall = () => {
+        if (this.connection(first).calls.at(-1) === "desktop.update")
+          this.asker.choice = QuitChoice.Stop;
+      };
+
+      const result = await this.create(installation).runAsync("0.3.0", () => Promise.resolve(null));
+
+      Assert.isTrue(result.isHandedOff);
+      Assert.areEqual("desktop.work|desktop.update|desktop.stop", this.connection(first).calls.join("|"));
+      Assert.areEqual(JSON.stringify({ policy: "StopWork" }), JSON.stringify(this.connection(first).payloads.at(-1)));
+    });
+  }
+
+  @TestMethod
+  public asksAboutWorkThatStartsRightBeforeTheStopAndFailsOnceAnotherRuntimeHasStopped(): Promise<void> {
+    return this.runAsync(async (installation, folder) => {
+      const conflict = Response.failure("r", new Failure(FailureCode.Conflict, "Work is in progress: A command"));
+      const first = await this.recordAsync(installation, folder, "first");
+      this.report(first, [], [], ["A command"]);
+      this.connection(first).answers.set("desktop.stop", conflict);
+      this.asker.onAsk = () => this.connection(first).answers.set("desktop.stop", Response.success("r", null));
+
+      const result = await this.create(installation).runAsync("0.3.0", () => Promise.resolve(null));
+
+      Assert.isTrue(result.isHandedOff);
+      Assert.areEqual(JSON.stringify([[`A command (${first})`]]), JSON.stringify(this.asker.asked));
+      Assert.areEqual("desktop.work|desktop.update|desktop.work|desktop.stop|desktop.work|desktop.update|desktop.stop", this.connection(first).calls.join("|"));
+      await installation.releaseAsync();
+      this.connections.clear();
+      this.asker.choice = null;
+      await this.recordAsync(installation, folder, "second");
+      this.connection(first).answers.set("desktop.stop", conflict);
+      const failure = await this.failAsync(installation, UpdateRefusedException);
+      Assert.areEqual(FailureCode.Conflict, failure.failure.code);
       Assert.isFalse(existsSync(installation.barrierFile));
     });
   }
@@ -263,13 +358,12 @@ export class UpdateStopTests {
   public keepsItsReasonAndLogsABarrierItCannotRemoveEvenWhenItTriesAgain(): Promise<void> {
     return this.runAsync(async (installation, folder) => {
       const first = await this.recordAsync(installation, folder, "first");
-      this.connection(first).answers.set("desktop.work", Response.success("r", { descriptions: ["A reply"], sequence: 1 }));
-      this.isWaitedOut = true;
+      this.connection(first).answers.set("desktop.update", Response.failure("r", UpdateStopTests.REFUSED));
       using _rm = new FailingFileCallFixture("rm", installation.barrierFile, "EBUSY");
 
-      const failure = await this.failAsync(installation, WorkStartedMeanwhileException);
+      const failure = await this.failAsync(installation, UpdateRefusedException);
 
-      Assert.areEqual(`Work started while Noldova Desktop Sample prepared to update: A reply (${first})`, failure.message);
+      Assert.areEqual(`The runtime of ${first} could not prepare for the update: Noldova Desktop Sample is preparing to install an update.`, failure.message);
       Assert.areEqual(JSON.stringify([
         `The update's barrier could not be removed after the update stopped, even when tried again: Error: EBUSY: operation failed, rm '${installation.barrierFile}'`
       ]), JSON.stringify(this.lines));
@@ -282,14 +376,16 @@ export class UpdateStopTests {
   public removesItsBarrierWhenTheSecondTryWorks(): Promise<void> {
     return this.runAsync(async (installation, folder) => {
       const first = await this.recordAsync(installation, folder, "first");
-      this.connection(first).answers.set("desktop.work", Response.success("r", { descriptions: ["A reply"], sequence: 1 }));
-      this.isWaitedOut = true;
+      this.connection(first).answers.set("desktop.update", Response.failure("r", UpdateStopTests.REFUSED));
       const rm = new FailingFileCallFixture("rm", installation.barrierFile, "EBUSY");
-      this.onWait = () => rm[Symbol.dispose]();
+      this.onWait = () => {
+        rm[Symbol.dispose]();
+        return undefined;
+      };
       try {
-        const failure = await this.failAsync(installation, WorkStartedMeanwhileException);
+        const failure = await this.failAsync(installation, UpdateRefusedException);
 
-        Assert.areEqual(`Work started while Noldova Desktop Sample prepared to update: A reply (${first})`, failure.message);
+        Assert.areEqual(`The runtime of ${first} could not prepare for the update: Noldova Desktop Sample is preparing to install an update.`, failure.message);
         Assert.areEqual("[]", JSON.stringify(this.lines));
         Assert.areEqual(JSON.stringify([1000]), JSON.stringify(this.waits));
         Assert.isFalse(existsSync(installation.barrierFile));
@@ -321,9 +417,9 @@ export class UpdateStopTests {
     return this.runAsync(async (installation, folder) => {
       const first = await this.recordAsync(installation, folder, "first");
       this.connection(first).answers.set("desktop.work", Response.success("r", { descriptions: ["A reply"], sequence: 1 }));
-      this.rereads = true;
+      this.asker.rereads = true;
       const invalid = new Error("The frame was not valid.");
-      this.onAsk = () => {
+      this.asker.onAsk = () => {
         this.connection(first).rejection = invalid;
       };
 
@@ -368,7 +464,7 @@ export class UpdateStopTests {
   }
 
   @TestMethod
-  public failsAndLetsEverythingResumeWhenWorkStartsMeanwhile(): Promise<void> {
+  public asksAboutTheWorkOfARuntimeThatStartsMeanwhile(): Promise<void> {
     return this.runAsync(async (installation, folder) => {
       const first = await this.recordAsync(installation, folder, "first");
       const late = join(folder, "late");
@@ -379,29 +475,29 @@ export class UpdateStopTests {
           await installation.recordAsync(late);
       };
 
-      const failure = await this.failAsync(installation, WorkStartedMeanwhileException);
+      const result = await this.create(installation).runAsync("0.3.0", () => Promise.resolve(null));
 
-      Assert.areEqual(`Work started while Noldova Desktop Sample prepared to update: A command (${late})`, failure.message);
-      Assert.isFalse(existsSync(installation.barrierFile));
+      Assert.isTrue(result.isHandedOff);
+      Assert.areEqual(JSON.stringify([[`A command (${late})`]]), JSON.stringify(this.asker.asked));
       Assert.isTrue(this.connection(first).isClosed && this.connection(late).isClosed);
-      Assert.areEqual("desktop.work|desktop.update|desktop.work", this.connection(first).calls.join("|"));
-      Assert.areEqual("desktop.update|desktop.work", this.connection(late).calls.join("|"));
+      Assert.areEqual("desktop.work|desktop.update|desktop.work|desktop.work|desktop.update|desktop.stop", this.connection(first).calls.join("|"));
+      Assert.areEqual("desktop.update|desktop.work|desktop.work|desktop.update|desktop.stop", this.connection(late).calls.join("|"));
+      Assert.areEqual(JSON.stringify({ policy: "StopWork" }), JSON.stringify(this.connection(late).payloads.at(-1)));
     });
   }
 
   @TestMethod
-  public failsWhenWorkThePersonDidNotSeeStartedWhileTheyDecided(): Promise<void> {
+  public stopsTheWorkThatStartsAfterThePersonChoseStop(): Promise<void> {
     return this.runAsync(async (installation, folder) => {
       const first = await this.recordAsync(installation, folder, "first");
-      const reads = [["A reply"], ["A reply", "A command"]];
-      this.connection(first).deferred.set("desktop.work", () => Promise.resolve(Response.success("r", { descriptions: reads.shift() ?? [], sequence: 1 })));
+      this.report(first, ["A reply"], ["A reply", "A command"]);
 
-      const failure = await this.failAsync(installation, WorkStartedMeanwhileException);
+      const result = await this.create(installation).runAsync("0.3.0", () => Promise.resolve(null));
 
-      Assert.areEqual(`Work started while Noldova Desktop Sample prepared to update: A command (${first})`, failure.message);
-      Assert.areEqual(1, this.asked.length);
-      Assert.areEqual("desktop.work|desktop.update|desktop.work", this.connection(first).calls.join("|"));
-      Assert.isFalse(existsSync(installation.barrierFile));
+      Assert.isTrue(result.isHandedOff);
+      Assert.areEqual(1, this.asker.asked.length);
+      Assert.areEqual("desktop.work|desktop.update|desktop.stop", this.connection(first).calls.join("|"));
+      Assert.areEqual(JSON.stringify({ policy: "StopWork" }), JSON.stringify(this.connection(first).payloads.at(-1)));
     });
   }
 
@@ -782,34 +878,28 @@ export class UpdateStopTests {
     return new UpdateStop(
       installation,
       this.presence,
-      async (t, onChange) => {
+      async (t, onChange, onResumed) => {
         this.changes.set(t, onChange);
+        this.resumes.set(t, onResumed);
         await this.onConnect?.(t);
         return isUnused(t) ? null : this.target(t);
       },
-      async (t, read, waitForChange) => {
-        this.asked.push(t);
-        await this.onQuestion?.(read, waitForChange);
-        this.onAsk?.();
-        const shown = this.rereads ? await read() : t;
-        if (this.rereads)
-          this.asked.push(shown);
-        if (!this.answer)
-          return null;
-        return this.isWaitedOut ? [] : shown;
-      },
+      this.asker,
       UpdateStopTests.SELF,
       "0.2.0",
       () => this.time,
       t => {
         this.waits.push(t);
-        this.onWait?.();
         this.time += t;
-        return Promise.resolve();
+        return this.onWait?.(t) ?? Promise.resolve();
       },
       restart,
       t => this.lines.push(t),
       backUpAsync);
+  }
+
+  private report(dataDirectory: string, ...readings: (readonly string[])[]): void {
+    this.connection(dataDirectory).deferred.set("desktop.work", () => Promise.resolve(Response.success("r", { descriptions: [...readings.shift() ?? []], sequence: 1 })));
   }
 
   private change(dataDirectory: string): void {

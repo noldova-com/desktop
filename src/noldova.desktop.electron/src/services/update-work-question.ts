@@ -10,41 +10,52 @@ import "@noldova/context.core";
 
 import { QuitChoice } from "../enums/quit-choice.js";
 import type { IQuitPrompt } from "../interfaces/i-quit-prompt.js";
+import type { IUpdateWorkAsker } from "../interfaces/i-update-work-asker.js";
 import { QuitQuestion } from "../models/quit-question.js";
 
-export class UpdateWorkQuestion {
-  private readonly prompt: IQuitPrompt;
-  private readonly readWorkAsync: () => Promise<readonly string[]>;
-  private readonly waitForChangeAsync: (signal: AbortSignal) => Promise<void>;
+export class UpdateWorkQuestion implements IUpdateWorkAsker {
+  private readonly findPromptAsync: () => Promise<IQuitPrompt | null>;
   private readonly finished: AbortController = new AbortController();
-  private readonly outcome: PromiseWithResolvers<readonly string[] | null> = Promise.withResolvers<readonly string[] | null>();
+  private prompt: IQuitPrompt | null = null;
+  private outcome: PromiseWithResolvers<QuitChoice> = Promise.withResolvers<QuitChoice>();
+  private ended: QuitChoice | null = null;
   private work: readonly string[] = [];
   private isWaiting: boolean = false;
+  private isShown: boolean = false;
+  private wait: () => void = () => undefined;
 
-  public constructor(prompt: IQuitPrompt, readWorkAsync: () => Promise<readonly string[]>, waitForChangeAsync: (signal: AbortSignal) => Promise<void>) {
-    this.prompt = prompt;
-    this.readWorkAsync = readWorkAsync;
-    this.waitForChangeAsync = waitForChangeAsync;
+  public constructor(findPromptAsync: () => Promise<IQuitPrompt | null>) {
+    this.findPromptAsync = findPromptAsync;
   }
 
-  public askAsync(work: readonly string[]): Promise<readonly string[] | null> {
+  public get choice(): QuitChoice | null {
+    return this.ended ?? (this.isWaiting ? QuitChoice.Wait : null);
+  }
+
+  public async askAsync(work: readonly string[], readWorkAsync: () => Promise<readonly string[]>, waitForChangeAsync: (signal: AbortSignal) => Promise<void>): Promise<QuitChoice> {
+    this.prompt ??= await this.findPromptAsync();
+    if (!Object.isNull(this.ended))
+      return this.ended;
+    const outcome = Promise.withResolvers<QuitChoice>();
+    this.outcome = outcome;
     this.work = work;
+    this.wait = () => void this.waitAsync(readWorkAsync, waitForChangeAsync);
     this.present();
-    return this.outcome.promise;
+    if (this.isWaiting)
+      this.wait();
+    return outcome.promise;
   }
 
   public answer(prompt: IQuitPrompt, choice: unknown): boolean {
-    if (this.isFinished || prompt !== this.prompt)
+    if (!this.isShown || prompt !== this.prompt)
       return false;
     if (choice === QuitChoice.Wait && !this.isWaiting) {
       this.isWaiting = true;
       this.present();
-      void this.waitAsync();
+      this.wait();
     }
-    else if (choice === QuitChoice.Stop)
-      this.finish(this.work);
-    else if (choice === QuitChoice.Cancel)
-      this.finish(null);
+    else if (choice === QuitChoice.Stop || choice === QuitChoice.Cancel)
+      this.finish(choice);
     else
       return false;
     return true;
@@ -52,50 +63,50 @@ export class UpdateWorkQuestion {
 
   public dismiss(prompt: IQuitPrompt): void {
     if (prompt === this.prompt)
-      this.finish(null);
+      this.finish(QuitChoice.Cancel);
   }
 
-  private get isFinished(): boolean {
-    return this.finished.signal.aborted;
+  public withdraw(): void {
+    if (!this.isShown)
+      return;
+    this.isShown = false;
+    this.prompt?.show(null);
   }
 
-  private async waitAsync(): Promise<void> {
-    while (!this.isFinished) {
+  private async waitAsync(readWorkAsync: () => Promise<readonly string[]>, waitForChangeAsync: (signal: AbortSignal) => Promise<void>): Promise<void> {
+    while (Object.isNull(this.ended)) {
       try {
-        await this.waitForChangeAsync(this.finished.signal);
-        this.work = await this.readWorkAsync();
+        await waitForChangeAsync(this.finished.signal);
+        const work = await readWorkAsync();
+        if (work.length === 0) {
+          this.outcome.resolve(QuitChoice.Wait);
+          return;
+        }
+        this.work = work;
       }
       catch (error) {
-        this.fail(error);
+        this.outcome.reject(error);
+        this.finish(QuitChoice.Cancel);
         return;
       }
-      if (this.work.length === 0)
-        this.finish([]);
-      else
-        this.present();
+      this.present();
     }
   }
 
   private present(): void {
-    if (!this.isFinished && !this.prompt.show(new QuitQuestion(this.work, this.isWaiting, true)))
-      this.finish(null);
+    if (!Object.isNull(this.ended))
+      return;
+    this.isShown = this.prompt?.show(new QuitQuestion(this.work, this.isWaiting, true)) === true;
+    if (!this.isShown)
+      this.finish(QuitChoice.Cancel);
   }
 
-  private finish(outcome: readonly string[] | null): void {
-    if (this.end())
-      this.outcome.resolve(outcome);
-  }
-
-  private fail(error: unknown): void {
-    if (this.end())
-      this.outcome.reject(error);
-  }
-
-  private end(): boolean {
-    if (this.isFinished)
-      return false;
+  private finish(choice: QuitChoice): void {
+    if (!Object.isNull(this.ended))
+      return;
+    this.ended = choice;
     this.finished.abort();
-    this.prompt.show(null);
-    return true;
+    this.withdraw();
+    this.outcome.resolve(choice);
   }
 }

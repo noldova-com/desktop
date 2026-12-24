@@ -90,6 +90,14 @@ const expectNewRuntimeAsync = async (mainProcess: MainProcessFixture, previous: 
   await expect.poll(async () => (await PageBridgeFixture.evaluateAsync(mainProcess.window, t => t.readStartup()))?.kind, { timeout: 30_000 }).toBe("Ready");
 };
 
+const closeFailureAsync = async (page: Page, reason: string): Promise<void> => {
+  const failed = page.getByRole("dialog", { name: "The update failed" });
+  await expect(failed.locator(".nol-update-failure-reason")).toHaveText(reason, { timeout: 30_000 });
+  await expect(failed.locator(".nol-dialog-actions").getByRole("button")).toHaveText(["Try again", "Close"]);
+  await failed.locator(".nol-dialog-actions").getByRole("button", { name: "Close" }).click();
+  await expect(failed).toHaveCount(0);
+};
+
 const acceptHandoffFailureAsync = async (mainProcess: MainProcessFixture, reason: string): Promise<void> => {
   const logged = /^main: \S+ The update('s publisher check failed in \d+ ms\.$| failed: )/;
   const expected = process.platform === "win32"
@@ -209,6 +217,7 @@ test("Restart to update asks first while work runs, changes nothing when the per
     await expect.poll(async () => (await readUpdateAsync(window)).reason, { timeout: 90_000 }).not.toBeNull();
     expect(MainProcessFixture.isAlive(runtime ?? 0)).toBe(false);
     await expectNewRuntimeAsync(mainProcess, runtime);
+    await closeFailureAsync(window, (await readUpdateAsync(window)).reason ?? String.empty);
     expect(await mainProcess.isVisibleAsync()).toBe(true);
     await acceptHandoffFailureAsync(mainProcess, (await readUpdateAsync(window)).reason ?? String.empty);
   });
@@ -240,6 +249,7 @@ test("Restart to update stops Noldova Desktop Sample in every data directory of 
     for (const launched of [other, mainProcess])
       expect((await readdir(path.join(launched.dataDirectory, "backups"))).filter(t => /^desktop-before-update-\d{8}T\d{6}Z\.sqlite$/.test(t))).toHaveLength(1);
     await expectNewRuntimeAsync(mainProcess, runtime);
+    await closeFailureAsync(mainProcess.window, update.reason ?? String.empty);
     await expect(about.getByRole("button", { name: "Restart to update" })).toBeVisible();
     expect(await mainProcess.isVisibleAsync()).toBe(true);
     await acceptHandoffFailureAsync(mainProcess, update.reason ?? String.empty);

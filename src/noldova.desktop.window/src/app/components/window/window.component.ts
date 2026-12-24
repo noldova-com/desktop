@@ -23,6 +23,7 @@ import { FontWarmUpService } from "../../services/font-warm-up.service.js";
 import { PreloadBridgeService } from "../../services/preload-bridge.service.js";
 import { LinkService } from "../../services/link.service.js";
 import { QuitService } from "../../services/quit.service.js";
+import { UpdateFailureService } from "../../services/update-failure.service.js";
 import { RecentCommandsService } from "../../services/recent-commands.service.js";
 import { StartupService } from "../../services/startup.service.js";
 import { WindowPartHostService } from "../../services/window-part-host.service.js";
@@ -75,6 +76,7 @@ export class WindowComponent {
     destroyed.onDestroy(this.bridge.onCloseRequest((t, u) => void this.closeAsync(t, u)));
     destroyed.onDestroy(this.bridge.onUpdateSaveRequest(t => void this.saveForUpdateAsync(t)));
     destroyed.onDestroy(inject(QuitService).listen());
+    destroyed.onDestroy(inject(UpdateFailureService).listen());
     destroyed.onDestroy(inject(LinkService).listen());
     destroyed.onDestroy(inject(FontWarmUpService).listen());
     const opened = inject(Dialog).afterOpened.subscribe(() => {

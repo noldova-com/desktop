@@ -1183,13 +1183,16 @@ export class Resources {
   public static readonly confirmationCancelFocusSelector: string = "[data-nol-confirmation=Cancel]";
   public static readonly quitListLimit: number = 5;
   public static readonly waitFocusSelector: string = "[data-nol-quit=Wait]";
+  public static readonly updateFailureTitle: string = "The update failed";
+  public static readonly closeUpdateFailure: string = "Close";
+  public static readonly updateRetryFocusSelector: string = "[data-nol-update-failure=Retry]";
   public static readonly closeNoticeDelay: number = 10000;
   public static readonly keepOpen: string = "Keep open";
   public static readonly closeAnyway: string = "Close anyway";
   public static readonly keepOpenChoice: string = "KeepOpen";
   public static readonly closeAnywayChoice: string = "CloseAnyway";
   public static readonly keepOpenFocusSelector: string = "[data-nol-close-notice=KeepOpen]";
-  public static readonly fullScreenExitFocusSelector: string = `.${Resources.searchPaneClass} [role=combobox], ${Resources.keepOpenFocusSelector}, ${Resources.waitFocusSelector}`;
+  public static readonly fullScreenExitFocusSelector: string = `.${Resources.searchPaneClass} [role=combobox], ${Resources.keepOpenFocusSelector}, ${Resources.waitFocusSelector}, ${Resources.updateRetryFocusSelector}`;
   public static readonly cancelReference: string = "cancel";
   public static readonly notificationsGlyph: IconName = "notifications";
   public static readonly updateFailedItem: string = "Update failed";
@@ -1431,6 +1434,10 @@ export class Resources {
 
   public static formatStartingTitle(productName: string): string {
     return `Starting ${productName}…`;
+  }
+
+  public static formatUpdateFailureHint(productName: string): string {
+    return `Nothing was installed. If it fails again, quit ${productName}, open it and update from there.`;
   }
 
   public static formatUpdatingText(productName: string): string {

@@ -47,6 +47,7 @@ export class UpdateRestart {
   private readonly log: (text: string) => void;
   private restarting: Promise<void> | undefined;
   private isQuitHeld: boolean;
+  private hasQuit: boolean;
   private question: UpdateWorkQuestion | undefined;
 
   public constructor(
@@ -84,6 +85,7 @@ export class UpdateRestart {
     this.log = log;
     this.restarting = undefined;
     this.isQuitHeld = false;
+    this.hasQuit = false;
     this.question = undefined;
   }
 
@@ -92,19 +94,25 @@ export class UpdateRestart {
       return;
     const restart = AppImageRestart.find(this.process.platform, this.process.env, this.process.execPath, this.launchArguments, new ChildProcessStarter(), this.process.processId,
       join(this.logsFolder, Resources.restartErrorFile));
-    const stop = new UpdateStop(this.installation, this.presence, (t, onChange) => this.connector.connectAsync(t, onChange),
-      (work, read, waitForChange) => this.askWorkAsync(work, read, waitForChange), this.process.processId, RuntimeBuild.identity.productVersion, Date.now, delay, restart, this.log);
+    const question = new UpdateWorkQuestion(() => this.findPromptAsync());
+    const stop = new UpdateStop(this.installation, this.presence, (t, onChange, onResumed) => this.connector.connectAsync(t, onChange, onResumed),
+      question, this.process.processId, RuntimeBuild.identity.productVersion, Date.now, delay, restart, this.log);
     const ended = Promise.withResolvers<void>();
     this.restarting = ended.promise;
+    this.question = question;
+    this.hasQuit = false;
     try {
       if ((await stop.runAsync(record.version, () => this.handOffAsync(record, handoff))).isHandedOff)
         await this.quitAfterHandoffAsync();
     }
     finally {
+      question.withdraw();
+      this.question = undefined;
       this.restarting = undefined;
       ended.resolve();
       if (this.isQuitHeld && !this.phase.isExiting)
         this.app.quit();
+      this.hasQuit = this.isQuitHeld;
       this.isQuitHeld = false;
     }
   }
@@ -128,6 +136,11 @@ export class UpdateRestart {
     this.question?.dismiss(prompt);
   }
 
+  public async tellFailureAsync(reason: string): Promise<void> {
+    if (!this.hasQuit)
+      (await this.findPromptAsync())?.tellUpdateFailure(reason);
+  }
+
   private async handOffAsync(record: UpdateReadyRecord, handoff: IUpdateHandoff): Promise<number | null> {
     if (this.process.platform === Resources.linuxPlatform || this.handoverFolders.length === 0)
       return handoff.handOffAsync(record);
@@ -147,20 +160,6 @@ export class UpdateRestart {
       buttons: [Resources.continueButton, Resources.cancelButton], defaultId: 0, cancelId: 1, noLink: true
     });
     return answer.response === 0;
-  }
-
-  private async askWorkAsync(work: readonly string[], readWorkAsync: () => Promise<readonly string[]>, waitForChangeAsync: (signal: AbortSignal) => Promise<void>): Promise<readonly string[] | null> {
-    const prompt = await this.findPromptAsync();
-    if (Object.isNull(prompt))
-      return null;
-    const question = new UpdateWorkQuestion(prompt, readWorkAsync, waitForChangeAsync);
-    this.question = question;
-    try {
-      return await question.askAsync(work);
-    }
-    finally {
-      this.question = undefined;
-    }
   }
 
   private async quitAfterHandoffAsync(): Promise<void> {
