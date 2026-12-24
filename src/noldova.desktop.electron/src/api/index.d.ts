@@ -12042,7 +12042,9 @@ export declare class FeedSession {
   public constructor(create: () => IFeedNetSession, guard: FeedRequestGuard);
 
   /**
-   * Fetches a URL through the guarded session.
+   * Fetches a URL through the guarded session. A fetch that ends with `net::ERR_NO_BUFFER_SPACE` is made again, three times in all:
+   * on Windows 11, Chromium gives each new connection a random local port, and Windows at times refuses such a connection with that
+   * error though the next one succeeds.
    *
    * @param url The URL.
    * @param signal Aborts the request.

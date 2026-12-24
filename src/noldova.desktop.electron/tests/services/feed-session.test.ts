@@ -10,7 +10,7 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { DailyCheckMark, FeedRequestGuard, FeedSession, type IFeedNetSession, type IFeedResponse, type IFeedWebRequest } from "@noldova/desktop.electron";
 import { FolderCreation } from "@noldova/desktop.runtime";
 
@@ -84,6 +84,32 @@ export class FeedSessionTests {
 
       Assert.areEqual(["false", "999", asset, String.empty, "true", "version: 1.2.4", "fetch failed"].join("\n"),
         [String(refused.ok), String(refused.status), refused.url, await refused.text(), String(next.ok), await next.text(), failure.message].join("\n"));
+    });
+  }
+
+  @TestMethod
+  @TestData(1, "net::ERR_NO_BUFFER_SPACE", "version: 1.2.4", 2)
+  @TestData(2, "net::ERR_NO_BUFFER_SPACE", "version: 1.2.4", 3)
+  @TestData(3, "net::ERR_NO_BUFFER_SPACE", "net::ERR_NO_BUFFER_SPACE", 3)
+  @TestData(1, "net::ERR_CONNECTION_REFUSED", "net::ERR_CONNECTION_REFUSED", 1)
+  public fetchesAgainOnlyWhenWindowsRefusedTheConnectionForWantOfBufferSpaceAndThreeTimesAtMost(failures: number, message: string, expected: string, fetches: number): Promise<void> {
+    return FeedSessionTests.withGuardAsync(async guard => {
+      const events: string[] = [];
+      const fake = FeedSessionTests.createFake(events, []);
+      let count = 0;
+      const session = new FeedSession(() => ({
+        webRequest: fake.webRequest,
+        fetch: () => {
+          count++;
+          return count <= failures ? Promise.reject(new Error(message)) : Promise.resolve(new Response("version: 1.2.4"));
+        }
+      }), guard);
+
+      const answer = await session.fetchAsync("https://updates.example.test/latest-linux-x64.yml", new AbortController().signal)
+        .then(t => t.text(), (error: unknown) => error instanceof Error ? error.message : String.empty);
+
+      Assert.areEqual(`${expected} ${String(fetches)}`, `${answer} ${String(count)}`);
+      Assert.areEqual("onBeforeRequest,onBeforeSendHeaders,onResponseStarted,onErrorOccurred", events.join(","));
     });
   }
 

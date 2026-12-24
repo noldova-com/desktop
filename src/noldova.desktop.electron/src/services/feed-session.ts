@@ -10,6 +10,7 @@ import "@noldova/context.core";
 
 import type { IFeedNetSession } from "../interfaces/i-feed-net-session.js";
 import type { IFeedResponse } from "../interfaces/i-feed-response.js";
+import { Resources } from "../resources.js";
 import type { FeedRequestGuard } from "./feed-request-guard.js";
 
 export class FeedSession {
@@ -27,6 +28,18 @@ export class FeedSession {
 
   public async fetchAsync(url: string, signal: AbortSignal): Promise<IFeedResponse> {
     const session = this.open();
+    for (let tries = 1; ; tries++) {
+      try {
+        return await this.tryAsync(session, url, signal);
+      }
+      catch (error) {
+        if (tries === Resources.maximumFeedTries || !String(error).endsWith(Resources.noBufferSpaceError))
+          throw error;
+      }
+    }
+  }
+
+  private async tryAsync(session: IFeedNetSession, url: string, signal: AbortSignal): Promise<IFeedResponse> {
     const stop = new AbortController();
     const refusal = new Promise<IFeedResponse>(resolve => {
       this.refuse = response => {
