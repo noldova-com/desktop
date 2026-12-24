@@ -16,6 +16,9 @@ export class MarkedServerFixture implements AsyncDisposable {
   private readonly server: Server;
   private readonly seen: Map<string, string> = new Map();
   private readonly paused: Map<string, () => void> = new Map();
+  private readonly workers: Map<string, string> = new Map();
+  private frameCount: number = 0;
+  private frameWorker: "started" | "skipped" | "forbidden" | "unanswered" = "started";
 
   private constructor() {
     this.server = createServer((request, response) => this.serve(request, response));
@@ -39,6 +42,14 @@ export class MarkedServerFixture implements AsyncDisposable {
 
   public clear(): void {
     this.seen.clear();
+  }
+
+  public startFrameWorkers(way: "started" | "skipped" | "forbidden" | "unanswered"): void {
+    this.frameWorker = way;
+  }
+
+  public workerAddressOf(name: string): string {
+    return this.workers.get(name) ?? String.empty;
   }
 
   public release(site: string): void {
@@ -90,14 +101,25 @@ export class MarkedServerFixture implements AsyncDisposable {
       response.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Disposition": "attachment; filename=\"marked.bin\"" }).end("marked");
       return;
     }
+    if (kind === "worker" && url.searchParams.has("frame") && this.frameWorker === "unanswered")
+      return;
     if (kind === "worker") {
       response.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8" }).end(tell(name) + (name === "worker" ? `new Worker(${held(`postMessage(${read})`)}).onmessage = event => ${tell("nestedWorker", "event.data")}` : String.empty));
       return;
     }
+    const worker = `${name}Worker`;
+    if (kind === "frame") {
+      this.frameCount += 1;
+      this.workers.set(worker, `${url.origin}/marked-worker?name=${worker}&frame=${this.frameCount}`);
+    }
     const inner = kind === "frame"
-      ? `<script>new Worker("/marked-worker?name=${name}Worker"); addEventListener("message", () => { ${tell(`${name}Again`)} });</script>`
+      ? `<script>const startWorker = () => { self.keptWorker = new Worker(${JSON.stringify(this.workerAddressOf(worker))}); self.keptWorker.onerror = () => { ${tell(`${worker}Failed`, "\"error\"")} }; };
+        addEventListener("securitypolicyviolation", event => { ${tell(`${worker}Failed`, "event.effectiveDirective")} });
+        addEventListener("message", event => { if (event.data === ${JSON.stringify(this.workerAddressOf(worker))}) startWorker(); else if (event.data === null) { ${tell(`${name}Again`)} } });
+        ${this.frameWorker === "started" ? "startWorker();" : String.empty}</script>`
       : `<iframe src="/marked-frame?name=sameFrame"></iframe><iframe src="http://b.localhost:${port}/marked-frame?name=otherFrame"></iframe><iframe srcdoc='${script("textFrame")}'></iframe>
         <script>new Worker("/marked-worker?name=worker"); new Worker(${held(tell("blobWorker"))}); new SharedWorker(${held(`onconnect = event => event.ports[0].postMessage(${read})`)}).port.onmessage = event => ${tell("sharedWorker", "event.data")}</script>`;
-    response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>Marked</title>${script(kind === "frame" ? name : "page")}${inner}`);
+    const policy = kind === "frame" && this.frameWorker === "forbidden" ? { "Content-Security-Policy": "worker-src 'none'" } : {};
+    response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", ...policy }).end(`<!doctype html><title>Marked</title>${script(kind === "frame" ? name : "page")}${inner}`);
   }
 }
