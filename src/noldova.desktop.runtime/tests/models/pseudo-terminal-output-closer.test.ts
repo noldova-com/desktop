@@ -6,6 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { once } from "node:events";
+import { type AddressInfo, type Socket, connect, createServer } from "node:net";
+import { setImmediate } from "node:timers/promises";
+
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
@@ -46,7 +50,7 @@ export class PseudoTerminalOutputCloserTests {
   }
 
   @TestMethod
-  public closesTheOutputOnlyAfterTheLastOfLateBurstsAllDeliveredInOrder(): void {
+  public async closesTheOutputOnlyAfterTheLastOfLateBurstsAllDeliveredInOrder(): Promise<void> {
     using timers = new MockedTimersFixture();
     const handle = new PseudoTerminalHandleFixture();
     PseudoTerminalHandleFixture.addSocket(handle, { destroy: () => handle.calls.push("destroy") });
@@ -59,10 +63,63 @@ export class PseudoTerminalOutputCloserTests {
       handle.emit(`${burst} again`);
     }
     timers.tick(PseudoTerminalOutputCloserTests.QUIET_MILLISECONDS - 1);
+    await setImmediate();
     Assert.areEqual("first,first again,second,second again,third,third again", handle.calls.join());
     timers.tick(1);
+    await setImmediate();
 
     Assert.areEqual("first,first again,second,second again,third,third again,destroy", handle.calls.join());
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async startsTheQuietTimeAgainForOutputReadRightAfterItAndClosesNothingAfterAnExitThen(isOutput: boolean): Promise<void> {
+    using timers = new MockedTimersFixture();
+    const handle = new PseudoTerminalHandleFixture();
+    PseudoTerminalHandleFixture.addSocket(handle, { destroy: () => handle.calls.push("destroy") });
+
+    PseudoTerminalOutputCloserTests.close(handle);
+    timers.tick(PseudoTerminalOutputCloserTests.QUIET_MILLISECONDS);
+    if (isOutput)
+      handle.emit("late");
+    else
+      handle.exit({ exitCode: 0 });
+    await setImmediate();
+    Assert.areEqual(0, handle.calls.length);
+    timers.tick(PseudoTerminalOutputCloserTests.QUIET_MILLISECONDS);
+    await setImmediate();
+
+    Assert.areEqual(isOutput ? "destroy" : String.empty, handle.calls.join());
+  }
+
+  @TestMethod
+  public async deliversOutputThatCameWhileTheThreadWasBusyPastTheQuietTime(): Promise<void> {
+    const server = createServer();
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const socket = connect((server.address() as AddressInfo).port, "127.0.0.1");
+    const [[peer]] = await Promise.all([once(server, "connection") as Promise<[Socket]>, once(socket, "connect")]);
+    const handle = new PseudoTerminalHandleFixture();
+    PseudoTerminalHandleFixture.addSocket(handle, socket);
+    socket.setEncoding("utf8").on("data", (t: string) => {
+      handle.calls.push(t);
+      handle.emit(t);
+    });
+    try {
+      PseudoTerminalOutputCloserTests.close(handle);
+      await setImmediate();
+      peer.write("the last output");
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, PseudoTerminalOutputCloserTests.QUIET_MILLISECONDS * 3);
+      await once(socket, "close");
+    }
+    finally {
+      socket.destroy();
+      peer.destroy();
+      server.close();
+    }
+
+    Assert.areEqual("the last output", handle.calls.join());
   }
 
   @TestMethod

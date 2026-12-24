@@ -16,6 +16,7 @@ export class PseudoTerminalOutputCloser {
   private readonly quietMilliseconds: number;
   private readonly report: (message: string) => void;
   private quiet: NodeJS.Timeout | undefined;
+  private closing: NodeJS.Immediate | undefined;
 
   public constructor(handle: IPseudoTerminalHandle, quietMilliseconds: number, report: (message: string) => void) {
     this.handle = handle;
@@ -28,13 +29,20 @@ export class PseudoTerminalOutputCloser {
     const output = this.handle.onData(() => this.awaitQuiet());
     this.handle.onExit(() => {
       output.dispose();
-      clearTimeout(this.quiet);
+      this.stopWaiting();
     });
   }
 
   private awaitQuiet(): void {
+    this.stopWaiting();
+    this.quiet = setTimeout(() => {
+      this.closing = setImmediate(() => this.close());
+    }, this.quietMilliseconds);
+  }
+
+  private stopWaiting(): void {
     clearTimeout(this.quiet);
-    this.quiet = setTimeout(() => this.close(), this.quietMilliseconds);
+    clearImmediate(this.closing);
   }
 
   private close(): void {
