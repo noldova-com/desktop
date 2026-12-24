@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, symlinkSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -1081,6 +1081,63 @@ export class NodePtyTerminalsTests {
       await terminal.stopAsync();
       if (program > 0)
         await NodePtyTerminalsTests.endAsync([program]);
+    }
+  }
+
+  @TestMethod
+  @PlatformFixture.windowsOnly()
+  public async probesWhichProgramsAShellsIdNamesOnWindows(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const { stdout } = await promisify(execFile)("powershell.exe", ["-NoProfile", "-Command",
+      "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId)|$($_.ParentProcessId)|$($_.Name)|$($_.CreationDate.ToString('o'))\" }"], { encoding: "utf8" });
+    const rows = stdout.split(/\r?\n/u).filter(t => t.includes("|")).map(t => t.split("|"));
+    const startOf = (id: string | undefined): string | undefined => rows.find(t => t[0] === id)?.[3];
+    const orphans = rows.filter(t => t[1] !== "0" && (startOf(t[1]) === undefined || String(startOf(t[1])) > String(t[3])));
+    console.log(`P1179 orphans ${JSON.stringify(orphans.map(t => t.join("|")))}`);
+    const wanted = new Set(orphans.map(t => Number(t[1])));
+    const until = Date.now() + 15_000;
+    let tried = 0;
+    let isHit = false;
+    while (Date.now() < until && !isHit) {
+      const children = Array.from({ length: 8 }, () => spawn(NodePtyTerminalsTests.COMMAND_PROMPT, ["/d", "/q", "/k"], { stdio: ["pipe", "ignore", "ignore"], windowsHide: true }));
+      tried += children.length;
+      const hit = children.find(t => wanted.has(Number(t.pid)));
+      if (hit !== undefined) {
+        isHit = true;
+        const shell = Number(hit.pid);
+        const table = await new WindowsProcessTableReader(WindowsProcessApi.create(), ProcessSupervisorFixture.WINDOWS).readAsync();
+        const leader = table.find(shell);
+        console.log(`P1179 hit ${shell} after ${tried}: the test lists ${JSON.stringify(NodePtyTerminalsTests.listOpened(shell).map(t => `${t} ${rows.find(u => u[0] === String(t))?.[2]}`))}, hosts ${NodePtyTerminalsTests.listConsoleHosts(shell).join()}; the app's tree ${JSON.stringify(leader === undefined ? null : table.findTree(leader).map(t => `${t.processId} ${t.executable?.split("\\").at(-1)}`))}`);
+      }
+      children.forEach(t => t.kill());
+    }
+    console.log(`P1179 tried ${tried}, hit ${isHit}`);
+    const terminal = await ProcessSupervisorFixture.create(settings).startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE,
+      NodePtyTerminalsTests.requestLine(folder.path, "/d /q /k", {}));
+    const output = NodePtyTerminalsTests.collect(terminal);
+    const seen = new Set<string>();
+    try {
+      await NodePtyTerminalsTests.reachesFolderAsync(terminal, output, null, folder.path);
+      terminal.write(`charmap & start "" /min "${NodePtyTerminalsTests.COMMAND_PROMPT}" /d /q /k\r`);
+      const api = WindowsProcessApi.create();
+      const started = Date.now();
+      await WaitFixture.untilAsync(() => {
+        for (const id of NodePtyTerminalsTests.listOpened(terminal.processId)) {
+          const entry = WindowsProcessTableReader.readEntry(api, id, terminal.processId);
+          const line = `${id} ${entry?.executable?.split("\\").at(-1)} host ${entry?.terminal === terminal.processId ? "the shell" : entry?.terminal} subsystem ${entry?.subsystem}`;
+          if (!seen.has(line)) {
+            seen.add(line);
+            console.log(`P1179 terminal +${Date.now() - started} ${line}`);
+          }
+        }
+        return Date.now() - started > 4_000;
+      }, 5_000);
+    }
+    finally {
+      const opened = NodePtyTerminalsTests.listOpened(terminal.processId);
+      await terminal.stopAsync();
+      await NodePtyTerminalsTests.endAsync(opened);
     }
   }
 
