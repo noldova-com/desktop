@@ -27,61 +27,82 @@ import { QuickBackupCheckFixture } from "../../fixtures/quick-backup-check.fixtu
 @TestClass
 export class DailyJudgementStoriesTests {
   @TestMethod
-  @TestData("two backups with their own losses", "a,x;a,y;a", "a", "nothing/press/nothing", "check digest compare press")
-  @TestData("two backups with their own losses", "a,x;a,y;a", "a", "nothing/press/nothing", "cut")
-  @TestData("two backups with their own losses", "a,x;a,y;a", "a", "nothing/press/nothing", "break")
-  @TestData("a loss that grows while the last backup is damaged", "a,x,y;a,y", "a,y", "nothing/damage newest+lose y/nothing", "check digest compare press")
-  @TestData("a loss that grows while the last backup is damaged", "a,x,y;a,y", "a,y", "nothing/damage newest+lose y/nothing", "cut")
-  @TestData("a loss that grows while the last backup is damaged", "a,x,y;a,y", "a,y", "nothing/damage newest+lose y/nothing", "break")
-  @TestData("a protected backup that was let go", "a,x;a", "a", "nothing/protect+press+gain x/lose x/unprotect/nothing", "check digest compare press")
-  @TestData("a protected backup that was let go", "a,x;a", "a", "nothing/protect+press+gain x/lose x/unprotect/nothing", "cut")
-  @TestData("a protected backup that was let go", "a,x;a", "a", "nothing/protect+press+gain x/lose x/unprotect/nothing", "break")
-  @TestData("three held, a piece comes back", "a,w,x,y,z;a,x,y,z;a,y,z;a,z", "a,z", "nothing/gain w+lose z/lose w/nothing", "check digest compare press")
-  @TestData("three held, a piece comes back", "a,w,x,y,z;a,x,y,z;a,y,z;a,z", "a,z", "nothing/gain w+lose z/lose w/nothing", "cut")
-  @TestData("three held, a piece comes back", "a,w,x,y,z;a,x,y,z;a,y,z;a,z", "a,z", "nothing/gain w+lose z/lose w/nothing", "break")
-  @TestData("the script is gone on the day of a loss", "a,x", "a,x", "lose x+script off/nothing/script on/nothing", "check digest compare press")
-  @TestData("the script is gone on the day of a loss", "a,x", "a,x", "lose x+script off/nothing/script on/nothing", "cut")
-  @TestData("the script is gone on the day of a loss", "a,x", "a,x", "lose x+script off/nothing/script on/nothing", "break")
-  @TestData("the script comes and goes", "a,x", "a,x", "nothing/script off/lose x+script on/script off", "check digest compare press")
-  @TestData("the script comes and goes", "a,x", "a,x", "nothing/script off/lose x+script on/script off", "cut")
-  @TestData("the script comes and goes", "a,x", "a,x", "nothing/script off/lose x+script on/script off", "break")
-  @TestData("the first script comes with a loss", "u a,x", "a,x", "lose x/script off/nothing/script on", "check digest compare press")
-  @TestData("the first script comes with a loss", "u a,x", "a,x", "lose x/script off/nothing/script on", "cut")
-  @TestData("the first script comes with a loss", "u a,x", "a,x", "lose x/script off/nothing/script on", "break")
-  @TestData("the first script comes after a day without", "u a,x", "a,x", "script off/lose x+script on/script off/nothing", "check digest compare press")
-  @TestData("the first script comes after a day without", "u a,x", "a,x", "script off/lose x+script on/script off/nothing", "cut")
-  @TestData("the first script comes after a day without", "u a,x", "a,x", "script off/lose x+script on/script off/nothing", "break")
-  @TestData("two equal backups", "a,x;a,x", "a", "nothing/press/nothing", "check digest compare press")
-  @TestData("two equal backups", "a,x;a,x", "a", "nothing/press/nothing", "cut")
-  @TestData("two equal backups", "a,x;a,x", "a", "nothing/press/nothing", "break")
-  @TestData("three equal backups", "a,x;a,x;a,x", "a", "nothing/nothing/lose a", "check digest compare press")
-  @TestData("three equal backups", "a,x;a,x;a,x", "a", "nothing/nothing/lose a", "cut")
-  @TestData("three equal backups", "a,x;a,x;a,x", "a", "nothing/nothing/lose a", "break")
-  @TestData("a chain of backups that cover each other", "a,x,y;a,y,z;a,z,x", "a", "nothing/press/nothing", "check digest compare press")
-  @TestData("a chain of backups that cover each other", "a,x,y;a,y,z;a,z,x", "a", "nothing/press/nothing", "cut")
-  @TestData("a chain of backups that cover each other", "a,x,y;a,y,z;a,z,x", "a", "nothing/press/nothing", "break")
-  @TestData("the clock goes back before a loss", "a,x;a", "a", "clock back/lose a/nothing", "check digest compare press")
-  @TestData("the clock goes back before a loss", "a,x;a", "a", "clock back/lose a/nothing", "cut")
-  @TestData("the clock goes back before a loss", "a,x;a", "a", "clock back/lose a/nothing", "break")
-  @TestData("three held, the clock goes back", "a,w;a,x;a,y;a,d", "a,d", "clock back+gain e/lose e/nothing", "check digest compare press")
-  @TestData("three held, the clock goes back", "a,w;a,x;a,y;a,d", "a,d", "clock back+gain e/lose e/nothing", "cut")
-  @TestData("three held, the clock goes back", "a,w;a,x;a,y;a,d", "a,d", "clock back+gain e/lose e/nothing", "break")
-  @TestData("three held and a new loss", "a,w;a,x;a,y;a,z", "a", "nothing/press/nothing", "check digest compare press")
-  @TestData("three held and a new loss", "a,w;a,x;a,y;a,z", "a", "nothing/press/nothing", "cut")
-  @TestData("three held and a new loss", "a,w;a,x;a,y;a,z", "a", "nothing/press/nothing", "break")
-  @TestData("a repair that works a day late", "a,x,y;a,y", "a", "nothing/repair/nothing", "check digest compare press")
-  @TestData("a repair that works a day late", "a,x,y;a,y", "a", "nothing/repair/nothing", "cut")
-  @TestData("a repair that works a day late", "a,x,y;a,y", "a", "nothing/repair/nothing", "break")
-  public async losesNothingWhateverFailsWhen(what: string, older: string, live: string, days: string, kinds: string): Promise<void> {
+  @TestData("two backups with their own losses", "a,x;a,y;a", "a", "nothing/press/nothing", "check digest compare press", 0, 3)
+  @TestData("two backups with their own losses", "a,x;a,y;a", "a", "nothing/press/nothing", "check digest compare press", 1, 3)
+  @TestData("two backups with their own losses", "a,x;a,y;a", "a", "nothing/press/nothing", "check digest compare press", 2, 3)
+  @TestData("two backups with their own losses", "a,x;a,y;a", "a", "nothing/press/nothing", "cut", 0, 1)
+  @TestData("two backups with their own losses", "a,x;a,y;a", "a", "nothing/press/nothing", "break", 0, 1)
+  @TestData("a loss that grows while the last backup is damaged", "a,x,y;a,y", "a,y", "nothing/damage newest+lose y/nothing", "check digest compare press", 0, 3)
+  @TestData("a loss that grows while the last backup is damaged", "a,x,y;a,y", "a,y", "nothing/damage newest+lose y/nothing", "check digest compare press", 1, 3)
+  @TestData("a loss that grows while the last backup is damaged", "a,x,y;a,y", "a,y", "nothing/damage newest+lose y/nothing", "check digest compare press", 2, 3)
+  @TestData("a loss that grows while the last backup is damaged", "a,x,y;a,y", "a,y", "nothing/damage newest+lose y/nothing", "cut", 0, 3)
+  @TestData("a loss that grows while the last backup is damaged", "a,x,y;a,y", "a,y", "nothing/damage newest+lose y/nothing", "cut", 1, 3)
+  @TestData("a loss that grows while the last backup is damaged", "a,x,y;a,y", "a,y", "nothing/damage newest+lose y/nothing", "cut", 2, 3)
+  @TestData("a loss that grows while the last backup is damaged", "a,x,y;a,y", "a,y", "nothing/damage newest+lose y/nothing", "break", 0, 1)
+  @TestData("a protected backup that was let go", "a,x;a", "a", "nothing/protect+press+gain x/lose x/unprotect/nothing", "check digest compare press", 0, 3)
+  @TestData("a protected backup that was let go", "a,x;a", "a", "nothing/protect+press+gain x/lose x/unprotect/nothing", "check digest compare press", 1, 3)
+  @TestData("a protected backup that was let go", "a,x;a", "a", "nothing/protect+press+gain x/lose x/unprotect/nothing", "check digest compare press", 2, 3)
+  @TestData("a protected backup that was let go", "a,x;a", "a", "nothing/protect+press+gain x/lose x/unprotect/nothing", "cut", 0, 3)
+  @TestData("a protected backup that was let go", "a,x;a", "a", "nothing/protect+press+gain x/lose x/unprotect/nothing", "cut", 1, 3)
+  @TestData("a protected backup that was let go", "a,x;a", "a", "nothing/protect+press+gain x/lose x/unprotect/nothing", "cut", 2, 3)
+  @TestData("a protected backup that was let go", "a,x;a", "a", "nothing/protect+press+gain x/lose x/unprotect/nothing", "break", 0, 1)
+  @TestData("three held, a piece comes back", "a,w,x,y,z;a,x,y,z;a,y,z;a,z", "a,z", "nothing/gain w+lose z/lose w/nothing", "check digest compare press", 0, 2)
+  @TestData("three held, a piece comes back", "a,w,x,y,z;a,x,y,z;a,y,z;a,z", "a,z", "nothing/gain w+lose z/lose w/nothing", "check digest compare press", 1, 2)
+  @TestData("three held, a piece comes back", "a,w,x,y,z;a,x,y,z;a,y,z;a,z", "a,z", "nothing/gain w+lose z/lose w/nothing", "cut", 0, 2)
+  @TestData("three held, a piece comes back", "a,w,x,y,z;a,x,y,z;a,y,z;a,z", "a,z", "nothing/gain w+lose z/lose w/nothing", "cut", 1, 2)
+  @TestData("three held, a piece comes back", "a,w,x,y,z;a,x,y,z;a,y,z;a,z", "a,z", "nothing/gain w+lose z/lose w/nothing", "break", 0, 1)
+  @TestData("the script is gone on the day of a loss", "a,x", "a,x", "lose x+script off/nothing/script on/nothing", "check digest compare press", 0, 1)
+  @TestData("the script is gone on the day of a loss", "a,x", "a,x", "lose x+script off/nothing/script on/nothing", "cut", 0, 2)
+  @TestData("the script is gone on the day of a loss", "a,x", "a,x", "lose x+script off/nothing/script on/nothing", "cut", 1, 2)
+  @TestData("the script is gone on the day of a loss", "a,x", "a,x", "lose x+script off/nothing/script on/nothing", "break", 0, 1)
+  @TestData("the script comes and goes", "a,x", "a,x", "nothing/script off/lose x+script on/script off", "check digest compare press", 0, 1)
+  @TestData("the script comes and goes", "a,x", "a,x", "nothing/script off/lose x+script on/script off", "cut", 0, 1)
+  @TestData("the script comes and goes", "a,x", "a,x", "nothing/script off/lose x+script on/script off", "break", 0, 1)
+  @TestData("the first script comes with a loss", "u a,x", "a,x", "lose x/script off/nothing/script on", "check digest compare press", 0, 1)
+  @TestData("the first script comes with a loss", "u a,x", "a,x", "lose x/script off/nothing/script on", "cut", 0, 1)
+  @TestData("the first script comes with a loss", "u a,x", "a,x", "lose x/script off/nothing/script on", "break", 0, 1)
+  @TestData("the first script comes after a day without", "u a,x", "a,x", "script off/lose x+script on/script off/nothing", "check digest compare press", 0, 1)
+  @TestData("the first script comes after a day without", "u a,x", "a,x", "script off/lose x+script on/script off/nothing", "cut", 0, 1)
+  @TestData("the first script comes after a day without", "u a,x", "a,x", "script off/lose x+script on/script off/nothing", "break", 0, 1)
+  @TestData("two equal backups", "a,x;a,x", "a", "nothing/press/nothing", "check digest compare press", 0, 1)
+  @TestData("two equal backups", "a,x;a,x", "a", "nothing/press/nothing", "cut", 0, 1)
+  @TestData("two equal backups", "a,x;a,x", "a", "nothing/press/nothing", "break", 0, 1)
+  @TestData("three equal backups", "a,x;a,x;a,x", "a", "nothing/nothing/lose a", "check digest compare press", 0, 1)
+  @TestData("three equal backups", "a,x;a,x;a,x", "a", "nothing/nothing/lose a", "cut", 0, 1)
+  @TestData("three equal backups", "a,x;a,x;a,x", "a", "nothing/nothing/lose a", "break", 0, 1)
+  @TestData("a chain of backups that cover each other", "a,x,y;a,y,z;a,z,x", "a", "nothing/press/nothing", "check digest compare press", 0, 3)
+  @TestData("a chain of backups that cover each other", "a,x,y;a,y,z;a,z,x", "a", "nothing/press/nothing", "check digest compare press", 1, 3)
+  @TestData("a chain of backups that cover each other", "a,x,y;a,y,z;a,z,x", "a", "nothing/press/nothing", "check digest compare press", 2, 3)
+  @TestData("a chain of backups that cover each other", "a,x,y;a,y,z;a,z,x", "a", "nothing/press/nothing", "cut", 0, 1)
+  @TestData("a chain of backups that cover each other", "a,x,y;a,y,z;a,z,x", "a", "nothing/press/nothing", "break", 0, 1)
+  @TestData("the clock goes back before a loss", "a,x;a", "a", "clock back/lose a/nothing", "check digest compare press", 0, 1)
+  @TestData("the clock goes back before a loss", "a,x;a", "a", "clock back/lose a/nothing", "cut", 0, 1)
+  @TestData("the clock goes back before a loss", "a,x;a", "a", "clock back/lose a/nothing", "break", 0, 1)
+  @TestData("three held, the clock goes back", "a,w;a,x;a,y;a,d", "a,d", "clock back+gain e/lose e/nothing", "check digest compare press", 0, 3)
+  @TestData("three held, the clock goes back", "a,w;a,x;a,y;a,d", "a,d", "clock back+gain e/lose e/nothing", "check digest compare press", 1, 3)
+  @TestData("three held, the clock goes back", "a,w;a,x;a,y;a,d", "a,d", "clock back+gain e/lose e/nothing", "check digest compare press", 2, 3)
+  @TestData("three held, the clock goes back", "a,w;a,x;a,y;a,d", "a,d", "clock back+gain e/lose e/nothing", "cut", 0, 1)
+  @TestData("three held, the clock goes back", "a,w;a,x;a,y;a,d", "a,d", "clock back+gain e/lose e/nothing", "break", 0, 1)
+  @TestData("three held and a new loss", "a,w;a,x;a,y;a,z", "a", "nothing/press/nothing", "check digest compare press", 0, 3)
+  @TestData("three held and a new loss", "a,w;a,x;a,y;a,z", "a", "nothing/press/nothing", "check digest compare press", 1, 3)
+  @TestData("three held and a new loss", "a,w;a,x;a,y;a,z", "a", "nothing/press/nothing", "check digest compare press", 2, 3)
+  @TestData("three held and a new loss", "a,w;a,x;a,y;a,z", "a", "nothing/press/nothing", "cut", 0, 1)
+  @TestData("three held and a new loss", "a,w;a,x;a,y;a,z", "a", "nothing/press/nothing", "break", 0, 1)
+  @TestData("a repair that works a day late", "a,x,y;a,y", "a", "nothing/repair/nothing", "check digest compare press", 0, 1)
+  @TestData("a repair that works a day late", "a,x,y;a,y", "a", "nothing/repair/nothing", "cut", 0, 1)
+  @TestData("a repair that works a day late", "a,x,y;a,y", "a", "nothing/repair/nothing", "break", 0, 1)
+  public async losesNothingWhateverFailsWhen(
+    what: string, older: string, live: string, days: string, kinds: string, part: number, parts: number): Promise<void> {
     using drive = new CutDriveFixture();
     await using folder = await TemporaryFolderFixture.createAsync();
     let prepared = await StoryRun.createAsync(path.join(folder.path, "start"), drive, older, live);
     const failures: string[] = [];
     let cases = 0;
     const story = days.split("/");
+    const failing = [...story.keys()].filter(t => t % parts === part);
     const followed = new Set<string>();
     for (const [index, day] of story.entries()) {
-      for (const kind of kinds.split(" "))
+      for (const kind of failing.includes(index) ? kinds.split(" ") : [])
         for (let step = 1, isReached = true; isReached; step++) {
           const run = await prepared.copyAsync(path.join(folder.path, `case-${cases++}`));
           isReached = await run.playAsync(day, index, kind, step);
@@ -97,7 +118,7 @@ export class DailyJudgementStoriesTests {
     }
 
     Assert.areEqual(String.empty, failures.slice(0, 12).join("\n"), `${failures.length} of ${cases}`);
-    Assert.isTrue(cases > 5 * story.length, String(cases));
+    Assert.isTrue(cases > 5 * failing.length, String(cases));
   }
 }
 
