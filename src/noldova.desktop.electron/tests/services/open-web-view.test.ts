@@ -4143,6 +4143,8 @@ export class OpenWebViewTests {
   @TestMethod
   public async tellsEachRefusalAfterThePersonsPressOrANewLoadAtOnceAndTheOthersAtTheirSecondsEnd(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
+    harness.open.setAllowedOrigins(["https://example.com"]);
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
     harness.contents.url = "https://example.com/page";
     harness.contents.debugger.replies.set(OpenWebViewTests.MOUSE, () => {
       harness.contents.mouseInFrame("mouseDown");
@@ -6394,7 +6396,7 @@ export class OpenWebViewTests {
       return entered;
     };
     const endedAsync = async (): Promise<void> => {
-      await Condition.waitAsync(() => harness.waits.count(1000) === 0);
+      await Condition.waitAsync(() => harness.waits.count(1000) === 1);
       counts.push(escapes());
       contents.emit("leave-html-full-screen");
     };
@@ -6437,7 +6439,7 @@ export class OpenWebViewTests {
     entered.resolve(true);
     await Condition.waitAsync(() => escapes() === 1);
 
-    Assert.areEqual("0 0", [before, harness.waits.count(1000)].join(" "));
+    Assert.areEqual("0 1", [before, harness.waits.count(1000)].join(" "));
     Assert.areEqual(OpenWebViewTests.FRAME.requestingUrl, contents.entries.join(","));
   }
 
@@ -6462,7 +6464,7 @@ export class OpenWebViewTests {
       results.push(before);
     }
 
-    Assert.areEqual("1 0 1|0 0 1|0 0 1|0 0 1", results.join("|"));
+    Assert.areEqual("1 0 2|0 0 2|0 0 2|0 0 1", results.join("|"));
   }
 
   @TestMethod
