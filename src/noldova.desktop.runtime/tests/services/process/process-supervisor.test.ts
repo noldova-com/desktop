@@ -18,7 +18,7 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  DataDirectory, type IPseudoTerminalHandle, type IPseudoTerminalLibrary, ModuleStoppingException, OwnershipLock, PosixProcessApi, ProcessClock, ProcessRequest,
+  AddonMissingException, DataDirectory, type IPseudoTerminalHandle, type IPseudoTerminalLibrary, ModuleStoppingException, OwnershipLock, PosixProcessApi, ProcessClock, ProcessRequest,
   ProcessSettings, ProcessStartException,
   ProcessStartFailedException, ProcessSupervisor, type PseudoTerminal, PseudoTerminalBatchRefusedException, PseudoTerminalCommandLineBatchRefusedException,
   PseudoTerminalCommandLineRefusedException, PseudoTerminalCommandLineWithArgumentsException, PseudoTerminalRequest, PseudoTerminalStopOutcome, SecretInput,
@@ -1685,6 +1685,24 @@ export class ProcessSupervisorTerminalsTests {
     Assert.areEqual("kill,terminate", windows.calls.join(","));
     Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
     Assert.isFalse(settings.diagnostics.text.includes("gave its exit code"), settings.diagnostics.text);
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  public async asksTheWindowsAddonForWhatAWindowsTerminalRuns(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const handle = new PseudoTerminalHandleFixture(4_240);
+    const processes = ProcessSupervisorFixture.createWindows(settings, new WindowsProcessApiFixture([]));
+    const terminal = await ProcessSupervisorTerminalsTests.start(processes, handle, await ProcessSupervisorTerminalsTests.writeProgramAsync(folder.path), folder.path);
+
+    const missing = await Assert.throwsAsync(() => terminal.readForegroundProcessAsync(), AddonMissingException);
+    handle.exit({ exitCode: 0 });
+    await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await processes.saveRecordsAsync();
+    await ProcessSupervisorFixture.recordsRemovedAsync(settings);
+
+    Assert.isTrue(missing.message.includes("windows-process.node"), missing.message);
   }
 
   @TestMethod
