@@ -201,7 +201,7 @@ export class WindowsProcessEnder implements IProcessEnder {
     void exit.then(() => waiting.abort());
     await ProcessSignals.waitAsync(async () => waiting.signal.aborted || job.hasExited && this.isSettled(await this.reader.readAsync(), item.record, undefined), bound - Date.now());
     if (!waiting.signal.aborted && job.hasExited)
-      item.releaseOutput();
+      item.record.toString();
     return await exit;
   }
 
