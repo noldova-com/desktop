@@ -1006,6 +1006,34 @@ export class NodePtyTerminalsTests {
   }
 
   @TestMethod
+  @PlatformFixture.windowsOnly()
+  public async probeReadsWhatGitBashRuns(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const program = path.resolve(ProcessSupervisorFixture.SYSTEM_ROOT, "..\\Program Files\\Git\\bin\\bash.exe");
+    const terminal = await ProcessSupervisorFixture.create(settings).startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE,
+      new PseudoTerminalRequest(pty, program, [], folder.path, 240, 24, NodePtyTerminalsTests.SHELL_ENVIRONMENT, { commandLine: "--noprofile --norc -i" }));
+    const output = NodePtyTerminalsTests.collect(terminal);
+    const printed = (): string => `The shell printed: ${JSON.stringify(output())}`;
+    try {
+      Assert.isTrue(await WaitFixture.untilAsync(() => output().includes("$ "), 20_000), printed());
+      const atPrompt = await terminal.readForegroundProcessAsync();
+      terminal.write(`"${process.execPath.replaceAll("\\", "/")}" "${ProgramFixture.file.replaceAll("\\", "/")}" ${ProgramFixture.WAIT} "a b"\r`);
+      Assert.isTrue(await WaitFixture.untilAsync(() => output().includes(ProgramFixture.READY), 20_000), printed());
+      const running = await terminal.readForegroundProcessAsync();
+      terminal.write("\u0003");
+      const hasEnded = await WaitFixture.untilAsync(async () => Object.isNull(await terminal.readForegroundProcessAsync()), 20_000);
+      console.log(`GITBASH prompt=${JSON.stringify(atPrompt)} running=${JSON.stringify(running)} ended=${hasEnded}`);
+      Assert.isNull(atPrompt, JSON.stringify(atPrompt));
+      Assert.areEqual(process.execPath.toLowerCase(), running?.program?.toLowerCase(), JSON.stringify(running));
+      Assert.isTrue(hasEnded, printed());
+    }
+    finally {
+      await terminal.stopAsync();
+    }
+  }
+
+  @TestMethod
   @TestData("System32\\cmd.exe", "/d /q /k")
   @TestData("System32\\WindowsPowerShell\\v1.0\\powershell.exe", "-NoLogo -NoProfile")
   @TestData("..\\Program Files\\PowerShell\\7\\pwsh.exe", "-NoLogo -NoProfile")
