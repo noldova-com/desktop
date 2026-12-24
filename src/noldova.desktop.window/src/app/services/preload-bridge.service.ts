@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DOCUMENT } from "@angular/common";
 import { Injectable, inject } from "@angular/core";
 
 import { ClipboardWriter } from "@noldova/ui.components.angular";
@@ -18,6 +17,7 @@ import {
   type WindowAction
 } from "@noldova/desktop.protocol";
 
+import { CloseRequestKind } from "../enums/close-request-kind.js";
 import { FileSaveOutcome } from "../enums/file-save-outcome.js";
 import type { QuitChoice } from "../enums/quit-choice.js";
 import type { UpdateAction } from "../enums/update-action.js";
@@ -46,14 +46,13 @@ import { StartupState } from "../models/startup-state.js";
 import { UpdateState } from "../models/update-state.js";
 import type { WindowAppearance } from "../models/window-appearance.js";
 import { Resources } from "../../resources.js";
-import { FullScreenFocusService } from "./full-screen-focus.service.js";
+import { FullScreenExitService } from "./full-screen-exit.service.js";
 import { IssuedFileGrantsReader } from "./issued-file-grants.reader.js";
 
 @Injectable({ providedIn: "root" })
 export class PreloadBridgeService extends ClipboardWriter {
   private readonly bridge: IPreloadBridge = PreloadBridgeService.find();
-  private readonly document: Document = inject(DOCUMENT);
-  private readonly fullScreenFocus: FullScreenFocusService = inject(FullScreenFocusService);
+  private readonly fullScreen: FullScreenExitService = inject(FullScreenExitService);
   private readonly eventListeners: Set<(name: string, payload: JsonValue) => void> = new Set();
   private readonly namedEventListeners: Map<string, Set<(payload: JsonValue) => void>> = new Map();
   private stopEvents: (() => void) | null = null;
@@ -105,7 +104,14 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   public onCloseRequest(listener: (requestId: string, kind: string) => void): () => void {
-    return this.bridge.onCloseRequest((t, u) => this.runOutOfFullScreen(() => listener(t, u)));
+    return this.bridge.onCloseRequest((t, u) => {
+      if (u !== CloseRequestKind.Save) {
+        this.fullScreen.runOutside(() => listener(t, u));
+        return;
+      }
+      this.fullScreen.leave();
+      listener(t, u);
+    });
   }
 
   public answerCloseAsync(requestId: string, isSaved: boolean): Promise<boolean> {
@@ -339,13 +345,13 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   public onQuitQuestion(listener: (question: QuitQuestion | null) => void): () => void {
-    return this.bridge.onQuitQuestion(t => this.runOutOfFullScreen(() => listener(Object.isNull(t) ? null : QuitQuestion.fromJson(t))));
+    return this.bridge.onQuitQuestion(t => this.fullScreen.runOutside(() => listener(Object.isNull(t) ? null : QuitQuestion.fromJson(t))));
   }
 
   public onUpdateFailure(listener: (reason: string) => void): () => void {
     return this.bridge.onUpdateFailure(t => {
       if (Object.isString(t))
-        this.runOutOfFullScreen(() => listener(t));
+        this.fullScreen.runOutside(() => listener(t));
     });
   }
 
@@ -501,7 +507,7 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   public onWebViewShortcut(dispatch: (event: KeyboardEvent) => boolean): () => void {
-    return this.bridge.onWebViewShortcut(t => this.runOutOfFullScreen(() => {
+    return this.bridge.onWebViewShortcut(t => this.fullScreen.runOutside(() => {
       const event = PreloadBridgeService.readKeyStroke(t);
       let hasRun = false;
       try {
@@ -543,14 +549,6 @@ export class PreloadBridgeService extends ClipboardWriter {
 
   public writeStartupPhase(phase: string, at: number): void {
     this.bridge.writeStartupPhase(phase, at);
-  }
-
-  private runOutOfFullScreen(run: () => void): void {
-    if (!Object.isNull(this.document.fullscreenElement) && !this.document.hidden) {
-      this.fullScreenFocus.keepUntilExit();
-      void this.document.exitFullscreen().catch(() => undefined);
-    }
-    run();
   }
 
   private listenToEvents(): void {

@@ -1280,7 +1280,7 @@ export class Resources {
   public static readonly webViewLayerClass: string = "nol-web-view-layer";
   public static readonly manualPopover: string = "manual";
   public static readonly fullScreenChangeEvent: string = "fullscreenchange";
-  public static readonly activeElementProperty: string = "activeElement";
+  public static readonly visibilityChangeEvent: string = "visibilitychange";
   public static readonly webViewCoverStyle: Readonly<Record<string, string>> = { position: "fixed", width: "100%", height: "100%", margin: "0", padding: "0", border: "0" };
   public static readonly webViewFrameStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "block", overflow: "hidden" };
   public static readonly webViewGuestStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "flex", opacity: "0" };

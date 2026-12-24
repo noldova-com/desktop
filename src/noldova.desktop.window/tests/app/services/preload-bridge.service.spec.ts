@@ -944,71 +944,50 @@ describe("PreloadBridgeService", () => {
     expect(bridge.shortcutAnswers).toEqual([[1, true], [null, false], [null, false], [2, false], [3, false], [4, false], [5, false], [6, false], [7, false]]);
   });
 
-  it("delivers shortcuts, close requests and quit questions immediately even if leaving full screen never finishes", () => {
+  it("delivers shortcuts, close requests, quit questions and failed updates in order once the document has left full screen", async () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
     const heard: string[] = [];
-    const element = vi.spyOn(document, "fullscreenElement", "get").mockReturnValue(document.body);
-    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
-    const exits = vi.spyOn(document, "exitFullscreen").mockImplementation(() => new Promise<void>(() => undefined));
-    service.onWebViewShortcut(t => heard.push(`shortcut ${t.key}`) > 0);
-    service.onCloseRequest(t => heard.push(`close ${t}`));
-    service.onQuitQuestion(t => heard.push(`quit ${t?.descriptions.join() ?? "ended"}`));
-    const publish = (): void => {
-      bridge.publishWebViewShortcut({ key: "k", code: "KeyK", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false, press: 1 });
-      bridge.requestClose("1");
-      bridge.askToQuit({ descriptions: ["Indexing"], isWaiting: false, isUpdate: false });
-      bridge.askToQuit(null);
-    };
-
-    publish();
-    expect(heard).toEqual(["shortcut k", "close 1", "quit Indexing", "quit ended"]);
-    expect(bridge.shortcutAnswers).toEqual([[1, true]]);
-    exits.mockRejectedValue(new TypeError("Not in full screen."));
-    publish();
-    expect(heard).toHaveLength(8);
-    hidden.mockReturnValue(true);
-    publish();
-    const inHidden = heard.length;
-    hidden.mockReturnValue(false);
-    element.mockReturnValue(null);
-    publish();
-
-    expect([inHidden, heard.length, exits.mock.calls.length]).toEqual([12, 16, 8]);
-  });
-
-  it.each(["shortcut", "close request", "quit question", "failed update"])("gives the focus a %s asked for in full screen once the document has left it", kind => {
-    const bridge = PreloadBridgeFixture.install();
-    const service = TestBed.inject(PreloadBridgeService);
-    const field = document.body.appendChild(document.createElement("button"));
     const fullScreen = new FullScreenFixture();
     try {
-      service.onWebViewShortcut(() => {
-        field.focus();
-        return true;
-      });
-      service.onCloseRequest(() => field.focus());
-      service.onQuitQuestion(() => field.focus());
-      service.onUpdateFailure(() => field.focus());
-      if (kind === "shortcut")
-        bridge.publishWebViewShortcut({ key: "F6", code: "F6", ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, press: 1 });
-      else if (kind === "close request")
-        bridge.requestClose("1");
-      else if (kind === "quit question")
-        bridge.askToQuit({ descriptions: ["Indexing"], isWaiting: false, isUpdate: false });
-      else
-        bridge.tellUpdateFailure("No connection");
-      const during = FullScreenFixture.focused;
+      service.onWebViewShortcut(t => heard.push(`shortcut ${t.key}`) > 0);
+      service.onCloseRequest((t, u) => heard.push(`${u} ${t}`));
+      service.onQuitQuestion(t => heard.push(`quit ${t?.descriptions.join() ?? "ended"}`));
+      service.onUpdateFailure(t => heard.push(`failed ${t}`));
 
-      fullScreen.end();
-      FullScreenFixture.report();
+      bridge.publishWebViewShortcut({ key: "k", code: "KeyK", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false, press: 1 });
+      bridge.requestClose("1");
+      bridge.requestClose("2", "Ask");
+      bridge.askToQuit({ descriptions: ["Indexing"], isWaiting: false, isUpdate: false });
+      bridge.askToQuit(null);
+      bridge.tellUpdateFailure("No connection");
+      const during = [heard.length, bridge.shortcutAnswers.length, fullScreen.exits.mock.calls.length];
+      await fullScreen.endAsync();
 
-      expect(during).not.toBe(field);
-      expect(FullScreenFixture.focused).toBe(field);
+      expect(during).toEqual([0, 0, 1]);
+      expect(heard).toEqual(["shortcut k", "Close 1", "Ask 2", "quit Indexing", "quit ended", "failed No connection"]);
+      expect(bridge.shortcutAnswers).toEqual([[1, true]]);
     }
     finally {
-      fullScreen.end();
-      field.remove();
+      fullScreen.clear();
+    }
+  });
+
+  it("saves for a quit that goes on by itself at once, and leaves full screen meanwhile", () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const heard: string[] = [];
+    const fullScreen = new FullScreenFixture();
+    try {
+      service.onCloseRequest((t, u) => heard.push(`${u} ${t}`));
+
+      bridge.requestClose("1", "Save");
+
+      expect(heard).toEqual(["Save 1"]);
+      expect(fullScreen.exits).toHaveBeenCalledTimes(1);
+    }
+    finally {
+      fullScreen.clear();
     }
   });
 
