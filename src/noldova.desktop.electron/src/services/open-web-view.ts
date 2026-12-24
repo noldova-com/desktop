@@ -804,7 +804,7 @@ export class OpenWebView implements IWebViewPressTarget {
     if (this.askedLoad?.isAt(url))
       this.askedLoad = null;
     else if (guest.getURL() === url)
-      this.askedLoad?.passOver();
+      this.askedLoad?.passOver(this.inputCount);
   }
 
   private loadDroppedAgain(): void {
@@ -1761,7 +1761,8 @@ export class OpenWebView implements IWebViewPressTarget {
     if (navigation.isMainFrame) {
       this.lastPress = undefined;
       this.pressedLink = null;
-      this.askedLoad = null;
+      if (this.askedLoad?.outlasts(navigation.url, this.inputCount) !== true)
+        this.askedLoad = null;
       this.downloads.expect(null);
     }
     if (navigation.isMainFrame ? this.permits(navigation.url, this.policy) : this.permitsFrame(navigation.url, this.policy)) {
