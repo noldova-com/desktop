@@ -16,7 +16,7 @@ export class WebViewAskedLoad {
   private readonly navigation: number;
   private requestId: number | null = null;
   private address: string;
-  private passedInputs: number | null = null;
+  private isPassed: boolean = false;
 
   public readonly guest: IWebViewContents;
   public readonly url: string;
@@ -47,12 +47,12 @@ export class WebViewAskedLoad {
     return WebViewAskedLoad.withoutFragment(url) === this.address;
   }
 
-  public passOver(inputs: number): void {
-    this.passedInputs ??= inputs;
+  public passOver(): void {
+    this.isPassed = true;
   }
 
-  public isDropped(navigation: number, inputs: number): boolean {
-    return this.navigation === navigation && this.passedInputs === inputs;
+  public isDropped(navigation: number): boolean {
+    return this.navigation === navigation && this.isPassed;
   }
 
   private static withoutFragment(url: string): string {

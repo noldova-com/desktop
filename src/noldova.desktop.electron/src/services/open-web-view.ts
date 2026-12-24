@@ -804,12 +804,12 @@ export class OpenWebView implements IWebViewPressTarget {
     if (this.askedLoad?.isAt(url))
       this.askedLoad = null;
     else if (guest.getURL() === url)
-      this.askedLoad?.passOver(this.inputCount);
+      this.askedLoad?.passOver();
   }
 
   private loadDroppedAgain(): void {
     const load = this.askedLoad;
-    if (Object.isNull(load) || !load.isDropped(this.navigationCount, this.inputCount))
+    if (Object.isNull(load) || !load.isDropped(this.navigationCount))
       return;
     this.askedLoad = null;
     if (!this.isBound(load.guest) || load.guest.isDestroyed() || !this.permits(load.url, load.policy))
