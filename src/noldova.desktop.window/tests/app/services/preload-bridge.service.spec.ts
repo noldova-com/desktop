@@ -27,6 +27,7 @@ import type { QuitQuestion } from "../../../src/app/models/quit-question";
 import { WindowAppearance } from "../../../src/app/models/window-appearance";
 import { PreloadBridgeService } from "../../../src/app/services/preload-bridge.service";
 import { FailureFixture } from "../../fixtures/failure.fixture";
+import { FullScreenFixture } from "../../fixtures/full-screen.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 import { WrittenStartupPhase } from "../../fixtures/written-startup-phase";
 
@@ -976,86 +977,38 @@ describe("PreloadBridgeService", () => {
     expect([inHidden, heard.length, exits.mock.calls.length]).toEqual([12, 16, 8]);
   });
 
-  it.each(["Search", "close", "quit"])("focuses the new %s control when the document leaves full screen after dispatch", kind => {
+  it.each(["shortcut", "close request", "quit question", "failed update"])("gives the focus a %s asked for in full screen once the document has left it", kind => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
-    const element = vi.spyOn(document, "fullscreenElement", "get").mockReturnValue(document.body);
-    vi.spyOn(document, "hidden", "get").mockReturnValue(false);
-    vi.spyOn(document, "exitFullscreen").mockImplementation(() => new Promise<void>(() => undefined));
-    const pane = document.createElement("div");
-    const field = document.createElement(kind === "Search" ? "input" : "button");
-    const show = (): void => {
-      pane.append(field);
-      document.body.append(pane);
-    };
+    const field = document.body.appendChild(document.createElement("button"));
+    const fullScreen = new FullScreenFixture();
     try {
-      if (kind === "Search") {
-        pane.className = "nol-search-pane";
-        field.setAttribute("role", "combobox");
-        service.onWebViewShortcut(() => {
-          show();
-          return true;
-        });
-        bridge.publishWebViewShortcut({ key: "k", code: "KeyK", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false, press: 1 });
-      }
-      else if (kind === "close") {
-        field.setAttribute("data-nol-close-notice", "KeepOpen");
-        service.onCloseRequest(show);
-        bridge.requestClose("1");
-      }
-      else {
-        field.setAttribute("data-nol-quit", "Wait");
-        service.onQuitQuestion(show);
-        bridge.askToQuit({ descriptions: ["Indexing"], isWaiting: false, isUpdate: false });
-      }
-      expect(field.isConnected).toBe(true);
-      document.dispatchEvent(new Event("fullscreenchange"));
-      expect(document.activeElement).not.toBe(field);
-
-      element.mockReturnValue(null);
-      document.dispatchEvent(new Event("fullscreenchange"));
-
-      expect(document.activeElement).toBe(field);
-    }
-    finally {
-      pane.remove();
-    }
-  });
-
-  it("leaves an earlier question alone and respects a later choice of focus during exit", () => {
-    const bridge = PreloadBridgeFixture.install();
-    const service = TestBed.inject(PreloadBridgeService);
-    const element = vi.spyOn(document, "fullscreenElement", "get").mockReturnValue(document.body);
-    vi.spyOn(document, "hidden", "get").mockReturnValue(false);
-    vi.spyOn(document, "exitFullscreen").mockImplementation(() => new Promise<void>(() => undefined));
-    const earlier = document.createElement("button");
-    earlier.setAttribute("data-nol-quit", "Wait");
-    const later = document.createElement("button");
-    later.setAttribute("data-nol-close-notice", "KeepOpen");
-    const choice = document.createElement("button");
-    document.body.append(earlier, choice);
-    try {
-      service.onCloseRequest(id => {
-        if (id === "2")
-          document.body.append(later);
+      service.onWebViewShortcut(() => {
+        field.focus();
+        return true;
       });
-      bridge.requestClose("1");
-      element.mockReturnValue(null);
-      document.dispatchEvent(new Event("fullscreenchange"));
-      expect(document.activeElement).not.toBe(earlier);
+      service.onCloseRequest(() => field.focus());
+      service.onQuitQuestion(() => field.focus());
+      service.onUpdateFailure(() => field.focus());
+      if (kind === "shortcut")
+        bridge.publishWebViewShortcut({ key: "F6", code: "F6", ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, press: 1 });
+      else if (kind === "close request")
+        bridge.requestClose("1");
+      else if (kind === "quit question")
+        bridge.askToQuit({ descriptions: ["Indexing"], isWaiting: false, isUpdate: false });
+      else
+        bridge.tellUpdateFailure("No connection");
+      const during = FullScreenFixture.focused;
 
-      element.mockReturnValue(document.body);
-      bridge.requestClose("2");
-      choice.focus();
-      element.mockReturnValue(null);
-      document.dispatchEvent(new Event("fullscreenchange"));
+      fullScreen.end();
+      FullScreenFixture.report();
 
-      expect(document.activeElement).toBe(choice);
+      expect(during).not.toBe(field);
+      expect(FullScreenFixture.focused).toBe(field);
     }
     finally {
-      earlier.remove();
-      later.remove();
-      choice.remove();
+      fullScreen.end();
+      field.remove();
     }
   });
 

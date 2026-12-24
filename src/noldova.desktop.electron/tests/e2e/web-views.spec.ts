@@ -15,6 +15,7 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import type { Locator, Page } from "@playwright/test";
 
+import { ClockWorkFixture } from "./fixtures/clock-work.fixture.ts";
 import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
 import { CutServerFixture } from "./fixtures/cut-server.fixture.ts";
 import { FramedPage } from "./fixtures/framed-page.ts";
@@ -652,11 +653,24 @@ async function resizeWhileItEntersBusyAsync(mainProcess: MainProcessFixture, isF
   await expect.poll(notesAsync).toBe("entered,Escape");
 }
 
-function pressInHungViewAsync(mainProcess: MainProcessFixture, keyCode: string): Promise<void> {
-  return mainProcess.application.evaluate(({ webContents }, key) => {
+function pressInHungViewAsync(mainProcess: MainProcessFixture, keyCode: string,
+  modifiers: readonly ("control" | "meta" | "shift" | "alt")[] = [process.platform === "darwin" ? "meta" : "control"]): Promise<void> {
+  return mainProcess.application.evaluate(({ webContents }, [key, held]) => {
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    first?.sendInputEvent({ type: "keyDown", keyCode: key, modifiers: [process.platform === "darwin" ? "meta" : "control"] });
-  }, keyCode);
+    first?.sendInputEvent({ type: "keyDown", keyCode: key, modifiers: [...held] });
+  }, [keyCode, modifiers] as const);
+}
+
+function readEngineFocusAsync(window: Page, selector: string): Promise<boolean> {
+  return window.evaluate(t => document.querySelector(":focus")?.matches(t) === true, selector);
+}
+
+async function typesIntoAsync(window: Page, selector: string): Promise<void> {
+  await window.evaluate(t => addEventListener("keydown", event => {
+    document.documentElement.dataset["typedInto"] = String(event.target instanceof Element && event.target.matches(t));
+  }, { capture: true, once: true }), selector);
+  await window.keyboard.press("x");
+  await expect(window.locator("html")).toHaveAttribute("data-typed-into", "true");
 }
 
 function markCoveredFramesAsync(window: Page): Promise<void> {
@@ -719,6 +733,20 @@ function holdHostsEscapeAsync(mainProcess: MainProcessFixture, isHeld: boolean):
         send(input);
     };
   }, isHeld);
+}
+
+async function holdFullScreenExitAsync(mainProcess: MainProcessFixture): Promise<void> {
+  await holdHostsEscapeAsync(mainProcess, true);
+  await mainProcess.window.evaluate(() => {
+    document.exitFullscreen = () => new Promise<void>(() => undefined);
+  });
+}
+
+function releaseFullScreenExitAsync(window: Page): Promise<void> {
+  return window.evaluate(() => {
+    Reflect.deleteProperty(document, "exitFullscreen");
+    return document.exitFullscreen();
+  });
 }
 
 function readFullScreenViewAsync(window: Page): Promise<string> {
@@ -3876,6 +3904,88 @@ test.describe("web views", () => {
       await stopServerAsync(server);
     }
   });
+
+  const primary = process.platform === "darwin" ? "meta" : "control";
+  const focusing = [
+    ["F6", "F6", [], ".nol-status-bar-item"],
+    ["Ctrl+Tab", "Tab", ["control"], "nol-tab.nol-tab-selected"],
+    ["the shortcut that closes a tab", "W", [primary], ".nol-notes-note-tag"],
+    ["Alt with a menu's letter", "F", ["alt"], "[role=menuitem]"],
+    ["Search", "K", [primary], ".nol-search-pane [role=combobox]"]
+  ] as const;
+  for (const [name, key, held, target] of focusing)
+    test(`${name} from a full-screen page moves the focus as soon as the document has left full screen`, async ({ mainProcess }) => {
+      test.skip(process.platform === "darwin" && key === "F", "macOS has no menus in the window.");
+      const window = mainProcess.window;
+      const server = await startServerAsync();
+      try {
+        await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
+        await fillFromFirstViewAsync(mainProcess);
+        await holdFullScreenExitAsync(mainProcess);
+
+        await pressInFirstViewAsync(mainProcess, key, [...held]);
+        await expect.poll(() => window.evaluate(t => document.activeElement?.matches(t) === true, target)).toBe(true);
+        if (key !== "W") {
+          expect(await window.evaluate(() => document.fullscreenElement?.tagName)).toBe("WEBVIEW");
+          expect(await readEngineFocusAsync(window, target)).toBe(false);
+          await releaseFullScreenExitAsync(window);
+        }
+
+        await expect.poll(() => readEngineFocusAsync(window, target)).toBe(true);
+        await typesIntoAsync(window, target);
+      }
+      finally {
+        await stopServerAsync(server);
+      }
+    });
+
+  test("the question before quitting takes the focus as soon as the document has left a page's full screen", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const target = "[data-nol-quit=Wait]";
+    const server = await startServerAsync();
+    try {
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await ClockWorkFixture.beginAsync(mainProcess);
+      await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
+      await fillFromFirstViewAsync(mainProcess);
+      await holdFullScreenExitAsync(mainProcess);
+
+      await mainProcess.application.evaluate(({ app }) => app.quit());
+      await expect.poll(() => window.evaluate(t => document.activeElement?.matches(t) === true, target)).toBe(true);
+      expect(await readEngineFocusAsync(window, target)).toBe(false);
+      await releaseFullScreenExitAsync(window);
+
+      await expect.poll(() => readEngineFocusAsync(window, target)).toBe(true);
+      await typesIntoAsync(window, target);
+      await window.keyboard.press("Escape");
+      await expect(window.locator(target)).toHaveCount(0);
+      await ClockWorkFixture.finishAsync(mainProcess.dataDirectory);
+      await expect.poll(() => ClockWorkFixture.readAsync(mainProcess.dataDirectory), { timeout: ClockWorkFixture.TIMEOUT, intervals: [ClockWorkFixture.INTERVAL] }).toEqual([]);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  for (const [name, key, held, target] of focusing.filter(t => t[1] !== "F" && t[1] !== "K"))
+    test(`${name} runs at once and moves the focus while the full-screen page hangs`, async ({ mainProcess }) => {
+      const window = mainProcess.window;
+      const server = await startServerAsync();
+      try {
+        await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
+        await fillFromFirstViewAsync(mainProcess);
+        const hasAnswered = await hangFirstViewAsync(mainProcess);
+
+        await pressInHungViewAsync(mainProcess, key, held);
+
+        await expect.poll(() => readEngineFocusAsync(window, target), { timeout: 4_000 }).toBe(true);
+        await typesIntoAsync(window, target);
+        expect(hasAnswered(), "the page still hangs").toBe(false);
+      }
+      finally {
+        await stopServerAsync(server);
+      }
+    });
 
   test("a page that hangs in full screen can't keep the window: a tab switch, an app shortcut, Escape in the window and a close each put it back at once", async ({ mainProcess }) => {
     const window = mainProcess.window;

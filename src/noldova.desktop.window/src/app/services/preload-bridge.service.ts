@@ -7,7 +7,7 @@
  */
 
 import { DOCUMENT } from "@angular/common";
-import { DestroyRef, Injectable, inject } from "@angular/core";
+import { Injectable, inject } from "@angular/core";
 
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { nameof } from "@noldova/context.core";
@@ -46,23 +46,19 @@ import { StartupState } from "../models/startup-state.js";
 import { UpdateState } from "../models/update-state.js";
 import type { WindowAppearance } from "../models/window-appearance.js";
 import { Resources } from "../../resources.js";
+import { FullScreenFocusService } from "./full-screen-focus.service.js";
 import { IssuedFileGrantsReader } from "./issued-file-grants.reader.js";
 
 @Injectable({ providedIn: "root" })
 export class PreloadBridgeService extends ClipboardWriter {
   private readonly bridge: IPreloadBridge = PreloadBridgeService.find();
   private readonly document: Document = inject(DOCUMENT);
+  private readonly fullScreenFocus: FullScreenFocusService = inject(FullScreenFocusService);
   private readonly eventListeners: Set<(name: string, payload: JsonValue) => void> = new Set();
   private readonly namedEventListeners: Map<string, Set<(payload: JsonValue) => void>> = new Map();
   private stopEvents: (() => void) | null = null;
   private nextRequest: number = 1;
-  private exitFocus: AbortController | null = null;
   private isCopyingImage: boolean = false;
-
-  public constructor() {
-    super();
-    inject(DestroyRef).onDestroy(() => this.exitFocus?.abort());
-  }
 
   public get platform(): string {
     return this.bridge.platform;
@@ -551,30 +547,10 @@ export class PreloadBridgeService extends ClipboardWriter {
 
   private runOutOfFullScreen(run: () => void): void {
     if (!Object.isNull(this.document.fullscreenElement) && !this.document.hidden) {
-      this.focusAfterExit();
+      this.fullScreenFocus.keepUntilExit();
       void this.document.exitFullscreen().catch(() => undefined);
     }
     run();
-  }
-
-  private focusAfterExit(): void {
-    if (!Object.isNull(this.exitFocus))
-      return;
-    const before = new Set(this.document.querySelectorAll(Resources.fullScreenExitFocusSelector));
-    const listening = new AbortController();
-    this.exitFocus = listening;
-    const stop = (): void => {
-      listening.abort();
-      this.exitFocus = null;
-    };
-    this.document.addEventListener(Resources.focusInEvent, stop, { signal: listening.signal });
-    this.document.addEventListener(Resources.fullScreenChangeEvent, () => {
-      if (!Object.isNull(this.document.fullscreenElement))
-        return;
-      stop();
-      const fields = this.document.querySelectorAll<HTMLElement>(Resources.fullScreenExitFocusSelector);
-      [...fields].findLast(t => !before.has(t))?.focus({ preventScroll: true });
-    }, { signal: listening.signal });
   }
 
   private listenToEvents(): void {
