@@ -27,6 +27,7 @@ import type { QuitQuestion } from "../../../src/app/models/quit-question";
 import { WindowAppearance } from "../../../src/app/models/window-appearance";
 import { PreloadBridgeService } from "../../../src/app/services/preload-bridge.service";
 import { FailureFixture } from "../../fixtures/failure.fixture";
+import { FullScreenFixture } from "../../fixtures/full-screen.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 import { WrittenStartupPhase } from "../../fixtures/written-startup-phase";
 
@@ -108,6 +109,7 @@ describe("PreloadBridgeService", () => {
     zoomWebView: (): Promise<unknown> => Promise.resolve(null),
     findInWebView: (): Promise<unknown> => Promise.resolve(null),
     closeWebView: (): void => undefined,
+    checkWebViewPage: (): Promise<unknown> => Promise.resolve(false),
     keepWebViewPanes: (): void => undefined,
     keepWebViews: (): unknown => true,
     expectWebView: (): unknown => true,
@@ -198,6 +200,7 @@ describe("PreloadBridgeService", () => {
     ["no zoomWebView", { ...complete, zoomWebView: null }],
     ["no findInWebView", { ...complete, findInWebView: null }],
     ["no closeWebView", { ...complete, closeWebView: null }],
+    ["no checkWebViewPage", { ...complete, checkWebViewPage: null }],
     ["no keepWebViewPanes", { ...complete, keepWebViewPanes: null }],
     ["no keepWebViews", { ...complete, keepWebViews: null }],
     ["no expectWebView", { ...complete, expectWebView: null }],
@@ -943,119 +946,50 @@ describe("PreloadBridgeService", () => {
     expect(bridge.shortcutAnswers).toEqual([[1, true], [null, false], [null, false], [2, false], [3, false], [4, false], [5, false], [6, false], [7, false]]);
   });
 
-  it("delivers shortcuts, close requests and quit questions immediately even if leaving full screen never finishes", () => {
+  it("delivers shortcuts, close requests, quit questions and failed updates in order once the document has left full screen", async () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
     const heard: string[] = [];
-    const element = vi.spyOn(document, "fullscreenElement", "get").mockReturnValue(document.body);
-    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
-    const exits = vi.spyOn(document, "exitFullscreen").mockImplementation(() => new Promise<void>(() => undefined));
-    service.onWebViewShortcut(t => heard.push(`shortcut ${t.key}`) > 0);
-    service.onCloseRequest(t => heard.push(`close ${t}`));
-    service.onQuitQuestion(t => heard.push(`quit ${t?.descriptions.join() ?? "ended"}`));
-    const publish = (): void => {
+    const fullScreen = new FullScreenFixture();
+    try {
+      service.onWebViewShortcut(t => heard.push(`shortcut ${t.key}`) > 0);
+      service.onCloseRequest((t, u) => heard.push(`${u} ${t}`));
+      service.onQuitQuestion(t => heard.push(`quit ${t?.descriptions.join() ?? "ended"}`));
+      service.onUpdateFailure(t => heard.push(`failed ${t}`));
+
       bridge.publishWebViewShortcut({ key: "k", code: "KeyK", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false, press: 1 });
       bridge.requestClose("1");
+      bridge.requestClose("2", "Ask");
       bridge.askToQuit({ descriptions: ["Indexing"], isWaiting: false, isUpdate: false });
       bridge.askToQuit(null);
-    };
+      bridge.tellUpdateFailure("No connection");
+      const during = [heard.length, bridge.shortcutAnswers.length, fullScreen.exits.mock.calls.length];
+      await fullScreen.endAsync();
 
-    publish();
-    expect(heard).toEqual(["shortcut k", "close 1", "quit Indexing", "quit ended"]);
-    expect(bridge.shortcutAnswers).toEqual([[1, true]]);
-    exits.mockRejectedValue(new TypeError("Not in full screen."));
-    publish();
-    expect(heard).toHaveLength(8);
-    hidden.mockReturnValue(true);
-    publish();
-    const inHidden = heard.length;
-    hidden.mockReturnValue(false);
-    element.mockReturnValue(null);
-    publish();
-
-    expect([inHidden, heard.length, exits.mock.calls.length]).toEqual([12, 16, 8]);
-  });
-
-  it.each(["Search", "close", "quit"])("focuses the new %s control when the document leaves full screen after dispatch", kind => {
-    const bridge = PreloadBridgeFixture.install();
-    const service = TestBed.inject(PreloadBridgeService);
-    const element = vi.spyOn(document, "fullscreenElement", "get").mockReturnValue(document.body);
-    vi.spyOn(document, "hidden", "get").mockReturnValue(false);
-    vi.spyOn(document, "exitFullscreen").mockImplementation(() => new Promise<void>(() => undefined));
-    const pane = document.createElement("div");
-    const field = document.createElement(kind === "Search" ? "input" : "button");
-    const show = (): void => {
-      pane.append(field);
-      document.body.append(pane);
-    };
-    try {
-      if (kind === "Search") {
-        pane.className = "nol-search-pane";
-        field.setAttribute("role", "combobox");
-        service.onWebViewShortcut(() => {
-          show();
-          return true;
-        });
-        bridge.publishWebViewShortcut({ key: "k", code: "KeyK", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false, press: 1 });
-      }
-      else if (kind === "close") {
-        field.setAttribute("data-nol-close-notice", "KeepOpen");
-        service.onCloseRequest(show);
-        bridge.requestClose("1");
-      }
-      else {
-        field.setAttribute("data-nol-quit", "Wait");
-        service.onQuitQuestion(show);
-        bridge.askToQuit({ descriptions: ["Indexing"], isWaiting: false, isUpdate: false });
-      }
-      expect(field.isConnected).toBe(true);
-      document.dispatchEvent(new Event("fullscreenchange"));
-      expect(document.activeElement).not.toBe(field);
-
-      element.mockReturnValue(null);
-      document.dispatchEvent(new Event("fullscreenchange"));
-
-      expect(document.activeElement).toBe(field);
+      expect(during).toEqual([0, 0, 1]);
+      expect(heard).toEqual(["shortcut k", "Close 1", "Ask 2", "quit Indexing", "quit ended", "failed No connection"]);
+      expect(bridge.shortcutAnswers).toEqual([[1, true]]);
     }
     finally {
-      pane.remove();
+      fullScreen.clear();
     }
   });
 
-  it("leaves an earlier question alone and respects a later choice of focus during exit", () => {
+  it("saves for a quit that goes on by itself at once, and leaves full screen meanwhile", () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
-    const element = vi.spyOn(document, "fullscreenElement", "get").mockReturnValue(document.body);
-    vi.spyOn(document, "hidden", "get").mockReturnValue(false);
-    vi.spyOn(document, "exitFullscreen").mockImplementation(() => new Promise<void>(() => undefined));
-    const earlier = document.createElement("button");
-    earlier.setAttribute("data-nol-quit", "Wait");
-    const later = document.createElement("button");
-    later.setAttribute("data-nol-close-notice", "KeepOpen");
-    const choice = document.createElement("button");
-    document.body.append(earlier, choice);
+    const heard: string[] = [];
+    const fullScreen = new FullScreenFixture();
     try {
-      service.onCloseRequest(id => {
-        if (id === "2")
-          document.body.append(later);
-      });
-      bridge.requestClose("1");
-      element.mockReturnValue(null);
-      document.dispatchEvent(new Event("fullscreenchange"));
-      expect(document.activeElement).not.toBe(earlier);
+      service.onCloseRequest((t, u) => heard.push(`${u} ${t}`));
 
-      element.mockReturnValue(document.body);
-      bridge.requestClose("2");
-      choice.focus();
-      element.mockReturnValue(null);
-      document.dispatchEvent(new Event("fullscreenchange"));
+      bridge.requestClose("1", "Save");
 
-      expect(document.activeElement).toBe(choice);
+      expect(heard).toEqual(["Save 1"]);
+      expect(fullScreen.exits).toHaveBeenCalledTimes(1);
     }
     finally {
-      earlier.remove();
-      later.remove();
-      choice.remove();
+      fullScreen.clear();
     }
   });
 

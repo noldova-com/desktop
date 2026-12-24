@@ -1939,6 +1939,9 @@ export class Resources {
   public static readonly settingUnsavedTitle: string = "Couldn't save a setting";
   public static readonly settingsUnsavedTitle: string = "Couldn't save some settings";
   public static readonly settingsUnsavedKey: string = "unsaved";
+  public static readonly unsavedSettingsFileName: string = "unsaved-settings.json";
+  public static readonly savedValueField: string = "savedValue";
+  public static readonly settingDigestAlgorithm: string = "sha256";
   public static readonly maximumUnsavedSettingsNamed: number = 3;
   public static readonly maximumOwedSubjectLength: number = 60;
   public static readonly unshownCharacterPattern: RegExp = /[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
@@ -3050,6 +3053,14 @@ export class Resources {
 
   public static formatUnsavedSetting(title: string, page: string): string {
     return `${title} (${page})`;
+  }
+
+  public static formatUnsavedSettingsNotKept(file: string, reason: string): string {
+    return `The settings that couldn't be saved could not be kept in ${file} for the next start: ${reason}\n`;
+  }
+
+  public static formatUnsavedSettingsNotTold(file: string, reason: string): string {
+    return `Settings that couldn't be saved at the last stop, kept in ${file}, are not told: ${reason}\n`;
   }
 
   public static formatSettingsUnsavedText(names: readonly string[]): string {

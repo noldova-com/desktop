@@ -745,6 +745,13 @@ export declare enum WebViewEventKind {
   FrameNavigationRefused = "FrameNavigationRefused",
 
   /**
+   * The view's pop-up moved on to a page of a site the view doesn't allow, so the host refused that page and closed the pop-up; its sole detail is the refused page's `origin`, never its address.
+   * Only the window part of the view's module gets it; the module must keep the site out of what a tool answers.
+   * A module built before this kind ignores it, as it ignores any kind it doesn't know.
+   */
+  PopUpRefused = "PopUpRefused",
+
+  /**
    * The view's page stopped; the view stays empty, and sends no `State`, until it is navigated again.
    */
   Crashed = "Crashed",

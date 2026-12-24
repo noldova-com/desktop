@@ -42,7 +42,8 @@ export class ShownView {
     const image = kind === WebViewEventKind.Favicon ? details["image"] : undefined;
     const icon = Object.isUndefined(image) ? null : Object.isString(image) ? image : String.empty;
     const request = kind === WebViewEventKind.NewWindowRequested
-      ? `${String(details["address"])} ${String(details["hadRecentInput"])} ${String(details["origin"])} ${String(details["disposition"])} ${String(details["fromPress"])}\n` : String.empty;
+      ? `${String(details["address"])} ${String(details["hadRecentInput"])} ${String(details["origin"])} ${String(details["disposition"])} ${String(details["fromPress"])}\n`
+      : kind === WebViewEventKind.PopUpRefused ? `${kind} ${String(details["origin"])}\n` : String.empty;
     return new ShownView(this.id, kind, isState ? String(details["address"]) : this.address, isState ? String(details["title"]) : this.title,
       kind === WebViewEventKind.Key ? `${this.keys}${String(details["name"])} ` : this.keys, `${this.requests}${request}`,
       kind === WebViewEventKind.Zoom ? String(details["factor"]) : this.zoom, this.found,

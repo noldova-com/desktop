@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import { CliFixture } from "./fixtures/cli.fixture.ts";
 import { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
+import { ProcessControl } from "./fixtures/process-control.ts";
 import { StartupsFixture } from "./fixtures/startups.fixture.ts";
 
 test.describe("lasting pseudo-terminals", () => {
@@ -26,7 +27,7 @@ test.describe("lasting pseudo-terminals", () => {
     const first = await CliFixture.runJsonAsync(dataDirectory, "clock.attachProgram");
     await StartupsFixture.waitForReconnectionsAsync(mainProcess.window, 1);
     const runtime = await mainProcess.readRuntimeProcessIdAsync() ?? 0;
-    process.kill(runtime, "SIGKILL");
+    ProcessControl.stop(runtime);
     await expect.poll(() => MainProcessFixture.isAlive(runtime)).toBe(false);
     const isAliveAfterKill = MainProcessFixture.isAlive(started);
     await StartupsFixture.waitForReconnectionsAsync(mainProcess.window, 2);

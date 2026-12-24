@@ -20,6 +20,7 @@ import type { IWebViewLayer } from "../interfaces/i-web-view-layer.js";
 import type { IWebViewNavigateOptions } from "../interfaces/i-web-view-navigate-options.js";
 import type { WebViewService } from "../services/web-view.service.js";
 import type { Tab } from "./layout/tab.js";
+import { WebViewPageWait } from "./web-view-page-wait.js";
 import { Resources } from "../../resources.js";
 
 export class WebViewHandle implements IOwnedWebView {
@@ -37,6 +38,7 @@ export class WebViewHandle implements IOwnedWebView {
   public readonly injector: Injector;
   public readonly frame: HTMLElement;
   public readonly guest: IWebViewGuest;
+  public readonly pageWait: WebViewPageWait;
   public layer: IWebViewLayer<unknown> | null = null;
   public isWanted: boolean = false;
   public isShown: boolean = false;
@@ -56,6 +58,7 @@ export class WebViewHandle implements IOwnedWebView {
     this.host = host;
     this.frame = frame;
     this.guest = guest;
+    this.pageWait = new WebViewPageWait(guest, isLast => host.checkPageAsync(this, isLast));
   }
 
   public get isClosed(): boolean {
@@ -190,6 +193,7 @@ export class WebViewHandle implements IOwnedWebView {
     if (this.isClosedValue)
       return false;
     this.isClosedValue = true;
+    this.pageWait.stop();
     this.isFullScreen = false;
     this.listeners.clear();
     this.dismissals.clear();

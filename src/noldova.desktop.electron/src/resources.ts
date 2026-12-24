@@ -83,6 +83,7 @@ export class Resources {
   public static readonly webViewNavigateChannel: string = "desktop:webViewNavigate";
   public static readonly webViewActChannel: string = "desktop:webViewAct";
   public static readonly webViewCloseChannel: string = "desktop:webViewClose";
+  public static readonly webViewPageCheckChannel: string = "desktop:webViewPageCheck";
   public static readonly webViewPanesChannel: string = "desktop:webViewPanes";
   public static readonly webViewKeepChannel: string = "desktop:webViewKeep";
   public static readonly fileOriginStorageChannel: string = "desktop:fileOriginStorage";
@@ -1131,6 +1132,7 @@ export class Resources {
     webViewAct: Resources.webViewActChannel,
     webViewAttach: Resources.webViewAttachChannel,
     webViewClose: Resources.webViewCloseChannel,
+    webViewPageCheck: Resources.webViewPageCheckChannel,
     webViewPanes: Resources.webViewPanesChannel,
     webViewDismissal: Resources.webViewDismissalChannel,
     webViewDownloadAct: Resources.webViewDownloadActChannel,
@@ -1235,6 +1237,14 @@ export class Resources {
   public static readonly openFileEvent: "open-file" = "open-file";
   public static readonly willQuitEvent: "will-quit" = "will-quit";
   public static readonly beforeQuitEvent: "before-quit" = "before-quit";
+  public static readonly childProcessGoneEvent: "child-process-gone" = "child-process-gone";
+  public static readonly graphicsProcessType: string = "GPU";
+  public static readonly launchFailedReason: string = "launch-failed";
+  public static readonly unlimitedGraphicsCrashesSwitch: string = "disable-gpu-process-crash-limit";
+  public static readonly graphicsStartLimit: number = 3;
+  public static readonly graphicsStartWindow: number = 1000;
+  public static readonly graphicsRuntimeStopTimeout: number = 1000;
+  public static readonly graphicsLostRecord: string = "Chromium's GPU process can't start any more, as when the system stops every process of the app at once, so the app quits.";
   public static readonly resizeEvent: "resize" = "resize";
   public static readonly resizedEvent: "resized" = "resized";
   public static readonly moveEvent: "move" = "move";
@@ -2105,6 +2115,10 @@ export class Resources {
 
   public static formatWebViewGuestLost(module: string, view: string): string {
     return `Web view ${view} of ${module} lost its page before the page could attach, so it was closed.`;
+  }
+
+  public static formatWebViewWithoutPage(module: string, view: string): string {
+    return `Web view ${view} of ${module} got no page in time, so it was closed.`;
   }
 
   public static formatWebViewAttachRefused(windowId: number, partition: string): string {

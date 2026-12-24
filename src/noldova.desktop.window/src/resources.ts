@@ -1219,7 +1219,6 @@ export class Resources {
   public static readonly keepOpenChoice: string = "KeepOpen";
   public static readonly closeAnywayChoice: string = "CloseAnyway";
   public static readonly keepOpenFocusSelector: string = "[data-nol-close-notice=KeepOpen]";
-  public static readonly fullScreenExitFocusSelector: string = `.${Resources.searchPaneClass} [role=combobox], ${Resources.keepOpenFocusSelector}, ${Resources.waitFocusSelector}, ${Resources.updateRetryFocusSelector}`;
   public static readonly cancelReference: string = "cancel";
   public static readonly notificationsGlyph: IconName = "notifications";
   public static readonly updateFailedItem: string = "Update failed";
@@ -1266,6 +1265,8 @@ export class Resources {
   public static readonly webViewMarker: string = "noldovaView=view:";
   public static readonly webViewStartAddress: string = "about:blank";
   public static readonly webViewAttachEvent: string = "dom-ready";
+  public static readonly webViewPageCheckInterval: number = 1000;
+  public static readonly webViewPageCheckLimit: number = 15;
   public static readonly webViewGuestAttachedEvent: string = "did-attach";
   public static readonly webViewLoadCommitEvent: string = "load-commit";
   public static readonly webViewFrameClass: string = "nol-web-view";
@@ -1281,6 +1282,7 @@ export class Resources {
   public static readonly webViewLayerClass: string = "nol-web-view-layer";
   public static readonly manualPopover: string = "manual";
   public static readonly fullScreenChangeEvent: string = "fullscreenchange";
+  public static readonly visibilityChangeEvent: string = "visibilitychange";
   public static readonly webViewCoverStyle: Readonly<Record<string, string>> = { position: "fixed", width: "100%", height: "100%", margin: "0", padding: "0", border: "0" };
   public static readonly webViewFrameStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "block", overflow: "hidden" };
   public static readonly webViewGuestStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "flex", opacity: "0" };

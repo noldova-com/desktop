@@ -953,6 +953,88 @@ describe("WebViewService", () => {
     expect(entered).toEqual([false, false]);
   });
 
+  it("asks for the last time whether a mounted view has a page once 15 answers in a row said it has none, starting over when its element leaves the window or its page started", async () => {
+    const handle = await openAsync();
+    await openAsync();
+    const last = (): string[] => bridge.webViewPageChecks.filter(t => t.startsWith("last"));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      handle.mount(host);
+      await vi.advanceTimersByTimeAsync(14_000);
+      handle.mount(host);
+      host.remove();
+      await vi.advanceTimersByTimeAsync(5_000);
+      document.body.append(host);
+      await vi.advanceTimersByTimeAsync(14_000);
+      bridge.webViewWithoutPage = Promise.resolve(false);
+      await vi.advanceTimersByTimeAsync(1_000);
+      const asked = last();
+      await vi.advanceTimersByTimeAsync(30_000);
+      bridge.webViewWithoutPage = Promise.resolve(true);
+      await vi.advanceTimersByTimeAsync(14_000);
+      const early = last();
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      const due = `last check notes ${handle.id}`;
+      expect([asked, early, last()]).toEqual([[due], [due], [due, due]]);
+      expect(bridge.webViewPageChecks.filter(t => !t.endsWith(` ${handle.id}`))).toEqual([]);
+    }
+    finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("counts one check for the time the main process doesn't answer, however long", async () => {
+    const handle = await openAsync();
+    let answer: (isWithoutPage: boolean) => void = () => undefined;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      handle.mount(host);
+      await vi.advanceTimersByTimeAsync(5_000);
+      bridge.webViewWithoutPage = new Promise<boolean>(resolve => answer = resolve);
+      await vi.advanceTimersByTimeAsync(600_000);
+      const asked = bridge.webViewPageChecks.length;
+      answer(true);
+      await vi.advanceTimersByTimeAsync(8_000);
+      const early = bridge.webViewPageChecks.filter(t => t.startsWith("last"));
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect([asked, early, bridge.webViewPageChecks.length, bridge.webViewPageChecks.at(-1)]).toEqual([6, [], 15, `last check notes ${handle.id}`]);
+    }
+    finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("checks neither a view whose page started, also while an answer is due, nor one that closed, and checks again for a view whose tab enters another place", async () => {
+    const content = liveViews.show(plan, slot, false).element;
+    const place = content.appendChild(document.createElement("div"));
+    const [started, closed] = [await openAsync(), await openAsync()];
+    const other = document.body.appendChild(document.createElement("div"));
+    let answer: (isWithoutPage: boolean) => void = () => undefined;
+    bridge.webViewWithoutPage = new Promise<boolean>(resolve => answer = resolve);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      started.mount(place);
+      closed.mount(place);
+      await vi.advanceTimersByTimeAsync(1_000);
+      attach(started, 7);
+      closed.close();
+      answer(true);
+      await vi.advanceTimersByTimeAsync(60_000);
+      const before = bridge.webViewPageChecks.splice(0);
+      liveViews.show(plan, other, false);
+      await vi.advanceTimersByTimeAsync(15_000);
+
+      expect(before).toEqual([`check notes ${started.id}`, `check notes ${closed.id}`]);
+      expect([bridge.webViewPageChecks.length, bridge.webViewPageChecks.at(-1)]).toEqual([15, `last check notes ${started.id}`]);
+    }
+    finally {
+      vi.useRealTimers();
+      other.remove();
+    }
+  });
+
   it("tells the main process a view closes while its element is still in the window, then takes the element out", async () => {
     const handle = await openAsync();
     handle.mount(host);
@@ -980,15 +1062,15 @@ describe("WebViewService", () => {
     expect(dispatch.mock.calls.map(([t]) => `${t.type} ${t.key} ${t.code} ${t.ctrlKey} ${t.metaKey}`)).toEqual(["keydown b KeyB true false"]);
   });
 
-  it("runs the shortcut with the withdrawn page hidden even when neither request to leave full screen settles", async () => {
+  it("keeps a withdrawn page hidden and a shortcut waiting until the document has left full screen, even when neither request to leave settles", async () => {
     const handle = await openAsync();
     handle.mount(host);
     handle.show();
-    vi.spyOn(document, "fullscreenElement", "get").mockReturnValue(handle.guest);
+    const element = vi.spyOn(document, "fullscreenElement", "get").mockReturnValue(handle.guest);
     const exits = vi.spyOn(document, "exitFullscreen").mockImplementation(() => new Promise<void>(() => undefined));
     const seen: string[] = [];
     vi.spyOn(TestBed.inject(CommandService), "dispatch").mockImplementation(event => {
-      seen.push(event.key, getComputedStyle(handle.guest).visibility);
+      seen.push(event.key);
       return true;
     });
     const full = (isFullScreen: boolean): void => bridge.publishWebViewEvent({ module: "notes", view: handle.id, kind: "FullScreen", details: { isFullScreen, origin: null } });
@@ -997,8 +1079,14 @@ describe("WebViewService", () => {
     full(false);
     bridge.publishWebViewShortcut({ key: "w", code: "KeyW", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false, press: 1 });
 
+    const during = [...seen, getComputedStyle(handle.guest).visibility];
+    element.mockReturnValue(null);
+    document.dispatchEvent(new Event("fullscreenchange"));
+    await Promise.resolve();
+
     expect(exits).toHaveBeenCalledTimes(2);
-    expect(seen).toEqual(["w", "hidden"]);
+    expect(during).toEqual(["hidden"]);
+    expect([...seen, getComputedStyle(handle.guest).visibility]).toEqual(["w", "visible"]);
     expect(bridge.shortcutAnswers).toEqual([[1, true]]);
   });
 

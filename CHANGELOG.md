@@ -4,6 +4,45 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.76
+
+**Window**
+
+- A command a person starts by a shortcut in a page's full screen runs once the window has left full screen, so the focus it moves stays where the command put it (#1223, #901).
+  The same goes for a close request, the question on quitting and a failed update.
+  A page that hangs or is gone holds nothing up.
+
+**Web views**
+
+- A view that gets no page within 15 seconds is closed, and `main.log` names it, instead of staying blank for good (#1229, #300).
+  The navigation that waits fails with `WebViewClosedException`, and the module gets the view's `Closed` event.
+
+**Linux**
+
+- The app quits instead of crashing when the system stops all of its processes at once, as a logout or a shutdown does (#1227, #552).
+  `IApplicationHost` has a new event for it, and `ICommandLineHost` has `removeSwitch`.
+
+## 0.0.75
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.118 with this version: `@noldova/desktop.window` peers on the kit at 0.0.118 or later, below 0.1.0 (#1211).
+
+**Web views**
+
+- A page's pop-up closes when it moves on to a site its view doesn't allow, instead of staying open and empty (#1216, #1014).
+  The window part of the view's module learns which site it was from the new event `PopUpRefused`, which holds the site's origin and never the page's address.
+  A module must keep that site out of what a tool answers; one built before this event ignores it.
+- A module is told at once of the first refusal after each press of the person in a view, and after each load the app starts, also when another came less than a second before (#1222, #659).
+  Before, a second refused download within a second went unnoticed.
+  The other refusals of a second come as one event at its end.
+- An agent's click gives a page's field no `blur` any more on a page that never stops loading, after one of its loads was refused (#1218, #1215).
+
+**Settings**
+
+- A setting that couldn't be saved as the app quit is told at the next start, with the notification "Couldn't save a setting" (#1221, #1129).
+  Before, the start showed the last saved value without a word.
+  A setting saved since isn't named, and a start by the command line alone doesn't tell.
+
 ## 0.0.74
 
 **Go to this version from 0.0.71, past 0.0.72 and 0.0.73.**

@@ -492,8 +492,12 @@ SQLite holds every durable record.
   A change of a setting that a client sent before the stop is saved and answered before the runtime closes the connections, and the main process keeps its own open until the runtime has ended or the stop timeout has passed.
   The rule that a change that failed twice gives up what is left then holds from there on, and the permission changes it still owes are tried once more before those settings that wait.
   When the runtime keeps running for another client, the main process closes its connection once those changes are answered, or after 5 seconds.
-  When such a change can't be saved as the app quits, the notification comes too late to be read: the window is closing, and it isn't kept for the next start, which shows the last saved value.
-  Only the log names the setting then, unless the runtime keeps running for another client, whose next window still shows the notification.
+  When the runtime stops while the person hasn't read `desktop.settingNotSaved`, as when such a change can't be saved as the app quits, it keeps the settings of that notification in `logs/unsaved-settings.json`, outside the database, which may be what failed.
+  It writes that file last, once the database is closed, and only then, so a stop with nothing to tell writes none; it holds each setting's name, scope and device and a digest of its last saved value, never the value.
+  The next start reads it once a window has read the notifications, so it holds up no start and the notification comes as a new one, with its toast or system notification; the tray's own read doesn't count.
+  It removes the file, and only then posts the notification, so the person is told once.
+  It leaves out a setting whose value is no longer the one it went back to, since it was changed meanwhile, and one the app no longer has.
+  When the file can't be written either, for example on a full disk, only the log names the setting; one that can't be read or removed is logged and not told.
   Both threads then end, the second after a last flush, and the runtime's own connection closes last.
   A power loss while a database opens can roll back a migration, which the next start backs up for and applies again.
   A new database's file and log are flushed right after it opens, and the open doesn't wait for that flush: a thread of the runtime's runs a `FULL` checkpoint through its own connection, which flushes the log, moves it into the file and flushes the file.

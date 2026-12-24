@@ -43,7 +43,9 @@ The window part reaches its views through `context.webViews`.
   Until then, `navigateAsync` waits for the page, a zoom is kept and applied to it, and `actAsync` and finding do nothing; a view never mounted stays open until it is closed.
   A view whose new page loses its renderer or fails its first load before it binds, while its element stays in the window, is closed, so a waiting `navigateAsync` ends as the view closes, and the main process's log names the view and its module.
   A page that ends because its element left the window, in a move or as the window closes, isn't counted as lost: a moved view binds its next page, and a closing window ends its views as before, with no such line.
-  A `<webview>` whose page never starts gives no event, so a view waiting for one waits until it is closed.
+  A `<webview>` whose page never starts gives no event, so the window asks the main process about it, a second after its last answer: a view whose element has been in the window for 15 such answers in a row, and still has no page, is closed the same way, and the main process's log names the view and its module.
+  Time in which the main process or the window stands still, the computer sleeps or the element is out of the window doesn't count.
+  A page that has started but isn't ready yet is never closed for the time it takes: only its own failure, as above, ends it.
   The runtime's `sendAsync` also waits, for the page to bind and its debugger to attach, as when a page is destroyed and the view waits for the next one: within the call's own timeout, after which it fails as `TimedOut`, or as `ViewClosed`, `Crashed` or `ProfileCleared` when the view closes, its page crashes or its profile is cleared first.
   Calls that waited go out in the order they came, once the attach has finished, and a call that comes while any still wait goes out after them.
   A navigation that reaches the page while it binds, counted from the moment it starts checking its address, which for a host name includes the name's lookup, is the one the page loads: the main process then goes to neither an address that waited from before nor the one it last loaded, so an earlier address never loads over a newer one, and a page never loads twice.
@@ -201,9 +203,12 @@ A page that asks for full screen, such as from a video's button, fills the displ
 - The view raises a `FullScreen` event with `isFullScreen` and the page's `origin` as the page enters and leaves, to the window part and the runtime part, so a module can hide and show its own controls.
 - The page leaves on Escape, in the page, where the engine takes it before the page or a declared key, or in Desktop's own content, when it navigates, when its view hides, closes, crashes or moves, when a part calls `leaveFullScreenAsync`, when the window leaves full screen or is asked to close, when the app asks before it quits, and on a press of one of the app's shortcuts, so that what the command opens isn't behind the page.
   If the window is visible and its document is still in full screen, the window asks the document to leave.
-  It runs the shortcut, handles the close request or shows the quit question immediately, even if the request to leave never finishes.
-  While the window's document is in full screen, the engine can ignore a request to focus a control outside the page.
-  When the document reports that it has left full screen, the window gives focus to the newly opened Search field, Keep open button or Wait button unless focus has already moved.
+  It runs the shortcut, handles the close request, or shows the quit question or a failed update once the document reports that it has left, and each in the order it came.
+  Until then the engine ignores a request to focus a control outside the page, so a command that ran earlier could lose the focus it moves.
+  No clock decides it, and a page that hangs doesn't hold it up, since the window's document leaves without the page's answer.
+  A page that has gone meanwhile counts as left, and so does a window that is hidden, whose document reports no change until it shows again.
+  In a hidden window the shortcut runs at once, and the document stays in full screen.
+  A quit that has already begun and only saves the window isn't held.
 - Leaving never waits for the page: the host puts the window back at once, also when the page hangs.
   Only the page's own end waits as for a refused page, when the host ends a full screen the page hasn't entered yet.
   On macOS the system can then maximize the window by itself, when it goes back soon after it filled its display; so the host puts it back once more when that maximize ends.
@@ -322,13 +327,14 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `PageUsed` | The page's `origin`, and `isPopUp` for a page in the view's [pop-up](#pop-ups), at the person's first click, tap or key press in it, as [Sites the person uses](#sites-the-person-uses) describes; only the runtime part of a module that declares it gets it. |
 | `NavigationRefused` | The address, its origin, whether a redirect led there, and `fromPress`, as [A refused page navigation](#a-refused-page-navigation) says; the main frame's only, and the page stays where it was. |
 | `FrameNavigationRefused` | The same for one of the page's frames, with its `frameId`, as [A frame's refused navigation](#a-frames-refused-navigation) says. |
+| `PopUpRefused` | The `origin` of the page a [pop-up](#pop-ups) was refused as it moved on to a site the view doesn't allow, which closed the pop-up; only the window part gets it. |
 | `Download` | A [download](#downloads) the view's page started, as it starts, moves on, pauses, resumes and ends; only the window part gets it. |
 | `DownloadsRunning` | How many of the view's [downloads](#downloads) run or are paused, as `running`, each time it changes, once more for each view that has some when the runtime comes back, and 0 when the main process goes; only the runtime part gets it. |
 | `ContextMenu` | The [menu](#a-views-context-menu) the person asked for in the view and what can be done there; only the window part gets it. |
 | `Crashed` | That the view's page stopped; the view stays closed until it is navigated again, and sends no `State` until then, even when a load the crash cut short ends after it. |
 | `ProfileCleared` | The profile key. |
 | `Dropped` | How many of the view's events the host dropped while the runtime was away. |
-| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission`, `fileChooser`, `authentication`, `certificate`, `nestedView` or [`print`](#printing), and the origin that asked; one a second for the same request and origin, however many the page makes. |
+| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission`, `fileChooser`, `authentication`, `certificate`, `nestedView` or [`print`](#printing), and the origin that asked; for the same request and origin, the first after the person's press in the view, or after a load the host starts, comes at once, and the others at most [once a second](#limits), however many the page makes. |
 | `NewWindowRequested` | A new-window request the module takes, as [New windows](#new-windows) says: the address, `hadRecentInput`, `origin`, `disposition`, `fromPress` and `fromLink`. |
 
 ### A link the person pressed
@@ -422,12 +428,15 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
   Once a view's pop-ups have had more than 1,000 addresses, or addresses of more than 262,144 characters together, no other event that names an address with a path, except the view's own page's, is sent until then.
   A stated limit: what the opener's own script learns from its pop-up and then shows or writes itself, such as a code it got by `postMessage`, is the opener's own content, and the view's events and pictures carry it like any other.
   A pop-up of the opener's own site can also write into the opener's page and console itself, as any page can with a window of its own site; what it writes there, its own text included, is the opener's content too, and reaches a tool like the page's own.
-  Only the module's filter hears the pop-up's addresses, and [`PageUsed`](#sites-the-person-uses) its page's origin, both marked `isPopUp`; a module that gives an agent tools must keep them, and everything else about the pop-up, out of what a tool answers.
+  Only the module's filter hears the pop-up's addresses, and [`PageUsed`](#sites-the-person-uses) its page's origin, both marked `isPopUp`; its window part also gets the origin of a page the pop-up was refused, as `PopUpRefused`.
+  A module that gives an agent tools must keep them, and everything else about the pop-up, out of what a tool answers.
 - The pop-up is a small window of its own over the app's window, in its view's profile, and its page keeps `window.opener`, so it can answer the page that opened it.
   Of what the page asks for, only its width and height count, within limits; the page decides nothing about its frame, its buttons, whether it stays on top or whether the person can use the window behind it.
 - It closes with its view, when its view takes another page's contents, and when its page's process ends; the person can close it at any time, and its page can't refuse that with `beforeunload`.
 - It loads only what its view's allowed sites allow, as they are at each request.
-  A stated limit: when its page moves on to a site they don't allow, that page is refused, and the pop-up stays open, empty or on the page before, with no word to the person or the module.
+  When its page moves on to a site they don't allow, by a link, a script or a redirect, that page is refused, the pop-up closes, and the window part of the view's module gets `PopUpRefused` with the refused page's `origin`, never its address, so it can tell the person why; the person's next press can open another.
+  The host never sends that event to the runtime part; the module must keep the site out of what a tool answers, so its window part mustn't pass it on.
+  A stated limit: when a page is refused for another reason, such as a name that leads to an address on the person's network in a view opened to public pages, or a user name in its address, the pop-up stays open, empty or on the page before, with no word to the person or the module.
 - It gets its view's profile [privacy](#privacy) and the host's print rule before its first page, which waits until they are in place, as a view's does.
   A pop-up opens with an empty document of its opener's origin, and its first page keeps that document's `window` when it is of the same origin; so the privacy script for that origin and the filter's script of its view's page run there once, before anything of the pop-up loads.
   A stated limit: such a first page has the filter's script of its view's page, not one of its own, and none when a frame of another site than that page's opened it; the filter's requests and styles, and the privacy script, work there all the same.
@@ -752,7 +761,8 @@ The runtime part sends its views calls of the window's web engine's debugging pr
   - A call sent while a page loads goes to the page without the emulation, and the host turns it on once the page of the newest load is shown, or once loading stops; a load the host starts after the call forgets it.
   - With no such call, the emulation stays off until the next call that needs it, so the page left sees a `blur` when the person's focus isn't in it, and in the new page `document.hasFocus()` can read false until then.
   - A link that only starts a download counts as a load too, so the page, which stays, sees that `blur` as well; while that page still loads something of its own, such as an image that never comes, the emulation stays off until its loading stops or another page is shown.
-  - A link whose address isn't allowed gives the page that `blur` too, but its load is over at once, unless another load was under way: the next call then has the emulation again, also while the page still loads.
+  - A link whose address isn't allowed gives the page that `blur` too, but its load is over once the host refuses it, unless another load was under way: the next call then has the emulation again, also while the page still loads.
+  - The same goes for a load the host refuses only at its request, since a redirect or the address its name leads to isn't allowed, whether the page or the host started it.
   The host tells the window when the call starts; once the engine answers, the host makes a round trip to the page's renderer, running a script with no effect in the main frame's own world, and only then tells the window the call has ended.
   The round trip doesn't wait for the page to finish loading, so a page whose load never ends, such as one that keeps loading an image or holds a long poll, still answers every call.
   The module gets the call's answer once the engine answered and the round trip ended, or earlier, once the engine answered and the main frame requested a navigation to another document, since its renderer then answers the round trip only once the next document comes.
@@ -946,7 +956,7 @@ The print dialog blocks its page until the person answers it, so the host decide
 | Downloads | Up to 5 a second per view, up to 3 in all without a press of the person's and 3 more within 5 seconds of each press, one that waits for the person, and one save dialog at a time; the host refuses the rest. |
 | A menu's link text and selection | At most 16,384 characters each; a longer one is cut. |
 | A downloaded file's name | At most 255 bytes; a longer one is cut before its extension. |
-| `RequestRefused` | One a second per view for each request and origin; the host refuses the rest without the event. |
+| `RequestRefused` | For each request and origin in a view, one at once after each press of the person's and each load the host starts; those that follow within a second come as one event at its end, and none once the page is gone. |
 | A filter's verdict | Within 250 ms, or the request goes on. |
 | A cut address | Once for each address in one load; only a `GET` request's. |
 | A message of requests to judge | At most 64 requests and 256 KB of addresses; more go in further messages in the same turn. |

@@ -15,7 +15,10 @@ import { Layout } from "../../../src/app/models/layout/layout";
 import { CloseNotice } from "../../../src/app/models/close-notice";
 import { CloseCheckService } from "../../../src/app/services/close-check.service";
 import type { LayoutService } from "../../../src/app/services/layout.service";
+import { PreloadBridgeService } from "../../../src/app/services/preload-bridge.service";
 import { TabLabelService } from "../../../src/app/services/tab-label.service";
+import { Resources } from "../../../src/resources";
+import { FullScreenFixture } from "../../fixtures/full-screen.fixture";
 import { LayoutFixture } from "../../fixtures/layout.fixture";
 import { LayoutServiceFixture } from "../../fixtures/layout-service.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
@@ -209,6 +212,31 @@ describe("CloseCheckService", () => {
 
     expect(notice?.text).toBe("It may still be busy. If you close it anyway, its unsaved changes may be lost. Keep open stops Noldova Desktop Sample from quitting.");
     expect(await canClose).toBe(false);
+  });
+
+  it("asks about a close that came in full screen once the document has left it, and Keep open has the focus", async () => {
+    vi.useFakeTimers();
+    service.register("notes.note", () => new Promise<boolean>(() => undefined));
+    TestBed.inject(PreloadBridgeService).onCloseRequest(t => void service.confirmWindowCloseAsync(t, false));
+    const fullScreen = new FullScreenFixture();
+    try {
+      bridge.requestClose("request");
+      await settleAsync();
+      await vi.advanceTimersByTimeAsync(10000);
+      const during = [bridge.holds.length, service.notice()];
+
+      await fullScreen.endAsync();
+      await settleAsync();
+      await vi.advanceTimersByTimeAsync(10000);
+      await settleAsync();
+
+      expect(during).toEqual([0, null]);
+      expect(FullScreenFixture.focused?.matches(Resources.keepOpenFocusSelector)).toBe(true);
+    }
+    finally {
+      fullScreen.clear();
+      vi.restoreAllMocks();
+    }
   });
 
   it("counts the 10 seconds only while no dialog is open in the window, so a check's own question gets no notice on top of it", async () => {

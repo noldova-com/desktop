@@ -23,6 +23,7 @@ export class WebViewEventTests {
     [WebViewEventKind.PageUsed, { origin: "https://example.net" }],
     [WebViewEventKind.NavigationRefused, { address: "https://example.net/", origin: "https://example.net", isRedirect: true, fromPress: false }],
     [WebViewEventKind.FrameNavigationRefused, { address: "https://example.net/", origin: "https://example.net", isRedirect: false, frameId: 7 }],
+    [WebViewEventKind.PopUpRefused, { origin: "https://example.net" }],
     [WebViewEventKind.Crashed, {}],
     [WebViewEventKind.ProfileCleared, { profileKey: "workspace-1" }],
     [WebViewEventKind.RequestRefused, { request: "download", origin: "https://example.com" }],
@@ -153,6 +154,7 @@ export class WebViewEventTests {
         { address: "https://example.com/next", hadRecentInput: false, origin: null, disposition: "default", fromPress: false, fromLink: "yes" }
       ]],
       [WebViewEventKind.PageUsed, [{}, { origin: null }, { origin: "x", key: "a" }, { origin: "x", isPopUp: "yes" }]],
+      [WebViewEventKind.PopUpRefused, [{}, { origin: null }, { origin: "x", address: "x" }]],
       [WebViewEventKind.LinkPressed, [{}, { address: false }, { address: "x", origin: "x" }]],
       [WebViewEventKind.NavigationRefused, [
         { address: "https://example.net/", origin: "https://example.net", isRedirect: false, fromPress: null },
