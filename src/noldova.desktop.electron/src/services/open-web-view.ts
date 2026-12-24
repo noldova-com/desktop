@@ -625,11 +625,11 @@ export class OpenWebView implements IWebViewPressTarget {
     const guest = this.guest;
     if (Object.isNull(guest))
       return;
-    const sent = new WebViewSentMouse(event, source);
+    const sent = new WebViewSentMouse(event.type, source);
     this.sentMouse = [...this.sentMouse, sent];
     void guest.sendMouseEvent(event).then(isEnded => {
       if (isEnded)
-        this.sentMouse = this.sentMouse.filter(t => t !== sent);
+        this.forgetSent(sent);
     });
     if (event.type === Resources.mouseUpType)
       this.askRefocus(guest);
@@ -986,7 +986,7 @@ export class OpenWebView implements IWebViewPressTarget {
       this.uncountedInputs += 1;
     if (isPageCall)
       this.startPageCall();
-    const sendAsync = (): Promise<unknown> => this.privacyGuard.absorbs(method) ? Promise.resolve({}) : OpenWebView.relayAsync(guest, method, params);
+    const sendAsync = (): Promise<unknown> => this.privacyGuard.absorbs(method) ? Promise.resolve({}) : this.sendRelayedAsync(guest, method, params);
     const sent = isPageCall ? this.holdFocusAsync(guest).then(sendAsync) : sendAsync();
     if (isInput) {
       const settle = this.untilReleased(() => this.settleInput(guest, press, release, isUncounted));
@@ -1980,6 +1980,21 @@ export class OpenWebView implements IWebViewPressTarget {
       return this.relayedInputs === 0 && this.pressOrder.hold(this, input);
     this.sentMouse = this.sentMouse.slice(this.sentMouse.indexOf(sent) + 1);
     return !sent.takes(input);
+  }
+
+  private sendRelayedAsync(guest: IWebViewContents, method: string, params: JsonObject): Promise<unknown> {
+    const type = method === Resources.dispatchMouseEventMethod
+      ? Resources.heldMouseTypes.find(t => Resources.mouseCommandTypes[t] === params[Resources.typeField])
+      : undefined;
+    if (Object.isUndefined(type))
+      return OpenWebView.relayAsync(guest, method, params);
+    const sent = new WebViewSentMouse(type, null);
+    this.sentMouse = [...this.sentMouse, sent];
+    return OpenWebView.relayAsync(guest, method, params).finally(() => this.forgetSent(sent));
+  }
+
+  private forgetSent(sent: WebViewSentMouse): void {
+    this.sentMouse = this.sentMouse.filter(t => t !== sent);
   }
 
   private dropHeld(): void {

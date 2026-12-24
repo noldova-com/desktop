@@ -262,6 +262,37 @@ function holdAnswersAsync(mainProcess: MainProcessFixture): Promise<void> {
   });
 }
 
+function holdAnswersUntilAgentsPressAsync(mainProcess: MainProcessFixture): Promise<void> {
+  return mainProcess.application.evaluate(({ webContents }) => {
+    const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    const shell = guest?.hostWebContents;
+    if (guest === undefined || !shell)
+      throw new Error("The window has no view.");
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const run = shell.executeJavaScript.bind(shell);
+    const send = guest.debugger.sendCommand.bind(guest.debugger);
+    const waiting = new Set<string>();
+    Object.assign(globalThis, { isAnswerHeld: false });
+    shell.executeJavaScript = async (code: string): Promise<unknown> => {
+      waiting.add(code);
+      const answer: unknown = await run(code);
+      waiting.delete(code);
+      Object.assign(globalThis, { isAnswerHeld: waiting.size === 0 });
+      await promise;
+      return answer;
+    };
+    guest.debugger.sendCommand = (method, params, session) => {
+      const sent = send(method, params, session);
+      if (method === "Input.dispatchMouseEvent") {
+        guest.debugger.sendCommand = send;
+        shell.executeJavaScript = run;
+        resolve();
+      }
+      return sent;
+    };
+  });
+}
+
 function letAnswersGoAsync(mainProcess: MainProcessFixture): Promise<void> {
   return mainProcess.application.evaluate(() => {
     const letGo: unknown = Reflect.get(globalThis, "letAnswersGo");
@@ -1659,6 +1690,40 @@ test.describe("web views", () => {
         await stopServerAsync(server);
       }
     });
+
+  test("an agent's click and the person's held one that the app sends on in the same moment both reach the page, each at its own point", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/clicks` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Clicks 0");
+      await requestAsync(window, "pages.click", { view: 0, x: 60, y: 120 });
+      await expect(view(window, 0)).toHaveText("Clicks 1");
+      const box = await readViewBoxAsync(window);
+      if (box === null)
+        throw new Error("The page's view has no box.");
+      expect(await runInFirstViewAsync(mainProcess, "globalThis.got = []; for (const type of ['mousedown', 'mouseup']) addEventListener(type, event => globalThis.got.push(`${type} ${event.clientX}`)); true")).toBe(true);
+
+      await holdAnswersUntilAgentsPressAsync(mainProcess);
+      const left = Math.ceil(box.x);
+      const top = Math.ceil(box.y);
+      await inputPastTheWindowAsync(mainProcess, left, top, [new PastInput(true, "mouseUp", 5 - left, 5 - top), new PastInput(false, "mouseDown", 30, 50), new PastInput(false, "mouseUp", 30, 50)], 0, 0, 0);
+      await expect.poll(() => mainProcess.application.evaluate(() => Reflect.get(globalThis, "isAnswerHeld"))).toBe(true);
+      await requestAsync(window, "pages.click", { view: 0, x: 60, y: 120 });
+
+      await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.got.toSorted().join()")).toBe("mousedown 30,mousedown 60,mouseup 30,mouseup 60");
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
 
   test("the person's click into a view once its tab shows again, on a page that loaded behind another document, and the typing once the keyboard's focus is in the page's field, all reach the page, each of thirty times", async ({ mainProcess }) => {
     test.setTimeout(240_000);
