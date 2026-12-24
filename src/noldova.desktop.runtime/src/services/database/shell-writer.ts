@@ -162,11 +162,22 @@ export class ShellWriter {
     else {
       if (save.isFlushed)
         this.oweRewrite();
-      if (this.isFinishing && save.kind !== ShellSaveKind.Record)
+      if (this.isFinishing && save.kind !== ShellSaveKind.Record) {
+        if (!save.isTriedAgain) {
+          this.tryAgain(save);
+          return;
+        }
         this.refuse(failure, save.kind === ShellSaveKind.Urgent);
+      }
     }
     this.sendNext();
     save.answer.resolve(failure);
+  }
+
+  private tryAgain(save: ShellSave): void {
+    save.isTriedAgain = true;
+    this.queueOf(save.kind).unshift(save);
+    this.sendNext();
   }
 
   private oweRewrite(): void {

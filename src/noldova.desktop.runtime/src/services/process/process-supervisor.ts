@@ -317,7 +317,7 @@ export class ProcessSupervisor {
     }
 
     const started = new Date();
-    const record = this.records.add(moduleId, Number(child.pid), program, launch.executable, this.clock.boot, requested, created, this.clock.offset());
+    const record = this.records.add(moduleId, Number(child.pid), program, launch.executable, this.clock.boot, requested, created, this.clock.offset(), false);
     this.claim(record);
     const left = Promise.withResolvers<LeftProgram | null>();
     const owned = new OwnedProcess(child, program, started, exited, t => this.stopAsync(t), left.promise);
@@ -380,7 +380,7 @@ export class ProcessSupervisor {
     this.ender.adopt(handle.pid, false);
     if (this.platform !== Resources.windowsPlatform)
       handle.watch(t => this.diagnostics.write(Resources.formatProcessDiagnostic(moduleId, program, handle.pid, t)));
-    const record = this.records.add(moduleId, handle.pid, program, launch.executable, this.clock.boot, requested, created, this.clock.offset());
+    const record = this.records.add(moduleId, handle.pid, program, launch.executable, this.clock.boot, requested, created, this.clock.offset(), true);
     this.claim(record);
     const output = new PseudoTerminalOutputCloser(library, this.terminalReportMilliseconds,
       t => this.diagnostics.write(Resources.formatProcessDiagnostic(moduleId, program, handle.pid, t)));
@@ -784,7 +784,7 @@ export class ProcessSupervisor {
 
   private markSeen(): void {
     this.watch();
-    this.records.markSeen([...this.running.values()].map(t => t.record), this.clock.now(), this.clock.offset());
+    this.records.markSeen([...this.running.values()].map(t => t.record), this.clock.now(), this.clock.offset(), t => this.ender.findConsoleHost(t));
   }
 
   private reportUnsaved(reason: string, isFirst: boolean): void {

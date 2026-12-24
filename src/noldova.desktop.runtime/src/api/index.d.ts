@@ -9103,9 +9103,10 @@ export interface IShellSaves {
   settledAsync(): Promise<void>;
 
   /**
-   * Waits as {@link IShellSaves.settledAsync} does, as the runtime stops: from now on the first change that fails, but
-   * for a program's record, gives up the changes after it, so their waits don't add up; urgent ones already waiting are
-   * still tried unless the failed one was urgent too.
+   * Waits as {@link IShellSaves.settledAsync} does, as the runtime stops: from now on a change that fails, but for a
+   * program's record, is tried once more, also when its write began before this call. The first one that fails again
+   * gives up the changes after it, so their waits don't add up; urgent ones already waiting are still tried unless the
+   * failed one was urgent too.
    *
    * @returns A promise that resolves once each change was written, failed or was given up.
    * @example
@@ -16286,8 +16287,9 @@ export declare class ModuleHost {
    * @param settings The shell's settings, which the modules read and write.
    * @param processes The runtime's programs, which the modules' programs join.
    * @param timeline Writes, at debug level, when each module has activated; {@link StartupTimeline.off} when omitted.
+   * @param goesOn Asked before each module; once it answers `false`, no further module activates. Always `true` when omitted.
    * @returns A promise that resolves once every module is active, failed or
-   * blocked.
+   * blocked, or once `goesOn` has answered `false`.
    * @example
    * ```ts
    * import type { ModuleHost, ProcessSupervisor, SettingsService } from "@noldova/desktop.runtime";
@@ -16298,7 +16300,7 @@ export declare class ModuleHost {
    * }
    * ```
    */
-  public activateAsync(settings: SettingsService, processes: ProcessSupervisor, timeline?: StartupTimeline): Promise<void>;
+  public activateAsync(settings: SettingsService, processes: ProcessSupervisor, timeline?: StartupTimeline, goesOn?: () => boolean): Promise<void>;
 
   /**
    * The definitions of the settings every declared module declares, in

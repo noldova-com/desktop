@@ -178,6 +178,7 @@ export class RuntimeHost implements IIdleParticipant {
   private database: ShellDatabase | null;
   private settings: SettingsService | null = null;
   private windowStates: WindowStateStore | null = null;
+  private recentCommands: RecentCommandsStore | null = null;
   private processes: ProcessSupervisor | null = null;
   private checks: BackupChecks | null = null;
   private readonly damagedOwners: Set<string> = new Set();
@@ -624,9 +625,18 @@ export class RuntimeHost implements IIdleParticipant {
   }
 
   private async performMoveAsideAsync(): Promise<void> {
+    if (this.isStopping)
+      throw new MethodFailureException(new Failure(FailureCode.Unavailable, Resources.moveAsideWhileStopping));
     await DataDirectoryInspector.moveAsideAsync(this.lock);
+    if (this.isStopping)
+      return;
     this.database = await ShellDatabase.openAsync(this.lock, ShellMigrations.all, new Date(), this.log.diagnostics);
-    this.daily.start(await this.activateModulesAsync(this.database, this.registerShellFacilities(this.database)));
+    if (this.isStopping)
+      return;
+    const checks = await this.activateModulesAsync(this.database, this.registerShellFacilities(this.database));
+    if (this.isStopping)
+      return;
+    this.daily.start(checks);
     setImmediate(() => this.server.admit());
   }
 
@@ -664,8 +674,9 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.restoreDatabase, new RestoreDatabaseMethod(
       this.work, (t, u, v, w) => this.askRestoreAsync(t, u, v, w), t => this.requestStop(t)));
     await processes.cleanUpAsync();
-    await this.modules.activateAsync(settings, processes, this.timeline);
-    await processes.endLastingExceptAsync(this.modules.activeModuleIds);
+    await this.modules.activateAsync(settings, processes, this.timeline, () => !this.isStopping);
+    if (!this.isStopping)
+      await processes.endLastingExceptAsync(this.modules.activeModuleIds);
     return checks;
   }
 
@@ -769,6 +780,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.removeSecret, new RemoveSecretMethod(this.secrets));
     this.methods.register(ShellMethods.secretStatus, new SecretStatusMethod(this.secrets));
     const recent = new RecentCommandsStore(database, this.log.diagnostics);
+    this.recentCommands = recent;
     this.methods.register(ShellMethods.recentCommands, new RecentCommandsMethod(recent));
     this.methods.register(ShellMethods.recordCommand, new RecordCommandMethod(recent, this.events.declare(ShellEvents.recentCommandsChanged)));
     return settings;
@@ -808,6 +820,7 @@ export class RuntimeHost implements IIdleParticipant {
     });
     await steps.runAsync(() => this.answerSettingsAsync());
     await steps.runAsync(() => this.server.closeAsync());
+    await Promise.allSettled([this.movingAside]);
     await steps.runAsync(() => this.daily.end());
     await steps.runAsync(() => this.modules.deactivateAsync());
     await steps.runAsync(() => this.checks?.endAsync());
@@ -815,6 +828,7 @@ export class RuntimeHost implements IIdleParticipant {
     await steps.runAsync(() => this.processes?.stopAllAsync(endsLasting));
     await steps.runAsync(() => Object.isNull(this.discovery) ? null : this.publisher.withdrawAsync(this.discovery));
     await steps.runAsync(() => this.modules.tools.permissions.end());
+    await steps.runAsync(() => this.recentCommands?.end());
     await steps.runAsync(() => this.windowStates?.[Symbol.asyncDispose]());
     await steps.runAsync(() => this.processes?.saveRecordsAsync());
     await steps.runAsync(() => this.database?.shellSaves.endAsync());

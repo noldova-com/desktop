@@ -265,6 +265,11 @@ A runtime part starts a program only through its context, and the runtime, not t
   When the runtime stops, each part's programs begin to end once it deactivates, without holding up the next part, so the programs of every part end together.
 - **After a crash:** on Windows the system closes a crashed runtime's jobs, which ends every process in them, so only what a program started before it was put in its job, and what a pseudo-terminal's program started without its pseudo console, can outlive the runtime.
   On every platform, before any module activates, a starting runtime ends the recorded programs that are certainly its own, and logs what it leaves running.
+  On Windows a program's record also says whether it was started in a pseudo-terminal, and, from the first time the runtime sees it running, which process hosts its console, by id and start.
+  So the starting runtime ends a terminal's leftovers by the same rule as a terminal's stop: the console programs attached to that console or still starting are ended, and an app with a window of its own, a window that `start` opened and what they started stay open and aren't logged.
+  When that host isn't known or has ended, or its process id belongs to another process by now, only what is still starting counts as the terminal's.
+  What a program outside a terminal started is ended with it.
+  A record that an earlier version wrote doesn't say which of the two it was, so what that program started is left running and logged.
   On macOS and Linux, once a program's process group has lost the program, as when the program ends on the hangup of its pseudo-terminal, the starting runtime takes a process left in that group as the program's only if it started at least 1 second, the start time's margin, before the earlier runtime last recorded the program running, which it does every 5 seconds.
   So a process that outlives the hangup, such as one started with `nohup` or a server that leaves the terminal, and that started within about 6 seconds before the earlier runtime ended abruptly, is left running and logged.
   That window stays, since taking such a process by the earlier runtime's end instead could end a process group whose id was reused after the program's group ended, which is worse than leaving one running.
@@ -450,6 +455,7 @@ SQLite holds every durable record.
   Remembered permissions follow [PERMISSIONS.md](PERMISSIONS.md#remembered-answers).
   The thread writes a revoked or denied permission first, then the programs' records, then everything else in the order the runtime got it, so two changes of the same thing are saved in the order they were made.
   A change it can't save is rolled back whole and logged, with a window's state opening next time as it was last saved, and the thread goes on with the next one.
+  A recent command it couldn't save is saved in its place with the next one of its device, and otherwise as the runtime stops.
   When a commit's own flush fails, SQLite rolls the change back but leaves it in the log, where a crash could bring it back at the next start; the next write replaces it there, so the runtime makes one by itself 5 seconds later when no other change comes first, and again until one succeeds.
   The other commits don't wait for the disk (NORMAL), except the first one after the log started over, for which SQLite flushes the log's header while it holds the write lock; a disk that hangs just then holds the thread, not the event loop.
   A second thread flushes the log after window state or a recent command was written, one flush for every write before it, and not for the programs' records, which don't matter after a power loss.
@@ -460,9 +466,9 @@ SQLite holds every durable record.
   When it couldn't copy the whole log, because of a reader or a write meanwhile, it tries again each second until it could.
   The log can't start over while another connection reads in an open transaction, such as a backup, so it grows by what is written meanwhile; a connection that is only open doesn't hold it back.
   When the second thread fails or can't start, also as the runtime stops, the runtime logs why, and until the next start its own connection copies the log again and window state reaches the disk with the next save of a setting or that copy.
-  When the runtime stops, it ends the programs, tries the permission changes it still owes once more, and waits for them, for every other change and, last, for one more try at the records it still owes; once a change other than a record fails there, it gives up what is left, so the waits don't add up, except that revoked and denied permissions already waiting are still tried unless the one that failed was one of them.
+  When the runtime stops, it ends the programs, tries the permission changes it still owes once more, and waits for them, for every other change and, last, for one more try at the records it still owes; a change other than a record that fails there, also one whose write began before the stop, is tried once more, and once that try fails too, the runtime gives up what is left, so the waits don't add up, except that revoked and denied permissions already waiting are still tried unless the one that failed was one of them.
   A change of a setting that a client sent before the stop is saved and answered before the runtime closes the connections, and the main process keeps its own open until the runtime has ended or the stop timeout has passed.
-  The rule that a failed change gives up what is left then holds from there on, and the permission changes it still owes are tried once more before those settings that wait.
+  The rule that a change that failed twice gives up what is left then holds from there on, and the permission changes it still owes are tried once more before those settings that wait.
   When the runtime keeps running for another client, the main process closes its connection once those changes are answered, or after 5 seconds.
   When such a change can't be saved as the app quits, the notification comes too late to be read: the window is closing, and it isn't kept for the next start, which shows the last saved value.
   Only the log names the setting then, unless the runtime keeps running for another client, whose next window still shows the notification.

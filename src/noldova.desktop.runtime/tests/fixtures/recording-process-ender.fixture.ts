@@ -45,6 +45,10 @@ export class RecordingProcessEnderFixture implements IProcessEnder {
       throw this.claimFailure;
   }
 
+  public findConsoleHost(): null {
+    return null;
+  }
+
   public readExitCodeAsync(): Promise<number | undefined> {
     return Promise.resolve(undefined);
   }

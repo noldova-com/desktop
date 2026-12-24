@@ -1253,6 +1253,7 @@ export class Resources {
   public static readonly unreadableError: string = "an error the runtime cannot describe";
   public static readonly deadlineExceeded: string = "The request did not finish within its time limit.";
   public static readonly cancelled: string = "The request was cancelled.";
+  public static readonly moveAsideWhileStopping: string = "The runtime is stopping, so the data was not moved aside.";
   public static readonly workInProgress: string = "Work is in progress; stopping now would interrupt it.";
   public static readonly restoreNotFromWindow: string = "Only a window of the app asks for a restore.";
   public static readonly restoreBackupDamaged: string = "The backup is damaged too. The database is as it was.";
@@ -1372,13 +1373,18 @@ export class Resources {
   public static readonly createOwnedProcessesStatement: string =
     "CREATE TABLE owned_processes (id INTEGER PRIMARY KEY, module TEXT NOT NULL, process_id INTEGER NOT NULL, program TEXT NOT NULL, executable TEXT NOT NULL, " +
     "boot TEXT NOT NULL, requested INTEGER NOT NULL, started INTEGER NOT NULL, seen INTEGER NOT NULL, clock_offset INTEGER NOT NULL) STRICT";
+  public static readonly ownedTerminalsMigration: string = "owned-terminals";
+  public static readonly addTerminalColumnStatement: string = "ALTER TABLE owned_processes ADD COLUMN terminal INTEGER";
+  public static readonly addConsoleHostColumnStatement: string = "ALTER TABLE owned_processes ADD COLUMN console_host INTEGER";
+  public static readonly addConsoleHostStartedColumnStatement: string = "ALTER TABLE owned_processes ADD COLUMN console_host_started INTEGER";
   public static readonly writeOwnedProcessStatement: string =
-    "INSERT INTO owned_processes (id, module, process_id, program, executable, boot, requested, started, seen, clock_offset) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
-    "ON CONFLICT (id) DO UPDATE SET seen = excluded.seen, clock_offset = excluded.clock_offset";
+    "INSERT INTO owned_processes (id, module, process_id, program, executable, boot, requested, started, seen, clock_offset, terminal, console_host, console_host_started) " +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET seen = excluded.seen, clock_offset = excluded.clock_offset, " +
+    "console_host = excluded.console_host, console_host_started = excluded.console_host_started";
   public static readonly readLastOwnedProcessStatement: string = "SELECT max(id) AS id FROM owned_processes";
   public static readonly deleteOwnedProcessStatement: string = "DELETE FROM owned_processes WHERE id = ?";
   public static readonly readOwnedProcessesStatement: string =
-    "SELECT id, module, process_id, program, executable, boot, requested, started, seen, clock_offset FROM owned_processes ORDER BY id";
+    "SELECT id, module, process_id, program, executable, boot, requested, started, seen, clock_offset, terminal, console_host, console_host_started FROM owned_processes ORDER BY id";
   public static readonly moduleColumn: string = "module";
   public static readonly processIdColumn: string = "process_id";
   public static readonly programColumn: string = "program";
@@ -1388,6 +1394,9 @@ export class Resources {
   public static readonly startedColumn: string = "started";
   public static readonly seenColumn: string = "seen";
   public static readonly clockOffsetColumn: string = "clock_offset";
+  public static readonly terminalColumn: string = "terminal";
+  public static readonly consoleHostColumn: string = "console_host";
+  public static readonly consoleHostStartedColumn: string = "console_host_started";
   public static readonly programParameterName: string = "program";
   public static readonly workingFolderParameterName: string = "workingFolder";
   public static readonly expectedFolderParameterName: string = "expectedFolder";
@@ -3116,6 +3125,10 @@ export class Resources {
     return `It was no longer running, and nothing showed that processes ${processIds.join(", ")} were what it started, so they were left running.`;
   }
 
+  public static formatProcessesOfEarlierVersionLeft(processIds: readonly number[]): string {
+    return `The version that started it didn't record whether it ran in a terminal, so processes ${processIds.join(", ")}, which it started, were left running.`;
+  }
+
   public static formatSecretInputSpent(program: string): string {
     return `${program} was given a secret input that an earlier start already took; a secret input serves one start, so create a new one for each.`;
   }
@@ -3365,8 +3378,8 @@ export class Resources {
     return `The secret ${name} could not be removed, so it is still saved: ${reason}`;
   }
 
-  public static formatRecentCommandNotSaved(command: string, reason: string): string {
-    return `The runtime could not save the use of the command ${command}: ${reason}\n`;
+  public static formatRecentCommandsNotSaved(commands: readonly string[], reason: string): string {
+    return `The runtime could not save the recent commands ${commands.join(", ")}: ${reason}\n`;
   }
 
   public static formatPermissionsOwed(reason: string): string {
