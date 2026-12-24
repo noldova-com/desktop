@@ -31,6 +31,15 @@ export class WebViewSavedSessionTests {
   }
 
   @TestMethod
+  @TestData(String.empty)
+  @TestData("\"version\":0,")
+  public leavesOutThePageStatesOfASessionFromBeforeFormsWereChecked(version: string): void {
+    const read = WebViewSavedSession.parse(`{${version}"entries":[{"address":"https://example.com/a","title":"A","pageState":"state"}],"index":0}`);
+
+    Assert.areEqual(JSON.stringify([{ url: "https://example.com/a", title: "A" }]), JSON.stringify(read.history.entries));
+  }
+
+  @TestMethod
   public refusesTextThatIsNoSession(): void {
     Assert.throws(() => WebViewSavedSession.parse("{\"entries\":[{\"address\":1}],\"index\":0}"), JsonException);
   }

@@ -34,6 +34,7 @@ import type { IWebViewMouseEvent } from "../../src/interfaces/i-web-view-mouse-e
 import type { IWebViewPermissionRequest } from "../../src/interfaces/i-web-view-permission-request.js";
 import type { IWebViewPointerEvent } from "../../src/interfaces/i-web-view-pointer-event.js";
 import type { IWebViewRequest } from "../../src/interfaces/i-web-view-request.js";
+import { FakeFormPage } from "../fixtures/fake-form-page.fixture.js";
 import { FakePopUpWindow } from "../fixtures/fake-pop-up-window.fixture.js";
 import { FakePreventableEvent } from "../fixtures/fake-preventable-event.fixture.js";
 import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
@@ -105,7 +106,8 @@ class OpenWebViewHarness {
 
   private markLost: () => void = () => undefined;
 
-  public constructor(declaration: WebViewDeclaration, platform: string = "linux", saved: WebViewSavedSession | null = null, reportsRequestEnds: boolean = true) {
+  public constructor(declaration: WebViewDeclaration, platform: string = "linux", saved: WebViewSavedSession | null = null, reportsRequestEnds: boolean = true,
+    isKept: boolean = !Object.isNull(saved)) {
     this.session = new FakeWebViewSession(true, reportsRequestEnds);
     this.lost = new Promise(resolve => {
       this.markLost = () => {
@@ -122,7 +124,7 @@ class OpenWebViewHarness {
         this.onInput();
       }, new WebViewRefusedPage("Browser", () => this.appearance), t => this.logs.push(t), () => this.windowTop,
       new WebViewFiltering("1", declaration.filter, this.filterCaller, t => this.logs.push(t)), false,
-      new WebViewSessionKeeper(this.record, saved, (t, signal) => this.waits.waitAsync(t, signal)),
+      new WebViewSessionKeeper(isKept ? this.record : null, saved, (t, signal) => this.waits.waitAsync(t, signal)),
       new WebViewPrivacyGuard("1", () => this.privacy, (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)),
       new WebViewPrintGuard("1", "key-1", (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)), t => this.popUps.push(t), this.pressOrder);
   }
@@ -6389,7 +6391,7 @@ export class OpenWebViewTests {
 
   @TestMethod
   public async savesItsHistoryAndScrollAfterAPageCommitsOrAPersonsInputAndAtItsEnd(): Promise<void> {
-    const harness = await OpenWebViewTests.showAsync();
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
     OpenWebViewTests.scrolled(harness.contents, 0, 40);
 
     harness.waits.elapse(2000);
@@ -6412,10 +6414,31 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async savesAgainLaterWhenThePageChangedWhileItsFormsWereRead(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    const page = new FakeFormPage(harness.contents);
+    let reads = 0;
+    page.onRead = () => {
+      reads += 1;
+      if (reads === 1)
+        page.main.loader = "load-2";
+    };
+
+    harness.waits.elapse(2000);
+    await OpenWebViewTests.drainAsync();
+    const changed = `${reads} ${harness.record.lastWrite}`;
+    harness.waits.elapse(2000);
+    await Condition.waitAsync(() => harness.record.writes.length === 1);
+
+    Assert.areEqual("1 none", changed);
+    Assert.areEqual("https://example.com/a 0 null", harness.record.lastWrite);
+  }
+
+  @TestMethod
   @TestData(false)
   @TestData(true)
   public async savesNothingWhenItsPageIsGoneOnceTheSaveIsDueOrWhileItReadsTheScroll(isReading: boolean): Promise<void> {
-    const harness = await OpenWebViewTests.showAsync();
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
     const metrics = Promise.withResolvers<unknown>();
     let reads = 0;
     harness.contents.debugger.replies.set("Page.getLayoutMetrics", () => {
@@ -6453,7 +6476,7 @@ export class OpenWebViewTests {
 
   @TestMethod
   public async savesNoEntryFromBeforeAClearThatCameWhileAFailedPageShowed(): Promise<void> {
-    const harness = await OpenWebViewTests.showAsync();
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
     harness.contents.show("https://example.com/b");
     harness.contents.showError("https://example.com/c");
 
@@ -6466,7 +6489,7 @@ export class OpenWebViewTests {
 
   @TestMethod
   public async savesAPageFromBeforeAClearAgainOnceTheViewVisitsIt(): Promise<void> {
-    const harness = await OpenWebViewTests.showAsync();
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
 
     harness.open.clearProfile();
     harness.contents.show("https://example.com/login");
@@ -6508,7 +6531,7 @@ export class OpenWebViewTests {
   @TestData(false)
   @TestData(true)
   public async savesNoEntryOfAMovedViewWhoseProfileWasClearedBeforeOrWhileItsNewPageRestoredThem(isRestoring: boolean): Promise<void> {
-    const harness = await OpenWebViewTests.showAsync();
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
     const fresh = OpenWebViewTests.rendererless();
     const restored = Promise.withResolvers<void>();
     fresh.restoreAnswer = () => restored.promise;
@@ -6530,7 +6553,7 @@ export class OpenWebViewTests {
 
   @TestMethod
   public async logsThatItCouldntReadItsHistoryForASaveAndSavesAgainAfterTheNextChange(): Promise<void> {
-    const harness = await OpenWebViewTests.showAsync();
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
     harness.contents.historyFailure = new Error("The page is gone.");
 
     harness.waits.elapse(2000);
@@ -6565,8 +6588,8 @@ export class OpenWebViewTests {
     return OpenWebViewTests.showAsync(OpenWebViewTests.SITE_USE);
   }
 
-  private static async showAsync(declaration: WebViewDeclaration = OpenWebViewTests.DECLARATION): Promise<OpenWebViewHarness> {
-    const harness = await new OpenWebViewHarness(declaration).startAsync();
+  private static async showAsync(declaration: WebViewDeclaration = OpenWebViewTests.DECLARATION, isKept: boolean = false): Promise<OpenWebViewHarness> {
+    const harness = await new OpenWebViewHarness(declaration, "linux", null, true, isKept).startAsync();
     harness.open.setAllowedOrigins(["https://example.com"]);
     harness.session.addresses.set("example.com", ["93.184.216.34"]);
     harness.contents.show("https://example.com/a");

@@ -18,7 +18,7 @@ export class FakeWebViewDebugger implements IWebViewDebugger {
   public readonly versions: string[] = [];
   public readonly sent: SentDebuggerCommand[] = [];
   public readonly framed: string[] = [];
-  public readonly replies: Map<string, (params: object) => Promise<unknown>> = new Map();
+  public readonly replies: Map<string, (params: object, sessionId?: string) => Promise<unknown>> = new Map();
   public isRefusingAttach: boolean = false;
   public detaches: number = 0;
 
@@ -45,7 +45,7 @@ export class FakeWebViewDebugger implements IWebViewDebugger {
     if (sessionId.length > 0)
       this.framed.push(`${sessionId} ${method}`);
     this.sent.push(new SentDebuggerCommand(method, params));
-    return this.replies.get(method)?.(params) ?? Promise.resolve({});
+    return this.replies.get(method)?.(params, sessionId) ?? Promise.resolve({});
   }
 
   public on(event: string, listener: (...values: never[]) => void): this {

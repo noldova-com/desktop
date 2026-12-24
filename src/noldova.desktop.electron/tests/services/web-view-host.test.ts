@@ -3431,7 +3431,7 @@ export class WebViewHostTests {
 
       Assert.isTrue(isTwin);
       Assert.areEqual("1,0,1,0", [kept, closed, saved, await third.filesAsync()].join(","));
-      Assert.areEqual("restore 0 https://example.com/a state of https://example.com/a", restored.contents.calls[0]);
+      Assert.areEqual("restore 0 https://example.com/a ", restored.contents.calls[0]);
       Assert.areEqual("load https://example.com/home", plain.contents.calls[0]);
       Assert.areEqual("load https://example.com/b", last.contents.calls[0]);
       Assert.areEqual(String.empty, [...first.logs, ...second.logs, ...third.logs].join("|"));

@@ -156,6 +156,24 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   Back and Forward to a restored entry are judged as any other navigation.
 - The main process saves the session two seconds after the page commits a navigation or a person's input, and when the window closes or the app quits.
   It keeps the 50 entries around the current one; a session over 1 MiB keeps only its current page's address, title and scroll position, and a module keeps its 200 last saved sessions.
+- **Passwords and cards are never written.**
+  The text of a page's form fields is kept only while Noldova Desktop knows that no document of that page, its frames included, held a secret; otherwise the entry keeps its address, title and scroll position alone.
+  - A secret is a field with text in it that is or was a password field, says in its `autocomplete`, name, id, label or placeholder that it takes a password, a one-time code, a card number or a security code, masks its text, or holds 13 to 19 digits that pass a card number's check, also over several fields in a row; boxes for one character each count as a code.
+    The words for a card number and a security code are known in eleven languages.
+  - A script in a world of its own watches each frame from its start, looks into open shadow roots, and tells the main process only "secret" or "clean", never a text.
+    Before each save the main process asks every frame, so text that a page's script filled in counts too.
+  - A page or frame that a form's POST loaded counts as a secret, since its state holds what was sent.
+    A page that a server sends the form on to with status 303 is loaded by a GET, so it doesn't count.
+  - Where it can't tell, no new text is kept: a frame that doesn't answer within a second, a page that was there before the script, a request it didn't see, such as one a service worker answered, a custom form element whose shadow root is closed or shows no field, or a frame of the page's own markup that was removed before it answered.
+    Frames that a page's script adds and removes change nothing.
+  - An entry gets its state only from a save made while it was the one on show; once the page is left, only what was judged then is written again.
+    So the last seconds of typing before a page is left, a window closes or the app quits can be missing after a restart.
+  - A page that held a secret once loses the text of all its entries, and what was typed there stays unkept for the view's life.
+    What was kept of it before goes with the next save, which Noldova Desktop makes within seconds of the secret.
+  - A file carries the version of this rule, and the states in a file of an older version are dropped when it is read.
+  - What this can't see: text in any other field can be kept, also when it's a password, or a card number the check doesn't show.
+    A one-time code in one plain field that doesn't say so isn't recognized, nor is a secret that a page's script fills in and takes out again between two saves.
+    What a page itself puts into its address or its `history.state` is kept, as in any browser.
 - A session lives in its profile's folder, encrypted with the system's secret storage, since a page's state can hold what a person typed.
   Where the system protects no secrets, as on a Linux desktop without a keyring, nothing is kept, and the main log says so once.
   No window, module or page can read one.

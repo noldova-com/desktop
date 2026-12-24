@@ -8,7 +8,7 @@
 
 import { once } from "node:events";
 import { readdir } from "node:fs/promises";
-import { createServer, type Server } from "node:http";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -38,19 +38,19 @@ export class WebViewSessionsFixture {
   private readonly mainProcess: MainProcessFixture;
   private readonly server: Server;
 
-  private constructor(mainProcess: MainProcessFixture) {
+  private constructor(mainProcess: MainProcessFixture, respond: (request: IncomingMessage, response: ServerResponse) => boolean) {
     this.mainProcess = mainProcess;
     this.server = createServer((request, response) => {
       const address = request.url ?? String.empty;
       if (address === WebViewSessionsFixture.BROKEN_PATH)
         request.socket.destroy();
-      else
+      else if (!respond(request, response))
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": "sandbox allow-scripts allow-same-origin allow-forms" }).end(WebViewSessionsFixture.PAGES.get(address) ?? WebViewSessionsFixture.FIRST_PAGE);
     });
   }
 
-  public static async startAsync(mainProcess: MainProcessFixture): Promise<WebViewSessionsFixture> {
-    const fixture = new WebViewSessionsFixture(mainProcess);
+  public static async startAsync(mainProcess: MainProcessFixture, respond: (request: IncomingMessage, response: ServerResponse) => boolean = () => false): Promise<WebViewSessionsFixture> {
+    const fixture = new WebViewSessionsFixture(mainProcess, respond);
     fixture.server.listen(0, WebViewSessionsFixture.HOST);
     await once(fixture.server, "listening");
     return fixture;
@@ -99,7 +99,7 @@ export class WebViewSessionsFixture {
   public async waitForViewsAsync(): Promise<void> {
     const window = this.mainProcess.window;
     await expect(window.locator("[data-fixture-content=pages-view-1]")).toHaveAttribute("data-view", /./);
-    await PageBridgeFixture.payloadAsync(window, "pages.allow", [this.origin]);
+    await PageBridgeFixture.payloadAsync(window, "pages.allow", [this.origin, this.otherOrigin]);
   }
 
   public async navigateAsync(page: string): Promise<void> {
@@ -128,7 +128,11 @@ export class WebViewSessionsFixture {
     await expect(this.title).toHaveText("Second");
   }
 
-  private get origin(): string {
+  public get otherOrigin(): string {
+    return this.origin.replace(WebViewSessionsFixture.HOST, "localhost");
+  }
+
+  public get origin(): string {
     const address = this.server.address();
     if (Object.isNull(address) || Object.isString(address))
       throw new Error("The test server is not listening on a port.");
