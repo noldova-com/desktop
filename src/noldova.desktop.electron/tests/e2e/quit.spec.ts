@@ -141,7 +141,9 @@ test.describe("quitting while a module works", () => {
     await expect(wait).toBeFocused();
     expect(await content.evaluate(t => [t instanceof HTMLElement ? t.inert : null, t.getAttribute("aria-hidden")])).toEqual([true, "true"]);
     await window.keyboard.press("Tab");
-    expect(await asking.evaluate(t => t.contains(document.activeElement) && document.activeElement !== t)).toBe(true);
+    await expect(asking.getByRole("button", { name: "Close", exact: true })).toBeFocused();
+    await window.keyboard.press("Shift+Tab");
+    await expect(wait).toBeFocused();
     await window.keyboard.press("Escape");
     await expect(asking).toHaveCount(0);
 
