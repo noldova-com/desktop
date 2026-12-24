@@ -96,7 +96,7 @@ export class UpdateRestart {
       join(this.logsFolder, Resources.restartErrorFile));
     const question = new UpdateWorkQuestion(() => this.findPromptAsync());
     const stop = new UpdateStop(this.installation, this.presence, (t, onChange, onResumed) => this.connector.connectAsync(t, onChange, onResumed),
-      question, this.process.processId, RuntimeBuild.identity.productVersion, Date.now, delay, restart, this.log);
+      question, this.process.processId, RuntimeBuild.identity.productVersion, Date.now, (t, signal) => delay(t, undefined, { signal }), restart, this.log);
     const ended = Promise.withResolvers<void>();
     this.restarting = ended.promise;
     this.question = question;

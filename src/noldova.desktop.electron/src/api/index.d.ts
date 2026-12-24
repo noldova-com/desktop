@@ -595,7 +595,8 @@ export declare class UpdateStop {
    * @param processId The coordinating main process's process id.
    * @param productVersion The coordinating main process's product version.
    * @param now Reads the current time, in milliseconds.
-   * @param wait Resolves after the given number of milliseconds.
+   * @param wait Resolves after the given number of milliseconds; the signal, when given, ends the wait early once nothing
+   * waits for it anymore.
    * @param restart Starts the replaced AppImage once this main process has exited, or `null` when the main process does not run
    * from an AppImage.
    * @param log Records a barrier that could not be removed after the update stopped, even when tried again a second
@@ -613,7 +614,7 @@ export declare class UpdateStop {
    *   const restart = AppImageRestart.find(process.platform, process.env, process.execPath, process.argv.slice(1), new ChildProcessStarter(), process.pid, errorFile);
    *   return new UpdateStop(
    *     installation, ProcessPresence.create(process.platform), () => Promise.resolve(null), new UpdateWorkQuestion(() => Promise.resolve(null)),
-   *     process.pid, "0.2.0", Date.now, t => delay(t), restart, console.error);
+   *     process.pid, "0.2.0", Date.now, (t, signal) => delay(t, undefined, { signal }), restart, console.error);
    * }
    * ```
    */
@@ -625,7 +626,7 @@ export declare class UpdateStop {
     processId: number,
     productVersion: string,
     now: () => number,
-    wait: (milliseconds: number) => Promise<void>,
+    wait: (milliseconds: number, signal?: AbortSignal) => Promise<void>,
     restart: AppImageRestart | null,
     log: (text: string) => void,
     backUpAsync?: (dataDirectory: string) => Promise<unknown>);

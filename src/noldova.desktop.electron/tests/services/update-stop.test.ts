@@ -43,7 +43,7 @@ export class UpdateStopTests {
   private readonly lines: string[] = [];
   private readonly changes: Map<string, () => void> = new Map();
   private readonly resumes: Map<string, () => void> = new Map();
-  private onWait: ((milliseconds: number) => Promise<void> | undefined) | undefined;
+  private onWait: ((milliseconds: number, signal?: AbortSignal) => Promise<void> | undefined) | undefined;
   private time: number = 0;
   private onConnect: ((dataDirectory: string) => Promise<void>) | undefined;
 
@@ -267,9 +267,11 @@ export class UpdateStopTests {
       this.report(first, ["A reply"], ["A command"], ["A command"], []);
       this.asker.answer = QuitChoice.Wait;
       const givenUp = Promise.withResolvers<void>();
-      this.onWait = t => {
+      const signals: (AbortSignal | undefined)[] = [];
+      this.onWait = (t, signal) => {
         if (t !== 10_000)
           return undefined;
+        signals.push(signal);
         givenUp.resolve();
         return new Promise<void>(() => undefined);
       };
@@ -280,11 +282,14 @@ export class UpdateStopTests {
       this.resumes.get(first)?.();
       await setImmediate();
       const askedBefore = this.asker.asked.length;
+      const isEnded = signals[0]?.aborted;
       this.resumes.get(second)?.();
       const result = await running;
 
       Assert.isFalse(isHeld);
       Assert.areEqual(1, askedBefore);
+      Assert.areEqual(false, isEnded);
+      Assert.areEqual(true, signals[0]?.aborted);
       Assert.areEqual(2, this.asker.asked.length);
       Assert.isTrue(result.isHandedOff);
     });
@@ -888,10 +893,10 @@ export class UpdateStopTests {
       UpdateStopTests.SELF,
       "0.2.0",
       () => this.time,
-      t => {
+      (t, signal) => {
         this.waits.push(t);
         this.time += t;
-        return this.onWait?.(t) ?? Promise.resolve();
+        return this.onWait?.(t, signal) ?? Promise.resolve();
       },
       restart,
       t => this.lines.push(t),

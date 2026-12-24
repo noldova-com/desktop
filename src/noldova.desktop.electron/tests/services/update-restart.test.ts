@@ -254,13 +254,14 @@ export class UpdateRestartTests {
     const target = new FakeRuntimeConnection();
     target.answers.set("desktop.update", Response.success("r", new UpdateReady([], []).toJson()));
     target.answers.set("desktop.work", Response.success("r", { descriptions: ["Indexing the project"], sequence: 1 }));
+    target.answers.set("desktop.stop", Response.failure("r", new Failure(FailureCode.Internal, "The runtime is stopping.")));
     await UpdateRestartTests.restartToUpdateAsync("linux", handoff, async electron => {
       const window = MainProcessStartFixture.firstWindow(electron);
       await Condition.waitAsync(() => UpdateRestartTests.quitQuestions(window).length === 1);
       target.answers.set("desktop.work", Response.success("r", { descriptions: ["Indexing the project", "Saving the notes"], sequence: 2 }));
 
       electron.ipcMain.invoke("desktop:quitAnswer", MainProcessStartFixture.trustedEvent("linux"), "Stop");
-      await Condition.waitAsync(() => target.calls.includes("desktop.stop"));
+      await Condition.waitAsync(() => window.webContents.sent.some(t => t[0] === "desktop:updateFailure"));
 
       Assert.areEqual(JSON.stringify({ policy: "StopWork" }), JSON.stringify(target.payloads[target.calls.indexOf("desktop.stop")]));
       Assert.isNull(UpdateRestartTests.quitQuestions(window).at(-1));

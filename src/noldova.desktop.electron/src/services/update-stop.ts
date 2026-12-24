@@ -35,7 +35,7 @@ export class UpdateStop {
   private readonly processId: number;
   private readonly productVersion: string;
   private readonly now: () => number;
-  private readonly wait: (milliseconds: number) => Promise<void>;
+  private readonly wait: (milliseconds: number, signal?: AbortSignal) => Promise<void>;
   private readonly restart: AppImageRestart | null;
   private readonly log: (text: string) => void;
   private readonly backUpAsync: (dataDirectory: string) => Promise<unknown>;
@@ -50,7 +50,7 @@ export class UpdateStop {
     processId: number,
     productVersion: string,
     now: () => number,
-    wait: (milliseconds: number) => Promise<void>,
+    wait: (milliseconds: number, signal?: AbortSignal) => Promise<void>,
     restart: AppImageRestart | null,
     log: (text: string) => void,
     backUpAsync: (dataDirectory: string) => Promise<unknown> = t => UpdateBackup.createAsync(new DataDirectory(t))) {
@@ -229,7 +229,9 @@ export class UpdateStop {
 
   private async letGoAsync(): Promise<void> {
     await this.releaseAsync();
-    await Promise.race([Promise.all([...this.held.values()].map(t => t.promise)), this.wait(Resources.updateResumeWait)]);
+    const resumed = new AbortController();
+    await Promise.race([Promise.all([...this.held.values()].map(t => t.promise)), this.wait(Resources.updateResumeWait, resumed.signal)]);
+    resumed.abort();
   }
 
   private async prepareAsync(target: IUpdateTarget): Promise<readonly UpdateProcess[]> {
