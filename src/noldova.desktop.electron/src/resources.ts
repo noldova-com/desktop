@@ -418,6 +418,7 @@ export class Resources {
     + "'hidden', 'image', 'radio', 'range', 'reset', 'submit'].includes(element.type); })()";
   public static readonly menuFocusTimeout: number = 1000;
   public static readonly webViewScrollReadTimeout: number = 500;
+  public static readonly webViewFocusEndTimeout: number = 250;
   public static readonly webViewSessionKeyPattern: RegExp = /^[A-Za-z0-9_-]{1,64}$/;
   public static readonly webViewSessionsFolder: string = "noldova-web-view-sessions";
   public static readonly webViewSessionExtension: string = ".session";
@@ -593,6 +594,7 @@ export class Resources {
   public static readonly requestField: string = "request";
   public static readonly isRedirectField: string = "isRedirect";
   public static readonly frameIdField: string = "frameId";
+  public static readonly loaderIdField: string = "loaderId";
   public static readonly frameTreeField: string = "frameTree";
   public static readonly frameField: string = "frame";
   public static readonly parentIdField: string = "parentId";
