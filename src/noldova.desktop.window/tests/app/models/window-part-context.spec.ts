@@ -25,6 +25,7 @@ import { FileSaveOutcome } from "../../../src/app/enums/file-save-outcome";
 import { WebViewClosedException } from "../../../src/app/exceptions/web-view-closed.exception";
 import { WindowPartAccessException } from "../../../src/app/exceptions/window-part-access.exception";
 import { CommandContribution } from "../../../src/app/models/command-contribution";
+import { Confirmation } from "../../../src/app/models/confirmation";
 import { StatusBarSide } from "../../../src/app/enums/status-bar-side";
 import type { IFilePathChoiceOptions } from "../../../src/app/interfaces/i-file-path-choice-options";
 import type { IWindowPart } from "../../../src/app/interfaces/i-window-part";
@@ -1090,6 +1091,34 @@ describe("WindowPartContext", () => {
     expect(host.calls).toEqual(["palette 1", "palette 2", "close palette 1", "palette 3", "close palette 2", "refresh"]);
   });
 
+  it("asks the person through the host, and answers what they answered", async () => {
+    const confirmed = context.confirmAsync(new Confirmation("Delete one?", "It is deleted for good.", "Delete it"));
+    host.answerQuestion(true);
+    const first = await confirmed;
+    const cancelled = context.confirmAsync(new Confirmation("Delete two?", "It is deleted for good.", "Delete it"));
+    host.answerQuestion(false);
+
+    expect([first, await cancelled]).toEqual([true, false]);
+    expect(host.calls.filter(t => t.startsWith("confirm"))).toEqual(["confirm Delete one?", "confirm Delete two?"]);
+  });
+
+  it("closes a question still open when it is withdrawn, which answers no, and asks nothing afterwards", async () => {
+    const question = new Confirmation("Delete one?", "It is deleted for good.", "Delete it");
+    const asked = context.confirmAsync(question);
+    context.withdraw();
+
+    expect([await asked, await context.confirmAsync(question)]).toEqual([false, false]);
+    expect(host.calls).toEqual(["confirm Delete one?", "close Delete one?", "refresh"]);
+  });
+
+  it("rejects with what the host fails with, and leaves nothing to close", async () => {
+    vi.spyOn(host, "confirmAsync").mockRejectedValue(new Error("no dialog"));
+
+    await expect(context.confirmAsync(new Confirmation("Delete one?", "It is deleted for good.", "Delete it"))).rejects.toThrowError("no dialog");
+    context.withdraw();
+    expect(host.calls).toEqual(["refresh"]);
+  });
+
   it("creates no palette whose component loads after its part is withdrawn, and answers null", async () => {
     let release: () => void = () => undefined;
     const late = context.openBelowWindowRowAsync(() => new Promise<typeof ListComponent>(resolve => {
@@ -1469,6 +1498,19 @@ describe("WindowPartContext", () => {
     expect(host.checks.size).toBe(0);
   });
 
+  it("sets and removes the line of its own declared settings only, and removes what it set when withdrawn", () => {
+    context.setSettingNote("notes.sync", "Last synced at noon.");
+    context.setSettingNote("notes.sync", null);
+    context.setSettingNote("notes.sync", "Last synced at one.");
+
+    expect(() => context.setSettingNote("tasks.sync", null)).toThrowError(WindowPartAccessException);
+    expect(() => context.setSettingNote("notes.other", null)).toThrowError("The module notes does not declare the setting notes.other.");
+    context.withdraw();
+    context.withdraw();
+    expect(host.calls.filter(t => t.startsWith("note "))).toEqual(["note notes.sync Last synced at noon.", "note notes.sync none", "note notes.sync Last synced at one.",
+      "note notes.sync none"]);
+  });
+
   it("sets and clears a badge on its own declared views only, and clears what it set when withdrawn", () => {
     context.setViewBadge("notes.list", new ViewBadge(3, "3 unread"));
     context.setViewBadge("notes.list", null);
@@ -1674,6 +1716,7 @@ describe("WindowPartContext", () => {
     ["provideMenuCount", t => t.provideMenuCount("notes.recentMenu", () => null), () => host.countProviders.size],
     ["provideSettingOptions", t => t.provideSettingOptions("notes.model", () => []), () => host.optionProviders.size],
     ["provideSettingCheck", t => t.provideSettingCheck("notes.sites", () => null), () => host.checks.size],
+    ["setSettingNote", t => t.setSettingNote("notes.sync", "Last synced at noon."), () => 0],
     ["setViewBadge", t => t.setViewBadge("notes.list", new ViewBadge(3, "3 unread")), () => 0],
     ["markWorking", t => t.markWorking("notes.note", "1"), () => 0],
     ["markWaiting", t => t.markWaiting("notes.note", "1"), () => 0],

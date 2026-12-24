@@ -14,7 +14,7 @@
     "notifications": ["clock.alarm", "clock.sync"],
     "views": ["clock.face"],
     "statusBarItems": ["clock.ticks"],
-    "settings": ["clock.tickStep", "clock.enabled"],
+    "settings": ["clock.tickStep", "clock.volume", "clock.enabled"],
     "cliCommands": ["clock.showTime"]
   }
 }

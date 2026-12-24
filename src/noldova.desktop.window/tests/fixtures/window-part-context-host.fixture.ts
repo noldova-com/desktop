@@ -34,6 +34,7 @@ import type { IOwnedWebView } from "../../src/app/interfaces/i-owned-web-view";
 import type { IWindowPalette } from "../../src/app/interfaces/i-window-palette";
 import type { IWindowPartContext } from "../../src/app/interfaces/i-window-part-context";
 import type { IWindowPartHost } from "../../src/app/interfaces/i-window-part-host";
+import type { Confirmation } from "../../src/app/models/confirmation";
 import type { DocumentHeading } from "../../src/app/models/document-heading";
 import { IssuedFileGrant } from "../../src/app/models/issued-file-grant";
 import { IssuedFileGrants } from "../../src/app/models/issued-file-grants";
@@ -56,6 +57,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public readonly docks: WritableSignal<DockSide | null> = signal(null);
   public readonly groups: WritableSignal<string | null> = signal(null);
   public readonly looks: DocumentLookFixture[] = [];
+  public answerQuestion: (isConfirmed: boolean) => void = () => undefined;
   public readonly agentControl: WritableSignal<AgentControlState | null> = signal(null);
   public readonly maximizedDock: WritableSignal<DockSide | null> = signal(null);
   public readonly timeFormats: TimeFormatService = new FakeTimeFormats().service;
@@ -82,6 +84,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public isDownloadActed: boolean = true;
   public readonly dynamicSettings: Set<string> = new Set(["notes.model"]);
   public readonly optionProviders: Map<string, (values: JsonObject) => readonly SettingOption[] | null> = new Map();
+  public readonly settings: Set<string> = new Set(["notes.sync"]);
   public readonly checkedSettings: Set<string> = new Set(["notes.sites"]);
   public readonly checks: Map<string, (value: string) => string | null> = new Map();
   public readonly viewListeners: Set<FakeNamedListener<(instance: string) => void>> = new Set();
@@ -340,6 +343,17 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     return Promise.resolve();
   }
 
+  public confirmAsync(question: Confirmation, signal: AbortSignal): Promise<boolean> {
+    this.calls.push(`confirm ${question.title}`);
+    return new Promise(resolve => {
+      this.answerQuestion = resolve;
+      signal.addEventListener("abort", () => {
+        this.calls.push(`close ${question.title}`);
+        resolve(false);
+      });
+    });
+  }
+
   public openBelowWindowRow<T>(context: IWindowPartContext, component: Type<T>): IWindowPalette<T> | null {
     const index = this.paletteContexts.push(context);
     this.calls.push(`palette ${index}`);
@@ -455,6 +469,14 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public changeSetting(change: SettingChange): void {
     for (const listener of this.settingListeners)
       listener(change);
+  }
+
+  public declaresSetting(setting: string): boolean {
+    return this.settings.has(setting);
+  }
+
+  public setSettingNote(setting: string, note: string | null): void {
+    this.calls.push(`note ${setting} ${note ?? "none"}`);
   }
 
   public setViewBadge(view: string, badge: ViewBadge | null): void {

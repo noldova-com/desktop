@@ -72,6 +72,37 @@ describe("ModuleActionsComponent", () => {
     }
   });
 
+  it("offers the backup its module can be restored from before the other actions", async () => {
+    await renderAsync();
+    const withoutBackup = DomFixture.host(fixture).querySelector(".nol-module-restore");
+    fixture.componentRef.setInput("module", new ModuleStatus("clock", "0.0.1", "Clock", "Tells the time.", [], new Map(), ModuleState.Failed,
+      "Clock's database is damaged.", null, [], null, "2026-12-22T09:05:00.000Z"));
+    await fixture.whenStable();
+
+    const buttons = [...DomFixture.host(fixture).querySelectorAll("button")];
+
+    expect(withoutBackup).toBeNull();
+    expect([buttons.length, buttons[0]?.classList.contains("nol-module-restore")]).toEqual([4, true]);
+  });
+
+  it("opens the backups folder from beside the backup's button, and reports a failure", async () => {
+    await renderAsync();
+    fixture.componentRef.setInput("module", new ModuleStatus("clock", "0.0.1", "Clock", "Tells the time.", [], new Map(), ModuleState.Failed,
+      "Clock's database is damaged.", null, [], null, "2026-12-22T09:05:00.000Z"));
+    await fixture.whenStable();
+    const folder = DomFixture.oneOf(DomFixture.host(fixture), ".nol-module-restore-folder", HTMLButtonElement);
+
+    folder.click();
+    await vi.waitFor(() => expect(bridge.backupsFolderOpens).toBe(1));
+    await settleAsync();
+    bridge.backupsFolderOpened = Promise.reject(new Error("The bridge closed."));
+    folder.click();
+    await vi.waitFor(() => expect(errors.length).toBe(1));
+
+    expect(folder.querySelector("span:last-of-type")?.textContent).toContain("Open backups folder");
+    expect(bridge.backupsFolderOpens).toBe(2);
+  });
+
   it("has the main process copy the details with the platform and the module's id, state and cause, and says Copied for a while", async () => {
     await renderAsync();
     vi.useFakeTimers();

@@ -158,6 +158,7 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   During startup the runtime writes its process id, a count and the current operation to `logs/start-progress.txt`, and removes the file after publishing discovery or stopping.
   It renames the file before deleting it: Windows refuses to open a file that is being deleted, and the launcher would take that for a failure.
   The launcher checks at least once a second.
+  A restore of a backup reports once a second as long as it runs, through its copy and its full checks, so it is waited for however large the database is.
   A copy reports each 1,024 pages, writing at most once a second except when the operation changes.
   A separate worker runs the full SQLite integrity check on the read-only temporary online copy; a clone is checked after the start instead.
   The launcher waits without a deadline while the runtime owns the directory, its process is alive and the check has its own permission file beside the progress file.
@@ -312,6 +313,7 @@ A runtime part starts a program only through its context, and the runtime, not t
   Two facts from Windows tell it apart, never a name: which process hosts a program's console, and whether the program was built as a console or a windowed program.
   So a windowed app that stays off the console keeps running, and so does a console program in a window that `start` opened, one that let go of the console, and one started with a hidden window, as Node's `windowsHide` starts it, since that gives it a hidden console of its own.
   A console program that is still starting has no console yet: the stop waits for it within the same grace period, 3 seconds at most, and ends it when it still has none by then.
+  Windows itself breaks off the start of a program when the shell that starts it ends at that moment, so a window that was only just opening can go with the terminal.
   When Windows doesn't tell how a program was built, as for one that has just ended, it counts as an app and keeps running, because ending an app can lose unsaved work.
   A shell that exits by itself isn't asked, since its console's host can't be told for certain any more.
   After a crash the system closes the program's own job, which ends the program, and the closing pseudo console ends the console programs attached to it; what the program started without the pseudo console, a windowed or detached app or a program given a hidden console of its own, as Node's `windowsHide` gives one, keeps running.
@@ -339,6 +341,12 @@ A runtime part starts a program only through its context, and the runtime, not t
   A later attach takes the terminal over, and the earlier one's `detached` resolves, also when the later attach comes from another runtime, as two can be connected to the terminal host while one restarts: the terminal host tells the earlier runtime with `terminals.detached`.
   While nothing is attached, the program keeps running and its output is kept; on Windows the terminal host then answers the pseudo console's cursor-position and device-attribute queries, as a terminal would, so the program isn't held.
   `forgetPseudoTerminalAsync`, and `stopAsync` on a lasting pseudo-terminal, end its program, when it still runs, and drop it; a key the module doesn't hold rejects with `PseudoTerminalNotFoundException`.
+  The terminal host ends that program as the runtime ends any pseudo-terminal's, by the same rules and within the same grace period, so a program the shell started that ignores the hangup doesn't outlive the terminal.
+  When the shell has exited by itself, what it left on the terminal ends as after any pseudo-terminal's exit: at once after an exit with an error, and only when the terminal is forgotten or the app quits after a clean one.
+  What had to be ended by force, and why an end failed, is in the terminal host's log.
+  When forgetting or `stopAsync` can't end the program, its terminal stays held and the call is rejected.
+  When the runtime ends a module's terminals, one whose program couldn't be ended also stays held, the others still end, and the runtime's log names it.
+  When the app quits or updates, the terminal host lets every terminal go and stops, and only its log tells of a program that couldn't be ended.
   Listing, attaching and forgetting never start a terminal host: with none running, a module holds none.
   When the runtime stops, it lets go of its lasting pseudo-terminals and they keep running, except that quitting the whole app ends them all and stops the terminal host, unless the device setting `desktop.keepTerminalsOnQuit` keeps them, and an update always does, whatever the setting, since the terminal host runs the installed program.
   The app's own Quit, from its menu, its tray or its last window, and `noldova-desktop quit` both quit the whole app: the main process's stop request carries `quitsAll`, and the runtime ends the terminals at the stop that request starts; a main process that connects again before the runtime stops cancels it, so a later restart keeps them.
@@ -422,6 +430,7 @@ SQLite holds every durable record.
   The runtime reads each of these tables once, as it starts, and answers reads from memory; a table it can't read then is logged and read again when it is asked for, so it fails only its own requests.
   What a person or a module chose to keep, a setting, a secret or a remembered permission, is flushed by its own commit (FULL, with the drive's own cache on macOS), and is answered as saved only after that; a window's state and a recent command are answered at once.
   A setting is in effect at once, before it is saved; one that can't be saved goes back to the last saved value, its listeners hear that value, the request fails as `Internal`, and the runtime logs it.
+  When a client asked for the change, the runtime also posts `desktop.settingNotSaved`, one error that names every such setting and goes away once a later change of each is saved.
   A secret reads as its last saved value until the new one is on the disk, and a save or removal that fails says so.
   Remembered permissions follow [PERMISSIONS.md](PERMISSIONS.md#remembered-answers).
   The thread writes a revoked or denied permission first, then the programs' records, then everything else in the order the runtime got it, so two changes of the same thing are saved in the order they were made.
@@ -437,6 +446,11 @@ SQLite holds every durable record.
   The log can't start over while another connection reads in an open transaction, such as a backup, so it grows by what is written meanwhile; a connection that is only open doesn't hold it back.
   When the second thread fails or can't start, also as the runtime stops, the runtime logs why, and until the next start its own connection copies the log again and window state reaches the disk with the next save of a setting or that copy.
   When the runtime stops, it ends the programs, tries the permission changes it still owes once more, and waits for them, for every other change and, last, for one more try at the records it still owes; once a change other than a record fails there, it gives up what is left, so the waits don't add up, except that revoked and denied permissions already waiting are still tried unless the one that failed was one of them.
+  A change of a setting that a client sent before the stop is saved and answered before the runtime closes the connections, and the main process keeps its own open until the runtime has ended or the stop timeout has passed.
+  The rule that a failed change gives up what is left then holds from there on, and the permission changes it still owes are tried once more before those settings that wait.
+  When the runtime keeps running for another client, the main process closes its connection once those changes are answered, or after 5 seconds.
+  When such a change can't be saved as the app quits, the notification comes too late to be read: the window is closing, and it isn't kept for the next start, which shows the last saved value.
+  Only the log names the setting then, unless the runtime keeps running for another client, whose next window still shows the notification.
   Both threads then end, the second after a last flush, and the runtime's own connection closes last.
   A power loss while a database opens can roll back a migration, which the next start backs up for and applies again.
   A new database's file and log are flushed right after it opens, and the open doesn't wait for that flush: a thread of the runtime's runs a `FULL` checkpoint through its own connection, which flushes the log, moves it into the file and flushes the file.
@@ -462,6 +476,7 @@ SQLite holds every durable record.
   A module that can't start for it, from opening its database or from its activation, shows that sentence as its cause.
   The first time a module's database shows damage after the runtime started, the runtime posts `desktop.databaseDamaged`, also when the module can't start for it or catches the error itself, and writes the file, SQLite's text and the last checked backup to its log.
   When it can't look for that backup, it writes why, and the notice says nothing about one.
+  The notice says whether a backup that passed its check is ready, never its path, and with one it has the button Open backups folder; when the person can restore that database, it has Restore the backup too.
   Later damage in the same database posts and writes nothing more until the runtime starts again.
   The shell's own database throws SQLite's error as it is.
   A damaged `.backup-guard` file isn't damage of a database: the guard throws a `RuntimeException` that names its file, with SQLite's error as its cause, so a module with a pending migration keeps its general cause.
@@ -482,6 +497,9 @@ SQLite holds every durable record.
   While a backup still holds the guard, it removes nothing and says so in the log.
   The one to keep is the backup this start made for that database when its record matches it, or else the newest whose record still matches its file, by the time and then the position in its name; without such a backup, nothing of that kind is removed.
   Each verified backup gets a `-record` file beside it with its file's file system id, size and modification and change times, so a backup changed, cut short or put in its place since then never counts as the one to keep.
+  The record is written to a temporary file, `<name>-record.<uuid>.tmp`, flushed and only then put in its place in one step, never over another record.
+  A crash or a power loss therefore leaves no record or a whole one, and a temporary file left behind goes with the other leftovers of an interrupted backup.
+  A backup whose record is there but can't be read, as on a damaged drive, is never removed, and neither is one with a `-restored` or `-unreported` file, whatever its record says.
   When this start made none, a backup dated after the one to keep and without a matching record stays, and backups from before records existed go once a newer recorded one is kept.
   Only regular files count, so a folder or a link with a backup's name is never removed and never takes the place of a real backup.
   Backups dated ahead by a clock set wrong stay, except daily ones, which go once a later daily backup has passed its check.
@@ -512,8 +530,8 @@ SQLite holds every durable record.
   It is always SQLite's online copy, never a clone, since a copy that shares its blocks with the database is lost with them.
   The copy reads in one transaction, so it holds the database as it was when the copy began while the app goes on writing, and the write-ahead log grows meanwhile.
   The copy is flushed to the drive, and then the full integrity check runs on it, in a process of its own and one at a time with the other checks.
-  Only a copy that passes, and that nothing changed since the check began, gets its name and its record; once the record and the folder are flushed too, the other daily backups go, whatever date they have.
-  A daily backup without a whole record is one that a quit or a crash left unfinished: the next try removes it before it looks for room.
+  Only a copy that passes, and that nothing changed since the check began, gets its name and its record; once both are flushed too, the other daily backups go, whatever date they have.
+  A daily backup without a record is one that a quit or a crash left unfinished: the next try removes it before it looks for room.
   A daily backup never pushes out a migration's or an update's copy, nor they a daily one, and the seven days above never remove it.
   Before the copy, the drive needs room for the database and its log plus a tenth and 100 MB, on every system; between its steps, for what is left to copy plus 100 MB.
   When there is less, the copy stops, the older backup stays, the module can read why, and the next try comes an hour later, as after any other failure.
@@ -522,6 +540,50 @@ SQLite holds every durable record.
   While a module's daily backup is on, the copy made before a migration goes only once a daily backup made after it has passed its check; while it is off, the seven days alone decide.
   A daily backup that passes leaves an empty `<name>-covered` file beside each such copy that was there when it began, so a clock set back or ahead can't change which one came first.
   While the runtime stops, no such copy goes; the next good start decides again.
+- A person can restore a damaged module's newest checked backup, of any kind, when the module's part sets `settlesRestore`; only a window can ask for it, with `desktop.restoreDatabase`, never another module, the command line or an agent's tool.
+  While something runs, the request fails with `Conflict` and lists it, until a request names all of it as what the person agreed to stop.
+  Each piece of work has an id, and the agreement holds for those ids only: work that began later is asked about again, even with the same description.
+  The runtime looks once more in the moment it publishes the request, and nothing begins between that and its stop, so nobody's work ends unasked.
+  It first puts the backup's `<name>-restored` file on the disk, so nothing removes the backup from then on.
+  The runtime then writes the request beside the database, as `<module>.sqlite-restore`, and stops; the main process starts it again.
+  - Before the module opens its database, that start copies the backup beside the database, notes in the copy when the backup was made, checks the copy in full in a process of its own and flushes it to the disk.
+    Only then does it move the damaged database with its logs to the folder `<module>.sqlite-damaged-<timestamp>`, which it never removes, and give the copy the database's name.
+    The restore leaves the backup where it is, and its `<name>-restored` file keeps it, whether or not its record can be read, until the app has started well with the restored database on seven other days, counted as above.
+    Those days count from the moment the restore ended, which that file keeps, and none counts until 24 hours have passed since then.
+    After that it goes as any other of its kind does, since a daily backup that passed its check later holds everything it had.
+  - The request says how far the restore is, and each state is flushed to the disk before anything depends on it:
+
+    | State | What is where | The way on |
+    |---|---|---|
+    | `Asked` | The database and its side files are in place. | Protect the backup, make and check the copy, `<module>.sqlite-restoring-<timestamp>`, then record the old files and the copy as `Moving`; when that fails, leave the database as it is. |
+    | `Moving` | Each old file is in place or in the damaged folder; the copy is ready or already has the database's name. | Move the old files to the folder and give the copy the name; when that fails, `Returning`. |
+    | `Returning` | Each old file is in place or in the folder. | Remove the copy and move the old files back. |
+
+  - A database and its `-wal`, `-shm` and `-journal` files are one set.
+    From `Moving` on, the request holds the inode, size and time of the last change of every file of the old set and of the copy, and only a file with all three counts as that file.
+    Every other file in the database's place, at the copy's name or in the damaged folder goes with the others beside it to a folder of its own, `<module>.sqlite-found-<timestamp>`, so files of two databases are never put together.
+    That holds for an empty file at the copy's name too: when the app ended right after it created its copy and before the request named it, the next start can't prove the file its own and keeps it there.
+    The person is told of every such folder that holds a file.
+    The request names that folder and those files before the first of them moves, so a start after a cut-off finishes the move.
+    The person is told where they are with `desktop.databaseNotRestored`, before the request goes.
+  - A move gives the file a second name with a hard link, which fails when something has that name already, flushes the folder and then removes the first name.
+    Every try checks first that both names still belong to that file, and a move goes only where no file of another set is.
+    A folder that someone deleted meanwhile is made again.
+  - The request goes only once exactly the restored set, or exactly the old one, was seen in the database's place; until then nothing opens the module's database.
+    The runtime looks right before each try to remove the request, and once more after it went, and writes it again when anything else is there by then.
+    When a file that belongs to a set in a found folder is still at its old place, the module stays closed too, and the next start brings the set together.
+    When an old file can't be found any more on the way back, the old files stay in the damaged folder and the next start tries the restore again.
+  - A start that was cut off at any step goes on from the state it finds.
+    The copy is written through a handle that is first proven to belong to the file the restore created.
+    The request holds the copy's size and time before its check, so a copy that changed during the check isn't used and is kept in a folder of its own.
+    A start checks the copy it finds in full again first: that it is its own and unchanged, its migrations and its content.
+    A new request while a restore is in `Moving` or `Returning` changes nothing: the next start finishes the one under way.
+    A new request in `Asked` keeps the earlier one's timestamp and what it knows of its copy and of the files it moved.
+  - A request that can't be read keeps the module closed, and nothing is moved or removed.
+    A new one takes its place, except while a side file is there without its database, since the rest of its set is then in a folder beside it.
+  - A module whose part doesn't set `settlesRestore` stays closed, and says so, while a restore waits or a restored database isn't settled.
+  - A restore that fails, for too little space, a damaged backup, a file another program holds or any other reason, puts everything back, posts `desktop.databaseNotRestored` with the reason and lets the module open the database it had.
+  - The restored database's `restoredFrom` says when its backup was made until the module calls `settleRestored()`, in the same transaction as its own changes for a restore.
 - Related writes and their change records commit together in one database.
 
 | State | Owner |

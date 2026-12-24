@@ -40,3 +40,7 @@
   color: var(--nol-text-muted);
   overflow-wrap: anywhere;
 }
+
+.nol-module-failure-card-actions {
+  margin-top: var(--nol-space-1);
+}

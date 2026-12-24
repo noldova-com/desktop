@@ -109,4 +109,5 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--nol-space-2);
+  margin-top: var(--nol-space-1);
 }

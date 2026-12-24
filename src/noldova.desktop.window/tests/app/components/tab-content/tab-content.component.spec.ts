@@ -217,6 +217,7 @@ describe("TabContentComponent", () => {
     onPlaceShown: () => () => undefined,
     showInDialogAsync: () => Promise.resolve(),
     openBelowWindowRow: () => null,
+    confirmAsync: () => Promise.resolve(false),
     log: () => undefined,
     noteIcon: () => undefined,
     setTabWorking: () => undefined,
@@ -260,6 +261,8 @@ describe("TabContentComponent", () => {
     refreshSettingOptions: () => undefined,
     declaresCheckedSetting: () => false,
     provideSettingCheck: () => () => undefined,
+    declaresSetting: () => false,
+    setSettingNote: () => undefined,
     setViewBadge: () => undefined,
     refresh: () => undefined
   });

@@ -87,6 +87,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public isImageCopyAccepted: boolean = true;
   public imageCopyHold: Promise<void> = Promise.resolve();
   public logFolderOpens: number = 0;
+  public backupsFolderOpens: number = 0;
   public licensesOpens: number = 0;
   public commandInstalls: number = 0;
   public readonly quitAnswers: string[] = [];
@@ -94,6 +95,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public readonly errorsLogged: (readonly [string | null, string])[] = [];
   public readonly startupPhases: WrittenStartupPhase[] = [];
   public logFolderOpened: Promise<boolean> = Promise.resolve(true);
+  public backupsFolderOpened: Promise<boolean> = Promise.resolve(true);
   public licensesOpened: Promise<boolean> = Promise.resolve(true);
   public readonly links: string[] = [];
   public isLinkOpened: boolean = true;
@@ -307,6 +309,11 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public openLogFolder(): Promise<boolean> {
     this.logFolderOpens++;
     return this.logFolderOpened;
+  }
+
+  public openBackupsFolder(): Promise<boolean> {
+    this.backupsFolderOpens++;
+    return this.backupsFolderOpened;
   }
 
   public openLicenses(): Promise<boolean> {

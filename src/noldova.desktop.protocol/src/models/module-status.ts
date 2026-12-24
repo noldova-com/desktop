@@ -29,6 +29,7 @@ export class ModuleStatus {
   public readonly blockedBy: string | null;
   public readonly optionalDependencies: readonly string[];
   public readonly switchSetting: string | null;
+  public readonly restorableFrom: string | null;
 
   public constructor(
     id: string,
@@ -41,7 +42,8 @@ export class ModuleStatus {
     cause: string | null,
     blockedBy: string | null = null,
     optionalDependencies: readonly string[] = [],
-    switchSetting: string | null = null) {
+    switchSetting: string | null = null,
+    restorableFrom: string | null = null) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     if (!Resources.moduleVersionPattern.test(version))
       throw new ArgumentException(Resources.moduleVersionInvalid, Resources.versionField);
@@ -53,6 +55,8 @@ export class ModuleStatus {
       throw new ArgumentException(Resources.moduleBlockerInvalid, Resources.blockedByField);
     if ((state === ModuleState.Off && Object.isNull(switchSetting)) || (!Object.isNull(switchSetting) && String.isNullOrWhitespace(switchSetting)))
       throw new ArgumentException(Resources.moduleSwitchInvalid, Resources.switchSettingField);
+    if (!Object.isNull(restorableFrom) && (state !== ModuleState.Failed || Number.isNaN(Date.parse(restorableFrom))))
+      throw new ArgumentException(Resources.moduleRestorableInvalid, Resources.restorableFromField);
 
     this.id = id;
     this.version = version;
@@ -65,6 +69,7 @@ export class ModuleStatus {
     this.blockedBy = blockedBy;
     this.optionalDependencies = [...optionalDependencies];
     this.switchSetting = switchSetting;
+    this.restorableFrom = restorableFrom;
   }
 
   public static fromJson(value: unknown, path?: string): ModuleStatus {
@@ -82,7 +87,8 @@ export class ModuleStatus {
         reader.hasField(Resources.causeField) ? reader.readString(Resources.causeField) : null,
         reader.hasField(Resources.blockedByField) ? reader.readString(Resources.blockedByField) : null,
         reader.hasField(Resources.optionalDependenciesField) ? reader.readStringArray(Resources.optionalDependenciesField) : [],
-        reader.hasField(Resources.switchSettingField) ? reader.readString(Resources.switchSettingField) : null);
+        reader.hasField(Resources.switchSettingField) ? reader.readString(Resources.switchSettingField) : null,
+        reader.hasField(Resources.restorableFromField) ? reader.readString(Resources.restorableFromField) : null);
     });
   }
 
@@ -106,7 +112,8 @@ export class ModuleStatus {
       ...Object.isNull(this.cause) ? {} : { [Resources.causeField]: this.cause },
       ...Object.isNull(this.blockedBy) ? {} : { [Resources.blockedByField]: this.blockedBy },
       ...this.optionalDependencies.length === 0 ? {} : { [Resources.optionalDependenciesField]: [...this.optionalDependencies] },
-      ...Object.isNull(this.switchSetting) ? {} : { [Resources.switchSettingField]: this.switchSetting }
+      ...Object.isNull(this.switchSetting) ? {} : { [Resources.switchSettingField]: this.switchSetting },
+      ...Object.isNull(this.restorableFrom) ? {} : { [Resources.restorableFromField]: this.restorableFrom }
     };
   }
 }

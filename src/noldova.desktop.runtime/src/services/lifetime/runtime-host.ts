@@ -13,8 +13,8 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
 import {
-  type BuildIdentity, Failure, FailureCode, NotificationBroadcast, NotificationPost, NotificationSeverity, PreShellData, RuntimeHandover, SettingKey, ShellClients,
-  ShellEvents, ShellMethods, ShellNotifications
+  type BuildIdentity, CommandRun, Failure, FailureCode, NotificationAction, NotificationBroadcast, NotificationPost, NotificationSeverity, PreShellData,
+  QualifiedName, RuntimeHandover, SettingKey, ShellClients, ShellEvents, ShellMethods, ShellNotifications
 } from "@noldova/desktop.protocol";
 
 import { DataDirectoryState } from "../../enums/data-directory-state.js";
@@ -23,6 +23,7 @@ import { WindowStateKind } from "../../enums/window-state-kind.js";
 import { DataDirectoryOwnedException } from "../../exceptions/data-directory-owned.exception.js";
 import { DatabaseDamagedException } from "../../exceptions/database-damaged.exception.js";
 import { MethodFailureException } from "../../exceptions/method-failure.exception.js";
+import { RestoreUnsettledException } from "../../exceptions/restore-unsettled.exception.js";
 import { UpdateInProgressException } from "../../exceptions/update-in-progress.exception.js";
 import type { IIdleParticipant } from "../../interfaces/i-idle-participant.js";
 import { AppImageSource } from "../../models/app-image-source.js";
@@ -31,6 +32,7 @@ import { CaughtFailure } from "../../models/caught-failure.js";
 import { ClientSettings } from "../../models/client-settings.js";
 import type { Endpoint } from "../../models/endpoint.js";
 import type { EventChannel } from "../../models/event-channel.js";
+import type { Migration } from "../../models/migration.js";
 import type { ModuleDeclaration } from "../../models/module-declaration.js";
 import type { PermissionRevocation } from "../../models/permission-revocation.js";
 import { ProcessSettings } from "../../models/process-settings.js";
@@ -38,6 +40,7 @@ import { ProductInfo } from "../../models/product-info.js";
 import { Refusal } from "../../models/refusal.js";
 import { RuntimeBuild } from "../../models/runtime-build.js";
 import { RuntimeDiscovery } from "../../models/runtime-discovery.js";
+import { RestoreOutcome } from "../../models/restore-outcome.js";
 import type { RunningProgram } from "../../models/running-program.js";
 import type { RuntimeOptions } from "../../models/runtime-options.js";
 import type { ServerSettings } from "../../models/server-settings.js";
@@ -57,6 +60,12 @@ import { BackupChecks } from "../database/backup-checks.js";
 import { BackupDays } from "../database/backup-days.js";
 import { BackupRetention } from "../database/backup-retention.js";
 import { DailyBackups } from "../database/daily-backups.js";
+import { DatabaseRestore } from "../database/database-restore.js";
+import { RestoreDatabaseMethod } from "../database/restore-database-method.js";
+import { RestoreFailureText } from "../database/restore-failure-text.js";
+import { RestoreRequest } from "../database/restore-request.js";
+import { RestoreSource } from "../database/restore-source.js";
+import { RestoreSources } from "../database/restore-sources.js";
 import { ShellDatabase } from "../database/shell-database.js";
 import { ShellMigrations } from "../database/shell-migrations.js";
 import type { UncheckedBackup } from "../database/unchecked-backup.js";
@@ -64,6 +73,7 @@ import { DiscoveryPublisher } from "../discovery/discovery-publisher.js";
 import { FolderProtectorFactory } from "../discovery/folder-protector-factory.js";
 import { DiscardFileGrantsMethod } from "../files/discard-file-grants-method.js";
 import { EndFileGrantsMethod } from "../files/end-file-grants-method.js";
+import { FileFlush } from "../files/file-flush.js";
 import { FileGrantTable } from "../files/file-grant-table.js";
 import { FilePresence } from "../files/file-presence.js";
 import { GrantFileMethod } from "../files/grant-file-method.js";
@@ -116,6 +126,7 @@ import { SettingsCopy } from "../settings/settings-copy.js";
 import { SettingsReadMethod } from "../settings/settings-read-method.js";
 import { SettingsService } from "../settings/settings.service.js";
 import { ShellSettings } from "../settings/shell-settings.js";
+import { UnsavedSettings } from "../settings/unsaved-settings.js";
 import { AgentControl } from "../tools/agent-control.js";
 import { ReadWebViewBlockedPortsMethod } from "../web-views/read-web-view-blocked-ports-method.js";
 import { WebViewAnsweredMethod } from "../web-views/web-view-answered-method.js";
@@ -495,17 +506,23 @@ export class RuntimeHost implements IIdleParticipant {
       this.identity.productVersion,
       this.identity.protocolVersion,
       this.identity.fingerprint);
+    this.discovery = discovery;
     await this.publisher.publishAsync(discovery);
     this.timeline.mark(Resources.startupDiscoveryPublished);
     await this.progress.endAsync();
-    this.discovery = discovery;
-    if (!Object.isNull(this.database) && !Object.isNull(this.checks)) {
-      await this.trimBackupsAsync(this.database);
-      await this.countDayAsync(this.checks);
-      this.checks.start();
-      this.daily.start(this.checks);
-    }
+    if (!Object.isNull(this.database) && !Object.isNull(this.checks))
+      await this.startBackupsAsync(this.database, this.checks);
     this.checkIdle();
+  }
+
+  private async startBackupsAsync(database: ShellDatabase, checks: BackupChecks): Promise<void> {
+    for (const stepAsync of [() => this.trimBackupsAsync(database), () => this.countDayAsync(checks)])
+      if (!this.isStopping)
+        await stepAsync();
+    if (this.isStopping)
+      return;
+    checks.start();
+    this.daily.start(checks);
   }
 
   private trimBackupsAsync(database: ShellDatabase): Promise<void> {
@@ -549,20 +566,31 @@ export class RuntimeHost implements IIdleParticipant {
 
   private async reportDamageAsync(owner: string, damage: DatabaseDamagedException): Promise<void> {
     const folder = this.lock.dataDirectory.backupsFolder;
+    let checkedFile: string | null = null;
     let checked: string | null = null;
+    let text = Resources.damagedDatabaseText;
     try {
-      checked = Resources.formatCheckedBackup(await BackupRetention.findNewestAsync(folder, owner));
+      checkedFile = await BackupRetention.findNewestAsync(folder, owner);
+      checked = Resources.formatCheckedBackup(checkedFile);
+      text = Resources.formatDatabaseDamagedText(checkedFile);
     }
     catch (error) {
       this.log.diagnostics.write(Resources.formatBackupsNotListed(folder, String(error)));
     }
     this.log.diagnostics.write(Resources.formatDatabaseDamageMet(damage.file, damage.errstr, damage.errcode, checked));
-    this.postDamage(owner, checked);
+    await this.postDamageAsync(owner, text, !Object.isNull(checkedFile));
   }
 
-  private postDamage(owner: string, checked: string | null): void {
+  private async postDamageAsync(owner: string, text: string, hasBackup: boolean): Promise<void> {
+    const madeAt = this.modules.restorableModuleIds.has(owner) ? await this.findRestorableAsync(owner) : null;
+    const actions: NotificationAction[] = [];
+    if (!Object.isNull(madeAt))
+      actions.push(new NotificationAction(Resources.restoreBackupLabel, new CommandRun(ShellMethods.restoreDatabase, { module: owner, backupMadeAt: madeAt })));
+    if (hasBackup)
+      actions.push(new NotificationAction(
+        Resources.openBackupsFolderLabel, new CommandRun(new QualifiedName(Resources.reservedModuleId, Resources.openBackupsFolderMember), null)));
     this.notifications.post(new NotificationPost(ShellNotifications.databaseDamaged, owner, Resources.formatDatabaseDamagedTitle(this.nameOf(owner)),
-      Resources.formatDatabaseDamagedText(checked), NotificationSeverity.Error, null, [], null));
+      text, NotificationSeverity.Error, null, actions, null));
   }
 
   private tellPermissionsOwed(owed: readonly PermissionRevocation[]): void {
@@ -619,7 +647,8 @@ export class RuntimeHost implements IIdleParticipant {
     const checks = new BackupChecks(this.lock.dataDirectory.backupsFolder, processes, diagnostics,
       t => {
         this.forgetDays(new Set([t.owner]));
-        this.postDamage(t.owner, Resources.formatCheckedBackup(t.checkedFile));
+        const posting = this.postDamageAsync(t.owner, Resources.formatDatabaseDamagedText(t.checkedFile), !Object.isNull(t.checkedFile));
+        this.backupWork = this.backupWork.then(() => posting);
       }, () => this.trimBackupsAsync(database), t => this.modules.runBetweenSwitchesAsync(t));
     this.checks = checks;
     this.modules.onSwitched(() => {
@@ -630,10 +659,77 @@ export class RuntimeHost implements IIdleParticipant {
       if (t.post.kind.text === ShellNotifications.databaseDamaged.text)
         checks.settle(t.post.key);
     });
+    this.modules.restoreDatabasesWith((t, u, v) => this.restoreDatabaseAsync(t, u, v, checks), t => this.findRestorableAsync(t));
+    this.methods.register(ShellMethods.restoreDatabase, new RestoreDatabaseMethod(
+      this.work, (t, u, v, w) => this.askRestoreAsync(t, u, v, w), t => this.requestStop(t)));
     await processes.cleanUpAsync();
     await this.modules.activateAsync(settings, processes, this.timeline);
     await processes.endLastingExceptAsync(this.modules.activeModuleIds);
     return checks;
+  }
+
+  private async restoreDatabaseAsync(moduleId: string, migrations: readonly Migration[], settles: boolean, checks: BackupChecks): Promise<void> {
+    const directory = this.lock.dataDirectory;
+    const file = directory.locateModuleDatabase(moduleId);
+    if (!await RestoreRequest.isWaitingAsync(file))
+      return;
+    if (!settles)
+      throw new RestoreUnsettledException(file);
+    const source = new RestoreSource(moduleId, directory.backupsFolder, path.dirname(file), migrations, t => checks.checkCopyAsync(t, checks.signal));
+    const restore = new DatabaseRestore(file, source, checks.signal, this.log.diagnostics);
+    let outcome = new RestoreOutcome(null, []);
+    await this.progress.reportWhileAsync(Resources.restoreActivity, async () => {
+      outcome = await restore.runAsync();
+    });
+    this.tellRestoreOutcome(moduleId, outcome);
+    await restore.finishAsync();
+  }
+
+  private tellRestoreOutcome(moduleId: string, outcome: RestoreOutcome): void {
+    const isFailed = !Object.isNull(outcome.failure);
+    const texts = [
+      ...isFailed ? [RestoreFailureText.of(outcome.failure)] : [],
+      ...outcome.foundFolders.length > 0 ? [Resources.formatRestoreFoundText(outcome.foundFolders)] : []
+    ];
+    if (texts.length === 0)
+      return;
+    const name = this.nameOf(moduleId);
+    this.notifications.post(new NotificationPost(
+      ShellNotifications.databaseNotRestored, moduleId, isFailed ? Resources.formatDatabaseNotRestoredTitle(name) : Resources.formatRestoreFoundTitle(name),
+      texts.join(Resources.textSeparator), isFailed ? NotificationSeverity.Error : NotificationSeverity.Warning, null, [], null));
+  }
+
+  private async findRestorableAsync(moduleId: string): Promise<string | null> {
+    const folder = this.lock.dataDirectory.backupsFolder;
+    try {
+      return (await BackupRetention.listOwnCheckedAsync(folder, moduleId)).at(0)?.moment.toISOString() ?? null;
+    }
+    catch (error) {
+      this.log.diagnostics.write(Resources.formatBackupsNotListed(folder, String(error)));
+      return null;
+    }
+  }
+
+  private async askRestoreAsync(moduleId: string, madeAt: Date, confirm: () => void, accept: () => void): Promise<boolean> {
+    let isAsked = false;
+    await this.modules.runBetweenSwitchesAsync(async () => {
+      if (!this.modules.restorableModuleIds.has(moduleId))
+        return;
+      const directory = this.lock.dataDirectory;
+      const database = directory.locateModuleDatabase(moduleId);
+      const backup = (await BackupRetention.listOwnCheckedAsync(directory.backupsFolder, moduleId)).find(t => t.moment.getTime() === madeAt.getTime());
+      if (Object.isUndefined(backup))
+        return;
+      const request = new RestoreRequest(backup.name, Resources.formatTimestamp(new Date()));
+      const protectAsync = (): Promise<void> => RestoreSources.markAsync(path.join(directory.backupsFolder, backup.name), request.stamp);
+      isAsked = await request.askAsync(database, protectAsync, confirm, accept, this.log.diagnostics);
+      if (!isAsked)
+        return;
+      await FileFlush.flushFolderAsync(path.dirname(database)).catch((error: unknown) => {
+        this.log.diagnostics.write(Resources.formatRestoreRequestNotFlushed(database, String(error)));
+      });
+    });
+    return isAsked;
   }
 
   private registerShellFacilities(database: ShellDatabase): SettingsService {
@@ -651,8 +747,9 @@ export class RuntimeHost implements IIdleParticipant {
     });
     this.methods.register(ShellMethods.settings, new SettingsReadMethod(settings));
     this.methods.register(ShellMethods.readSetting, new SettingReadMethod(settings));
-    this.methods.register(ShellMethods.setSetting, new SettingWriteMethod(settings));
-    this.methods.register(ShellMethods.resetSetting, new SettingResetMethod(settings));
+    const unsaved = new UnsavedSettings(this.notifications, this.platform);
+    this.methods.register(ShellMethods.setSetting, new SettingWriteMethod(settings, unsaved));
+    this.methods.register(ShellMethods.resetSetting, new SettingResetMethod(settings, unsaved));
     this.settings = settings;
     this.learnDevice();
     this.methods.register(ShellMethods.readWindowBounds, new WindowStateReadMethod(store, WindowStateKind.Bounds));
@@ -685,6 +782,14 @@ export class RuntimeHost implements IIdleParticipant {
     return this.server.listenSocketAsync(path.join(folder, Resources.socketFileName));
   }
 
+  private async answerSettingsAsync(): Promise<void> {
+    if (!this.server.isChangingSettings)
+      return;
+    this.modules.tools.permissions.end();
+    void this.database?.shellSaves.finishAsync();
+    await this.server.settingsAnsweredAsync();
+  }
+
   private async stopAsync(): Promise<void> {
     this.isStopping = true;
     const steps = new CleanupSteps(this.log);
@@ -700,6 +805,7 @@ export class RuntimeHost implements IIdleParticipant {
     await steps.runAsync(() => {
       endsLasting = this.preparation?.isUpdating === true || (this.quit.hasQuit && !this.keepsTerminalsOnQuit);
     });
+    await steps.runAsync(() => this.answerSettingsAsync());
     await steps.runAsync(() => this.server.closeAsync());
     await steps.runAsync(() => this.daily.end());
     await steps.runAsync(() => this.modules.deactivateAsync());

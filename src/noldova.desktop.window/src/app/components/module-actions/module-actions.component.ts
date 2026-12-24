@@ -24,10 +24,11 @@ import type { ModuleStatus } from "@noldova/desktop.protocol";
 import { DetailsService } from "../../services/details.service.js";
 import { PreloadBridgeService } from "../../services/preload-bridge.service.js";
 import { Resources } from "../../../resources.js";
+import { ModuleRestoreComponent } from "../module-restore/module-restore.component.js";
 
 @Component({
   selector: "nol-module-actions",
-  imports: [ButtonComponent],
+  imports: [ButtonComponent, ModuleRestoreComponent],
   templateUrl: "./module-actions.component.html",
   styleUrl: "./module-actions.component.css",
   host: {

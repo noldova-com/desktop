@@ -32,6 +32,7 @@ import { ModuleStatusService } from "../../services/module-status.service.js";
 import { SettingsPageService } from "../../services/settings-page.service.js";
 import { ModuleSwitchService } from "../../services/module-switch.service.js";
 import { SettingCheckService } from "../../services/setting-check.service.js";
+import { SettingNoteService } from "../../services/setting-note.service.js";
 import { SettingOptionsService } from "../../services/setting-options.service.js";
 import { WindowPartHostService } from "../../services/window-part-host.service.js";
 import { SettingsService } from "../../services/settings.service.js";
@@ -100,6 +101,7 @@ export class SettingsComponent {
   protected readonly spelling: SpellingService = inject(SpellingService);
   protected readonly settingOptions: SettingOptionsService = inject(SettingOptionsService);
   protected readonly settingChecks: SettingCheckService = inject(SettingCheckService);
+  private readonly settingNotes: SettingNoteService = inject(SettingNoteService);
   protected readonly modules: Signal<readonly SelectOption[]> = computed(() => this.statuses.modules().map(t => new SelectOption(t.id, t.displayName)));
   protected readonly notifyingModules: Signal<readonly SelectOption[]> = computed(() =>
     this.statuses.notifying().map(t => new SelectOption(t.id, Resources.formatModuleNotifications(t.displayName))));
@@ -228,7 +230,7 @@ export class SettingsComponent {
       const [text, base] = this.drafts().get(name) ?? [stored, stored];
       return Resources.formatPatternPreview(DatePattern.format(this.now, base === stored ? text : stored));
     }
-    return definition.name.text === Resources.trayIconSetting && !this.isTrayAvailable() ? Resources.noTrayHostNote : null;
+    return name === Resources.trayIconSetting && !this.isTrayAvailable() ? Resources.noTrayHostNote : this.settingNotes.read(name);
   }
 
   protected isFormat(definition: SettingDefinition): boolean {

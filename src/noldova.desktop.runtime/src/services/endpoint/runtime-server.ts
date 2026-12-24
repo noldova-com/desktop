@@ -55,6 +55,7 @@ import { MainProcessCheck } from "./main-process-check.js";
 
 export class RuntimeServer implements IEventSink {
   public static readonly maximumSocketPathLength: number = Resources.maximumSocketPathLength;
+  private static readonly SETTING_METHODS: readonly QualifiedName[] = [ShellMethods.setSetting, ShellMethods.resetSetting];
   private static readonly UPDATE_METHODS: readonly QualifiedName[] = [ShellMethods.updateSaved, ShellMethods.work, ShellMethods.stop];
 
   private readonly identity: BuildIdentity;
@@ -78,6 +79,7 @@ export class RuntimeServer implements IEventSink {
   private refusal: Refusal | null = null;
   private updating: Failure | null = null;
   private readonly saved: Set<number> = new Set();
+  private readonly settingAnswers: Set<Promise<void>> = new Set();
   private nextConnection: number = 1;
 
   public readonly closures: ClientClosures;
@@ -112,6 +114,10 @@ export class RuntimeServer implements IEventSink {
 
   public get sessionCount(): number {
     return this.sessions.size;
+  }
+
+  public get isChangingSettings(): boolean {
+    return this.settingAnswers.size > 0;
   }
 
   public get clients(): readonly ConnectedClient[] {
@@ -189,6 +195,10 @@ export class RuntimeServer implements IEventSink {
     const session = this.askers.get(context);
     if (!Object.isUndefined(session) && this.admitted.has(session) && session.closeWindow(window))
       this.closures.report(new ClientClosure(session.connection, window, windowKey, isForgotten));
+  }
+
+  public async settingsAnsweredAsync(): Promise<void> {
+    await Promise.all(this.settingAnswers);
   }
 
   public async closeAsync(): Promise<void> {
@@ -438,8 +448,12 @@ export class RuntimeServer implements IEventSink {
     const context = new RequestContext(session.client, request.payload, controller.signal, session.connection, request.window ?? null, request.page ?? null,
       request.windowKey ?? null);
     this.askers.set(context, session);
-    Promise.try(() => handler.handleAsync(context)).then(
+    const answer = Promise.try(() => handler.handleAsync(context)).then(
       (result: JsonValue) => settle(Response.success(request.id, result)),
       (error: unknown) => settle(Response.failure(request.id, this.describeFailure(request.method, error))));
+    if (!RuntimeServer.SETTING_METHODS.some(t => t.equals(request.method)))
+      return;
+    this.settingAnswers.add(answer);
+    void answer.then(() => this.settingAnswers.delete(answer));
   }
 }

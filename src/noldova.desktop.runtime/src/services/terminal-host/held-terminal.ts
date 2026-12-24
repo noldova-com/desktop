@@ -59,6 +59,10 @@ export class HeldTerminal {
     return Object.isNull(this.exit);
   }
 
+  public get isClean(): boolean {
+    return this.exit?.exitCode === 0;
+  }
+
   public get processId(): number {
     return this.handle.pid;
   }

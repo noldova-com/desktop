@@ -42,7 +42,7 @@ export class WebViewDownloadsFixture {
 
   public constructor(folder: string, files: Partial<IWebViewDownloadFiles> = {}) {
     const environment = new FakeMainProcessEnvironment("linux");
-    const opener = new ShellOpener(this.shell, process.platform, environment.files, "logs", "licenses", () => undefined);
+    const opener = new ShellOpener(this.shell, process.platform, environment.files, "logs", "backups", "licenses", () => undefined);
     const window = new OpenWindow(new FakeMainProcessWindow({}, WebViewDownloadsFixture.WINDOW), new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "linux");
     this.registry = new WebViewDownloadRegistry(opener, new WebViewDownloadMark(environment, environment.programs, () => undefined),
       { link, open, renameSync, rm, rmSync, rmdir, rmdirSync, stat, statfs, waitSync: () => undefined, ...files }, () => window, () => this.readFolder(folder), () => 0,

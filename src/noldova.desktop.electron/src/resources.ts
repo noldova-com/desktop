@@ -71,6 +71,7 @@ export class Resources {
   public static readonly startupPhaseLength: number = 100;
   public static readonly copyTextChannel: string = "desktop:copyText";
   public static readonly openLogFolderChannel: string = "desktop:openLogFolder";
+  public static readonly openBackupsFolderChannel: string = "desktop:openBackupsFolder";
   public static readonly openLicensesChannel: string = "desktop:openLicenses";
   public static readonly licensesFolder: string = "licenses";
   public static readonly copyDetailsChannel: string = "desktop:copyDetails";
@@ -724,7 +725,8 @@ export class Resources {
     ShellMethods.discardFileGrants.text,
     ShellMethods.saveSecret.text,
     ShellMethods.removeSecret.text,
-    ShellMethods.secretStatus.text
+    ShellMethods.secretStatus.text,
+    ShellMethods.restoreDatabase.text
   ];
   public static readonly deviceMethods: readonly string[] = [
     ShellMethods.settings.text,
@@ -1060,6 +1062,7 @@ export class Resources {
     openFile: Resources.openFileChannel,
     openLink: Resources.openLinkChannel,
     openLogFolder: Resources.openLogFolderChannel,
+    openBackupsFolder: Resources.openBackupsFolderChannel,
     openLicenses: Resources.openLicensesChannel,
     page: Resources.pageChannel,
     quitAnswer: Resources.quitAnswerChannel,
@@ -1318,6 +1321,7 @@ export class Resources {
   public static readonly windowCascadeStep: number = 32;
   public static readonly closeAnswerTimeout: number = 5000;
   public static readonly layoutWriteTimeout: number = 5000;
+  public static readonly settingAnswerTimeout: number = 5000;
   public static readonly updateBarrierInterval: number = 1000;
   public static readonly barrierRecheckDelay: number = 100;
   public static readonly barrierRecheckLimit: number = 4;
@@ -2478,6 +2482,10 @@ export class Resources {
 
   public static formatLogFolderNotOpened(reason: string): string {
     return `The log folder could not be opened: ${reason}`;
+  }
+
+  public static formatBackupsFolderNotOpened(reason: string): string {
+    return `The backups folder could not be opened: ${reason}`;
   }
 
   public static formatLicensesNotOpened(reason: string): string {
