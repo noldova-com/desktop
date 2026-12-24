@@ -1495,7 +1495,7 @@ export class ProcessSupervisorTerminalsTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.createSeeing(settings);
-    const program = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT]));
+    const program = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramRequestFixture.create(folder.path, [ProgramFixture.WAIT]));
     const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE,
       ProcessSupervisorTerminalsTests.request(new PseudoTerminalLibraryFixture(), folder.path, [ProgramFixture.WAIT]));
 
