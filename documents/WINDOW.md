@@ -676,4 +676,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - A failed save of the layout is logged and closing goes on.
 - Quitting asks the runtime to stop as [RUNTIME.md](RUNTIME.md#work-and-quitting) says, and asks the person first when work is in progress; closing the window that asks answers Cancel, so the app stays open.
 - On Linux and macOS the main process quits this way on SIGTERM and SIGHUP.
+- On Linux a logout, a shutdown or a signal to the app's process group ends all of its processes at once, so its pages can't save or ask any more and Chromium can't start its GPU process again, for which it would crash the app after a few tries.
+  When that process fails to start three times within a second, the main process logs it, asks an idle runtime to stop, waits up to 1 second for its answer and exits with 0; a runtime with work in progress goes on.
+  It lifts Chromium's limit on GPU crashes, `disable-gpu-process-crash-limit`, from the first of those failures, and puts it back after a second when the process starts again.
+  The GPU process stays a process of its own, in its sandbox.
 - An update never outweighs an unsaved change: a save that fails or doesn't settle stops the update, as [BUILD.md](BUILD.md#stopping-for-an-update) says.

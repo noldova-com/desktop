@@ -54,6 +54,25 @@ test.describe("quitting on macOS while the system doesn't answer a closed folder
   });
 });
 
+test.describe("stopping every process of the app at once on Linux, as at logout", () => {
+  test.skip(process.platform !== "linux", "Only Linux starts Chromium's processes from one that such a stop ends too.");
+
+  for (const signal of ["SIGTERM", "SIGHUP"] as const)
+    test(`${signal} to the app's process group ends it as a quit does, with the runtime`, async ({ mainProcess }) => {
+      await expect(mainProcess.window.locator("nol-tab[data-tab-key=\"document/notes.note/2\"]")).toBeVisible();
+      const runtime = await mainProcess.readRuntimeProcessIdAsync() ?? 0;
+      const group = mainProcess.application.process().pid ?? 0;
+      expect(MainProcessFixture.isAlive(runtime)).toBe(true);
+      expect(group).toBeGreaterThan(1);
+      const exited = waitForExitAsync(mainProcess);
+
+      process.kill(-group, signal);
+
+      expect(await exited).toBe(0);
+      await expect.poll(() => MainProcessFixture.isAlive(runtime), { timeout: 30_000 }).toBe(false);
+    });
+});
+
 test.describe("quitting while a module works", () => {
   const startProgramAsync = async (dataDirectory: string): Promise<number[]> => {
     const started = JsonReader.parse(await CliFixture.runAsync("run", "clock.startProgram", "--json", "--data-dir", dataDirectory));
