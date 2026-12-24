@@ -3296,9 +3296,9 @@ test.describe("web views", () => {
       expect(burst).toBe(true);
       const requestedAsync = async (): Promise<number> => ((await view(window, 0).getAttribute("data-requests")) ?? String.empty).split("\n").filter(t => t.length > 0).length - 4;
       const refusedAsync = async (): Promise<number> => (await eventsAsync(window)).filter(t => t === `${id} RequestRefused`).length;
-      await expect.poll(async () => await requestedAsync() + await refusedAsync()).toBe(6);
+      await expect.poll(async () => await requestedAsync() + await refusedAsync()).toBe(7);
       expect(await requestedAsync()).toBe(5);
-      expect(await refusedAsync()).toBe(1);
+      expect(await refusedAsync()).toBe(2);
       expect(await readPlacesAsync(window)).toHaveLength(2);
       const last = (await view(window, 0).getAttribute("data-requests"))?.trimEnd().split("\n").at(-1)?.split(" ")[0];
       await expect.poll(() => readViewAddressAsync(mainProcess, 1)).toEqual({ address: last, isLoading: false });

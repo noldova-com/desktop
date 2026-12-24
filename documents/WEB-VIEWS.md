@@ -329,7 +329,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `Crashed` | That the view's page stopped; the view stays closed until it is navigated again, and sends no `State` until then, even when a load the crash cut short ends after it. |
 | `ProfileCleared` | The profile key. |
 | `Dropped` | How many of the view's events the host dropped while the runtime was away. |
-| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission`, `fileChooser`, `authentication`, `certificate`, `nestedView` or [`print`](#printing), and the origin that asked; one a second for the same request and origin, however many the page makes. |
+| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission`, `fileChooser`, `authentication`, `certificate`, `nestedView` or [`print`](#printing), and the origin that asked; for the same request and origin, the first after the person's press in the view, or after a load the host starts, comes at once, and the others at most [once a second](#limits), however many the page makes. |
 | `NewWindowRequested` | A new-window request the module takes, as [New windows](#new-windows) says: the address, `hadRecentInput`, `origin`, `disposition`, `fromPress` and `fromLink`. |
 
 ### A link the person pressed
@@ -951,7 +951,7 @@ The print dialog blocks its page until the person answers it, so the host decide
 | Downloads | Up to 5 a second per view, up to 3 in all without a press of the person's and 3 more within 5 seconds of each press, one that waits for the person, and one save dialog at a time; the host refuses the rest. |
 | A menu's link text and selection | At most 16,384 characters each; a longer one is cut. |
 | A downloaded file's name | At most 255 bytes; a longer one is cut before its extension. |
-| `RequestRefused` | One a second per view for each request and origin; the host refuses the rest without the event. |
+| `RequestRefused` | For each request and origin in a view, one at once after each press of the person's and each load the host starts; those that follow within a second come as one event at its end, and none once the page is gone. |
 | A filter's verdict | Within 250 ms, or the request goes on. |
 | A cut address | Once for each address in one load; only a `GET` request's. |
 | A message of requests to judge | At most 64 requests and 256 KB of addresses; more go in further messages in the same turn. |

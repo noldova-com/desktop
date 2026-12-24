@@ -4220,28 +4220,63 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async reportsOneRefusalOfEachRequestAndOriginASecondHoweverManyThePageMakes(): Promise<void> {
-    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+  public async tellsEachRefusalAfterThePersonsPressOrANewLoadAtOnceAndTheOthersAtTheirSecondsEnd(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
+    harness.open.setAllowedOrigins(["https://example.com"]);
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
     harness.contents.url = "https://example.com/page";
-
-    for (let index = 0; index < 1000; index++)
+    harness.contents.debugger.replies.set(OpenWebViewTests.MOUSE, () => {
+      harness.contents.mouseInFrame("mouseDown");
+      return Promise.resolve({});
+    });
+    const refusedAsync = async (act: () => unknown): Promise<number> => {
+      const before = harness.events.length;
+      await act();
       harness.open.refuse("permission");
-    harness.open.refuse("download");
-    harness.contents.url = "https://example.net/page";
-    harness.open.refuse("permission");
-    harness.time = 999;
-    harness.open.refuse("permission");
-    harness.contents.url = "https://example.com/page";
-    harness.time = 1000;
+      harness.open.refuse("permission");
+      return harness.events.slice(before).filter(t => t.kind === WebViewEventKind.RequestRefused).length;
+    };
+    const elapseAsync = async (): Promise<number> => {
+      const before = harness.events.length;
+      harness.waits.elapse(1000);
+      await OpenWebViewTests.drainAsync();
+      return harness.events.slice(before).filter(t => t.kind === WebViewEventKind.RequestRefused).length;
+    };
+
+    const counts = [
+      await refusedAsync(() => undefined),
+      await refusedAsync(() => harness.contents.mouseInFrame("mouseDown")),
+      await refusedAsync(() => harness.contents.prevent("before-input-event", OpenWebViewTests.input("a", "KeyA", false))),
+      await refusedAsync(() => harness.contents.prevent("before-input-event", OpenWebViewTests.input("a", "KeyA", false, "keyDown", true))),
+      await refusedAsync(() => harness.contents.prevent("before-input-event", OpenWebViewTests.input("Shift", "ShiftLeft", false))),
+      await refusedAsync(() => harness.open.sendAsync(1, OpenWebViewTests.MOUSE, { type: "mousePressed", x: 4, y: 5 }, 5000)),
+      await refusedAsync(() => harness.open.navigateAsync("https://example.com/next")),
+      await elapseAsync(),
+      await elapseAsync(),
+      await refusedAsync(() => undefined),
+      await refusedAsync(() => harness.contents.show("https://example.com/next")),
+      await elapseAsync(),
+      await refusedAsync(() => undefined)
+    ];
+    harness.contents.show("https://example.com/last");
+    const last = await elapseAsync();
+
+    Assert.areEqual("1,1,1,0,0,0,1,1,0,1,0,1,0,0", [...counts, last].join());
+  }
+
+  @TestMethod
+  @TestData("render-process-gone")
+  @TestData("destroyed")
+  public async tellsNoRefusalItHeldBackOnceItsPageEnds(end: string): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
     harness.open.refuse("permission");
     harness.open.refuse("permission");
 
-    Assert.areEqual([
-      "RequestRefused {\"request\":\"permission\",\"origin\":\"https://example.com\"}",
-      "RequestRefused {\"request\":\"download\",\"origin\":\"https://example.com\"}",
-      "RequestRefused {\"request\":\"permission\",\"origin\":\"https://example.net\"}",
-      "RequestRefused {\"request\":\"permission\",\"origin\":\"https://example.com\"}"
-    ].join("|"), harness.describe());
+    harness.contents.emit(end, {}, { reason: "crashed" });
+    harness.waits.elapse(1000);
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(1, harness.events.filter(t => t.kind === WebViewEventKind.RequestRefused).length);
   }
 
   @TestMethod
@@ -6695,7 +6730,7 @@ export class OpenWebViewTests {
       return entered;
     };
     const endedAsync = async (): Promise<void> => {
-      await Condition.waitAsync(() => harness.waits.count(1000) === 0);
+      await Condition.waitAsync(() => harness.waits.count(1000) === 1);
       counts.push(escapes());
       contents.emit("leave-html-full-screen");
     };
@@ -6738,7 +6773,7 @@ export class OpenWebViewTests {
     entered.resolve(true);
     await Condition.waitAsync(() => escapes() === 1);
 
-    Assert.areEqual("0 0", [before, harness.waits.count(1000)].join(" "));
+    Assert.areEqual("0 1", [before, harness.waits.count(1000)].join(" "));
     Assert.areEqual(OpenWebViewTests.FRAME.requestingUrl, contents.entries.join(","));
   }
 
@@ -6763,7 +6798,7 @@ export class OpenWebViewTests {
       results.push(before);
     }
 
-    Assert.areEqual("1 0 1|0 0 1|0 0 1|0 0 1", results.join("|"));
+    Assert.areEqual("1 0 2|0 0 2|0 0 2|0 0 1", results.join("|"));
   }
 
   @TestMethod
