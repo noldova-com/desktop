@@ -9505,7 +9505,10 @@ export interface IModuleDatabase {
    * transaction. Deleted text can stay in the file after it: the database
    * opens with `secure_delete` on, which zeroes a row as it is deleted, but
    * not older copies SQLite left in other pages.
-   * {@link IBackgroundSaves.eraseDeletedAsync} erases those too.
+   * {@link IBackgroundSaves.eraseDeletedAsync} erases those too. While a
+   * thread saves in the background, wait for
+   * {@link IBackgroundSaves.readyAsync} first, or this can reject because that
+   * thread is just emptying the log.
    *
    * @returns A promise that resolves once no page is free and the log is
    * written back into the file.

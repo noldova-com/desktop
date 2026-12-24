@@ -50,6 +50,7 @@ export class DatabaseRewriteTests {
     visits.fill(database);
     visits.deleteMarked(database);
     await database.backgroundSaves.savedAsync();
+    await database.backgroundSaves.readyAsync();
     await database.reclaimSpaceAsync();
     const before = VisitsFixture.countRests(file);
 
