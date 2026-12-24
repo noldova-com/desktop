@@ -4,6 +4,52 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.72
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.115 with this version: `@noldova/desktop.window` peers on the kit at 0.0.115 or later, below 0.1.0 (#1149, #1162, #1177).
+  An app or a module that still imports the kit's `ConfigurationTableRowActionsDirective` changes the name to `ConfigurationTableRowActionsComponent`, as the kit's notes for 0.0.113 say.
+
+A module or an app must act only in these cases:
+- A module that calls `PseudoTerminal.readForegroundProcessAsync` and takes its null on Windows to mean that Windows can't be read changes that: it now gets the program the shell runs there, and null at the prompt (#1181).
+- Code with its own implementation of one of these interfaces, such as a test's stand-in, follows the change (#1172):
+  - `sendMouseEvent` in `IWebViewContents` answers a promise of whether the page's answer was waited for, and also takes a `mouseMove`
+  - `on` in `IWindowContents` also takes the event `before-mouse-event`
+
+**Terminals**
+
+- On Windows, `PseudoTerminal.readForegroundProcessAsync` answers the program the terminal's shell runs, with its full path and its command line, and null at the prompt (#1181, #583).
+  Null also stands for a command the shell runs itself, such as `dir`, and for one of Git's own programs in Git Bash, such as `vim`; a program that `start /b` left in the console counts until it ends.
+- On Windows, stopping a terminal takes about 1.4 seconds instead of 5.5 when a program that let go of its console runs on (#1164, #1112).
+  The program stays open, and nothing the shell wrote is lost.
+- On Windows, the start after a crash no longer ends the apps the person had opened from a terminal, which could hold unsaved work (#1163, #1116).
+  It ends the terminal's shell and console programs, as a terminal's stop does.
+  For a program that a version before this one started, it leaves running what that program had started, and names it in the log.
+
+**Web views**
+
+- A click, a double click or a drag in a page is no longer lost when the page has just moved in the window and the window is busy (#1172, #1160).
+  That holds in a frame of another site too, such as an embedded sign-in box.
+  When the view moves, the page scrolls or another document shows before such a press can reach the page, the press is dropped rather than sent to a wrong place.
+
+**Saving and stopping**
+
+- A changed permission, setting, secret, recent command or window state whose save fails while the runtime stops is tried once more, so a denial made right before the end isn't lost (#1158, #1157).
+  With a database that another program locks the whole time, a stop can take up to 30 seconds longer.
+- A recent command whose save failed is saved with the next one, or as the runtime stops (#1159, #1157).
+- When a stop begins while data of an earlier release is moved aside, the runtime starts no module and no daily backup any more, and closes the new database (#1165, #1137).
+  `ModuleHost.activateAsync` takes an optional `goesOn` for that, asked before each module.
+
+**Updates**
+
+- On Windows, a check for updates no longer fails when the system refuses its connection with `net::ERR_NO_BUFFER_SPACE`: it is made again, three times in all (#1178, #1175).
+  The download of an update isn't covered.
+
+**The window**
+
+- With a contrast theme, a settings row or a shortcut opened from the search has an outline, since the system replaces the background that marks it (#1182, #1155).
+- A shortcut found by the search is marked by the same rounded band as an open or pointed row (#1149, #1146).
+
 ## 0.0.71
 
 An app must act on one point:
