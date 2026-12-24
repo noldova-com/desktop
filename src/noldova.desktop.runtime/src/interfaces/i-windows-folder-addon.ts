@@ -6,12 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-export interface IWindowsFolderAddon {
-  listProcessTimes(): unknown;
-  openProcess(processId: number, access: number): unknown;
-  readCreationTime(handle: bigint): unknown;
-  readImagePath(handle: bigint): unknown;
-  hasExited(handle: bigint): unknown;
+import type { IWindowsOpenedProcessAddon } from "./i-windows-opened-process-addon.js";
+
+export interface IWindowsFolderAddon extends IWindowsOpenedProcessAddon {
   readCurrentFolder(handle: bigint): unknown;
-  closeHandle(handle: bigint): unknown;
 }

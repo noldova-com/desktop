@@ -11,11 +11,11 @@ import path from "node:path";
 import "@noldova/context.core";
 
 import type { IWindowsFolderAddon } from "../../interfaces/i-windows-folder-addon.js";
-import { OpenedProcess } from "../../models/opened-process.js";
+import type { OpenedProcess } from "../../models/opened-process.js";
 import { Resources } from "../../resources.js";
 import { WindowsVariable } from "../environment/windows-variable.js";
 import { NativeAddon } from "../native/native-addon.js";
-import { WindowsProcessTableReader } from "./windows-process-table.reader.js";
+import { WindowsOpenedProcesses } from "./windows-opened-processes.js";
 
 export class CommandPromptFolderReader {
   private readonly platform: string;
@@ -35,8 +35,16 @@ export class CommandPromptFolderReader {
     return new CommandPromptFolderReader(platform, NativeAddon.locate(Resources.windowsAddonFile), environment);
   }
 
-  private static isRow(value: unknown): value is readonly [number, number, bigint] {
-    return Array.isArray(value) && value.length === Resources.windowsProcessTimeRowLength && Object.isNumber(value[0]) && Object.isNumber(value[1]) && Object.isBigInt(value[2]);
+  private static openChildren(processes: WindowsOpenedProcesses, listed: readonly (readonly [number, number, bigint])[]): readonly OpenedProcess[] | null {
+    const children: OpenedProcess[] = [];
+    for (const [processId, , created] of listed) {
+      const child = processes.open(processId);
+      if (Object.isNull(child) || child.created !== created)
+        return null;
+      if (!processes.hasExited(child))
+        children.push(child);
+    }
+    return children;
   }
 
   public readAsync(processId: number, started: Date): Promise<string | null> {
@@ -46,27 +54,23 @@ export class CommandPromptFolderReader {
   private read(processId: number, started: Date): string | null {
     if (this.platform !== Resources.windowsPlatform || this.programs.length === 0)
       return null;
-    const handles: bigint[] = [];
+    const processes = new WindowsOpenedProcesses(this.addon, Resources.windowsFolderAccess);
     try {
-      const own = this.open(processId, handles);
-      return Object.isNull(own) || WindowsProcessTableReader.toMilliseconds(own.created) > started.getTime() + Resources.pseudoTerminalStartMilliseconds
-        ? null
-        : this.readWaiting(own, handles);
+      const own = processes.openStarted(processId, started);
+      return Object.isNull(own) ? null : this.readWaiting(processes, own);
     }
     finally {
-      for (const handle of handles)
-        this.addon.load().closeHandle(handle);
+      processes.close();
     }
   }
 
-  private readWaiting(own: OpenedProcess, handles: bigint[]): string | null {
-    const listed = this.addon.expect(this.addon.load().listProcessTimes(),
-      (t): t is readonly (readonly [number, number, bigint])[] => Array.isArray(t) && t.every(u => CommandPromptFolderReader.isRow(u)));
+  private readWaiting(processes: WindowsOpenedProcesses, own: OpenedProcess): string | null {
+    const listed = processes.list();
     const passed = new Set<number>();
     let current = own;
-    while (this.isCommandPrompt(current)) {
+    while (this.isCommandPrompt(processes, current)) {
       passed.add(current.processId);
-      const children = this.openChildren(listed.filter(([t, u, v]) => u === current.processId && !passed.has(t) && v >= current.created), handles);
+      const children = CommandPromptFolderReader.openChildren(processes, listed.filter(([t, u, v]) => u === current.processId && !passed.has(t) && v >= current.created));
       if (Object.isNull(children) || children.length > 1)
         return null;
       const child = children[0];
@@ -78,34 +82,12 @@ export class CommandPromptFolderReader {
   }
 
   private readFolder(opened: OpenedProcess): string | null {
-    const folder = this.addon.expect(this.addon.load().readCurrentFolder(opened.handle), (t): t is string | null => Object.isString(t) || Object.isNull(t));
+    const folder = this.addon.expect(this.addon.load().readCurrentFolder(opened.handle), WindowsOpenedProcesses.isTextOrNull);
     return Object.isNull(folder) || Resources.windowsDriveRootPattern.test(folder) || !folder.endsWith(path.win32.sep) ? folder : folder.slice(0, -1);
   }
 
-  private openChildren(listed: readonly (readonly [number, number, bigint])[], handles: bigint[]): readonly OpenedProcess[] | null {
-    const children: OpenedProcess[] = [];
-    for (const [processId, , created] of listed) {
-      const child = this.open(processId, handles);
-      if (Object.isNull(child) || child.created !== created)
-        return null;
-      if (!this.addon.expect(this.addon.load().hasExited(child.handle), Object.isBoolean))
-        children.push(child);
-    }
-    return children;
-  }
-
-  private open(processId: number, handles: bigint[]): OpenedProcess | null {
-    const handle = this.addon.expect(this.addon.load().openProcess(processId, Resources.windowsFolderAccess),
-      (t): t is bigint | number => Object.isBigInt(t) || Object.isNumber(t));
-    if (Object.isNumber(handle))
-      return null;
-    handles.push(handle);
-    const created = this.addon.expect(this.addon.load().readCreationTime(handle), (t): t is bigint | null => Object.isBigInt(t) || Object.isNull(t));
-    return Object.isNull(created) ? null : new OpenedProcess(processId, handle, created);
-  }
-
-  private isCommandPrompt(opened: OpenedProcess): boolean {
-    const program = this.addon.expect(this.addon.load().readImagePath(opened.handle), (t): t is string | null => Object.isString(t) || Object.isNull(t));
+  private isCommandPrompt(processes: WindowsOpenedProcesses, opened: OpenedProcess): boolean {
+    const program = processes.readProgram(opened);
     return !Object.isNull(program) && this.programs.includes(program.toLowerCase());
   }
 }

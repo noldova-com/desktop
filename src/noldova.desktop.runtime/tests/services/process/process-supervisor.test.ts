@@ -562,6 +562,9 @@ export class ProcessSupervisorTests {
 export class NodePtyTerminalsTests {
   private static readonly ENVIRONMENT: Readonly<Record<string, string>> =
     Object.fromEntries(Object.entries(process.env).filter((t): t is [string, string] => !Object.isUndefined(t[1])));
+  private static readonly SHELL_ENVIRONMENT: Readonly<Record<string, string>> = {
+    ...NodePtyTerminalsTests.ENVIRONMENT, PSModulePath: path.join(ProcessSupervisorFixture.SYSTEM_ROOT, "System32", "WindowsPowerShell", "v1.0", "Modules")
+  };
   private static readonly DEVICE_QUERY: string = "\u001b[c";
   private static readonly DEVICE_ANSWER: string = "\u001b[?1;2c";
   private static readonly SHELL: string = "/bin/bash";
@@ -994,6 +997,41 @@ export class NodePtyTerminalsTests {
 
       Assert.isNull(await terminal.readForegroundProcessGroupAsync());
       Assert.isNull(await terminal.readForegroundProcessAsync());
+    }
+    finally {
+      await terminal.stopAsync();
+    }
+  }
+
+  @TestMethod
+  @TestData("System32\\cmd.exe", "/d /q /k")
+  @TestData("System32\\WindowsPowerShell\\v1.0\\powershell.exe", "-NoLogo -NoProfile")
+  @TestData("..\\Program Files\\PowerShell\\7\\pwsh.exe", "-NoLogo -NoProfile")
+  @PlatformFixture.windowsOnly()
+  public async readsTheCommandAWindowsShellRunsAndNullAtItsPrompt(shell: string, commandLine: string): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const program = path.join(ProcessSupervisorFixture.SYSTEM_ROOT, shell);
+    const terminal = await ProcessSupervisorFixture.create(settings).startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE,
+      new PseudoTerminalRequest(pty, program, [], folder.path, 80, 24, NodePtyTerminalsTests.SHELL_ENVIRONMENT, { commandLine }));
+    const output = NodePtyTerminalsTests.collect(terminal);
+    const printed = (): string => `The shell printed: ${JSON.stringify(output())}`;
+    const printsAsync = async (text: string): Promise<void> => Assert.isTrue(await WaitFixture.untilAsync(() => output().includes(text), ProgramFixture.LAUNCH_MILLISECONDS), printed());
+    try {
+      terminal.write("cd .\r");
+      await printsAsync("cd .");
+      const atPrompt = await terminal.readForegroundProcessAsync();
+      terminal.write(`${path.basename(shell) === "cmd.exe" ? String.empty : "& "}"${process.execPath}" "${ProgramFixture.file}" ${ProgramFixture.WAIT} "a b"\r`);
+      await printsAsync(ProgramFixture.READY);
+      const running = await terminal.readForegroundProcessAsync();
+      terminal.write("\u0003");
+      const hasEnded = await WaitFixture.untilAsync(async () => Object.isNull(await terminal.readForegroundProcessAsync()), ProgramFixture.LAUNCH_MILLISECONDS);
+
+      Assert.isNull(atPrompt, printed());
+      Assert.areEqual(process.execPath.toLowerCase(), running?.program?.toLowerCase(), printed());
+      Assert.isTrue(running?.commandLine?.endsWith(`${ProgramFixture.WAIT} "a b"`), String(running?.commandLine));
+      Assert.isTrue(running?.group !== terminal.processId && running?.isTerminalProgram === false && running.terminalProgram.toLowerCase() === path.resolve(program).toLowerCase(), JSON.stringify(running));
+      Assert.isTrue(hasEnded && !terminal.hasExited, printed());
     }
     finally {
       await terminal.stopAsync();

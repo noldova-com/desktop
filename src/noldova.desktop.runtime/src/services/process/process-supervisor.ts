@@ -77,6 +77,7 @@ import { ProcessRecordStore } from "./process-record-store.js";
 import { ProcessSignals } from "./process-signals.js";
 import { ProgramLaunchResolver } from "./program-launch-resolver.js";
 import { ProgramLocator } from "./program-locator.js";
+import { WindowsForegroundReader } from "./windows-foreground.reader.js";
 import { WindowsProcessApi } from "./windows-process-api.js";
 
 export class ProcessSupervisor {
@@ -137,7 +138,8 @@ export class ProcessSupervisor {
     this.currentEnvironment = CurrentEnvironment.create(platform, environment, diagnostics);
     const foregroundGroups = new ForegroundProcessGroupReader(platform);
     this.readForegroundGroupAsync = (t, u) => foregroundGroups.readAsync(t, u);
-    this.readForegroundAsync = (t, u) => foregroundGroups.readProcessAsync(t, u);
+    const windowsForeground = WindowsForegroundReader.create();
+    this.readForegroundAsync = (t, u) => platform === Resources.windowsPlatform ? windowsForeground.readAsync(t, u) : foregroundGroups.readProcessAsync(t, u);
     const folders = CommandPromptFolderReader.create(platform, environment);
     this.readFolderAsync = (t, u) => folders.readAsync(t, u);
     this.lasting = Object.isNull(terminalHost) ? null : new HeldTerminalLink(terminalHost, diagnostics);

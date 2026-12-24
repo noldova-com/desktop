@@ -50,6 +50,8 @@
 #define CONSOLE_HOST_FLAGS ((ULONG_PTR)3)
 #define IMAGE_INFORMATION ((PROCESSINFOCLASS)37)
 #define LIST_TOO_SMALL ((NTSTATUS)0xC0000004L)
+#define COMMAND_LINE_INFORMATION ((PROCESSINFOCLASS)60)
+#define COMMAND_LINE_SIZE (sizeof(UNICODE_STRING) + (32768 * sizeof(WCHAR)))
 
 #if !defined(_WIN64)
 #error "The Windows process addon reads another process's environment only in 64-bit builds."
@@ -399,6 +401,26 @@ static napi_value read_image_path(napi_env env, napi_callback_info info) {
   else if (napi_create_string_utf16(env, (const char16_t *)path, length, &result) != napi_ok)
     result = fail(env);
   free(path);
+  return result;
+}
+
+static napi_value read_command_line(napi_env env, napi_callback_info info) {
+  HANDLE handle;
+  UNICODE_STRING *line;
+  napi_value result = NULL;
+  query_information_process query = (query_information_process)(void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationProcess");
+  if (!read_handle(env, info, &handle))
+    return NULL;
+  line = malloc(COMMAND_LINE_SIZE);
+  if (line == NULL) {
+    napi_throw_error(env, NULL, "The Windows process addon could not allocate memory for a command line.");
+    return NULL;
+  }
+  if (query == NULL || query(handle, COMMAND_LINE_INFORMATION, line, (ULONG)COMMAND_LINE_SIZE, NULL) < 0 || line->Buffer == NULL)
+    result = to_null(env);
+  else if (napi_create_string_utf16(env, (const char16_t *)line->Buffer, line->Length / sizeof(WCHAR), &result) != napi_ok)
+    result = fail(env);
+  free(line);
   return result;
 }
 
@@ -953,6 +975,7 @@ NAPI_MODULE_INIT() {
     { "readConsoleHost", NULL, read_console_host, NULL, NULL, NULL, napi_enumerable, NULL },
     { "readSubsystem", NULL, read_subsystem, NULL, NULL, NULL, napi_enumerable, NULL },
     { "readImagePath", NULL, read_image_path, NULL, NULL, NULL, napi_enumerable, NULL },
+    { "readCommandLine", NULL, read_command_line, NULL, NULL, NULL, napi_enumerable, NULL },
     { "isSameUser", NULL, is_same_user, NULL, NULL, NULL, napi_enumerable, NULL },
     { "isElevated", NULL, is_elevated, NULL, NULL, NULL, napi_enumerable, NULL },
     { "terminateProcess", NULL, terminate_process, NULL, NULL, NULL, napi_enumerable, NULL },

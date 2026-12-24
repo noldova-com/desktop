@@ -19,6 +19,7 @@ import { ToolRisk } from "./enums/tool-risk.js";
 import { WindowStateKind } from "./enums/window-state-kind.js";
 import type { IWindowsDriveAddon } from "./interfaces/i-windows-drive-addon.js";
 import type { IWindowsFolderAddon } from "./interfaces/i-windows-folder-addon.js";
+import type { IWindowsForegroundAddon } from "./interfaces/i-windows-foreground-addon.js";
 import type { IWindowsPeerAddon } from "./interfaces/i-windows-peer-addon.js";
 import type { IWindowsProcessAddon } from "./interfaces/i-windows-process-addon.js";
 
@@ -1594,6 +1595,7 @@ export class Resources {
   public static readonly readEnvironmentFunction: "readEnvironment" = "readEnvironment";
   public static readonly readConsoleHostFunction: "readConsoleHost" = "readConsoleHost";
   public static readonly readSubsystemFunction: "readSubsystem" = "readSubsystem";
+  public static readonly readCommandLineFunction: "readCommandLine" = "readCommandLine";
   public static readonly readCurrentFolderFunction: "readCurrentFolder" = "readCurrentFolder";
   public static readonly readDriveTargetFunction: "readDriveTarget" = "readDriveTarget";
   public static readonly readVolumeFunction: "readVolume" = "readVolume";
@@ -1625,6 +1627,18 @@ export class Resources {
     Resources.readCurrentFolderFunction,
     Resources.closeHandleFunction
   ];
+  public static readonly windowsForegroundFunctions: readonly (keyof IWindowsForegroundAddon)[] = [
+    Resources.listProcessTimesFunction,
+    Resources.openProcessFunction,
+    Resources.readCreationTimeFunction,
+    Resources.readConsoleHostFunction,
+    Resources.readImagePathFunction,
+    Resources.readCommandLineFunction,
+    Resources.hasExitedFunction,
+    Resources.closeHandleFunction
+  ];
+  public static readonly windowsForegroundAccess: number = 0x1000 | 0x100000;
+  public static readonly windowsProgramTokenPattern: RegExp = /^\s*(?:"[^"]*"|[^\s"])*/u;
   public static readonly windowsDriveFunctions: readonly (keyof IWindowsDriveAddon)[] = [Resources.readDriveTargetFunction];
   public static readonly windowsProcessTimeRowLength: number = 3;
   public static readonly windowsFolderAccess: number = 0x0400 | 0x0010 | 0x100000;
