@@ -625,9 +625,18 @@ export class RuntimeHost implements IIdleParticipant {
   }
 
   private async performMoveAsideAsync(): Promise<void> {
+    if (this.isStopping)
+      throw new MethodFailureException(new Failure(FailureCode.Unavailable, Resources.moveAsideWhileStopping));
     await DataDirectoryInspector.moveAsideAsync(this.lock);
+    if (this.isStopping)
+      return;
     this.database = await ShellDatabase.openAsync(this.lock, ShellMigrations.all, new Date(), this.log.diagnostics);
-    this.daily.start(await this.activateModulesAsync(this.database, this.registerShellFacilities(this.database)));
+    if (this.isStopping)
+      return;
+    const checks = await this.activateModulesAsync(this.database, this.registerShellFacilities(this.database));
+    if (this.isStopping)
+      return;
+    this.daily.start(checks);
     setImmediate(() => this.server.admit());
   }
 
@@ -665,8 +674,9 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.restoreDatabase, new RestoreDatabaseMethod(
       this.work, (t, u, v, w) => this.askRestoreAsync(t, u, v, w), t => this.requestStop(t)));
     await processes.cleanUpAsync();
-    await this.modules.activateAsync(settings, processes, this.timeline);
-    await processes.endLastingExceptAsync(this.modules.activeModuleIds);
+    await this.modules.activateAsync(settings, processes, this.timeline, () => !this.isStopping);
+    if (!this.isStopping)
+      await processes.endLastingExceptAsync(this.modules.activeModuleIds);
     return checks;
   }
 
@@ -810,6 +820,7 @@ export class RuntimeHost implements IIdleParticipant {
     });
     await steps.runAsync(() => this.answerSettingsAsync());
     await steps.runAsync(() => this.server.closeAsync());
+    await Promise.allSettled([this.movingAside]);
     await steps.runAsync(() => this.daily.end());
     await steps.runAsync(() => this.modules.deactivateAsync());
     await steps.runAsync(() => this.checks?.endAsync());

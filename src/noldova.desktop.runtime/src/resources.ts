@@ -1253,6 +1253,7 @@ export class Resources {
   public static readonly unreadableError: string = "an error the runtime cannot describe";
   public static readonly deadlineExceeded: string = "The request did not finish within its time limit.";
   public static readonly cancelled: string = "The request was cancelled.";
+  public static readonly moveAsideWhileStopping: string = "The runtime is stopping, so the data was not moved aside.";
   public static readonly workInProgress: string = "Work is in progress; stopping now would interrupt it.";
   public static readonly restoreNotFromWindow: string = "Only a window of the app asks for a restore.";
   public static readonly restoreBackupDamaged: string = "The backup is damaged too. The database is as it was.";
