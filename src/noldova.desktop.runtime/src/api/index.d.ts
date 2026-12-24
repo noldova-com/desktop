@@ -13190,26 +13190,30 @@ export declare class PseudoTerminalExit {
  * The process group that holds a pseudo-terminal, with its leader's program
  * and command line and the terminal program's own, read in one step, so a
  * module can tell whether a command's process has started its program or is
- * still the copy of the shell that forked it.
+ * still the copy of the shell that forked it. On Windows, which has no process
+ * groups, the program the terminal's shell runs stands in the leader's place.
  */
 export declare class ForegroundProcess {
   /**
    * The id of the process group that holds the terminal, which is also its
-   * leader's process id.
+   * leader's process id. On Windows the process id of the program the shell
+   * runs.
    */
   public readonly group: number;
 
   /**
    * The group leader's program, or `null` when the leader exited before it
-   * was read: on Linux the path its `/proc/<pid>/exe` link resolves to, and
-   * on macOS its `comm`, as `ps` shows it.
+   * was read: on Linux the path its `/proc/<pid>/exe` link resolves to, on
+   * macOS its `comm`, as `ps` shows it, and on Windows its file's full path.
    */
   public readonly program: string | null;
 
   /**
    * The group leader's command line, its arguments joined by spaces, or
    * `null` when the leader exited before it was read: on Linux from
-   * `/proc/<pid>/cmdline`, and on macOS its `args`, as `ps` shows them.
+   * `/proc/<pid>/cmdline`, and on macOS its `args`, as `ps` shows them. On
+   * Windows it is the command line as the program was started with, quotes
+   * included.
    */
   public readonly commandLine: string | null;
 
@@ -13257,6 +13261,8 @@ export declare class ForegroundProcess {
    * run, and so does a command run with exactly the terminal's own command
    * line. False when the leader exited before it was read, or, on Linux,
    * when the system won't let the module read its program, as for `sudo`.
+   * Always false in what {@link PseudoTerminal.readForegroundProcessAsync}
+   * reads on Windows, which answers null at the prompt.
    */
   public get isTerminalProgram(): boolean;
 }
@@ -13560,8 +13566,17 @@ export declare class PseudoTerminal {
    * of a pipeline that runs shell code, reads true for its whole run, so once
    * the bound passes the module sends Ctrl+C anyway.
    *
-   * @returns The group with the programs; null on Windows, once the program
-   * has exited, when the process id is no longer the program's, while no
+   * On Windows, which has no process groups, it reads the program the
+   * terminal's shell runs instead: the shell's child process that runs in the
+   * terminal's own console, the first started of several, such as a
+   * pipeline's. It answers null while the shell has none, so at its prompt
+   * and also while it runs a command of its own, such as `dir` or
+   * `Start-Sleep`. A program with a window of its own doesn't count, and one
+   * the shell left running in the same console, as `start /b` does, counts
+   * until it ends. A shell that starts itself again with the same arguments,
+   * as Git's `bin\bash.exe` does, counts as one shell.
+   *
+   * @returns The group with the programs; null once the program has exited, when the process id is no longer the program's, while no
    * group holds the terminal, and for a pseudo-terminal built without the
    * reader. The leader's program and command line are null when the leader
    * exited between the reads; on Linux, each is also null when the system
