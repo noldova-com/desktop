@@ -10,6 +10,7 @@ import { cdp } from "vitest/browser";
 
 export class MemoryFixture {
   public static async collectTwiceAsync(): Promise<void> {
+    await new Promise(resolve => requestAnimationFrame(resolve));
     await cdp().send("HeapProfiler.collectGarbage");
     await cdp().send("HeapProfiler.collectGarbage");
   }
