@@ -8,6 +8,8 @@
 
 import { existsSync, readFileSync } from "node:fs";
 
+import "@noldova/context.core";
+
 import { ProcessIdInvalidException } from "../exceptions/process-id-invalid.exception.ts";
 
 export class ProcessControl {
@@ -18,7 +20,7 @@ export class ProcessControl {
   }
 
   public static stopWritten(file: string): void {
-    const text = existsSync(file) ? readFileSync(file, "utf8").trim() : "";
+    const text = existsSync(file) ? readFileSync(file, "utf8").trim() : String.empty;
     if (text.length > 0)
       ProcessControl.stop(Number(text));
   }
