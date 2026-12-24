@@ -75,6 +75,7 @@ export class MainProcessFixture {
     "--disable-software-rasterizer",
     "--force-color-profile=srgb"
   ];
+  private static readonly MAC_MOCK_KEYCHAIN: string = "--use-mock-keychain";
   private static readonly PLATFORM_LOG_ANNOTATION: string = "platform-log";
   private static readonly DEVICE_FOLDER: string = "device";
   private static readonly ELEVATED_SUFFIX: string = "-elevated";
@@ -766,6 +767,7 @@ export class MainProcessFixture {
         `--data-dir=${this.launchDirectory}`,
         `--device-dir=${this.deviceDirectory}`,
         ...MainProcessFixture.LAUNCH_ARGUMENTS,
+        ...process.platform === "darwin" ? [MainProcessFixture.MAC_MOCK_KEYCHAIN] : [],
         ...this.extraArguments
       ],
       cwd: this.root,
