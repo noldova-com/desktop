@@ -522,6 +522,32 @@ export class ShellOpenerTests {
   }
 
   @TestMethod
+  public async opensTheBackupsFolderForItsOwnWindowAndReportsOneItCannotOpen(): Promise<void> {
+    const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const electron = new FakeElectron();
+      const process = new FakeMainProcessEnvironment("linux", [`--data-dir=${data}`]);
+      await MainProcessStartFixture.startAsync(electron, process);
+      await MainProcessStartFixture.openAsync(electron);
+
+      const refused = await electron.ipcMain.invoke("desktop:openBackupsFolder", { sender: { id: 1 }, senderFrame: null });
+      const isOpened = await electron.ipcMain.invoke("desktop:openBackupsFolder", MainProcessStartFixture.trustedEvent("linux"));
+      const opened = [...electron.shell.opened];
+      electron.shell.failure = "There is no file manager.";
+      const isOpenedAgain = await electron.ipcMain.invoke("desktop:openBackupsFolder", MainProcessStartFixture.trustedEvent("linux"));
+
+      Assert.areEqual(JSON.stringify([false, true, false]), JSON.stringify([refused, isOpened, isOpenedAgain]));
+      Assert.isTrue((await stat(join(data, "backups"))).isDirectory());
+      Assert.areEqual(JSON.stringify([join(data, "backups")]), JSON.stringify(opened));
+      Assert.areEqual(JSON.stringify(["The backups folder could not be opened: There is no file manager."]),
+        JSON.stringify(MainProcessStartFixture.readErrors(process, "The backups folder")));
+    }
+    finally {
+      await rm(data, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
   public async reportsALogFolderItCannotCreateOrOpen(): Promise<void> {
     const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {

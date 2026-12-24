@@ -59,6 +59,32 @@ export class ModuleDatabaseTests {
   }
 
   @TestMethod
+  public async saysWhichBackupItWasRestoredFromUntilTheModuleSettledItInItsTransaction(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const created = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    const before = created.restoredFrom;
+    created.run("CREATE TABLE desktop_restored (backup_made_at TEXT NOT NULL) STRICT");
+    const unnamed = created.restoredFrom;
+    created.run("INSERT INTO desktop_restored (backup_made_at) VALUES (?)", ModuleDatabaseTests.MOMENT.toISOString());
+    created.close();
+    using reopened = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+
+    Assert.throws(() => reopened.transaction(() => {
+      reopened.settleRestored();
+      throw new RuntimeException("stopped");
+    }), RuntimeException);
+    const undone = reopened.restoredFrom;
+    reopened.transaction(() => reopened.settleRestored());
+    reopened.settleRestored();
+
+    Assert.isNull(before);
+    Assert.isNull(unnamed);
+    Assert.areEqual(ModuleDatabaseTests.MOMENT.getTime(), Number(undone?.getTime()));
+    Assert.isNull(reopened.restoredFrom);
+  }
+
+  @TestMethod
   public async backsUpBeforeApplyingNewMigrationsUnderTheModulesName(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);

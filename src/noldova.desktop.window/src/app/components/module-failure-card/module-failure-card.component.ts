@@ -12,11 +12,12 @@ import { CardComponent } from "@noldova/ui.components.angular";
 
 import type { ModuleFailure } from "../../models/module-failure.js";
 import { Resources } from "../../../resources.js";
+import { ModuleRestoreComponent } from "../module-restore/module-restore.component.js";
 import { ModuleSwitchComponent } from "../module-switch/module-switch.component.js";
 
 @Component({
   selector: "nol-module-failure-card",
-  imports: [CardComponent, ModuleSwitchComponent],
+  imports: [CardComponent, ModuleRestoreComponent, ModuleSwitchComponent],
   templateUrl: "./module-failure-card.component.html",
   styleUrl: "./module-failure-card.component.css"
 })

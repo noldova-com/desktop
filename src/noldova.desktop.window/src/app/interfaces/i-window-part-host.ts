@@ -163,6 +163,10 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
 
   provideSettingCheck(setting: string, check: (value: string) => string | null): () => void;
 
+  declaresSetting(setting: string): boolean;
+
+  setSettingNote(setting: string, note: string | null): void;
+
   runCommandAsync(name: string, commandArguments: JsonValue): Promise<JsonValue>;
 
   findWindowCommand(event: KeyboardEvent): string | null;

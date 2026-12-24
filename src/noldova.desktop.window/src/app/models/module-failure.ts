@@ -20,10 +20,11 @@ export class ModuleFailure {
   public readonly documentNames: readonly string[];
   public readonly switchSetting: string | null;
   public readonly isTurnedOff: boolean;
+  public readonly restorableFrom: string | null;
 
   public constructor(
     moduleId: string, displayName: string, state: ModuleState, cause: string | null, viewNames: readonly string[], documentNames: readonly string[] = [],
-    switchSetting: string | null = null, isTurnedOff: boolean = false) {
+    switchSetting: string | null = null, isTurnedOff: boolean = false, restorableFrom: string | null = null) {
     this.moduleId = moduleId;
     this.displayName = displayName;
     this.state = state;
@@ -32,6 +33,7 @@ export class ModuleFailure {
     this.documentNames = [...documentNames];
     this.switchSetting = switchSetting;
     this.isTurnedOff = isTurnedOff;
+    this.restorableFrom = restorableFrom;
   }
 
   public get glyph(): IconName {

@@ -17,6 +17,8 @@ import type { IModuleTrash } from "../../interfaces/i-module-trash.js";
 import type { IRuntimePart } from "../../interfaces/i-runtime-part.js";
 import type { IRuntimePartLoader } from "../../interfaces/i-runtime-part-loader.js";
 import type { ISecretBackend } from "../../interfaces/i-secret-backend.js";
+import { RestoreUnfinishedException } from "../../exceptions/restore-unfinished.exception.js";
+import { RestoreUnsettledException } from "../../exceptions/restore-unsettled.exception.js";
 import { StartupCancelledException } from "../../exceptions/startup-cancelled.exception.js";
 import { BackupSpaceException } from "../../exceptions/backup-space.exception.js";
 import { DatabaseDamagedException } from "../../exceptions/database-damaged.exception.js";
@@ -24,6 +26,7 @@ import { MigrationSpaceException } from "../../exceptions/migration-space.except
 import { ModuleActivationException } from "../../exceptions/module-activation.exception.js";
 import { UnknownSchemaException } from "../../exceptions/unknown-schema.exception.js";
 import type { EventChannel } from "../../models/event-channel.js";
+import type { Migration } from "../../models/migration.js";
 import { ModuleActivation } from "../../models/module-activation.js";
 import type { ModuleDeclaration } from "../../models/module-declaration.js";
 import { Registration } from "../../models/registration.js";
@@ -90,6 +93,9 @@ export class ModuleHost {
   private readonly dependencyStates: DependencyStates = new DependencyStates(t => this.statuses.get(t));
   private readonly modulesChanged: EventChannel;
   private readonly switchedListeners: Set<() => void> = new Set();
+  private restoreDatabaseAsync: (moduleId: string, migrations: readonly Migration[], settles: boolean) => Promise<void> = () => Promise.resolve();
+  private findRestorableAsync: (moduleId: string) => Promise<string | null> = () => Promise.resolve(null);
+  private readonly settling: Set<string> = new Set();
   private switchListener: Disposable | null = null;
   private switchingValue: Promise<void> = Promise.resolve();
 
@@ -179,6 +185,17 @@ export class ModuleHost {
 
   public get switching(): Promise<void> {
     return this.switchingValue;
+  }
+
+  public get restorableModuleIds(): ReadonlySet<string> {
+    return new Set(this.settling);
+  }
+
+  public restoreDatabasesWith(
+    restoreDatabaseAsync: (moduleId: string, migrations: readonly Migration[], settles: boolean) => Promise<void>,
+    findRestorableAsync: (moduleId: string) => Promise<string | null>): void {
+    this.restoreDatabaseAsync = restoreDatabaseAsync;
+    this.findRestorableAsync = findRestorableAsync;
   }
 
   public onSwitched(listener: () => void): Registration {
@@ -372,17 +389,23 @@ export class ModuleHost {
     }
 
     let database: ModuleDatabase | undefined;
+    if (!Object.isUndefined(part.migrations) && part.settlesRestore === true)
+      this.settling.add(declaration.id);
     if (!Object.isUndefined(part.migrations))
       try {
+        const settles = part.settlesRestore === true;
+        await this.restoreDatabaseAsync(declaration.id, part.migrations, settles);
         database = await ModuleDatabase.openAsync(this.dataDirectory, declaration.id, part.migrations, new Date(), this.diagnostics, this.madeBackups, this.progress,
           declaration.displayName, t => this.onDatabaseDamaged(declaration.id, t));
+        if (!settles)
+          ModuleHost.requireSettled(database, this.dataDirectory.locateModuleDatabase(declaration.id));
       }
       catch (error) {
         if (error instanceof StartupCancelledException)
           throw error;
         const cause = ModuleHost.causeOfDatabase(error);
         this.writeDiagnostic(declaration, cause, error);
-        return ModuleHost.describe(declaration, ModuleState.Failed, cause);
+        return await this.describeFailureAsync(declaration, cause, error instanceof DatabaseDamagedException || error instanceof RestoreUnfinishedException);
       }
 
     const context = new ModuleContext(
@@ -398,10 +421,16 @@ export class ModuleHost {
       database?.close();
       const cause = this.causeOfActivation(declaration, error);
       this.writeDiagnostic(declaration, cause, error);
-      return ModuleHost.describe(declaration, ModuleState.Failed, cause);
+      return await this.describeFailureAsync(declaration, cause,
+        !Object.isNull(DatabaseDamage.findIn(error, this.dataDirectory.locateModuleDatabase(declaration.id))));
     }
     this.activations.push(new ModuleActivation(declaration, context, part, processes, database));
     return ModuleHost.describe(declaration, ModuleState.Active, null);
+  }
+
+  private async describeFailureAsync(declaration: ModuleDeclaration, cause: string, isDamaged: boolean): Promise<ModuleStatus> {
+    const restorableFrom = isDamaged && this.settling.has(declaration.id) ? await this.findRestorableAsync(declaration.id) : null;
+    return ModuleHost.describe(declaration, ModuleState.Failed, cause, null, restorableFrom);
   }
 
   private explainUnavailable(declaration: ModuleDeclaration, dependency: string): string | null {
@@ -427,16 +456,29 @@ export class ModuleHost {
     return Object.isString(message) && !String.isNullOrWhitespace(message) ? message : Resources.moduleActivationFailed;
   }
 
+  private static requireSettled(database: ModuleDatabase, file: string): void {
+    try {
+      if (!Object.isNull(database.restoredFrom))
+        throw new RestoreUnsettledException(file);
+    }
+    catch (error) {
+      database.close();
+      throw error;
+    }
+  }
+
   private static causeOfDatabase(error: unknown): string {
-    if (error instanceof DatabaseDamagedException || error instanceof BackupSpaceException || error instanceof MigrationSpaceException)
+    if (error instanceof DatabaseDamagedException || error instanceof BackupSpaceException || error instanceof MigrationSpaceException
+      || error instanceof RestoreUnfinishedException || error instanceof RestoreUnsettledException)
       return error.message;
     return error instanceof UnknownSchemaException ? Resources.moduleDatabaseUnknown : Resources.moduleDatabaseFailed;
   }
 
-  private static describe(declaration: ModuleDeclaration, state: ModuleState, cause: string | null, blockedBy: string | null = null): ModuleStatus {
+  private static describe(declaration: ModuleDeclaration, state: ModuleState, cause: string | null, blockedBy: string | null = null,
+    restorableFrom: string | null = null): ModuleStatus {
     return new ModuleStatus(
       declaration.id, declaration.version, declaration.displayName, declaration.description, declaration.dependencies, declaration.contributions, state, cause, blockedBy,
-      declaration.optionalDependencies, state === ModuleState.Unavailable ? null : declaration.switchSetting);
+      declaration.optionalDependencies, state === ModuleState.Unavailable ? null : declaration.switchSetting, restorableFrom);
   }
 
   private writeDiagnostic(declaration: ModuleDeclaration, cause: string, error: unknown): void {

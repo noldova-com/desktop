@@ -13,7 +13,7 @@ import path from "node:path";
 import { mock } from "node:test";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { StartProgress } from "@noldova/desktop.runtime";
 
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
@@ -51,6 +51,33 @@ export class StartProgressTests {
     Assert.areEqual(`${process.pid} 4 900000 migrate`, await readFile(file, "utf8"));
     progress.report();
     Assert.areEqual(`${process.pid} 5`, await readFile(file, "utf8"));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async goesOnReportingWhileWorkRunsThatCountsNoSteps(fails: boolean): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const progress = new StartProgress(path.join(folder.path, "start-progress.txt"), new TextOutputFixture(), 1);
+    const reported: string[] = [];
+    const ended = Promise.withResolvers<void>();
+    const report = progress.report.bind(progress);
+    mock.method(progress, "report", (activity?: string): void => {
+      report(activity);
+      reported.push(String(activity));
+      if (reported.length !== 4)
+        return;
+      if (fails)
+        ended.reject(new Error("The check failed."));
+      else
+        ended.resolve();
+    });
+
+    const running = progress.reportWhileAsync("restore", () => ended.promise);
+    const failure = await running.then(() => null, (error: unknown) => String(error));
+
+    Assert.areEqual(fails ? "Error: The check failed." : null, failure);
+    Assert.areEqual("restore,restore,restore,restore,undefined", reported.join());
   }
 
   @TestMethod

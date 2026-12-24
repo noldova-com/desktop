@@ -15,9 +15,14 @@ export class FakeModuleDatabase extends Fake<IModuleDatabase> implements IModule
   public readonly readAll: IModuleDatabase["readAll"] = (...args) => this.ask("readAll", args, this.answers.readAll);
   public readonly run: IModuleDatabase["run"] = (...args) => this.ask("run", args, this.answers.run);
   public readonly reclaimSpaceAsync: IModuleDatabase["reclaimSpaceAsync"] = (...args) => this.respondAsync("reclaimSpaceAsync", args, this.answers.reclaimSpaceAsync);
+  public readonly settleRestored: NonNullable<IModuleDatabase["settleRestored"]> = (...args) => this.ask("settleRestored", args, this.answers.settleRestored);
 
   public get backgroundSaves(): NonNullable<IModuleDatabase["backgroundSaves"]> {
     return this.propertyOf("backgroundSaves", this.answers.backgroundSaves);
+  }
+
+  public get restoredFrom(): Date | null {
+    return this.propertyOf("restoredFrom", this.answers.restoredFrom);
   }
 
   public transaction<T>(action: () => T & ([T] extends [PromiseLike<unknown>] ? never : unknown)): T {

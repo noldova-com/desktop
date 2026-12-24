@@ -120,9 +120,10 @@ export class DatabaseBackupTests {
     const record = path.join(folder.path, "copy.sqlite-record");
     const output = new TextOutputFixture();
     const write = fs.promises.writeFile;
-    const writing = mock.method(fs.promises, "writeFile", (...values: Parameters<typeof fs.promises.writeFile>): Promise<void> => String(values[0]) === record
-      ? Promise.reject(Object.assign(new Error(`ENOSPC: no space left on device, open '${record}'`), { code: "ENOSPC" }))
-      : write(...values));
+    const writing = mock.method(fs.promises, "writeFile", (...values: Parameters<typeof fs.promises.writeFile>): Promise<void> =>
+      String(values[0]).startsWith(`${record}.`)
+        ? Promise.reject(Object.assign(new Error(`ENOSPC: no space left on device, open '${record}'`), { code: "ENOSPC" }))
+        : write(...values));
     syncBuiltinESMExports();
     let file: string;
     try {
@@ -345,7 +346,8 @@ export class DatabaseBackupTests {
     const padded = "notes-before-migration-003-20261003T080910Z.sqlite.tmp-clone";
     const leftovers = ["notes-before-migration-3-20261003T080910Z.sqlite.tmp", "notes-before-migration-3-20261003T080910Z.sqlite.tmp-journal",
       "notes-before-migration-3-20261003T080910Z.sqlite.tmp-shm", "notes-before-migration-3-20261003T080910Z.sqlite.tmp-wal",
-      "notes-before-migration-10-20261003T080910Z.sqlite.tmp", "notes-before-update-20280229T080910Z.sqlite.tmp"];
+      "notes-before-migration-10-20261003T080910Z.sqlite.tmp", "notes-before-update-20280229T080910Z.sqlite.tmp",
+      "notes-before-update-20280229T080910Z.sqlite-record.0f8b2c1e-6a4d-4e2b-9c3f-1a2b3c4d5e6f.tmp"];
     const clone = "notes-before-migration-3-20261003T080910Z.sqlite.tmp-clone";
     const empty = "my-notes-before-update-20261003T080910Z.sqlite.tmp-clone";
     for (const name of [...kept, ...leftovers])

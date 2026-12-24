@@ -114,6 +114,11 @@ export class ShellMethodsTests {
   }
 
   @TestMethod
+  public namesTheRestoreMethod(): void {
+    Assert.areEqual("desktop.restoreDatabase", ShellMethods.restoreDatabase.text);
+  }
+
+  @TestMethod
   public namesTheTrashMethod(): void {
     Assert.areEqual("desktop.trashAnswered", ShellMethods.trashAnswered.text);
   }

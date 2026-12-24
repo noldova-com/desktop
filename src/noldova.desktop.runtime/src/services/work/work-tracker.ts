@@ -19,6 +19,7 @@ export class WorkTracker {
   private readonly waiting: Map<WaitingHandle, TrackedWaiting> = new Map();
   private readonly changed: () => void;
   private sequence: number = 0;
+  private isClosed: boolean = false;
 
   public constructor(changed: () => void) {
     this.changed = changed;
@@ -32,6 +33,10 @@ export class WorkTracker {
     return [...this.items.keys()].map(t => t.description);
   }
 
+  public get ids(): readonly string[] {
+    return [...this.items.keys()].map(t => t.id);
+  }
+
   public get report(): WorkReport {
     return new WorkReport(this.descriptions, this.sequence, this.count(), [...this.waiting.values()].map(t => t.item));
   }
@@ -39,6 +44,8 @@ export class WorkTracker {
   public begin(description: string, owner: string = String.empty, kind: WorkKind | null = WorkKind.task): WorkItem {
     const item = new WorkItem(description, t => this.end(t));
     this.items.set(item, new TrackedWork(owner, kind));
+    if (this.isClosed)
+      item.cancel();
     this.notify();
     return item;
   }
@@ -51,6 +58,11 @@ export class WorkTracker {
     this.waiting.set(handle, new TrackedWaiting(owner, item));
     this.notify();
     return handle;
+  }
+
+  public close(): void {
+    this.isClosed = true;
+    this.cancelAll();
   }
 
   public cancelAll(): void {

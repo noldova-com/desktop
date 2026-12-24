@@ -70,6 +70,13 @@
   color: var(--nol-text-muted);
 }
 
+.nol-setting-row-checked > .nol-setting-row-note {
+  box-sizing: border-box;
+  flex: 1 1 100%;
+  margin-top: var(--nol-space-1);
+  padding-inline-start: calc(var(--nol-checkbox-size) + var(--nol-space-2));
+}
+
 .nol-setting-row-text {
   align-items: baseline;
   column-gap: var(--nol-space-2);

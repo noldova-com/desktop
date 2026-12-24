@@ -23,4 +23,8 @@ export interface IModuleDatabase {
   reclaimSpaceAsync(): Promise<void>;
 
   readonly backgroundSaves?: IBackgroundSaves;
+
+  readonly restoredFrom?: Date | null;
+
+  settleRestored?(): void;
 }
