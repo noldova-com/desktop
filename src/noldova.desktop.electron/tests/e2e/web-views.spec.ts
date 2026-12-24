@@ -1755,6 +1755,54 @@ test.describe("web views", () => {
     }
   });
 
+  test("a drag that starts with a press the app sends on and ends over another site's frame gives its release to the page that got the press, also while that page is busy", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      const frameOrigin = `http://localhost:${portOf(server)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin, frameOrigin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/framed?${encodeURIComponent(`${frameOrigin}/pressed`)}` })).toEqual({ kind: "Started", origin: null });
+      await expect.poll(async () => (await readFirstFrameAsync(mainProcess, "document.title"))?.value).toBe("Pressed");
+      await expect(view(window, 0)).toHaveText("Framed");
+      const box = await readViewBoxAsync(window);
+      if (box === null)
+        throw new Error("The page's view has no box.");
+      const left = Math.ceil(box.x);
+      const top = Math.ceil(box.y);
+      await readFirstViewAsync(mainProcess, "globalThis.got = []; for (const type of ['mousedown', 'mouseup']) addEventListener(type, event => globalThis.got.push(`${type} ${event.clientX},${event.clientY}`)); addEventListener('pointermove', () => { globalThis.isPointed = true; }); addEventListener('mousedown', () => { const until = performance.now() + 2000; while (performance.now() < until) continue; }); 0");
+      let moves = 0;
+      await expect(async () => {
+        moves += 1;
+        await window.mouse.move(left + 8 + moves % 2, top + 20);
+        expect(await readFirstViewAsync(mainProcess, "globalThis.isPointed === true")).toBe(true);
+      }).toPass({ timeout: 20000 });
+      await mainProcess.application.evaluate(({ webContents }) => {
+        const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+        Object.assign(globalThis, { hasPress: false });
+        guest?.on("before-mouse-event", (event, input) => {
+          if (input.type === "mouseDown" && !event.defaultPrevented)
+            Object.assign(globalThis, { hasPress: true });
+        });
+      });
+
+      await inputPastTheWindowAsync(mainProcess, left, top, [new PastInput(true, "mouseDown", 8, 20)], 0, 0, 0);
+      await expect.poll(() => mainProcess.application.evaluate(() => Reflect.get(globalThis, "hasPress"))).toBe(true);
+      await inputPastTheWindowAsync(mainProcess, left, top, [new PastInput(false, "mouseMove", 20, 60), new PastInput(false, "mouseUp", 20, 60)], 0, 0, 0);
+
+      await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.got.join()")).toBe("mousedown 8,20,mouseup 20,60");
+      expect((await readFirstFrameAsync(mainProcess, "globalThis.got.join()"))?.value).toBe(String.empty);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   test("the person's next click reaches the page at its own point, after the one before it, though it comes before the release the app sends on has gone in", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();

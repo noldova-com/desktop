@@ -267,9 +267,9 @@ export class WebViewPressOrderTests {
     const alone = this.sent.length;
     this.view.sources[0]?.takes(WebViewPressOrderTests.input("mouseDown", 1, "left", 10));
     await this.settleAsync();
-    this.view.sources[1]?.takes(WebViewPressOrderTests.input("mouseUp", 1, "left", 10));
     const held = [this.hold("mouseDown", 1, "left", 30), this.hold("mouseUp", 1, "left", 30),
       this.order.hold(new FakePressTarget(8, this.sent), WebViewPressOrderTests.input("mouseUp", 1, "left", 60))];
+    this.view.sources[1]?.takes(WebViewPressOrderTests.input("mouseUp", 1, "left", 10));
     this.window("mouseUp", 1, "right");
     await this.answerAsync(1);
     const early = this.sent.length;
@@ -285,6 +285,32 @@ export class WebViewPressOrderTests {
 
     Assert.areEqual("true,true,false|1,3|mouseDown 10,mouseUp 10,mouseDown 30,mouseUp 30|false",
       [held.join(","), `${alone},${early}`, this.sent.map(t => t.split(",")[0]).join(","), isHeldAfter].join("|"));
+  }
+
+  @TestMethod
+  @TestData("ended")
+  @TestData("unanswered")
+  public async letsWhatFollowsGoStraightToThePageOnceNothingLacksItsReportAndSendsNothingOnALateAnswer(end: string): Promise<void> {
+    const ending = Promise.withResolvers<void>();
+    this.view.ending = ending.promise;
+    this.window("mouseDown");
+    const held = [this.hold("mouseMove", 0, "left", 20)];
+    this.relay("mouseDown");
+    this.view.sources[0]?.takes(WebViewPressOrderTests.input("mouseDown", 1, "left", 10));
+    await this.settleAsync();
+    held.push(this.hold("mouseMove", 0, "left", 30));
+    this.view.sources[1]?.takes(WebViewPressOrderTests.input("mouseMove", 0, "left", 20));
+    await this.settleAsync();
+    this.view.sources[2]?.takes(WebViewPressOrderTests.input("mouseMove", 0, "left", 30));
+    held.push(this.hold("mouseMove", 0, "left", 40), this.hold("mouseUp", 1, "left", 40));
+    if (end === "ended")
+      ending.resolve();
+    else
+      await this.elapseAsync();
+    await this.settleAsync();
+    held.push(this.hold("mouseDown", 1, "left", 40));
+
+    Assert.areEqual("true,true,false,false,false|mouseDown 10,mouseMove 20,mouseMove 30", [held.join(","), this.sent.map(t => t.split(",")[0]).join(",")].join("|"));
   }
 
   @TestMethod
@@ -326,10 +352,10 @@ export class WebViewPressOrderTests {
     }
     else
       this.relay("mouseDown");
-    if (report === "own")
-      this.view.sources[0]?.takes(WebViewPressOrderTests.input("mouseDown", 1, "left", 10));
     const held = [this.order.hold(this.view, { ...WebViewPressOrderTests.input("mouseDown", 1, "left", 5), globalX: 505 }),
       this.order.hold(this.view, { ...WebViewPressOrderTests.input("mouseUp", 1, "left", 5), globalX: 510 })];
+    if (report === "own")
+      this.view.sources[0]?.takes(WebViewPressOrderTests.input("mouseDown", 1, "left", 10));
     ending.resolve();
     await this.settleAsync();
     const second = this.view.sources[1];

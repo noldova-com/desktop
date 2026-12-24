@@ -83,7 +83,7 @@ A keep that comes while a restored page still waits for its scroll-back keeps th
   What the window heard may have been for the window itself, or the window may be busy, hidden or gone, so held input goes on alone with the window's answer, which says where each view is.
   After 5 seconds without an answer nothing says at which point of the page held input belongs, unless the window had sent the press before it on, so it's dropped rather than sent to a wrong point; a closed view's is dropped too.
   Held input reaches the page exactly as the person made it or not at all: as it comes to the page, the main process compares its point with the one the person's button had there, and drops it when the view moved in between, and so it does once the page or one of its frames shows another document or the page scrolls.
-  What the person's button does on a view next waits until what was sent there has gone in, for 5 seconds at most, so a click never overtakes the one before it, while the window's other views take the person's input at once.
+  What the person's button does on a view next waits until what was sent there has gone in, for 5 seconds at most, so a click never overtakes the one before it, but not until the page has answered it, so the rest of a drag goes straight to the page that got its press, while the window's other views take the person's input at once.
   [How the main process tells mouse events apart](#mouse-events-told-apart) says which event it takes for which.
   A press and its release share one fate: a press the window sends on is dropped too once its release was, also after those 5 seconds, or when its release shows that the view moved in between, and the page always gets the release of a press it already has.
   An agent's mouse input waits its turn in the same way, behind what waits for that view, and a press is refused as `Unavailable` when the view's page or one of its frames shows another document or the page scrolls meanwhile, so its sender learns that it didn't go in.
@@ -107,6 +107,7 @@ The engine reports every mouse event that comes to a view's page, also the ones 
 - The place on the screen is what a held event keeps when its view moves, so it tells the event though its point in the page has changed.
   The engine works that place out itself for what the main process sends, from where it thinks the page or frame starts, so it can be another one in a scaled frame of another site or right after the view moved; then the point tells the event.
 - What waits for a view goes there one by one, each once the engine has reported the one before it or has ended it, so a report has no two events sent at once to choose from.
+  Once nothing sent there is left without a report, the person's input reaches the page at once again.
 - When neither fits, the report counts as the person's next event and is held, as everything is while something sent is on its way there.
   Once what was sent has ended without a report, the first such event of its type and button was its report, so it's taken away, and what was sent goes in once more, told by its type and button alone, or is dropped when the point shows that the view moved.
   So nothing the main process sent is ever taken for the person's and sent on again.

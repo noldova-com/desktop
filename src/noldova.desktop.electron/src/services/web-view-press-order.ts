@@ -132,7 +132,11 @@ export class WebViewPressOrder {
   }
 
   private isWaiting(view: IWebViewPressTarget): boolean {
-    return this.sending.some(t => t.view === view) || this.entries.some(t => t instanceof WebViewWindowPress || t.view === view);
+    return this.isUnreported(view) || this.entries.some(t => t instanceof WebViewWindowPress || t.view === view);
+  }
+
+  private isUnreported(view: IWebViewPressTarget): boolean {
+    return this.sending.some(t => t.view === view && !t.isReported);
   }
 
   private findPress(view: IWebViewPressTarget, button: string | undefined): IWebViewHeldPress | null {
@@ -151,7 +155,7 @@ export class WebViewPressOrder {
     const next = this.entries.findIndex(t => t instanceof WebViewWindowPress);
     const ready = next < 0 ? this.entries : this.entries.slice(0, next);
     for (const entry of ready) {
-      if (entry instanceof WebViewWindowPress || this.sending.some(t => t.view === entry.view && !t.isReported))
+      if (entry instanceof WebViewWindowPress || this.isUnreported(entry.view))
         continue;
       this.entries = this.entries.filter(t => t !== entry);
       if (entry instanceof WebViewRelayedPress)
