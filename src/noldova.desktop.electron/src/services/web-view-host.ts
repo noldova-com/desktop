@@ -291,6 +291,17 @@ export class WebViewHost {
     return true;
   }
 
+  public checkPage(windowId: number, module: unknown, view: unknown, isLast: unknown): boolean {
+    const open = this.find(windowId, module, view);
+    if (Object.isNull(open) || !Object.isNull(open.contents) || this.unbound.has(open))
+      return false;
+    if (isLast !== true)
+      return true;
+    this.log(Resources.formatWebViewWithoutPage(open.info.module, open.info.id));
+    this.end(open);
+    return false;
+  }
+
   public keepPanes(windowId: number, panes: unknown): boolean {
     const window = this.readWindowKey(windowId);
     const listed: readonly unknown[] | null = Array.isArray(panes) ? panes : null;

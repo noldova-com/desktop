@@ -118,6 +118,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public readonly windowActions: string[] = [];
   public readonly webViewCalls: string[] = [];
   public readonly webViewPanes: string[] = [];
+  public readonly webViewPageChecks: string[] = [];
   public readonly webViewKeys: (readonly string[])[] = [];
   public readonly shortcutAnswers: (readonly [unknown, boolean])[] = [];
   public readonly appShortcuts: JsonObject[] = [];
@@ -128,6 +129,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public webViewPartition: unknown = "persist:notes.workspace-1";
   public openedViewKeys: unknown = undefined;
   public webViewAttached: Promise<unknown> = Promise.resolve({ isAttached: true });
+  public webViewWithoutPage: Promise<unknown> = Promise.resolve(true);
   public webViewAnswer: unknown = { kind: "Started" };
   public webViewZoom: unknown = 1;
   public webViewFound: Promise<unknown> = Promise.resolve({ matches: 0, active: 0 });
@@ -552,6 +554,11 @@ export class PreloadBridgeFixture implements IPreloadBridge {
 
   public closeWebView(moduleId: string, view: string, keepsSession: boolean): void {
     this.webViewCalls.push(`close ${moduleId} ${view}${keepsSession ? " keeping its session" : String.empty}`);
+  }
+
+  public checkWebViewPage(moduleId: string, view: string, isLast: boolean): Promise<unknown> {
+    this.webViewPageChecks.push(`${isLast ? "last check" : "check"} ${moduleId} ${view}`);
+    return this.webViewWithoutPage;
   }
 
   public keepWebViewPanes(panes: readonly JsonObject[]): void {

@@ -13,8 +13,9 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
+import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
 import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
@@ -115,5 +116,31 @@ test.describe("web view attach", () => {
     finally {
       await stopServerAsync(server);
     }
+  });
+
+  test("a module's web view whose <webview> never gets a page closes, fails the navigation that waits for it and is named in the log, and the module's other view keeps its page", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const view = (index: number): Locator => window.locator(`[data-fixture-content=pages-view-${index}]`);
+    await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+    await mainProcess.application.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.webContents.prependOnceListener("will-attach-webview", event => event.preventDefault());
+    });
+    await CommandSearchFixture.searchAsync(window, "Open the page");
+    await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+    await window.keyboard.press("Enter");
+    await expect(view(1)).toHaveAttribute("data-view", /./);
+    const [pageless, other] = [await view(0).getAttribute("data-view"), await view(1).getAttribute("data-view")];
+
+    await window.locator("[data-fixture-content=pages-address]").fill("about:blank");
+    await window.locator("[data-fixture-content=pages-address]").press("Enter");
+
+    await expect(window.locator("[data-fixture-content=pages-failure]")).toHaveText("The address failed: WebViewClosedException: The web view is closed.", { timeout: 30_000 });
+    const events = await PageBridgeFixture.payloadAsync(window, "pages.events", null);
+    expect(events).toEqual(expect.arrayContaining([`${pageless} Closed`]));
+    expect(events).not.toEqual(expect.arrayContaining([`${other} Closed`]));
+    const closed = new RegExp(`^main: \\S+ Web view ${pageless} of pages got no page in time, so it was closed\\.$`, "u");
+    await expect.poll(() => mainProcess.failures.filter(t => closed.test(t)).length).toBe(1);
+    expect(mainProcess.acceptFailures(closed)).toHaveLength(1);
+    expect(await readGuestsAsync(mainProcess)).toHaveLength(1);
   });
 });

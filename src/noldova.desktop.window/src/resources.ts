@@ -1266,6 +1266,8 @@ export class Resources {
   public static readonly webViewMarker: string = "noldovaView=view:";
   public static readonly webViewStartAddress: string = "about:blank";
   public static readonly webViewAttachEvent: string = "dom-ready";
+  public static readonly webViewPageCheckInterval: number = 1000;
+  public static readonly webViewPageCheckLimit: number = 15;
   public static readonly webViewGuestAttachedEvent: string = "did-attach";
   public static readonly webViewLoadCommitEvent: string = "load-commit";
   public static readonly webViewFrameClass: string = "nol-web-view";
