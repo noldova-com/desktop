@@ -53,7 +53,7 @@ describe("QuitDialogComponent", () => {
     expect(asked).toEqual([
       "Work is still running",
       ["Indexing the project", "Saving the notes"],
-      ["Wait, then quit", "Stop the work and quit", "Cancel"],
+      ["Cancel", "Stop the work and quit", "Wait, then quit"],
       true
     ]);
     expect(QuitFixture.findDialog()?.getAttribute("aria-modal")).toBe("true");
@@ -84,7 +84,7 @@ describe("QuitDialogComponent", () => {
     quit.bridge.askToQuit({ descriptions: ["One", "Two", "Three", "Four", "Five", "Six", "Seven"], isWaiting: true, isUpdate: false });
     await vi.waitFor(() => expect(items().length).toBe(6));
 
-    expect(waiting).toEqual(["Waiting for the work to finish", ["Stop the work and quit", "Cancel"], "Noldova Desktop Sample quits when this work finishes:"]);
+    expect(waiting).toEqual(["Waiting for the work to finish", ["Cancel", "Stop the work and quit"], "Noldova Desktop Sample quits when this work finishes:"]);
     expect(items()).toEqual(["One", "Two", "Three", "Four", "Five", "and 2 more"]);
     expect(document.activeElement).toBe(button("Cancel"));
     expect(document.querySelectorAll("[role=dialog]").length).toBe(1);
@@ -116,9 +116,9 @@ describe("QuitDialogComponent", () => {
     quit.bridge.askToQuit({ descriptions: ["Indexing the project (/work/data)"], isWaiting: true, isUpdate: true });
     await vi.waitFor(() => expect(document.activeElement).toBe(button("Cancel")));
 
-    expect(asked).toEqual(["Work is still running", ["Indexing the project (/work/data)"], ["Wait, then update", "Stop the work and update", "Cancel"]]);
+    expect(asked).toEqual(["Work is still running", ["Indexing the project (/work/data)"], ["Cancel", "Stop the work and update", "Wait, then update"]]);
     expect([title(), buttons(), document.querySelector(".nol-quit-text")?.textContent?.trim()]).toEqual([
-      "Waiting for the work to finish", ["Stop the work and update", "Cancel"], "Noldova Desktop Sample updates when this work finishes:"
+      "Waiting for the work to finish", ["Cancel", "Stop the work and update"], "Noldova Desktop Sample updates when this work finishes:"
     ]);
   });
 });

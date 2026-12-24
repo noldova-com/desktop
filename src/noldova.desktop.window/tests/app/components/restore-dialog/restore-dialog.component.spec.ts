@@ -66,7 +66,7 @@ describe("RestoreDialogComponent", () => {
     expect(asked).toEqual([
       ["Restore Notes?"],
       ["Notes goes back to its backup of Dec 22, 2026, 9:05 AM. Anything saved after that will be missing. The damaged file stays in the data folder."],
-      ["Restore", "Cancel"], []]);
+      ["Cancel", "Restore"], []]);
     expect(bridge.requests).toEqual([["desktop.restoreDatabase", { module: "notes", backupMadeAt: madeAt, confirmedWork: [] }]]);
     expect([restores.question(), restores.isAsking(), errors]).toEqual([null, false, []]);
   });
@@ -82,7 +82,7 @@ describe("RestoreDialogComponent", () => {
     button("Restore").click();
 
     await vi.waitFor(() => expect(document.querySelector("nol-restore-dialog")).toBeNull());
-    expect(asked).toEqual(["This is still running, and restoring stops it:", ["Stop the work and restore", "Cancel"]]);
+    expect(asked).toEqual(["This is still running, and restoring stops it:", ["Cancel", "Stop the work and restore"]]);
     expect(bridge.requests.map(t => t[1])).toEqual([
       { module: "notes", backupMadeAt: madeAt, confirmedWork: [] },
       { module: "notes", backupMadeAt: madeAt, confirmedWork: ["One", "Two", "Three", "Four", "Five", "Six"].map(t => `id of ${t}`) }]);

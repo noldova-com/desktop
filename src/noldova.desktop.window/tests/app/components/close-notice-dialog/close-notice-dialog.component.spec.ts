@@ -69,7 +69,7 @@ describe("CloseNoticeDialogComponent", () => {
     DomFixture.oneOf(document, "[data-nol-close-notice=CloseAnyway]", HTMLButtonElement).click();
 
     expect(shown).toEqual(["Plan is taking a while to close",
-      ["It may still be busy. If you close it anyway, its unsaved changes may be lost. Keep open stops the window from closing."], ["Keep open", "Close anyway"]]);
+      ["It may still be busy. If you close it anyway, its unsaved changes may be lost. Keep open stops the window from closing."], ["Close anyway", "Keep open"]]);
     expect(await canClose).toBe(true);
     await vi.waitFor(() => expect(document.querySelector("nol-close-notice-dialog")).toBeNull());
   });
