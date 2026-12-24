@@ -9,7 +9,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { PassThrough } from "node:stream";
+import { PassThrough, Writable } from "node:stream";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
@@ -50,15 +50,23 @@ export class RuntimeAttacherTests {
     await RuntimeAttacherTests.holdBarrierAsync(Installation.locate(device, process.execPath, process.platform));
     using _watches = new WatchLimitFixture();
     const streams = new PassThrough();
-    const errors = new PassThrough({ encoding: "utf8" });
+    const errors: string[] = [];
+    const error = new Writable({
+      decodeStrings: false,
+      write: (chunk: string, _, done) => {
+        errors.push(chunk);
+        done();
+      }
+    });
+    const countFallbacks = (): number => errors.filter(t => t.includes("so the command line checks whether the update has ended every 1000 ms instead")).length;
     const context = new CliContext({ ...fixture.environment, SystemRoot: process.env["SystemRoot"] }, process.platform, fixture.homeFolder, process.execPath, fixture.entryPath,
-      RuntimeBuild.identity, streams, errors, streams, fixture.signals, undefined, fixture.opener, process.pid, 1);
-    const attacher = new RuntimeAttacher(context, () => errors.readableLength === 0 ? 0 : 1);
+      RuntimeBuild.identity, streams, error, streams, fixture.signals, undefined, fixture.opener, process.pid, 1);
+    const attacher = new RuntimeAttacher(context, countFallbacks);
 
     const refused = await Assert.throwsAsync(() => attacher.attachAsync("cli", device, new DataDirectory(fixture.dataDirectory), new AttachOptions()), UpdateInProgressException);
 
     Assert.areEqual(UpdateBarrierStatus.Held, refused.status);
-    Assert.areEqual(1, String(errors.read()).split("so the command line checks whether the update has ended every 1000 ms instead").length - 1);
+    Assert.areEqual(1, countFallbacks());
   }
 
   @TestMethod
