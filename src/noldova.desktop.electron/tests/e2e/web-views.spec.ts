@@ -464,10 +464,21 @@ function readFirstFrameAsync(mainProcess: MainProcessFixture, script: string): P
 }
 
 function readFirstViewAddressAsync(mainProcess: MainProcessFixture): Promise<{ address: string; isLoading: boolean } | null> {
-  return mainProcess.application.evaluate(({ webContents }) => {
-    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    return first === undefined ? null : { address: first.getURL(), isLoading: first.isLoading() };
-  });
+  return readViewAddressAsync(mainProcess, 0);
+}
+
+function readViewAddressAsync(mainProcess: MainProcessFixture, index: number): Promise<{ address: string; isLoading: boolean } | null> {
+  return mainProcess.application.evaluate(({ webContents }, place) => {
+    const view = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[place];
+    return view === undefined ? null : { address: view.getURL(), isLoading: view.isLoading() };
+  }, index);
+}
+
+function waitForNextPageAsync(mainProcess: MainProcessFixture, index: number): Promise<string | null> {
+  return mainProcess.application.evaluate(({ webContents }, place) => {
+    const view = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[place];
+    return view === undefined ? null : new Promise<string>(resolve => view.once("did-navigate", () => view.once("did-stop-loading", () => resolve(view.getURL()))));
+  }, index);
 }
 
 function clickInFirstViewAsync(mainProcess: MainProcessFixture, x: number, y: number, button: "left" | "middle" = "left"): Promise<boolean> {
@@ -2601,6 +2612,7 @@ test.describe("web views", () => {
         await pressInFirstViewAsync(mainProcess, "K", ["isautorepeat"]);
         expect(await runInFirstViewAsync(mainProcess, `void window.open(${JSON.stringify(here)})`)).toBe(true);
         await expect.poll(() => windowsAsync(window)).toEqual([`${id} ${here} false`]);
+        await expect(view(window, 1)).toHaveText("First page");
       }
       finally {
         await holdClockAsync(mainProcess, false);
@@ -2636,6 +2648,7 @@ test.describe("web views", () => {
       expect(await clickInFirstViewAsync(mainProcess, 125, 25, "middle")).toBe(true);
 
       await expect.poll(() => windowsAsync(window)).toEqual([line("/first", true), line("/first", true), line("/a", false), line("/second", false)]);
+      await expect(view(window, 1)).toHaveText("Second page");
     }
     finally {
       await stopServerAsync(server);
@@ -2661,6 +2674,7 @@ test.describe("web views", () => {
 
       await expect.poll(() => windowsAsync(window)).toEqual([`${id} ${origin}/first true`]);
       expect(await isFirstViewLoadingAsync(mainProcess)).toBe(true);
+      await expect(view(window, 1)).toHaveText("First page");
     }
     finally {
       await stopServerAsync(server);
@@ -3083,8 +3097,11 @@ test.describe("web views", () => {
         expect(await clickInFirstViewAsync(mainProcess, 20, 20)).toBe(true);
         await expect(view(window, 0)).toHaveAttribute("data-requests", `${script}${popup}${link}`);
         await expect(view(window, 1)).toHaveText("First page");
+        await expect.poll(() => readViewAddressAsync(mainProcess, 1)).toEqual({ address: `${origin}/first`, isLoading: false });
+        const clicked = waitForNextPageAsync(mainProcess, 1);
         expect(await clickInFirstViewAsync(mainProcess, 20, 20, "middle")).toBe(true);
         await expect(view(window, 0)).toHaveAttribute("data-requests", `${script}${popup}${link}${origin}/first true ${origin} background-tab true\n`);
+        expect(await clicked).toBe(`${origin}/first`);
       }
       finally {
         await holdClockAsync(mainProcess, false);
@@ -3100,6 +3117,8 @@ test.describe("web views", () => {
       expect(await requestedAsync()).toBe(5);
       expect(await refusedAsync()).toBe(1);
       expect(await readPlacesAsync(window)).toHaveLength(2);
+      const last = (await view(window, 0).getAttribute("data-requests"))?.trimEnd().split("\n").at(-1)?.split(" ")[0];
+      await expect.poll(() => readViewAddressAsync(mainProcess, 1)).toEqual({ address: last, isLoading: false });
     }
     finally {
       await stopServerAsync(server);
