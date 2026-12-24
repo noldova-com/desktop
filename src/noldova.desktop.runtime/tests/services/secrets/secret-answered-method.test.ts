@@ -128,16 +128,20 @@ export class SecretAnsweredMethodTests {
     backend.check(SecretAnsweredMethodTests.MAIN);
     const ended: string[] = [];
 
-    const saves = ["first", "second", "third"].map(t => backend.saveAsync(name, t).then(() => ended.push(t)));
+    const saveAsync = (value: string): Promise<number> => backend.saveAsync(name, value).then(() => ended.push(value));
+    const first = saveAsync("first");
+    while (asked.length < 1)
+      await setImmediate();
     backend.answer(SecretAnsweredMethodTests.MAIN, new SecretAnswered(1, "device-1"));
     while (asked.length < 2)
       await setImmediate();
+    const later = ["second", "third"].map(t => saveAsync(t));
     backend.answer(SecretAnsweredMethodTests.MAIN, new SecretAnswered(2, "Zmlyc3Q="));
     while (asked.length < 3)
       await setImmediate();
     const between = [table.read("device-1", name), ended.length].join(",");
     backend.answer(SecretAnsweredMethodTests.MAIN, new SecretAnswered(3, "dGhpcmQ="));
-    await Promise.all(saves);
+    await Promise.all([first, ...later]);
 
     Assert.areEqual("Device null,Encrypt first,Encrypt third", asked.map(t => `${t.action} ${String(t.value)}`).join(","));
     Assert.areEqual("a2VwdA==,0", between);

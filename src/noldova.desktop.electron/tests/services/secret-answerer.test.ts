@@ -117,7 +117,7 @@ export class SecretAnswererTests {
     window.close();
     await MainProcessStartFixture.answerSaveAsync(electron, platform, window, 1);
     await Condition.waitAsync(() => window.isGone);
-    if (platform === "darwin")
+    if (platform !== "linux")
       electron.app.quit();
     await Condition.waitAsync(() => electron.app.calls.includes("quit"));
 
