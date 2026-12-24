@@ -13576,29 +13576,24 @@ export declare class PseudoTerminal {
    * until it ends. A shell that starts itself again with the same arguments,
    * as Git's `bin\bash.exe` does, counts as one shell.
    *
-   * @returns The group with the programs; null once the program has exited, when the process id is no longer the program's, while no
-   * group holds the terminal, and for a pseudo-terminal built without the
-   * reader. The leader's program and command line are null when the leader
-   * exited between the reads; on Linux, each is also null when the system
-   * won't let the module read it, as for `sudo`, `su` or `ping`, or the
-   * leader has exited but isn't yet reaped.
-   * @throws {SystemCommandException} When the group or the terminal
-   * program's own program cannot be read while it runs, as when `ps` doesn't
-   * answer within 1 second, or the leader's cannot for another reason.
-   * @example
-   * ```ts
-   * import type { PseudoTerminal } from "@noldova/desktop.runtime";
-   *
-   * export async function interruptAsync(terminal: PseudoTerminal, boundMilliseconds: number): Promise<void> {
-   *   const deadline = Date.now() + boundMilliseconds;
-   *   let foreground = await terminal.readForegroundProcessAsync();
-   *   while (foreground !== null && foreground.isTerminalProgram && foreground.group !== terminal.processId && Date.now() < deadline) {
-   *     await new Promise(resolve => setTimeout(resolve, 20));
-   *     foreground = await terminal.readForegroundProcessAsync();
-   *   }
-   *   terminal.write(String.fromCharCode(3));
-   * }
-   * ```
+   * @returns The group with the programs; null once the program has exited, when
+   * the process id is no longer the program's, while no group holds the
+   * terminal, and for a pseudo-terminal built without the reader. The leader's
+   * program and command line are null when the leader exited between the reads;
+   * on Linux, each is also null when the system won't let the module read it, as
+   * for `sudo`, `su` or `ping`, or the leader has exited but isn't yet reaped.
+   * @throws {SystemCommandException} When the group or the terminal program's
+   * own program cannot be read while it runs, as when `ps` doesn't answer within
+   * 1 second, or the leader's cannot for another reason. @example ```ts import
+   * type { PseudoTerminal } from "@noldova/desktop.runtime";  export async
+   * function interruptAsync(terminal: PseudoTerminal, boundMilliseconds:
+   * number): Promise<void> { const deadline = Date.now() + boundMilliseconds;
+   * let foreground = await terminal.readForegroundProcessAsync(); while
+   * (foreground !== null && foreground.isTerminalProgram && foreground.group !==
+   * terminal.processId && Date.now() < deadline) { await new Promise(resolve =>
+   * setTimeout(resolve, 20)); foreground = await
+   * terminal.readForegroundProcessAsync(); }
+   * terminal.write(String.fromCharCode(3)); } ```
    */
   public readForegroundProcessAsync(): Promise<ForegroundProcess | null>;
 
