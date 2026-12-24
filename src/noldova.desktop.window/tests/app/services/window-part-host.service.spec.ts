@@ -46,6 +46,7 @@ import { DocumentContribution } from "../../../src/app/models/document-contribut
 import { PlaceholderContribution } from "../../../src/app/models/placeholder-contribution";
 import { SearchAnswer } from "../../../src/app/models/search-answer";
 import { SearchSourceContribution } from "../../../src/app/models/search-source-contribution";
+import { SettingNoteAction } from "../../../src/app/models/setting-note-action";
 import { SettingsPageContribution } from "../../../src/app/models/settings-page-contribution";
 import { DocumentHeading } from "../../../src/app/models/document-heading";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
@@ -3373,9 +3374,11 @@ describe("WindowPartHostService", () => {
     const isSetting = vi.spyOn(notes, "isSetting").mockReturnValue(true);
 
     expect(host.declaresSetting("notes.sync")).toBe(true);
-    host.setSettingNote("notes.sync", "Last synced at noon.");
+    const action = new SettingNoteAction("Sync now", "notes.syncNow");
+    host.setSettingNote("notes.sync", "Last synced at noon.", action);
     expect(isSetting).toHaveBeenCalledWith("notes.sync");
     expect(notes.read("notes.sync")).toBe("Last synced at noon.");
+    expect(notes.readAction("notes.sync")).toBe(action);
   });
 
   it("asks the person through the confirmation service", async () => {

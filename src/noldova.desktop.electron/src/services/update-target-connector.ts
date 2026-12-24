@@ -44,7 +44,7 @@ export class UpdateTargetConnector {
     this.wait = wait;
   }
 
-  public async connectAsync(root: string, onChange: () => void): Promise<IUpdateTarget | null> {
+  public async connectAsync(root: string, onChange: () => void, onResumed: () => void): Promise<IUpdateTarget | null> {
     const dataDirectory = new DataDirectory(root);
     let connection: IRuntimeConnection | null = null;
     try {
@@ -53,7 +53,7 @@ export class UpdateTargetConnector {
       const starts = !isRunning && await this.holdsTerminalsAsync(dataDirectory);
       if (!starts && (Object.isNull(discovery) || !this.isInstalled(discovery)))
         return null;
-      connection = await this.attachAsync(dataDirectory, UpdateTargetConnector.listen(onChange), starts);
+      connection = await this.attachAsync(dataDirectory, UpdateTargetConnector.listen(onChange, onResumed), starts);
       if (Object.isNull(connection))
         return null;
       const current = await DiscoveryReader.readAsync(dataDirectory);
@@ -68,13 +68,18 @@ export class UpdateTargetConnector {
     }
   }
 
-  private static listen(onChange: () => void): IRuntimeClientListener {
+  private static listen(onChange: () => void, onResumed: () => void): IRuntimeClientListener {
     return {
       onEvent: t => {
         if (t.name.equals(ShellEvents.work))
           onChange();
+        else if (t.name.equals(ShellEvents.updateEnded))
+          onResumed();
       },
-      onDisconnected: () => onChange()
+      onDisconnected: () => {
+        onChange();
+        onResumed();
+      }
     };
   }
 

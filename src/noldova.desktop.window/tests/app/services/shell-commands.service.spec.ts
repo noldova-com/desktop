@@ -152,7 +152,7 @@ describe("ShellCommandsService", () => {
       "desktop.nextTab", "desktop.previousTab", "desktop.splitTabLeft", "desktop.splitTabRight", "desktop.splitTabUp", "desktop.splitTabDown", "desktop.dockTabLeft", "desktop.dockTabRight",
       "desktop.dockTabBottom", "desktop.moveTabToGroup", "desktop.moveTabToNextGroup", "desktop.moveTabToPreviousGroup", "desktop.focusNextGroup", "desktop.focusPreviousGroup", "desktop.focusNextRegion", "desktop.focusPreviousRegion",
       "desktop.toggleLeftDock", "desktop.toggleRightDock", "desktop.toggleBottomDock", "desktop.maximizeDock", "desktop.undo", "desktop.redo", "desktop.cut",
-      "desktop.copy", "desktop.paste", "desktop.selectAll", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser", "desktop.newWindow", "desktop.search", "desktop.showCommands", "desktop.openSettings", "desktop.showShortcuts", "desktop.openAbout", "desktop.quit",
+      "desktop.copy", "desktop.paste", "desktop.selectAll", "desktop.copyAsMarkdown", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser", "desktop.newWindow", "desktop.search", "desktop.showCommands", "desktop.openSettings", "desktop.showShortcuts", "desktop.openAbout", "desktop.quit",
       "desktop.installCommand", "desktop.checkForUpdates",
       "desktop.restartToUpdate", "desktop.openLogFolder", "desktop.openBackupsFolder", "desktop.restoreDatabase", "desktop.copyDetails", "desktop.openModules",
       "desktop.showInDialog",
@@ -454,6 +454,22 @@ describe("ShellCommandsService", () => {
     expect(bridge.copied).toEqual(["total 8"]);
     expect(bridge.edits).toEqual([]);
     expect(bridge.errorsLogged).toEqual([]);
+  });
+
+  it("copies text selected on the page as the system does, and as Markdown through the window's clipboard channel, and nothing without a selection", async () => {
+    const host = document.createElement("div");
+    host.innerHTML = "<div class=\"nol-markdown-blocks\"><p>Weekly <strong>notes</strong></p></div>";
+    document.body.append(host);
+    const without = [enabled("desktop.copy"), enabled("desktop.copyAsMarkdown")];
+    await runAsync("desktop.copyAsMarkdown");
+    getSelection()?.selectAllChildren(host);
+    await vi.waitFor(() => expect(enabled("desktop.copyAsMarkdown")).toBe(true));
+    await runAsync("desktop.copy");
+    await runAsync("desktop.copyAsMarkdown");
+    const selected = getSelection()?.toString().trim();
+    host.remove();
+
+    expect([without, bridge.edits, bridge.copied, selected]).toEqual([[false, false], ["Copy"], ["Weekly **notes**"], "Weekly notes"]);
   });
 
   it("logs a part's selection the main process refuses to copy, or whose copy fails, without its text", async () => {

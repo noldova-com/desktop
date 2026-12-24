@@ -23,6 +23,7 @@ import { FontWarmUpService } from "../../services/font-warm-up.service.js";
 import { PreloadBridgeService } from "../../services/preload-bridge.service.js";
 import { LinkService } from "../../services/link.service.js";
 import { QuitService } from "../../services/quit.service.js";
+import { UpdateFailureService } from "../../services/update-failure.service.js";
 import { RecentCommandsService } from "../../services/recent-commands.service.js";
 import { StartupService } from "../../services/startup.service.js";
 import { WindowPartHostService } from "../../services/window-part-host.service.js";
@@ -30,6 +31,7 @@ import { WindowTranslucencyService } from "../../services/window-translucency.se
 import { FieldMenuComponent } from "../field-menu/field-menu.component.js";
 import { LinkMenuComponent } from "../link-menu/link-menu.component.js";
 import { PageFullScreenNoticeComponent } from "../page-full-screen-notice/page-full-screen-notice.component.js";
+import { SelectionMenuComponent } from "../selection-menu/selection-menu.component.js";
 import { StartupComponent } from "../startup/startup.component.js";
 import { StatusBarComponent } from "../status-bar/status-bar.component.js";
 import { ToolbarBandComponent } from "../toolbar-band/toolbar-band.component.js";
@@ -40,7 +42,7 @@ import { Resources } from "../../../resources.js";
 
 @Component({
   selector: "nol-window",
-  imports: [CdkConnectedOverlay, CdkOverlayOrigin, FieldMenuComponent, LinkMenuComponent, PageFullScreenNoticeComponent, StartupComponent, StatusBarComponent, ToastsComponent, ToolbarBandComponent, WindowRowComponent, WorkspaceComponent],
+  imports: [CdkConnectedOverlay, CdkOverlayOrigin, FieldMenuComponent, LinkMenuComponent, PageFullScreenNoticeComponent, SelectionMenuComponent, StartupComponent, StatusBarComponent, ToastsComponent, ToolbarBandComponent, WindowRowComponent, WorkspaceComponent],
   templateUrl: "./window.component.html",
   styleUrl: "./window.component.css",
   host: {
@@ -75,6 +77,7 @@ export class WindowComponent {
     destroyed.onDestroy(this.bridge.onCloseRequest((t, u) => void this.closeAsync(t, u)));
     destroyed.onDestroy(this.bridge.onUpdateSaveRequest(t => void this.saveForUpdateAsync(t)));
     destroyed.onDestroy(inject(QuitService).listen());
+    destroyed.onDestroy(inject(UpdateFailureService).listen());
     destroyed.onDestroy(inject(LinkService).listen());
     destroyed.onDestroy(inject(FontWarmUpService).listen());
     const opened = inject(Dialog).afterOpened.subscribe(() => {

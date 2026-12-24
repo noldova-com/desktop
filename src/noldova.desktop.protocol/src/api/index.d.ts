@@ -2142,12 +2142,18 @@ export declare class UpdateProcess {
   public readonly role: string;
 
   /**
+   * The program's name for people, such as `node`, or `null` when only the role is known.
+   */
+  public readonly name: string | null;
+
+  /**
    * Creates the process.
    *
    * @param processId The process id; a positive integer.
    * @param earliest The earliest start; finite.
    * @param latest The latest start; finite and no earlier than the earliest.
    * @param role What the process is; not whitespace only.
+   * @param name The program's name for people; `null` when only the role is known.
    * @throws ArgumentOutOfRangeException synchronously when the process id is
    * not a positive integer, or a start is not finite or the earliest is later
    * than the latest.
@@ -2161,7 +2167,7 @@ export declare class UpdateProcess {
    * export const mainProcess: UpdateProcess = new UpdateProcess(4120, 1500.25, 1501.5, "mainProcess");
    * ```
    */
-  public constructor(processId: number, earliest: number, latest: number, role: string);
+  public constructor(processId: number, earliest: number, latest: number, role: string, name?: string | null);
 
   /**
    * Reads a process from its wire form.
@@ -2184,7 +2190,7 @@ export declare class UpdateProcess {
   /**
    * Returns the wire form.
    *
-   * @returns The `processId`, `earliest`, `latest` and `role` fields.
+   * @returns The `processId`, `earliest`, `latest` and `role` fields, and `name` when it is known.
    *
    * @example
    * ```ts

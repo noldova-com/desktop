@@ -317,6 +317,9 @@ A runtime part starts a program only through its context, and the runtime, not t
   When Windows doesn't tell how a program was built, as for one that has just ended, it counts as an app and keeps running, because ending an app can lose unsaved work.
   A shell that exits by itself isn't asked, since its console's host can't be told for certain any more.
   After a crash the system closes the program's own job, which ends the program, and the closing pseudo console ends the console programs attached to it; what the program started without the pseudo console, a windowed or detached app or a program given a hidden console of its own, as Node's `windowsHide` gives one, keeps running.
+  `stopAsync` answers whether everything ended within the grace period, and `stopOutcome` then says how the stop ended, in one of three cases: `Ended`, `Forced` when something had to be killed and nothing the stop ends is left running, and `MayStillRun`.
+  `MayStillRun` stands for a stop that failed, a process that still ran after the kill, and every case the runtime can't tell, as when another stop was already ending the terminal; what a stop leaves running on purpose, such as an app with a window of its own, doesn't count.
+  A stop right after the program exited by itself doesn't wait for the runtime's check of what the program left, so `stopOutcome` is `MayStillRun` until that check has ended, and then tells what it found.
   Once the program exits, the runtime closes its pseudo console on Windows and stops node-pty's output worker.
   On Windows node-pty reports the exit when the program's output closes, and that close can come before node-pty has the program's exit code, so the exit it reports may have none.
   The runtime keeps a handle to the program's process with the program's job, until the job closes, so it then waits for that process to end, up to five seconds, and reads its exit code from Windows, as the signed number node-pty gives; `exited` resolves with that code.
@@ -347,6 +350,7 @@ A runtime part starts a program only through its context, and the runtime, not t
   When forgetting or `stopAsync` can't end the program, its terminal stays held and the call is rejected.
   When the runtime ends a module's terminals, one whose program couldn't be ended also stays held, the others still end, and the runtime's log names it.
   When the app quits or updates, the terminal host lets every terminal go and stops, and only its log tells of a program that couldn't be ended.
+  The terminal host answers how the end went, so `stopOutcome` tells a forced end for a lasting pseudo-terminal too; it is `MayStillRun` when the call was rejected or the terminal host no longer held the terminal.
   Listing, attaching and forgetting never start a terminal host: with none running, a module holds none.
   When the runtime stops, it lets go of its lasting pseudo-terminals and they keep running, except that quitting the whole app ends them all and stops the terminal host, unless the device setting `desktop.keepTerminalsOnQuit` keeps them, and an update always does, whatever the setting, since the terminal host runs the installed program.
   The app's own Quit, from its menu, its tray or its last window, and `noldova-desktop quit` both quit the whole app: the main process's stop request carries `quitsAll`, and the runtime ends the terminals at the stop that request starts; a main process that connects again before the runtime stops cancels it, so a later restart keeps them.
@@ -367,6 +371,7 @@ SQLite holds every durable record.
   An online copy passes SQLite's full integrity check before the migration; a clone is checked after the start, so neither the migration nor the start waits for it.
   A migration always makes its own copy, even after an update.
   It reserves the SQLite writer before the copy, reads the committed data through a separate read-only connection and holds the writer through the first pending migration.
+  With the writer reserved, for each migration, it reads the history again, since another opener of the same database may have committed meanwhile: it skips what is done, names the copy by the migration that is really next, makes none when nothing is left, and refuses a history it doesn't know.
   A migration first moves the write-ahead log into the database file and then, with the writer reserved, clones the file on macOS where the file system can, as APFS does, so the copy takes no time and no space until either file changes.
   The runtime's own addon clones with `clonefile`, which takes paths, so the copy never opens the database's file outside SQLite: on Linux and macOS, closing any descriptor of a file drops all of the process's locks on it, SQLite's included.
   Node.js's own copy opens the file, so Linux, where a clone needs it open too, keeps the online backup, as Windows does.
@@ -374,6 +379,8 @@ SQLite holds every durable record.
   The next start removes what an interrupted backup left, and only that: files with exactly the names the runtime gives its own backups, `<name>.tmp` with its `-journal`, `-wal` and `-shm`, and in `<name>.tmp-clone` the one file `<name>.tmp`, then that folder when nothing else is in it.
   A name whose date or time doesn't exist, such as February 30, isn't one of them.
   Every other file and folder in `backups` stays, and the removal follows no link.
+  When another program, such as a virus scanner, holds `<name>.tmp` once the backup has its name, the runtime tries for two seconds to remove it, then says so in its log and goes on; the backup has its record, and the next start removes the file and writes the record anew, since removing a second name changes what the record compares.
+  A copy that fails keeps its own error, whatever happens to its temporary files.
   Where the clone fails for any reason, or the log couldn't be emptied, a drive too full for it included, the migration copies the database with SQLite's online backup, as an update always does.
   A clone gets its name in `backups` with an empty `<name>-unchecked` file beside it and no record, so until it passes its check it never counts as the one to keep and every older backup stays.
   Once the runtime has started, and after a module is switched on, it runs the same full integrity check on each such clone, one at a time and the newest first, in a Node.js process of its own, since nothing can stop a check inside the runtime's process before it ends and a quit would wait for it.
@@ -525,14 +532,35 @@ SQLite holds every durable record.
   The runtime looks at that before the full check too, so a copy that couldn't go, such as one whose data directory was moved to another computer, starts no check.
   The runtime's log then names the copy, its size and the number of days; when the copy can't be removed, the next good start tries again.
   A failure, even in releasing the guard, is written to the log and never fails the start.
-- A module can ask for a daily backup of its database, which the runtime makes while the module leaves it on, as `<owner>-daily-<timestamp>.sqlite` in the `backups` folder.
+- A module can ask for a daily backup of its database, which the runtime makes while the module leaves it on, as `<owner>-daily-<number>-<timestamp>.sqlite` in the `backups` folder.
+  The number is one higher than the highest in the folder, and says which backup is the newest, whatever the clock did.
   It is made soon after a start, or while the app runs, once no daily backup that passed its check is less than 24 hours from now by the computer's clock, so a clock set back or ahead makes at most one too many; the runtime looks every 15 minutes.
   It is always SQLite's online copy, never a clone, since a copy that shares its blocks with the database is lost with them.
   The copy reads in one transaction, so it holds the database as it was when the copy began while the app goes on writing, and the write-ahead log grows meanwhile.
   The copy is flushed to the drive, and then the full integrity check runs on it, in a process of its own and one at a time with the other checks.
-  Only a copy that passes, and that nothing changed since the check began, gets its name and its record; once both are flushed too, the other daily backups go, whatever date they have.
-  A daily backup without a record is one that a quit or a crash left unfinished: the next try removes it before it looks for room.
+  Only a copy that passes, and that nothing changed since the check began, gets its name and its record; both are flushed before any other daily backup goes.
   A daily backup never pushes out a migration's or an update's copy, nor they a daily one, and the seven days above never remove it.
+  A module can have each new daily backup compared with the older ones, for a loss SQLite's check doesn't see: its script runs in a process of its own on both files, and what it writes goes to the module, which brings the missing data back into the running database.
+  A new backup is protected when the module gives a script, or when any daily backup of the module in the folder is protected already, so protection never ends by itself.
+  The name of one that isn't protected says so, as `<owner>-daily-<number>-unprotected-<timestamp>.sqlite`; so does a name without a number, as the versions wrote it that compared nothing, and it counts as older than every numbered one; every other name counts as protected, also one that can't be understood.
+  As long as every daily backup of a module is unprotected and it gives no script, each new one simply replaces the older ones, while a newer one that couldn't be read stays until the next: nothing is promised about data that such a module's database lost.
+  Otherwise the runtime judges every daily backup anew before the new copy gets its name, and notes nothing about the result: each older one passes the full check itself and is then compared with the copy.
+  Then it decides one at a time, the oldest first, against those that still stay: a backup isn't needed when each piece the copy lacks of it is in another protected one that stays, so of equal ones the newest stays.
+  A backup that couldn't be read or compared stays, and never counts as having a piece.
+  Before any goes, the backups that stay in its place are flushed; it goes only when it, the newest backup and those still are the files that were checked, by device, inode, size and times, and when no restore protects it.
+  A try that fails because the drive is full or the new copy fails its check judges nothing and lets nothing go.
+  A crash at any moment leaves too many files, never too few; the next run removes an unfinished copy whose name is exactly one the runtime gives.
+  The missing pieces go to the module after each daily backup, and what it answers decides nothing: only the next day's comparison does.
+  A new copy is published only when at most three others are needed, because each is a full copy of the database on the person's drive.
+  That is never a reason to delete one: when more are needed, the new copy is thrown away, all of them stay, and the module can read since when, also after the folder was moved to another drive or computer, where no record fits its file any more; the next day tries again, or sooner once the person let one go or removed it.
+  So a protected module that stops giving a script has no new daily backup after three more days.
+  A minute after a start, or later once nothing runs, the runtime reads the daily backups the same way when there is more than one, compared with the newest healthy one, so the module can read which are kept.
+  It reads one file at a time, stops when the app quits, and begins again after a daily backup that has become due, which waits for no more than the file being read; until it's done, nothing can be let go.
+  Judging, publishing, deleting and letting go take turns, so no two of them see each other's half-done work.
+  When the person lets one go, the runtime reads and compares it again: it goes only when its content and its loss, the set of its missing pieces whatever their order, are exactly what the person was shown.
+  A `-let-go` file beside it, with digests of both and never the values, finishes that after a crash, and means nothing for any other content or loss.
+  A backup a restore protects stays then, and is no longer shown.
+  Each try to delete a backup first looks whether a restore protects it, and a restore looks that the backup is still there once it protects it.
   Before the copy, the drive needs room for the database and its log plus a tenth and 100 MB, on every system; between its steps, for what is left to copy plus 100 MB.
   When there is less, the copy stops, the older backup stays, the module can read why, and the next try comes an hour later, as after any other failure.
   A quit, or turning it off, stops the copy or its check at once and leaves nothing behind.

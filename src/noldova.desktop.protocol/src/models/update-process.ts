@@ -13,14 +13,15 @@ import { Resources } from "../resources.js";
 import { WireContract } from "../services/wire-contract.js";
 
 export class UpdateProcess {
-  private static readonly FIELDS: readonly string[] = [Resources.processIdField, Resources.earliestField, Resources.latestField, Resources.roleField];
+  private static readonly FIELDS: readonly string[] = [Resources.processIdField, Resources.earliestField, Resources.latestField, Resources.roleField, Resources.nameField];
 
   public readonly processId: number;
   public readonly earliest: number;
   public readonly latest: number;
   public readonly role: string;
+  public readonly name: string | null;
 
-  public constructor(processId: number, earliest: number, latest: number, role: string) {
+  public constructor(processId: number, earliest: number, latest: number, role: string, name: string | null = null) {
     ArgumentOutOfRangeException.throwIfNotPositiveInteger(processId, Resources.processIdField);
     if (!Number.isFinite(earliest) || !Number.isFinite(latest) || earliest > latest)
       throw new ArgumentOutOfRangeException(Resources.latestField, latest, Resources.processStartInvalid);
@@ -30,6 +31,7 @@ export class UpdateProcess {
     this.earliest = earliest;
     this.latest = latest;
     this.role = role;
+    this.name = name;
   }
 
   public static fromJson(value: unknown, path?: string): UpdateProcess {
@@ -39,7 +41,8 @@ export class UpdateProcess {
       reader.readInteger(Resources.processIdField),
       reader.readNumber(Resources.earliestField),
       reader.readNumber(Resources.latestField),
-      reader.readString(Resources.roleField)));
+      reader.readString(Resources.roleField),
+      reader.readOptionalString(Resources.nameField) ?? null));
   }
 
   public toJson(): JsonObject {
@@ -47,7 +50,8 @@ export class UpdateProcess {
       [Resources.processIdField]: this.processId,
       [Resources.earliestField]: this.earliest,
       [Resources.latestField]: this.latest,
-      [Resources.roleField]: this.role
+      [Resources.roleField]: this.role,
+      ...Object.isNull(this.name) ? {} : { [Resources.nameField]: this.name }
     };
   }
 }

@@ -15,11 +15,13 @@ import { mock } from "node:test";
 import { Worker } from "node:worker_threads";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { BackupGuard, BackupSpaceException, BackupVerificationException, DatabaseBackup, DatabaseBusyException, DatabaseIoException, StartProgress } from "@noldova/desktop.runtime";
 
 import { BackupHolderFixture } from "../../fixtures/backup-holder.fixture.js";
 import { BackupVerification } from "../../../src/services/database/backup-verification.js";
+import { BackupRetention } from "../../../src/services/database/backup-retention.js";
+import { BusyRemovalFixture } from "../../fixtures/busy-removal.fixture.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { DiskPlaceFixture } from "../../fixtures/disk-place.fixture.js";
 import { DriveSpaceFixture } from "../../fixtures/drive-space.fixture.js";
@@ -32,9 +34,11 @@ import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
 @TestClass
 export class DatabaseBackupTests {
+  private static readonly NO_PAUSE: number = 0;
   private static readonly REFUSAL_WAIT: number = 5;
   private static readonly RELEASE_WAIT: number = 10_000;
   private static readonly SAVES: number = 100;
+  private static readonly UPDATE: string = "notes-before-update-20261002T080910Z.sqlite";
 
   @TestMethod
   public async copiesCommittedWriteAheadLogDataIntoAVerifiedOwnerOnlyBackup(): Promise<void> {
@@ -410,6 +414,91 @@ export class DatabaseBackupTests {
     }
 
     Assert.areEqual(".backup-guard,source.sqlite", (await readdir(folder.path)).sort().join(","));
+  }
+
+  @TestMethod
+  public async recordsABackupWhoseTemporaryNameAnotherProgramHoldsAndTheNextStartRemovesThatName(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, DatabaseBackupTests.UPDATE);
+    const output = new TextOutputFixture();
+    const holders: DatabaseSync[] = [];
+    const { link } = fs.promises;
+    const linking = mock.method(fs.promises, "link", async (from: fs.PathLike, to: fs.PathLike): Promise<void> => {
+      await link(from, to);
+      if (to !== file)
+        return;
+      const holder = new DatabaseSync(String(from), { readOnly: true });
+      holder.prepare("SELECT count(*) FROM sqlite_schema").get();
+      holders.push(holder);
+    });
+    syncBuiltinESMExports();
+    try {
+      await DatabaseBackupTests.backUpAsync(folder.path, DatabaseBackupTests.UPDATE, "notes-before-update-", output);
+    }
+    finally {
+      linking.mock.restore();
+      syncBuiltinESMExports();
+      for (const holder of holders)
+        holder.close();
+    }
+    const isLeft = existsSync(`${file}.tmp`);
+    const removed = await DatabaseBackup.removeLeftoversAsync(folder.path, output);
+
+    Assert.areEqual(1, holders.length);
+    Assert.areEqual(process.platform === "win32", isLeft);
+    Assert.areEqual(isLeft ? `${DatabaseBackupTests.UPDATE}.tmp` : String.empty, removed.join());
+    Assert.areEqual(isLeft, output.text.startsWith(`The runtime could not remove the backup's temporary file ${file}.tmp, `), output.text);
+    Assert.areEqual(file, await BackupRetention.findNewestAsync(folder.path, "notes"));
+  }
+
+  @TestMethod
+  @TestData("for a moment", 3, "")
+  @TestData("until the next start", 1000, "notes-before-update-20261002T080910Z.sqlite.tmp")
+  public async triesABusyTemporaryNameAgainAndLeavesItToTheNextStart(name: string, busy: number, left: string): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, DatabaseBackupTests.UPDATE);
+    const output = new TextOutputFixture();
+
+    {
+      using _removal = new BusyRemovalFixture(`${file}.tmp`, busy);
+      await DatabaseBackupTests.backUpAsync(folder.path, DatabaseBackupTests.UPDATE, "notes-before-update-", output);
+    }
+    const checked = await BackupRetention.findNewestAsync(folder.path, "notes");
+    const removed = await DatabaseBackup.removeLeftoversAsync(folder.path, output);
+
+    Assert.areEqual(file, checked, name);
+    Assert.areEqual(left, removed.join(), name);
+    Assert.areEqual(file, await BackupRetention.findNewestAsync(folder.path, "notes"), name);
+    Assert.areEqual(left.length > 0, output.text.startsWith(`The runtime could not remove the backup's temporary file ${file}.tmp, `), output.text);
+    Assert.areEqual(1, (await stat(file)).nlink, name);
+  }
+
+  @TestMethod
+  public async givesNoRecordToABackupThatHadNoneWhenItRemovesItsTemporaryName(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, DatabaseBackupTests.UPDATE);
+    await writeFile(file, "unrecorded");
+    await fs.promises.link(file, `${file}.tmp`);
+
+    const removed = await DatabaseBackup.removeLeftoversAsync(folder.path);
+
+    Assert.areEqual(`${DatabaseBackupTests.UPDATE}.tmp`, removed.join());
+    Assert.isFalse(existsSync(`${file}-record`));
+  }
+
+  @TestMethod
+  public async saysWhyTheCopyFailedAlsoWhenItCannotRemoveItsTemporaryName(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const temporary = path.join(folder.path, `${DatabaseBackupTests.UPDATE}.tmp`);
+    const output = new TextOutputFixture();
+    using _failure = new SqliteIoFailureFixture(path.basename(temporary));
+    using _removal = new BusyRemovalFixture(temporary, 1000);
+
+    const failure = await Assert.throwsAsync(
+      () => DatabaseBackupTests.backUpAsync(folder.path, DatabaseBackupTests.UPDATE, "notes-before-update-", output), DatabaseIoException);
+
+    Assert.areEqual(temporary, failure.file);
+    Assert.isTrue(output.text.startsWith(`The runtime could not remove the backup's temporary file ${temporary}, `), output.text);
   }
 
   @TestMethod
@@ -909,7 +998,8 @@ export class DatabaseBackupTests {
   private static async backUpAsync(folder: string, name: string, series: string, output: TextOutputFixture): Promise<string> {
     const source = new DatabaseSync(":memory:");
     try {
-      return await DatabaseBackup.createAsync(source, folder, name, 1000, series, output);
+      return await DatabaseBackup.createAsync(
+        source, folder, name, 1000, series, output, StartProgress.none, false, DatabaseBackupTests.NO_PAUSE);
     }
     finally {
       source.close();

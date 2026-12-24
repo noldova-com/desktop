@@ -12,7 +12,7 @@ import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
 
 export class HeldFileRetry {
-  public static async runAsync(action: () => Promise<void>): Promise<void> {
+  public static async runAsync(action: () => Promise<void>, pauseMilliseconds: number = Resources.replaceRetryDelay): Promise<void> {
     for (let attempt = 1; ; attempt++) {
       try {
         await action();
@@ -22,7 +22,7 @@ export class HeldFileRetry {
         if (attempt >= Resources.replaceAttempts || !SystemErrorCode.isAny(error, Resources.busyFileErrorCodes))
           throw error;
       }
-      await delay(Resources.replaceRetryDelay);
+      await delay(pauseMilliseconds);
     }
   }
 }

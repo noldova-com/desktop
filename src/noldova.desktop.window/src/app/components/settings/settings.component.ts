@@ -18,6 +18,7 @@ import { DatePattern, type SettingDefinition, SettingKind } from "@noldova/deskt
 
 import { UpdateStateKind } from "../../enums/update-state-kind.js";
 import { GalleryTokens } from "../../models/gallery-tokens.js";
+import type { SettingNoteAction } from "../../models/setting-note-action.js";
 import { SettingsPage } from "../../models/settings/settings-page.js";
 import type { SettingsPageEntry } from "../../models/settings/settings-page-entry.js";
 import type { SettingsRow } from "../../models/settings/settings-row.js";
@@ -101,7 +102,7 @@ export class SettingsComponent {
   protected readonly spelling: SpellingService = inject(SpellingService);
   protected readonly settingOptions: SettingOptionsService = inject(SettingOptionsService);
   protected readonly settingChecks: SettingCheckService = inject(SettingCheckService);
-  private readonly settingNotes: SettingNoteService = inject(SettingNoteService);
+  protected readonly settingNotes: SettingNoteService = inject(SettingNoteService);
   protected readonly modules: Signal<readonly SelectOption[]> = computed(() => this.statuses.modules().map(t => new SelectOption(t.id, t.displayName)));
   protected readonly notifyingModules: Signal<readonly SelectOption[]> = computed(() =>
     this.statuses.notifying().map(t => new SelectOption(t.id, Resources.formatModuleNotifications(t.displayName))));
@@ -260,6 +261,15 @@ export class SettingsComponent {
 
   protected run(definition: SettingDefinition): void {
     this.commands.run(String(definition.type.command));
+  }
+
+  protected canRunNote(definition: SettingDefinition): boolean {
+    const action = this.settingNotes.readAction(definition.name.text);
+    return !Object.isNull(action) && this.commands.isAvailable(action.command);
+  }
+
+  protected runNote(action: SettingNoteAction): void {
+    this.commands.run(action.command);
   }
 
   private reveal(id: string): void {

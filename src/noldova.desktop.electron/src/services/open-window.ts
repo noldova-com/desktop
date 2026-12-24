@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import type { JsonValue } from "@noldova/context.json";
 import type { CommandRun } from "@noldova/desktop.protocol";
 
 import { CloseRequestKind } from "../enums/close-request-kind.js";
@@ -180,12 +181,11 @@ export class OpenWindow implements IQuitPrompt {
   }
 
   public show(question: QuitQuestion | null): boolean {
-    if (this.window.isDestroyed() || this.window.webContents.isCrashed())
-      return false;
-    if (!Object.isNull(question))
-      this.pageFullScreen.end();
-    this.window.webContents.send(Resources.quitQuestionChannel, question?.toJson() ?? null);
-    return true;
+    return this.tell(Resources.quitQuestionChannel, question?.toJson() ?? null);
+  }
+
+  public tellUpdateFailure(reason: string): boolean {
+    return this.tell(Resources.updateFailureChannel, reason);
   }
 
   public askAsync(): Promise<boolean> {
@@ -209,6 +209,15 @@ export class OpenWindow implements IQuitPrompt {
       return;
     this.canClose = true;
     this.window.close();
+  }
+
+  private tell(channel: string, value: JsonValue): boolean {
+    if (this.window.isDestroyed() || this.window.webContents.isCrashed())
+      return false;
+    if (!Object.isNull(value))
+      this.pageFullScreen.end();
+    this.window.webContents.send(channel, value);
+    return true;
   }
 
   private bringForward(isShownAgain: boolean): void {

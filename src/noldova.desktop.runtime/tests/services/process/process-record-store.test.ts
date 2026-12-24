@@ -210,7 +210,7 @@ export class ProcessRecordStoreTests {
     await ProcessSupervisorFixture.waitForAsync(() => settings.diagnostics.text.split("\n").length === 3);
     await owned.stopAsync();
     settings.database.run("ALTER TABLE moved RENAME TO owned_processes");
-    await ProcessSupervisorFixture.waitForAsync(() => ProcessSupervisorFixture.recordCountOf(settings) === 0);
+    await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
     Assert.areEqual(ProgramFixture.READY, line);
     Assert.areEqual(JSON.stringify({ module: "notes", program: owned.program, process_id: owned.processId }), JSON.stringify(record));

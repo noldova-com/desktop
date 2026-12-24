@@ -297,7 +297,7 @@ export class OpenWindowTests {
   }
 
   @TestMethod
-  public showsTheQuestionToItsPageUnlessTheWindowIsGoneOrItsPageHasCrashed(): void {
+  public showsTheQuestionAndAFailedUpdateToItsPageUnlessTheWindowIsGoneOrItsPageHasCrashed(): void {
     const window = new FakeMainProcessWindow({}, 1);
     const crashed = new FakeMainProcessWindow({}, 2);
     crashed.webContents.crashed = true;
@@ -307,13 +307,14 @@ export class OpenWindowTests {
 
     const shown = open.show(new QuitQuestion(["Indexing the project"], true, false));
     const cleared = open.show(null);
+    const told = open.tellUpdateFailure("Another update is under way.");
     const onCrashed = new OpenWindow(crashed, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "win32").show(null);
-    const onGone = new OpenWindow(gone, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "win32").show(null);
+    const onGone = new OpenWindow(gone, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "win32").tellUpdateFailure("Another update is under way.");
 
-    Assert.isTrue(shown && cleared);
+    Assert.isTrue(shown && cleared && told);
     Assert.isFalse(onCrashed || onGone);
     Assert.areEqual(
-      JSON.stringify([["desktop:quitQuestion", { descriptions: ["Indexing the project"], isWaiting: true, isUpdate: false }], ["desktop:quitQuestion", null]]),
+      JSON.stringify([["desktop:quitQuestion", { descriptions: ["Indexing the project"], isWaiting: true, isUpdate: false }], ["desktop:quitQuestion", null], ["desktop:updateFailure", "Another update is under way."]]),
       JSON.stringify(window.webContents.sent));
     Assert.areEqual(0, crashed.webContents.sent.length);
   }

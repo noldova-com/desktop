@@ -73,6 +73,7 @@ export class Resources {
   public static readonly changeEvent: string = "change";
   public static readonly primaryButton: number = 0;
   public static readonly middleButton: number = 1;
+  public static readonly secondaryButton: number = 2;
   public static readonly escapeKey: string = "Escape";
   public static readonly keyDownEvent: "keydown" = "keydown";
   public static readonly webViewPressField: string = "press";
@@ -91,6 +92,7 @@ export class Resources {
   public static readonly clickEvent: "click" = "click";
   public static readonly auxClickEvent: "auxclick" = "auxclick";
   public static readonly contextMenuEvent: "contextmenu" = "contextmenu";
+  public static readonly selectionChangeEvent: "selectionchange" = "selectionchange";
   public static readonly languageNamesFormat: Readonly<Intl.DisplayNamesOptions> = { type: "language", languageDisplay: "standard" };
   public static readonly maximumProgress: number = 100;
   public static readonly idListSeparator: string = " ";
@@ -845,6 +847,17 @@ export class Resources {
   public static readonly openLinkInBrowserCommand: string = "desktop.openLinkInBrowser";
   public static readonly openLinkInBrowserTitle: string = "Open in your browser";
   public static readonly openLinkInBrowserGlyph: IconName = "open_in_new";
+  public static readonly selectionMenu: string = "desktop.selection";
+  public static readonly hrefAttribute: string = "href";
+  public static readonly selectionMenuTitle: string = "Selected text";
+  public static readonly selectionCopyGroup: string = "desktop.selectionCopy";
+  public static readonly copyAsMarkdownCommand: string = "desktop.copyAsMarkdown";
+  public static readonly copyAsMarkdownTitle: string = "Copy as Markdown";
+  public static readonly copyAsMarkdownGlyph: IconName = "markdown_copy";
+  public static readonly selectionLineSlack: number = 4;
+  public static readonly menuSelector: string = "[role='menu']";
+  public static readonly lengthArgument: string = "length";
+  public static readonly markdownArgument: string = "markdown";
   public static readonly urlArgument: string = "url";
   public static readonly inAppBrowserTaken: string = "Another window part is already the in-app browser.";
   public static readonly undoProviderTaken: string = "Another window part already provides Undo in this window.";
@@ -1197,13 +1210,16 @@ export class Resources {
   public static readonly confirmationCancelFocusSelector: string = "[data-nol-confirmation=Cancel]";
   public static readonly quitListLimit: number = 5;
   public static readonly waitFocusSelector: string = "[data-nol-quit=Wait]";
+  public static readonly updateFailureTitle: string = "The update failed";
+  public static readonly closeUpdateFailure: string = "Close";
+  public static readonly updateRetryFocusSelector: string = "[data-nol-update-failure=Retry]";
   public static readonly closeNoticeDelay: number = 10000;
   public static readonly keepOpen: string = "Keep open";
   public static readonly closeAnyway: string = "Close anyway";
   public static readonly keepOpenChoice: string = "KeepOpen";
   public static readonly closeAnywayChoice: string = "CloseAnyway";
   public static readonly keepOpenFocusSelector: string = "[data-nol-close-notice=KeepOpen]";
-  public static readonly fullScreenExitFocusSelector: string = `.${Resources.searchPaneClass} [role=combobox], ${Resources.keepOpenFocusSelector}, ${Resources.waitFocusSelector}`;
+  public static readonly fullScreenExitFocusSelector: string = `.${Resources.searchPaneClass} [role=combobox], ${Resources.keepOpenFocusSelector}, ${Resources.waitFocusSelector}, ${Resources.updateRetryFocusSelector}`;
   public static readonly cancelReference: string = "cancel";
   public static readonly notificationsGlyph: IconName = "notifications";
   public static readonly updateFailedItem: string = "Update failed";
@@ -1449,6 +1465,10 @@ export class Resources {
 
   public static formatStartingTitle(productName: string): string {
     return `Starting ${productName}…`;
+  }
+
+  public static formatUpdateFailureHint(productName: string): string {
+    return `Nothing was installed. If it fails again, quit ${productName}, open it and update from there.`;
   }
 
   public static formatUpdatingText(productName: string): string {

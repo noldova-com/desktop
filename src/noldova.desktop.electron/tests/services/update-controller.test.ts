@@ -45,6 +45,7 @@ class UpdateControllerFixture {
   public readonly scheduled: IScheduled[] = [];
   public post: (version: string) => Promise<boolean> = () => Promise.resolve(true);
   public readonly restarts: UpdateReadyRecord[] = [];
+  public readonly failures: string[] = [];
   public restart: (record: UpdateReadyRecord) => Promise<void> = () => Promise.resolve();
   public time: number = 1_000;
   public readonly controller: UpdateController;
@@ -62,7 +63,7 @@ class UpdateControllerFixture {
     }, canRestart ? t => {
       this.restarts.push(t);
       return this.restart(t);
-    } : null);
+    } : null, t => this.failures.push(t));
   }
 
   public static async runAsync(run: (fixture: UpdateControllerFixture) => Promise<void>, mustMove: boolean = false, isDownloaded: boolean = true, canRestart: boolean = true,
@@ -445,6 +446,7 @@ export class UpdateControllerTests {
         "Noldova Desktop Sample couldn't reach its update feed.",
         "The update stopped on an unexpected error."
       ]), JSON.stringify(reasons));
+      Assert.areEqual(JSON.stringify(reasons), JSON.stringify(fixture.failures));
       Assert.areEqual(JSON.stringify({ kind: "Ready", version: "1.3.0", progress: null, checkedAt: null, reason: "The update stopped on an unexpected error.", mustMove: false }),
         JSON.stringify(failed));
       Assert.isNull(fixture.controller.status.reason);
@@ -462,13 +464,15 @@ export class UpdateControllerTests {
       fixture.restart = () => Promise.reject(new UpdateNoLongerOfferedException("1.3.0"));
 
       fixture.controller.act("Restart");
-      await Condition.waitAsync(() => fixture.lines.some(t => t.includes("EBUSY")));
+      await Condition.waitAsync(() => fixture.failures.length > 0);
       const failed = fixture.controller.status.toJson();
       const restarted = fixture.controller.act("Restart");
       const checked = fixture.controller.act("Check");
 
       Assert.areEqual(JSON.stringify({ kind: "Failed", version: null, progress: null, checkedAt: null, reason: "The update feed no longer offers version 1.3.0.", mustMove: false }),
         JSON.stringify(failed));
+      Assert.isTrue(fixture.lines.some(t => t.includes("EBUSY")));
+      Assert.areEqual(JSON.stringify(["The update feed no longer offers version 1.3.0."]), JSON.stringify(fixture.failures));
       Assert.isFalse(restarted);
       Assert.isTrue(checked);
       Assert.areEqual(1, fixture.record.deletes);

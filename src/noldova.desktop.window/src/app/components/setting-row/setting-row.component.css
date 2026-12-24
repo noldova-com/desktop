@@ -70,6 +70,13 @@
   color: var(--nol-text-muted);
 }
 
+.nol-setting-row-note-acting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nol-space-2) var(--nol-space-3);
+}
+
 .nol-setting-row-checked > .nol-setting-row-note {
   box-sizing: border-box;
   flex: 1 1 100%;

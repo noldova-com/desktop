@@ -30,6 +30,7 @@ export class ShellMenus {
     new MenuPlace(Resources.tabMenu, Resources.tabMenuTitle, false),
     new MenuPlace(Resources.fieldMenu, Resources.fieldMenuTitle, false),
     new MenuPlace(Resources.linkMenu, Resources.linkMenuTitle, false),
+    new MenuPlace(Resources.selectionMenu, Resources.selectionMenuTitle, false),
     new MenuPlace(Resources.tabMoveToMenu, Resources.moveToLabel, false, Resources.moveToGlyph),
     new MenuPlace(Resources.tabSplitMenu, Resources.splitLabel, false, Resources.splitGlyph),
     new MenuPlace(Resources.tabDockMenu, Resources.dockLabel, false, Resources.dockGlyph),
@@ -88,6 +89,8 @@ export class ShellMenus {
       MenuItem.ofCommand(Resources.openLinkInAppCommand),
       MenuItem.ofCommand(Resources.openLinkInBrowserCommand)
     ]),
+    new MenuGroup(Resources.selectionCopyGroup, Resources.selectionMenu, false,
+      [MenuItem.ofCommand(Resources.editCommands[EditAction.Copy]), MenuItem.ofCommand(Resources.copyAsMarkdownCommand)]),
     MenuGroup.dynamic(Resources.tabToolbarsGroup, Resources.tabMenu, false),
     new MenuGroup(Resources.tabCloseGroup, Resources.tabMenu, false, [
       MenuItem.ofCommand(Resources.closeTabCommand, {}, Resources.closeTabLabel),

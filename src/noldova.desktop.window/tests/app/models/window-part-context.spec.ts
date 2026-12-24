@@ -39,6 +39,7 @@ import { PlaceholderContribution } from "../../../src/app/models/placeholder-con
 import { ProductName } from "../../../src/app/models/product-name";
 import { SearchAnswer } from "../../../src/app/models/search-answer";
 import { SearchSourceContribution } from "../../../src/app/models/search-source-contribution";
+import { SettingNoteAction } from "../../../src/app/models/setting-note-action";
 import { SettingsPageContribution } from "../../../src/app/models/settings-page-contribution";
 import { SettingsRow } from "../../../src/app/models/settings/settings-row";
 import { StatusBarItemContribution } from "../../../src/app/models/status-bar-item-contribution";
@@ -1501,13 +1502,13 @@ describe("WindowPartContext", () => {
   it("sets and removes the line of its own declared settings only, and removes what it set when withdrawn", () => {
     context.setSettingNote("notes.sync", "Last synced at noon.");
     context.setSettingNote("notes.sync", null);
-    context.setSettingNote("notes.sync", "Last synced at one.");
+    context.setSettingNote("notes.sync", "Last synced at one.", new SettingNoteAction("Sync now", "notes.syncNow"));
 
     expect(() => context.setSettingNote("tasks.sync", null)).toThrowError(WindowPartAccessException);
     expect(() => context.setSettingNote("notes.other", null)).toThrowError("The module notes does not declare the setting notes.other.");
     context.withdraw();
     context.withdraw();
-    expect(host.calls.filter(t => t.startsWith("note "))).toEqual(["note notes.sync Last synced at noon.", "note notes.sync none", "note notes.sync Last synced at one.",
+    expect(host.calls.filter(t => t.startsWith("note "))).toEqual(["note notes.sync Last synced at noon.", "note notes.sync none", "note notes.sync Last synced at one. Sync now notes.syncNow",
       "note notes.sync none"]);
   });
 

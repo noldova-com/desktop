@@ -34,7 +34,7 @@ export class PosixProcessTableReaderTests {
     leader = owned.processId;
     simulated.add(900_014, leader);
     await owned.exited;
-    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.some(t => t.hasExited));
+    await ProcessSupervisorFixture.programExitedAsync(processes);
     await processes.stopOwnedByAsync("other");
     await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
 

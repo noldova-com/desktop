@@ -1411,9 +1411,26 @@ export declare class DailyBackupStatus {
   public readonly size: number | null;
 
   /**
-   * Why the last try since the runtime started made no backup, in words for the person, or `null` when it made one or there was no try.
+   * What the person should know about the daily backup, in words for them: why the last try since the runtime started made none, or why older
+   * backups are kept. It is `null` when there is nothing to say.
    */
   public readonly problem: string | null;
+
+  /**
+   * The older backups that are kept because the database lacks something they have, or because they couldn't be compared, the oldest first.
+   * Each new daily backup is compared with them anew, and one goes once a new backup has everything it has, or with
+   * {@link IModuleDailyBackup.letGoAsync}. After a start the list is empty until the runtime has read the backups again, and
+   * {@link IModuleDailyBackup.onChanged} tells when it has.
+   */
+  public readonly held: readonly HeldBackup[];
+
+  /**
+   * When the last daily backup was made, as an ISO 8601 time, while no newer one can be made because too many older ones are kept, or `null`.
+   * It is the newest one that passed its check, or the newest one there when none did.
+   * It stays the same from day to day, so a module can tell the person once; after a start it is `null` until the next try, so the module keeps
+   * the last time it told of.
+   */
+  public readonly stoppedSince: string | null;
 
   /**
    * Describes how a daily backup stands.
@@ -1421,7 +1438,9 @@ export declare class DailyBackupStatus {
    * @param file The newest daily backup that passed its check, or `null`.
    * @param madeAt When it was made, or `null`.
    * @param size Its size in bytes, or `null`.
-   * @param problem Why the last try made none, or `null`.
+   * @param problem What the person should know, or `null`.
+   * @param held The older backups that are kept; none unless given.
+   * @param stoppedSince When the last one was made while no newer one can be made; `null` unless given.
    * @example
    * ```ts
    * import { DailyBackupStatus } from "@noldova/desktop.runtime";
@@ -1429,7 +1448,56 @@ export declare class DailyBackupStatus {
    * export const none: DailyBackupStatus = new DailyBackupStatus(null, null, null, null);
    * ```
    */
-  public constructor(file: string | null, madeAt: string | null, size: number | null, problem: string | null);
+  public constructor(file: string | null, madeAt: string | null, size: number | null, problem: string | null, held?: readonly HeldBackup[],
+    stoppedSince?: string | null);
+}
+
+/**
+ * An older daily backup that is kept beside the daily ones, as {@link DailyBackupStatus.held} lists it.
+ */
+export declare class HeldBackup {
+  /**
+   * What the person is shown: this backup's content and what the database lacks of it, as digests, which {@link IModuleDailyBackup.letGoAsync}
+   * takes. It is `null` for a backup that couldn't be read or compared, which can't be let go.
+   */
+  public readonly id: string | null;
+
+  /**
+   * When the backup was made, as an ISO 8601 time.
+   */
+  public readonly madeAt: string;
+
+  /**
+   * The backup's size in bytes.
+   */
+  public readonly size: number;
+
+  /**
+   * The backup's absolute path, so the person can be shown it in its folder.
+   */
+  public readonly file: string;
+
+  /**
+   * Why the backup couldn't be read or compared, in words for the person, or `null` for one that has something the database lacks.
+   */
+  public readonly problem: string | null;
+
+  /**
+   * Describes a kept backup.
+   *
+   * @param id What {@link IModuleDailyBackup.letGoAsync} takes for it, or `null` when it can't be let go.
+   * @param madeAt When it was made, as an ISO 8601 time.
+   * @param size Its size in bytes.
+   * @param file Its absolute path.
+   * @param problem Why it couldn't be read or compared; `null` unless given.
+   * @example
+   * ```ts
+   * import { HeldBackup } from "@noldova/desktop.runtime";
+   *
+   * export const held: HeldBackup = new HeldBackup("content loss", "2026-10-01T08:00:00.000Z", 4096, "/data/backups/notes-daily-1-20261001T080000Z.sqlite");
+   * ```
+   */
+  public constructor(id: string | null, madeAt: string, size: number, file: string, problem?: string | null);
 }
 
 /**
@@ -1820,6 +1888,9 @@ export declare class DatabaseBackup {
    * database's write lock, as a migration's `BEGIN IMMEDIATE` does, so no
    * write can reach the file while it is cloned; false by default, which
    * always uses the online backup.
+   * @param pauseMilliseconds How long it waits before it tries again to remove
+   * its temporary file while another program holds it, up to 40 tries; 50 ms
+   * by default.
    * @returns A promise of the published backup's path.
    * @throws {BackupSpaceException} The promise rejects when the folder's drive
    * lacks the space; nothing was copied.
@@ -1844,7 +1915,7 @@ export declare class DatabaseBackup {
    * ```
    */
   public static createAsync(source: DatabaseSync, folder: string, name: string, waitMilliseconds?: number, series?: string | null, diagnostics?: Writable,
-    progress?: StartProgress, writeLocked?: boolean): Promise<string>;
+    progress?: StartProgress, writeLocked?: boolean, pauseMilliseconds?: number): Promise<string>;
 
   /**
    * Gives a verified backup a second name in its folder, a hard link to the
@@ -9115,6 +9186,33 @@ export interface IBackgroundSaves {
 }
 
 /**
+ * How a module finds what its database lost without SQLite's check seeing it, such as a row that another row still points to, and brings it back
+ * from an older daily backup, as {@link IModuleDailyBackup.repairWith} takes it.
+ */
+export interface IDailyBackupRepair {
+  /**
+   * JavaScript source that compares two backups. It runs in a process of its own, as `node -e` runs it, with the new backup's path in
+   * `process.argv[1]` and the older one's in `process.argv[2]`, and writes what the new one lacks to standard output, or nothing when it lacks
+   * nothing: one line for each missing piece, naming the row and its content or a digest of it, never a count, since the runtime tells by the
+   * lines, in any order, whether two losses are the same. It opens both files only to read, and an exit code other than zero counts as not
+   * compared. The older backup may have the schema from before a migration, so the script reads both schemas and compares only what both have:
+   * a backup it fails on is kept and can't be let go.
+   */
+  readonly script: string;
+
+  /**
+   * Writes what is missing back into the module's database, which the module may have changed since the new backup was made.
+   *
+   * @param backup The older backup's path, to open only to read. It may have the schema from before a migration.
+   * @param missing What the script wrote.
+   * @param signal Aborted when the daily backup is turned off or the runtime stops.
+   * @returns A promise that resolves when it is done. Neither that nor a rejection decides anything: the older backup goes once a later daily
+   * backup has everything it has, and until then the module is asked again after each daily backup.
+   */
+  repairAsync(backup: string, missing: string, signal: AbortSignal): Promise<void>;
+}
+
+/**
  * The daily backup of a module's own database: a checked copy, made once a day while the module leaves it on, as `documents/MODULES.md` says.
  */
 export interface IModuleDailyBackup {
@@ -9137,6 +9235,24 @@ export interface IModuleDailyBackup {
   turn(isOn: boolean): void;
 
   /**
+   * Has each new daily backup compared with the older ones before one of them goes, so the module can bring back what its database lost. It
+   * holds until the part deactivates, and a second call takes the first one's place. Once a module has given a comparison, its daily backups
+   * stay protected: without one, no older backup goes any more.
+   *
+   * @param repair What finds the loss and what brings it back.
+   * @example
+   * ```ts
+   * import type { IDailyBackupRepair, IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export function follow(context: IRuntimePartContext, repair: IDailyBackupRepair): void {
+   *   context.dailyBackup.repairWith(repair);
+   *   context.dailyBackup.turn(true);
+   * }
+   * ```
+   */
+  repairWith(repair: IDailyBackupRepair): void;
+
+  /**
    * Reads the last good daily backup from the disk, and why the last try made none.
    *
    * @returns A promise of how the daily backup stands, which rejects when the backups can't be read.
@@ -9152,9 +9268,29 @@ export interface IModuleDailyBackup {
   readStatusAsync(): Promise<DailyBackupStatus>;
 
   /**
-   * Listens for the end of each try, whether it made a backup or not. It stops when the part deactivates.
+   * Deletes kept backups, once the person was asked and agreed. It reads and compares each again, and deletes one only when its content and what
+   * the newest backup lacks of it are exactly what the person was shown; any other stays and is listed as it is now. A backup the database was
+   * restored from is no longer listed then, but stays until the restored database has proven itself.
    *
-   * @param listener Called after each try.
+   * @param ids The {@link HeldBackup.id} of each backup the question named.
+   * @returns A promise of whether all of them are gone, which is `false` when one couldn't be deleted, has changed or is kept for another loss
+   * now, and until the runtime has read the backups after a start.
+   * @example
+   * ```ts
+   * import type { DailyBackupStatus, IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export function letGoAsync(context: IRuntimePartContext, asked: DailyBackupStatus): Promise<boolean> {
+   *   return context.dailyBackup.letGoAsync(asked.held.map(t => t.id).filter(t => t !== null));
+   * }
+   * ```
+   */
+  letGoAsync(ids: readonly string[]): Promise<boolean>;
+
+  /**
+   * Listens for the end of each try, whether it made a backup or not, for kept backups that were let go, and for the end of the reading after a
+   * start. It stops when the part deactivates.
+   *
+   * @param listener Called after each of them.
    * @returns What stops the listener when called.
    * @example
    * ```ts
@@ -12672,6 +12808,28 @@ export declare class RunningProgram {
 }
 
 /**
+ * How a pseudo-terminal's stop ended, for {@link PseudoTerminal.stopOutcome}.
+ */
+export declare enum PseudoTerminalStopOutcome {
+  /**
+   * Everything the stop ends had ended within the grace period.
+   */
+  Ended = "Ended",
+
+  /**
+   * Something had to be ended by force, and nothing the stop ends is left
+   * running.
+   */
+  Forced = "Forced",
+
+  /**
+   * A process may still run: the stop failed, a process still ran after the
+   * forced end, or the runtime can't tell.
+   */
+  MayStillRun = "MayStillRun"
+}
+
+/**
  * How a program's leftover came to its end, for {@link LeftProgram.ended}.
  */
 export declare enum LeftProgramEnd {
@@ -13270,6 +13428,10 @@ export declare class PseudoTerminal {
    * @param readFolderAsync Reads the folder of the Command Prompt that waits for
    * input in the terminal of the process with the given id and start, or null;
    * by default it answers null.
+   * @param readStopOutcome Tells how the stop ended, at each read of
+   * {@link PseudoTerminal.stopOutcome} once `stop` has settled, or null to go by
+   * its answer, as by default: `Ended` for true and `MayStillRun` for false or a
+   * rejection.
    * @example
    * ```ts
    * import { type IPseudoTerminalHandle, PseudoTerminal } from "@noldova/desktop.runtime";
@@ -13287,7 +13449,8 @@ export declare class PseudoTerminal {
     readForegroundAsync?: (processId: number, started: Date) => Promise<ForegroundProcess | null>,
     lastingKey?: string | null,
     detached?: Promise<void>,
-    readFolderAsync?: (processId: number, started: Date) => Promise<string | null>);
+    readFolderAsync?: (processId: number, started: Date) => Promise<string | null>,
+    readStopOutcome?: (terminal: PseudoTerminal) => PseudoTerminalStopOutcome | null);
 
   /**
    * The program's process id, which on Windows node-pty knows only once the
@@ -13299,6 +13462,32 @@ export declare class PseudoTerminal {
    * Whether the program has exited.
    */
   public get hasExited(): boolean;
+
+  /**
+   * How the stop ended, once the promise of {@link PseudoTerminal.stopAsync}
+   * has settled; null before that. It is `MayStillRun` whenever the runtime
+   * can't tell: when the stop was rejected, when another stop, such as the
+   * module's, was already ending the terminal, when the program had exited by
+   * itself and left something running, and for a lasting pseudo-terminal the
+   * terminal host no longer holds. For a program that exited by itself, it is
+   * also `MayStillRun` while the runtime still checks what the program left,
+   * which a stop doesn't wait for; once that check has ended, it tells what the
+   * check found, so read it when it's needed instead of keeping an earlier
+   * answer. What a stop leaves running on purpose, such
+   * as an app with a window of its own on Windows or a job that ignores the
+   * hangup on macOS and Linux, doesn't count.
+   *
+   * @example
+   * ```ts
+   * import { type PseudoTerminal, PseudoTerminalStopOutcome } from "@noldova/desktop.runtime";
+   *
+   * export async function closeAsync(terminal: PseudoTerminal): Promise<boolean> {
+   *   await terminal.stopAsync();
+   *   return terminal.stopOutcome !== PseudoTerminalStopOutcome.MayStillRun;
+   * }
+   * ```
+   */
+  public get stopOutcome(): PseudoTerminalStopOutcome | null;
 
   /**
    * Reads the terminal's foreground process group: on Linux and macOS, the id
@@ -13482,7 +13671,9 @@ export declare class PseudoTerminal {
    * forgotten instead: the terminal host ends its program, and the promise
    * resolves once the program has exited or the runtime has let go of it.
    *
-   * @returns A promise of whether everything ended within the grace period.
+   * @returns A promise of whether everything ended within the grace period;
+   * {@link PseudoTerminal.stopOutcome} then tells a forced end from one that
+   * may have left a process running.
    * @example
    * ```ts
    * import type { PseudoTerminal } from "@noldova/desktop.runtime";

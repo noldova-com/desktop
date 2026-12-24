@@ -29,6 +29,10 @@ export class FakeRuntimeLauncher implements IRuntimeLauncher {
     this.outcomes = outcomes;
   }
 
+  public answerNext(connection: FakeRuntimeConnection): void {
+    this.outcomes.push(connection);
+  }
+
   public attachAsync(clientName: string, listener: IRuntimeClientListener, policy?: StopPolicy, options?: AttachOptions): Promise<IRuntimeConnection> {
     this.options.push(options);
     this.onAttach();

@@ -89,7 +89,9 @@ LICENSE file in the root directory of this source tree.
         @for (definition of group.definitions; track definition.name.text) {
           <nol-setting-row [definition]="definition" [value]="values().get(definition.name.text)" [isSet]="setFlags().get(definition.name.text)?.() ?? false"
             [query]="query()" [modules]="isMutedModules(definition) ? notifyingModules() : modules()" [isInverse]="isMutedModules(definition)" [canRun]="canRun(definition)"
-            [languages]="spelling.options()" [note]="noteFor(definition)" [isRequired]="isFormat(definition)" [supplied]="settingOptions.read(definition.name.text)"
+            [languages]="spelling.options()" [note]="noteFor(definition)" [noteAction]="settingNotes.readAction(definition.name.text)"
+            [canRunNote]="canRunNote(definition)" (noteRun)="runNote($event)"
+            [isRequired]="isFormat(definition)" [supplied]="settingOptions.read(definition.name.text)"
             [check]="settingChecks.read(definition.name.text)" (changed)="change(definition, $event)" (drafted)="draft(definition, $event)" (reset)="reset(definition)" (run)="run(definition)" />
         }
       </div>

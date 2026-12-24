@@ -13,6 +13,7 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { type Event, type Failure, FailureCode, type QualifiedName, type Response } from "@noldova/desktop.protocol";
 
+import { PseudoTerminalStopOutcome } from "../../enums/pseudo-terminal-stop-outcome.js";
 import { ConnectionClosedException } from "../../exceptions/connection-closed.exception.js";
 import { MethodFailureException } from "../../exceptions/method-failure.exception.js";
 import { PseudoTerminalKeyTakenException } from "../../exceptions/pseudo-terminal-key-taken.exception.js";
@@ -93,8 +94,9 @@ export class HeldTerminalLink implements IRuntimeClientListener {
     return new HeldTerminalAttach(handle, attachment);
   }
 
-  public async forgetAsync(name: HeldTerminalName): Promise<void> {
-    await this.callAsync(HeldTerminalMethods.forget, name.toJson(), name, false);
+  public async forgetAsync(name: HeldTerminalName): Promise<PseudoTerminalStopOutcome> {
+    const outcome = await this.callAsync(HeldTerminalMethods.forget, name.toJson(), name, false);
+    return Object.values(PseudoTerminalStopOutcome).find(t => t === outcome) ?? PseudoTerminalStopOutcome.MayStillRun;
   }
 
   public async endAllAsync(): Promise<void> {

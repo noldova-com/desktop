@@ -21,6 +21,7 @@ export class PseudoTerminalLibraryFixture implements IPseudoTerminalLibrary {
   public readonly calls: string[] = [];
   public readonly terminals: ChildTerminalFixture[] = [];
   public holdsExits: boolean = false;
+  public outlivesConsole: boolean = false;
   public detaches: boolean = process.platform !== "win32";
 
   public constructor(failure: Error | null = null) {
@@ -33,7 +34,7 @@ export class PseudoTerminalLibraryFixture implements IPseudoTerminalLibrary {
     this.started.push([file, ...args].join(" "));
     this.options.push(options);
     const child = spawn(file, args, { cwd: options.cwd, env: options.env, stdio: "pipe", detached: this.detaches, windowsHide: true });
-    const terminal = new ChildTerminalFixture(child, this.calls, this.holdsExits);
+    const terminal = new ChildTerminalFixture(child, this.calls, this.holdsExits, this.outlivesConsole);
     this.terminals.push(terminal);
     return terminal;
   }

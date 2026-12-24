@@ -21,7 +21,7 @@ import {
   type IPseudoTerminalHandle, type IPseudoTerminalLibrary, ModuleStoppingException, PosixProcessApi, ProcessClock, ProcessRequest,
   ProcessSettings, ProcessStartException,
   ProcessStartFailedException, ProcessSupervisor, type PseudoTerminal, PseudoTerminalBatchRefusedException, PseudoTerminalCommandLineBatchRefusedException,
-  PseudoTerminalCommandLineRefusedException, PseudoTerminalCommandLineWithArgumentsException, PseudoTerminalRequest, SecretInput,
+  PseudoTerminalCommandLineRefusedException, PseudoTerminalCommandLineWithArgumentsException, PseudoTerminalRequest, PseudoTerminalStopOutcome, SecretInput,
   SecretInputRefusedException, SecretInputSpentException, UpdatePreparingException, WindowsProcessApi,
   WorkingFolderChangedException
 } from "@noldova/desktop.runtime";
@@ -149,7 +149,7 @@ export class ProcessSupervisorTests {
     await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
 
     Assert.areEqual(`${process.execPath} was not started for the module notes, because the runtime is preparing for an update.`, refused.message);
-    Assert.areEqual(`${owned.processId} program`, listed.map(t => `${t.processId} ${t.role}`).join(","));
+    Assert.areEqual(`${owned.processId} program ${path.basename(process.execPath)}`, listed.map(t => `${t.processId} ${t.role} ${t.name}`).join(","));
     Assert.isTrue(listed.every(t => t.earliest <= t.latest));
     Assert.areNotEqual(owned.processId, resumed.processId);
   }
@@ -652,7 +652,8 @@ export class NodePtyTerminalsTests {
     const [printed, failed] = await Promise.all([printing.exited, failing.exited]);
     const output = NodePtyTerminalsTests.collect(printing);
     await ProcessSupervisorFixture.outputAsync(printing, output, () => output().includes(JSON.stringify(["printed"])));
-    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.length === 0 && ProcessSupervisorFixture.recordCountOf(settings) === 0);
+    await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
     Assert.isTrue(printed.isClean, `The printing program exited with ${printed.code} ${printed.signal}.`);
     Assert.areEqual("3 null", `${failed.code} ${failed.signal}`);
@@ -1255,7 +1256,8 @@ export class ProcessSupervisorTerminalsTests {
     const output = ProcessSupervisorTerminalsTests.collect(terminal);
     const exit = await terminal.exited;
     await ProcessSupervisorFixture.outputAsync(terminal, output, () => output().includes("\n"));
-    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.length === 0 && ProcessSupervisorFixture.recordCountOf(settings) === 0);
+    await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await ProcessSupervisorFixture.recordsRemovedAsync(settings);
     const [options] = library.options;
 
     Assert.isTrue(exit.isClean);
@@ -1303,6 +1305,7 @@ export class ProcessSupervisorTerminalsTests {
     const ended = await terminal.stopAsync();
 
     Assert.areEqual("resize 132x43,pause,resume", calls);
+    Assert.areEqual(PseudoTerminalStopOutcome.Ended, terminal.stopOutcome);
     Assert.isTrue(ended, settings.diagnostics.text);
   }
 
@@ -1346,10 +1349,60 @@ export class ProcessSupervisorTerminalsTests {
 
     Assert.areEqual(first, second);
     Assert.areEqual("false,false", answers.join(","));
+    Assert.areEqual(PseudoTerminalStopOutcome.Forced, terminal.stopOutcome);
     Assert.areEqual("SIGKILL", exit.signal);
     Assert.isTrue(
       ProcessSupervisorFixture.endsTheTree(settings.diagnostics.text, terminal, "It did not end within the grace period, so processes", "were ended forcefully."),
       settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async tellsAForcedEndOfATerminalWhoseProgramOutlivesItsConsoleAndTheHangup(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.createWith(settings, new ProcessSettings(300));
+    const library = new PseudoTerminalLibraryFixture();
+    library.outlivesConsole = true;
+    const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTerminalsTests.request(library, folder.path, [ProgramFixture.DEAF]));
+    const output = ProcessSupervisorTerminalsTests.collect(terminal);
+    await ProcessSupervisorFixture.printedAsync(terminal, output, ProgramFixture.READY);
+
+    const ended = await terminal.stopAsync();
+
+    Assert.areEqual("false Forced", `${ended} ${terminal.stopOutcome}`);
+  }
+
+  @TestMethod
+  public async cannotTellHowATerminalEndedThatItsModulesStopWasAlreadyEnding(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.create(settings);
+    const library = new PseudoTerminalLibraryFixture();
+    const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTerminalsTests.request(library, folder.path, [ProgramFixture.WAIT]));
+    const output = ProcessSupervisorTerminalsTests.collect(terminal);
+    await ProcessSupervisorFixture.printedAsync(terminal, output, ProgramFixture.READY);
+
+    const stopping = processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
+    await ProcessSupervisorFixture.programsLeftAsync(processes);
+    const ended = await terminal.stopAsync();
+    await stopping;
+
+    Assert.areEqual("true MayStillRun", `${ended} ${terminal.stopOutcome}`);
+  }
+
+  @TestMethod
+  public async tellsHowAProgramEndedThatExitedByItselfOnceItsCheckAfterTheExitHasEnded(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.create(settings);
+    const library = new PseudoTerminalLibraryFixture();
+    const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTerminalsTests.request(library, folder.path, [ProgramFixture.EXIT, "0"]));
+
+    await terminal.exited;
+    const ended = await terminal.stopAsync();
+    await WaitFixture.reachAsync("the end of the check after the program's exit", () => terminal.stopOutcome !== PseudoTerminalStopOutcome.MayStillRun);
+
+    Assert.areEqual("true Ended", `${ended} ${terminal.stopOutcome}`);
   }
 
   @TestMethod
@@ -1360,13 +1413,15 @@ export class ProcessSupervisorTerminalsTests {
     const library = new PseudoTerminalLibraryFixture();
 
     const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTerminalsTests.request(library, folder.path, [ProgramFixture.EXIT, "3"]));
-    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.length === 0 && ProcessSupervisorFixture.recordCountOf(settings) === 0);
-    await ProcessSupervisorFixture.waitForAsync(() => terminal.hasExited);
+    await WaitFixture.reachAsync("the terminal's exit", () => terminal.hasExited);
+    await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await ProcessSupervisorFixture.recordsRemovedAsync(settings);
     const exit = await terminal.exited;
     const ended = await terminal.stopAsync();
 
     Assert.areEqual("3 null", `${exit.code} ${exit.signal}`);
     Assert.isTrue(ended, settings.diagnostics.text);
+    Assert.areEqual(PseudoTerminalStopOutcome.Ended, terminal.stopOutcome);
     Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
   }
 
@@ -1569,7 +1624,8 @@ export class ProcessSupervisorTerminalsTests {
     const terminal = await ProcessSupervisorTerminalsTests.start(processes, handle, await ProcessSupervisorTerminalsTests.writeProgramAsync(folder.path), folder.path);
     handle.exit({ exitCode: undefined });
     const exit = await terminal.exited;
-    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.length === 0);
+    await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await ProcessSupervisorFixture.handlesClosedAsync(windows);
 
     Assert.areEqual("5 null", `${exit.code} ${exit.signal}`);
     Assert.areEqual(String.empty, settings.diagnostics.text);
@@ -1589,7 +1645,8 @@ export class ProcessSupervisorTerminalsTests {
     const terminal = await ProcessSupervisorTerminalsTests.start(processes, handle, await ProcessSupervisorTerminalsTests.writeProgramAsync(folder.path), folder.path);
     handle.exit({ exitCode: undefined });
     const exit = await terminal.exited;
-    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.length === 0);
+    await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await ProcessSupervisorFixture.handlesClosedAsync(windows);
     const diagnostics = settings.diagnostics.text;
 
     Assert.areEqual("null null", `${exit.code} ${exit.signal}`);
@@ -1613,7 +1670,8 @@ export class ProcessSupervisorTerminalsTests {
     const terminal = await ProcessSupervisorTerminalsTests.start(processes, handle, await ProcessSupervisorTerminalsTests.writeProgramAsync(folder.path), folder.path);
     handle.exit({ exitCode: undefined });
     const exit = await terminal.exited;
-    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.length === 0);
+    await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await ProcessSupervisorFixture.handlesClosedAsync(windows);
     const diagnostics = settings.diagnostics.text;
 
     Assert.areEqual("null null", `${exit.code} ${exit.signal}`);
@@ -1716,7 +1774,8 @@ export class ProcessSupervisorTerminalsTests {
     const hasOtherExited = other.hasExited;
     const laterOtherProbes = probes.filter(t => t === windows.pid).length;
     windows.exit({ exitCode: 0 });
-    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.length === 0 && settings.database.readAll(ProcessSupervisorFixture.RECORDS).length === 0);
+    await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
     Assert.areEqual("null null", `${exit.code} ${exit.signal}`);
     Assert.isTrue(waited >= 290, `A timing test: the program was given up on ${waited} ms after it started, though a probe found it running 100 ms after; the terminal watch's interval and report wait set this lower bound, with 10 ms for a timer's rounding, and a busy machine only makes the wait longer, so it cannot fail this bound.`);
@@ -1792,7 +1851,8 @@ export class ProcessSupervisorTerminalsTests {
     const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTerminalsTests.request(library, folder.path, [ProgramFixture.EXIT, "0"]));
     terminal.pause();
     const exit = await ProcessSupervisorFixture.exitedAsync(terminal, () => `The diagnostics said ${JSON.stringify(settings.diagnostics.text)}; the library was called with ${library.calls.join(",")}.`);
-    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.length === 0 && ProcessSupervisorFixture.recordCountOf(settings) === 0, () => `The diagnostics said ${JSON.stringify(settings.diagnostics.text)}.`);
+    await ProcessSupervisorFixture.programsLeftAsync(processes);
+    await ProcessSupervisorFixture.recordsRemovedAsync(settings);
 
     Assert.areEqual("null null", `${exit.code} ${exit.signal}`);
     Assert.areEqual("pause,destroy,terminate", library.calls.join(","));
