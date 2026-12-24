@@ -15,9 +15,12 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import type { Locator, Page } from "@playwright/test";
 
+import { ClockWorkFixture } from "./fixtures/clock-work.fixture.ts";
 import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
 import { CutServerFixture } from "./fixtures/cut-server.fixture.ts";
 import { FramedPage } from "./fixtures/framed-page.ts";
+import { FullScreenCommand } from "./fixtures/full-screen-command.ts";
+import { FullScreenExitFixture } from "./fixtures/full-screen-exit.fixture.ts";
 import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { MarkedServerFixture } from "./fixtures/marked-server.fixture.ts";
@@ -652,11 +655,12 @@ async function resizeWhileItEntersBusyAsync(mainProcess: MainProcessFixture, isF
   await expect.poll(notesAsync).toBe("entered,Escape");
 }
 
-function pressInHungViewAsync(mainProcess: MainProcessFixture, keyCode: string): Promise<void> {
-  return mainProcess.application.evaluate(({ webContents }, key) => {
+function pressInHungViewAsync(mainProcess: MainProcessFixture, keyCode: string,
+  modifiers: readonly ("control" | "meta" | "shift" | "alt")[] = [process.platform === "darwin" ? "meta" : "control"]): Promise<void> {
+  return mainProcess.application.evaluate(({ webContents }, [key, held]) => {
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    first?.sendInputEvent({ type: "keyDown", keyCode: key, modifiers: [process.platform === "darwin" ? "meta" : "control"] });
-  }, keyCode);
+    first?.sendInputEvent({ type: "keyDown", keyCode: key, modifiers: [...held] });
+  }, [keyCode, modifiers] as const);
 }
 
 function markCoveredFramesAsync(window: Page): Promise<void> {
@@ -701,24 +705,6 @@ function readWindowEventsAsync(mainProcess: MainProcessFixture): Promise<string>
     const notes: unknown = Reflect.get(globalThis, "windowNotes");
     return Array.isArray(notes) ? notes.join(",") : "";
   });
-}
-
-function holdHostsEscapeAsync(mainProcess: MainProcessFixture, isHeld: boolean): Promise<void> {
-  return mainProcess.application.evaluate(({ webContents }, held) => {
-    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    if (first === undefined)
-      return;
-    Reflect.deleteProperty(first, "sendInputEvent");
-    if (!held) {
-      first.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
-      return;
-    }
-    const send = first.sendInputEvent.bind(first);
-    first.sendInputEvent = input => {
-      if (!("keyCode" in input) || input.keyCode !== "Escape")
-        send(input);
-    };
-  }, isHeld);
 }
 
 function readFullScreenViewAsync(window: Page): Promise<string> {
@@ -3806,7 +3792,7 @@ test.describe("web views", () => {
         await expect(view(window, 0)).toHaveText("Windowed 0");
       };
       const ends: readonly (() => Promise<void>)[] = [
-        () => holdHostsEscapeAsync(mainProcess, false),
+        () => new FullScreenExitFixture(mainProcess).holdHostsEscapeAsync(false),
         async () => {
           await readFirstViewAsync(mainProcess, "document.exitFullscreen().then(() => true)");
         },
@@ -3823,7 +3809,7 @@ test.describe("web views", () => {
       ];
       await markCoveredFramesAsync(window);
       const waitAsync = async (message: string): Promise<void> => {
-        await holdHostsEscapeAsync(mainProcess, true);
+        await new FullScreenExitFixture(mainProcess).holdHostsEscapeAsync(true);
         await requestAsync(window, "pages.click", { view: 0, x: 50, y: 50 });
         await expect.poll(() => readFullScreenViewAsync(window), { message }).toBe("full screen, hidden, covers nothing");
       };
@@ -3834,7 +3820,7 @@ test.describe("web views", () => {
       }
 
       await expect(window.locator("html")).not.toHaveAttribute("data-was-covered");
-      await holdHostsEscapeAsync(mainProcess, false);
+      await new FullScreenExitFixture(mainProcess).holdHostsEscapeAsync(false);
       await fillFromFirstViewAsync(mainProcess);
       await expect.poll(() => readFullScreenViewAsync(window)).toBe("full screen, visible, covers");
       await expect(window.locator("html")).toHaveAttribute("data-was-covered", "yes");
@@ -3930,6 +3916,104 @@ test.describe("web views", () => {
       await stopServerAsync(server);
     }
   });
+
+  for (const command of FullScreenCommand.all)
+    test(`${command.name} from a full-screen page runs once the document has left, and what it focuses gets the next key`, async ({ mainProcess }) => {
+      test.skip(process.platform === "darwin" && command === FullScreenCommand.menu, "macOS has no menus in the window.");
+      const window = mainProcess.window;
+      const server = await startServerAsync();
+      try {
+        await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
+        await fillFromFirstViewAsync(mainProcess);
+        const exit = new FullScreenExitFixture(mainProcess);
+        await exit.holdAsync();
+
+        await pressInFirstViewAsync(mainProcess, command.key, [...command.modifiers]);
+        await exit.waitUntilAskedAsync();
+        expect(await window.locator(command.target).evaluateAll(all => all.some(t => t.matches(":focus")))).toBe(false);
+        await exit.releaseAsync();
+
+        await expect.poll(() => exit.hasFocusAsync(command.target)).toBe(true);
+        await exit.typeIntoAsync(command.target);
+      }
+      finally {
+        await stopServerAsync(server);
+      }
+    });
+
+  test("two shortcuts pressed while the document leaves full screen both run, in order", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
+      await fillFromFirstViewAsync(mainProcess);
+      const exit = new FullScreenExitFixture(mainProcess);
+      await exit.holdAsync();
+      await exit.noteFocusAsync(FullScreenCommand.regions.target);
+
+      await pressInFirstViewAsync(mainProcess, "F6");
+      await pressInFirstViewAsync(mainProcess, "F6", ["shift"]);
+      await exit.waitUntilAskedAsync();
+      await exit.releaseAsync();
+
+      await expect(window.locator("html")).toHaveAttribute("data-focus-passed", "yes");
+      await expect.poll(() => readFirstViewAsync(mainProcess, "document.hasFocus()")).toBe(true);
+      expect(await window.evaluate(() => document.activeElement?.tagName)).toBe("WEBVIEW");
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("the question before quitting shows once the document has left a page's full screen, and has the focus", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const target = "[data-nol-quit=Wait]";
+    const server = await startServerAsync();
+    try {
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await ClockWorkFixture.beginAsync(mainProcess);
+      await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
+      await fillFromFirstViewAsync(mainProcess);
+      const exit = new FullScreenExitFixture(mainProcess);
+      await exit.holdAsync();
+
+      await mainProcess.application.evaluate(({ app }) => app.quit());
+      await exit.waitUntilAskedAsync();
+      await expect(window.locator(target)).toHaveCount(0);
+      await exit.releaseAsync();
+
+      await expect.poll(() => exit.hasFocusAsync(target)).toBe(true);
+      await exit.typeIntoAsync(target);
+      await window.keyboard.press("Escape");
+      await expect(window.locator(target)).toHaveCount(0);
+      await ClockWorkFixture.finishAsync(mainProcess.dataDirectory);
+      await expect.poll(() => ClockWorkFixture.readAsync(mainProcess.dataDirectory), { timeout: ClockWorkFixture.TIMEOUT, intervals: [ClockWorkFixture.INTERVAL] }).toEqual([]);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  for (const command of [FullScreenCommand.regions, FullScreenCommand.nextTab, FullScreenCommand.closeTab])
+    test(`${command.name} runs and moves the focus while the full-screen page hangs`, async ({ mainProcess }) => {
+      const window = mainProcess.window;
+      const server = await startServerAsync();
+      try {
+        await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
+        await fillFromFirstViewAsync(mainProcess);
+        const exit = new FullScreenExitFixture(mainProcess);
+        const hasAnswered = await hangFirstViewAsync(mainProcess);
+
+        await pressInHungViewAsync(mainProcess, command.key, command.modifiers);
+
+        await expect.poll(() => exit.hasFocusAsync(command.target), { timeout: 4_000 }).toBe(true);
+        await exit.typeIntoAsync(command.target);
+        expect(hasAnswered(), "the page still hangs").toBe(false);
+      }
+      finally {
+        await stopServerAsync(server);
+      }
+    });
 
   test("a page that hangs in full screen can't keep the window: a tab switch, an app shortcut, Escape in the window and a close each put it back at once", async ({ mainProcess }) => {
     const window = mainProcess.window;

@@ -1062,15 +1062,15 @@ describe("WebViewService", () => {
     expect(dispatch.mock.calls.map(([t]) => `${t.type} ${t.key} ${t.code} ${t.ctrlKey} ${t.metaKey}`)).toEqual(["keydown b KeyB true false"]);
   });
 
-  it("runs the shortcut with the withdrawn page hidden even when neither request to leave full screen settles", async () => {
+  it("keeps a withdrawn page hidden and a shortcut waiting until the document has left full screen, even when neither request to leave settles", async () => {
     const handle = await openAsync();
     handle.mount(host);
     handle.show();
-    vi.spyOn(document, "fullscreenElement", "get").mockReturnValue(handle.guest);
+    const element = vi.spyOn(document, "fullscreenElement", "get").mockReturnValue(handle.guest);
     const exits = vi.spyOn(document, "exitFullscreen").mockImplementation(() => new Promise<void>(() => undefined));
     const seen: string[] = [];
     vi.spyOn(TestBed.inject(CommandService), "dispatch").mockImplementation(event => {
-      seen.push(event.key, getComputedStyle(handle.guest).visibility);
+      seen.push(event.key);
       return true;
     });
     const full = (isFullScreen: boolean): void => bridge.publishWebViewEvent({ module: "notes", view: handle.id, kind: "FullScreen", details: { isFullScreen, origin: null } });
@@ -1079,8 +1079,14 @@ describe("WebViewService", () => {
     full(false);
     bridge.publishWebViewShortcut({ key: "w", code: "KeyW", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false, press: 1 });
 
+    const during = [...seen, getComputedStyle(handle.guest).visibility];
+    element.mockReturnValue(null);
+    document.dispatchEvent(new Event("fullscreenchange"));
+    await Promise.resolve();
+
     expect(exits).toHaveBeenCalledTimes(2);
-    expect(seen).toEqual(["w", "hidden"]);
+    expect(during).toEqual(["hidden"]);
+    expect([...seen, getComputedStyle(handle.guest).visibility]).toEqual(["w", "visible"]);
     expect(bridge.shortcutAnswers).toEqual([[1, true]]);
   });
 

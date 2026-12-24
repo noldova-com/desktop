@@ -200,9 +200,12 @@ A page that asks for full screen, such as from a video's button, fills the displ
 - The view raises a `FullScreen` event with `isFullScreen` and the page's `origin` as the page enters and leaves, to the window part and the runtime part, so a module can hide and show its own controls.
 - The page leaves on Escape, in the page, where the engine takes it before the page or a declared key, or in Desktop's own content, when it navigates, when its view hides, closes, crashes or moves, when a part calls `leaveFullScreenAsync`, when the window leaves full screen or is asked to close, when the app asks before it quits, and on a press of one of the app's shortcuts, so that what the command opens isn't behind the page.
   If the window is visible and its document is still in full screen, the window asks the document to leave.
-  It runs the shortcut, handles the close request or shows the quit question immediately, even if the request to leave never finishes.
-  While the window's document is in full screen, the engine can ignore a request to focus a control outside the page.
-  When the document reports that it has left full screen, the window gives focus to the newly opened Search field, Keep open button or Wait button unless focus has already moved.
+  It runs the shortcut, handles the close request, or shows the quit question or a failed update once the document reports that it has left, and each in the order it came.
+  Until then the engine ignores a request to focus a control outside the page, so a command that ran earlier could lose the focus it moves.
+  No clock decides it, and a page that hangs doesn't hold it up, since the window's document leaves without the page's answer.
+  A page that has gone meanwhile counts as left, and so does a window that is hidden, whose document reports no change until it shows again.
+  In a hidden window the shortcut runs at once, and the document stays in full screen.
+  A quit that has already begun and only saves the window isn't held.
 - Leaving never waits for the page: the host puts the window back at once, also when the page hangs.
   Only the page's own end waits as for a refused page, when the host ends a full screen the page hasn't entered yet.
   On macOS the system can then maximize the window by itself, when it goes back soon after it filled its display; so the host puts it back once more when that maximize ends.
