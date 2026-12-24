@@ -1875,6 +1875,10 @@ export class OpenWebViewTests {
   @TestData("dropped after its own redirect", 2)
   @TestData("dropped after the older page's redirect", 2)
   @TestData("dropped under a moving pointer", 2)
+  @TestData("dropped after a click in the older page", 2)
+  @TestData("dropped after a key in the older page", 2)
+  @TestData("dropped after a click before the older page's load failed", 2)
+  @TestData("dropped after a click that moves within the older page", 2)
   @TestData("dropped for a page without an address", 2)
   @TestData("dropped and then not found", 2)
   @TestData("still loading", 1)
@@ -1889,8 +1893,6 @@ export class OpenWebViewTests {
   @TestData("reloaded", 1)
   @TestData("link pressed", 1)
   @TestData("refused link pressed", 1)
-  @TestData("page pressed", 1)
-  @TestData("page pressed before its own load failed", 1)
   @TestData("another page asked for by the engine", 1)
   @TestData("origins withdrawn", 1)
   @TestData("public navigation withdrawn", 1)
@@ -2013,6 +2015,8 @@ export class OpenWebViewTests {
         break;
       case "link pressed":
         pass();
+        contents.inputInPage("mouseDown");
+        contents.inputInPage("mouseUp");
         Assert.isFalse(contents.navigateFrame("https://example.com/link", true));
         drop();
         break;
@@ -2021,12 +2025,26 @@ export class OpenWebViewTests {
         Assert.isTrue(contents.navigateFrame("https://example.org/", true));
         drop();
         break;
-      case "page pressed":
+      case "dropped after a click in the older page":
         pass();
         contents.inputInPage("mouseDown");
+        contents.inputInPage("mouseUp");
         drop();
         break;
-      case "page pressed before its own load failed":
+      case "dropped after a key in the older page":
+        pass();
+        contents.inputInPage("rawKeyDown", "a");
+        contents.inputInPage("keyUp", "a");
+        drop();
+        break;
+      case "dropped after a click that moves within the older page":
+        pass();
+        contents.inputInPage("mouseDown");
+        contents.inputInPage("mouseUp");
+        contents.emit("did-navigate-in-page", {}, "https://example.com/a#part", true, 1, 1);
+        drop();
+        break;
+      case "dropped after a click before the older page's load failed":
         pass();
         contents.inputInPage("mouseDown");
         contents.emit("did-fail-load", {}, -106, "ERR_INTERNET_DISCONNECTED", "https://example.com/a", true, 7, 1);
