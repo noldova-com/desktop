@@ -549,6 +549,12 @@ export class Resources {
   public static readonly webViewDownloadMoveAttempts: number = 40;
   public static readonly webViewDownloadMoveDelay: number = 50;
   public static readonly webViewDownloadProgressInterval: number = 250;
+  public static readonly webViewEngineFolder: string = "downloads";
+  public static readonly webViewEngineFolderMode: number = 0o700;
+  public static readonly webViewEngineFilePattern: RegExp = /^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp|\.[a-z0-9.-]+\.[a-z0-9]{6})$/iu;
+  public static readonly webViewEngineFileDelay: number = 5000;
+  public static readonly webViewChoiceByteLimit: number = 64 * 1024 * 1024;
+  public static readonly webViewChoiceCheckInterval: number = 250;
   public static readonly detachEvent: "detach" = "detach";
   public static readonly webViewReplyNotObject: string = "The engine's reply is not an object.";
   public static readonly focusEmulationRefused: string = "The host owns focus emulation, so a module may not send Emulation.setFocusEmulationEnabled.";
@@ -2078,6 +2084,14 @@ export class Resources {
 
   public static formatWebViewDownloadFolderLeft(error: string): string {
     return `A web view's download left its temporary folder in the Downloads folder: ${error}`;
+  }
+
+  public static formatWebViewEngineFolderUnused(error: string): string {
+    return `The engine keeps the first moments of web views' downloads in the Downloads folder, since the app's own folder can't be used: ${error}`;
+  }
+
+  public static formatWebViewEngineFileLeft(error: string): string {
+    return `A file the engine left of a web view's download could not be removed: ${error}`;
   }
 
   public static formatWebViewDownloadsFolderUnread(error: string): string {

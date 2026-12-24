@@ -14,6 +14,7 @@ import { type WebViewDownload, WebViewDownloadAction, WebViewDownloadFailure, We
 
 import type { IWebViewDownloadFiles } from "../interfaces/i-web-view-download-files.js";
 import type { IWebViewDownloadItem } from "../interfaces/i-web-view-download-item.js";
+import type { IWebViewEngineFolder } from "../interfaces/i-web-view-engine-folder.js";
 import { WebViewDownloadEntry } from "../models/web-view-download-entry.js";
 import { WebViewDownloadName } from "../models/web-view-download-name.js";
 import { WebViewDownloadPlace } from "../models/web-view-download-place.js";
@@ -28,7 +29,7 @@ export class WebViewDownloadRegistry {
   private readonly mark: WebViewDownloadMark;
   private readonly files: IWebViewDownloadFiles;
   private readonly findWindow: (windowId: number) => OpenWindow | null;
-  private readonly readDownloadsFolder: () => string;
+  private readonly engineFolder: IWebViewEngineFolder;
   private readonly now: () => number;
   private readonly waitAsync: (milliseconds: number) => Promise<void>;
   private readonly askPathAsync: (windowId: number, defaultPath: string) => Promise<string | null>;
@@ -38,23 +39,29 @@ export class WebViewDownloadRegistry {
   private readonly entries: Map<string, WebViewDownloadEntry> = new Map();
   private readonly stores: Set<WebViewDownloadStore> = new Set();
   private readonly running: Map<string, WebViewEvent> = new Map();
+  private readonly others: Set<IWebViewDownloadItem> = new Set();
+  private isClearing: boolean = false;
   private lastId: number = 0;
 
   public constructor(opener: ShellOpener, mark: WebViewDownloadMark, files: IWebViewDownloadFiles,
-    findWindow: (windowId: number) => OpenWindow | null, readDownloadsFolder: () => string, now: () => number,
+    findWindow: (windowId: number) => OpenWindow | null, engineFolder: IWebViewEngineFolder, now: () => number,
     waitAsync: (milliseconds: number) => Promise<void>, askPathAsync: (windowId: number, defaultPath: string) => Promise<string | null>,
     send: (windowId: number, event: WebViewEvent) => void, tellRuntime: (event: WebViewEvent) => void, log: (text: string) => void) {
     this.opener = opener;
     this.mark = mark;
     this.files = files;
     this.findWindow = findWindow;
-    this.readDownloadsFolder = readDownloadsFolder;
+    this.engineFolder = engineFolder;
     this.now = now;
     this.waitAsync = waitAsync;
     this.askPathAsync = askPathAsync;
     this.send = send;
     this.tellRuntime = tellRuntime;
     this.log = log;
+  }
+
+  private get isChoosing(): boolean {
+    return [...this.entries.values()].some(t => t.isChoosing) || [...this.others].some(t => t.getSavePath().length === 0);
   }
 
   public start(windowId: number, module: string, view: string, item: IWebViewDownloadItem, downloads: WebViewDownloads,
@@ -83,6 +90,34 @@ export class WebViewDownloadRegistry {
     return true;
   }
 
+  public watch(item: IWebViewDownloadItem): void {
+    this.others.add(item);
+    item.once(Resources.downloadDoneEvent, () => {
+      this.others.delete(item);
+      void this.clearRefusedAsync();
+    });
+  }
+
+  public keepApart(): void {
+    this.engineFolder.keepApart();
+  }
+
+  public async clearRefusedAsync(): Promise<void> {
+    if (this.isClearing)
+      return;
+    this.isClearing = true;
+    const seen = new Set<string>();
+    for (let left = this.engineFolder.list(); left.length > 0; left = this.engineFolder.list().filter(t => !seen.has(t))) {
+      for (const name of left)
+        seen.add(name);
+      await this.waitAsync(Resources.webViewEngineFileDelay);
+      if (this.isChoosing)
+        break;
+      this.engineFolder.remove(left);
+    }
+    this.isClearing = false;
+  }
+
   public list(windowId: number, module: unknown): readonly JsonObject[] {
     return [...this.entries.values()].filter(t => t.windowId === windowId && t.module === module).map(t => t.download.toJson());
   }
@@ -104,7 +139,7 @@ export class WebViewDownloadRegistry {
     else if (action === WebViewDownloadAction.Remove && !isActive)
       this.entries.delete(entry.id);
     else if (action === WebViewDownloadAction.Pause && state === WebViewDownloadState.Progressing)
-      entry.item.pause();
+      entry.pause();
     else if (action === WebViewDownloadAction.Resume && state === WebViewDownloadState.Paused && canResume)
       entry.item.resume();
     else if (action === WebViewDownloadAction.Cancel && isActive)
@@ -153,6 +188,8 @@ export class WebViewDownloadRegistry {
 
   private async followAsync(entry: WebViewDownloadEntry): Promise<void> {
     const download = entry.download;
+    if (Object.isNull(entry.store) && entry.isChoosing && download.received > Resources.webViewChoiceByteLimit && this.engineFolder.isOnOtherDrive)
+      void entry.holdAsync(() => this.waitAsync(Resources.webViewChoiceCheckInterval));
     const isStopped = !Object.isNull(download.failure);
     entry.isDiskFull &&= isStopped;
     this.report(entry);
@@ -180,6 +217,8 @@ export class WebViewDownloadRegistry {
     const store = entry.store;
     if (!Object.isNull(store))
       await this.removeAsync(store);
+    else
+      await this.clearRefusedAsync();
   }
 
   private async settleAsync(entry: WebViewDownloadEntry, finished: WebViewDownload): Promise<void> {
@@ -231,6 +270,8 @@ export class WebViewDownloadRegistry {
 
   private async isDiskFullAsync(entry: WebViewDownloadEntry, failed: WebViewDownload): Promise<boolean> {
     const path = entry.store?.path ?? failed.path;
+    if (await this.isEngineDiskFullAsync(path))
+      return true;
     if (Object.isNull(path))
       return false;
     try {
@@ -243,6 +284,13 @@ export class WebViewDownloadRegistry {
     catch {
       return false;
     }
+  }
+
+  private async isEngineDiskFullAsync(path: string | null): Promise<boolean> {
+    const folder = this.engineFolder.path;
+    if (Object.isNull(folder) || (!Object.isNull(path) && await this.files.stat(path).then(() => true, () => false)))
+      return false;
+    return await this.files.statfs(folder).then(t => t.bavail * t.bsize < Resources.webViewDownloadRoomFloor, () => false);
   }
 
   private async markAsync(path: string, source: string | null): Promise<void> {
@@ -275,7 +323,7 @@ export class WebViewDownloadRegistry {
   }
 
   private isAsking(view: string): boolean {
-    return [...this.entries.values()].some(t => t.view === view && (t.isAsking || (Object.isNull(t.store) && t.download.isActive && Object.isNull(t.download.path))));
+    return [...this.entries.values()].some(t => t.view === view && t.isChoosing);
   }
 
   private hasWaiting(view: string): boolean {
@@ -325,7 +373,7 @@ export class WebViewDownloadRegistry {
 
   private findFolder(): string | null {
     try {
-      return this.readDownloadsFolder();
+      return this.engineFolder.readPersonFolder();
     }
     catch (error) {
       this.log(Resources.formatWebViewDownloadsFolderUnread(String(error)));

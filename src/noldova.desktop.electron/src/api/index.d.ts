@@ -2773,9 +2773,9 @@ export interface IApplicationHost {
   setUserTasks(tasks: Task[]): boolean;
 
   /**
-   * Sets where Electron keeps the application's own data, its caches and Chromium storage.
+   * Sets where Electron keeps the application's own data, its caches and Chromium storage, or where the engine starts each download.
    *
-   * @param name The path's name; the main process sets only `userData`.
+   * @param name The path's name, `userData` or `downloads`.
    * @param path The folder.
    * @example
    * ```ts
@@ -2786,7 +2786,7 @@ export interface IApplicationHost {
    * }
    * ```
    */
-  setPath(name: "userData", path: string): void;
+  setPath(name: "downloads" | "userData", path: string): void;
 
   /**
    * Reads where a system folder is.
@@ -3149,6 +3149,28 @@ export interface IDockHost {
 }
 
 /**
+ * Tells of the downloads a session starts, as an Electron session provides it.
+ */
+export interface IDownloadHost {
+  /**
+   * Listens for a download that starts.
+   *
+   * @param event The event, `will-download`.
+   * @param listener Receives the event and the download.
+   * @returns The session itself.
+   * @example
+   * ```ts
+   * import type { IDownloadHost } from "@noldova/desktop.electron";
+   *
+   * export function logDownloads(host: IDownloadHost): void {
+   *   host.on("will-download", (_event, item) => console.log(item.getFilename()));
+   * }
+   * ```
+   */
+  on(event: "will-download", listener: (event: unknown, item: IWebViewDownloadItem) => void): unknown;
+}
+
+/**
  * Decides the permissions web contents ask for, as an Electron session provides it.
  */
 export interface IPermissionHost {
@@ -3426,7 +3448,7 @@ export interface ISessionHost {
   /**
    * The session the window's web contents use.
    */
-  readonly defaultSession: IPermissionHost & ISpellCheckHost;
+  readonly defaultSession: IDownloadHost & IPermissionHost & ISpellCheckHost;
 }
 
 /**

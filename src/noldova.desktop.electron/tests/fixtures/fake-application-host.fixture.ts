@@ -31,7 +31,7 @@ export class FakeApplicationHost implements IApplicationHost {
   public readonly userTasks: Task[][] = [];
   public pathFailure: Error | null = null;
   public downloads: string | null = "Downloads";
-  public sessionData: string = "missing-session-data";
+  public sessionData: string | null = "missing-session-data";
   public isReady: boolean = false;
   public readonly switches: Map<string, string> = new Map();
   public readonly commandLine: ICommandLineHost = {
@@ -68,15 +68,17 @@ export class FakeApplicationHost implements IApplicationHost {
   public setPath(name: string, path: string): void {
     if (!Object.isNull(this.pathFailure))
       throw this.pathFailure;
-    this.calls.push(this.refuseAfterReady(`setPath ${name} ${path}`));
+    if (name === "downloads")
+      this.downloads = path;
+    else
+      this.calls.push(this.refuseAfterReady(`setPath ${name} ${path}`));
   }
 
   public getPath(name: string): string {
-    if (name === "sessionData")
-      return this.sessionData;
-    if (Object.isNull(this.downloads))
+    const path = name === "sessionData" ? this.sessionData : this.downloads;
+    if (Object.isNull(path))
       throw new Error(`Failed to get '${name}' path`);
-    return this.downloads;
+    return path;
   }
 
   public requestSingleInstanceLock(additionalData?: JsonObject): boolean {

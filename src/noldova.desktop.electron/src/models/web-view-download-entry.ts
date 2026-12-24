@@ -21,6 +21,7 @@ export class WebViewDownloadEntry {
   private readonly place: PromiseWithResolvers<WebViewDownloadPlace | null> = Promise.withResolvers();
   private finished: WebViewDownload | null = null;
   private isWaiting: boolean;
+  private isHeld: boolean = false;
 
   public readonly id: string;
   public readonly windowId: number;
@@ -64,6 +65,10 @@ export class WebViewDownloadEntry {
     return !Object.isNull(this.finished);
   }
 
+  public get isChoosing(): boolean {
+    return this.isAsking || (Object.isNull(this.store) && this.download.isActive && Object.isNull(this.download.path));
+  }
+
   public finish(): WebViewDownload {
     const finished = this.read(true);
     this.finished = finished.state === WebViewDownloadState.Failed
@@ -73,6 +78,23 @@ export class WebViewDownloadEntry {
 
   public allow(): void {
     this.isWaiting = false;
+  }
+
+  public pause(): void {
+    this.isHeld = false;
+    this.item.pause();
+  }
+
+  public async holdAsync(waitAsync: () => Promise<void>): Promise<void> {
+    if (this.isHeld || this.item.isPaused())
+      return;
+    this.isHeld = true;
+    this.item.pause();
+    while (this.isHeld && !this.isEnded && this.isChoosing)
+      await waitAsync();
+    if (this.isHeld && !this.isEnded)
+      this.item.resume();
+    this.isHeld = false;
   }
 
   public put(place: WebViewDownloadPlace): void {
@@ -132,7 +154,7 @@ export class WebViewDownloadEntry {
       case Resources.downloadInterruptedState:
         return isDone ? WebViewDownloadState.Failed : WebViewDownloadState.Paused;
       default:
-        return this.item.isPaused() ? WebViewDownloadState.Paused : WebViewDownloadState.Progressing;
+        return this.item.isPaused() && !this.isHeld ? WebViewDownloadState.Paused : WebViewDownloadState.Progressing;
     }
   }
 

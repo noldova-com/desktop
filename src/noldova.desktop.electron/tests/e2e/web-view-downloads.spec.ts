@@ -8,7 +8,7 @@
 
 import { execFile } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -24,6 +24,7 @@ import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 const host = "127.0.0.1";
 const half = 262_144;
 const body = Buffer.from(Array.from({ length: half * 2 }, (_, index) => index % 251));
+const engineFilePattern = process.platform === "win32" ? /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp$/u : /^\.[A-Za-z0-9.-]+\.[A-Za-z0-9]{6}$/u;
 const linksPage = "<!doctype html><title>Files</title><a id=\"report\" href=\"/report.txt\" download>Report</a>"
   + "<a id=\"slow\" href=\"/slow.bin\" download>Slow</a>";
 
@@ -98,6 +99,25 @@ async function goToAsync(window: Page, route: string): Promise<void> {
 async function readNamesAsync(): Promise<readonly string[]> {
   const entries = await readdir(folder, { recursive: true, withFileTypes: true });
   return entries.filter(t => t.isFile()).map(t => t.name).sort();
+}
+
+async function locateEngineFolderAsync(mainProcess: MainProcessFixture): Promise<string> {
+  return path.join(await mainProcess.application.evaluate(({ app }) => app.getPath("sessionData")), "downloads");
+}
+
+async function expectPrivateAsync(engine: string, root: string): Promise<void> {
+  if (process.platform !== "win32") {
+    expect((await stat(engine)).mode & 0o777).toBe(0o700);
+    return;
+  }
+  const saved = path.join(root, "access.txt");
+  const system = path.join(process.env["SystemRoot"] ?? String.empty, "System32");
+  await promisify(execFile)(path.join(system, "icacls.exe"), [engine, "/save", saved]);
+  const person = /S-1-[0-9-]+/u.exec((await promisify(execFile)(path.join(system, "whoami.exe"), ["/user", "/fo", "csv", "/nh"])).stdout)?.[0] ?? String.empty;
+  const allowed = [...(await readFile(saved, "utf16le")).matchAll(/\(A;[^)]*;([^;)]+)\)/gu)].map(t => t[1] ?? String.empty);
+  expect(person).not.toBe(String.empty);
+  expect(allowed).toContain(person);
+  expect(allowed.filter(t => ![person, "SY", "BA"].includes(t))).toEqual([]);
 }
 
 async function expectMarkAsync(file: string): Promise<void> {
@@ -317,5 +337,61 @@ test.describe("web view downloads", () => {
     await expect(download(window, "2")).toHaveAttribute("data-state", "Completed");
     await expect.poll(() => PageBridgeFixture.payloadAsync(window, "pages.running", null)).toEqual([1, 0]);
     expect((await readFile(path.join(folder, "slow.bin"))).equals(body)).toBe(true);
+  });
+
+  test("a refused download never touches the downloads folder, and leaves nothing in the app's own, which only the person can read", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    await openPageAsync(mainProcess, "Open the waiting page");
+    const engine = await locateEngineFolderAsync(mainProcess);
+    await permitAsync(window, "Refuse");
+    const seen = await mainProcess.application.evaluateHandle(({ webContents }, folders) => {
+      const names: string[][] = [];
+      const files = process.getBuiltinModule("node:fs");
+      const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      first?.session.on("will-download", () => {
+        const limit = Date.now() + 20000;
+        let found = folders.map(t => files.readdirSync(t).join());
+        while (found.every(t => t === "") && Date.now() < limit)
+          found = folders.map(t => files.readdirSync(t).join());
+        names.push(found);
+      });
+      return names;
+    }, [folder, engine]);
+
+    for (const link of ["report", "slow"])
+      await followAsync(mainProcess, link);
+
+    const engineFile: unknown = expect.stringMatching(engineFilePattern);
+    await expect.poll(() => seen.jsonValue()).toEqual([[String.empty, engineFile], [String.empty, engineFile]]);
+    await expect.poll(() => readdir(engine)).toEqual([]);
+    expect(await readdir(folder)).toEqual([]);
+    await expectPrivateAsync(engine, mainProcess.root);
+  });
+
+  test("a file saved to another drive is whole there under its name, and one the person cancels leaves nothing on either", async ({ mainProcess }) => {
+    test.skip(process.platform !== "linux", "Only Linux has a second drive on every machine, its shared memory.");
+    const window = mainProcess.window;
+    const drive = await mkdtemp("/dev/shm/desktop-downloads-");
+    try {
+      folder = drive;
+      await openPageAsync(mainProcess, "Open the saving page");
+      const engine = await locateEngineFolderAsync(mainProcess);
+      expect((await stat(engine)).dev).not.toBe((await stat(drive)).dev);
+
+      await startSlowAsync(mainProcess);
+      held[0]?.end(body.subarray(half));
+      await expect(download(window, "1")).toHaveAttribute("data-state", "Completed");
+      await followAsync(mainProcess, "slow");
+      await expect(download(window, "2")).toHaveAttribute("data-state", "Progressing");
+      await press(window, "2", "Cancel");
+      await expect(download(window, "2")).toHaveAttribute("data-state", "Cancelled");
+
+      await expect.poll(() => readdir(drive)).toEqual(["slow.bin"]);
+      expect((await readFile(path.join(drive, "slow.bin"))).equals(body)).toBe(true);
+      await expect.poll(() => readdir(engine)).toEqual([]);
+    }
+    finally {
+      await rm(drive, { recursive: true, force: true });
+    }
   });
 });

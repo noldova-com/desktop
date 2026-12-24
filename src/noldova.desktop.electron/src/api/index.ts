@@ -41,6 +41,7 @@ export type { IShownPathFiles } from "../interfaces/i-shown-path-files.js";
 export type { IShownPathStatus } from "../interfaces/i-shown-path-status.js";
 export type { IParentPort } from "../interfaces/i-parent-port.js";
 export type { IPathCommandFiles } from "../interfaces/i-path-command-files.js";
+export type { IDownloadHost } from "../interfaces/i-download-host.js";
 export type { IPermissionHost } from "../interfaces/i-permission-host.js";
 export type { IPreventableEvent } from "../interfaces/i-preventable-event.js";
 export type { IFrameNavigation } from "../interfaces/i-frame-navigation.js";
