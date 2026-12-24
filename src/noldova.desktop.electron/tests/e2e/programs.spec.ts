@@ -38,31 +38,55 @@ test.describe("the programs modules run", () => {
     }
   };
 
-  test("a runtime that ends abruptly leaves its programs running until the runtime that replaces it ends them @smoke", async ({ mainProcess }) => {
+  const readRecorded = (dataDirectory: string, processIds: readonly number[]): number[] => {
+    const database = new DatabaseSync(path.join(dataDirectory, "desktop.sqlite"), { readOnly: true, timeout: 5_000 });
+    try {
+      const recorded = database.prepare("SELECT process_id FROM owned_processes").all().map(t => Number(t["process_id"]));
+      return processIds.filter(t => recorded.includes(t));
+    }
+    finally {
+      database.close();
+    }
+  };
+
+  test("a runtime that replaces one that ended abruptly leaves none of its programs running, except on Windows what a terminal's program started off its console @smoke", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const note = window.locator("nol-tab[data-tab-key=\"document/notes.note/2\"]");
     await expect(note).toBeVisible();
     const programs = await startProgramAsync(mainProcess.dataDirectory);
     const terminals = await startProgramAsync(mainProcess.dataDirectory, JSON.stringify("terminal"));
-    const runtime = await mainProcess.readRuntimeProcessIdAsync() ?? 0;
-    expect([...programs, ...terminals].every(t => MainProcessFixture.isAlive(t))).toBe(true);
-    for (let renewal = 0; renewal < 2; renewal++) {
-      const seen = readSeen(mainProcess.dataDirectory);
-      await expect.poll(() => readSeen(mainProcess.dataDirectory) > seen, { timeout: 15_000 }).toBe(true);
+    const recorded = [...programs.slice(0, 1), ...terminals.slice(0, 1)];
+    const detached = process.platform === "win32" ? terminals.slice(1) : [];
+    try {
+      const runtime = await mainProcess.readRuntimeProcessIdAsync() ?? 0;
+      expect([...programs, ...terminals].every(t => MainProcessFixture.isAlive(t))).toBe(true);
+      await expect.poll(() => readRecorded(mainProcess.dataDirectory, recorded)).toEqual(recorded);
+      for (let renewal = 0; renewal < 2; renewal++) {
+        const seen = readSeen(mainProcess.dataDirectory);
+        await expect.poll(() => readSeen(mainProcess.dataDirectory) > seen, { timeout: 15_000 }).toBe(true);
+      }
+
+      mainProcess.acceptRuntimeEnds();
+      process.kill(runtime, "SIGKILL");
+      await expect.poll(() => MainProcessFixture.isAlive(runtime)).toBe(false);
+      if (process.platform !== "win32")
+        expect(MainProcessFixture.isAlive(programs[1] ?? 0)).toBe(true);
+
+      await expect.poll(async () => {
+        const replacement = await mainProcess.readRuntimeProcessIdAsync();
+        return !Object.isUndefined(replacement) && replacement !== runtime && MainProcessFixture.isAlive(replacement);
+      }, { timeout: 30_000 }).toBe(true);
+      await expect.poll(() => [...programs, ...terminals].filter(t => MainProcessFixture.isAlive(t)), { timeout: 10_000 }).toEqual(detached);
+      await expect(note).toBeVisible();
+      await mainProcess.checkpointAsync("programs-replacement-runtime");
+      await expect.poll(() => readRecorded(mainProcess.dataDirectory, recorded)).toEqual([]);
+      if (process.platform !== "win32")
+        await expect.poll(() => readFile(path.join(mainProcess.dataDirectory, "logs", "runtime.log"), "utf8")).toContain("An earlier runtime left processes");
+      expect(detached.filter(t => MainProcessFixture.isAlive(t))).toEqual(detached);
     }
-
-    mainProcess.acceptRuntimeEnds();
-    process.kill(runtime, "SIGKILL");
-    await expect.poll(() => MainProcessFixture.isAlive(runtime)).toBe(false);
-    expect(MainProcessFixture.isAlive(programs[1] ?? 0)).toBe(true);
-
-    await expect.poll(async () => {
-      const replacement = await mainProcess.readRuntimeProcessIdAsync();
-      return !Object.isUndefined(replacement) && replacement !== runtime && MainProcessFixture.isAlive(replacement);
-    }, { timeout: 30_000 }).toBe(true);
-    await expect.poll(() => [...programs, ...terminals].filter(t => MainProcessFixture.isAlive(t)), { timeout: 10_000 }).toEqual([]);
-    await expect(note).toBeVisible();
-    await mainProcess.checkpointAsync("programs-replacement-runtime");
-    expect(await readFile(path.join(mainProcess.dataDirectory, "logs", "runtime.log"), "utf8")).toContain("An earlier runtime left processes");
+    finally {
+      for (const processId of detached.filter(t => MainProcessFixture.isAlive(t)))
+        process.kill(processId);
+    }
   });
 });
