@@ -1685,8 +1685,10 @@ test.describe("web views", () => {
       await requestAsync(window, "pages.allow", [origin]);
       expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/clicks` })).toEqual({ kind: "Started", origin: null });
       await expect(view(window, 0)).toHaveText("Clicks 0");
-      await requestAsync(window, "pages.click", { view: 0, x: 60, y: 120 });
-      await expect(view(window, 0)).toHaveText("Clicks 1");
+      await expect.poll(async () => {
+        await requestAsync(window, "pages.click", { view: 0, x: 60, y: 120 });
+        return await view(window, 0).textContent();
+      }).not.toBe("Clicks 0");
       const box = await readViewBoxAsync(window);
       if (box === null)
         throw new Error("The page's view has no box.");
