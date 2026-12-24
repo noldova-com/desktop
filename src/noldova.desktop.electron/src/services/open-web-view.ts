@@ -66,6 +66,7 @@ import { WebViewEventCut } from "./web-view-event-cut.js";
 import { WebViewDownloadGate } from "./web-view-download-gate.js";
 import { WebViewFavicon } from "./web-view-favicon.js";
 import { WebViewFiltering } from "./web-view-filtering.js";
+import { WebViewFocusHold } from "./web-view-focus-hold.js";
 import { WebViewFrameCommits } from "./web-view-frame-commits.js";
 import { WebViewFrameSessions } from "./web-view-frame-sessions.js";
 import { WebViewGuestWait } from "./web-view-guest-wait.js";
@@ -102,6 +103,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private readonly openPopUp: (window: IPopUpWindow) => void;
   private readonly frameSessions: WebViewFrameSessions;
   private readonly commit: WebViewCommit;
+  private readonly focus: WebViewFocusHold;
   private readonly frameCommits: WebViewFrameCommits;
   private readonly keeper: WebViewSessionKeeper;
   private readonly asked: PromiseWithResolvers<WebViewNavigationPolicy> = Promise.withResolvers();
@@ -184,7 +186,6 @@ export class OpenWebView implements IWebViewPressTarget {
   private isPageReady: boolean = true;
   private documentReady: PromiseWithResolvers<void> | null = null;
   private historyRestored: Promise<void> = Promise.resolve();
-  private isFocusHeld: boolean = false;
   private watchedDown: Map<string, HeldWatchedKey> = new Map();
   private watching: Promise<void> = Promise.resolve();
   private isClosed: boolean = false;
@@ -258,6 +259,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.frameSessions = new WebViewFrameSessions(info.id, privacyGuard, printGuard, log);
     const hasRequestEnds = !Object.isUndefined(session.onRequestEnded);
     this.commit = new WebViewCommit(waitAsync, hasRequestEnds);
+    this.focus = new WebViewFocusHold(waitAsync);
     this.frameCommits = new WebViewFrameCommits(waitAsync, hasRequestEnds);
     this.keeper = keeper;
     this.saved = keeper.saved;
@@ -385,7 +387,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private async startGuestAsync(guest: IWebViewContents, previous: IWebViewContents | null, isPristine: boolean): Promise<boolean> {
     this.isAttached = false;
     this.isReady = false;
-    this.isFocusHeld = false;
+    this.focus.reset();
     this.isCrashed = false;
     this.menu.clear();
     this.refusedPages = new Map();
@@ -508,13 +510,16 @@ export class OpenWebView implements IWebViewPressTarget {
       return request.answered;
     }
     this.lookupCount += 1;
-    const allows = await this.allowsAsync(url, policy) && this.permits(url, policy);
+    const isAllowed = await this.allowsAsync(url, policy) && this.permits(url, policy);
+    const isOvertaken = (): boolean => isOpening && this.isStarted || ask < this.loadedAsk;
+    const page = this.guest;
+    const allows = isAllowed && (Object.isNull(page) || isOvertaken() || await this.leavesAsync(page, url, policy));
     const guest = this.guest;
     if (!allows || this.isClosed || Object.isNull(guest)) {
       this.endLookup();
       return allows ? this.loadAskedAsync(url, isOpening, policy, ask, countsAsPress) : OpenWebView.refused(url);
     }
-    if (isOpening && this.isStarted || ask < this.loadedAsk) {
+    if (isOvertaken()) {
       this.endLookup();
       return OpenWebView.started();
     }
@@ -547,10 +552,10 @@ export class OpenWebView implements IWebViewPressTarget {
         const url = contents.getURL();
         if (url.length === 0 || this.isCrashed)
           return OpenWebView.noHistory();
-        const allows = await this.allowsAsync(url, policy);
+        const leaves = await this.allowsAsync(url, policy) && await this.leavesAsync(contents, url, policy);
         if (this.guest !== contents || contents.isDestroyed())
           return this.actOnNewPageAsync(action, policy);
-        if (!allows || !this.permits(url, policy))
+        if (!leaves)
           return OpenWebView.refused(url);
         this.navigationCount += 1;
         this.loadingPolicy = policy;
@@ -617,10 +622,8 @@ export class OpenWebView implements IWebViewPressTarget {
 
   public releaseFocus(): void {
     const guest = this.guest;
-    if (!this.isFocusHeld || Object.isNull(guest))
-      return;
-    this.isFocusHeld = false;
-    void guest.debugger.sendCommand(Resources.focusEmulationMethod, { [Resources.enabledParameter]: false }).catch(() => undefined);
+    if (!Object.isNull(guest))
+      this.focus.release(guest);
   }
 
   public watchDismissal(watch: number | null): void {
@@ -815,18 +818,19 @@ export class OpenWebView implements IWebViewPressTarget {
       this.askedLoad?.passOver(this.inputCount);
   }
 
-  private loadDroppedAgain(): void {
+  private loadDroppedAgain(): boolean {
     const load = this.askedLoad;
     if (Object.isNull(load) || !load.isDropped(this.navigationCount))
-      return;
+      return false;
     this.askedLoad = null;
     if (!this.isBound(load.guest) || load.guest.isDestroyed() || !this.permits(load.url, load.policy))
-      return;
+      return false;
     this.log(Resources.formatWebViewLoadDropped(this.info.id));
     if (load.guest.isLoading())
       load.guest.stop();
     this.loadingPolicy = load.policy;
     void load.guest.loadURL(load.url).catch(() => undefined);
+    return true;
   }
 
   public noteDownload(url: string): void {
@@ -969,7 +973,7 @@ export class OpenWebView implements IWebViewPressTarget {
     }
     this.isAttached = false;
     this.isReady = false;
-    this.isFocusHeld = false;
+    this.focus.reset();
   }
 
   private relay(guest: IWebViewContents, call: number, method: string, params: JsonObject, finish: (answer: WebViewAnswered) => void): void {
@@ -1196,8 +1200,10 @@ export class OpenWebView implements IWebViewPressTarget {
       void this.favicon.noteStopAsync(guest);
       if (guest.isLoading())
         return;
-      this.loadDroppedAgain();
+      if (this.loadDroppedAgain())
+        return;
       this.askedLoad = null;
+      this.focus.noteStop(guest);
     });
     guest.on(Resources.consoleMessageEvent, event => {
       if (this.isBound(guest) && event.message === Resources.printRefusedText)
@@ -1214,6 +1220,9 @@ export class OpenWebView implements IWebViewPressTarget {
         this.pressedLink = null;
       this.menu.noteNavigation(processId, routingId);
       this.noteCommitted(guest);
+      this.focus.noteStop(guest);
+      if (isMainFrame)
+        this.focus.noteMove(guest);
     });
     guest.on(Resources.foundInPageEvent, (_event, result) => {
       if (this.isBound(guest))
@@ -1278,7 +1287,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.sizeWait.end(guest);
     this.isAttached = false;
     this.isReady = false;
-    this.isFocusHeld = false;
+    this.focus.reset();
     this.endFind();
     this.end(WebViewFailureKind.Unavailable);
     this.releaseCalls();
@@ -1705,16 +1714,25 @@ export class OpenWebView implements IWebViewPressTarget {
     const url = guest.readHistoryEntry(offset);
     if (Object.isNull(url))
       return OpenWebView.noHistory();
-    const allows = await this.allowsAsync(url, policy);
+    const leaves = await this.allowsAsync(url, policy) && await this.leavesAsync(guest, url, policy);
     if (this.guest !== guest || guest.isDestroyed())
       return this.actOnNewPageAsync(action, policy);
-    if (!allows || !this.permits(url, policy))
+    if (!leaves)
       return OpenWebView.refused(url);
     this.isCrashed = false;
     this.navigationCount += 1;
     this.loadingPolicy = policy;
     move();
     return OpenWebView.started();
+  }
+
+  private async leavesAsync(guest: IWebViewContents, url: string, policy: WebViewNavigationPolicy): Promise<boolean> {
+    if (this.guest === guest)
+      await this.focus.endForLoadAsync(guest);
+    const isPermitted = this.permits(url, policy);
+    if (!isPermitted && this.guest === guest)
+      this.focus.noteStop(guest);
+    return isPermitted;
   }
 
   private admits(request: IWebViewRequest, policy: WebViewNavigationPolicy): boolean {
@@ -1782,8 +1800,10 @@ export class OpenWebView implements IWebViewPressTarget {
       return;
     }
     navigation.preventDefault();
-    if (navigation.isMainFrame)
+    if (navigation.isMainFrame) {
+      this.focus.noteRefused(guest);
       this.answerInOrder(guest, this.readLink(guest, navigation.url), isFromPress => this.emitRefusedNavigation(navigation.url, false, isFromPress));
+    }
     else
       this.refuseFrame(navigation.frame, navigation.url, false, navigation.initiator ?? null);
   }
@@ -1830,8 +1850,10 @@ export class OpenWebView implements IWebViewPressTarget {
       this.refusedPages = new Map();
       this.admittedPages = new Map();
     }
-    if (this.isBound(guest) && navigation.isMainFrame && !navigation.isSameDocument)
+    if (this.isBound(guest) && navigation.isMainFrame && !navigation.isSameDocument) {
       this.isNavigating = true;
+      this.focus.noteStart(guest);
+    }
     if (this.isBound(guest) && navigation.isMainFrame && !navigation.isSameDocument && OpenWebView.isSourceDocument(navigation.url))
       this.answerInOrder(guest, null, () => this.emitRefusedNavigation(navigation.url, false, false));
   }
@@ -1941,20 +1963,14 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   private async holdFocusAsync(guest: IWebViewContents): Promise<void> {
-    if (this.isFocusHeld)
+    if (!this.focus.isOpen) {
+      this.focus.want();
       return;
-    this.isFocusHeld = true;
+    }
     const navigated = Promise.withResolvers<void>();
-    if (this.isNavigating && this.isRequested)
-      navigated.resolve();
-    else
-      this.navigationWaits.add(navigated.resolve);
-    const held = guest.debugger.sendCommand(Resources.focusEmulationMethod, { [Resources.enabledParameter]: true }).then(() => true, () => false);
-    void held.then(isHeld => {
-      this.navigationWaits.delete(navigated.resolve);
-      if (!isHeld && this.guest === guest)
-        this.isFocusHeld = false;
-    });
+    this.navigationWaits.add(navigated.resolve);
+    const held = this.focus.holdAsync(guest);
+    void held.then(() => this.navigationWaits.delete(navigated.resolve));
     await Promise.race([held, navigated.promise]);
   }
 
@@ -2111,7 +2127,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.releaseWatchedKeys();
     this.isAttached = false;
     this.isReady = false;
-    this.isFocusHeld = false;
+    this.focus.reset();
     this.end(WebViewFailureKind.Unavailable);
     if (this.isCrashed || guest.isDestroyed())
       return;
@@ -2149,8 +2165,11 @@ export class OpenWebView implements IWebViewPressTarget {
       this.pressedLink = this.hasLinkPress() && Object.isString(address) ? address : null;
       return;
     }
-    if (method === Resources.frameNavigatedEvent)
-      this.mainFrameId = OpenWebView.readMainFrameId(fields) ?? this.mainFrameId;
+    const shownFrame = method === Resources.frameNavigatedEvent ? OpenWebView.readMainFrameId(fields) : null;
+    if (!Object.isNull(shownFrame)) {
+      this.mainFrameId = shownFrame;
+      this.focus.noteShown(guest, OpenWebView.readObject(fields[Resources.frameField])?.[Resources.loaderIdField]);
+    }
     const isSent = this.declaration.allowsEvent(method) && !this.privacyGuard.hides(method, this.enabledDomains.has(Resources.networkDomain));
     const shown = isSent && this.declaration.popUps ? this.popUpAddresses.leaveOut(method, fields, this.committedUrl ?? guest.getURL(), this.mainFrameId) : fields;
     const event = isSent && !Object.isNull(shown) ? WebViewEventCut.fit(this.info.module, this.info.id, method, shown, Resources.webViewEventLimit) : null;
@@ -2158,6 +2177,9 @@ export class OpenWebView implements IWebViewPressTarget {
       this.report(event);
     if (this.startsMainFrame(method, fields)) {
       this.releaseWatchedKeys();
+      const loader = fields[Resources.loaderIdField];
+      if (Object.isString(loader))
+        this.focus.noteLoader(loader);
       this.isRequested = true;
       this.signalNavigation();
     }
