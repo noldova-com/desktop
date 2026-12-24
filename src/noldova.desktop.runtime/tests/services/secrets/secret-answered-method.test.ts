@@ -230,17 +230,18 @@ export class SecretAnsweredMethodTests {
     const backend = SecretAnsweredMethodTests.createAskedBackend(table, asked);
     const request = new AbortController();
 
-    const failures = [backend.saveAsync(name, "first"), backend.saveAsync(name, "second", request.signal)]
-      .map(t => Assert.throwsAsync(() => t, MethodFailureException));
-    for (const [call, value] of ["device-1", "Zmlyc3Q="].entries()) {
-      backend.answer(SecretAnsweredMethodTests.MAIN, new SecretAnswered(call + 1, value));
-      while (asked.length < call + 2)
-        await setImmediate();
-    }
+    const first = Assert.throwsAsync(() => backend.saveAsync(name, "first"), MethodFailureException);
+    backend.answer(SecretAnsweredMethodTests.MAIN, new SecretAnswered(1, "device-1"));
+    while (asked.length < 2)
+      await setImmediate();
+    const second = Assert.throwsAsync(() => backend.saveAsync(name, "second", request.signal), MethodFailureException);
+    backend.answer(SecretAnsweredMethodTests.MAIN, new SecretAnswered(2, "Zmlyc3Q="));
+    while (asked.length < 3)
+      await setImmediate();
     request.abort();
     backend.answer(SecretAnsweredMethodTests.MAIN, new SecretAnswered(3, "c2Vjb25k"));
 
-    Assert.areEqual("Cancelled,Cancelled", (await Promise.all(failures)).map(t => t.failure.code).join(","));
+    Assert.areEqual("Cancelled,Cancelled", (await Promise.all([first, second])).map(t => t.failure.code).join(","));
     Assert.areEqual("Device null,Encrypt first,Encrypt second", asked.map(t => `${t.action} ${String(t.value)}`).join(","));
     Assert.areEqual("a2VwdA==", table.read("device-1", name));
   }
