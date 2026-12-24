@@ -45,6 +45,7 @@ import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-fo
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
 import { WindowsProcessApiFixture } from "../../fixtures/windows-process-api.fixture.js";
+import { ProcessClock as OwnClock } from "../../../src/services/process/process-clock.js";
 import { WindowsProcessTableReader } from "../../../src/services/process/windows-process-table.reader.js";
 
 @TestClass
@@ -1106,7 +1107,7 @@ export class NodePtyTerminalsTests {
       if (hit !== undefined) {
         isHit = true;
         const shell = Number(hit.pid);
-        const table = await new WindowsProcessTableReader(WindowsProcessApi.create(), ProcessSupervisorFixture.WINDOWS).readAsync();
+        const table = await new WindowsProcessTableReader(WindowsProcessApi.create(), OwnClock.create("win32")).readAsync();
         const leader = table.find(shell);
         console.log(`P1179 hit ${shell} after ${tried}: the test lists ${JSON.stringify(NodePtyTerminalsTests.listOpened(shell).map(t => `${t} ${rows.find(u => u[0] === String(t))?.[2]}`))}, hosts ${NodePtyTerminalsTests.listConsoleHosts(shell).join()}; the app's tree ${JSON.stringify(leader === undefined ? null : table.findTree(leader).map(t => `${t.processId} ${t.executable?.split("\\").at(-1)}`))}`);
       }
