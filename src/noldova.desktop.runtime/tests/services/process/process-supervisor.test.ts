@@ -35,6 +35,7 @@ import { ProgramEndFixture } from "../../fixtures/program-end.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { PseudoTerminalHandleFixture } from "../../fixtures/pseudo-terminal-handle.fixture.js";
 import { PseudoTerminalLibraryFixture } from "../../fixtures/pseudo-terminal-library.fixture.js";
+import { ProcessSignals } from "../../../src/services/process/process-signals.js";
 import { SecretInputVault } from "../../../src/models/secret-input-vault.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 import { SimulatedProcessesFixture } from "../../fixtures/simulated-processes.fixture.js";
@@ -1410,11 +1411,28 @@ export class ProcessSupervisorTerminalsTests {
     const processes = ProcessSupervisorFixture.create(settings);
     const library = new PseudoTerminalLibraryFixture();
 
+    const began = performance.now();
+    const say = (step: string): void => console.log(`PROBE ${Math.round(performance.now() - began)} ${step}`);
     const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTerminalsTests.request(library, folder.path, [ProgramFixture.EXIT, "3"]));
-    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.length === 0 && ProcessSupervisorFixture.recordCountOf(settings) === 0);
-    await ProcessSupervisorFixture.waitForAsync(() => terminal.hasExited);
+    say("started");
+    const seen = new Set<string>();
+    const note = (step: string, holds: boolean): void => {
+      if (holds && !seen.has(step)) {
+        seen.add(step);
+        say(step);
+      }
+    };
+    await ProcessSupervisorFixture.waitForAsync(() => {
+      note("dead", !ProcessSignals.isRunning(terminal.processId));
+      note("groupgone", !ProcessSignals.isRunning(-terminal.processId));
+      note("exited", terminal.hasExited);
+      note("noprograms", processes.programs.length === 0);
+      note("norecords", ProcessSupervisorFixture.recordCountOf(settings) === 0);
+      return seen.size === 5;
+    }, () => [...seen].join(" "), 30_000);
     const exit = await terminal.exited;
     const ended = await terminal.stopAsync();
+    say("stopped");
 
     Assert.areEqual("3 null", `${exit.code} ${exit.signal}`);
     Assert.isTrue(ended, settings.diagnostics.text);
