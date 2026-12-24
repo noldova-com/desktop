@@ -22,12 +22,12 @@ import type { UnsavedSettings } from "./unsaved-settings.js";
 
 export class UnsavedSettingsRecord {
   private readonly file: string;
-  private readonly settings: SettingsService;
+  private readonly settings: Pick<SettingsService, "define" | "read">;
   private readonly unsaved: UnsavedSettings;
   private readonly diagnostics: Writable;
   private telling: Promise<void> | null = null;
 
-  public constructor(file: string, settings: SettingsService, unsaved: UnsavedSettings, diagnostics: Writable) {
+  public constructor(file: string, settings: Pick<SettingsService, "define" | "read">, unsaved: UnsavedSettings, diagnostics: Writable) {
     this.file = file;
     this.settings = settings;
     this.unsaved = unsaved;
