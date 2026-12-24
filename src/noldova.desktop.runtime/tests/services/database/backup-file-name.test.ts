@@ -23,6 +23,23 @@ export class BackupFileNameTests {
   }
 
   @TestMethod
+  public readsANumberAndWhetherItIsProtectedFromADailyName(): void {
+    const names = ["12-unprotected-20261011T080910Z", "9-20261012T080910Z", "20261013T080910Z", "9-other-20261011T080910Z", "9-20261011T080910Z.sqlite-record"];
+
+    const parsed = names.map(t => BackupFileName.parse(`notes-daily-${t}.sqlite`, "notes-daily-"));
+    const known = parsed.filter(t => !Object.isNull(t));
+
+    Assert.areEqual("12 false,9 true,0 false,null,null", parsed.map(t => Object.isNull(t) ? "null" : `${t.position} ${String(t.isProtected)}`).join());
+    Assert.areEqual("0,9,12", known.sort((a, b) => a.compareNumber(b)).map(t => t.position).join());
+    Assert.isTrue(known.every(t => t.isDaily));
+    const same = ["9-20261012T080910Z", "9-20261011T080910Z"]
+      .map(t => BackupFileName.parse(`notes-daily-${t}.sqlite`, "notes-daily-"))
+      .filter(t => !Object.isNull(t));
+    Assert.areEqual("20261011T080910Z,20261012T080910Z", same.sort((a, b) => a.compareNumber(b)).map(t => t.stamp).join());
+    Assert.isFalse(BackupFileNameTests.parse("desktop-before-migration-9-20261011T080910Z.sqlite").isDaily);
+  }
+
+  @TestMethod
   public readsNothingFromANameOutsideTheSeries(): void {
     Assert.isNull(BackupFileName.parse("notes-before-update-20261011T080910Z.sqlite", "desktop-before-update-"));
     Assert.isNull(BackupFileName.parse("desktop-before-update-20261011T080910Z.sqlite-wal", "desktop-before-update-"));

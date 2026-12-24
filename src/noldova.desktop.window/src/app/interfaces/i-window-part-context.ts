@@ -24,6 +24,7 @@ import type { NotificationHandle } from "../models/notification-handle.js";
 import type { TimeFormatService } from "../services/time-format.service.js";
 import type { PlaceholderContribution } from "../models/placeholder-contribution.js";
 import type { SearchSourceContribution } from "../models/search-source-contribution.js";
+import type { SettingNoteAction } from "../models/setting-note-action.js";
 import type { SettingsPageContribution } from "../models/settings-page-contribution.js";
 import type { SettingsRow } from "../models/settings/settings-row.js";
 import type { StatusBarItem } from "../models/status-bar-item.js";
@@ -84,7 +85,7 @@ export interface IWindowPartContext {
   provideSettingOptions(setting: string, provider: (values: JsonObject) => readonly SettingOption[] | null): () => void;
   refreshSettingOptions(setting: string): void;
   provideSettingCheck(setting: string, check: (value: string) => string | null): () => void;
-  setSettingNote(setting: string, note: string | null): void;
+  setSettingNote(setting: string, note: string | null, action?: SettingNoteAction | null): void;
   setViewBadge(view: string, badge: ViewBadge | null): void;
   markWorking(name: string, instance?: string): () => void;
   markWaiting(name: string, instance?: string): () => void;

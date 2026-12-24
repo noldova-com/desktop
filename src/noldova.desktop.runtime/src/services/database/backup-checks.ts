@@ -83,6 +83,14 @@ export class BackupChecks {
     return result === Resources.integrityOk ? null : BackupChecks.shorten(result);
   }
 
+  public compareAsync(script: string, copy: string, older: string, signal: AbortSignal): Promise<string | null> {
+    return this.readAsync([script, copy, older], older, t => Resources.formatDailyBackupNotCompared(t), AbortSignal.any([this.ending.signal, signal]), true);
+  }
+
+  public digestAsync(file: string, signal: AbortSignal = this.ending.signal): Promise<string | null> {
+    return this.readAsync([Resources.contentDigestScript, file], file, Resources.formatDailyBackupNotRead, AbortSignal.any([this.ending.signal, signal]), false);
+  }
+
   public get settling(): Promise<void> {
     return this.settlingValue;
   }
@@ -216,13 +224,18 @@ export class BackupChecks {
     return problem.split(Resources.lineSeparator, Resources.loggedProblemLines).join(Resources.problemSeparator);
   }
 
-  private async readResultAsync(file: string, formatUnfinished: (file: string, reason: string) => string,
+  private readResultAsync(file: string, formatUnfinished: (file: string, reason: string) => string,
     signal: AbortSignal = this.ending.signal): Promise<string | null> {
-    const request = new ProcessRequest(process.execPath, [Resources.nodeEvaluateArgument, Resources.backupCheckScript, file], this.folder,
+    return this.readAsync([Resources.backupCheckScript, file], file, formatUnfinished, signal, false);
+  }
+
+  private async readAsync(script: readonly string[], file: string, formatUnfinished: (file: string, reason: string) => string, signal: AbortSignal,
+    mayBeEmpty: boolean): Promise<string | null> {
+    const request = new ProcessRequest(process.execPath, [Resources.nodeEvaluateArgument, ...script], this.folder,
       { [Resources.runAsNodeVariable]: Resources.runAsNodeValue }, [], signal);
     const check = await this.processes.startAsync(Resources.reservedModuleId, request);
     const [output, errors, exit] = await Promise.all([text(check.output), text(check.errors), check.exited]);
-    if (exit.isClean && output.length > 0)
+    if (exit.isClean && (mayBeEmpty || output.length > 0))
       return output;
     if (!signal.aborted)
       this.diagnostics.write(formatUnfinished(file, errors.trim()));

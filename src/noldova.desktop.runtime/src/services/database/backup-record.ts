@@ -44,10 +44,6 @@ export class BackupRecord {
     return !Object.isNull(text) && !Resources.recordPattern.test(text);
   }
 
-  public static isRecordedAsync(file: string): Promise<boolean> {
-    return FilePresence.existsAsync(`${file}${Resources.recordSuffix}`);
-  }
-
   private static describe(status: BigIntStats): string {
     return [status.dev, status.ino, status.size, status.mtimeNs, status.ctimeNs].join(Resources.recordSeparator);
   }

@@ -22,6 +22,7 @@ import type { DocumentHeading } from "../models/document-heading.js";
 import type { IssuedFileGrants } from "../models/issued-file-grants.js";
 import type { Tab } from "../models/layout/tab.js";
 import type { MenuItem } from "../models/menu-item.js";
+import type { SettingNoteAction } from "../models/setting-note-action.js";
 import type { ViewBadge } from "../models/view-badge.js";
 import type { ViewPlace } from "../models/view-place.js";
 import type { TimeFormatService } from "../services/time-format.service.js";
@@ -165,7 +166,7 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
 
   declaresSetting(setting: string): boolean;
 
-  setSettingNote(setting: string, note: string | null): void;
+  setSettingNote(setting: string, note: string | null, action: SettingNoteAction | null): void;
 
   runCommandAsync(name: string, commandArguments: JsonValue): Promise<JsonValue>;
 

@@ -77,7 +77,13 @@ LICENSE file in the root directory of this source tree.
     }
   }
   @if (note(); as text) {
-    <div class="nol-setting-row-note" [id]="noteId">{{ text }}</div>
+    <div class="nol-setting-row-note" [class.nol-setting-row-note-acting]="noteAction()">
+      <span [id]="noteId">{{ text }}</span>
+      @if (noteAction(); as action) {
+        <button type="button" nol-button [variant]="secondary" [attr.aria-describedby]="noteId" [disabled]="!canRunNote()"
+          (click)="noteRun.emit(action)">{{ action.title }}</button>
+      }
+    </div>
   }
 </div>
 @if (message(); as text) {

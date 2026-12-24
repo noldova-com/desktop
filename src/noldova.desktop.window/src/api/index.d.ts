@@ -2750,6 +2750,8 @@ export interface IWindowPartContext {
    * @param setting The setting's name, which the module's `settings.json`
    * declares.
    * @param note The line, or null to remove it.
+   * @param action The button beside the line, which goes with the line; none
+   * when left out.
    * @throws Error synchronously when the setting belongs to another module or
    * the module does not declare it.
    * @example
@@ -2761,7 +2763,7 @@ export interface IWindowPartContext {
    * }
    * ```
    */
-  setSettingNote(setting: string, note: string | null): void;
+  setSettingNote(setting: string, note: string | null, action?: SettingNoteAction | null): void;
 
   /**
    * Sets or removes the badge of one of the module's views.
@@ -5710,6 +5712,41 @@ export declare class Confirmation {
    * ```
    */
   public constructor(title: string, text: string, confirmLabel: string, isDestructive?: boolean);
+}
+
+/**
+ * The button beside the line Settings shows under a setting: a title and the
+ * command it runs.
+ */
+export declare class SettingNoteAction {
+  /**
+   * The button's text.
+   */
+  public readonly title: string;
+
+  /**
+   * The command it runs, without arguments; the button is disabled while the
+   * command is not registered or not enabled.
+   */
+  public readonly command: string;
+
+  /**
+   * Creates the action.
+   *
+   * @param title The button's text, not blank.
+   * @param command The command, `<module id>.<name>`.
+   * @throws ArgumentException synchronously when the title is blank or the
+   * command is not `<module id>.<name>`.
+   * @example
+   * ```ts
+   * import { type IWindowPartContext, SettingNoteAction } from "@noldova/desktop.window";
+   *
+   * export function showFailedSync(context: IWindowPartContext): void {
+   *   context.setSettingNote("notes.sync", "The last sync failed.", new SettingNoteAction("Sync now", "notes.syncNow"));
+   * }
+   * ```
+   */
+  public constructor(title: string, command: string);
 }
 
 /**

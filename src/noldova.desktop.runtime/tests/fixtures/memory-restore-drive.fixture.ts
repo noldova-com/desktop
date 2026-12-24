@@ -29,7 +29,7 @@ export class MemoryRestoreDriveFixture implements IRestoreDrive {
   private lastMade: string = String.empty;
 
   public static nameOf(file: string): string {
-    return file.replaceAll("\\", "/");
+    return file.includes("\\") ? file.replaceAll("\\", "/") : file;
   }
 
   public add(file: string, owner: string, text: string = owner): MemoryFileFixture {
