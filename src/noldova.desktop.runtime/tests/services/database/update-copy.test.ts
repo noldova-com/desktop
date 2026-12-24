@@ -263,9 +263,10 @@ export class UpdateCopyTests {
     const output = new TextOutputFixture();
     const replaceAsync = BackupRecord.replaceAsync;
     const flushFolderAsync = FileFlush.flushFolderAsync;
+    let records = 0;
     let flushes = 0;
     const recording = mock.method(BackupRecord, "replaceAsync", (file: string, status: BigIntStats): Promise<void> =>
-      step === "record" ? Promise.reject(new Error("EBUSY: resource busy or locked")) : replaceAsync(file, status));
+      step === "record" && ++records === 1 ? Promise.reject(new Error("EBUSY: resource busy or locked")) : replaceAsync(file, status));
     const flushing = mock.method(FileFlush, "flushFolderAsync", (place: string): Promise<void> =>
       step === "folder" && place === directory.backupsFolder && ++flushes === 2 ? Promise.reject(new Error("EIO: i/o error")) : flushFolderAsync(place));
     try {
