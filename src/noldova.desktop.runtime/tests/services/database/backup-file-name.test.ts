@@ -39,7 +39,14 @@ export class BackupFileNameTests {
           "20261003T080910Z,20280229T235959Z",
           times.filter(t => BackupFileName.isLeftover(`notes-${kind}-${t}.sqlite.tmp${suffix}`)).join(","),
           `${kind}${suffix}`);
+    for (const kind of ["before-update", "daily"])
+      Assert.areEqual(
+        "20261003T080910Z,20280229T235959Z",
+        times.filter(t => BackupFileName.isLeftover(`notes-${kind}-${t}.sqlite-record.0f8b2c1e-6a4d-4e2b-9c3f-1a2b3c4d5e6f.tmp`)).join(","),
+        `${kind} record`);
     Assert.isFalse(BackupFileName.isLeftover("notes-before-update-20261003T080910Z.sqlite"));
+    Assert.isFalse(BackupFileName.isLeftover("notes-before-update-20261003T080910Z.sqlite-record"));
+    Assert.isFalse(BackupFileName.isLeftover("notes-before-update-20261003T080910Z.sqlite-record.notes.tmp"));
   }
 
   @TestMethod

@@ -7,19 +7,20 @@
  */
 
 import type { BigIntStats } from "node:fs";
-import { lstat, readFile, writeFile } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
 
 import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
+import { OneStepFile } from "../files/one-step-file.js";
 
 export class BackupRecord {
   public static async writeAsync(file: string, diagnostics: Writable, status: BigIntStats | null = null): Promise<void> {
     try {
       const text = BackupRecord.describe(status ?? await lstat(file, { bigint: true }));
-      await writeFile(`${file}${Resources.recordSuffix}`, text, { flag: Resources.exclusiveWriteFlag, mode: Resources.privateFileMode });
+      await OneStepFile.createAsync(`${file}${Resources.recordSuffix}`, text);
     }
     catch (error) {
       diagnostics.write(Resources.formatBackupNotRecorded(file, String(error)));
@@ -38,9 +39,13 @@ export class BackupRecord {
     return status.dev === other.dev && status.ino === other.ino && status.size === other.size && status.mtimeNs === other.mtimeNs;
   }
 
-  public static async isWholeAsync(file: string): Promise<boolean> {
+  public static async isUnreadableAsync(file: string): Promise<boolean> {
     const text = await FilePresence.unlessMissingAsync(readFile(`${file}${Resources.recordSuffix}`, Resources.utf8Encoding));
-    return !Object.isNull(text) && Resources.recordPattern.test(text);
+    return !Object.isNull(text) && !Resources.recordPattern.test(text);
+  }
+
+  public static isRecordedAsync(file: string): Promise<boolean> {
+    return FilePresence.existsAsync(`${file}${Resources.recordSuffix}`);
   }
 
   private static describe(status: BigIntStats): string {

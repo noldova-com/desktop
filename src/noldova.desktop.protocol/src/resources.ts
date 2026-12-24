@@ -79,10 +79,12 @@ export class Resources {
   public static readonly reasonField: string = "reason";
   public static readonly executablePathField: string = "executablePath";
   public static readonly policyField: string = "policy";
+  public static readonly confirmedWorkField: string = "confirmedWork";
   public static readonly keepsWhileSharedField: string = "keepsWhileShared";
   public static readonly quitsAllField: string = "quitsAll";
   public static readonly keptForField: string = "keptFor";
   public static readonly descriptionsField: string = "descriptions";
+  public static readonly workDescriptionsInvalid: string = "Each piece of work must have one id and one description.";
   public static readonly installationField: string = "installation";
   public static readonly problemsField: string = "problems";
   public static readonly processesField: string = "processes";
@@ -323,6 +325,7 @@ export class Resources {
   public static readonly updateReadyMember: string = "updateReady";
   public static readonly supportMember: string = "support";
   public static readonly databaseDamagedMember: string = "databaseDamaged";
+  public static readonly databaseNotRestoredMember: string = "databaseNotRestored";
   public static readonly permissionNotSavedMember: string = "permissionNotSaved";
   public static readonly settingNotSavedMember: string = "settingNotSaved";
   public static readonly optionsField: string = "options";
@@ -462,6 +465,11 @@ export class Resources {
   public static readonly agentControlChangedMember: string = "agentControlChanged";
   public static readonly saveSecretMember: string = "saveSecret";
   public static readonly removeSecretMember: string = "removeSecret";
+  public static readonly restoreDatabaseMember: string = "restoreDatabase";
+  public static readonly backupMadeAtField: string = "backupMadeAt";
+  public static readonly backupMadeAtInvalid: string = "The time the backup was made must be a date and time.";
+  public static readonly restorableFromField: string = "restorableFrom";
+  public static readonly moduleRestorableInvalid: string = "Only a failed module can be restorable, from a date and time.";
   public static readonly secretStatusMember: string = "secretStatus";
   public static readonly secretCommandMember: string = "secretCommand";
   public static readonly secretAnsweredMember: string = "secretAnswered";

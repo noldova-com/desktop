@@ -48,6 +48,7 @@ const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartC
   provideSettingOptions: FakeMember.tracked(t => t.provideSettingOptions("notes.sort", () => null)),
   refreshSettingOptions: FakeMember.told(t => t.refreshSettingOptions("notes.sort")),
   provideSettingCheck: FakeMember.tracked(t => t.provideSettingCheck("notes.sort", () => null)),
+  setSettingNote: FakeMember.told(t => t.setSettingNote("notes.sync", null)),
   setViewBadge: FakeMember.told(t => t.setViewBadge("notes.list", null)),
   markWorking: FakeMember.tracked(t => t.markWorking("notes.sync")),
   markWaiting: FakeMember.tracked(t => t.markWaiting("notes.sync")),

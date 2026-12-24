@@ -53,6 +53,7 @@ export class ShellMethods {
   public static readonly webViewInjectRequest: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.webViewInjectRequestMember);
   public static readonly saveSecret: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.saveSecretMember);
   public static readonly removeSecret: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.removeSecretMember);
+  public static readonly restoreDatabase: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.restoreDatabaseMember);
   public static readonly secretStatus: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.secretStatusMember);
   public static readonly secretAnswered: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.secretAnsweredMember);
   public static readonly trashAnswered: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.trashAnsweredMember);

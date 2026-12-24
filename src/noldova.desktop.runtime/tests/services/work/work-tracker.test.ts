@@ -23,6 +23,8 @@ export class WorkTrackerTests {
 
     Assert.isFalse(tracker.isEmpty);
     Assert.areEqual("Indexing the project,Running the tests", tracker.descriptions.join(","));
+    Assert.areEqual([indexing.id, running.id].join(","), tracker.ids.join(","));
+    Assert.areNotEqual(indexing.id, running.id);
     indexing[Symbol.dispose]();
     indexing[Symbol.dispose]();
     Assert.areEqual("Running the tests", tracker.descriptions.join(","));

@@ -31,6 +31,7 @@ import { WindowPartSource } from "../../../../src/app/models/window-part-source"
 import { WindowPartTokens } from "../../../../src/app/models/window-part-tokens";
 import { WindowPartHostService } from "../../../../src/app/services/window-part-host.service";
 import { SettingCheckService } from "../../../../src/app/services/setting-check.service";
+import { SettingNoteService } from "../../../../src/app/services/setting-note.service";
 import { CommandService } from "../../../../src/app/services/command.service";
 import { PreloadBridgeService } from "../../../../src/app/services/preload-bridge.service";
 import { SettingsPageService } from "../../../../src/app/services/settings-page.service";
@@ -1197,6 +1198,21 @@ describe("SettingsComponent", () => {
 
     expect([...row.querySelectorAll(".nol-checkbox-text")].map(t => t.textContent?.trim())).toEqual(["English (United States)"]);
     expect(row.querySelector(".nol-setting-row-note")?.textContent).toBe("None of this device's languages has a dictionary here, so words are checked in English (United States).");
+  });
+
+  it("shows the line a module sets under its setting until the module removes it", async () => {
+    render();
+    await fixture.whenStable();
+    await searchAsync("greeting");
+    const note = (): string | null | undefined => element().querySelector("[data-setting='clock.greeting'] .nol-setting-row-note")?.textContent;
+    const before = note();
+    TestBed.inject(SettingNoteService).set("clock.greeting", "Said at noon.");
+    fixture.detectChanges();
+    const during = note();
+    TestBed.inject(SettingNoteService).set("clock.greeting", null);
+    fixture.detectChanges();
+
+    expect([before, during, note()]).toEqual([undefined, "Said at noon.", undefined]);
   });
 
   it("notes on the tray icon's row while the main process shows no tray icons, drops the note once it does, and ignores a report that is not a yes or no", async () => {

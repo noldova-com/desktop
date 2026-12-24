@@ -13,7 +13,11 @@ import { ShellNotifications } from "@noldova/desktop.protocol";
 export class ShellNotificationsTests {
   @TestMethod
   public namesTheShellsOwnNotificationKinds(): void {
-    Assert.areEqual("desktop.saveFailed,desktop.saveUnfinished,desktop.updateReady,desktop.support,desktop.databaseDamaged,desktop.permissionNotSaved,desktop.settingNotSaved", ShellNotifications.all.map(t => t.text).join(","));
+    const names = [
+      "saveFailed", "saveUnfinished", "updateReady", "support", "databaseDamaged", "databaseNotRestored", "permissionNotSaved", "settingNotSaved"
+    ];
+
+    Assert.areEqual(names.map(t => `desktop.${t}`).join(","), ShellNotifications.all.map(t => t.text).join(","));
     Assert.isTrue(ShellNotifications.all.every(t => t.isShell));
   }
 }

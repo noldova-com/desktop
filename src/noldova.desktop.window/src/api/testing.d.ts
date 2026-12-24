@@ -526,6 +526,26 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public readonly provideSettingCheck: IWindowPartContext["provideSettingCheck"];
 
   /**
+   * Stands in for {@link IWindowPartContext.setSettingNote}. Records each call,
+   * which {@link Fake.callsOf} reads, and calls the answer that
+   * {@link Fake.answer} gives; while unanswered, it only records the call.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function heardSetSettingNote(fake: FakeWindowPartContext): readonly unknown[][] {
+   *   const heard: unknown[][] = [];
+   *   fake.answer("setSettingNote", (...args) => {
+   *     heard.push(args);
+   *   });
+   *   return heard;
+   * }
+   * ```
+   */
+  public readonly setSettingNote: IWindowPartContext["setSettingNote"];
+
+  /**
    * Stands in for {@link IWindowPartContext.setViewBadge}. Records each call,
    * which {@link Fake.callsOf} reads, and calls the answer that
    * {@link Fake.answer} gives; while unanswered, it only records the call.

@@ -52,4 +52,15 @@ export class ModuleDatabase extends MigratedDatabase implements IModuleDatabase 
       throw damage.describe(error);
     }
   }
+
+  public get restoredFrom(): Date | null {
+    if (Object.isUndefined(this.read(Resources.findRestoredStatement)))
+      return null;
+    const madeAt = this.read(Resources.readRestoredStatement)?.[Resources.backupMadeAtColumn];
+    return Object.isString(madeAt) ? new Date(madeAt) : null;
+  }
+
+  public settleRestored(): void {
+    this.run(Resources.dropRestoredStatement);
+  }
 }
