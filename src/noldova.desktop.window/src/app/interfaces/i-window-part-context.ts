@@ -16,6 +16,7 @@ import type { AccentEdgeSide } from "../enums/accent-edge-side.js";
 import type { DockSide } from "../enums/dock-side.js";
 import type { FileSaveOutcome } from "../enums/file-save-outcome.js";
 import type { CommandContribution } from "../models/command-contribution.js";
+import type { Confirmation } from "../models/confirmation.js";
 import type { DocumentContribution } from "../models/document-contribution.js";
 import type { IssuedFileGrants } from "../models/issued-file-grants.js";
 import type { MenuRowContribution } from "../models/menu-row-contribution.js";
@@ -83,6 +84,7 @@ export interface IWindowPartContext {
   provideSettingOptions(setting: string, provider: (values: JsonObject) => readonly SettingOption[] | null): () => void;
   refreshSettingOptions(setting: string): void;
   provideSettingCheck(setting: string, check: (value: string) => string | null): () => void;
+  setSettingNote(setting: string, note: string | null): void;
   setViewBadge(view: string, badge: ViewBadge | null): void;
   markWorking(name: string, instance?: string): () => void;
   markWaiting(name: string, instance?: string): () => void;
@@ -120,6 +122,7 @@ export interface IWindowPartContext {
   onPlaceShown(view: string, listener: (place: string, instance: string | null) => void): () => void;
   showInDialogAsync(name: string, options?: IViewDialogOptions): Promise<void>;
   openBelowWindowRowAsync<T>(load: () => Promise<Type<T>>): Promise<IWindowPalette<T> | null>;
+  confirmAsync(question: Confirmation): Promise<boolean>;
   log(message: string): void;
   openLinkAsync(url: string, options?: ILinkOpenOptions): Promise<void>;
   showLinkMenu(url: string, event: MouseEvent): void;

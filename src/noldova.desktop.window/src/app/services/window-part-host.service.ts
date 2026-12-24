@@ -46,6 +46,7 @@ import type { IWindowPartContext } from "../interfaces/i-window-part-context.js"
 import type { IWindowPartHost } from "../interfaces/i-window-part-host.js";
 import { BuildTokens } from "../models/build-tokens.js";
 import { CommandContribution } from "../models/command-contribution.js";
+import type { Confirmation } from "../models/confirmation.js";
 import { ContentPaddingRef } from "../models/content-padding-ref.js";
 import { ContributionMatch } from "../models/contribution-match.js";
 import type { DocumentContribution } from "../models/document-contribution.js";
@@ -84,6 +85,7 @@ import { BarItemsService } from "./bar-items.service.js";
 import { CloseCheckService } from "./close-check.service.js";
 import { ClosingService } from "./closing.service.js";
 import { CommandService } from "./command.service.js";
+import { ConfirmationService } from "./confirmation.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { DockGrowthService } from "./dock-growth.service.js";
 import { DocumentHistoryService } from "./document-history.service.js";
@@ -97,6 +99,7 @@ import { MenuService } from "./menu.service.js";
 import { ModuleStatusService } from "./module-status.service.js";
 import { OpenPathService } from "./open-path.service.js";
 import { SettingCheckService } from "./setting-check.service.js";
+import { SettingNoteService } from "./setting-note.service.js";
 import { SettingOptionsService } from "./setting-options.service.js";
 import { SettingsService } from "./settings.service.js";
 import { TabLabelService } from "./tab-label.service.js";
@@ -134,6 +137,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly settings: SettingsService = inject(SettingsService);
   private readonly settingOptions: SettingOptionsService = inject(SettingOptionsService);
   private readonly settingChecks: SettingCheckService = inject(SettingCheckService);
+  private readonly settingNotes: SettingNoteService = inject(SettingNoteService);
   private readonly viewDialogs: ViewDialogService = inject(ViewDialogService);
   private readonly webViews: WebViewService = inject(WebViewService);
   private readonly instances: ViewInstancesService = inject(ViewInstancesService);
@@ -141,6 +145,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
   private readonly accents: AccentEdgeService = inject(AccentEdgeService);
   private readonly overlays: WindowRowOverlayService = inject(WindowRowOverlayService);
+  private readonly confirmations: ConfirmationService = inject(ConfirmationService);
   private readonly injector: Injector = inject(Injector);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly sources: readonly WindowPartSource[] = inject(BuildTokens.sources);
@@ -504,6 +509,10 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.overlays.open(component, this.createPartInjector(context, signal(false).asReadonly()), Resources.windowPalettePaneClass);
   }
 
+  public confirmAsync(question: Confirmation, signal: AbortSignal): Promise<boolean> {
+    return this.confirmations.confirmAsync(question, signal);
+  }
+
   public declaresDynamicMenuGroup(moduleId: string, group: string): boolean {
     return this.menus.declaresDynamicGroup(moduleId, group);
   }
@@ -538,6 +547,14 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public provideSettingCheck(setting: string, check: (value: string) => string | null): () => void {
     return this.settingChecks.provide(setting, check);
+  }
+
+  public declaresSetting(setting: string): boolean {
+    return this.settingNotes.isSetting(setting);
+  }
+
+  public setSettingNote(setting: string, note: string | null): void {
+    this.settingNotes.set(setting, note);
   }
 
   public findPlaceholderName(): string | null {
@@ -1012,7 +1029,7 @@ export class WindowPartHostService implements IWindowPartHost {
     const isOff = status.state === ModuleState.Off;
     const keepsDocuments = isOff || status.state === ModuleState.Unavailable;
     return new ModuleFailure(status.id, status.displayName, status.state, status.cause, source?.viewNames ?? [], keepsDocuments ? source?.documentNames : [],
-      isOff ? status.switchSetting : null, isTurnedOff);
+      isOff ? status.switchSetting : null, isTurnedOff, status.restorableFrom);
   }
 
   private async activateAsync(status: ModuleStatus, active: ReadonlySet<string>): Promise<ModuleStatus> {

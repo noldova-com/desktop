@@ -14,10 +14,8 @@ import type { Writable } from "node:stream";
 import "@noldova/context.core";
 import { ArgumentException, ExceptionOptions } from "@noldova/context.exceptions";
 
-import { UnknownSchemaFailure } from "../../enums/unknown-schema-failure.js";
 import { DatabaseBusyException } from "../../exceptions/database-busy.exception.js";
 import { MigrationException } from "../../exceptions/migration.exception.js";
-import { UnknownSchemaException } from "../../exceptions/unknown-schema.exception.js";
 import type { IBackgroundSaves } from "../../interfaces/i-background-saves.js";
 import type { Migration } from "../../models/migration.js";
 import { NewFileFlush } from "../../models/new-file-flush.js";
@@ -29,6 +27,7 @@ import { DatabaseBackup } from "./database-backup.js";
 import { DatabaseFlush } from "./database-flush.js";
 import { StartProgress } from "../lifetime/start-progress.js";
 import { DatabaseIo } from "./database-io.js";
+import { MigrationHistory } from "./migration-history.js";
 import { MigrationSpace } from "./migration-space.js";
 
 export class MigratedDatabase implements Disposable {
@@ -173,7 +172,7 @@ export class MigratedDatabase implements Disposable {
       connection.exec(Resources.writeAheadLogStatement);
       if (isNew)
         connection.exec(Resources.keepLogStatement);
-      const applied = MigratedDatabase.prepareHistory(connection, name, migrations);
+      const applied = MigrationHistory.prepare(connection, name, migrations);
       const pending = migrations.slice(applied.length);
       appliedCount = applied.length;
       if (applied.length > 0 && pending.length > 0) {
@@ -349,24 +348,6 @@ export class MigratedDatabase implements Disposable {
       if (this.flush.isNew || !(error instanceof DatabaseBusyException))
         throw error;
     }
-  }
-
-  private static prepareHistory(connection: DatabaseSync, name: string, migrations: readonly Migration[]): readonly string[] {
-    const tables = connection.prepare(Resources.readTablesStatement).all().map(t => t[Resources.nameColumn]);
-    if (!tables.includes(Resources.historyTableName)) {
-      if (tables.length > 0)
-        throw new UnknownSchemaException(UnknownSchemaFailure.TablesWithoutHistory, name);
-      connection.exec(Resources.createHistoryStatement);
-      return [];
-    }
-
-    const history = connection.prepare(Resources.readHistoryStatement).all();
-    if (history.length > migrations.length)
-      throw new UnknownSchemaException(UnknownSchemaFailure.HistoryNewer, name);
-    const known = migrations.map(t => t.id);
-    if (!history.every((t, index) => t[Resources.positionColumn] === index + 1 && t[Resources.idColumn] === known[index]))
-      throw new UnknownSchemaException(UnknownSchemaFailure.HistoryNotRecognized, name);
-    return known.slice(0, history.length);
   }
 
   private static apply(connection: DatabaseSync, name: string, migration: Migration, position: number, isNew: boolean): void {

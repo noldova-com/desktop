@@ -44,7 +44,7 @@ export class BackupFileName {
     return this.stamp === other.stamp ? this.position - other.position : this.stamp < other.stamp ? -1 : 1;
   }
 
-  private static parseStamp(stamp: string): Date {
+  public static parseStamp(stamp: string): Date {
     return new Date(stamp.replace(Resources.timestampPattern, Resources.timestampReplacement));
   }
 }

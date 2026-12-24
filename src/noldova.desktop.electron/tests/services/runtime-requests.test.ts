@@ -38,9 +38,11 @@ export class RuntimeRequestsTests {
     for (const name of RuntimeRequestsTests.NOTIFICATION_METHODS)
       connection.answers.set(name, Response.success("r", name));
     connection.answers.set("notes.missing", Response.failure("r", new Failure(FailureCode.NotFound, "There is no such note.")));
+    connection.answers.set("desktop.restoreDatabase", Response.success("r", "restoring"));
     const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connection));
     const event = MainProcessStartFixture.trustedEvent("linux");
 
+    const restored = await RuntimeRequestsTests.requestAsync(electron, event, "desktop.restoreDatabase", { module: "notes" });
     const opened = await RuntimeRequestsTests.requestAsync(electron, event, "notes.open", { path: "/notes/a.md" });
     const modules = await RuntimeRequestsTests.requestAsync(electron, event, "desktop.modules", null);
     const commands = await RuntimeRequestsTests.requestAsync(electron, event, "desktop.commands", null);
@@ -52,6 +54,7 @@ export class RuntimeRequestsTests {
       notifications.push((await RuntimeRequestsTests.requestAsync(electron, event, name, null)).payload);
     const missing = await RuntimeRequestsTests.requestAsync(electron, event, "notes.missing", null);
 
+    Assert.areEqual("restoring", restored.payload);
     Assert.areEqual(JSON.stringify({ title: "Notes" }), JSON.stringify(opened.payload));
     Assert.areEqual(JSON.stringify({ modules: [] }), JSON.stringify(modules.payload));
     Assert.areEqual(JSON.stringify({ commands: [] }), JSON.stringify(commands.payload));

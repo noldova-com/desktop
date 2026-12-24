@@ -24,33 +24,29 @@ export class ShellOpener {
   private readonly platform: string;
   private readonly files: IShownPathFiles;
   private readonly logsFolder: string;
+  private readonly backupsFolder: string;
   private readonly licensesFolder: string;
   private readonly log: (text: string) => void;
   private readonly reader: IOpenedFileReader;
 
-  public constructor(shell: IShellHost, platform: string, files: IShownPathFiles, logsFolder: string, licensesFolder: string, log: (text: string) => void,
-    reader: IOpenedFileReader = OpenedFileReader.create()) {
+  public constructor(shell: IShellHost, platform: string, files: IShownPathFiles, logsFolder: string, backupsFolder: string, licensesFolder: string,
+    log: (text: string) => void, reader: IOpenedFileReader = OpenedFileReader.create()) {
     this.shell = shell;
     this.platform = platform;
     this.files = files;
     this.logsFolder = logsFolder;
+    this.backupsFolder = backupsFolder;
     this.licensesFolder = licensesFolder;
     this.log = log;
     this.reader = reader;
   }
 
-  public async openLogFolderAsync(): Promise<boolean> {
-    try {
-      await FolderCreation.createAsync(this.logsFolder);
-    }
-    catch (error) {
-      this.log(Resources.formatLogFolderNotOpened(String(error)));
-      return false;
-    }
-    const failure = await this.shell.openPath(this.logsFolder);
-    if (failure.length > 0)
-      this.log(Resources.formatLogFolderNotOpened(failure));
-    return failure.length === 0;
+  public openLogFolderAsync(): Promise<boolean> {
+    return this.openOwnFolderAsync(this.logsFolder, t => Resources.formatLogFolderNotOpened(t));
+  }
+
+  public openBackupsFolderAsync(): Promise<boolean> {
+    return this.openOwnFolderAsync(this.backupsFolder, t => Resources.formatBackupsFolderNotOpened(t));
   }
 
   public async openLicensesAsync(): Promise<boolean> {
@@ -100,6 +96,20 @@ export class ShellOpener {
       return this.refuseOpen(checked.refusal);
     const failure = await this.shell.openPath(checked.path);
     return failure.length === 0 ? null : this.refuseOpen(Resources.openedFileFailed);
+  }
+
+  private async openOwnFolderAsync(folder: string, describe: (reason: string) => string): Promise<boolean> {
+    try {
+      await FolderCreation.createAsync(folder);
+    }
+    catch (error) {
+      this.log(describe(String(error)));
+      return false;
+    }
+    const failure = await this.shell.openPath(folder);
+    if (failure.length > 0)
+      this.log(describe(failure));
+    return failure.length === 0;
   }
 
   private refuseShow(reason: string): string {

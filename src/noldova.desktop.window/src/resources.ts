@@ -293,6 +293,10 @@ export class Resources {
   public static readonly restartToUpdateGlyph: IconName = "restart_alt";
   public static readonly pageArgument: string = "page";
   public static readonly openLogFolderCommand: string = "desktop.openLogFolder";
+  public static readonly openBackupsFolderCommand: string = "desktop.openBackupsFolder";
+  public static readonly restoreDatabaseCommand: string = "desktop.restoreDatabase";
+  public static readonly moduleArgument: string = "module";
+  public static readonly backupMadeAtArgument: string = "backupMadeAt";
   public static readonly copyDetailsCommand: string = "desktop.copyDetails";
   public static readonly openModulesCommand: string = "desktop.openModules";
   public static readonly openModulesTitle: string = "Modules…";
@@ -378,6 +382,8 @@ export class Resources {
     "This main process shows no tray icons right now, so the icon appears once it does. On GNOME, turning on the AppIndicator extension adds them.";
   public static readonly settingErrorIdPrefix: string = "nol-setting-error-";
   public static readonly settingDescriptionIdPrefix: string = "nol-setting-description-";
+  public static readonly checkboxInputSelector: string = "input";
+  public static readonly describedByAttribute: string = "aria-describedby";
   public static readonly settingNoteIdPrefix: string = "nol-setting-note-";
   public static readonly settingListErrorIdPrefix: string = "nol-setting-list-error-";
   public static readonly settingListItemIdSeparator: string = "-";
@@ -671,6 +677,7 @@ export class Resources {
   public static readonly dynamicMenuGroupKind: string = "dynamic menu group";
   public static readonly menuPlaceKind: string = "menu place";
   public static readonly dynamicSettingKind: string = "dynamic choice setting";
+  public static readonly settingKind: string = "setting";
   public static readonly checkedSettingKind: string = "checked text or list setting";
   public static readonly topBarActionKind: string = "top bar action";
   public static readonly notificationKind: string = "notification kind";
@@ -683,6 +690,7 @@ export class Resources {
   public static readonly emptyMenuGroup: string = "A menu group has at least one item.";
   public static readonly itemsInDynamicGroup: string = "A dynamic menu group has no declared items; its owner supplies them.";
   public static readonly labelParameter: string = "label";
+  public static readonly confirmLabelParameter: string = "confirmLabel";
   public static readonly startParameter: string = "start";
   public static readonly lengthParameter: string = "length";
   public static readonly titleMatchParameter: string = "titleMatch";
@@ -1065,7 +1073,9 @@ export class Resources {
   public static readonly copiedLabel: string = "Copied";
   public static readonly copyPathLabel: string = "Copy path";
   public static readonly openLogFolderLabel: string = "Open log folder";
+  public static readonly openBackupsFolderLabel: string = "Open backups folder";
   public static readonly logFolderNotOpenedTitle: string = "The log folder didn't open";
+  public static readonly backupsFolderNotOpenedTitle: string = "The backups folder didn't open";
   public static readonly selectionCopyRefused: string = "The selection was not copied: the main process refused it, and its log says why.";
   public static readonly keyBindingsNotObject: string = "the setting is not an object of commands and keys, so no key is changed";
   public static readonly keyBindingUnknownCommand: string = "it doesn't name a command as module.command";
@@ -1179,6 +1189,12 @@ export class Resources {
   public static readonly waitThenUpdate: string = "Wait, then update";
   public static readonly stopWorkAndUpdate: string = "Stop the work and update";
   public static readonly cancel: string = "Cancel";
+  public static readonly restore: string = "Restore";
+  public static readonly stopWorkAndRestore: string = "Stop the work and restore";
+  public static readonly restoreStopsWork: string = "This is still running, and restoring stops it:";
+  public static readonly restoreGlyph: IconName = "history";
+  public static readonly restoreCancelFocusSelector: string = "[data-nol-restore=Cancel]";
+  public static readonly confirmationCancelFocusSelector: string = "[data-nol-confirmation=Cancel]";
   public static readonly quitListLimit: number = 5;
   public static readonly waitFocusSelector: string = "[data-nol-quit=Wait]";
   public static readonly closeNoticeDelay: number = 10000;
@@ -1417,6 +1433,10 @@ export class Resources {
     return `${productName} couldn't open the logs folder in its data folder. Copy details names the data folder.`;
   }
 
+  public static formatBackupsFolderNotOpenedText(productName: string): string {
+    return `${productName} couldn't open the backups folder in its data folder. Copy details names the data folder.`;
+  }
+
   public static formatPartSaveUnfinishedText(productName: string): string {
     return `${productName} closed after waiting ${Resources.partSaveTimeout / 1000} seconds for it.`;
   }
@@ -1602,6 +1622,18 @@ export class Resources {
 
   public static formatModulesDidNotStart(count: number): string {
     return count === 1 ? "1 module didn't start" : `${count} modules didn't start`;
+  }
+
+  public static formatRestoreBackup(madeAt: string): string {
+    return `Restore the backup of ${madeAt}`;
+  }
+
+  public static formatRestoreTitle(displayName: string): string {
+    return `Restore ${displayName}?`;
+  }
+
+  public static formatRestoreText(displayName: string, madeAt: string): string {
+    return `${displayName} goes back to its backup of ${madeAt}. Anything saved after that will be missing. The damaged file stays in the data folder.`;
   }
 
   public static formatModuleDidNotStart(displayName: string): string {

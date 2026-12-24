@@ -301,6 +301,10 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The window shows one palette at a time: the call answers null without a window row, while a palette is open, or when the part is withdrawn while the component loads, which is then never created; the search's keys close a module's palette and open the search.
   The call rejects with what the loading rejects with, or with what the component throws as it is created, and leaves no palette open.
   A palette closes on a pointer outside it, on Escape that it doesn't handle itself, when the window row moves away or is hidden, when its part is withdrawn, or when asked; its `closed` resolves once, and focus goes back where it was when that is still there.
+- A window part asks the person to confirm something with its context's `confirmAsync`, which opens a dialog with the module's title, its text, a button that says what it does, and Cancel, which has the focus.
+  A screen reader reads the text with the title, and a confirmation that destroys something says so with `isDestructive`, which gives its button the danger look.
+  It answers true only once the person presses that button: Cancel, Escape, closing the dialog and withdrawing the part all answer false.
+  The window asks one such question at a time, and answers false to another one meanwhile.
 - While any agent session is open, the main process takes the stop key system-wide: the person's binding of `desktop.stopAgentControl`, `Ctrl+Shift+Period` by default.
   A change of the binding takes effect at once, and with the binding removed no key is taken.
 - A press of the stop key while none of the app's windows is in front shows a notification that agents are stopped, and so does each later press while they are; a click on it brings the app forward, where the bar with Resume is.
@@ -438,6 +442,10 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The Modules document gives every module that has a switch setting its checkbox, on or off, under Switch.
   A module unavailable on the platform, as [MODULES.md](MODULES.md#lifecycle) says, shows as unavailable with its cause, its icon muted as an off module's, with no Switch, no Copy details and no Open log folder; it and the modules it blocks are marked off rather than failed, and no status bar item calls for them, since nothing can make it run there.
   Its views and documents keep their places, their tabs and cards marked with a muted block glyph, and say it didn't start with its cause.
+- A module that can't start because its database is damaged, and that has a checked backup and can handle a restore, has a button with the backup's date and time on its card and its Modules page; the `desktop.databaseDamaged` notice has one too.
+  Open backups folder beside it opens the `backups` folder of the data folder, as the command `desktop.openBackupsFolder` does; when that fails, the shell posts a `desktop.support` warning like the log folder's.
+  It asks first, naming the module and the backup's time, with the focus on Cancel; when something is running, it lists that and asks once more before it stops it.
+  The runtime then starts again and restores before the module starts, as [RUNTIME.md](RUNTIME.md) says.
 - Help has Open log folder and Copy details, as a failed module's card has.
   Copy details copies the product's version and build, the data folder, the platform and processor, and each module's id, version, state and cause; the card's copy names only its module.
   When either fails from Help, the shell posts a `desktop.support` warning that stays until dismissed, offering to try again, the log folder's also Copy details and the details' also Open log folder, since details too long to copy fail again; runs of one command go one at a time, a run asked for while another waits joins it, and a later success takes the warning back, and copied details show a passing "Details copied".

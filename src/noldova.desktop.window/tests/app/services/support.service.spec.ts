@@ -58,6 +58,19 @@ describe("SupportService", () => {
     expect(shellRequests()).toEqual([["desktop.postNotification", logFolderWarning], ["desktop.dismissNotification", { id: "n1" }]]);
   });
 
+  it("warns the same way when the backups folder doesn't open, and takes the warning back once it opens", async () => {
+    const warning = new NotificationPost(ShellNotifications.support, "desktop.openBackupsFolder", "The backups folder didn't open",
+      "Noldova Desktop Sample couldn't open the backups folder in its data folder. Copy details names the data folder.", NotificationSeverity.Warning, null,
+      [action("Try again", "desktop.openBackupsFolder"), action("Copy details", "desktop.copyDetails")], null).toJson();
+    bridge.backupsFolderOpened = Promise.resolve(false);
+    const failed = await service.openBackupsFolderAsync();
+    bridge.backupsFolderOpened = Promise.resolve(true);
+    const opened = await service.openBackupsFolderAsync();
+
+    expect([failed, opened, errors]).toEqual([false, true, []]);
+    expect(shellRequests()).toEqual([["desktop.postNotification", warning], ["desktop.dismissNotification", { id: "n1" }]]);
+  });
+
   it("takes the warning back when a run that succeeds starts while a failed run is still posting its warning, and joins a run asked for meanwhile to it", async () => {
     let answer: (value: unknown) => void = () => undefined;
     bridge.responses.set("desktop.postNotification", new Promise(resolve => { answer = resolve; }));

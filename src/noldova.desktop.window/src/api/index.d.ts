@@ -2742,6 +2742,28 @@ export interface IWindowPartContext {
   provideSettingCheck(setting: string, check: (value: string) => string | null): () => void;
 
   /**
+   * Sets or removes the line Settings shows under one of the module's
+   * settings, such as when it last did what the setting asks for. The line is
+   * plain text, and assistive technology reads it as part of the field's
+   * description. Deactivation removes it.
+   *
+   * @param setting The setting's name, which the module's `settings.json`
+   * declares.
+   * @param note The line, or null to remove it.
+   * @throws Error synchronously when the setting belongs to another module or
+   * the module does not declare it.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function showLastSync(context: IWindowPartContext, time: string | null): void {
+   *   context.setSettingNote("notes.sync", time === null ? null : `Last synced ${time}.`);
+   * }
+   * ```
+   */
+  setSettingNote(setting: string, note: string | null): void;
+
+  /**
    * Sets or removes the badge of one of the module's views.
    *
    * @param view The view's name, which the module declares in
@@ -3755,6 +3777,27 @@ export interface IWindowPartContext {
    * ```
    */
   openBelowWindowRowAsync<T>(load: () => Promise<Type<T>>): Promise<IWindowPalette<T> | null>;
+
+  /**
+   * Asks the person to confirm what they are about to do, in a dialog with a
+   * button that confirms and Cancel, which has the focus. The window asks one
+   * question of the modules at a time.
+   *
+   * @param question What the dialog asks.
+   * @returns True once the person confirms; false when they cancel, press
+   * Escape or close the dialog, while another module question is open, and
+   * when the part is withdrawn, which closes the dialog.
+   * @example
+   * ```ts
+   * import { Confirmation, type IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export async function deleteNoteAsync(context: IWindowPartContext, title: string): Promise<void> {
+   *   if (await context.confirmAsync(new Confirmation("Delete this note?", `${title} is deleted for good.`, "Delete the note", true)))
+   *     await context.runCommandAsync("notes.delete");
+   * }
+   * ```
+   */
+  confirmAsync(question: Confirmation): Promise<boolean>;
 
   /**
    * Writes a message to the main process's log under the module's id. The
@@ -5619,6 +5662,54 @@ export declare class TopBarActionContribution {
    * ```
    */
   public constructor(name: string, state: TopBarActionState, side?: TopBarSide);
+}
+
+/**
+ * What {@link IWindowPartContext.confirmAsync} asks: the dialog's title, its
+ * text and what its confirming button says.
+ */
+export declare class Confirmation {
+  /**
+   * The dialog's title.
+   */
+  public readonly title: string;
+
+  /**
+   * What happens once the person confirms, as plain text.
+   */
+  public readonly text: string;
+
+  /**
+   * The confirming button's text, which says what it does.
+   */
+  public readonly confirmLabel: string;
+
+  /**
+   * Whether confirming destroys something, which gives the confirming button
+   * the danger look.
+   */
+  public readonly isDestructive: boolean;
+
+  /**
+   * Creates the question.
+   *
+   * @param title The dialog's title, not blank.
+   * @param text What happens once the person confirms, not blank.
+   * @param confirmLabel The confirming button's text, not blank, such as
+   * "Delete the note" rather than "OK".
+   * @param isDestructive Whether confirming destroys something; false when
+   * left out.
+   * @throws ArgumentException synchronously when any of them is blank.
+   * @example
+   * ```ts
+   * import { Confirmation } from "@noldova/desktop.window";
+   *
+   * export function deleteQuestion(title: string): Confirmation {
+   *   return new Confirmation("Delete this note?", `${title} is deleted for good.`, "Delete the note", true);
+   * }
+   * ```
+   */
+  public constructor(title: string, text: string, confirmLabel: string, isDestructive?: boolean);
 }
 
 /**

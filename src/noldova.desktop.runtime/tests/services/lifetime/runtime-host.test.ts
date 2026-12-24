@@ -8,17 +8,17 @@
 
 import { type EventEmitter, once } from "node:events";
 import { existsSync, writeFileSync } from "node:fs";
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { Writable } from "node:stream";
+import { PassThrough, type Writable } from "node:stream";
 import { mock } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
 import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  BuildIdentity, Event, FailureCode, NotificationBroadcast, NotificationState, NotificationsQuery, QualifiedName, Request, Response, SettingKey, SettingValue, ShellMethods, StopPolicy, StopRequest,
+  BuildIdentity, Event, FailureCode, ModuleState, NotificationBroadcast, NotificationState, NotificationsQuery, QualifiedName, Request, Response, SettingKey, SettingValue, ShellMethods, StopPolicy, StopRequest,
   UpdateProcess, WebViewBlockedPorts
 } from "@noldova/desktop.protocol";
 import {
@@ -33,6 +33,9 @@ import { BackupDays } from "../../../src/services/database/backup-days.js";
 import { BackupRecord } from "../../../src/services/database/backup-record.js";
 import { BackupRetention } from "../../../src/services/database/backup-retention.js";
 import { DailyBackups } from "../../../src/services/database/daily-backups.js";
+import { DatabaseRestore } from "../../../src/services/database/database-restore.js";
+import { RestoreRequest } from "../../../src/services/database/restore-request.js";
+import { RestoreSource } from "../../../src/services/database/restore-source.js";
 import type { UncheckedBackup } from "../../../src/services/database/unchecked-backup.js";
 import { StartProgress } from "../../../src/services/lifetime/start-progress.js";
 import { ModuleHost } from "../../../src/services/modules/module-host.js";
@@ -273,7 +276,8 @@ export class RuntimeHostTests {
       Assert.areEqual("older,clone,unreported", await RuntimeHostTests.describeBackupsAsync(folder, older));
       const post = host.notifications.list.notifications[0]?.post;
       Assert.areEqual("desktop.databaseDamaged,notes,notes's database is damaged,Error", [post?.kind.text, post?.key, post?.title, post?.severity.toString()].join());
-      Assert.areEqual(`Some of its data may be missing or wrong. The last backup that passed its check is ${older}.`, post?.text);
+      Assert.areEqual("Some of its data may be missing or wrong. A backup that passed its check is ready.", post?.text);
+      Assert.areEqual("Open backups folder", post?.actions.map(t => t.title).join());
       host.requestStop("test");
       await host.waitForStopAsync();
       const log = await readFile(directory.runtimeLog, "utf8");
@@ -366,7 +370,7 @@ export class RuntimeHostTests {
       host.requestStop("test");
       await host.waitForStopAsync();
 
-      const checked = backups === "checked" ? ` The last backup that passed its check is ${backup}.`
+      const checked = backups === "checked" ? " A backup that passed its check is ready."
         : backups === "missing" ? " There is no older backup that passed its check." : String.empty;
       Assert.areEqual(`desktop.databaseDamaged|notes|notes's database is damaged|Some of its data may be missing or wrong.${checked}`,
         host.notifications.list.notifications.map(t => [t.post.kind.text, t.post.key, t.post.title, t.post.text].join("|")).join("\n"));
@@ -430,6 +434,155 @@ export class RuntimeHostTests {
       }
 
       Assert.areEqual("true .sqlite,.sqlite-record|false .sqlite,.sqlite-record", found.join("|"));
+    });
+  }
+
+  @TestMethod
+  public restoresTheBackupAPersonAskedForBeforeTheModuleOpensItsDatabase(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      const database = directory.locateModuleDatabase("notes");
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDailyPart(true))]);
+      (await ModuleDatabase.openAsync(directory, "notes", [new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"])])).close();
+      await mkdir(directory.backupsFolder, { recursive: true });
+      const backup = "notes-daily-20261001T080000Z.sqlite";
+      await copyFile(database, path.join(directory.backupsFolder, backup));
+      await CorruptDatabaseFixture.breakHeaderAsync(database);
+      await new RestoreRequest(backup, "20261002T080000Z").writeAsync(database);
+
+      const reports = mock.method(StartProgress.prototype, "reportWhileAsync");
+      let reported: string;
+      let state: string;
+      let titles: string;
+      try {
+        const host = await fixture.startAsync(30_000, declarations);
+        state = host.modules.report.modules.map(t => `${t.id} ${t.state}`).join();
+        host.requestStop("test");
+        await host.waitForStopAsync();
+        titles = host.notifications.list.notifications.map(t => t.post.title).join();
+        reported = reports.mock.calls.map(t => t.arguments[0]).join();
+      }
+      finally {
+        reports.mock.restore();
+      }
+
+      Assert.areEqual("restore", reported);
+      Assert.areEqual(String.empty, titles);
+      Assert.areEqual(`notes ${ModuleState.Active}`, state);
+      Assert.isTrue(existsSync(path.join(`${database}-damaged-20261002T080000Z`, "notes.sqlite")));
+      Assert.isFalse(existsSync(`${database}-restore`));
+    });
+  }
+
+  @TestMethod
+  @TestData("gone", "The backup couldn't be put in its place. The database is as it was, and the log says why.")
+  @TestData("damaged", "The backup is damaged too. The database is as it was.")
+  public tellsWhyARestoreFailedAndOpensTheModuleWithTheDatabaseItHad(backup: string, text: string): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDailyPart(true))]);
+      (await ModuleDatabase.openAsync(directory, "notes", [new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"])])).close();
+      const name = "notes-daily-20261001T080000Z.sqlite";
+      if (backup === "damaged") {
+        await mkdir(directory.backupsFolder, { recursive: true });
+        const file = path.join(directory.backupsFolder, name);
+        await copyFile(directory.locateModuleDatabase("notes"), file);
+        await CorruptDatabaseFixture.damageAsync(file);
+        await BackupRecord.writeAsync(file, new TextOutputFixture());
+      }
+      await new RestoreRequest(name, "20261002T080000Z").writeAsync(directory.locateModuleDatabase("notes"));
+
+      const host = await fixture.startAsync(30_000, declarations);
+      const state = host.modules.report.modules.map(t => t.state).join();
+      const post = host.notifications.list.notifications[0]?.post;
+      host.requestStop("test");
+      await host.waitForStopAsync();
+
+      Assert.areEqual(ModuleState.Active, state);
+      Assert.areEqual("desktop.databaseNotRestored|notes|notes's backup wasn't restored|Error",
+        [post?.kind.text, post?.key, post?.title, post?.severity].join("|"));
+      Assert.areEqual(text, String(post?.text));
+      Assert.isFalse((await readdir(path.dirname(directory.locateModuleDatabase("notes")))).some(t => t.includes("-damaged-") || t.includes("-restor")));
+    });
+  }
+
+  @TestMethod
+  @TestData(true, "Restoring notes's backup moved a file|Warning", "")
+  @TestData(false, "notes's backup wasn't restored|Error", "The backup couldn't be put in its place. The database is as it was, and the log says why. ")
+  public tellsWhereItMovedAFileThatWasNotPartOfTheRestore(hasBackup: boolean, title: string, failure: string): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      const database = directory.locateModuleDatabase("notes");
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDailyPart(true))]);
+      (await ModuleDatabase.openAsync(directory, "notes", [new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"])])).close();
+      const backup = "notes-daily-20261001T080000Z.sqlite";
+      await mkdir(directory.backupsFolder, { recursive: true });
+      if (hasBackup)
+        await copyFile(database, path.join(directory.backupsFolder, backup));
+      await writeFile(`${database}-restoring-20261002T080000Z`, "theirs");
+      await new RestoreRequest(backup, "20261002T080000Z").writeAsync(database);
+
+      const host = await fixture.startAsync(30_000, declarations);
+      const posts = host.notifications.list.notifications.map(t => t.post);
+      host.requestStop("test");
+      await host.waitForStopAsync();
+
+      const found = `${database}-found-20261002T080000Z`;
+      Assert.areEqual(title, posts.map(t => `${t.title}|${t.severity}`).join());
+      Assert.areEqual(`${failure}Another file was in the database's place. It is now in ${found}.`, String(posts[0]?.text));
+      Assert.areEqual("theirs", await readFile(path.join(found, "notes.sqlite"), "utf8"));
+      Assert.isFalse(existsSync(`${database}-restore`));
+    });
+  }
+
+  @TestMethod
+  public keepsAModuleClosedWhileItsRestoreIsNotFinished(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const database = fixture.dataDirectory.locateModuleDatabase("notes");
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDailyPart(true))]);
+      await mkdir(path.dirname(database), { recursive: true });
+      await writeFile(`${database}-restore`, "unreadable");
+
+      const host = await fixture.startAsync(30_000, declarations);
+      const state = host.modules.report.modules.map(t => `${t.state} ${String(t.cause)}`).join();
+      host.requestStop("test");
+      await host.waitForStopAsync();
+
+      Assert.areEqual(`${ModuleState.Failed} Restoring its backup didn't finish.`, state);
+      Assert.isFalse(existsSync(database));
+    });
+  }
+
+  @TestMethod
+  @TestData("the restore is waiting")
+  @TestData("the restore is done but not settled")
+  public keepsAModuleClosedThatNoLongerSettlesARestore(when: string): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      const database = directory.locateModuleDatabase("notes");
+      const backup = "notes-daily-20261001T080000Z.sqlite";
+      const migrations = [new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"])];
+      (await ModuleDatabase.openAsync(directory, "notes", migrations)).close();
+      await mkdir(directory.backupsFolder, { recursive: true });
+      await copyFile(database, path.join(directory.backupsFolder, backup));
+      await new RestoreRequest(backup, "20261002T080000Z").writeAsync(database);
+      if (when !== "the restore is waiting") {
+        const source = new RestoreSource("notes", directory.backupsFolder, path.dirname(database), migrations, () => Promise.resolve(null));
+        const restore = new DatabaseRestore(database, source, new AbortController().signal, new PassThrough());
+        await restore.runAsync();
+        await restore.finishAsync();
+      }
+      const isWaiting = existsSync(`${database}-restore`);
+
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDailyPart())]);
+      const host = await fixture.startAsync(30_000, declarations);
+      const state = host.modules.report.modules.map(t => `${t.state} ${String(t.cause)} ${String(t.restorableFrom)}`).join();
+      host.requestStop("test");
+      await host.waitForStopAsync();
+
+      Assert.areEqual(when === "the restore is waiting", isWaiting);
+      Assert.areEqual(`${ModuleState.Failed} This version of the module can't finish restoring its backup. null`, state);
+      Assert.areEqual(isWaiting, existsSync(`${database}-restore`));
     });
   }
 
@@ -1505,12 +1658,13 @@ export class RuntimeHostTests {
     return copy;
   }
 
-  private static createDailyPart(): string {
+  private static createDailyPart(settlesRestore: boolean = false): string {
     const api = pathToFileURL(path.join(path.dirname(RuntimeEntry.entryPath), "..", "api", "index.js")).href;
     return [
       `import { Migration } from ${JSON.stringify(api)};`,
       "export class RuntimePart {",
       "  migrations = [new Migration(\"create-items\", [\"CREATE TABLE items (name TEXT) STRICT\"])];",
+      `  settlesRestore = ${String(settlesRestore)};`,
       "  async activateAsync(context) {",
       "    context.dailyBackup.turn(true);",
       "  }",

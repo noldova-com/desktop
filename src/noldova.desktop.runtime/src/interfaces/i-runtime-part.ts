@@ -12,6 +12,8 @@ import type { IRuntimePartContext } from "./i-runtime-part-context.js";
 export interface IRuntimePart {
   readonly migrations?: readonly Migration[];
 
+  readonly settlesRestore?: boolean;
+
   activateAsync(context: IRuntimePartContext): Promise<void>;
 
   deactivateAsync(): Promise<void>;

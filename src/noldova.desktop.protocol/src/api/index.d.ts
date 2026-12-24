@@ -1732,6 +1732,81 @@ export declare class StopRequest {
 }
 
 /**
+ * The payload of `desktop.restoreDatabase`, which asks the runtime to put a module's checked backup in place of its
+ * damaged database.
+ */
+export declare class RestoreDatabaseRequest {
+  /**
+   * The module's id.
+   */
+  public readonly module: string;
+
+  /**
+   * When the backup was made, as {@link ModuleStatus.restorableFrom} gives it.
+   */
+  public readonly backupMadeAt: string;
+
+  /**
+   * What the person agreed to stop, as {@link WorkToStop.ids} of the last answer listed it; empty when nothing was
+   * running. The runtime stops and restores at its next start, and while anything else runs it refuses with `Conflict`,
+   * whose details are a {@link WorkToStop}.
+   */
+  public readonly confirmedWork: readonly string[];
+
+  /**
+   * Creates the request.
+   *
+   * @param module The module's id.
+   * @param backupMadeAt When the backup was made, as an ISO 8601 date and time.
+   * @param confirmedWork The ids of the work the person agreed to stop; empty when nothing was running.
+   * @throws ArgumentException synchronously when the id is blank or the time is not one.
+   *
+   * @example
+   * ```ts
+   * import { RestoreDatabaseRequest } from "@noldova/desktop.protocol";
+   *
+   * export const request: RestoreDatabaseRequest = new RestoreDatabaseRequest("notes", "2026-10-01T08:00:00.000Z", []);
+   * ```
+   */
+  public constructor(module: string, backupMadeAt: string, confirmedWork: readonly string[]);
+
+  /**
+   * Reads a request from its wire form.
+   *
+   * @param value The untrusted value.
+   * @param path The path a failure reports; `$` by default.
+   * @returns The request.
+   * @throws JsonException synchronously when a field is missing or invalid, or another field is present; its path names
+   * the field.
+   *
+   * @example
+   * ```ts
+   * import { RestoreDatabaseRequest } from "@noldova/desktop.protocol";
+   *
+   * export const request: RestoreDatabaseRequest = RestoreDatabaseRequest.fromJson({
+   *   module: "notes", backupMadeAt: "2026-10-01T08:00:00.000Z", confirmedWork: ["0f8a52c1"]
+   * });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): RestoreDatabaseRequest;
+
+  /**
+   * Returns the wire form.
+   *
+   * @returns The `module`, `backupMadeAt` and `confirmedWork` fields.
+   *
+   * @example
+   * ```ts
+   * import { Request, RestoreDatabaseRequest, ShellMethods } from "@noldova/desktop.protocol";
+   *
+   * export const restore: Request = new Request(
+   *   "r1", ShellMethods.restoreDatabase, new RestoreDatabaseRequest("notes", "2026-10-01T08:00:00.000Z", []).toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * The answer to a `desktop.stop` that keeps the runtime running while it is
  * shared: other clients are connected, so it applied no policy and left its
  * work untouched.
@@ -2863,6 +2938,73 @@ export declare class WindowStateValue {
    * import { WindowStateValue } from "@noldova/desktop.protocol";
    *
    * export const json: JsonObject = new WindowStateValue({ width: 1280 }).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The work a restore would stop, as a `Conflict` answer to
+ * `desktop.restoreDatabase` carries it in its details. The ids tell the work
+ * the person agreed to stop from work that began later with the same
+ * description.
+ */
+export declare class WorkToStop {
+  /**
+   * The id of each piece of work.
+   */
+  public readonly ids: readonly string[];
+
+  /**
+   * What each piece of work is, in the order of {@link ids}.
+   */
+  public readonly descriptions: readonly string[];
+
+  /**
+   * Creates the list.
+   *
+   * @param ids At least one id, none blank. The list keeps its own copy.
+   * @param descriptions One description for each id, none blank.
+   * @throws ArgumentException synchronously when the ids are empty, an item is
+   * blank or the lists differ in length.
+   *
+   * @example
+   * ```ts
+   * import { WorkToStop } from "@noldova/desktop.protocol";
+   *
+   * export const work: WorkToStop = new WorkToStop(["0f8a52c1"], ["A reply in Planning"]);
+   * ```
+   */
+  public constructor(ids: readonly string[], descriptions: readonly string[]);
+
+  /**
+   * Reads the list from its wire form.
+   *
+   * @param value The untrusted value.
+   * @param path The path a failure reports; `$` by default.
+   * @returns The list.
+   * @throws JsonException synchronously when a field is missing or invalid, or
+   * another field is present; its path names the field.
+   *
+   * @example
+   * ```ts
+   * import { WorkToStop } from "@noldova/desktop.protocol";
+   *
+   * export const work: WorkToStop = WorkToStop.fromJson({ ids: ["0f8a52c1"], descriptions: ["A reply in Planning"] });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WorkToStop;
+
+  /**
+   * Returns the wire form.
+   *
+   * @returns The `ids` and `descriptions` fields.
+   *
+   * @example
+   * ```ts
+   * import { WorkToStop } from "@noldova/desktop.protocol";
+   *
+   * export const text: string = JSON.stringify(new WorkToStop(["0f8a52c1"], ["A reply in Planning"]).toJson());
    * ```
    */
   public toJson(): JsonObject;
@@ -6010,6 +6152,12 @@ export declare class ModuleStatus {
   public readonly switchSetting: string | null;
 
   /**
+   * When the checked backup was made that the person can restore the module's damaged database from, as an ISO 8601 date
+   * and time; `null` when the module's database isn't the reason it failed or there is nothing to restore.
+   */
+  public readonly restorableFrom: string | null;
+
+  /**
    * Creates the status.
    *
    * @param id The module's id; not whitespace only.
@@ -6028,9 +6176,11 @@ export declare class ModuleStatus {
    * includes them; none by default.
    * @param switchSetting The setting that turns the module on and off; `null`,
    * the default, for a module that is always on.
+   * @param restorableFrom For a failed module, when the backup was made that its database can be restored from; `null`
+   * by default.
    * @throws ArgumentException synchronously when the id, the display name or
    * the description is blank, the version does not have that form, an active or off module has a cause, a failed or
-   * blocked or unavailable module has none or a blank one, `blockedBy` is not one of the
+   * blocked or unavailable module has none or a blank one, `restorableFrom` is not a date and time or the module has not failed, `blockedBy` is not one of the
    * dependencies of a blocked module, an off module has no switch setting, or
    * the switch setting is blank.
    *
@@ -6054,7 +6204,8 @@ export declare class ModuleStatus {
     cause: string | null,
     blockedBy?: string | null,
     optionalDependencies?: readonly string[],
-    switchSetting?: string | null);
+    switchSetting?: string | null,
+    restorableFrom?: string | null);
 
   /**
    * Reads the status from its wire form. Unknown fields are ignored.
@@ -6063,8 +6214,8 @@ export declare class ModuleStatus {
    * @param path The path a failure reports; `$` by default.
    * @returns The status.
    * @throws JsonException synchronously when a field is missing or invalid,
-   * or `cause`, `blockedBy` or `switchSetting` does not match the state; its
-   * path names the field.
+   * or `cause`, `blockedBy`, `switchSetting` or `restorableFrom` does not match
+   * the state; its path names the field.
    *
    * @example
    * ```ts
@@ -6121,7 +6272,7 @@ export declare class ModuleStatus {
    *
    * @returns The `id`, `version`, `displayName`, `description`, `dependencies`,
    * `contributes` and `state` fields, and `cause`, `blockedBy`,
-   * `optionalDependencies` and `switchSetting` when there are any.
+   * `optionalDependencies`, `switchSetting` and `restorableFrom` when there are any.
    *
    * @example
    * ```ts
@@ -6897,6 +7048,12 @@ export declare class ShellNotifications {
   public static readonly databaseDamaged: QualifiedName;
 
   /**
+   * `desktop.databaseNotRestored`: a restore a person asked for failed and left the module's database as it was, keyed
+   * by the module; an error that says why.
+   */
+  public static readonly databaseNotRestored: QualifiedName;
+
+  /**
    * `desktop.permissionNotSaved`: a revoked permission or a "deny always"
    * could not be saved; one error that names all of them and goes away once
    * every one is saved, as a restart could bring back the permission until then.
@@ -7218,6 +7375,14 @@ export declare class ShellMethods {
    * `null`, whether or not the secret was set.
    */
   public static readonly removeSecret: QualifiedName;
+
+  /**
+   * `desktop.restoreDatabase`: restores a module's damaged database from a checked backup; its payload is a
+   * `RestoreDatabaseRequest`. Only the app's windows may ask. The runtime answers `null` and stops, and its next start
+   * restores before it opens the database. It answers `Conflict` with the running work when the policy is `IfIdle` and
+   * something runs, and `NotFound` when the module or that backup can't be restored any more.
+   */
+  public static readonly restoreDatabase: QualifiedName;
 
   /**
    * `desktop.secretStatus`: says whether a module's secret is set on this machine; its payload is a `SecretReference`, and it

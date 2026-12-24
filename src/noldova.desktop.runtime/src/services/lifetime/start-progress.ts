@@ -68,6 +68,18 @@ export class StartProgress {
     this.write(this.file, Resources.formatUnmeasuredStartProgress(process.pid, this.count, Resources.unmeasuredStepLimit), Date.now(), true, activity);
   }
 
+  public async reportWhileAsync(activity: string, action: () => Promise<void>): Promise<void> {
+    this.report(activity);
+    const timer = setInterval(() => this.report(activity), this.interval);
+    try {
+      await action();
+    }
+    finally {
+      clearInterval(timer);
+      this.report();
+    }
+  }
+
   public async endAsync(): Promise<void> {
     if (Object.isNull(this.file) || this.isEnded)
       return;

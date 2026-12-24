@@ -15,22 +15,25 @@ import "@noldova/context.core";
 import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
 import { BackupRetention } from "./backup-retention.js";
+import { RestoreSources } from "./restore-sources.js";
 import { UncheckedBackup } from "./unchecked-backup.js";
 
 export class BackupDays {
   private readonly folder: string;
   private readonly diagnostics: Writable;
   private readonly lists: ReadonlyMap<string, readonly string[]>;
+  private readonly sources: RestoreSources;
 
-  private constructor(folder: string, diagnostics: Writable, lists: ReadonlyMap<string, readonly string[]>) {
+  private constructor(folder: string, diagnostics: Writable, lists: ReadonlyMap<string, readonly string[]>, sources: RestoreSources) {
     this.folder = folder;
     this.diagnostics = diagnostics;
     this.lists = lists;
+    this.sources = sources;
   }
 
   public static async takeAsync(folder: string, diagnostics: Writable): Promise<BackupDays> {
     const lists = new Map<string, readonly string[]>();
-    const days = new BackupDays(folder, diagnostics, lists);
+    const days = new BackupDays(folder, diagnostics, lists, await RestoreSources.takeAsync(folder, diagnostics));
     for (const backup of UncheckedBackup.list(await days.readNamesAsync(), Resources.daysSuffix))
       await days.tryAsync(backup, async file => {
         const text = await readFile(file, Resources.utf8Encoding);
@@ -41,6 +44,7 @@ export class BackupDays {
   }
 
   public async countAsync(started: ReadonlySet<string>, failed: ReadonlySet<string>, moment: Date): Promise<readonly UncheckedBackup[]> {
+    await this.sources.countAsync(started, failed, moment);
     const complete: UncheckedBackup[] = [];
     const names = await this.readNamesAsync();
     const today = BackupDays.dayOf(Resources.formatTimestamp(moment));
@@ -69,6 +73,7 @@ export class BackupDays {
   }
 
   public async forgetAsync(owners: ReadonlySet<string>): Promise<void> {
+    await this.sources.forgetAsync(owners);
     for (const backup of UncheckedBackup.list(await this.readNamesAsync(), Resources.daysSuffix))
       if (owners.has(backup.owner))
         await this.tryAsync(backup, t => rm(t, { force: true }));
