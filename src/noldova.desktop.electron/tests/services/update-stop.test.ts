@@ -515,7 +515,7 @@ export class UpdateStopTests {
 
       const failure = await this.failAsync(installation, ProcessesNotExitedException);
 
-      Assert.areEqual("These programs were still running after 10 seconds: main 4140.", failure.message);
+      Assert.areEqual("These programs were still running after 10 seconds: Noldova Desktop Sample.", failure.message);
       Assert.isFalse(existsSync(installation.barrierFile));
     });
   }

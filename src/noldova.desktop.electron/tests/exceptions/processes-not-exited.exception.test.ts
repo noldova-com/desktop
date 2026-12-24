@@ -15,7 +15,7 @@ export class ProcessesNotExitedExceptionTests {
   @TestMethod
   public formatsItsMessageAndKeepsItsFactsAndCause(): void {
     const processes = [
-      new UpdateProcess(4120, 1500, 1501, "runtime"), new UpdateProcess(4121, 1500, 1501, "mainProcess"), new UpdateProcess(4122, 1500, 1501, "program", "node"),
+      new UpdateProcess(4120, 1500, 1501, "runtime"), new UpdateProcess(4121, 1500, 1501, "main"), new UpdateProcess(4122, 1500, 1501, "program", "node"),
       new UpdateProcess(4123, 1500, 1501, "program", "node")
     ];
     const milliseconds = 15_000;

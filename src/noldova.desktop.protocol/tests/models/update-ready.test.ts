@@ -38,7 +38,7 @@ export class UpdateReadyTests {
   public rejectsABlankProblemAnInvalidProcessOrAnUnknownField(): void {
     Assert.throws(() => new UpdateReady([String.empty], []), ArgumentException);
     Assert.areEqual("$.processes.0.latest", Assert.throws(() => UpdateReady.fromJson({ problems: [], processes: [{ processId: 1, earliest: 3, latest: 2, role: "cli" }] }), JsonException).path);
-    Assert.areEqual("$.processes.0.name", Assert.throws(() => UpdateReady.fromJson({ problems: [], processes: [{ processId: 1, earliest: 1, latest: 2, role: "cli", name: "x" }] }), JsonException).path);
+    Assert.areEqual("$.processes.0.title", Assert.throws(() => UpdateReady.fromJson({ problems: [], processes: [{ processId: 1, earliest: 1, latest: 2, role: "cli", title: "x" }] }), JsonException).path);
     Assert.areEqual("$.done", Assert.throws(() => UpdateReady.fromJson({ problems: [], processes: [], done: true }), JsonException).path);
   }
 }

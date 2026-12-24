@@ -242,6 +242,7 @@ export class UpdateRestartTests {
       electron.app.quit();
       refused.resolve(Response.failure("r", new Failure(FailureCode.Internal, "The runtime is stopping.")));
       await Condition.waitAsync(() => MainProcessStartFixture.closeRequests(window).length === 1);
+      electron.ipcMain.invoke("desktop:closeAnswer", MainProcessStartFixture.trustedEvent("linux"), MainProcessStartFixture.closeRequests(window)[0], false);
       await setImmediate();
 
       Assert.isFalse(window.webContents.sent.some(t => t[0] === "desktop:updateFailure"));
