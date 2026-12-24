@@ -2447,6 +2447,8 @@ export declare class ModuleDatabase extends MigratedDatabase implements IModuleD
    * @param displayName The module's name in a {@link DatabaseDamagedException}'s message; its id by default.
    * @param onDamaged Called with each error that shows the database is damaged, while it opens and on every later read,
    * write and transaction; nothing by default.
+   * @param findBackupAsync Returns when the newest checked backup was made that the database can be restored from, as an ISO date and time, or null
+   * without one; asked only once the database turned out to be damaged; null by default.
    * @returns A promise of the open database.
    * @throws {ArgumentException} When the id is not a module id.
    * @throws {UnknownSchemaException} The promise rejects when the schema is not one the migrations recognize.
@@ -2467,13 +2469,20 @@ export declare class ModuleDatabase extends MigratedDatabase implements IModuleD
    * ```
    */
   public static openAsync(directory: DataDirectory, moduleId: string, migrations: readonly Migration[], moment?: Date, diagnostics?: Writable,
-    made?: string[], progress?: StartProgress, displayName?: string, onDamaged?: (damage: DatabaseDamagedException) => void): Promise<ModuleDatabase>;
+    made?: string[], progress?: StartProgress, displayName?: string, onDamaged?: (damage: DatabaseDamagedException) => void,
+    findBackupAsync?: () => Promise<string | null>): Promise<ModuleDatabase>;
 
   /** When the backup was made that this database was restored from, as {@link IModuleDatabase.restoredFrom} describes. */
   public get restoredFrom(): Date | null;
 
   /** Notes that the module has settled its restore, as {@link IModuleDatabase.settleRestored} describes. */
   public settleRestored(): void;
+
+  /**
+   * Finds the backup the damaged database can be restored from, as {@link IModuleDatabase.findRestorableAsync} describes.
+   * @returns A promise of when that backup was made, or null without one.
+   */
+  public findRestorableAsync(): Promise<Date | null>;
 }
 
 /**
@@ -9580,6 +9589,25 @@ export interface IModuleDatabase {
    * ```
    */
   settleRestored?(): void;
+
+  /**
+   * Finds when the newest checked backup was made that this database can be restored from, once a read, write or
+   * transaction showed that it is damaged. It is null while none did, when no backup passed its check, and when the
+   * module's part doesn't set {@link IRuntimePart.settlesRestore}. The module's window can then run the
+   * `desktop.restoreDatabase` command with the module's id and that time, which asks the person before it restores.
+   * Every database the runtime opens has it.
+   *
+   * @returns A promise of when that backup was made, or null without one.
+   * @example
+   * ```ts
+   * import type { IModuleDatabase } from "@noldova/desktop.runtime";
+   *
+   * export async function canRestoreAsync(database: IModuleDatabase): Promise<boolean> {
+   *   return (await database.findRestorableAsync?.() ?? null) !== null;
+   * }
+   * ```
+   */
+  findRestorableAsync?(): Promise<Date | null>;
 }
 
 /**

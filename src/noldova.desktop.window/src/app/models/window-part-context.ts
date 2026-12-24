@@ -84,7 +84,8 @@ export class WindowPartContext implements IWindowPartContext {
   private static readonly ignore: () => void = () => undefined;
   private static readonly noDock: Signal<DockSide | null> = signal<DockSide | null>(null).asReadonly();
   private static readonly noGroup: Signal<string | null> = signal<string | null>(null).asReadonly();
-  private static readonly runnableShellCommands: readonly string[] = [Resources.searchCommand, Resources.openSettingsCommand, Resources.maximizeDockCommand];
+  private static readonly runnableShellCommands: readonly string[] = [Resources.searchCommand, Resources.openSettingsCommand, Resources.maximizeDockCommand,
+    Resources.restoreDatabaseCommand];
 
   private readonly host: IWindowPartHost;
   private readonly owners: readonly string[];
@@ -478,6 +479,8 @@ export class WindowPartContext implements IWindowPartContext {
         this.requireAllowed(name);
       else if (name === Resources.maximizeDockCommand)
         this.requireOwnTab(commandArguments);
+      else if (name === Resources.restoreDatabaseCommand)
+        this.requireOwnDatabase(name, commandArguments);
       return this.host.runCommandAsync(name, commandArguments);
     });
   }
@@ -1281,6 +1284,12 @@ export class WindowPartContext implements IWindowPartContext {
     const tab = TabKey.parse(key);
     if (Object.isNull(tab) || !this.isAllowed(tab.name))
       throw new ForeignNameException(this.moduleId, key);
+  }
+
+  private requireOwnDatabase(name: string, commandArguments: JsonValue): void {
+    const module = Object.isNull(commandArguments) ? undefined : JsonReader.fromValue(commandArguments).readOptionalString(Resources.moduleArgument);
+    if (module !== this.moduleId)
+      throw new ForeignNameException(this.moduleId, name);
   }
 
   private requireAllowed(name: string): void {

@@ -65,6 +65,36 @@ export class RestoreDatabaseMethodTests {
   }
 
   @TestMethod
+  @TestData(true, "null 2026-10-01T08:00:00.000Z")
+  @TestData(false, "null null")
+  public tellsARunningModuleWhichBackupItsDamagedDatabaseCanBeRestoredFrom(settlesRestore: boolean, expected: string): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const directory = fixture.dataDirectory;
+      const told = path.join(directory.root, "told.txt");
+      await RestoreDatabaseMethodTests.damageAsync(directory, "items");
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RestoreDatabaseMethodTests.createPart(settlesRestore, [
+        "    const tellAsync = async () => (await context.database.findRestorableAsync())?.toISOString() ?? null;",
+        "    const before = await tellAsync();",
+        "    try { context.database.readAll(\"SELECT name FROM items\"); } catch {}",
+        `    writeFileSync(${JSON.stringify(told)}, \`\${before} \${await tellAsync()}\`);`
+      ]))]);
+
+      const host = await fixture.startAsync(30_000, declarations);
+      const states = host.modules.report.modules.map(t => `${t.state} ${String(t.restorableFrom)}`).join();
+      const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      await rename(path.join(directory.backupsFolder, RestoreDatabaseMethodTests.BACKUP), path.join(directory.root, "moved.sqlite"));
+      connection.sendMessages(RestoreDatabaseMethodTests.createRequest("main:1", RestoreDatabaseMethodTests.MADE_AT));
+      const refusal = (await connection.readAnswerAsync("main:1")).failure;
+      host.requestStop("test");
+      await host.waitForStopAsync();
+
+      Assert.areEqual(`${ModuleState.Active} null`, states);
+      Assert.areEqual(expected, await readFile(told, "utf8"));
+      Assert.areEqual(`${FailureCode.NotFound} That backup can't be restored any more.`, `${String(refusal?.code)} ${String(refusal?.message)}`);
+    });
+  }
+
+  @TestMethod
   public refusesARestoreWhileTheRestOfTheDatabasesFilesIsInAFolderNoRequestNames(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const database = fixture.dataDirectory.locateModuleDatabase("notes");
