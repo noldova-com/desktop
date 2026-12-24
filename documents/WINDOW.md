@@ -680,6 +680,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   With no registration, a timeout still permits closing.
 - A failed save of the layout is logged and closing goes on.
 - Quitting asks the runtime to stop as [RUNTIME.md](RUNTIME.md#work-and-quitting) says, and asks the person first when work is in progress; closing the window that asks answers Cancel, so the app stays open.
+  When the window hasn't shown that question within 5 seconds, such as when its document never leaves a page's full screen, the main process asks it in the operating system's message box, with the same choices.
+  The box goes away without an answer once the window shows the question or no work is left.
+  The question asked before an update stops the work does the same.
 - On Linux and macOS the main process quits this way on SIGTERM and SIGHUP.
 - On Linux a logout, a shutdown or a signal to the app's process group ends all of its processes at once, so its pages can't save or ask any more and Chromium can't start its GPU process again, for which it would crash the app after a few tries.
   When that process fails to start three times within a second, the main process logs it, asks an idle runtime to stop, waits up to 1 second for its answer and exits with 0; a runtime with work in progress goes on.

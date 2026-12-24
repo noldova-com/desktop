@@ -262,6 +262,41 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async quitsByItsOwnMessageBoxWhenThePageNeverShowsTheQuestionAboutWork(isShown: boolean): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    connection.answers.set("desktop.work", Response.success("r", { descriptions: ["Indexing the project"], sequence: 1 }));
+    MainProcessTests.answerStops(connection, [MainProcessTests.busy()]);
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connection));
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    MainProcessTests.paint(electron, "linux", window);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      window.close();
+      await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 1);
+      await Condition.waitAsync(() => MainProcessTests.quitQuestions(window).length === 1);
+      electron.ipcMain.send("desktop:quitShown", isShown ? event : { ...event, senderFrame: null });
+      mock.timers.tick(5_000);
+      const boxes = electron.dialog.boxes.length;
+      if (isShown)
+        electron.ipcMain.invoke("desktop:quitAnswer", event, "Stop");
+      else
+        electron.dialog.pendingBoxes[0]?.({ response: 1, checkboxChecked: false });
+      await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 2);
+      await Condition.waitAsync(() => window.isGone);
+
+      Assert.areEqual(isShown ? 0 : 1, boxes);
+      Assert.areEqual(2, MainProcessTests.stops(connection).length);
+      Assert.isTrue(electron.app.calls.includes("quit"));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
   public async quitsAsItsQuitDoesWhenTheRuntimeAsksAndForwardsNothingToItsWindows(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     const launcher = new FakeRuntimeLauncher(connection);

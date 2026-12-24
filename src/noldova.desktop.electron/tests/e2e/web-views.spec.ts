@@ -3994,6 +3994,43 @@ test.describe("web views", () => {
     }
   });
 
+  test("a quit while work runs is asked in a message box when the document never leaves a page's full screen, and quits by its answer", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await ClockWorkFixture.beginAsync(mainProcess);
+      await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
+      await fillFromFirstViewAsync(mainProcess);
+      const exit = new FullScreenExitFixture(mainProcess);
+      await exit.holdAsync();
+      await mainProcess.application.evaluate(({ dialog }) => {
+        const asked: string[] = [];
+        globalThis.desktopAskedBoxes = asked;
+        dialog.showMessageBox = (first: unknown, second?: unknown) => {
+          const options = second ?? first;
+          asked.push(typeof options === "object" && options !== null && "message" in options ? String(options.message) : "");
+          return Promise.resolve({ response: asked.length === 1 ? 2 : 1, checkboxChecked: false });
+        };
+      });
+
+      await mainProcess.application.evaluate(({ app }) => app.quit());
+      await exit.waitUntilAskedAsync();
+      await expect.poll(() => mainProcess.application.evaluate(() => globalThis.desktopAskedBoxes), { timeout: 20_000 }).toEqual(["Work is still running"]);
+      expect(await mainProcess.isVisibleAsync()).toBe(true);
+      expect(await window.evaluate(() => document.fullscreenElement?.tagName)).toBe("WEBVIEW");
+      const child = mainProcess.application.process();
+      const ended = new Promise<number | null>(resolve => child.once("exit", resolve));
+      await mainProcess.application.evaluate(({ app }) => app.quit());
+
+      expect(await ended).toBe(0);
+      expect(mainProcess.acceptFailures(/^main: \S+ The window's page didn't show the question about work in progress within 5 s, so a message box asks it\.$/)).toHaveLength(2);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   for (const command of [FullScreenCommand.regions, FullScreenCommand.nextTab, FullScreenCommand.closeTab])
     test(`${command.name} runs and moves the focus while the full-screen page hangs`, async ({ mainProcess }) => {
       const window = mainProcess.window;

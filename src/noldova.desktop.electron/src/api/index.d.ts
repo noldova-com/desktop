@@ -8946,6 +8946,37 @@ export declare class OpenWindow implements IQuitPrompt {
   public show(question: QuitQuestion | null): boolean;
 
   /**
+   * Follows the question about work in progress, so something else can ask it when the page doesn't show it in time.
+   *
+   * @param onQuestion Runs with each question the page is told, and with `null` once it is taken away or the page can't
+   * show it.
+   * @param onQuestionShown Runs once the page has shown the question.
+   * @example
+   * ```ts
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function follow(open: OpenWindow, asked: string[]): void {
+   *   open.followQuestion(t => void asked.push(...t?.descriptions ?? []), () => void asked.splice(0));
+   * }
+   * ```
+   */
+  public followQuestion(onQuestion: (question: QuitQuestion | null) => void, onQuestionShown: () => void): void;
+
+  /**
+   * Notes that the page has shown the question about work in progress.
+   *
+   * @example
+   * ```ts
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function shown(open: OpenWindow): void {
+   *   open.markQuestionShown();
+   * }
+   * ```
+   */
+  public markQuestionShown(): void;
+
+  /**
    * Tells the page that an update failed after the person chose to install it, so it shows why and offers to try again.
    *
    * @param reason Why the update failed, as the person reads it.

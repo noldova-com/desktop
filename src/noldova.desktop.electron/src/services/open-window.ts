@@ -45,6 +45,8 @@ export class OpenWindow implements IQuitPrompt {
   private openPath: string | null = null;
   private readonly isWayland: boolean;
   private readonly commands: CommandRun[] = [];
+  private onQuestion: (question: QuitQuestion | null) => void = () => undefined;
+  private onQuestionShown: () => void = () => undefined;
 
   public readonly window: IMainProcessWindow;
   public readonly key: string;
@@ -181,7 +183,18 @@ export class OpenWindow implements IQuitPrompt {
   }
 
   public show(question: QuitQuestion | null): boolean {
-    return this.tell(Resources.quitQuestionChannel, question?.toJson() ?? null);
+    const isTold = this.tell(Resources.quitQuestionChannel, question?.toJson() ?? null);
+    this.onQuestion(isTold ? question : null);
+    return isTold;
+  }
+
+  public followQuestion(onQuestion: (question: QuitQuestion | null) => void, onQuestionShown: () => void): void {
+    this.onQuestion = onQuestion;
+    this.onQuestionShown = onQuestionShown;
+  }
+
+  public markQuestionShown(): void {
+    this.onQuestionShown();
   }
 
   public tellUpdateFailure(reason: string): boolean {
