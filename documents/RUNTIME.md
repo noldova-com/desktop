@@ -448,6 +448,7 @@ SQLite holds every durable record.
   Remembered permissions follow [PERMISSIONS.md](PERMISSIONS.md#remembered-answers).
   The thread writes a revoked or denied permission first, then the programs' records, then everything else in the order the runtime got it, so two changes of the same thing are saved in the order they were made.
   A change it can't save is rolled back whole and logged, with a window's state opening next time as it was last saved, and the thread goes on with the next one.
+  A recent command it couldn't save is saved in its place with the next one of its device, and otherwise as the runtime stops.
   When a commit's own flush fails, SQLite rolls the change back but leaves it in the log, where a crash could bring it back at the next start; the next write replaces it there, so the runtime makes one by itself 5 seconds later when no other change comes first, and again until one succeeds.
   The other commits don't wait for the disk (NORMAL), except the first one after the log started over, for which SQLite flushes the log's header while it holds the write lock; a disk that hangs just then holds the thread, not the event loop.
   A second thread flushes the log after window state or a recent command was written, one flush for every write before it, and not for the programs' records, which don't matter after a power loss.

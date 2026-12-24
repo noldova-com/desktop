@@ -22,6 +22,7 @@ export class RecentCommandsStore {
   private readonly saves: IShellSaves;
   private readonly diagnostics: Writable;
   private readonly commands: ShellTable<Map<string, readonly string[]>>;
+  private readonly owed: Set<string> = new Set();
 
   public constructor(database: ShellDatabase, diagnostics: Writable) {
     this.saves = database.shellSaves;
@@ -39,17 +40,25 @@ export class RecentCommandsStore {
   public record(use: RecentCommandUse): RecentCommands {
     const ids = [use.id, ...this.readIds(use.device).filter(t => t !== use.id)].slice(0, Resources.maximumRecentCommands);
     this.commands.value.set(use.device, ids);
-    void this.saveAsync(use);
+    void this.saveAsync(use.device, this.owed.has(use.device) ? ids : [use.id]);
     return new RecentCommands(ids, use.device);
   }
 
-  private async saveAsync(use: RecentCommandUse): Promise<void> {
+  public end(): void {
+    for (const device of [...this.owed])
+      void this.saveAsync(device, this.readIds(device));
+  }
+
+  private async saveAsync(device: string, ids: readonly string[]): Promise<void> {
+    this.owed.delete(device);
     const failure = await this.saves.saveAsync([
-      new ShellChange(Resources.recordRecentCommandStatement, use.device, use.id),
-      new ShellChange(Resources.trimRecentCommandsStatement, use.device, Resources.maximumRecentCommands)
+      ...ids.toReversed().map(t => new ShellChange(Resources.recordRecentCommandStatement, device, t)),
+      new ShellChange(Resources.trimRecentCommandsStatement, device, Resources.maximumRecentCommands)
     ], ShellSaveKind.State);
-    if (!Object.isNull(failure))
-      this.diagnostics.write(Resources.formatRecentCommandNotSaved(use.id, failure));
+    if (Object.isNull(failure))
+      return;
+    this.owed.add(device);
+    this.diagnostics.write(Resources.formatRecentCommandsNotSaved(ids, failure));
   }
 
   private readIds(device: string): readonly string[] {

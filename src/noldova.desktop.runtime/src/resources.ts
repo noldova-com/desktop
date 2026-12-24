@@ -3362,8 +3362,8 @@ export class Resources {
     return `The secret ${name} could not be removed, so it is still saved: ${reason}`;
   }
 
-  public static formatRecentCommandNotSaved(command: string, reason: string): string {
-    return `The runtime could not save the use of the command ${command}: ${reason}\n`;
+  public static formatRecentCommandsNotSaved(commands: readonly string[], reason: string): string {
+    return `The runtime could not save the recent commands ${commands.join(", ")}: ${reason}\n`;
   }
 
   public static formatPermissionsOwed(reason: string): string {
