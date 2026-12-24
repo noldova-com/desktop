@@ -22,6 +22,10 @@ import { DatabaseDamage } from "./database-damage.js";
 import { MigratedDatabase } from "./migrated-database.js";
 
 export class ModuleDatabase extends MigratedDatabase implements IModuleDatabase {
+  private static readonly findNoBackupAsync: () => Promise<string | null> = () => Promise.resolve(null);
+
+  private findBackupAsync: () => Promise<string | null> = ModuleDatabase.findNoBackupAsync;
+
   public static async openAsync(
     directory: DataDirectory,
     moduleId: string,
@@ -31,7 +35,8 @@ export class ModuleDatabase extends MigratedDatabase implements IModuleDatabase 
     made: string[] = [],
     progress: StartProgress = StartProgress.none,
     displayName: string = moduleId,
-    onDamaged: (damage: DatabaseDamagedException) => void = () => undefined): Promise<ModuleDatabase> {
+    onDamaged: (damage: DatabaseDamagedException) => void = () => undefined,
+    findBackupAsync: () => Promise<string | null> = ModuleDatabase.findNoBackupAsync): Promise<ModuleDatabase> {
     const file = directory.locateModuleDatabase(moduleId);
     await FolderCreation.createAsync(path.dirname(file));
     const damage = new DatabaseDamage(displayName, file, onDamaged);
@@ -46,7 +51,9 @@ export class ModuleDatabase extends MigratedDatabase implements IModuleDatabase 
         diagnostics,
         made,
         progress);
-      return new ModuleDatabase(connection, applied, t => damage.describe(t));
+      const database = new ModuleDatabase(connection, applied, t => damage.describe(t));
+      database.findBackupAsync = () => damage.isMet ? findBackupAsync() : ModuleDatabase.findNoBackupAsync();
+      return database;
     }
     catch (error) {
       throw damage.describe(error);
@@ -62,5 +69,10 @@ export class ModuleDatabase extends MigratedDatabase implements IModuleDatabase 
 
   public settleRestored(): void {
     this.run(Resources.dropRestoredStatement);
+  }
+
+  public async findRestorableAsync(): Promise<Date | null> {
+    const madeAt = await this.findBackupAsync();
+    return Object.isNull(madeAt) ? null : new Date(madeAt);
   }
 }

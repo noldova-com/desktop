@@ -27,4 +27,6 @@ export interface IModuleDatabase {
   readonly restoredFrom?: Date | null;
 
   settleRestored?(): void;
+
+  findRestorableAsync?(): Promise<Date | null>;
 }

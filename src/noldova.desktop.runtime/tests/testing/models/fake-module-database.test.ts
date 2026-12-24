@@ -22,7 +22,8 @@ export class FakeModuleDatabaseTests {
     reclaimSpaceAsync: ["answered", t => t.reclaimSpaceAsync()],
     backgroundSaves: ["property", t => t.backgroundSaves],
     restoredFrom: ["property", t => t.restoredFrom],
-    settleRestored: ["answered", t => t.settleRestored?.()]
+    settleRestored: ["answered", t => t.settleRestored?.()],
+    findRestorableAsync: ["answered", t => t.findRestorableAsync?.()]
   };
 
   @TestMethod
