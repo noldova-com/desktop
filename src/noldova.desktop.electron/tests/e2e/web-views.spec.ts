@@ -25,6 +25,7 @@ import { MediaFixture } from "./fixtures/media.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import { PressRecordFixture } from "./fixtures/press-record.fixture.ts";
 import { TabDragFixture } from "./fixtures/tab-drag.fixture.ts";
+import { ViewPressFixture } from "./fixtures/view-press.fixture.ts";
 import { WebViewLookFixture } from "./fixtures/web-view-look.fixture.ts";
 import { WindowModeFixture } from "./fixtures/window-mode.fixture.ts";
 
@@ -502,22 +503,11 @@ function readFirstViewAddressAsync(mainProcess: MainProcessFixture): Promise<{ a
 }
 
 function clickInFirstViewAsync(mainProcess: MainProcessFixture, x: number, y: number, button: "left" | "middle" = "left"): Promise<boolean> {
-  return mainProcess.application.evaluate(({ webContents }, [left, top, pressed]) => {
-    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    if (first === undefined)
-      return false;
-    for (const type of ["mouseDown", "mouseUp"] as const)
-      first.sendInputEvent({ type, x: left, y: top, button: pressed, clickCount: 1 });
-    return true;
-  }, [x, y, button] as const);
+  return new ViewPressFixture(mainProcess).pressAsync(null, x, y, button);
 }
 
-function clickInViewAtAsync(mainProcess: MainProcessFixture, url: string, x: number, y: number): Promise<void> {
-  return mainProcess.application.evaluate(({ webContents }, [address, left, top]) => {
-    const guest = webContents.getAllWebContents().find(t => t.getType() === "webview" && t.getURL() === address);
-    for (const type of ["mouseDown", "mouseUp"] as const)
-      guest?.sendInputEvent({ type, x: left, y: top, button: "left", clickCount: 1 });
-  }, [url, x, y] as const);
+function clickInViewAtAsync(mainProcess: MainProcessFixture, url: string, x: number, y: number): Promise<boolean> {
+  return new ViewPressFixture(mainProcess).pressAsync(url, x, y, "left");
 }
 
 function readCoveringViewAsync(window: Page): Promise<string | null> {
@@ -529,16 +519,7 @@ function readCoveringViewAsync(window: Page): Promise<string | null> {
 }
 
 function commandClickInFirstViewAsync(mainProcess: MainProcessFixture, x: number, y: number): Promise<boolean> {
-  return mainProcess.application.evaluate(({ webContents }, point) => {
-    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    if (first === undefined)
-      return false;
-    const modifier = process.platform === "darwin" ? "meta" : "control";
-    const types: readonly ("mouseDown" | "mouseUp")[] = ["mouseDown", "mouseUp"];
-    for (const type of types)
-      first.sendInputEvent({ type, x: point.left, y: point.top, button: "left", clickCount: 1, modifiers: [modifier] });
-    return true;
-  }, { left: x, top: y });
+  return new ViewPressFixture(mainProcess).pressAsync(null, x, y, "left", true);
 }
 
 function isFirstDebuggerAttachedAsync(mainProcess: MainProcessFixture): Promise<boolean> {
@@ -3903,8 +3884,8 @@ test.describe("web views", () => {
         () => pressEscapeInWindowAsync(mainProcess)
       ];
       for (const [index, endAsync] of ends.entries()) {
-        await clickInViewAtAsync(mainProcess, sideUrl, 20, 300);
-        await clickInViewAtAsync(mainProcess, firstUrl, 50, 50);
+        expect(await clickInViewAtAsync(mainProcess, sideUrl, 20, 300)).toBe(true);
+        expect(await clickInViewAtAsync(mainProcess, firstUrl, 50, 50)).toBe(true);
         await expect.poll(() => readCoveringViewAsync(window), { message: `the first page covers, end ${index}` }).toBe(firstId);
         expect(await runInViewAtAsync(mainProcess, sideUrl, "document.getElementById('v').requestFullscreen().then(() => 'full', error => String(error))")).toBe("full");
         await expect.poll(() => readCoveringViewAsync(window), { message: `the second page covers, end ${index}` }).toBe(sideId);
