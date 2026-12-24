@@ -557,6 +557,8 @@ export class Resources {
   public static readonly statusesWithoutPage: readonly number[] = [204, 205];
   public static readonly abortedRequestError: string = "net::ERR_ABORTED";
   public static readonly blockedRequestError: string = "net::ERR_BLOCKED_BY_CLIENT";
+  public static readonly noBufferSpaceError: string = "net::ERR_NO_BUFFER_SPACE";
+  public static readonly maximumFeedTries: number = 3;
   public static readonly webViewFilterTimeout: number = 500;
   public static readonly maximumFilterBatch: number = 64;
   public static readonly maximumFilterBatchLength: number = 262_144;
