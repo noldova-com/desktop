@@ -750,7 +750,9 @@ export class Resources {
   public static readonly emptyModuleText: string = "export {};";
   public static readonly importSpecifierPattern: RegExp = /\b(?:from|import)\s*\(?\s*(?:"[^"\n]*"|'[^'\n]*')/gu;
   public static readonly moduleAddressPattern: RegExp = /\bimport\.meta\b/u;
-  public static readonly moduleFieldPattern: RegExp = /\bimport\.meta\b(?!\.(?:url|filename|dirname|main)\b|\.resolve\(["'](?:@|[a-z]))|\bimport\(\s*(?:["']\.{1,2}\/[^"'\n]*["']\s*\+|`\.{1,2}\/)/u;
+  public static readonly moduleFieldPattern: RegExp = /\bimport\.meta\b(?!\.(?:url|filename|dirname|main)\b|\.resolve\(["'](?:@|[a-z]))|\bimport\(\s*(?:["']\.{1,2}\/[^"'\n]*["']\s*\+|`\.{1,2}\/)|\$\{[^`}]*\}[^`/\s]*\.[cm]?js[`?#]|\+\s*["'][^"'/\s]*\.[cm]?js["'?#]/u;
+  public static readonly namedFilePattern: RegExp = /(["'`/])([^"'`/\s\\${}?#]+)(?=(["'`?#]|\$\{))/gu;
+  public static readonly nameContinues: string = "*";
   public static readonly moduleAddressDefines: Readonly<Record<string, string>> = {
     "import.meta.url": "noldovaModuleUrl",
     "import.meta.filename": "noldovaModuleFile",
@@ -2585,9 +2587,12 @@ export class Resources {
     return `The installed package holds each of its ${sources} source files with a map once, from ${packages} of the company's packages.`;
   }
 
-  public static formatNamedFilePattern(file: string): RegExp {
-    const name = file.slice(file.lastIndexOf(Resources.pathSegmentSeparator) + 1);
-    return new RegExp(`["'\`/](?:${RegExp.escape(name)}["'\`]|${RegExp.escape(name.replace(Resources.codeFilePattern, String.empty))}\\$\\{)`, "u");
+  public static formatBundleEntriesOpen(targets: readonly string[]): string {
+    return `its package.json exports code files by a pattern: ${targets.join(Resources.listSeparator)}`;
+  }
+
+  public static formatTargetPattern(target: string): RegExp {
+    return new RegExp(`^${target.split(Resources.nameContinues).map(t => RegExp.escape(t)).join(".*")}$`, "u");
   }
 
   public static formatModuleAddresses(name: string, file: string, text: string): string {

@@ -15,11 +15,25 @@ export class PackageCode {
   private readonly texts: ReadonlyMap<string, string>;
   private readonly imports: ReadonlyMap<string, readonly string[]>;
   private readonly exported: readonly string[];
+  private readonly named: ReadonlySet<string>;
 
-  public constructor(texts: ReadonlyMap<string, string>, imports: ReadonlyMap<string, readonly string[]>, exported: readonly string[]) {
+  public constructor(texts: ReadonlyMap<string, string>, imports: ReadonlyMap<string, readonly string[]>, exported: readonly string[], named: ReadonlySet<string>) {
     this.texts = texts;
     this.imports = imports;
     this.exported = exported;
+    this.named = named;
+  }
+
+  public static listNamed(texts: Iterable<string>): ReadonlySet<string> {
+    const named = new Set<string>();
+    for (const text of texts)
+      for (const [, start, name, end] of text.replaceAll(Resources.importSpecifierPattern, String.empty).matchAll(Resources.namedFilePattern)) {
+        if (end !== Resources.scannerSubstitutionStart)
+          named.add(String(name));
+        if (end === Resources.scannerSubstitutionStart || start === Resources.pathSegmentSeparator)
+          named.add(`${name}${Resources.nameContinues}`);
+      }
+    return named;
   }
 
   public listEmpty(): readonly string[] {
@@ -63,7 +77,7 @@ export class PackageCode {
   private isReachedByPath(file: string, text: string): boolean {
     if (Resources.moduleAddressPattern.test(text))
       return true;
-    const name = Resources.formatNamedFilePattern(file);
-    return [...this.texts.values()].some(t => name.test(t.replaceAll(Resources.importSpecifierPattern, String.empty)));
+    const name = file.slice(file.lastIndexOf(Resources.pathSegmentSeparator) + 1);
+    return this.named.has(name) || this.named.has(name.replace(Resources.codeFilePattern, Resources.nameContinues));
   }
 }

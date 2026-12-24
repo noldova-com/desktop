@@ -15,27 +15,38 @@ import { JsonReader } from "@noldova/context.json";
 
 export class SourceStacks {
   private static readonly ENCODING: BufferEncoding = "utf8";
-  private static readonly FRAME: RegExp = /(file:\/\/[^\s()]+?\.js):(\d+):(\d+)/gu;
+  private static readonly FRAME: RegExp = /(file:\/\/\S+?\.js):(\d+):(\d+)/gu;
+  private static readonly FRAMES: RegExp = /^ {4}at .*$/gmu;
   private static readonly FRAME_PREFIX: string = "\n    at ";
   private static readonly MAP_EXTENSION: string = ".map";
   private static readonly UNNAMED: string = "<error>";
 
   private readonly maps: Map<string, SourceMap | null> = new Map();
+  private readonly write: ErrorConstructor["prepareStackTrace"] | undefined;
+
+  public constructor(write?: ErrorConstructor["prepareStackTrace"]) {
+    this.write = write;
+  }
 
   public static install(target: ErrorConstructor): void {
-    const stacks = new SourceStacks();
+    const stacks = new SourceStacks(target.prepareStackTrace);
     target.prepareStackTrace = (error, sites) => stacks.format(error, sites);
   }
 
-  public format(error: unknown, sites: readonly unknown[]): string {
-    const head = SourceStacks.describe(error);
-    const frames = sites.map(t => `${SourceStacks.FRAME_PREFIX}${String(t)}`).join(String.empty);
+  public format(error: Error, sites: NodeJS.CallSite[]): string {
+    const written = this.tryWrite(error, sites);
+    const plain = Object.isString(written) ? written : SourceStacks.join(error, sites);
     try {
-      return head + frames.replaceAll(SourceStacks.FRAME, (place: string, file: string, line: string, column: string) => this.locate(place, file, Number(line), Number(column)));
+      return plain.replaceAll(SourceStacks.FRAMES, t =>
+        t.replaceAll(SourceStacks.FRAME, (place: string, file: string, line: string, column: string) => this.locate(place, file, Number(line), Number(column))));
     }
     catch {
-      return head + frames;
+      return plain;
     }
+  }
+
+  private static join(error: Error, sites: readonly NodeJS.CallSite[]): string {
+    return SourceStacks.describe(error) + sites.map(t => `${SourceStacks.FRAME_PREFIX}${String(t)}`).join(String.empty);
   }
 
   private static describe(error: unknown): string {
@@ -59,6 +70,15 @@ export class SourceStacks {
         mappings: map.readString("mappings"),
         sourceRoot: String.empty
       });
+    }
+    catch {
+      return null;
+    }
+  }
+
+  private tryWrite(error: Error, sites: NodeJS.CallSite[]): unknown {
+    try {
+      return this.write?.(error, sites);
     }
     catch {
       return null;

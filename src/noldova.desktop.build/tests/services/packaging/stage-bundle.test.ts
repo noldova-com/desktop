@@ -106,9 +106,33 @@ export class StageBundleTests {
     await StageBundleTests.checkLeftAsync(new Map([["package.json", manifest], ["other.js", "export const a = 1;\n"]]), "its package.json exports files it doesn't hold: index.js");
     await StageBundleTests.checkLeftAsync(new Map([["package.json", manifest], ["index.js", "export const a = t => import(`./${t}`);\n"]]),
       "the build can't follow how these files find others at run time: index.js");
+    for (const name of ["`./${t}.worker.js`", "`${t}.js?v=1`", "\"./\" + t + \".worker.js\""])
+      await StageBundleTests.checkLeftAsync(new Map([["package.json", manifest], ["index.js", `export const a = t => new URL(${name}, "file:///");\n`]]),
+        "the build can't follow how these files find others at run time: index.js");
+    await StageBundleTests.checkLeftAsync(new Map([["package.json", manifest.replace("\"./index.js\"", "{ \".\": \"./index.js\", \"./services/*\": \"./services/*\" }")],
+      ["index.js", "export const a = 1;\n"], ["services/own.js", "export const b = 1;\n"]]), "its package.json exports code files by a pattern: services/*");
     await StageBundleTests.checkLeftAsync(new Map([["package.json", manifest], ["index.js", "export { a } from \"./gone.js\";\n"]]), "its code can't be bundled: ");
     await StageBundleTests.checkLeftAsync(new Map([["package.json", manifest], ["index.js", "import \"./own.js\";\n"], ["own.js", "globalThis.own = 1;\n"]]),
       "other code imports files that must stay as they are: own.js", new Set([`${StageBundleTests.UP}/own.js`]));
+  }
+
+  @TestMethod
+  public async keepsAFileInItsPlaceHoweverItsNameIsWrittenAndWhicheverPackageNamesIt(): Promise<void> {
+    const names = ["\"./a.worker\" + end", "`./b.worker${end}`", "\"./c.worker.js?v=1\"", "'./d.worker.js#e'", "\"/deep/f.worker.js\""];
+    const workers = ["a", "b", "c", "d", "f", "other", "plain"].map(t => `${t}.worker.js`);
+    await using stage = await StageBundleTests.createStageAsync(new Map([[StageBundleTests.UP, new Map([
+      ["package.json", "{ \"name\": \"@noldova/up\", \"type\": \"module\", \"exports\": { \".\": \"./index.js\", \"./data/*\": \"./data/*.json\" } }"],
+      ["index.js", `${workers.map((t, index) => `import { value as v${index} } from "./${t}";\n`).join(String.empty)}export const all = [${workers.map((_, index) => `v${index}`).join(", ")}];\nexport const names = end => [${names.join(", ")}];\n`],
+      ...workers.map((t, index) => [t, `import { shared } from "./shared.js";\nexport const value = shared + ${index};\n`] as const),
+      ["shared.js", "export const shared = 1;\n"]
+    ])], [StageBundleTests.DOWN, new Map([["package.json", "{ \"name\": \"@noldova/down\", \"type\": \"module\", \"exports\": \"./index.js\" }"], ["index.js", "export const start = \"up/other.worker.js\";\n"]])]]));
+
+    const output = await StageBundleTests.bundleAsync(stage.path);
+    const kept = (await StageBundleTests.listAsync(stage.path, StageBundleTests.UP)).filter(t => t.endsWith(".worker.js"));
+
+    Assert.isTrue(output.includes("Bundled @noldova/up: 9 code files are now "), output);
+    Assert.areEqual(JSON.stringify(workers.filter(t => t !== "plain.worker.js")), JSON.stringify(kept));
+    Assert.areEqual("1,2,3,4,5,6,7", await StageBundleTests.runAsync(stage.path, "import { all } from \"@noldova/up\"; console.log(all.join());"));
   }
 
   @TestMethod
@@ -138,7 +162,7 @@ export class StageBundleTests {
 
   @TestMethod
   public followsAnImportOfAFileThatIsNotCode(): void {
-    const code = new PackageCode(new Map([["index.js", "import data from \"./data.json\";"]]), new Map([["index.js", ["data.json"]]]), ["index.js"]);
+    const code = new PackageCode(new Map([["index.js", "import data from \"./data.json\";"]]), new Map([["index.js", ["data.json"]]]), ["index.js"], new Set());
 
     Assert.areEqual(JSON.stringify(["index.js", "data.json"]), JSON.stringify([...code.reach(code.listEntries())]));
   }

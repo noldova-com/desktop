@@ -18,13 +18,16 @@ import { CodePointComparer } from "@noldova/context.text";
 import type { BundledPackage } from "../../models/packaging/bundled-package.ts";
 import { Resources } from "../../resources.ts";
 import { PackageBundle } from "./package-bundle.ts";
+import { PackageCode } from "./package-code.ts";
 
 export class StageBundle {
   private static readonly STACKS: string = fileURLToPath(new URL(`${Resources.sourceStacksEntryName}${path.extname(import.meta.filename)}`, import.meta.url));
 
   public static async bundleAsync(stage: string, unpacked: ReadonlySet<string>, output: Writable): Promise<readonly BundledPackage[]> {
     const names = await StageBundle.listNamesAsync(path.join(stage, Resources.nodeModulesFolder, Resources.noldovaScope));
-    const packages = await Promise.all(names.map(t => new PackageBundle(stage, t, unpacked).bundleAsync()));
+    const bundles = names.map(t => new PackageBundle(stage, t, unpacked));
+    const named = PackageCode.listNamed((await Promise.all(bundles.map(t => t.readAsync()))).flat());
+    const packages = await Promise.all(bundles.map(t => t.bundleAsync(named)));
     const { build } = await import("esbuild");
     await build({ entryPoints: [StageBundle.STACKS], outfile: path.join(stage, Resources.sourceStacksFile), bundle: true, format: "esm", platform: "node", target: "esnext", packages: "external",
       legalComments: "inline", logLevel: "silent" });

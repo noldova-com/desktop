@@ -28,6 +28,7 @@ export class PackageBundle {
   private readonly name: string;
   private readonly folder: string;
   private readonly unpacked: ReadonlySet<string>;
+  private readonly texts: Map<string, string> = new Map();
 
   public constructor(stage: string, name: string, unpacked: ReadonlySet<string>) {
     this.stage = stage;
@@ -46,18 +47,25 @@ export class PackageBundle {
       throw new BuildException(Resources.formatBundleEntriesLost(name, lost));
   }
 
-  public async bundleAsync(): Promise<BundledPackage> {
-    const files = await this.listCodeAsync();
-    const exported = PackageBundle.listTargets(JsonReader.parse(await TextFile.readAsync(path.join(this.folder, Resources.packageManifestFileName))));
+  public async readAsync(): Promise<readonly string[]> {
+    for (const file of await this.listCodeAsync())
+      this.texts.set(file, await TextFile.readAsync(path.join(this.folder, file)));
+    return [...this.texts.values()];
+  }
+
+  public async bundleAsync(named: ReadonlySet<string>): Promise<BundledPackage> {
+    const files = [...this.texts.keys()];
+    const targets = PackageBundle.listTargets(JsonReader.parse(await TextFile.readAsync(path.join(this.folder, Resources.packageManifestFileName))));
+    const open = targets.filter(t => t.includes(Resources.nameContinues) && files.some(u => Resources.formatTargetPattern(t).test(u)));
+    if (open.length > 0)
+      return this.leave(files, Resources.formatBundleEntriesOpen(open));
+    const exported = targets.filter(t => !t.includes(Resources.nameContinues) && Resources.codeFilePattern.test(t));
     if (exported.length === 0)
       return this.leave(files, Resources.bundleNoEntries);
     const missing = exported.filter(t => !files.includes(t));
     if (missing.length > 0)
       return this.leave(files, Resources.formatBundleEntriesMissing(missing));
-    const texts = new Map<string, string>();
-    for (const file of files)
-      texts.set(file, await TextFile.readAsync(path.join(this.folder, file)));
-    const unknown = [...texts].filter(([, text]) => Resources.moduleFieldPattern.test(text)).map(([file]) => file);
+    const unknown = [...this.texts].filter(([, text]) => Resources.moduleFieldPattern.test(text)).map(([file]) => file);
     if (unknown.length > 0)
       return this.leave(files, Resources.formatBundleFieldsUnknown(unknown));
 
@@ -69,7 +77,7 @@ export class PackageBundle {
     catch (error) {
       return this.leave(files, Resources.formatBundleUnreadable(error));
     }
-    const code = new PackageCode(texts, PackageBundle.readImports(graph), exported);
+    const code = new PackageCode(this.texts, PackageBundle.readImports(graph), exported, named);
     const entries = code.listEntries();
     const bundled = code.reach(entries);
     const fixed = [...bundled].filter(t => this.unpacked.has(this.locateInStage(t)) || path.extname(t) !== Resources.scriptFileExtension);
@@ -77,7 +85,7 @@ export class PackageBundle {
       return this.leave(files, Resources.formatBundleFilesFixed(fixed));
 
     const banner = PackageNaming.isContext(this.name) ? String.empty : Resources.bundleBanner;
-    const result = await build({ ...this.createOptions(entries), banner: { js: banner }, define: Resources.moduleAddressDefines, plugins: [this.createAddresses(texts)], metafile: true, write: false });
+    const result = await build({ ...this.createOptions(entries), banner: { js: banner }, define: Resources.moduleAddressDefines, plugins: [this.createAddresses()], metafile: true, write: false });
     PackageBundle.verify(this.name, result.metafile, entries);
     for (const file of new Set([...bundled, ...code.listEmpty()]))
       for (const old of [file, `${file}${Resources.sourceMapExtension}`])
@@ -96,7 +104,7 @@ export class PackageBundle {
   private static listTargets(manifest: JsonReader): readonly string[] {
     const fields = manifest.toJson();
     const targets = [fields[Resources.manifestExportsField], fields[Resources.manifestBinField]].flatMap(t => PackageBundle.listTexts(t));
-    return [...new Set(targets.filter(t => Resources.codeFilePattern.test(t)).map(t => path.posix.normalize(t)))];
+    return [...new Set(targets.map(t => path.posix.normalize(t)))];
   }
 
   private static listTexts(value: JsonValue | undefined): readonly string[] {
@@ -131,13 +139,13 @@ export class PackageBundle {
     };
   }
 
-  private createAddresses(texts: ReadonlyMap<string, string>): Plugin {
+  private createAddresses(): Plugin {
     return {
       name: Resources.bundleAddressesPlugin,
       setup: build => {
         build.onLoad({ filter: Resources.codeFilePattern }, ({ path: file }) => {
           const place = path.relative(this.folder, file).split(path.sep).join(Resources.pathSegmentSeparator);
-          const text = texts.get(place);
+          const text = this.texts.get(place);
           return Object.isUndefined(text) || !Resources.moduleAddressPattern.test(text) ? null
             : { contents: Resources.formatModuleAddresses(this.name, place, text), loader: "js", resolveDir: path.dirname(file) };
         });
