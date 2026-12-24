@@ -230,16 +230,17 @@ function zoomFirstViewAsync(mainProcess: MainProcessFixture, factor: number): Pr
 }
 
 function inputPastTheWindowAsync(mainProcess: MainProcessFixture, windowX: number, windowY: number, inputs: readonly PastInput[], frameX: number, frameY: number, moved: number): Promise<void> {
-  return mainProcess.application.evaluate(({ webContents }, [left, top, sent, originX, originY, shift]) => {
+  return mainProcess.application.evaluate(({ BrowserWindow, webContents }, [left, top, sent, originX, originY, shift]) => {
     const all = webContents.getAllWebContents();
     const shell = all.find(t => t.getType() === "window");
     const [guest] = all.filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    if (shell === undefined || guest === undefined)
+    const bounds = shell === undefined ? undefined : BrowserWindow.fromWebContents(shell)?.getContentBounds();
+    if (shell === undefined || guest === undefined || bounds === undefined)
       throw new Error("The window has no page or no view.");
     void shell.executeJavaScript(`(() => { const until = performance.now() + 300; while (performance.now() < until) continue; Object.assign(document.querySelector("webview").style, { position: "relative", left: "${String(shift)}px" }); })()`);
     for (const input of sent) {
       const { type, button, clickCount } = input;
-      const at = { type, button, clickCount, globalX: 100 + left + input.x, globalY: 100 + top + input.y };
+      const at = { type, button, clickCount, globalX: bounds.x + left + input.x, globalY: bounds.y + top + input.y };
       if (input.isWindows)
         shell.sendInputEvent({ ...at, x: left + input.x, y: top + input.y });
       else
@@ -263,33 +264,21 @@ function holdAnswersAsync(mainProcess: MainProcessFixture): Promise<void> {
   });
 }
 
-function holdAnswersUntilAgentsPressAsync(mainProcess: MainProcessFixture): Promise<void> {
+function holdSentReleaseAsync(mainProcess: MainProcessFixture): Promise<void> {
   return mainProcess.application.evaluate(({ webContents }) => {
     const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    const shell = guest?.hostWebContents;
-    if (guest === undefined || !shell)
+    if (guest === undefined)
       throw new Error("The window has no view.");
     const { promise, resolve } = Promise.withResolvers<void>();
-    const run = shell.executeJavaScript.bind(shell);
     const send = guest.debugger.sendCommand.bind(guest.debugger);
-    const waiting = new Set<string>();
-    Object.assign(globalThis, { isAnswerHeld: false });
-    shell.executeJavaScript = async (code: string): Promise<unknown> => {
-      waiting.add(code);
-      const answer: unknown = await run(code);
-      waiting.delete(code);
-      Object.assign(globalThis, { isAnswerHeld: waiting.size === 0 });
-      await promise;
-      return answer;
-    };
-    guest.debugger.sendCommand = (method, params, session) => {
-      const sent = send(method, params, session);
-      if (method === "Input.dispatchMouseEvent") {
+    Object.assign(globalThis, { isReleaseHeld: false, letReleaseGo: resolve });
+    guest.debugger.sendCommand = async (method, params, session): Promise<unknown> => {
+      if (method === "Input.dispatchMouseEvent" && Reflect.get(Object(params), "type") === "mouseReleased") {
         guest.debugger.sendCommand = send;
-        shell.executeJavaScript = run;
-        resolve();
+        Object.assign(globalThis, { isReleaseHeld: true });
+        await promise;
       }
-      return sent;
+      return await send(method, params, session);
     };
   });
 }
@@ -1683,7 +1672,7 @@ test.describe("web views", () => {
       }
     });
 
-  test("an agent's click and the person's held one that the app sends on in the same moment both reach the page, each at its own point", async ({ mainProcess }) => {
+  test("an agent's click made while a click of the person is held reaches the page after it, each at its own point", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();
     try {
@@ -1705,14 +1694,57 @@ test.describe("web views", () => {
         throw new Error("The page's view has no box.");
       expect(await runInFirstViewAsync(mainProcess, "globalThis.got = []; for (const type of ['mousedown', 'mouseup']) addEventListener(type, event => globalThis.got.push(`${type} ${event.clientX}`)); true")).toBe(true);
 
-      await holdAnswersUntilAgentsPressAsync(mainProcess);
+      await holdAnswersAsync(mainProcess);
       const left = Math.ceil(box.x);
       const top = Math.ceil(box.y);
       await inputPastTheWindowAsync(mainProcess, left, top, [new PastInput(true, "mouseUp", 5 - left, 5 - top), new PastInput(false, "mouseDown", 30, 50), new PastInput(false, "mouseUp", 30, 50)], 0, 0, 0);
-      await expect.poll(() => mainProcess.application.evaluate(() => Reflect.get(globalThis, "isAnswerHeld"))).toBe(true);
-      await requestAsync(window, "pages.click", { view: 0, x: 60, y: 120 });
+      const clicking = requestAsync(window, "pages.click", { view: 0, x: 60, y: 120 });
+      await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.got.join()")).toBe(String.empty);
+      await letAnswersGoAsync(mainProcess);
+      await clicking;
 
-      await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.got.toSorted().join()")).toBe("mousedown 30,mousedown 60,mouseup 30,mouseup 60");
+      await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.got.join()")).toBe("mousedown 30,mouseup 30,mousedown 60,mouseup 60");
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("the person's next click reaches the page at its own point, after the one before it, though it comes before the release the app sends on has gone in", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/pressed` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Pressed");
+      const box = await readViewBoxAsync(window);
+      if (box === null)
+        throw new Error("The page's view has no box.");
+      const left = Math.ceil(box.x);
+      const top = Math.ceil(box.y);
+      await readFirstViewAsync(mainProcess, "addEventListener('pointermove', () => { globalThis.isPointed = true; }); 0");
+      let moves = 0;
+      await expect(async () => {
+        moves += 1;
+        await window.mouse.move(left + 8 + moves % 2, top + 20);
+        expect(await readFirstViewAsync(mainProcess, "globalThis.isPointed === true")).toBe(true);
+      }).toPass({ timeout: 20000 });
+
+      await holdSentReleaseAsync(mainProcess);
+      await inputPastTheWindowAsync(mainProcess, left, top, [new PastInput(true, "mouseUp", 5 - left, 5 - top), new PastInput(false, "mouseDown", 8, 20), new PastInput(false, "mouseUp", 8, 20)], 0, 0, 0);
+      await expect.poll(() => mainProcess.application.evaluate(() => Reflect.get(globalThis, "isReleaseHeld"))).toBe(true);
+      await inputPastTheWindowAsync(mainProcess, left, top, [new PastInput(false, "mouseDown", 48, 20), new PastInput(false, "mouseUp", 48, 20)], 0, 0, 0);
+      await mainProcess.application.evaluate(() => {
+        Reflect.get(globalThis, "letReleaseGo")();
+      });
+
+      await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.got.join()")).toBe("mousedown 8,20,mouseup 8,20,click 8,20,mousedown 48,20,mouseup 48,20,click 48,20");
     }
     finally {
       await stopServerAsync(server);

@@ -11,6 +11,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import type { IWebViewInput, IWebViewMouseEvent, IWebViewPointerEvent } from "@noldova/desktop.electron";
 
 import { FakePressTarget } from "../fixtures/fake-press-target.fixture.js";
+import { WebViewAgentTurn } from "../../src/models/web-view-agent-turn.js";
 import { WebViewPressOrder } from "../../src/services/web-view-press-order.js";
 
 @TestClass
@@ -18,6 +19,7 @@ export class WebViewPressOrderTests {
   private readonly limits: PromiseWithResolvers<void>[] = [];
   private readonly answers: PromiseWithResolvers<unknown>[] = [];
   private readonly sent: string[] = [];
+  private readonly turns: string[] = [];
   private readonly view: FakePressTarget = new FakePressTarget(7, this.sent);
   private readonly order: WebViewPressOrder = new WebViewPressOrder((_milliseconds, signal) => {
     const limit = Promise.withResolvers<void>();
@@ -36,7 +38,7 @@ export class WebViewPressOrderTests {
   }
 
   @TestMethod
-  public sendsADoubleClickInOrderWhenTheWindowGotBothPressesAndThePageBothReleases(): void {
+  public async sendsADoubleClickInOrderWhenTheWindowGotBothPressesAndThePageBothReleases(): Promise<void> {
     this.window("mouseDown", 1);
     this.hold("mouseUp", 1);
     this.window("mouseDown", 2);
@@ -44,15 +46,17 @@ export class WebViewPressOrderTests {
     this.relay("mouseDown", 1);
     const first = this.sent.length;
     this.relay("mouseDown", 2);
+    await this.settleAsync();
 
     Assert.areEqual("2|mouseDown 1,mouseUp 1,mouseDown 2,mouseUp 2", [first, this.sent.map(t => `${t.split(" ")[0]} ${t.split(" ")[3]}`).join(",")].join("|"));
   }
 
   @TestMethod
-  public sendsADragsMovesAfterItsPressWithTheButtonHeldAndWhatFollowsAfterThem(): void {
+  public async sendsADragsMovesAfterItsPressWithTheButtonHeldAndWhatFollowsAfterThem(): Promise<void> {
     this.window("mouseDown");
     const held = [this.hold("mouseMove", 0, "none"), this.hold("mouseMove", 0, "left", 30), this.hold("mouseUp", 1, "left", 40), this.hold("mouseMove", 0, "none", 50), this.hold("mouseEnter")];
     this.relay("mouseDown");
+    await this.settleAsync();
     const isHeldAfter = this.hold("mouseMove");
 
     Assert.areEqual("false,true,true,true,false,false|mouseDown 10,20 left 1 shift,mouseMove 30,20 left 0 shift+leftbuttondown,mouseUp 40,20 left 1 shift,mouseMove 50,20 left 0 shift",
@@ -78,10 +82,11 @@ export class WebViewPressOrderTests {
     this.window("mouseDown");
     this.hold("mouseUp");
     this.relay("mouseDown");
+    await this.settleAsync();
     this.window("mouseDown");
     this.hold("mouseDown");
     this.hold("mouseUp");
-    this.limits.at(1)?.resolve();
+    this.limits.at(-1)?.resolve();
     await this.settleAsync();
     this.window("mouseDown");
     this.hold("mouseUp");
@@ -243,6 +248,79 @@ export class WebViewPressOrderTests {
   }
 
   @TestMethod
+  @TestData("ended")
+  @TestData("failed")
+  @TestData("unanswered")
+  public async holdsWhatFollowsInAViewUntilWhatItSentThereHasGoneInAndNothingInAnotherView(end: string): Promise<void> {
+    const ending = Promise.withResolvers<void>();
+    this.view.ending = ending.promise;
+    this.window("mouseDown");
+    this.hold("mouseUp");
+    this.relay("mouseDown");
+    const held = [this.hold("mouseDown", 1, "left", 30), this.hold("mouseUp", 1, "left", 30),
+      this.order.hold(new FakePressTarget(8, this.sent), WebViewPressOrderTests.input("mouseUp", 1, "left", 60))];
+    this.window("mouseUp", 1, "right");
+    await this.answerAsync(1);
+    const early = this.sent.length;
+    if (end === "ended")
+      ending.resolve();
+    else if (end === "failed")
+      ending.reject(new Error("The page is gone."));
+    else
+      await this.elapseAsync();
+    await this.elapseAsync();
+    const isHeldAfter = this.hold("mouseUp");
+
+    Assert.areEqual("true,true,false|2|mouseDown 10,mouseUp 10,mouseDown 30,mouseUp 30|false",
+      [held.join(","), early, this.sent.map(t => t.split(",")[0]).join(","), isHeldAfter].join("|"));
+  }
+
+  @TestMethod
+  @TestData("relayed", 10, "mouseDown,mouseUp")
+  @TestData("relayed", 50, "mouseDown")
+  @TestData("held", 10, "mouseDown,mouseUp")
+  @TestData("held", 50, "mouseDown")
+  public async dropsAReleaseThatCameWhileItsPressWasOnItsWayWhenThePressCameToAnotherPoint(press: string, x: number, expected: string): Promise<void> {
+    const ending = Promise.withResolvers<void>();
+    this.view.ending = ending.promise;
+    this.window("mouseDown", 1, press === "held" ? "right" : "left");
+    if (press === "held")
+      this.hold("mouseDown");
+    else
+      this.hold("mouseMove", 0);
+    if (press === "held")
+      await this.answerAsync(0);
+    else
+      this.relay("mouseDown");
+    this.hold("mouseUp");
+    this.view.sources[0]?.takes(WebViewPressOrderTests.input("mouseDown", 1, "left", x));
+    ending.resolve();
+    await this.settleAsync();
+
+    Assert.areEqual(expected, this.sent.map(t => t.split(" ")[0]).filter(t => t !== "mouseMove").join(","));
+  }
+
+  @TestMethod
+  public async letsAnAgentsInputTakeItsTurnOnceNothingWaitsInItsView(): Promise<void> {
+    const other = new FakePressTarget(8, this.sent);
+    const ending = Promise.withResolvers<void>();
+    this.view.ending = ending.promise;
+    this.turn(this.view, "free");
+    this.window("mouseDown", 1, "right");
+    this.hold("mouseDown");
+    this.turn(this.view, "mine");
+    this.turn(other, "others");
+    this.hold("mouseUp");
+    await this.answerAsync(0);
+    this.turn(other, "later");
+    const early = this.turns.join(",");
+    ending.resolve();
+    await this.settleAsync();
+
+    Assert.areEqual("free,others,later|free,others,later,mine|mouseDown,mouseUp", [early, this.turns.join(","), this.sent.map(t => t.split(" ")[0]).join(",")].join("|"));
+  }
+
+  @TestMethod
   public holdsNothingWhileTheWindowOnlyHeardThePointerMove(): void {
     this.window("mouseMove");
 
@@ -263,6 +341,15 @@ export class WebViewPressOrderTests {
 
   private holdInFrame(view: FakePressTarget): void {
     this.order.hold(view, { ...WebViewPressOrderTests.input("mouseUp", 1, "left", 5), y: 5, globalX: 515, globalY: 665 });
+  }
+
+  private async elapseAsync(): Promise<void> {
+    this.limits.forEach(t => t.resolve());
+    await this.settleAsync();
+  }
+
+  private turn(view: FakePressTarget, name: string): void {
+    this.order.takeTurn(new WebViewAgentTurn(view, true, () => void this.turns.push(name), () => void this.turns.push(`refused ${name}`)));
   }
 
   private relay(type: IWebViewMouseEvent["type"], clickCount: number = 1): void {

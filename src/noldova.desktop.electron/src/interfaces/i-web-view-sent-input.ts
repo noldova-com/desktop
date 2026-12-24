@@ -10,5 +10,6 @@ import type { IWebViewPointerEvent } from "./i-web-view-pointer-event.js";
 
 export interface IWebViewSentInput {
   drop(): void;
+  isOnScreenAt(input: IWebViewPointerEvent): boolean;
   takes(input: IWebViewPointerEvent): boolean;
 }

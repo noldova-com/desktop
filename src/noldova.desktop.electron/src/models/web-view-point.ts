@@ -18,7 +18,15 @@ export class WebViewPoint {
     this.y = y;
   }
 
+  public isOnScreenAt(input: IWebViewPointerEvent): boolean {
+    return Object.isUndefined(input.globalX) || Object.isUndefined(input.globalY) || this.isNear(input.globalX, input.globalY);
+  }
+
   public isAt(input: IWebViewPointerEvent): boolean {
-    return Math.max(Math.abs(input.x - this.x), Math.abs(input.y - this.y)) <= Resources.pointTolerance;
+    return this.isNear(input.x, input.y);
+  }
+
+  private isNear(x: number, y: number): boolean {
+    return Math.max(Math.abs(x - this.x), Math.abs(y - this.y)) <= Resources.pointTolerance;
   }
 }

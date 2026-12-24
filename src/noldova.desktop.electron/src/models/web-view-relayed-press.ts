@@ -36,6 +36,10 @@ export class WebViewRelayedPress implements IWebViewSentInput {
     this.press.drop(this.view);
   }
 
+  public isOnScreenAt(input: IWebViewPointerEvent): boolean {
+    return this.press.isOnScreenAt(input);
+  }
+
   public takes(input: IWebViewPointerEvent): boolean {
     return this.press.isTakenAt(this.view, input);
   }

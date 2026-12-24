@@ -60,6 +60,10 @@ export class WebViewHeldMouse implements IWebViewHeldPress, IWebViewSentInput {
     return this.view === view && this.onScreen.type === Resources.mouseDownType && this.onScreen.button === button;
   }
 
+  public isOnScreenAt(input: IWebViewPointerEvent): boolean {
+    return new WebViewPoint(this.onScreen.x, this.onScreen.y).isOnScreenAt(input);
+  }
+
   public takes(input: IWebViewPointerEvent): boolean {
     if (!new WebViewPoint(this.inPage.x, this.inPage.y).isAt(input))
       this.drop();

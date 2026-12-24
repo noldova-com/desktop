@@ -12,5 +12,5 @@ import type { IWebViewSentInput } from "./i-web-view-sent-input.js";
 export interface IWebViewPressTarget {
   readonly contentsId: number | null;
 
-  sendMouse(event: IWebViewMouseEvent, source: IWebViewSentInput | null): void;
+  sendMouseAsync(event: IWebViewMouseEvent, source: IWebViewSentInput | null): Promise<void>;
 }
