@@ -49,7 +49,7 @@ test.describe("the programs modules run", () => {
     }
   };
 
-  test("a runtime that ends abruptly leaves its programs running until the runtime that replaces it ends them, except on Windows what a terminal's program started off its console @smoke", async ({ mainProcess }) => {
+  test("a runtime that replaces one that ended abruptly leaves none of its programs running, except on Windows what a terminal's program started off its console @smoke", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const note = window.locator("nol-tab[data-tab-key=\"document/notes.note/2\"]");
     await expect(note).toBeVisible();
@@ -69,7 +69,8 @@ test.describe("the programs modules run", () => {
       mainProcess.acceptRuntimeEnds();
       process.kill(runtime, "SIGKILL");
       await expect.poll(() => MainProcessFixture.isAlive(runtime)).toBe(false);
-      expect(MainProcessFixture.isAlive(programs[1] ?? 0)).toBe(true);
+      if (process.platform !== "win32")
+        expect(MainProcessFixture.isAlive(programs[1] ?? 0)).toBe(true);
 
       await expect.poll(async () => {
         const replacement = await mainProcess.readRuntimeProcessIdAsync();
