@@ -1046,7 +1046,7 @@ export class NodePtyTerminalsTests {
       Start-Sleep -Seconds 60`);
     await writeFile(path.join(folder.path, "lines.txt"), `${"line\r\n".repeat(500)}the last line\r\n`);
     const terminal = await ProcessSupervisorFixture.create(settings).startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE,
-      NodePtyTerminalsTests.requestLine(folder.path, "/d /q /k", {}));
+      NodePtyTerminalsTests.requestLine(folder.path, "/d /q /k", { TEMP: folder.path, TMP: folder.path }));
     const output = NodePtyTerminalsTests.collect(terminal);
     let program = 0;
     try {
