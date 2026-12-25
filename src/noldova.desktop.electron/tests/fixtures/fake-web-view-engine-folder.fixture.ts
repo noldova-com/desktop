@@ -24,8 +24,9 @@ export class FakeWebViewEngineFolder implements IWebViewEngineFolder {
     return this.readFolder();
   }
 
-  public keepApart(): void {
+  public keepApartAsync(): Promise<void> {
     this.path ??= "engine";
+    return Promise.resolve();
   }
 
   public list(): readonly string[] {

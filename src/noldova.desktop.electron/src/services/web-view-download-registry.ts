@@ -98,8 +98,8 @@ export class WebViewDownloadRegistry {
     });
   }
 
-  public keepApart(): void {
-    this.engineFolder.keepApart();
+  public keepApartAsync(): Promise<void> {
+    return this.engineFolder.keepApartAsync();
   }
 
   public async clearRefusedAsync(): Promise<void> {

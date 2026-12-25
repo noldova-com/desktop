@@ -70,6 +70,28 @@ export class WebViewDownloadEngineFilesTests {
   }
 
   @TestMethod
+  public async leavesTheEnginesFolderAsItIsOnWindowsWhenItsOwnCannotBeProtected(): Promise<void> {
+    const profile = await FolderCreation.createTemporaryAsync("desktop-engine-files-");
+    try {
+      const fake = new FakeElectron();
+      fake.app.sessionData = profile;
+      const environment = new FakeMainProcessEnvironment("win32");
+      environment.webViews = new Map([["browser", WebViewDeclaration.fromJson({ methods: [], events: [] })]]);
+      const electron = await MainProcessStartFixture.startReadyAsync("win32", new FakeRuntimeLauncher(), fake, new FakeDeviceIdentity(), environment);
+
+      const opened = await electron.ipcMain.invoke("desktop:webViewOpen", MainProcessStartFixture.trustedEvent("win32"), "browser", { name: "browser.pane" },
+        "workspace-1", null, undefined);
+
+      Assert.isFalse(Object.isNull(opened));
+      Assert.areEqual("Downloads", electron.app.downloads);
+      Assert.isTrue(environment.errors.includes("since the app's own folder can't be used: ") && environment.errors.includes("SystemRoot is not set"), environment.errors);
+    }
+    finally {
+      await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
   public async removesWhatIsStillThereAWhileAfterEachRefusal(): Promise<void> {
     await WebViewDownloadEngineFilesTests.runAsync(async downloads => {
       const { engineFolder, registry } = downloads;
@@ -189,7 +211,7 @@ export class WebViewDownloadEngineFilesTests {
     const folder = await FolderCreation.createTemporaryAsync("desktop-engine-files-");
     const downloads = new WebViewDownloadsFixture(folder, { statfs: t => read(String(t)) });
     try {
-      downloads.registry.keepApart();
+      await downloads.registry.keepApartAsync();
       const item = new FakeWebViewDownloadItem();
       downloads.start(item, choice === "Ask" ? WebViewDownloads.Ask : WebViewDownloads.ToDownloads);
       if (isInPlace)

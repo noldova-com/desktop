@@ -105,16 +105,44 @@ async function locateEngineFolderAsync(mainProcess: MainProcessFixture): Promise
   return path.join(await mainProcess.application.evaluate(({ app }) => app.getPath("sessionData")), "downloads");
 }
 
+async function runSystemAsync(program: string, args: readonly string[]): Promise<string> {
+  return (await promisify(execFile)(path.join(process.env["SystemRoot"] ?? String.empty, "System32", program), [...args])).stdout;
+}
+
+async function readAccessAsync(target: string, root: string): Promise<string> {
+  const saved = path.join(root, "access.txt");
+  await runSystemAsync("icacls.exe", [target, "/save", saved]);
+  return readFile(saved, "utf16le");
+}
+
+async function openToGuestsAsync(engine: string, root: string): Promise<void> {
+  if (process.platform !== "win32")
+    return;
+  await mkdir(engine, { recursive: true });
+  await runSystemAsync("icacls.exe", [path.dirname(engine), "/grant", "*S-1-5-32-546:(OI)(CI)(RX)"]);
+  expect(await readAccessAsync(engine, root)).toContain(";BG)");
+}
+
+async function expectAccessOfFolderAsync(file: string, root: string): Promise<void> {
+  if (process.platform !== "win32")
+    return;
+  const beside = path.join(path.dirname(file), "beside.txt");
+  await writeFile(beside, "beside");
+  const [actual, expected] = [await readAccessAsync(file, root), await readAccessAsync(beside, root)].map(t => t.match(/\([^)]*\)/gu));
+  await rm(beside);
+  expect(actual).not.toBeNull();
+  expect(actual).toEqual(expected);
+}
+
 async function expectPrivateAsync(engine: string, root: string): Promise<void> {
   if (process.platform !== "win32") {
     expect((await stat(engine)).mode & 0o777).toBe(0o700);
     return;
   }
-  const saved = path.join(root, "access.txt");
-  const system = path.join(process.env["SystemRoot"] ?? String.empty, "System32");
-  await promisify(execFile)(path.join(system, "icacls.exe"), [engine, "/save", saved]);
-  const person = /S-1-[0-9-]+/u.exec((await promisify(execFile)(path.join(system, "whoami.exe"), ["/user", "/fo", "csv", "/nh"])).stdout)?.[0] ?? String.empty;
-  const allowed = [...(await readFile(saved, "utf16le")).matchAll(/\(A;[^)]*;([^;)]+)\)/gu)].map(t => t[1] ?? String.empty);
+  const access = await readAccessAsync(engine, root);
+  const person = /S-1-[0-9-]+/u.exec(await runSystemAsync("whoami.exe", ["/user", "/fo", "csv", "/nh"]))?.[0] ?? String.empty;
+  const allowed = [...access.matchAll(/\(A;[^)]*;([^;)]+)\)/gu)].map(t => t[1] ?? String.empty);
+  expect(access).toContain("D:P");
   expect(person).not.toBe(String.empty);
   expect(allowed).toContain(person);
   expect(allowed.filter(t => ![person, "SY", "BA"].includes(t))).toEqual([]);
@@ -191,6 +219,7 @@ test.describe("web view downloads", () => {
     const calls = await asked.jsonValue();
     expect(calls.map(t => [t.slice(0, 5), path.basename(t)])).toEqual([["open ", "report.txt"], ["show ", "report (1).txt"]]);
     await expectMarkAsync(first);
+    await expectAccessOfFolderAsync(first, mainProcess.root);
     await mainProcess.checkpointAsync("web-view-downloads");
   });
 
@@ -214,6 +243,7 @@ test.describe("web view downloads", () => {
     expect(await offered.jsonValue()).toEqual([path.join(folder, "report.txt")]);
     await expect(download(window, "1")).toHaveAttribute("data-path", chosen);
     expect(await readFile(chosen, "utf8")).toBe("report");
+    await expectAccessOfFolderAsync(chosen, mainProcess.root);
     expect(await readdir(folder)).toEqual([]);
   });
 
@@ -341,8 +371,9 @@ test.describe("web view downloads", () => {
 
   test("a refused download never touches the downloads folder, and leaves nothing in the app's own, which only the person can read", async ({ mainProcess }) => {
     const window = mainProcess.window;
-    await openPageAsync(mainProcess, "Open the waiting page");
     const engine = await locateEngineFolderAsync(mainProcess);
+    await openToGuestsAsync(engine, mainProcess.root);
+    await openPageAsync(mainProcess, "Open the waiting page");
     await permitAsync(window, "Refuse");
     const seen = await mainProcess.application.evaluateHandle(({ webContents }, folders) => {
       const names: string[][] = [];

@@ -10,6 +10,7 @@ import { chmodSync, lstatSync, mkdirSync, readdirSync, rmSync, statSync } from "
 import { join } from "node:path";
 
 import "@noldova/context.core";
+import type { IFolderProtector } from "@noldova/desktop.runtime";
 
 import type { IApplicationHost } from "../interfaces/i-application-host.js";
 import type { IWebViewEngineFolder } from "../interfaces/i-web-view-engine-folder.js";
@@ -17,13 +18,16 @@ import { Resources } from "../resources.js";
 
 export class WebViewEngineFolder implements IWebViewEngineFolder {
   private readonly app: Pick<IApplicationHost, "getPath" | "setPath">;
+  private readonly protector: IFolderProtector | null;
   private readonly log: (text: string) => void;
+  private protection: Promise<void> | null = null;
   private own: string | null = null;
   private person: string = String.empty;
   private isFailureLogged: boolean = false;
 
-  public constructor(app: Pick<IApplicationHost, "getPath" | "setPath">, log: (text: string) => void) {
+  public constructor(app: Pick<IApplicationHost, "getPath" | "setPath">, protector: IFolderProtector | null, log: (text: string) => void) {
     this.app = app;
+    this.protector = protector;
     this.log = log;
   }
 
@@ -47,12 +51,15 @@ export class WebViewEngineFolder implements IWebViewEngineFolder {
     return named === this.own ? this.person : named;
   }
 
-  public keepApart(): void {
+  public async keepApartAsync(): Promise<void> {
     try {
-      const person = this.readPersonFolder();
       const folder = this.locate();
-      WebViewEngineFolder.prepare(folder);
-      if (this.app.getPath(Resources.downloadsPath) === this.own)
+      if (WebViewEngineFolder.prepare(folder))
+        this.protection = null;
+      this.protection ??= this.protectAsync(folder);
+      await this.protection;
+      const person = this.app.getPath(Resources.downloadsPath);
+      if (person === this.own)
         return;
       this.app.setPath(Resources.downloadsPath, folder);
       this.person = person;
@@ -62,6 +69,7 @@ export class WebViewEngineFolder implements IWebViewEngineFolder {
       if (!this.isFailureLogged)
         this.log(Resources.formatWebViewEngineFolderUnused(String(error)));
       this.isFailureLogged = true;
+      this.giveBack();
     }
   }
 
@@ -91,10 +99,24 @@ export class WebViewEngineFolder implements IWebViewEngineFolder {
     return join(this.app.getPath(Resources.sessionDataPath), Resources.webViewEngineFolder);
   }
 
-  private static prepare(folder: string): void {
-    if (!WebViewEngineFolder.isFolder(folder))
+  private async protectAsync(folder: string): Promise<void> {
+    await this.protector?.protectAsync(folder);
+  }
+
+  private giveBack(): void {
+    if (Object.isNull(this.own))
+      return;
+    if (this.app.getPath(Resources.downloadsPath) === this.own)
+      this.app.setPath(Resources.downloadsPath, this.person);
+    this.own = null;
+  }
+
+  private static prepare(folder: string): boolean {
+    const isNew = !WebViewEngineFolder.isFolder(folder);
+    if (isNew)
       mkdirSync(folder, { mode: Resources.webViewEngineFolderMode });
     chmodSync(folder, Resources.webViewEngineFolderMode);
+    return isNew;
   }
 
   private static isFolder(path: string): boolean {
