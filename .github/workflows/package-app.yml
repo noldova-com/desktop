@@ -624,13 +624,13 @@ jobs:
             npm run release:assets
           fi
 
-      - name: Read the product's name
+      - name: Read the product's name in its release files
         id: product
         timeout-minutes: 1
         working-directory: ${{ inputs.app-folder }}
         run: |
-          name=$(npm pkg get desktop.product.name)
-          echo "name=${name//\"/}" >> "$GITHUB_OUTPUT"
+          name=$(npm pkg get desktop.product.name | LC_ALL=C sed -E 's/[^A-Za-z0-9._-]//g; s/^[^A-Za-z0-9]+//')
+          echo "name=$name" >> "$GITHUB_OUTPUT"
 
       - name: Check the release files
         timeout-minutes: 1

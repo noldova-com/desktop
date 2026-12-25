@@ -850,6 +850,7 @@ export class Resources {
   public static readonly downloadProgressEvent: "download-progress" = "download-progress";
   public static readonly pendingUpdateFolder: string = "pending";
   public static readonly updaterCacheFolderField: string = "updaterCacheDirName";
+  public static readonly productFileNameDroppedPattern: RegExp = /^[^A-Za-z0-9]+|[^A-Za-z0-9._-]/g;
   public static readonly releaseVersionPattern: RegExp = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
   public static readonly updateVersionPattern: RegExp = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})(?:-internal\.(0|[1-9]\d{0,8}))?$/u;
   public static readonly sha512Algorithm: string = "sha512";
@@ -3154,11 +3155,11 @@ export class Resources {
   }
 
   public static formatPackageFile(productName: string, platform: string, architecture: string, extension: string): string {
-    return `${productName}-${platform}-${architecture}.${extension}`;
+    return `${productName.replace(Resources.productFileNameDroppedPattern, String.empty)}-${platform}-${architecture}.${extension}`;
   }
 
   public static formatReleasedPackageFile(productName: string, version: string, platform: string, architecture: string, extension: string): string {
-    return `${productName}-${version}-${platform}-${architecture}.${extension}`;
+    return `${productName.replace(Resources.productFileNameDroppedPattern, String.empty)}-${version}-${platform}-${architecture}.${extension}`;
   }
 
   public static formatUpdateCacheFolder(slug: string, installationId: string): string {

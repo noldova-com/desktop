@@ -34,7 +34,7 @@ class FieldRunner extends ProcessRunner {
 
 @TestClass
 export class DebianFieldsTests {
-  private static readonly FILE: string = "/work/out/Sample App-1.2.3-linux-x64.deb";
+  private static readonly FILE: string = "/work/out/SampleApp-1.2.3-linux-x64.deb";
 
   @TestMethod
   public async acceptsAPackageWithASummaryADescriptionAndItsLicenseAsync(): Promise<void> {

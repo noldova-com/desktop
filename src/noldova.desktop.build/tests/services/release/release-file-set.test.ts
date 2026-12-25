@@ -60,7 +60,7 @@ export class ReleaseFileSetTests {
 
     const error = await Assert.throwsAsync(() => new ReleaseFileSet(ReleaseFileSetTests.PRODUCT, ReleaseFileSetTests.VERSION, named).verifyAsync(folder.path), BuildException);
 
-    Assert.isTrue(error.message.includes("Missing: Sample App-0.0.2-macos-arm64"), error.message);
+    Assert.isTrue(error.message.includes("Missing: SampleApp-0.0.2-macos-arm64"), error.message);
     Assert.isTrue(error.message.includes("Not part of a release: none."), error.message);
   }
 
