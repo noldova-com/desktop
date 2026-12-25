@@ -74,6 +74,14 @@ export class WebViewOriginCheck {
     return !Object.isNull(url) && Resources.webViewSchemes.includes(url.protocol) && url.origin === text;
   }
 
+  public findLocalOrigin(url: string): string | null {
+    const parsed = url.length > Resources.webViewAddressLimit ? null : URL.parse(url);
+    if (Object.isNull(parsed) || (!Resources.webViewSchemes.includes(parsed.protocol) && !Resources.webViewSocketSchemes.has(parsed.protocol)))
+      return null;
+    const kind = WebViewOriginCheck.classifyHost(parsed);
+    return kind === WebAddressKind.Loopback || kind === WebAddressKind.Private ? WebViewOriginCheck.originOf(parsed) : null;
+  }
+
   public allowsRequest(url: string, allowed: readonly string[], allowPublicSockets: boolean = false): boolean {
     const parsed = url.length > Resources.webViewAddressLimit ? null : URL.parse(url);
     if (Object.isNull(parsed))
@@ -85,8 +93,7 @@ export class WebViewOriginCheck {
       return false;
     if (parsed.username.length > 0 || parsed.password.length > 0)
       return false;
-    const host = WebViewOriginCheck.plainHost(parsed.hostname);
-    const kind = isIP(host) !== 0 ? WebViewOriginCheck.classify(host) : WebViewOriginCheck.isLoopbackName(host) ? WebAddressKind.Loopback : WebAddressKind.Public;
+    const kind = WebViewOriginCheck.classifyHost(parsed);
     if (kind === WebAddressKind.LinkLocal || kind === WebAddressKind.Unspecified)
       return false;
     if (kind === WebAddressKind.Loopback && this.isNeverAllowed(parsed))
@@ -121,6 +128,13 @@ export class WebViewOriginCheck {
     const origin = WebViewOriginCheck.originOf(parsed);
     const isLocalHost = isIP(host) !== 0 || WebViewOriginCheck.isLoopbackName(host) || this.localOrigins.has(origin);
     return isLocalHost && allowed.includes(origin);
+  }
+
+  private static classifyHost(url: URL): WebAddressKind {
+    const host = WebViewOriginCheck.plainHost(url.hostname);
+    if (isIP(host) !== 0)
+      return WebViewOriginCheck.classify(host);
+    return WebViewOriginCheck.isLoopbackName(host) ? WebAddressKind.Loopback : WebAddressKind.Public;
   }
 
   private static originOf(url: URL): string {

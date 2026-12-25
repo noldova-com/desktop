@@ -61,6 +61,7 @@ export class FakeMainProcessEnvironment implements IMainProcessEnvironment {
   public elevation: boolean | Error = false;
   public elevationReads: number = 0;
   public partitioned: boolean | Error = false;
+  public localAddressModule: string | null = null;
 
   public constructor(platform: string, argv: readonly string[] = [], env: NodeJS.ProcessEnv = {}, homeFolder: string = "/home/person") {
     this.platform = platform;
@@ -122,6 +123,10 @@ export class FakeMainProcessEnvironment implements IMainProcessEnvironment {
     if (this.partitioned instanceof Error)
       throw this.partitioned;
     return this.partitioned;
+  }
+
+  public readLocalAddressModule(): string | null {
+    return this.localAddressModule;
   }
 
   public readWebViewsAsync(): Promise<ReadonlyMap<string, WebViewDeclaration>> {

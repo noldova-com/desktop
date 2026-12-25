@@ -15,6 +15,22 @@ export class WebViewOriginCheckTests {
   private static readonly ALLOWED: readonly string[] = ["https://example.com", "https://*.example.org", "http://localhost:4200", "http://192.168.1.2:8080", "https://local.test"];
 
   @TestMethod
+  @TestData("http://192.168.1.1/a?b=1", "http://192.168.1.1")
+  @TestData("https://127.0.0.1:8443/", "https://127.0.0.1:8443")
+  @TestData("http://localhost:3000/", "http://localhost:3000")
+  @TestData("ws://app.localhost:3000/live", "http://app.localhost:3000")
+  @TestData("http://[::1]:3000/", "http://[::1]:3000")
+  @TestData("http://169.254.169.254/", null)
+  @TestData("http://0.0.0.0/", null)
+  @TestData("http://router.local/", null)
+  @TestData("https://example.com/", null)
+  @TestData("file:///etc/hosts", null)
+  @TestData("not an address", null)
+  public findsTheOriginOfALocalAddressOnly(url: string, origin: string | null): void {
+    Assert.areEqual(origin, new WebViewOriginCheck().findLocalOrigin(url));
+  }
+
+  @TestMethod
   public publicNavigationRelaxesOnlyTheOriginMatchOfPagesAndFrames(): void {
     const check = new WebViewOriginCheck(["https://local.test"], [4200]);
 
@@ -171,6 +187,8 @@ export class WebViewOriginCheckTests {
     Assert.isFalse(check.allowsNavigation("http://127.0.0.1:4600/", allowed, false));
     Assert.isTrue(check.allowsRequest(`https://example.com/${"a".repeat(32768 - 20)}`, allowed));
     Assert.isFalse(check.allowsRequest(`https://example.com/${"a".repeat(32768 - 19)}`, allowed));
+    Assert.areEqual("http://127.0.0.1:3000", check.findLocalOrigin(`http://127.0.0.1:3000/${"a".repeat(32768 - 22)}`));
+    Assert.isNull(check.findLocalOrigin(`http://127.0.0.1:3000/${"a".repeat(32768 - 21)}`));
     Assert.isTrue(WebViewOriginCheck.isEntry(`https://${"ab.".repeat(10919)}com`));
     Assert.isFalse(WebViewOriginCheck.isEntry(`https://${"ab.".repeat(10919)}coms`));
     Assert.isTrue(WebViewOriginCheck.isSiteOrigin(`https://${"ab.".repeat(10919)}com`));
