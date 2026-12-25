@@ -27,7 +27,7 @@ export class ProtectedStorage {
   }
 
   public isProtectedAsync(): Promise<boolean> {
-    this.asked ??= this.askAsync().finally(() => {
+    this.asked ??= this.readKeyMarkAsync().then(t => !Object.isNull(t)).finally(() => {
       this.asked = null;
       this.limited = null;
     });
@@ -71,17 +71,5 @@ export class ProtectedStorage {
     const sealed = await this.storage.encryptStringAsync(Resources.storageProbeText);
     const mark = sealed.toString(Resources.latin1Encoding).slice(0, Resources.fixedKeyMark.length);
     return this.platform === Resources.linuxPlatform && mark === Resources.fixedKeyMark ? null : mark;
-  }
-
-  private async askAsync(): Promise<boolean> {
-    const isLinux = this.platform === Resources.linuxPlatform;
-    try {
-      if (!await this.storage.isAsyncEncryptionAvailable() || (isLinux && Resources.unprotectedStorageBackends.includes(this.backend)))
-        return false;
-      return !Object.isNull(await this.probeAsync());
-    }
-    catch {
-      return false;
-    }
   }
 }
