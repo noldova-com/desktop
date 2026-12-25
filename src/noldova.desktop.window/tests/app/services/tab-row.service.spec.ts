@@ -90,6 +90,16 @@ describe("TabRowService", () => {
     ]);
   });
 
+  it("shows the places for an empty document group only while it holds no tab", async () => {
+    const empty = new ViewRegistry([], ["browser.page"], new Map([["browser.page", "browser.tabRow"]]), new Set(), new Map(), new Set(), new Set(), ["browser.tabRow"]);
+    layout = await LayoutServiceFixture.prepareAsync(empty, Layout.createDefault(empty));
+    const { documents } = layout.layout();
+    const without = service.rowsOf(documents).map(t => t.title);
+    layout.openDocument(page);
+
+    expect([without, rowsOf(page).map(([title]) => title)]).toEqual([["New tab"], ["New tab"]]);
+  });
+
   it("gives a view's place only the group's id beside another module's active document", async () => {
     const base = Layout.createDefault(registry).openView(shell, registry).openDocument(page).openDocument(note);
     const groupId = base.groupOf(page)?.id ?? expect.unreachable("The page has no group.");

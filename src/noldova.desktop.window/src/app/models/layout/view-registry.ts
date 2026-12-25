@@ -22,9 +22,11 @@ export class ViewRegistry {
   private readonly collapsedDocks: ReadonlySet<DockSide>;
   private readonly workDotDocuments: ReadonlySet<string>;
 
+  public readonly emptyRowPlaces: readonly string[];
+
   public constructor(views: readonly ViewType[], documents: readonly string[], documentPlaces: ReadonlyMap<string, string> = new Map(),
     renamableDocuments: ReadonlySet<string> = new Set(), preferredWidths: ReadonlyMap<string, number> = new Map(), collapsedDocks: ReadonlySet<DockSide> = new Set(),
-    workDotDocuments: ReadonlySet<string> = new Set()) {
+    workDotDocuments: ReadonlySet<string> = new Set(), emptyRowPlaces: readonly string[] = []) {
     if (documents.some(t => !Resources.contributionNamePattern.test(t)))
       throw new ArgumentException(Resources.invalidContributionName, Resources.documentsParameterName);
     if (new Set(views.map(t => t.name)).size !== views.length || new Set(documents).size !== documents.length)
@@ -45,6 +47,7 @@ export class ViewRegistry {
     this.preferredWidths = preferredWidths;
     this.collapsedDocks = collapsedDocks;
     this.workDotDocuments = workDotDocuments;
+    this.emptyRowPlaces = emptyRowPlaces;
   }
 
   public static createEmpty(): ViewRegistry {

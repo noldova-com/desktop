@@ -58,6 +58,7 @@ export interface IWindowPartContext {
   readonly timeFormats: TimeFormatService;
   readonly agentControl: Signal<AgentControlState | null>;
   readonly maximizedDock: Signal<DockSide | null>;
+  readonly hasDocuments: Signal<boolean>;
   readonly productName: string;
   readonly windowKey: string;
   readonly isElevated: boolean;
@@ -111,6 +112,7 @@ export interface IWindowPartContext {
   closeDialog(name: string, instance?: string): void;
   showView(name: string): void;
   hideViewDock(name: string, instance?: string): void;
+  closeWindowAsync(): Promise<void>;
   growViewDock(name: string, minimum: number, instance?: string): () => void;
   requestTranslucentWindow(): () => void;
   showViewAccentEdge(name: string, sides: readonly AccentEdgeSide[], instance?: string, reach?: AccentEdgeReach): () => void;

@@ -1191,6 +1191,15 @@ describe("WindowPartContext", () => {
     expect(host.calls).toEqual(["showInFolder /home/ada/report.pdf"]);
   });
 
+  it("reads whether a document is open and closes the window through the host", async () => {
+    const before = context.hasDocuments();
+    host.hasDocuments.set(true);
+
+    await context.closeWindowAsync();
+
+    expect([before, context.hasDocuments(), host.calls]).toEqual([false, true, ["closeWindow"]]);
+  });
+
   it("opens a file in its default app through the host", async () => {
     await context.openFileAsync("/home/ada/notes.md");
 
@@ -1801,6 +1810,7 @@ describe("WindowPartContext", () => {
       ["openLinkAsync", t => t.openLinkAsync("https://example.com/help")],
       ["showLinkMenu", t => t.showLinkMenu("https://example.com/help", new MouseEvent("contextmenu"))],
       ["registerInAppBrowser and its release", t => t.registerInAppBrowser({ placeFor: () => LinkPlace.InApp, openAsync: () => Promise.resolve() })()],
+      ["closeWindowAsync", t => t.closeWindowAsync()],
       ["showInFolderAsync", t => t.showInFolderAsync("/home/person/notes/note.txt")],
       ["openFileAsync", t => t.openFileAsync("/home/person/notes/note.txt")]
     ])("does nothing for %s", async (_, call) => {

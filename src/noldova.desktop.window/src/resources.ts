@@ -528,6 +528,7 @@ export class Resources {
   public static readonly commandsOnlyHint: string = "Type > for commands only";
   public static readonly windowPalettePaneClass: string = "nol-window-palette-pane";
   public static readonly windowRowSelector: string = "nol-window-row";
+  public static readonly windowRowTabsSelector: string = "nol-window-row [data-drop-tabs]";
   public static readonly detailSeparator: string = " ";
   public static readonly keyboardFocusOrigin: FocusOrigin = "keyboard";
   public static readonly mouseFocusOrigin: FocusOrigin = "mouse";
@@ -1189,6 +1190,7 @@ export class Resources {
   public static readonly unknownNode: string = "A node is a split, with children, or a group, with tabs.";
   public static readonly appMenu: string = "desktop.app";
   public static readonly noModules: string = "No modules";
+  public static readonly contentMissing: string = "This window can't show its content";
   public static readonly copyDetailsLabel: string = "Copy details";
   public static readonly copiedLabel: string = "Copied";
   public static readonly copyPathLabel: string = "Copy path";
@@ -1578,6 +1580,12 @@ export class Resources {
 
   public static formatBackupsFolderNotOpenedText(productName: string): string {
     return `${productName} couldn't open the backups folder in its data folder. Copy details names the data folder.`;
+  }
+
+  public static formatContentMissingAdvice(productName: string, isManyWindows: boolean): string {
+    return isManyWindows
+      ? `Close it and open a new one. If that doesn't help, quit ${productName} and open it again.`
+      : `Quit ${productName} and open it again.`;
   }
 
   public static formatPartSaveUnfinishedText(productName: string): string {

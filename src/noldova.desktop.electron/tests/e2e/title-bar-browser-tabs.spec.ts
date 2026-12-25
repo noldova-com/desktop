@@ -172,6 +172,33 @@ test.describe("the browser-style document tabs in the window row", () => {
     await expect(bell).toHaveCount(1);
   });
 
+  test.describe("with a document that says what shows while none is open", () => {
+    test.use({ mainProcessDataFiles: { "modules/notes/tab-row": String.empty, "modules/notes/no-document": String.empty } });
+
+    test("keeps the new-tab button in the row after the last tab closed, shows the document's own content with the focus in it, and opens a tab from the button", async ({ mainProcess }) => {
+      const window = mainProcess.window;
+      const tabs = window.locator("nol-window-row nol-tab");
+      const content = window.locator("nol-placeholder-content");
+      const button = window.locator("nol-window-row .nol-tab-group-row-end").getByRole("button", { name: "New tab" });
+      await expect(tabs).toHaveCount(2);
+      await expect(content).toHaveCount(0);
+
+      for (const id of [2, 1]) {
+        const tab = window.locator(`nol-tab[data-tab-key="document/notes.note/${id}"]`);
+        await tab.focus();
+        await window.keyboard.press("ControlOrMeta+KeyW");
+        await expect(tab).toHaveCount(0);
+      }
+
+      await expect(content.getByRole("button", { name: "New note" })).toBeFocused();
+      await expect(button).toBeVisible();
+      await mainProcess.checkpointAsync("title-bar-browser-tabs-none");
+      await button.click();
+      await expect(tabs).toHaveCount(1);
+      await expect(content).toHaveCount(0);
+    });
+  });
+
   test("still opens Settings by its key without the row's button", async ({ mainProcess }) => {
     await mainProcess.window.locator("[data-fixture-content=notes-list]").click();
 

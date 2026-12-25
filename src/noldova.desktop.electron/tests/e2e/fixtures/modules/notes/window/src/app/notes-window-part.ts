@@ -139,6 +139,12 @@ export class NotesWindowPart implements IWindowPart {
         () => import("./components/notes-outline/notes-outline.component").then(t => t.NotesOutlineComponent), ContentPadding.None, { preferredWidth: 60 }));
       context.openDocument("notes.wide", "board", "Board");
     }
+    if (options.readBoolean("hasNoDocument"))
+      context.registerDocument(new DocumentContribution("notes.wide",
+        () => import("./components/notes-outline/notes-outline.component").then(t => t.NotesOutlineComponent), undefined,
+        { tabRowPlace: "notes.tabRow", loadWhenNone: () => import("./components/notes-welcome/notes-welcome.component").then(t => t.NotesWelcomeComponent) }));
+    if (options.readBoolean("closesWindow"))
+      NotesWindowPart.closeWithLastNote(context, counter);
     if (options.readBoolean("hasUndo"))
       context.provideUndo({
         canUndo: () => NotesState.isUndoable(),
@@ -172,6 +178,32 @@ export class NotesWindowPart implements IWindowPart {
   }
 
   public async deactivateAsync(): Promise<void> {
+  }
+
+  private static closeWithLastNote(context: IWindowPartContext, counter: StatusBarItem): void {
+    let isKeeping = false;
+    let kept = 0;
+    const closeAsync = async (): Promise<void> => {
+      await Promise.all([context.closeWindowAsync(), context.closeWindowAsync()]);
+    };
+    context.registerCloseCheck("notes.note", async () => {
+      if (isKeeping)
+        counter.update(new StatusBarItemState(`Kept ${++kept}`));
+      return !isKeeping;
+    });
+    context.onDocumentClosed("notes.note", () => {
+      if (!context.hasDocuments())
+        void closeAsync();
+    });
+    context.registerCommand(new CommandContribution("notes.closeWindow", "Close the notes window", null, "Mod+Alt+W", async () => {
+      await closeAsync();
+      return null;
+    }));
+    context.registerCommand(new CommandContribution("notes.keepNotes", "Keep the notes open", null, "Mod+Alt+K", async () => {
+      isKeeping = !isKeeping;
+      counter.update(new StatusBarItemState(isKeeping ? "Keeping" : "Not keeping"));
+      return null;
+    }));
   }
 
   private static saveAsync(): Promise<void> {

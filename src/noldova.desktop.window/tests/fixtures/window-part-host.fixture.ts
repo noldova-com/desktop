@@ -14,7 +14,8 @@ import type { ModuleFailure } from "../../src/app/models/module-failure";
 import { WindowPartHostService } from "../../src/app/services/window-part-host.service";
 
 export class WindowPartHostFixture {
-  public readonly generation: WritableSignal<number> = signal(0);
+  public readonly generation: WritableSignal<number> = signal(1);
+  public readonly isContentMissing: WritableSignal<boolean> = signal(false);
   public readonly failures: WritableSignal<readonly ModuleFailure[]> = signal([]);
   public readonly contributions: Map<string, ContributionMatch> = new Map();
   public readonly revisions: WritableSignal<ReadonlyMap<string, number>> = signal(new Map());

@@ -599,6 +599,46 @@ describe("WindowPartHostService", () => {
     expect(host.placeholder()?.padding).toBe(ContentPadding.Default);
   });
 
+  it("shows what a document declares for no open document as the placeholder, with its tab-row place, unless a part registers a placeholder", async () => {
+    const nothing = (): Promise<Type<unknown>> => Promise.resolve(PaletteComponent);
+    const document = new WindowPartFixture("clock", log, t => t.registerDocument(new DocumentContribution("clock.note", load, ContentPadding.None, { tabRowPlace: "clock.tabRow", loadWhenNone: nothing })));
+    const { host, layout, loads } = start([source("clock", document)], [status("clock")]);
+    await vi.waitFor(() => expect(loads).toHaveLength(1));
+    const found = host.placeholder();
+    host.refresh();
+
+    expect([found?.context?.moduleId, found?.padding, await found?.loadComponent(), layout.registry().emptyRowPlaces]).toEqual(["clock", ContentPadding.None, PaletteComponent, ["clock.tabRow"]]);
+    expect(host.placeholder()).toBe(found);
+  });
+
+  it("prefers a registered placeholder to what a document declares for no open document", async () => {
+    const document = new WindowPartFixture("clock", log, t => t.registerDocument(new DocumentContribution("clock.note", load, undefined, { loadWhenNone: load })));
+    const { host, loads } = start([source("clock", document), placeholderSource(placeholderPart())], [status("clock"), status("notes")]);
+    await vi.waitFor(() => expect(loads).toHaveLength(1));
+
+    expect(host.placeholder()?.context?.moduleId).toBe("notes");
+  });
+
+  it("knows whether a document is open, and asks the main process to close the window", async () => {
+    const { host, layout, loads } = start([source("notes", notesPart(log))], [status("notes")]);
+    await vi.waitFor(() => expect(loads).toHaveLength(1));
+    await vi.waitFor(() => expect(host.hasDocuments()).toBe(true));
+    layout.close(new DocumentTab("notes.note", "1"));
+
+    await host.closeWindowAsync();
+
+    expect([host.hasDocuments(), bridge.windowActions]).toEqual([false, ["Close"]]);
+  });
+
+  it("misses its content while a part failed, and not while every part works", async () => {
+    const { host } = start([source("notes", new Error("The notes broke.")), source("clock", clockPart(log))], [status("notes"), status("clock")]);
+    const before = host.isContentMissing();
+    await vi.waitFor(() => expect(host.failures()).toHaveLength(1));
+
+    expect([before, host.isContentMissing()]).toEqual([false, true]);
+    expect(errors).toHaveLength(1);
+  });
+
   it("drops the placeholder of a part that fails to activate", async () => {
     const failing = new WindowPartFixture("notes", log, t => {
       t.registerPlaceholder(new PlaceholderContribution("notes.start", load));
