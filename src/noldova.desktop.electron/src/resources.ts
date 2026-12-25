@@ -1603,6 +1603,8 @@ export class Resources {
   public static readonly bundleIdentifierKey: string = "CFBundleIdentifier";
   public static readonly bundleVersionKey: string = "CFBundleShortVersionString";
   public static readonly removeProgram: string = "/bin/rm";
+  public static readonly changeModeProgram: string = "/bin/chmod";
+  public static readonly removeAccessListArgument: string = "-N";
   public static readonly removeRecursiveOption: string = "-rf";
   public static readonly failureExitCode: number = CommandLineResources.failureExitCode;
   public static readonly mainWindow: string = "main";
