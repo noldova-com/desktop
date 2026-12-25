@@ -951,6 +951,8 @@ export class Resources {
   public static readonly kindField: string = "kind";
   public static readonly localityField: string = "locality";
   public static readonly shownWithField: string = "shownWith";
+  public static readonly shownWhileField: string = "shownWhile";
+  public static readonly settingField: string = "setting";
   public static readonly scopesField: string = "scopes";
   public static readonly summaryField: string = "summary";
   public static readonly argumentsField: string = "arguments";
@@ -1133,7 +1135,9 @@ export class Resources {
     Resources.nameField, Resources.titleField, Resources.descriptionField, Resources.typeField, Resources.defaultField, Resources.localityField, Resources.scopesField,
     Resources.pageField, Resources.groupField
   ];
+  public static readonly settingOptionalFields: readonly string[] = [Resources.shownWithField, Resources.shownWhileField];
   public static readonly settingConditions: readonly string[] = ["PermissionsModule"];
+  public static readonly settingMatchFields: readonly string[] = [Resources.settingField, Resources.valueField];
   public static readonly settingTextFields: readonly string[] = [Resources.titleField, Resources.descriptionField, Resources.pageField, Resources.groupField];
   public static readonly settingLocalities: readonly string[] = [Resources.deviceLocality, Resources.sharedLocality];
   public static readonly settingKindFields: ReadonlyMap<string, readonly string[]> = new Map([
@@ -1152,11 +1156,13 @@ export class Resources {
   public static readonly settingListOptionalFields: readonly string[] = [Resources.checkedField, Resources.settingSplitField];
   public static readonly settingStepTolerance: number = 1e-9;
   public static readonly settingChoiceOptionFieldCount: number = 2;
-  public static readonly settingFieldsInvalid: string = `must have exactly the fields ${Resources.settingFields.join(", ")}, and optionally ${Resources.shownWithField}`;
+  public static readonly settingFieldsInvalid: string = `must have exactly the fields ${Resources.settingFields.join(", ")}, and optionally ${Resources.settingOptionalFields.join(" and ")}`;
   public static readonly settingTextsBlank: string = "must have a title, description, page and group that are not blank";
   public static readonly settingDefaultInvalid: string = "must have a default its type accepts";
   public static readonly settingLocalityInvalid: string = `must have the locality ${Resources.settingLocalities.join(" or ")}`;
   public static readonly settingShownWithInvalid: string = `must have no ${Resources.shownWithField} or ${Resources.settingConditions.join(" or ")}`;
+  public static readonly settingShownWhileInvalid: string =
+    `must have no ${Resources.shownWhileField}, or one with exactly ${Resources.settingMatchFields.join(" and ")}, which names an option of another choice in this file that has no ${Resources.shownWhileField} itself`;
   public static readonly settingScopesInvalid: string =
     `must list distinct scopes, each one its module declares among its ${Resources.settingScopesKind} or a dependency's, and none for a device setting`;
   public static readonly settingTypeInvalid: string =

@@ -156,7 +156,7 @@ export class ModulesComponent {
     if (kind === Resources.commandsKind)
       return this.commands.commands().find(t => t.name === name)?.title ?? null;
     if (kind === Resources.settingsKind)
-      return this.settings.definitions().find(t => t.name.text === name)?.title ?? null;
+      return this.settings.knownDefinitions().find(t => t.name.text === name)?.title ?? null;
     return null;
   }
 }

@@ -48,9 +48,12 @@ export class ModuleSettings {
     const scopes = contributions.get(Resources.settingScopesKind) ?? [];
     const commands = contributions.get(Resources.commandsKind) ?? [];
     const checks = new Map<string, (candidate: unknown) => boolean>();
-    const definitions = settings.map((t, index) =>
-      ModuleSettings.readDefinition(
-        t, (problem: string) => new BuildException(Resources.formatModuleFileProblem(file, Resources.formatIndexedProblem(Resources.settingsKind, index, problem))), dependencies, scopes, commands, checks));
+    const failAt = (index: number, problem: string): BuildException =>
+      new BuildException(Resources.formatModuleFileProblem(file, Resources.formatIndexedProblem(Resources.settingsKind, index, problem)));
+    const definitions = settings.map((t, index) => ModuleSettings.readDefinition(t, (problem: string) => failAt(index, problem), dependencies, scopes, commands, checks));
+    const unmatched = definitions.findIndex(t => Resources.shownWhileField in t && !ModuleSettings.isMatch(t[Resources.shownWhileField], definitions));
+    if (unmatched >= 0)
+      throw failAt(unmatched, Resources.settingShownWhileInvalid);
     const names = definitions.map(t => String(t[Resources.nameField]));
     const undefinedNames = declared.filter(t => !names.includes(t));
     if (new Set(names).size !== names.length || undefinedNames.length > 0 || names.some(t => !declared.includes(t)))
@@ -83,7 +86,7 @@ export class ModuleSettings {
   ): Readonly<Record<string, unknown>> {
     const record = ModuleSettings.record(value);
     if (Object.isNull(record) || !Resources.settingFields.every(t => record.has(t))
-      || record.size !== Resources.settingFields.length + (record.has(Resources.shownWithField) ? 1 : 0))
+      || record.size !== Resources.settingFields.length + Resources.settingOptionalFields.filter(t => record.has(t)).length)
       throw fail(Resources.settingFieldsInvalid);
     if (!Resources.settingTextFields.every(t => ModuleSettings.isText(record.get(t))))
       throw fail(Resources.settingTextsBlank);
@@ -103,6 +106,15 @@ export class ModuleSettings {
       throw fail(Resources.settingScopesInvalid);
     checks.set(String(record.get(Resources.nameField)), accepts);
     return Object.fromEntries(record);
+  }
+
+  private static isMatch(value: unknown, definitions: readonly Readonly<Record<string, unknown>>[]): boolean {
+    const match = ModuleSettings.record(value);
+    const setting = definitions.find(t => t[Resources.nameField] === match?.get(Resources.settingField));
+    if (match?.size !== Resources.settingMatchFields.length || Object.isUndefined(setting) || Resources.shownWhileField in setting)
+      return false;
+    const options = ModuleSettings.record(setting[Resources.typeField])?.get(Resources.optionsField);
+    return Array.isArray(options) && match.has(Resources.valueField) && options.some(t => ModuleSettings.record(t)?.get(Resources.valueField) === match.get(Resources.valueField));
   }
 
   private static readType(value: unknown, fail: (problem: string) => BuildException, commands: readonly string[]): (candidate: unknown) => boolean {

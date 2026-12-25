@@ -17,6 +17,7 @@ import {
   SettingKey,
   SettingKind,
   SettingLocality,
+  SettingMatch,
   SettingOption,
   SettingScope,
   SettingType,
@@ -111,6 +112,31 @@ describe("SettingsService", () => {
     bridge.responses.set("desktop.settings", { payload: new SettingsSnapshot([hidden], []).toJson() });
     await service.loadAsync();
     expect(service.definitions().map(t => t.name.text)).toEqual(["notes.tools"]);
+  });
+
+  it("shows a setting that goes with another's option only while that one is chosen, at once, and keeps its value and the list while others change", async () => {
+    const start = QualifiedName.parse("notes.start");
+    const page = QualifiedName.parse("notes.page");
+    const options = [new SettingOption("Last", "Last"), new SettingOption("Chosen", "Chosen")];
+    const choice = new SettingDefinition(start, "Start", "What opens.", SettingType.choice(options), "Last", SettingLocality.Shared, [], "Notes", "Start");
+    const chosen = new SettingDefinition(page, "Page", "The page that opens.", SettingType.text(10), "", SettingLocality.Shared, [], "Notes", "Start", null, new SettingMatch(start, "Chosen"));
+    const kept = new SettingEntry(page, "a", true);
+    const names = (): readonly string[] => service.definitions().map(t => t.name.text);
+    bridge.responses.set("desktop.settings", { payload: new SettingsSnapshot([choice, chosen], [new SettingEntry(start, "Last", false), kept]).toJson() });
+
+    await service.loadAsync();
+    const before = names();
+    bridge.publishEvent("desktop.settingsChanged", change(start, "Chosen"));
+    const during = service.definitions();
+    bridge.publishEvent("desktop.settingsChanged", change(page, "b"));
+
+    expect([before, during.map(t => t.name.text), service.read("notes.page")]).toEqual([["notes.start"], ["notes.start", "notes.page"], "b"]);
+    expect(service.definitions()).toBe(during);
+    bridge.publishEvent("desktop.settingsChanged", change(start, "Last", null, false));
+    expect([names(), service.read("notes.page"), service.isSet("notes.page")(), service.knownDefinitions().length]).toEqual([["notes.start"], "b", true, 2]);
+    bridge.responses.set("desktop.settings", { payload: new SettingsSnapshot([choice, chosen], [new SettingEntry(start, "Chosen", true), kept], [start]).toJson() });
+    await service.loadAsync();
+    expect(names()).toEqual([]);
   });
 
   it("asks the runtime to set and reset a value, for the application or a scope", async () => {
