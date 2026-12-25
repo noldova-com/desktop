@@ -516,6 +516,7 @@ export class Resources {
   public static readonly runIfWaitingMethod: string = "Runtime.runIfWaitingForDebugger";
   public static readonly disableScriptsMethod: string = "Emulation.setScriptExecutionDisabled";
   public static readonly goneFrameErrors: readonly string[] = ["Session with given id not found", "target closed", "No target available", "Inspected target navigated or closed"];
+  public static readonly goneFilePageErrors: readonly string[] = [...Resources.goneFrameErrors, "Cannot find context with specified id", "No frame for given id found"];
   public static readonly willFrameNavigateEvent: "will-frame-navigate" = "will-frame-navigate";
   public static readonly didStopLoadingEvent: "did-stop-loading" = "did-stop-loading";
   public static readonly domReadyEvent: "dom-ready" = "dom-ready";

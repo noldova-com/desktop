@@ -4566,6 +4566,20 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async opensAViewAndLogsItWhenTheEngineRefusesTheRuleForDroppedFiles(): Promise<void> {
+    const harness = new OpenWebViewHarness(OpenWebViewTests.NAVIGATIONS);
+    harness.contents.debugger.replies.set("Page.addScriptToEvaluateOnNewDocument",
+      params => Reflect.get(params, "worldName") === "noldova.files" ? Promise.reject(new Error("The engine refused the script.")) : Promise.resolve({}));
+    await harness.startAsync();
+
+    const answer = await harness.open.sendAsync(1, OpenWebViewTests.MOUSE, { type: "mouseMoved", x: 4, y: 5 }, 1000);
+
+    Assert.areEqual("1 {} none", OpenWebViewTests.describe(answer));
+    Assert.areEqual("Web view 1 has a page or a frame that takes dropped files, or tells of none it refuses: Error: The engine refused the script.",
+      harness.logs.filter(t => t.includes("dropped files")).join("|"));
+  }
+
+  @TestMethod
   @TestData("mainFrame", true, "{\"cancel\":false}")
   @TestData("subFrame", false, "{\"cancel\":false}")
   @TestData("mainFrame", false, "{\"cancel\":false,\"responseHeaders\":[\"Age\",\"content-security-policy\"]}")

@@ -166,7 +166,7 @@ async function openAsync(mainProcess: MainProcessFixture, server: Server): Promi
 
 async function closePopUpAsync(mainProcess: MainProcessFixture): Promise<void> {
   await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(t => t.getParentWindow() !== null)?.close());
-  await expect.poll(() => readPopUpTitleAsync(mainProcess)).toBeNull();
+  await expect.poll(() => mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some(t => t.getParentWindow() !== null))).toBe(false);
 }
 
 function readPopUpTitleAsync(mainProcess: MainProcessFixture): Promise<string | null> {

@@ -25,7 +25,7 @@ export class WebViewFileRule {
       ]);
     }
     catch (error) {
-      WebViewFileRule.noteFailure(String(error), note);
+      WebViewFileRule.noteFailure(String(error), Resources.goneFrameErrors, note);
     }
   }
 
@@ -45,7 +45,7 @@ export class WebViewFileRule {
       ]);
     }
     catch (error) {
-      WebViewFileRule.noteFailure(String(error), note);
+      WebViewFileRule.noteFailure(String(error), Resources.goneFilePageErrors, note);
     }
   }
 
@@ -57,8 +57,8 @@ export class WebViewFileRule {
     await contents.debugger.sendCommand(Resources.addBindingMethod, { [Resources.nameField]: Resources.fileBinding, [Resources.executionContextNameField]: Resources.fileWorld }, session);
   }
 
-  private static noteFailure(reason: string, note: (reason: string) => void): void {
-    if (!Resources.goneFrameErrors.some(t => reason.includes(t)))
+  private static noteFailure(reason: string, gone: readonly string[], note: (reason: string) => void): void {
+    if (!gone.some(t => reason.includes(t)))
       note(reason);
   }
 }

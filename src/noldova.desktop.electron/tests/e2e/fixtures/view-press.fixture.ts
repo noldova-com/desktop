@@ -7,6 +7,7 @@
  */
 
 import type { MainProcessFixture } from "./main-process.fixture.ts";
+import type { IPoint } from "./off-cursor-placement.ts";
 
 export class ViewPressFixture {
   private readonly mainProcess: MainProcessFixture;
@@ -34,11 +35,11 @@ export class ViewPressFixture {
     }, [id, box.x, box.y, x, y, button, isCommandHeld] as const);
   }
 
-  public async findBoxAsync(address: string | null): Promise<{ readonly x: number; readonly y: number } | null> {
+  public async findBoxAsync(address: string | null): Promise<IPoint | null> {
     return await this.readBoxAsync(await this.findViewAsync(address));
   }
 
-  private async readBoxAsync(id: number | null): Promise<{ readonly x: number; readonly y: number } | null> {
+  private async readBoxAsync(id: number | null): Promise<IPoint | null> {
     const views = this.mainProcess.window.locator("webview");
     const index = await views.evaluateAll((all, wanted) => all.findIndex(t => {
       try {

@@ -41,6 +41,22 @@ export class WebViewFileRuleTests {
   }
 
   @TestMethod
+  @TestData("Page.createIsolatedWorld", "No frame for given id found", "")
+  @TestData("Runtime.evaluate", "Cannot find context with specified id", "")
+  @TestData("Runtime.evaluate", "target closed while handling command", "")
+  @TestData("Runtime.evaluate", "The engine refused the script.", "Error: The engine refused the script.")
+  public async tellsNothingOfAPageThatWentWhileItsRuleStarted(method: string, failure: string, expected: string): Promise<void> {
+    const contents = new FakeWebViewContents(41);
+    const notes: string[] = [];
+    contents.debugger.replies.set("Page.createIsolatedWorld", () => Promise.resolve({ executionContextId: 7 }));
+    contents.debugger.replies.set(method, () => Promise.reject(new Error(failure)));
+
+    await WebViewFileRule.refuseDropsOnPageAsync(contents, t => notes.push(t), "main");
+
+    Assert.areEqual(expected, notes.join("|"));
+  }
+
+  @TestMethod
   public async runsNothingOutsideItsOwnWorldWhenThePageGivesNone(): Promise<void> {
     const contents = new FakeWebViewContents(41);
     const notes: string[] = [];
