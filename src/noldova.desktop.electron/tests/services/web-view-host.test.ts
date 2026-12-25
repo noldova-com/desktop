@@ -67,6 +67,7 @@ class SessionHostHarness {
   public readonly host: WebViewHost;
   public readonly downloads: WebViewDownloadRegistry;
   public readonly told: string[] = [];
+  public readonly shown: string[] = [];
   public isConnected: boolean = false;
 
   public constructor(folder: string, downloads: WebViewDownloadRegistry, declaration: WebViewDeclaration = new WebViewDeclaration()) {
@@ -77,7 +78,7 @@ class SessionHostHarness {
     session.folder = this.profile;
     session.addresses.set("example.com", ["93.184.216.34"]);
     this.host = new WebViewHost(this.engine, new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", declaration]])), "linux",
-      () => undefined, (t, u, v) => this.presses.push(`${t} ${u.key} ${v}`), () => undefined, () => this.isConnected, t => this.told.push(...t.events.map(u => `${u.view} ${u.kind} ${JSON.stringify(u.details)}`)), t => this.logs.push(t),
+      (_window, t) => this.shown.push(`${t.view} ${t.kind} ${JSON.stringify(t.details)}`), (t, u, v) => this.presses.push(`${t} ${u.key} ${v}`), () => undefined, () => this.isConnected, t => this.told.push(...t.events.map(u => `${u.view} ${u.kind} ${JSON.stringify(u.details)}`)), t => this.logs.push(t),
       () => null, () => undefined, () => undefined, downloads,
       this.filterCaller, () => undefined, this.store, t => t === 1 ? "main" : undefined);
   }
@@ -151,7 +152,7 @@ export class WebViewHostTests {
     Assert.areEqual(JSON.stringify({ view: { id: "1", module: "browser", pane: WebViewHostTests.PANE, profileKey: "workspace-1" }, partition: WebViewHostTests.PARTITION, keys: [] }),
       JSON.stringify(answer));
     Assert.areEqual(0, electron.webViews.views.length);
-    Assert.areEqual("false,false,false,true", [session.checkHandler?.(), session.deviceHandler?.(), session.askPermission(500, "media"), session.askDisplayMedia(500)].join(","));
+    Assert.areEqual("false,false,false,false,true", [session.checkHandler?.(), session.deviceHandler?.(), session.askPermission(500, "media"), session.askPermission(500, "display-capture"), session.askDisplayMedia(500)].join(","));
     Assert.areEqual(JSON.stringify([{ module: "browser", view: "1", kind: "Opened", details: { pane: WebViewHostTests.PANE, profileKey: "workspace-1" } }]),
       JSON.stringify(WebViewHostTests.windowEvents(window)));
   }
@@ -166,8 +167,9 @@ export class WebViewHostTests {
 
     const answer = await WebViewHostTests.attachAsync(electron, "1", view.contents.id);
     const permission = session.askPermission(view.contents.id, "media");
-    electron.webViews.time += 1000;
     const displayMedia = session.askDisplayMedia(view.contents.id);
+    electron.webViews.clock.advance(1000);
+    await Condition.waitAsync(() => WebViewHostTests.refusals(window) === 2);
 
     Assert.areEqual(JSON.stringify({ isAttached: true }), JSON.stringify(answer));
     Assert.areEqual("1.3", view.contents.debugger.versions.join(","));
@@ -408,6 +410,57 @@ export class WebViewHostTests {
     }
 
     Assert.areEqual(["render-process-gone null 1 1", "did-fail-load null 1 1"].join(","), lost.join(","));
+  }
+
+  @TestMethod
+  public async closesAViewWithoutAPageAtItsWindowsLastCheckAnsweringItsWaitingNavigationAndLogsTheViewAndModule(): Promise<void> {
+    const [electron, , , process] = await WebViewHostTests.startAsync();
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    await WebViewHostTests.openUnattachedAsync(electron);
+    await WebViewHostTests.openAsync(electron);
+    const navigation = WebViewHostTests.settled(electron.ipcMain.invoke("desktop:webViewNavigate", event, "browser", "1", "about:blank"));
+
+    const early = [
+      await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "notes", "1", true),
+      await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "2", true),
+      await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", false),
+      await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", "last")
+    ];
+    const closedEarly = WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").length;
+    const last = [await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", true), await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", true)];
+
+    Assert.areEqual("false,false,true,true|0|false,false", `${early.join(",")}|${closedEarly}|${last.join(",")}`);
+    Assert.isNull(await navigation.answer);
+    Assert.areEqual("1", WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").map(t => t["view"]).join(","));
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "Web view 1 of browser got no page in time, so it was closed.").length);
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "Web view ").filter(t => t.includes("got no page in time")).length);
+  }
+
+  @TestMethod
+  public async keepsAViewWhosePageStartedOpenAtItsWindowsLastCheckUntilThePageAttachesAndClosesItOnceThatPageIsGone(): Promise<void> {
+    const answers: string[] = [];
+    for (const isGone of [false, true]) {
+      const [electron] = await WebViewHostTests.startAsync();
+      const window = MainProcessStartFixture.firstWindow(electron);
+      const event = MainProcessStartFixture.trustedEvent("linux");
+      await WebViewHostTests.openUnattachedAsync(electron);
+      const guest = electron.webViews.createGuest(window.webContents.id, WebViewHostTests.PARTITION);
+      electron.webViews.claim(window.webContents.id, WebViewHostTests.PARTITION, "1");
+      electron.webViews.attached(window.webContents.id, guest.contents);
+
+      const started = [await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", true), await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", true)];
+      if (isGone)
+        guest.contents.emit("destroyed");
+      else
+        await WebViewHostTests.attachAsync(electron, "1", guest.contents.id);
+      const next = await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", false);
+      await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", true);
+
+      answers.push(`${started.join(",")} ${String(next)} ${WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").length}`);
+    }
+
+    Assert.areEqual("false,false false 0|false,false true 1", answers.join("|"));
   }
 
   @TestMethod
@@ -3111,7 +3164,11 @@ export class WebViewHostTests {
     electron.webViews.time += 1;
     contents.openWindow("https://example.com/7");
     contents.openWindow(`https://example.com/${"a".repeat(32768)}`);
+    const atOnce = WebViewHostTests.refusals(window);
+    electron.webViews.clock.advance(1000);
+    await Condition.waitAsync(() => WebViewHostTests.refusals(window) > 1);
 
+    Assert.areEqual(1, atOnce);
     Assert.areEqual("0,1,2,3,4,7", WebViewHostTests.requested(WebViewHostTests.windowEvents(window)).map(t => String(t["address"]).slice(20)).join(","));
     Assert.areEqual(JSON.stringify(Array.from({ length: 2 }, () => ({ request: "newWindow", origin: "https://example.com" }))),
       JSON.stringify(WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "RequestRefused").map(t => t["details"])));
@@ -3508,15 +3565,15 @@ export class WebViewHostTests {
       guest.contents.inputInPage("mouseDown");
       guest.contents.openWindow(url, "https://example.com/", "new-window", "popup")?.open?.(popUp);
     };
-    const page = (id: number, url: string, contentsId: number): Promise<boolean> => session.requestAsync({ id, url, webContentsId: contentsId, resourceType: "mainFrame" });
+    const page = (id: number, url: string, contentsId: number, resourceType: string = "mainFrame"): Promise<boolean> => session.requestAsync({ id, url, webContentsId: contentsId, resourceType });
 
     open(first, fromFirst, "https://example.com/sign-in");
     open(second, fromSecond, "https://example.net/sign-in");
     const pages = [
       await page(1, "https://example.com/sign-in", 801),
-      await page(2, "https://example.net/sign-in", 801),
+      await page(2, "https://example.net/sign-in", 801, "subFrame"),
       await page(3, "https://example.net/sign-in", 802),
-      await page(4, "https://example.com/sign-in", 802)
+      await page(4, "https://example.com/sign-in", 802, "subFrame")
     ];
     const received = await session.receiveAsync({ id: 1, url: "https://example.com/sign-in", webContentsId: 801, resourceType: "mainFrame", statusCode: 200 });
     session.redirect({ id: 5, url: "https://example.net/a", redirectURL: "https://example.net/b", webContentsId: 802, ip: "93.184.215.14" });
@@ -3603,6 +3660,30 @@ export class WebViewHostTests {
     Assert.areEqual(JSON.stringify([{ origin: "https://example.com" }, { origin: "https://example.com", isPopUp: true }]), JSON.stringify(uses().map(t => t["details"])));
     Assert.areEqual("browser", [...new Set(uses().map(t => String(t["module"])))].join(","));
     Assert.isFalse(WebViewHostTests.windowEvents(window).some(t => t["kind"] === "PageUsed"));
+  }
+
+  @TestMethod
+  public async closesAPopUpRefusedASiteItsViewDoesNotAllowAndTellsTheWindowAloneWhichAndOpensTheNextOne(): Promise<void> {
+    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
+    harness.isConnected = true;
+    const guest = await harness.openAsync(null);
+    const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+    const first = new FakePopUpWindow(811);
+    const second = new FakePopUpWindow(812);
+    const press = (popUp: FakePopUpWindow): void => {
+      guest.contents.inputInPage("mouseDown");
+      guest.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);
+    };
+    press(first);
+
+    const refused = await session.requestAsync({ id: 1, url: "https://example.net/sign-in?code=secret", webContentsId: 811, resourceType: "mainFrame" });
+    press(second);
+    const next = await session.requestAsync({ id: 2, url: "https://example.com/sign-in", webContentsId: 812, resourceType: "mainFrame" });
+
+    Assert.areEqual("false,1,true,0", [refused, first.closes, next, second.closes].join(","));
+    Assert.areEqual("1 PopUpRefused {\"origin\":\"https://example.net\"}", harness.shown.filter(t => t.includes("PopUpRefused")).join("|"));
+    Assert.isTrue(harness.told.length > 0);
+    Assert.isFalse(harness.told.some(t => t.includes("PopUpRefused") || t.includes("example.net")));
   }
 
   @TestMethod

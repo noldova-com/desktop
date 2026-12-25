@@ -20,6 +20,7 @@ import { WebViewSavedSession } from "../../src/models/web-view-saved-session.js"
 import { WebViewSessionKey } from "../../src/models/web-view-session-key.js";
 import { ProtectedStorage } from "../../src/services/protected-storage.js";
 import { WebViewSessionStore } from "../../src/services/web-view-session-store.js";
+import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeSecretStorageHost } from "../fixtures/fake-secret-storage-host.fixture.js";
 
 class StoreHarness {
@@ -133,6 +134,38 @@ export class WebViewSessionStoreTests {
       Assert.isNull(without);
       Assert.areEqual("https://example.com/", read?.history.currentUrl);
       Assert.areEqual("This system protects no secrets, so no web view's session is kept for the next start.", harness.logs.join("|"));
+    });
+  }
+
+  @TestMethod
+  public async writesNothingOverASessionItCouldntReadInTimeUntilThatOneIsReadOrDropped(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const [key, other] = [WebViewSessionStoreTests.key(), WebViewSessionStoreTests.key("tab-2")];
+      const profile = harness.profile("main");
+      const earlier = harness.create();
+      await earlier.writeAsync(profile, key, WebViewSessionStoreTests.session("https://example.com/first"));
+      await earlier.writeAsync(profile, other, WebViewSessionStoreTests.session("https://example.com/other"));
+      const keyring = Promise.withResolvers<boolean>();
+      harness.storage.answer = keyring.promise;
+      const store = harness.create("linux", 1);
+      const late = [await store.readAsync(profile, key), await store.readAsync(profile, other)];
+      const probes = harness.storage.probes;
+      harness.storage.answer = null;
+      keyring.resolve(true);
+      await Condition.waitAsync(() => harness.storage.probes > probes);
+
+      await store.writeAsync(profile, key, WebViewSessionStoreTests.session("https://example.com/later"));
+      const kept = await store.readAsync(profile, key);
+      await store.writeAsync(profile, key, WebViewSessionStoreTests.session("https://example.com/later"));
+      const saved = await store.readAsync(profile, key);
+      store.drop(profile, other);
+      await store.writeAsync(profile, other, WebViewSessionStoreTests.session("https://example.com/new"));
+      await store.writeAsync(profile, other, WebViewSessionStoreTests.session("https://example.com/newer"));
+      const renewed = await store.readAsync(profile, other);
+
+      Assert.areEqual(JSON.stringify([null, null]), JSON.stringify(late));
+      Assert.areEqual("https://example.com/first https://example.com/later https://example.com/newer",
+        [kept, saved, renewed].map(t => t?.history.currentUrl).join(" "));
     });
   }
 

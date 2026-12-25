@@ -51,6 +51,10 @@ export class QuitControl {
     });
   }
 
+  public async stopIdleRuntimeAsync(): Promise<void> {
+    await this.stopAsync(StopPolicy.IfIdle);
+  }
+
   private async quitForRuntimeAsync(): Promise<void> {
     await this.parts.whenRestartedAsync();
     if (this.parts.phase.isExiting)

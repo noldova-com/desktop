@@ -14,10 +14,11 @@ import { type JsonValue, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
   FailureCode, QualifiedName, Request, type Response, SecretAnswered, SecretFailureKind, SecretFailures, SecretReference, SecretValue, SettingKey, SettingValue, ShellEvents,
-  ShellMethods
+  ShellMethods, UpdateReady, UpdateRequest, UpdateSaved
 } from "@noldova/desktop.protocol";
-import { RuntimeBuild } from "@noldova/desktop.runtime";
+import { RuntimeBuild, ServerSettings } from "@noldova/desktop.runtime";
 
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { CliAndMainFixture } from "../../fixtures/cli-and-main.fixture.js";
 import { ModuleSourceFixture } from "../../fixtures/module-source.fixture.js";
 import type { RawConnectionFixture } from "../../fixtures/raw-connection.fixture.js";
@@ -248,6 +249,69 @@ export class MachineSecretBackendTests {
     });
   }
 
+  @TestMethod
+  public startsOtherModulesAnswersTheWindowAndStopsAtOnceKeepingWhatWasSavedWhileTheKeyringIsSilent(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("vault", MachineSecretBackendTests.createPart()),
+        new ModuleSourceFixture("clock", RuntimeHostFixture.PART), new ModuleSourceFixture("late", MachineSecretBackendTests.createWaitingPart())], [], ["clock", "late"]);
+      await fixture.startAsync(30_000, declarations);
+      const { connection: cli } = await fixture.handshakeAsync("cli", RuntimeBuild.identity);
+      const { connection: main } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      const token = new SecretReference(MachineSecretBackendTests.TOKEN).toJson();
+      const late = QualifiedName.parse("late.token");
+      const turnOn = (module: string): JsonValue => new SettingValue(new SettingKey(QualifiedName.parse(`${module}.enabled`), null, null), true).toJson();
+      await MachineSecretBackendTests.answerAsync(cli, main, [], new Request("cli:1", ShellMethods.saveSecret,
+        new SecretValue(MachineSecretBackendTests.TOKEN, "s3cret").toJson()), new SecretAnswered(2, "a2VwdA=="));
+      await MachineSecretBackendTests.answerAsync(cli, main, [], new Request("cli:2", ShellMethods.saveSecret,
+        new SecretValue(late, "s3cret").toJson()), new SecretAnswered(3, "bGF0ZQ=="));
+
+      cli.sendMessages(new Request("cli:3", MachineSecretBackendTests.ECHO, { op: "read", name: "vault.token" }));
+      await UpdateBarrierFixture.readEventAsync(main, ShellEvents.secretCommand);
+      cli.sendMessages(new Request("cli:4", ShellMethods.saveSecret, new SecretValue(MachineSecretBackendTests.TOKEN, "n3w").toJson()));
+      await UpdateBarrierFixture.readEventAsync(main, ShellEvents.secretCommand);
+      await RuntimeHostFixture.callAsync(cli, "cli:5", ShellMethods.setSetting, turnOn("clock"));
+      await UpdateBarrierFixture.readEventAsync(main, ShellEvents.modulesChanged);
+      const echo = await RuntimeHostFixture.callAsync(cli, "cli:6", QualifiedName.parse("clock.echo"), "tick");
+      const status = await RuntimeHostFixture.callAsync(cli, "cli:7", ShellMethods.secretStatus, token);
+      await RuntimeHostFixture.callAsync(cli, "cli:8", ShellMethods.setSetting, turnOn("late"));
+      await UpdateBarrierFixture.readEventAsync(main, ShellEvents.secretCommand);
+      await MachineSecretBackendTests.stopAsync(fixture);
+
+      await fixture.startAsync(30_000, declarations);
+      const { connection: again } = await fixture.handshakeAsync("cli", RuntimeBuild.identity);
+      const { connection: next } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      const commands: JsonValue[] = [];
+      const kept = await MachineSecretBackendTests.answerAsync(again, next, commands, new Request("cli:1", MachineSecretBackendTests.ECHO,
+        { op: "read", name: "vault.token" }), new SecretAnswered(2, "s3cret"));
+
+      Assert.areEqual("\"tick\" true", [echo, status].map(t => JSON.stringify(t.payload)).join(" "));
+      Assert.areEqual("[{\"call\":2,\"action\":\"Decrypt\",\"value\":\"a2VwdA==\"}] {\"value\":\"s3cret\"}", [commands, kept.payload].map(t => JSON.stringify(t)).join(" "));
+    });
+  }
+
+  @TestMethod
+  public preparesAnUpdateAndStopsAtOnceWhileASecretWaitsForTheKeyring(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      await using folder = await TemporaryFolderFixture.createAsync();
+      const installation = UpdateBarrierFixture.open(folder.path);
+      await fixture.startAsync(30_000, await fixture.writeModulesAsync([new ModuleSourceFixture("vault", MachineSecretBackendTests.createPart())]), undefined, process.env,
+        new ServerSettings(undefined, undefined, undefined, undefined, 5_000, 20), installation.folder);
+      const { connection: cli } = await fixture.handshakeAsync("cli", RuntimeBuild.identity);
+      const { connection: main } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      await UpdateBarrierFixture.holdAsync(installation);
+      cli.sendMessages(new Request("cli:1", ShellMethods.saveSecret, new SecretValue(MachineSecretBackendTests.TOKEN, "s3cret").toJson()));
+      await UpdateBarrierFixture.readEventAsync(main, ShellEvents.secretCommand);
+
+      main.sendMessages(new Request("main:1", ShellMethods.update, new UpdateRequest(installation.folder).toJson()));
+      await UpdateBarrierFixture.readEventAsync(cli, ShellEvents.updating);
+      await RuntimeHostFixture.callAsync(cli, "cli:2", ShellMethods.updateSaved, new UpdateSaved(process.pid, []).toJson());
+      const ready = await main.readAnswerAsync("main:1");
+      await MachineSecretBackendTests.stopAsync(fixture);
+
+      Assert.areEqual(0, UpdateReady.fromJson(ready.payload).problems.length);
+    });
+  }
+
   private static async startWithMainAsync(fixture: RuntimeHostFixture, declarations: string): Promise<CliAndMainFixture> {
     await fixture.startAsync(30_000, declarations);
     const { connection: cli } = await fixture.handshakeAsync("cli", RuntimeBuild.identity);
@@ -284,6 +348,20 @@ export class MachineSecretBackendTests {
   private static partFailureOf(response: Response): string {
     const failure = JsonReader.fromValue(response.payload);
     return `${String(failure.readNullableString("code"))} ${String(failure.readNullableString("reason"))}`;
+  }
+
+  private static createWaitingPart(): string {
+    return [
+      "export class RuntimePart {",
+      "  async activateAsync(context) {",
+      "    await context.secrets.readAsync(\"late.token\").catch(() => null);",
+      "  }",
+      String.empty,
+      "  async deactivateAsync() {",
+      "  }",
+      "}",
+      String.empty
+    ].join("\n");
   }
 
   private static createPart(): string {

@@ -22,12 +22,27 @@ export class ProtectedStorageTests {
     host.answer = keyring.promise;
     const storage = new ProtectedStorage(host, "darwin", 1);
 
-    const answers = [await storage.isProtectedAsync(), await storage.isProtectedAsync()];
+    const answers = [await storage.isProtectedInTimeAsync(), await storage.isProtectedInTimeAsync()];
     keyring.resolve(true);
     await Condition.waitAsync(() => host.probes === 1);
-    answers.push(await storage.isProtectedAsync());
+    answers.push(await storage.isProtectedInTimeAsync());
 
     Assert.areEqual("false,false,true", answers.join(","));
+  }
+
+  @TestMethod
+  public async waitsForAnAnswerThatComesAfterTheLimitWhenAskedWithoutOne(): Promise<void> {
+    const host = new FakeSecretStorageHost();
+    const keyring = Promise.withResolvers<boolean>();
+    host.answer = keyring.promise;
+    const storage = new ProtectedStorage(host, "darwin", 1);
+
+    const waiting = storage.isProtectedAsync();
+    const inTime = await storage.isProtectedInTimeAsync();
+    keyring.resolve(true);
+
+    Assert.areEqual("false,true", [inTime, await waiting].join(","));
+    Assert.areEqual(1, host.probes);
   }
 
   @TestMethod
@@ -37,7 +52,7 @@ export class ProtectedStorageTests {
     host.answer = keyring.promise;
     const storage = new ProtectedStorage(host, "darwin");
 
-    const asked = [storage.isProtectedAsync(), storage.isProtectedAsync()];
+    const asked = [storage.isProtectedInTimeAsync(), storage.isProtectedInTimeAsync()];
     keyring.resolve(true);
     const answers = await Promise.all(asked);
 
@@ -50,6 +65,6 @@ export class ProtectedStorageTests {
     const host = new FakeSecretStorageHost();
     host.answer = Promise.reject(new Error("The app isn't ready."));
 
-    Assert.isFalse(await new ProtectedStorage(host, "win32").isProtectedAsync());
+    Assert.isFalse(await new ProtectedStorage(host, "win32").isProtectedInTimeAsync());
   }
 }

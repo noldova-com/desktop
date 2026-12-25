@@ -24,6 +24,7 @@ export class WebViewSessionStore {
   private readonly locateProfiles: () => string;
   private readonly storage: ProtectedStorage;
   private readonly log: (text: string) => void;
+  private readonly unread: Set<string> = new Set();
   private work: Promise<void> = Promise.resolve();
   private isRefusalLogged: boolean = false;
   private pending: number = 0;
@@ -37,8 +38,14 @@ export class WebViewSessionStore {
   public async readAsync(profileFolder: string, key: WebViewSessionKey): Promise<WebViewSavedSession | null> {
     await this.work;
     const file = WebViewSessionStore.locate(profileFolder, key);
-    if (!await this.canProtectAsync() || !await FilePresence.existsAsync(file))
+    const canProtect = await this.canProtectAsync();
+    if (!await FilePresence.existsAsync(file))
       return null;
+    if (!canProtect) {
+      this.unread.add(file);
+      return null;
+    }
+    this.unread.delete(file);
     try {
       const session = WebViewSavedSession.parse(await this.storage.decryptAsync(await readFile(file)));
       return Object.isNull(session.history.currentUrl) ? null : session;
@@ -52,14 +59,14 @@ export class WebViewSessionStore {
 
   public async writeAsync(profileFolder: string, key: WebViewSessionKey, session: WebViewSavedSession): Promise<void> {
     await this.run(key.module, async () => {
-      if (!await this.canProtectAsync())
+      const file = WebViewSessionStore.locate(profileFolder, key);
+      if (!await this.canProtectAsync() || await this.isUnreadAsync(file))
         return;
       const limited = session.limit();
       const text = limited.format();
       const isOver = Buffer.byteLength(text) > Resources.webViewSessionByteLimit;
       if (isOver)
         this.log(Resources.formatWebViewSessionCut(key.module, Resources.webViewSessionByteLimit));
-      const file = WebViewSessionStore.locate(profileFolder, key);
       const temporary = `${file}${Resources.temporarySuffix}`;
       await FolderCreation.createAsync(dirname(file));
       await writeFile(temporary, await this.storage.encryptAsync(isOver ? limited.withActiveOnly().format() : text), { mode: Resources.stagedFileMode });
@@ -126,8 +133,17 @@ export class WebViewSessionStore {
     return files;
   }
 
+  private async isUnreadAsync(file: string): Promise<boolean> {
+    if (!this.unread.has(file))
+      return false;
+    if (await FilePresence.existsAsync(file))
+      return true;
+    this.unread.delete(file);
+    return false;
+  }
+
   private async canProtectAsync(): Promise<boolean> {
-    if (await this.storage.isProtectedAsync())
+    if (await this.storage.isProtectedInTimeAsync())
       return true;
     if (!this.isRefusalLogged)
       this.log(Resources.webViewSessionsUnprotected);

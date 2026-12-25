@@ -67,6 +67,7 @@ import { ApplicationMenu } from "./application-menu.js";
 import { DeviceSettingFollower } from "./device-setting-follower.js";
 import { DeviceState } from "./device-state.js";
 import { FileOriginStorage } from "./file-origin-storage.js";
+import { GraphicsStarts } from "./graphics-starts.js";
 import { InstallFolderMove } from "./install-folder-move.js";
 import { IpcRouter } from "./ipc-router.js";
 import { KeepAwakeController } from "./keep-awake-controller.js";
@@ -405,11 +406,10 @@ export class MainProcess {
 
   private static prepareBeforeReady(electron: IElectron, process: IMainProcessEnvironment, log: MainProcessLog): boolean {
     const app = electron.app;
-    const added = [...process.platform === Resources.linuxPlatform ? [Resources.globalShortcutsPortalFeature] : [],
-      ...MainProcess.readPartitioned(process, log) ? [Resources.partitionConnectionsFeature] : []];
-    if (added.length > 0) {
+    if (MainProcess.readPartitioned(process, log)) {
       const features = app.commandLine.getSwitchValue(Resources.enableFeaturesSwitch);
-      app.commandLine.appendSwitch(Resources.enableFeaturesSwitch, added.reduce((t, u) => t.length === 0 ? u : Resources.formatFeatureList(t, u), features));
+      app.commandLine.appendSwitch(Resources.enableFeaturesSwitch,
+        features.length === 0 ? Resources.partitionConnectionsFeature : Resources.formatFeatureList(features, Resources.partitionConnectionsFeature));
     }
     MainProcess.refuseBluetooth(app);
     if (!app.requestSingleInstanceLock(new LaunchFolder(AppImageEnvironment.locateStartFolder(process)).toJson())) {
@@ -463,6 +463,10 @@ export class MainProcess {
       if (!this.keepsRunningWithoutWindows())
         app.quit();
     });
+    if (this.options.settings.platform === Resources.linuxPlatform) {
+      const starts = new GraphicsStarts(app.commandLine, t => delay(t), () => void this.quitWithoutGraphicsAsync());
+      app.on(Resources.childProcessGoneEvent, (_event, details) => starts.note(details));
+    }
     app.on(Resources.willQuitEvent, () => {
       this.release();
       this.startup.close();
@@ -822,6 +826,14 @@ export class MainProcess {
   private openWaiting(command: CommandRun): void {
     this.reopen();
     this.windows.last?.giveCommand(command);
+  }
+
+  private async quitWithoutGraphicsAsync(): Promise<void> {
+    if (this.phase.isExiting)
+      return;
+    this.options.log.write(Resources.graphicsLostRecord);
+    await Promise.race([Promise.allSettled([this.quits.stopIdleRuntimeAsync()]), delay(Resources.graphicsRuntimeStopTimeout)]);
+    this.exitNow();
   }
 
   private exitNow(): void {

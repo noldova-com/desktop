@@ -49,7 +49,7 @@ export class RuntimeRequests {
     if (name.owner === Resources.shellOwner && !Resources.windowShellMethods.includes(name.text))
       return RuntimeRequests.fail(FailureCode.Unauthorized, Resources.formatMethodRefused(name.text));
     if (name.text === ShellMethods.notifications.text)
-      return await this.readNotificationsAsync(name);
+      return await this.readNotificationsAsync(name, event.sender.id);
     if (Resources.deviceMethods.includes(name.text))
       return await this.requestForDeviceAsync(name, value);
     const current = this.windows.pageOf(event.sender.id, page);
@@ -79,12 +79,12 @@ export class RuntimeRequests {
     return (await this.runtime.callAsync(name, { ...value, [Resources.deviceField]: device })).toJson();
   }
 
-  private async readNotificationsAsync(name: QualifiedName): Promise<JsonObject> {
+  private async readNotificationsAsync(name: QualifiedName, window: number): Promise<JsonObject> {
     const epoch = this.notifier.epoch;
     const device = await this.device.readAsync();
     if (Object.isNull(device))
       return RuntimeRequests.fail(FailureCode.Unavailable, Resources.deviceNotIdentified);
-    const response = await this.runtime.callAsync(name, new NotificationsQuery(device).toJson());
+    const response = await this.runtime.callAsync(name, new NotificationsQuery(device).toJson(), window);
     this.beginNotifier(epoch, device, response);
     return response.toJson();
   }

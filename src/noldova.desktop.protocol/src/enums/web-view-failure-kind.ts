@@ -10,6 +10,7 @@ export enum WebViewFailureKind {
   NotOwned = "NotOwned",
   NotAllowed = "NotAllowed",
   ShortcutRefused = "ShortcutRefused",
+  ClipboardRefused = "ClipboardRefused",
   TimedOut = "TimedOut",
   TooLarge = "TooLarge",
   ViewClosed = "ViewClosed",

@@ -9846,7 +9846,10 @@ export interface IModuleSecrets {
   /**
    * Saves a value under one of the module's own names, replacing any value
    * saved there. Saves and removes of one name take effect in the order they
-   * were asked.
+   * were asked. While this machine's keyring hasn't answered, the save waits for
+   * it, however long that takes; when a later save or remove of the same name is
+   * asked meanwhile, only the newest one takes effect, and the earlier ones end as
+   * it does.
    *
    * @param name The name, `<module>.<member>`.
    * @param value The value, from 1 to 16,384 characters, with no lone
@@ -9875,7 +9878,9 @@ export interface IModuleSecrets {
 
   /**
    * Reads a value back from the main process, which decrypts it for this
-   * part alone.
+   * part alone. While this machine's keyring hasn't answered, the read waits for
+   * it, however long that takes, so nothing a part needs at its start waits for a
+   * read, and until it ends the part doesn't say that the person is signed out.
    *
    * @param name The name, `<module>.<member>`.
    * @returns The value, or `null` when none is saved on this machine.
@@ -9996,6 +10001,7 @@ export interface ISecretBackend {
    *
    * @param name The name.
    * @param value The value.
+   * @param signal Ends the save: once it is aborted, a save that isn't written yet is never written.
    * @example
    * ```ts
    * import { QualifiedName } from "@noldova/desktop.protocol";
@@ -10006,7 +10012,7 @@ export interface ISecretBackend {
    * }
    * ```
    */
-  saveAsync(name: QualifiedName, value: string): Promise<void>;
+  saveAsync(name: QualifiedName, value: string, signal?: AbortSignal | null): Promise<void>;
 
   /**
    * Reads the value saved under a name.
@@ -10029,6 +10035,7 @@ export interface ISecretBackend {
    * Removes the value saved under a name, if any.
    *
    * @param name The name.
+   * @param signal Ends the remove: once it is aborted, a remove that isn't done yet is never done.
    * @example
    * ```ts
    * import { QualifiedName } from "@noldova/desktop.protocol";
@@ -10039,7 +10046,7 @@ export interface ISecretBackend {
    * }
    * ```
    */
-  removeAsync(name: QualifiedName): Promise<void>;
+  removeAsync(name: QualifiedName, signal?: AbortSignal | null): Promise<void>;
 
   /**
    * Says whether a value is saved under a name.

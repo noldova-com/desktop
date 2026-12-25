@@ -42,6 +42,7 @@ import { TrayFixture } from "../fixtures/tray.fixture.js";
 
 @TestClass
 export class MainProcessTests {
+  private static readonly GRAPHICS_LOST: string = "Chromium's GPU process can't start any more";
   private static readonly IF_IDLE: object = { policy: "IfIdle", keepsWhileShared: true, quitsAll: true };
   private static readonly WINDOWS: string = "desktop.appWindowsChanged";
   private static readonly QUIT_ANSWER: number = 2;
@@ -76,6 +77,7 @@ export class MainProcessTests {
   public async makesEveryCallElectronAllowsOnlyBeforeReadyBeforeItsFirstAwait(): Promise<void> {
     const electron = new FakeElectron(true, true);
     const process = new FakeMainProcessEnvironment("linux");
+    process.partitioned = true;
 
     const started = MainProcessStartFixture.startAsync(electron, process);
     electron.app.isReady = true;
@@ -646,6 +648,51 @@ export class MainProcessTests {
 
     Assert.areEqual(1, windowsWhileQuitting);
     Assert.areEqual(1, fixture.electron.windows.length);
+  }
+
+  @TestMethod
+  public async stopsTheRuntimeAndExitsWithoutAskingItsPagesOnceChromiumCannotStartItsGraphicsProcessOnLinux(): Promise<void> {
+    const outcomes: string[] = [];
+    for (const platform of ["linux", "win32"]) {
+      const connection = new FakeRuntimeConnection();
+      const mainProcess = new FakeMainProcessEnvironment(platform);
+      const electron = await MainProcessStartFixture.startReadyAsync(platform, new FakeRuntimeLauncher(connection), undefined, undefined, mainProcess);
+
+      MainProcessTests.failGraphicsStarts(electron);
+      if (platform === "linux")
+        await Condition.waitAsync(() => electron.app.calls.includes("exit 0"));
+
+      outcomes.push([platform, connection.calls.includes("desktop.stop"), electron.app.calls.includes("exit 0"),
+        MainProcessStartFixture.readErrors(mainProcess, MainProcessTests.GRAPHICS_LOST).length].join(" "));
+    }
+
+    Assert.areEqual("linux true true 1,win32 false false 0", outcomes.join());
+  }
+
+  @TestMethod
+  public async exitsWithoutGraphicsAlsoWhenTheRuntimeCannotBeAskedToStop(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    connection.deferred.set("desktop.stop", () => Promise.reject(new Error("The answer can't be read.")));
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connection));
+
+    MainProcessTests.failGraphicsStarts(electron);
+    await Condition.waitAsync(() => electron.app.calls.includes("exit 0"));
+
+    Assert.isTrue(connection.calls.includes("desktop.stop"));
+  }
+
+  @TestMethod
+  public async leavesAQuitThatAlreadyExitsAloneWhenChromiumCannotStartItsGraphicsProcess(): Promise<void> {
+    const mainProcess = new FakeMainProcessEnvironment("linux");
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", undefined, undefined, undefined, mainProcess);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    electron.app.quit();
+    await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 1);
+    await Condition.waitAsync(() => electron.app.calls.includes("quit"));
+
+    MainProcessTests.failGraphicsStarts(electron);
+
+    Assert.areEqual(0, MainProcessStartFixture.readErrors(mainProcess, MainProcessTests.GRAPHICS_LOST).length);
   }
 
   @TestMethod
@@ -1460,25 +1507,24 @@ export class MainProcessTests {
   @TestData("linux", false)
   @TestData("win32", true)
   @TestData("darwin", false)
-  public async namesItsMainProcessFileAndAsksForGnomesShortcutPortalOnLinux(platform: string, isPackaged: boolean): Promise<void> {
+  public async namesItsMainProcessFileOnLinuxAndAsksForNoEngineFeature(platform: string, isPackaged: boolean): Promise<void> {
     const electron = new FakeElectron(true, isPackaged);
     const appId = isPackaged ? "com.noldova.desktop" : MainProcessStartFixture.DEVELOPMENT_APP_ID;
 
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment(platform));
 
-    Assert.areEqual(platform === "linux" ? `appendSwitch enable-features GlobalShortcutsPortalPreferredTrigger,setDesktopName ${appId}.desktop` : String.empty,
+    Assert.areEqual(platform === "linux" ? `setDesktopName ${appId}.desktop` : String.empty,
       electron.app.calls.filter(t => t.startsWith("setDesktopName") || t.startsWith("appendSwitch enable-features")).join(","));
   }
 
   @TestMethod
-  public async keepsTheFeaturesThePersonEnabledWhenItAsksForGnomesShortcutPortal(): Promise<void> {
+  public async leavesTheFeaturesThePersonEnabledAsTheyAre(): Promise<void> {
     const electron = new FakeElectron(true, true);
     electron.app.switches.set("enable-features", "WaylandWindowDecorations,UseOzonePlatform");
 
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment("linux"));
 
-    Assert.areEqual("appendSwitch enable-features WaylandWindowDecorations,UseOzonePlatform,GlobalShortcutsPortalPreferredTrigger",
-      electron.app.calls.filter(t => t.startsWith("appendSwitch enable-features")).join(","));
+    Assert.areEqual(String.empty, electron.app.calls.filter(t => t.startsWith("appendSwitch enable-features")).join(","));
   }
 
   @TestMethod
@@ -1493,7 +1539,7 @@ export class MainProcessTests {
     };
 
     Assert.areEqual("appendSwitch enable-features PartitionConnectionsByNetworkIsolationKey|false", await features(true, "win32"));
-    Assert.areEqual("appendSwitch enable-features Own,GlobalShortcutsPortalPreferredTrigger,PartitionConnectionsByNetworkIsolationKey|false",
+    Assert.areEqual("appendSwitch enable-features Own,PartitionConnectionsByNetworkIsolationKey|false",
       await features(true, "linux", "Own"));
     Assert.areEqual("|true", await features(new Error("unreadable"), "darwin"));
   }
@@ -2875,5 +2921,10 @@ export class MainProcessTests {
     finally {
       await rm(data, { recursive: true, force: true });
     }
+  }
+
+  private static failGraphicsStarts(electron: FakeElectron): void {
+    for (let failed = 0; failed < 3; failed += 1)
+      electron.app.emit("child-process-gone", {}, { type: "GPU", reason: "launch-failed" });
   }
 }

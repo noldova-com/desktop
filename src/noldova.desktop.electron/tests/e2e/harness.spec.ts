@@ -266,16 +266,27 @@ test.describe("the harness's instances", () => {
   test("two instances with their own data directories run side by side, each with its own window, main process and runtime", async ({}, testInfo) => {
     const started = await Promise.allSettled([MainProcessFixture.launchAsync(testInfo), MainProcessFixture.launchAsync(testInfo)]);
     const instances = started.filter(t => t.status === "fulfilled").map(t => t.value);
-    const mainProcesses = await Promise.all(instances.map(t => t.application.evaluate(() => process.pid)));
-    const runtimes = await Promise.all(instances.map(t => t.readRuntimeProcessIdAsync()));
-    const visible = await Promise.all(instances.map(t => t.window.evaluate(() => document.visibilityState)));
-    CleanupSteps.throwFailures(await CleanupSteps.collectFailuresAsync(instances.map(t => () => t.disposeAsync(false))));
+    let failure: { readonly error: unknown } | null = null;
+    try {
+      const mainProcesses = await Promise.all(instances.map(t => t.application.evaluate(() => process.pid)));
+      const runtimes = await Promise.all(instances.map(t => t.readRuntimeProcessIdAsync()));
+      const visible = await Promise.all(instances.map(t => t.window.evaluate(() => document.visibilityState)));
 
-    expect(started.map(t => t.status === "rejected" ? String(t.reason) : t.status)).toEqual(["fulfilled", "fulfilled"]);
-    expect(new Set(mainProcesses).size).toBe(2);
-    expect(runtimes.every(t => !Object.isUndefined(t))).toBe(true);
-    expect(new Set(runtimes).size).toBe(2);
-    expect(visible).toEqual(["visible", "visible"]);
+      expect(started.map(t => t.status === "rejected" ? String(t.reason) : t.status)).toEqual(["fulfilled", "fulfilled"]);
+      expect(new Set(mainProcesses).size).toBe(2);
+      expect(runtimes.every(t => !Object.isUndefined(t))).toBe(true);
+      expect(new Set(runtimes).size).toBe(2);
+      expect(visible).toEqual(["visible", "visible"]);
+    }
+    catch (error) {
+      failure = { error };
+    }
+    const cleanup = await CleanupSteps.collectFailuresAsync(instances.map(t => () => t.disposeAsync(!Object.isNull(failure))));
+    await CleanupSteps.attachAsync(testInfo, cleanup);
+
+    if (!Object.isNull(failure))
+      throw failure.error;
+    CleanupSteps.throwFailures(cleanup);
     expect(instances.flatMap(t => t.failures)).toEqual([]);
   });
 });

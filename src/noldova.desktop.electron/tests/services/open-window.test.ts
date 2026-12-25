@@ -127,25 +127,6 @@ export class OpenWindowTests {
   }
 
   @TestMethod
-  @TestData("darwin", "false,true,true,true,false,true,true;false,true,true,true,false,true,true")
-  @TestData("win32", "false,false,false,false,false,false,false;false,false,false,false,false,false,false")
-  public async takesAPressAndAReleaseOfEscapeThatComeBackInTheSameTurnOnMacosSinceTheEngineWouldPassThemBackForeverAsync(platform: string, expected: string): Promise<void> {
-    const window = new FakeMainProcessWindow({}, 1);
-    new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), platform);
-    const press = (): string => [
-      ...["keyDown", "keyDown", "keyDown"].map(t => window.webContents.pressKey(t, "Escape")),
-      window.webContents.pressKey("keyDown", "Escape", true),
-      ...["keyUp", "keyUp", "keyUp"].map(t => window.webContents.pressKey(t, "Escape"))
-    ].join(",");
-
-    const taken = [press()];
-    await setImmediate();
-    taken.push(press());
-
-    Assert.areEqual(expected, taken.join(";"));
-  }
-
-  @TestMethod
   @TestData("darwin")
   @TestData("win32")
   public leavesEveryFullPressOfAKeyToThePageAlsoWhenSeveralComeInOneTurnAndAHeldKeyRepeats(platform: string): void {

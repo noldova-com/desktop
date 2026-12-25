@@ -492,8 +492,12 @@ SQLite holds every durable record.
   A change of a setting that a client sent before the stop is saved and answered before the runtime closes the connections, and the main process keeps its own open until the runtime has ended or the stop timeout has passed.
   The rule that a change that failed twice gives up what is left then holds from there on, and the permission changes it still owes are tried once more before those settings that wait.
   When the runtime keeps running for another client, the main process closes its connection once those changes are answered, or after 5 seconds.
-  When such a change can't be saved as the app quits, the notification comes too late to be read: the window is closing, and it isn't kept for the next start, which shows the last saved value.
-  Only the log names the setting then, unless the runtime keeps running for another client, whose next window still shows the notification.
+  When the runtime stops while the person hasn't read `desktop.settingNotSaved`, as when such a change can't be saved as the app quits, it keeps the settings of that notification in `logs/unsaved-settings.json`, outside the database, which may be what failed.
+  It writes that file last, once the database is closed, and only then, so a stop with nothing to tell writes none; it holds each setting's name, scope and device and a digest of its last saved value, never the value.
+  The next start reads it once a window has read the notifications, so it holds up no start and the notification comes as a new one, with its toast or system notification; the tray's own read doesn't count.
+  It removes the file, and only then posts the notification, so the person is told once.
+  It leaves out a setting whose value is no longer the one it went back to, since it was changed meanwhile, and one the app no longer has.
+  When the file can't be written either, for example on a full disk, only the log names the setting; one that can't be read or removed is logged and not told.
   Both threads then end, the second after a last flush, and the runtime's own connection closes last.
   A power loss while a database opens can roll back a migration, which the next start backs up for and applies again.
   A new database's file and log are flushed right after it opens, and the open doesn't wait for that flush: a thread of the runtime's runs a `FULL` checkpoint through its own connection, which flushes the log, moves it into the file and flushes the file.
@@ -731,11 +735,16 @@ A module keeps its tokens, keys and passwords in this machine's secret store, as
   The main process answers each with a `SecretAnswered` of the same call, holding either the answer or a failure, `NoDevice`, `Unprotected` or `Undecryptable`.
   Removing and checking need only the database and the device's identity.
 - The runtime applies the saves and removes of one name in the order they were asked: a save still waiting for its ciphertext holds back a later save or remove of that name, so a remove is never undone by a save asked before it.
+  Only the newest of the saves that wait is written: one that a later save or remove of its name overtakes isn't, and ends as the later one does.
 - The main process uses `safeStorage`'s asynchronous calls, so a keyring that asks the person first doesn't hold up the app.
   They open what an earlier version saved with the synchronous ones, and an earlier version opens what they save.
 - Before each value, the main process encrypts a short text of its own, and it encrypts or decrypts the value only when that worked; otherwise it answers `Unprotected`, and nothing is written or read.
   On Linux, the keyring must also be neither `basic_text` nor `unknown`, and that short text must not start with `v10`: when the keyring doesn't answer, `safeStorage` uses a fixed key instead, which is the same on every machine and protects nothing, and still says that encryption is available.
-  A keyring that hasn't answered within 5 seconds counts as none until it answers, so it never holds up the app's start, a web view or a module.
+  A save or a read waits until the keyring has answered, however long the person takes, such as to type the keyring's password; the app's start doesn't wait for it, since the runtime activates its modules before the main process connects.
+  A window's or the command line's request to save or remove a secret still ends after 10 minutes, like any request, or when it is cancelled, as by closing its window; the save or remove is then never done, so what the window or the command line said stays true, and an earlier save that waits is written instead.
+  Meanwhile the window, the settings and every other call go on, and a quit, an update or a closed window doesn't wait: once the main process or the runtime ends, what still waits fails as `NotConnected`, and what was saved before stays.
+  The main process sends an answer only over the connection that asked, so one that comes late never reaches a runtime that has started since.
+  A web view and the quit wait 5 seconds at most, as [WEB-VIEWS.md](WEB-VIEWS.md) says.
   `safeStorage` asks the keyring once in each start of the app, so one that refused is asked again at the next start.
   A ciphertext it can't decrypt, such as one from before the keyring was reset, is `Undecryptable`, and the module saves the value again.
 - Every refusal is `Unavailable`, and its `details` are `{ "reason": <SecretFailureReason> }`, the reason in parentheses below, which `SecretFailures.reasonOf` reads:

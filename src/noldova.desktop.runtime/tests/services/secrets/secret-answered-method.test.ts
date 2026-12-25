@@ -6,10 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { setImmediate } from "node:timers/promises";
+
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { FailureCode, QualifiedName, SecretAction, SecretAnswered, SecretCommand, SecretFailureKind } from "@noldova/desktop.protocol";
+import { FailureCode, QualifiedName, SecretAction, SecretAnswered, SecretCommand, SecretFailureKind, SecretFailures, SecretReference,
+  SecretValue } from "@noldova/desktop.protocol";
 
 import { MethodFailureException } from "../../../src/exceptions/method-failure.exception.js";
 import { CaughtFailure } from "../../../src/models/caught-failure.js";
@@ -20,9 +23,12 @@ import { ShellDatabase } from "../../../src/services/database/shell-database.js"
 import { ShellMigrations } from "../../../src/services/database/shell-migrations.js";
 import { OwnershipLock } from "../../../src/services/ownership/ownership-lock.js";
 import { MachineSecretBackend } from "../../../src/services/secrets/machine-secret-backend.js";
+import { RemoveSecretMethod } from "../../../src/services/secrets/remove-secret-method.js";
+import { SaveSecretMethod } from "../../../src/services/secrets/save-secret-method.js";
 import { SecretAnsweredMethod } from "../../../src/services/secrets/secret-answered-method.js";
 import { SecretTable } from "../../../src/services/secrets/secret-table.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
+import { ShellDatabaseFixture } from "../../fixtures/shell-database.fixture.js";
 
 @TestClass
 export class SecretAnsweredMethodTests {
@@ -110,6 +116,146 @@ export class SecretAnsweredMethodTests {
     const failure = await Assert.throwsAsync(() => backend.saveAsync(QualifiedName.parse("vault.token"), "s3cret"), MethodFailureException);
 
     Assert.areEqual(message, failure.failure.message);
+  }
+
+  @TestMethod
+  public async writesOnlyTheNewestOfTheSavesThatWaitedForTheKeyringAndEndsTheEarlierOnesWithIt(): Promise<void> {
+    await using shell = await ShellDatabaseFixture.createAsync();
+    const asked: SecretCommand[] = [];
+    const table = new SecretTable(shell.database, shell.diagnostics);
+    const name = QualifiedName.parse("vault.token");
+    await table.saveAsync("device-1", name, "a2VwdA==");
+    const backend = new MachineSecretBackend(new EventChannel(t => asked.push(SecretCommand.fromJson(t)), () => undefined));
+    backend.open(table);
+    backend.check(SecretAnsweredMethodTests.MAIN);
+    const ended: string[] = [];
+
+    const saveAsync = (value: string): Promise<number> => backend.saveAsync(name, value).then(() => ended.push(value));
+    const first = saveAsync("first");
+    while (asked.length < 1)
+      await setImmediate();
+    backend.answer(SecretAnsweredMethodTests.MAIN, new SecretAnswered(1, "device-1"));
+    while (asked.length < 2)
+      await setImmediate();
+    const later = ["second", "third"].map(t => saveAsync(t));
+    backend.answer(SecretAnsweredMethodTests.MAIN, new SecretAnswered(2, "Zmlyc3Q="));
+    while (asked.length < 3)
+      await setImmediate();
+    const between = [table.read("device-1", name), ended.length].join(",");
+    backend.answer(SecretAnsweredMethodTests.MAIN, new SecretAnswered(3, "dGhpcmQ="));
+    await Promise.all([first, ...later]);
+
+    Assert.areEqual("Device null,Encrypt first,Encrypt third", asked.map(t => `${t.action} ${String(t.value)}`).join(","));
+    Assert.areEqual("a2VwdA==,0", between);
+    Assert.areEqual("dGhpcmQ=", table.read("device-1", name));
+  }
+
+  @TestMethod
+  public async failsEverySaveThatWaitedAndKeepsWhatWasSavedWhenTheAppGoesBeforeTheKeyringAnswers(): Promise<void> {
+    await using shell = await ShellDatabaseFixture.createAsync();
+    const asked: SecretCommand[] = [];
+    const table = new SecretTable(shell.database, shell.diagnostics);
+    const name = QualifiedName.parse("vault.token");
+    await table.saveAsync("device-1", name, "a2VwdA==");
+    const backend = new MachineSecretBackend(new EventChannel(t => asked.push(SecretCommand.fromJson(t)), () => undefined));
+    backend.open(table);
+    backend.check(SecretAnsweredMethodTests.MAIN);
+
+    const calls = [backend.saveAsync(name, "first"), backend.saveAsync(name, "second"), backend.readAsync(name)]
+      .map(t => Assert.throwsAsync(() => t, MethodFailureException));
+    backend.answer(SecretAnsweredMethodTests.MAIN, new SecretAnswered(1, "device-1"));
+    while (asked.length < 3)
+      await setImmediate();
+    backend.check(null);
+    const failures = await Promise.all(calls);
+
+    Assert.areEqual("NotConnected,NotConnected,NotConnected", failures.map(t => SecretFailures.reasonOf(t.failure)).join(","));
+    Assert.areEqual("a2VwdA==", table.read("device-1", name));
+  }
+
+  @TestMethod
+  public async neverDoesASaveOrARemoveWhoseRequestEndedWhileItWaitedForTheKeyring(): Promise<void> {
+    await using shell = await ShellDatabaseFixture.createAsync();
+    const asked: SecretCommand[] = [];
+    const table = new SecretTable(shell.database, shell.diagnostics);
+    const name = QualifiedName.parse("vault.token");
+    await table.saveAsync("device-1", name, "a2VwdA==");
+    const backend = SecretAnsweredMethodTests.createAskedBackend(table, asked);
+    const request = new AbortController();
+
+    const save = new SaveSecretMethod(backend).handleAsync(new RequestContext("cli", new SecretValue(name, "late").toJson(), request.signal, 1));
+    await SecretAnsweredMethodTests.answerAskedAsync(backend, asked, 1, "device-1");
+    await SecretAnsweredMethodTests.askedAsync(asked, 2);
+    const remove = new RemoveSecretMethod(backend).handleAsync(new RequestContext("cli", new SecretReference(name).toJson(), request.signal, 1));
+    const failures = [save, remove].map(t => Assert.throwsAsync(() => t, MethodFailureException));
+    request.abort();
+    await SecretAnsweredMethodTests.answerAskedAsync(backend, asked, 2, "bGF0ZQ==");
+
+    Assert.areEqual("Cancelled,Cancelled", (await Promise.all(failures)).map(t => t.failure.code).join(","));
+    Assert.areEqual("a2VwdA==", table.read("device-1", name));
+    Assert.areEqual(2, asked.length);
+  }
+
+  @TestMethod
+  public async writesTheEarlierSaveWhenTheNewerOnesThatWaitedWereCancelled(): Promise<void> {
+    await using shell = await ShellDatabaseFixture.createAsync();
+    const asked: SecretCommand[] = [];
+    const table = new SecretTable(shell.database, shell.diagnostics);
+    const name = QualifiedName.parse("vault.token");
+    const backend = SecretAnsweredMethodTests.createAskedBackend(table, asked);
+    const request = new AbortController();
+
+    const first = backend.saveAsync(name, "first");
+    const second = Assert.throwsAsync(() => backend.saveAsync(name, "second", request.signal), MethodFailureException);
+    const third = Assert.throwsAsync(() => backend.removeAsync(name, request.signal), MethodFailureException);
+    request.abort();
+    await SecretAnsweredMethodTests.answerAskedAsync(backend, asked, 1, "device-1");
+    await SecretAnsweredMethodTests.answerAskedAsync(backend, asked, 2, "Zmlyc3Q=");
+    await Promise.all([first, second, third]);
+
+    Assert.areEqual("Zmlyc3Q=", table.read("device-1", name));
+    Assert.areEqual("Device null,Encrypt first", asked.map(t => `${t.action} ${String(t.value)}`).join(","));
+  }
+
+  @TestMethod
+  public async failsAnEarlierSaveThatSteppedBackForANewerOneWhoseRequestEndsBeforeItIsWritten(): Promise<void> {
+    await using shell = await ShellDatabaseFixture.createAsync();
+    const asked: SecretCommand[] = [];
+    const table = new SecretTable(shell.database, shell.diagnostics);
+    const name = QualifiedName.parse("vault.token");
+    await table.saveAsync("device-1", name, "a2VwdA==");
+    const backend = SecretAnsweredMethodTests.createAskedBackend(table, asked);
+    const request = new AbortController();
+
+    const first = Assert.throwsAsync(() => backend.saveAsync(name, "first"), MethodFailureException);
+    await SecretAnsweredMethodTests.answerAskedAsync(backend, asked, 1, "device-1");
+    await SecretAnsweredMethodTests.askedAsync(asked, 2);
+    const second = Assert.throwsAsync(() => backend.saveAsync(name, "second", request.signal), MethodFailureException);
+    await SecretAnsweredMethodTests.answerAskedAsync(backend, asked, 2, "Zmlyc3Q=");
+    await SecretAnsweredMethodTests.askedAsync(asked, 3);
+    request.abort();
+    await SecretAnsweredMethodTests.answerAskedAsync(backend, asked, 3, "c2Vjb25k");
+
+    Assert.areEqual("Cancelled,Cancelled", (await Promise.all([first, second])).map(t => t.failure.code).join(","));
+    Assert.areEqual("Device null,Encrypt first,Encrypt second", asked.map(t => `${t.action} ${String(t.value)}`).join(","));
+    Assert.areEqual("a2VwdA==", table.read("device-1", name));
+  }
+
+  private static async askedAsync(asked: readonly SecretCommand[], call: number): Promise<void> {
+    while (asked.length < call)
+      await setImmediate();
+  }
+
+  private static async answerAskedAsync(backend: MachineSecretBackend, asked: readonly SecretCommand[], call: number, value: string): Promise<void> {
+    await SecretAnsweredMethodTests.askedAsync(asked, call);
+    backend.answer(SecretAnsweredMethodTests.MAIN, new SecretAnswered(call, value));
+  }
+
+  private static createAskedBackend(table: SecretTable, asked: SecretCommand[]): MachineSecretBackend {
+    const backend = new MachineSecretBackend(new EventChannel(t => asked.push(SecretCommand.fromJson(t)), () => undefined));
+    backend.open(table);
+    backend.check(SecretAnsweredMethodTests.MAIN);
+    return backend;
   }
 
   private static createBackend(database: ShellDatabase, published: JsonValue[]): MachineSecretBackend {

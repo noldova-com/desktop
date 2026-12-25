@@ -41,6 +41,7 @@ import { ErrorOutputClassifier, type IClassifiedLine } from "./error-output.clas
 import { HeldLock } from "./held-lock.ts";
 import type { IFrameQuery } from "./i-frame-query.ts";
 import type { IFrameRead } from "./i-frame-read.ts";
+import { MachineState } from "./machine-state.ts";
 import { MainProcessAnswer, type IMainProcessAnswerRecord } from "./main-process-answer.ts";
 import { MainProcessLogFixture } from "./main-process-log.fixture.ts";
 import { OffCursorPlacement } from "./off-cursor-placement.ts";
@@ -75,6 +76,7 @@ export class MainProcessFixture {
     "--disable-software-rasterizer",
     "--force-color-profile=srgb"
   ];
+  private static readonly MAC_MOCK_KEYCHAIN: string = "--use-mock-keychain";
   private static readonly PLATFORM_LOG_ANNOTATION: string = "platform-log";
   private static readonly DEVICE_FOLDER: string = "device";
   private static readonly ELEVATED_SUFFIX: string = "-elevated";
@@ -490,7 +492,7 @@ export class MainProcessFixture {
     if (isRunning && !Object.isNull(this.viewport) && Object.isNull(this.silence))
       await this.checkGuardAsync(this.viewport).catch((error: unknown) => this.failures.push(ErrorCodeFixture.messageOf(error)));
     const failures = await CleanupSteps.collectFailuresAsync([
-      ...hasFailed || !Object.isNull(this.silence) ? [() => this.keepDiagnosticsAsync(isRunning)] : [],
+      ...hasFailed || !Object.isNull(this.silence) ? [() => MachineState.attachAsync(this.testInfo), () => this.keepDiagnosticsAsync(isRunning)] : [],
       ...isRunning ? [() => this.closeAsync(true)] : [],
       () => MainProcessFixture.stopRuntimeAsync(this.dataDirectory),
       () => this.removeFolderAsync()
@@ -766,6 +768,7 @@ export class MainProcessFixture {
         `--data-dir=${this.launchDirectory}`,
         `--device-dir=${this.deviceDirectory}`,
         ...MainProcessFixture.LAUNCH_ARGUMENTS,
+        ...process.platform === "darwin" ? [MainProcessFixture.MAC_MOCK_KEYCHAIN] : [],
         ...this.extraArguments
       ],
       cwd: this.root,

@@ -14,6 +14,7 @@ export class ProtectedStorage {
   private readonly platform: string;
   private readonly answerLimit: number;
   private asked: Promise<boolean> | null = null;
+  private limited: Promise<boolean> | null = null;
 
   public constructor(storage: ISecretStorageHost, platform: string, answerLimit: number = Resources.keyringAnswerLimit) {
     this.storage = storage;
@@ -22,17 +23,16 @@ export class ProtectedStorage {
   }
 
   public isProtectedAsync(): Promise<boolean> {
-    if (!Object.isNull(this.asked))
-      return this.asked;
-    const answer = this.askAsync();
-    const limit = Promise.withResolvers<boolean>();
-    const timer = setTimeout(() => limit.resolve(false), this.answerLimit);
-    void answer.then(() => {
-      clearTimeout(timer);
+    this.asked ??= this.askAsync().finally(() => {
       this.asked = null;
+      this.limited = null;
     });
-    this.asked = Promise.race([answer, limit.promise]);
     return this.asked;
+  }
+
+  public isProtectedInTimeAsync(): Promise<boolean> {
+    this.limited ??= this.limitAsync(this.isProtectedAsync());
+    return this.limited;
   }
 
   public encryptAsync(text: string): Promise<Buffer> {
@@ -41,6 +41,17 @@ export class ProtectedStorage {
 
   public async decryptAsync(sealed: Buffer): Promise<string> {
     return (await this.storage.decryptStringAsync(sealed)).result;
+  }
+
+  private async limitAsync(answer: Promise<boolean>): Promise<boolean> {
+    const limit = Promise.withResolvers<boolean>();
+    const timer = setTimeout(() => limit.resolve(false), this.answerLimit);
+    try {
+      return await Promise.race([answer, limit.promise]);
+    }
+    finally {
+      clearTimeout(timer);
+    }
   }
 
   private async askAsync(): Promise<boolean> {

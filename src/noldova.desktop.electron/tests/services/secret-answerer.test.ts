@@ -18,8 +18,12 @@ import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js"
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import { FakeRuntimeConnection } from "../fixtures/fake-runtime-connection.fixture.js";
 import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.js";
+import { FakeSecretStorageHost } from "../fixtures/fake-secret-storage-host.fixture.js";
 import { KeyringBackendFixture } from "../fixtures/keyring-backend.fixture.js";
 import { StartedMainProcessFixture } from "../fixtures/started-main-process.fixture.js";
+import { ProtectedStorage } from "../../src/services/protected-storage.js";
+import { RuntimeCaller } from "../../src/services/runtime-caller.js";
+import { SecretAnswerer } from "../../src/services/secret-answerer.js";
 
 @TestClass
 export class SecretAnswererTests {
@@ -71,6 +75,54 @@ export class SecretAnswererTests {
 
     Assert.areEqual(JSON.stringify({ call: 1, failure: "Unprotected" }), JSON.stringify(refused));
     Assert.areEqual(Buffer.from("sealed:s3cret").toString("base64"), saved["value"]);
+  }
+
+  @TestMethod
+  public async opensASecretOnceTheKeyringAnswersAfterTheLimitAndAnswersOnlyTheRuntimeThatAsked(): Promise<void> {
+    const host = new FakeSecretStorageHost();
+    const keyring = Promise.withResolvers<boolean>();
+    host.answer = keyring.promise;
+    const storage = new ProtectedStorage(host, "linux", 1);
+    const [first, second] = [new FakeRuntimeConnection(), new FakeRuntimeConnection()];
+    let current = first;
+    const answerer = new SecretAnswerer(storage, () => Promise.resolve(FakeDeviceIdentity.ID), new RuntimeCaller(() => current), () => undefined);
+    const command = new SecretCommand(1, SecretAction.Decrypt, Buffer.from("sealed:s3cret").toString("base64")).toJson();
+
+    const answered = answerer.answerAsync(command);
+    const inTime = await storage.isProtectedInTimeAsync();
+    const before = SecretAnswererTests.answers(first).length;
+    current = second;
+    keyring.resolve(true);
+    await answered;
+
+    Assert.areEqual("false,0,0", [inTime, before, SecretAnswererTests.answers(second).length].join(","));
+    Assert.areEqual(JSON.stringify([{ call: 1, value: "s3cret" }]), JSON.stringify(SecretAnswererTests.answers(first)));
+  }
+
+  @TestMethod
+  @TestData("linux")
+  @TestData("darwin")
+  @TestData("win32")
+  public async opensAndClosesItsWindowAndQuitsWhileASaveAndAReadWaitForAKeyringThatNeverAnswers(platform: string): Promise<void> {
+    const electron = new FakeElectron();
+    electron.safeStorage.answer = Promise.withResolvers<boolean>().promise;
+    const connection = new FakeRuntimeConnection();
+    const launcher = new FakeRuntimeLauncher(connection);
+    await MainProcessStartFixture.startReadyAsync(platform, launcher, electron);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    launcher.listener?.onEvent(new Event(ShellEvents.secretCommand, new SecretCommand(1, SecretAction.Encrypt, "s3cret").toJson()));
+    launcher.listener?.onEvent(new Event(ShellEvents.secretCommand, new SecretCommand(2, SecretAction.Decrypt, "AAEC").toJson()));
+
+    await MainProcessStartFixture.showAsync(electron, platform, window);
+    window.close();
+    await MainProcessStartFixture.answerSaveAsync(electron, platform, window, 1);
+    await Condition.waitAsync(() => window.isGone);
+    if (platform !== "linux")
+      electron.app.quit();
+    await Condition.waitAsync(() => electron.app.calls.includes("quit"));
+
+    Assert.isTrue(connection.calls.includes("desktop.stop"));
+    Assert.areEqual(0, SecretAnswererTests.answers(connection).length);
   }
 
   @TestMethod
