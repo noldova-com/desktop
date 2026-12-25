@@ -4162,7 +4162,8 @@ export class WebViewHostTests {
     const guest = await harness.openAsync(null);
     const popUp = new FakePopUpWindow(807);
     const own = ["did-finish-load", "input-event", "before-mouse-event", "dom-ready", "will-frame-navigate", "did-start-navigation", "blur", "console-message", "page-favicon-updated",
-      "found-in-page", "context-menu", "enter-html-full-screen", "leave-html-full-screen", "zoom-changed", "did-start-loading", "page-title-updated"];
+      "found-in-page", "context-menu", "enter-html-full-screen", "leave-html-full-screen", "zoom-changed", "did-start-loading", "page-title-updated",
+      "will-prevent-unload"];
 
     guest.contents.inputInPage("mouseDown");
     guest.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);
