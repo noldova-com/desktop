@@ -9,6 +9,7 @@
 import { ErrorHandler } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { SitesNoticeComponent } from "../../../../src/app/components/sites-notice/sites-notice.component";
@@ -73,6 +74,17 @@ describe("SitesNoticeComponent", () => {
       "To turn the protection on, allow unprivileged user namespaces in your system's settings, then start Noldova Desktop Sample again.",
       "Open sites anyway"
     ]);
+  });
+
+  it("covers what lies under it in light and dark", async () => {
+    const fixture = await renderAsync(true);
+    const panel = DomFixture.host(fixture).querySelector<HTMLElement>(".nol-sites-notice");
+    const colors = [ThemeMode.Light, ThemeMode.Dark].map(t => {
+      AppearanceFixture.apply(DefaultTheme.theme, t, 13);
+      return Object.isNull(panel) ? null : getComputedStyle(panel).backgroundColor;
+    });
+
+    expect(colors).toEqual(["rgb(255, 255, 255)", "rgb(31, 31, 31)"]);
   });
 
   it("offers no package for an app that names no releases, and passes on a link that fails to open", async () => {

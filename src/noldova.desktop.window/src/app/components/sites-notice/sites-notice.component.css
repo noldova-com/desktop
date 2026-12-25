@@ -16,7 +16,7 @@
   display: flex;
   padding: var(--nol-space-4);
   overflow: auto;
-  background: var(--nol-surface);
+  background: var(--nol-panel);
   color: var(--nol-text);
   pointer-events: auto;
 }
