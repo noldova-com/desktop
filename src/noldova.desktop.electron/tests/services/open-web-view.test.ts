@@ -999,6 +999,7 @@ export class OpenWebViewTests {
       await new Promise(resolve => setImmediate(resolve));
     };
 
+    plain.contents.url = "https://example.com/form";
     plain.contents.inputInPage("mouseDown");
     await open(plain);
     await open(harness);
