@@ -27,6 +27,15 @@ LICENSE file in the root directory of this source tree.
     <button type="button" (click)="act(download.id, 'show')">Show</button>
   </p>
 }
+@for (question of questions(); track question.id) {
+  <p data-fixture-content="pages-question" [attr.data-origin]="question.origin" [attr.data-from-press]="question.isFromPress">
+    {{ question.permissions }}
+    @for (answer of answers; track answer) {
+      <button type="button" (click)="reply(question.id, answer)">{{ answer }}</button>
+    }
+  </p>
+}
+<input #choice aria-label="Permission" data-fixture-content="pages-permission" [attr.data-choices]="choices()" (change)="choose(choice.value)">
 <button type="button" data-fixture-button="pages-watch" [attr.data-dismissals]="dismissals()" (click)="watch()">Watch</button>
 <input #address type="url" aria-label="Address" data-fixture-content="pages-address" (change)="goTo(address.value)">
 <p class="nol-pages-page-failure" data-fixture-content="pages-failure" [attr.data-layer]="layer()">{{ failure() }}</p>

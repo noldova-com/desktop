@@ -160,6 +160,12 @@ class Preload {
       actOnWebViewDownload: (moduleId: string, download: string, action: string): Promise<boolean> =>
         this.askAsync("webViewDownloadAct", moduleId, download, action),
       setWebViewDownloads: (moduleId: string, view: string, choice: string): Promise<boolean> => this.askAsync("webViewDownloadsSet", moduleId, view, choice),
+      answerWebViewPermission: (moduleId: string, view: string, question: string, answer: string): Promise<boolean> =>
+        this.askAsync("webViewPermissionAnswer", moduleId, view, question, answer),
+      readWebViewPermissions: (moduleId: string, profileKey: string): Promise<unknown> => this.invokeAsync("webViewPermissions", moduleId, profileKey),
+      setWebViewPermission: (moduleId: string, profileKey: string, choice: unknown): Promise<boolean> => this.askAsync("webViewPermissionSet", moduleId, profileKey, choice),
+      clearWebViewPermissions: (moduleId: string, profileKey: string, origin: string | null): Promise<boolean> =>
+        this.askAsync("webViewPermissionsClear", moduleId, profileKey, origin),
       attachWebView: (moduleId: string, view: string, contentsId: number): Promise<unknown> => this.invokeAsync("webViewAttach", moduleId, view, contentsId),
       navigateWebView: (moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress?: boolean): Promise<unknown> =>
         this.invokeAsync("webViewNavigate", moduleId, view, url, isOpening, countsAsPress),

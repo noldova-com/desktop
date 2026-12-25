@@ -27,6 +27,9 @@ export class WebViewEventTests {
     [WebViewEventKind.Crashed, {}],
     [WebViewEventKind.ProfileCleared, { profileKey: "workspace-1" }],
     [WebViewEventKind.RequestRefused, { request: "download", origin: "https://example.com" }],
+    [WebViewEventKind.PermissionRequested, { id: "3", origin: "https://example.com", permissions: ["Camera", "Microphone"], fromPress: true, canRemember: false }],
+    [WebViewEventKind.PermissionSettled, { id: "3" }],
+    [WebViewEventKind.PermissionUsed, { origin: "https://example.com", permissions: ["Camera"] }],
     [WebViewEventKind.NewWindowRequested, { address: "https://example.com/next", hadRecentInput: true, origin: "https://example.com", disposition: "background-tab", fromPress: true, fromLink: true }],
     [WebViewEventKind.Protocol, { method: "Page.loadEventFired", params: { timestamp: 1 }, isCut: false }],
     [WebViewEventKind.Dropped, { count: 3 }],
@@ -142,7 +145,7 @@ export class WebViewEventTests {
         { pane: { name: "browser.pane" }, profileKey: "A" }
       ]],
       [WebViewEventKind.RequestRefused, [
-        { request: "camera", origin: "https://example.com" }
+        { request: "Camera", origin: "https://example.com" }
       ]],
       [WebViewEventKind.NewWindowRequested, [
         { address: "https://example.com/next", hadRecentInput: "yes", origin: null, disposition: "new-window" },
@@ -153,6 +156,16 @@ export class WebViewEventTests {
         { address: "https://example.com/next", hadRecentInput: false, origin: null, disposition: "default", fromPress: 1 },
         { address: "https://example.com/next", hadRecentInput: false, origin: null, disposition: "default", fromPress: false, fromLink: "yes" }
       ]],
+      [WebViewEventKind.PermissionRequested, [
+        { id: "3", origin: "https://example.com", permissions: [], fromPress: true, canRemember: true },
+        { id: "3", origin: "https://example.com", permissions: "Camera", fromPress: true, canRemember: true },
+        { id: "3", origin: "https://example.com", permissions: ["Camera", "Camera"], fromPress: true, canRemember: true },
+        { id: "3", origin: "https://example.com", permissions: ["location"], fromPress: true, canRemember: true },
+        { id: "3", origin: "https://example.com", permissions: ["Camera"], fromPress: true },
+        { id: 3, origin: "https://example.com", permissions: ["Camera"], fromPress: true, canRemember: true }
+      ]],
+      [WebViewEventKind.PermissionUsed, [{ origin: "https://example.com" }, { origin: "https://example.com", permissions: [] }, { permissions: ["Camera"] }]],
+      [WebViewEventKind.PermissionSettled, [{}, { id: 3 }, { id: "3", origin: "x" }]],
       [WebViewEventKind.PageUsed, [{}, { origin: null }, { origin: "x", key: "a" }, { origin: "x", isPopUp: "yes" }]],
       [WebViewEventKind.PopUpRefused, [{}, { origin: null }, { origin: "x", address: "x" }]],
       [WebViewEventKind.LinkPressed, [{}, { address: false }, { address: "x", origin: "x" }]],

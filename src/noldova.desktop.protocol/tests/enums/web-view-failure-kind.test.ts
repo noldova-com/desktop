@@ -13,6 +13,6 @@ import { WebViewFailureKind } from "@noldova/desktop.protocol";
 export class WebViewFailureKindTests {
   @TestMethod
   public namesEveryKindByItsMember(): void {
-    Assert.areEqual("NotOwned,NotAllowed,ShortcutRefused,ClipboardRefused,TimedOut,TooLarge,ViewClosed,Crashed,ProfileCleared,Unavailable,Protocol", Object.values(WebViewFailureKind).join(","));
+    Assert.areEqual("NotOwned,NotAllowed,ShortcutRefused,ClipboardRefused,TimedOut,TooLarge,ViewClosed,Crashed,ProfileCleared,Unavailable,DevicesInUse,Protocol", Object.values(WebViewFailureKind).join(","));
   }
 }

@@ -33,6 +33,7 @@ export class FakeWebViewContents implements IWebViewContents {
     this.begin = resolve;
   });
   public url: string = String.empty;
+  public origin: string | null = null;
   public title: string = String.empty;
   public loading: boolean = false;
   public processStarts: number = 0;
@@ -79,6 +80,10 @@ export class FakeWebViewContents implements IWebViewContents {
   public startProcess(): void {
     this.processStarts += 1;
     this.begin();
+  }
+
+  public readOrigin(): string {
+    return this.origin ?? URL.parse(this.url)?.origin ?? "null";
   }
 
   public getURL(): string {

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { QualifiedName, WebViewDownload, WebViewDownloads, WebViewDownloadState, WebViewPane } from "@noldova/desktop.protocol";
+import { QualifiedName, WebViewDownload, WebViewDownloads, WebViewDownloadState, WebViewPane, WebViewPermission, WebViewPermissionSetting, WebViewSitePermission } from "@noldova/desktop.protocol";
 
 import { WebViewClosedException } from "../../../src/app/exceptions/web-view-closed.exception";
 import type { IOwnedWebView } from "../../../src/app/interfaces/i-owned-web-view";
@@ -136,5 +136,22 @@ describe("WindowWebViews", () => {
     expect(calls).toEqual(["listDownloads notes", "download notes 1 Allow", "download notes 1 Pause", "download notes 1 Resume", "download notes 1 Cancel", "download notes 1 Open",
       "download notes 1 ShowInFolder", "download notes 1 Remove", "download notes 1 Pause"]);
     expect([late, host.calls]).toEqual([[[], false], []]);
+  });
+
+  it("lists, sets and clears what the person chose for the module's sites, and does none of it once withdrawn", async () => {
+    const webViews = views();
+    const choice = new WebViewSitePermission("https://example.com", WebViewPermission.ClipboardRead, WebViewPermissionSetting.Allow);
+    host.permissions = [choice];
+
+    const listed = await webViews.permissionsAsync("one");
+    const done = [await webViews.setPermissionAsync("one", choice), await webViews.clearPermissionsAsync("one", "https://example.com"), await webViews.clearPermissionsAsync("one")];
+    const calls = host.calls.splice(0);
+    webViews.withdraw();
+    const late = [await webViews.permissionsAsync("one"), await webViews.setPermissionAsync("one", choice), await webViews.clearPermissionsAsync("one")];
+
+    expect([listed, done]).toEqual([[choice], [true, true, true]]);
+    expect(calls).toEqual(["permissions notes one", "setPermission notes one https://example.com ClipboardRead Allow", "clearPermissions notes one https://example.com",
+      "clearPermissions notes one null"]);
+    expect([late, host.calls]).toEqual([[[], false, false], []]);
   });
 });

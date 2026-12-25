@@ -198,6 +198,12 @@ A page in a module's web view gets a file only through the person's own choice, 
 The choice itself is the permission: the host remembers no answer, and no module or agent can answer for the person.
 Before a page gets a folder, the host asks the person, as [WEB-VIEWS.md](WEB-VIEWS.md#files-for-a-page) says.
 
+## A web page's permissions
+
+A page in a module's web view uses the camera, the microphone or the clipboard's content only when the module's `webViews.json` names it in `permissions` and the person allowed it for the page's site.
+The module shows the question in its own window part, and the host remembers the answer for the site, apart from the answers above; no agent can answer for the person.
+[WEB-VIEWS.md](WEB-VIEWS.md#asking-the-person-for-a-page) says how.
+
 ## Open points
 
 - Noldova Desktop's own card, its wait while the window is closed, and the remembered answers in its Settings aren't built yet; until they are, a request that no remembered answer decides and no answerer takes, as in an app without a permissions module, is `denied`, and the requesting module's log says why.

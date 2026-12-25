@@ -11,10 +11,13 @@ import {
   afterNextRender, Component, DestroyRef, type ElementRef, inject, input, type InputSignal, type Signal, signal, viewChild, type WritableSignal
 } from "@angular/core";
 
-import { QualifiedName, type WebViewDownload, WebViewDownloads, type WebViewEvent, WebViewEventKind, WebViewPane } from "@noldova/desktop.protocol";
+import {
+  QualifiedName, type WebViewDownload, WebViewDownloads, type WebViewEvent, WebViewEventKind, WebViewPane, WebViewPermissionAnswer, WebViewSitePermission
+} from "@noldova/desktop.protocol";
 import { type IWebViewHandle, type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 
 import { MarkComponent } from "../mark/mark.component";
+import { ShownQuestion } from "./shown-question";
 import { ShownView } from "./shown-view";
 
 @Component({
@@ -41,6 +44,9 @@ export class PageComponent {
   protected readonly acts: WritableSignal<string> = signal(String.empty);
   protected readonly failure: WritableSignal<string> = signal(String.empty);
   protected readonly layer: WritableSignal<string> = signal("none");
+  protected readonly questions: WritableSignal<readonly ShownQuestion[]> = signal([]);
+  protected readonly choices: WritableSignal<string> = signal(String.empty);
+  protected readonly answers: readonly WebViewPermissionAnswer[] = Object.values(WebViewPermissionAnswer);
   protected readonly dismissals: WritableSignal<string> = signal(String.empty);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly content: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("content");
@@ -73,6 +79,31 @@ export class PageComponent {
   protected goTo(address: string): void {
     this.handles[0]?.navigateAsync(address, { countsAsPress: true })
       .catch((error: unknown) => this.failure.set(`The address failed: ${String(error)}`));
+  }
+
+  protected reply(question: string, answer: WebViewPermissionAnswer): void {
+    this.replyAsync(question, answer).catch((error: unknown) => this.failure.set(`The answer failed: ${String(error)}`));
+  }
+
+  protected choose(text: string): void {
+    this.chooseAsync(text).catch((error: unknown) => this.failure.set(`The choice failed: ${String(error)}`));
+  }
+
+  private async replyAsync(question: string, answer: WebViewPermissionAnswer): Promise<void> {
+    await this.handles[0]?.answerPermissionAsync(question, answer);
+    this.questions.update(list => list.filter(t => t.id !== question));
+    await this.readChoicesAsync();
+  }
+
+  private async chooseAsync(text: string): Promise<void> {
+    const [origin, permission, setting] = text.split(" ");
+    await this.context.webViews.setPermissionAsync(PageComponent.PROFILE_KEY, WebViewSitePermission.fromJson({ origin, permission, setting }));
+    await this.readChoicesAsync();
+  }
+
+  private async readChoicesAsync(): Promise<void> {
+    const choices = await this.context.webViews.permissionsAsync(PageComponent.PROFILE_KEY);
+    this.choices.set(choices.map(t => `${t.origin} ${t.permission} ${t.setting}`).join(", "));
   }
 
   private actAsync(id: string, action: string): Promise<boolean> {
@@ -125,12 +156,17 @@ export class PageComponent {
       handle.subscribe(t => this.receive(handle.id, t));
     }
     this.handles[0]?.show();
+    await this.readChoicesAsync();
   }
 
   private receive(id: string, event: WebViewEvent): void {
     const key = event.kind === WebViewEventKind.Key ? String(event.details["name"]) : null;
     const address = event.kind === WebViewEventKind.NewWindowRequested ? String(event.details["address"]) : null;
     this.views.update(list => list.map(t => t.id === id ? t.receive(event) : t));
+    if (event.kind === WebViewEventKind.PermissionRequested)
+      this.questions.update(list => [...list, new ShownQuestion(event)]);
+    if (event.kind === WebViewEventKind.PermissionSettled)
+      this.questions.update(list => list.filter(t => t.id !== event.details["id"]));
     if (!Object.isNull(key) && (PageComponent.SEARCHES.has(key) || PageComponent.STEPS.includes(key)))
       this.findAsync(id, key).catch((error: unknown) => this.failure.set(`The search failed: ${String(error)}`));
     if (!Object.isNull(address))

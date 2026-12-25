@@ -13,7 +13,8 @@ import { userEvent } from "vitest/browser";
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import {
-  QualifiedName, WebViewDownload, WebViewDownloadRules, WebViewDownloads, WebViewDownloadState, type WebViewEvent, WebViewEventKind, WebViewNavigationKind, WebViewPane
+  QualifiedName, WebViewDownload, WebViewDownloadRules, WebViewDownloads, WebViewDownloadState, type WebViewEvent, WebViewEventKind, WebViewNavigationKind, WebViewPane,
+  WebViewPermissionAnswer
 } from "@noldova/desktop.protocol";
 
 import { ContentPadding } from "../../../src/app/enums/content-padding";
@@ -494,6 +495,25 @@ describe("WebViewService", () => {
 
     expect([Object.isUndefined(set), unknown instanceof WebViewClosedException, closed instanceof WebViewClosedException]).toEqual([true, true, true]);
     expect(bridge.webViewCalls.filter(t => t.startsWith("set-downloads"))).toEqual(["set-downloads notes 1 Ask", "set-downloads notes 1 Ask"]);
+  });
+
+  it("answers a page's question, but none once the view is closed or the question is gone", async () => {
+    const handle = await openAsync();
+
+    const focus = vi.spyOn(handle.guest, "focus");
+    const taken = await handle.answerPermissionAsync("3", WebViewPermissionAnswer.Block);
+    expect(focus).not.toHaveBeenCalled();
+    bridge.isPermissionTaken = false;
+    const gone = await handle.answerPermissionAsync("3", WebViewPermissionAnswer.Allow);
+    expect(focus).toHaveBeenCalledTimes(1);
+    await handle.answerPermissionAsync("3", WebViewPermissionAnswer.AllowOnce);
+    expect(focus).toHaveBeenCalledTimes(2);
+    bridge.isPermissionTaken = true;
+    handle.close();
+    const closed = await handle.answerPermissionAsync("4", WebViewPermissionAnswer.Allow);
+
+    expect([taken, gone, closed]).toEqual([true, false, false]);
+    expect(bridge.webViewCalls.filter(t => t.startsWith("permission"))).toEqual(["permission notes 1 3 Block", "permission notes 1 3 Allow", "permission notes 1 3 AllowOnce"]);
   });
 
   it("answers a view's moves, and rejects them once the view is closed or the main process no longer knows it", async () => {

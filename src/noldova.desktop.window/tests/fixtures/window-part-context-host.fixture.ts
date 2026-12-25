@@ -13,7 +13,7 @@ import { TestBed } from "@angular/core/testing";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import {
   type AgentControlState, type NotificationPost, QualifiedName, type SettingChange, SettingEntry, type SettingOption, type SettingScope,
-  type WebViewDownload, type WebViewDownloadAction, type WebViewDownloadRules, WebViewDownloads, type WebViewPane
+  type WebViewDownload, type WebViewDownloadAction, type WebViewDownloadRules, WebViewDownloads, type WebViewPane, type WebViewSitePermission
 } from "@noldova/desktop.protocol";
 
 import type { AccentEdgeReach } from "../../src/app/enums/accent-edge-reach";
@@ -84,6 +84,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public readonly downloadListeners: Set<FakeNamedListener<(download: WebViewDownload) => void>> = new Set();
   public downloads: readonly WebViewDownload[] = [];
   public isDownloadActed: boolean = true;
+  public permissions: readonly WebViewSitePermission[] = [];
   public readonly dynamicSettings: Set<string> = new Set(["notes.model"]);
   public readonly optionProviders: Map<string, (values: JsonObject) => readonly SettingOption[] | null> = new Map();
   public readonly settings: Set<string> = new Set(["notes.sync"]);
@@ -309,6 +310,21 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public actOnWebViewDownloadAsync(moduleId: string, id: string, action: WebViewDownloadAction): Promise<boolean> {
     this.calls.push(`download ${moduleId} ${id} ${action}`);
     return Promise.resolve(this.isDownloadActed);
+  }
+
+  public readWebViewPermissionsAsync(moduleId: string, profileKey: string): Promise<readonly WebViewSitePermission[]> {
+    this.calls.push(`permissions ${moduleId} ${profileKey}`);
+    return Promise.resolve(this.permissions);
+  }
+
+  public setWebViewPermissionAsync(moduleId: string, profileKey: string, choice: WebViewSitePermission): Promise<boolean> {
+    this.calls.push(`setPermission ${moduleId} ${profileKey} ${choice.origin} ${choice.permission} ${choice.setting}`);
+    return Promise.resolve(true);
+  }
+
+  public clearWebViewPermissionsAsync(moduleId: string, profileKey: string, origin: string | null): Promise<boolean> {
+    this.calls.push(`clearPermissions ${moduleId} ${profileKey} ${origin}`);
+    return Promise.resolve(true);
   }
 
   public saveFileAsync(name: string, bytes: Uint8Array): Promise<FileSaveOutcome> {

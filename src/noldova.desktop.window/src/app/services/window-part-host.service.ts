@@ -13,7 +13,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import {
   type AgentControlState, type CommandInfo, CommandList, CommandRun, ModuleState, ModuleStatus, ModuleStatusList, type NotificationPost, NotificationReference,
   type SettingChange, type SettingEntry, type SettingOption, type SettingScope, ShellEvents, ShellMethods, type WebViewDownload,
-  type WebViewDownloadAction, type WebViewDownloadRules, type WebViewPane
+  type WebViewDownloadAction, type WebViewDownloadRules, type WebViewPane, type WebViewSitePermission
 } from "@noldova/desktop.protocol";
 
 import type { AccentEdgeReach } from "../enums/accent-edge-reach.js";
@@ -334,6 +334,18 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public actOnWebViewDownloadAsync(moduleId: string, id: string, action: WebViewDownloadAction): Promise<boolean> {
     return this.bridge.actOnWebViewDownloadAsync(moduleId, id, action);
+  }
+
+  public readWebViewPermissionsAsync(moduleId: string, profileKey: string): Promise<readonly WebViewSitePermission[]> {
+    return this.bridge.readWebViewPermissionsAsync(moduleId, profileKey);
+  }
+
+  public setWebViewPermissionAsync(moduleId: string, profileKey: string, choice: WebViewSitePermission): Promise<boolean> {
+    return this.bridge.setWebViewPermissionAsync(moduleId, profileKey, choice);
+  }
+
+  public clearWebViewPermissionsAsync(moduleId: string, profileKey: string, origin: string | null): Promise<boolean> {
+    return this.bridge.clearWebViewPermissionsAsync(moduleId, profileKey, origin);
   }
 
   public chooseFolderAsync(options: IFolderChoiceOptions): Promise<string | null> {

@@ -12,7 +12,8 @@ import { ApplicationRef, DestroyRef, ErrorHandler, Injectable, Injector, type Si
 import { nameof } from "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import {
-  WebViewAction, WebViewDownload, type WebViewDownloadRules, type WebViewDownloads, type WebViewEvent, WebViewEventKind, type WebViewNavigation, type WebViewPane
+  WebViewAction, WebViewDownload, type WebViewDownloadRules, type WebViewDownloads, type WebViewEvent, WebViewEventKind, type WebViewNavigation, type WebViewPane,
+  WebViewPermissionAnswer
 } from "@noldova/desktop.protocol";
 
 import { WebViewInputKind } from "../enums/web-view-input-kind.js";
@@ -177,6 +178,12 @@ export class WebViewService {
   public async setDownloadsAsync(handle: WebViewHandle, choice: WebViewDownloads): Promise<void> {
     const isSet = !handle.isClosed && await this.bridge.setWebViewDownloadsAsync(handle.moduleId, handle.id, choice);
     WebViewService.require(isSet ? handle : null);
+  }
+
+  public async answerPermissionAsync(handle: WebViewHandle, question: string, answer: WebViewPermissionAnswer): Promise<boolean> {
+    if (!handle.isClosed && (answer === WebViewPermissionAnswer.AllowOnce || answer === WebViewPermissionAnswer.Allow))
+      handle.guest.focus({ preventScroll: true });
+    return !handle.isClosed && await this.bridge.answerWebViewPermissionAsync(handle.moduleId, handle.id, question, answer);
   }
 
   public async navigateAsync(handle: WebViewHandle, url: string, isOpening: boolean, countsAsPress: boolean): Promise<WebViewNavigation> {

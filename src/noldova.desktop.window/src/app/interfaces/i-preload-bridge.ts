@@ -83,6 +83,10 @@ export interface IPreloadBridge {
   listWebViewDownloads(moduleId: string): Promise<unknown>;
   actOnWebViewDownload(moduleId: string, download: string, action: string): Promise<boolean>;
   setWebViewDownloads(moduleId: string, view: string, choice: string): Promise<boolean>;
+  answerWebViewPermission(moduleId: string, view: string, question: string, answer: string): Promise<boolean>;
+  readWebViewPermissions(moduleId: string, profileKey: string): Promise<unknown>;
+  setWebViewPermission(moduleId: string, profileKey: string, choice: unknown): Promise<boolean>;
+  clearWebViewPermissions(moduleId: string, profileKey: string, origin: string | null): Promise<boolean>;
   attachWebView(moduleId: string, view: string, contentsId: number): Promise<unknown>;
   navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress: boolean): Promise<unknown>;
   actOnWebView(moduleId: string, view: string, action: string): Promise<unknown>;

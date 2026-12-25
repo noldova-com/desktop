@@ -40,8 +40,9 @@ export class ElectronWebViewSession implements IWebViewSession {
     this.profile.setPermissionRequestHandler(handler);
   }
 
-  public setPermissionCheckHandler(handler: (contents: { readonly id: number } | null, permission: string) => boolean): void {
-    this.profile.setPermissionCheckHandler(handler);
+  public setPermissionCheckHandler(handler: (contents: { readonly id: number } | null, permission: string, request: IWebViewPermissionRequest) => boolean): void {
+    this.profile.setPermissionCheckHandler((contents, permission, origin, { requestingUrl = origin, isMainFrame, mediaType }) =>
+      handler(contents, permission, { requestingUrl, isMainFrame, mediaTypes: Object.isUndefined(mediaType) ? [] : [mediaType] }));
   }
 
   public setDevicePermissionHandler(handler: () => boolean): void {

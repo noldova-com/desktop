@@ -162,6 +162,10 @@ export class ElectronWebViewContents implements IWebViewContents {
     return false;
   }
 
+  public readOrigin(): string {
+    return this.page.mainFrame.origin;
+  }
+
   public isKeyboardOnHost(): boolean {
     const host = this.page.hostWebContents;
     return !Object.isNull(host) && host.focusedFrame?.frameTreeNodeId === host.mainFrame.frameTreeNodeId;

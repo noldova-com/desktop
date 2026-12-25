@@ -20,7 +20,7 @@ import type { IWebViewStorageReader } from "./i-web-view-storage.reader.js";
 export interface IWebViewSession extends ISpellCheckHost {
   setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void,
     request: IWebViewPermissionRequest) => void): void;
-  setPermissionCheckHandler(handler: (contents: { readonly id: number } | null, permission: string) => boolean): void;
+  setPermissionCheckHandler(handler: (contents: { readonly id: number } | null, permission: string, request: IWebViewPermissionRequest) => boolean): void;
   setDevicePermissionHandler(handler: () => boolean): void;
   setDisplayMediaRequestHandler(handler: (webContentsId: number | null, refuse: () => void) => void): void;
   onBeforeRequest(listener: (request: IWebViewRequest, callback: (response: IWebViewRequestAnswer) => void) => void): void;

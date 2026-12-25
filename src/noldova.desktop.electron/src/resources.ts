@@ -110,6 +110,10 @@ export class Resources {
   public static readonly webViewDownloadsChannel: string = "desktop:webViewDownloads";
   public static readonly webViewDownloadActChannel: string = "desktop:webViewDownloadAct";
   public static readonly webViewDownloadsSetChannel: string = "desktop:webViewDownloadsSet";
+  public static readonly webViewPermissionAnswerChannel: string = "desktop:webViewPermissionAnswer";
+  public static readonly webViewPermissionsChannel: string = "desktop:webViewPermissions";
+  public static readonly webViewPermissionSetChannel: string = "desktop:webViewPermissionSet";
+  public static readonly webViewPermissionsClearChannel: string = "desktop:webViewPermissionsClear";
   public static readonly webViewMenuActChannel: string = "desktop:webViewMenuAct";
   public static readonly webViewFindChannel: string = "desktop:webViewFind";
   public static readonly webViewZoomMode: string = "isolated";
@@ -135,6 +139,10 @@ export class Resources {
   public static readonly isFullScreenField: string = "isFullScreen";
   public static readonly fullScreenPermission: string = "fullscreen";
   public static readonly copyPermission: string = "clipboard-sanitized-write";
+  public static readonly clipboardReadPermission: string = "clipboard-read";
+  public static readonly mediaPermission: string = "media";
+  public static readonly videoMedia: string = "video";
+  public static readonly audioMedia: string = "audio";
   public static readonly enterHtmlFullScreenEvent: "enter-html-full-screen" = "enter-html-full-screen";
   public static readonly leaveHtmlFullScreenEvent: "leave-html-full-screen" = "leave-html-full-screen";
   public static readonly escapeKey: string = "Escape";
@@ -420,6 +428,9 @@ export class Resources {
     + "addEventListener('fullscreenchange', look, true); addEventListener('resize', look, true); look(); })";
   public static readonly isDownField: string = "isDown";
   public static readonly blurEvent: "blur" = "blur";
+  public static readonly permissionWorld: string = "noldova.permissions";
+  public static readonly pageFocusScript: string = "new Promise(resolve => { if (document.hasFocus()) { resolve(true); return; } "
+    + "addEventListener('focus', () => resolve(true), { once: true }); setTimeout(() => resolve(false), 1000); })";
   public static readonly editableFocusScript: string = "(() => { const element = document.activeElement; "
     + "if (element === null || !document.hasFocus()) return false; if (element.isContentEditable || element instanceof HTMLTextAreaElement "
     + "|| element instanceof HTMLSelectElement) return true; return element instanceof HTMLInputElement && !['button', 'checkbox', 'color', 'file', "
@@ -429,6 +440,8 @@ export class Resources {
   public static readonly webViewFocusEndTimeout: number = 250;
   public static readonly webViewSessionKeyPattern: RegExp = /^[A-Za-z0-9_-]{1,64}$/;
   public static readonly webViewSessionsFolder: string = "noldova-web-view-sessions";
+  public static readonly webViewPermissionsFile: string = "noldova-web-view-permissions.json";
+  public static readonly profileKeyPattern: RegExp = /^[a-z0-9][a-z0-9-]{0,63}$/;
   public static readonly webViewSessionExtension: string = ".session";
   public static readonly webViewSessionSeparator: string = "-";
   public static readonly webViewSessionDigest: string = "sha256";
@@ -575,6 +588,7 @@ export class Resources {
   public static readonly detachEvent: "detach" = "detach";
   public static readonly webViewReplyNotObject: string = "The engine's reply is not an object.";
   public static readonly sitesClosedReason: string = "Sites don't open in this copy of the app, because the system doesn't let it use the browser's sandbox. Only the person can change that, and the app's window tells them how.";
+  public static readonly devicesInUse: string = "This page was allowed to use the camera or microphone. The person has to load it again first.";
   public static readonly focusEmulationRefused: string = "The host owns focus emulation, so a module may not send Emulation.setFocusEmulationEnabled.";
   public static readonly webViewLost: string = "A web view lost its defaults, so it was closed.";
   public static readonly webViewBatchLimit: number = 64;
@@ -696,6 +710,8 @@ export class Resources {
   public static readonly recentInputMilliseconds: number = 5000;
   public static readonly pressOrderMilliseconds: number = 5000;
   public static readonly fromPressField: string = "fromPress";
+  public static readonly permissionsField: string = "permissions";
+  public static readonly canRememberField: string = "canRemember";
   public static readonly fromLinkField: string = "fromLink";
   public static readonly linkBinding: string = "noldovaNoteLink";
   public static readonly fileBinding: string = "noldovaNoteFile";
@@ -810,6 +826,7 @@ export class Resources {
   public static readonly newWindowRequestMilliseconds: number = 1000;
   public static readonly refusalMilliseconds: number = 1000;
   public static readonly permissionRequest: string = "permission";
+  public static readonly systemPermissionRequest: string = "systemPermission";
   public static readonly fileChooserRequest: string = "fileChooser";
   public static readonly droppedFolderRequest: string = "droppedFolder";
   public static readonly folderWithoutSiteRequest: string = "folderWithoutSite";
@@ -1395,6 +1412,10 @@ export class Resources {
     webViewDownloadAct: Resources.webViewDownloadActChannel,
     webViewDownloads: Resources.webViewDownloadsChannel,
     webViewDownloadsSet: Resources.webViewDownloadsSetChannel,
+    webViewPermissionAnswer: Resources.webViewPermissionAnswerChannel,
+    webViewPermissions: Resources.webViewPermissionsChannel,
+    webViewPermissionSet: Resources.webViewPermissionSetChannel,
+    webViewPermissionsClear: Resources.webViewPermissionsClearChannel,
     webViewKeep: Resources.webViewKeepChannel,
     webViewExpect: Resources.webViewExpectChannel,
     webViewEvent: Resources.webViewEventChannel,
@@ -2322,6 +2343,18 @@ export class Resources {
 
   public static formatWebViewSessionCut(module: string, limit: number): string {
     return `A web view session of ${module} is over ${limit} bytes, so only its current page's address, title and scroll position were kept.`;
+  }
+
+  public static formatWebViewPermissionsUnread(module: string, error: string): string {
+    return `The permissions of ${module}'s sites could not be read, so its pages ask again: ${error}`;
+  }
+
+  public static formatWebViewPermissionsUnsaved(module: string, error: string): string {
+    return `The permissions of ${module}'s sites could not be saved, so the next start reads the earlier ones: ${error}`;
+  }
+
+  public static formatWebViewSystemNotAsked(permission: string, error: string): string {
+    return `The system could not be asked for the ${permission}, so the page is refused: ${error}`;
   }
 
   public static formatWebViewSessionFailed(owner: string, error: string): string {

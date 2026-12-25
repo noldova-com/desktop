@@ -297,7 +297,7 @@ While a page has the focus, its clicks and keys go to the page alone, so the win
 - A touch in a frame of another site, such as an embedded video, doesn't end the wait, a stated limit: Electron offers the host no event for it.
 - While the wait lasts, Escape goes to it before a [loading key](#keys-from-a-view) on Escape, such as a browser's Stop.
 - Escape first leaves a page's [full screen](#full-screen), and that press doesn't count.
-  A page can't hold the person's pointer: the host refuses pointer lock as it refuses every permission but full screen and [copying](#copying-from-a-page).
+  A page can't hold the person's pointer: the host refuses pointer lock as it refuses every permission but full screen, [copying](#copying-from-a-page) and what the module [asks the person](#asking-the-person-for-a-page).
 - A click or key the runtime part sends to the page counts for neither, nor does a script's.
   While a tap gesture the runtime part sent is still on its way, the host can't tell the person's press apart and counts none.
 - The part learns that the person clicked or pressed Escape, not where, and nothing of any other key.
@@ -352,7 +352,10 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `Crashed` | That the view's page stopped; the view stays closed until it is navigated again, and sends no `State` until then, even when a load the crash cut short ends after it. |
 | `ProfileCleared` | The profile key. |
 | `Dropped` | How many of the view's events the host dropped while the runtime was away. |
-| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission`, `fileChooser`, `droppedFolder`, `folderWithoutSite`, `authentication`, `certificate`, `nestedView` or [`print`](#printing), and the origin that asked; for the same request and origin, the first after the person's press in the view, or after a load the host starts, comes at once, and the others at most [once a second](#limits), however many the page makes. |
+| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission`, `systemPermission`, `fileChooser`, `droppedFolder`, `folderWithoutSite`, `authentication`, `certificate`, `nestedView` or [`print`](#printing), and the origin that asked; for the same request and origin, the first after the person's press in the view, or after a load the host starts, comes at once, and the others at most [once a second](#limits), however many the page makes. |
+| `PermissionRequested` | A page wants something the person decides on, as [Asking the person for a page](#asking-the-person-for-a-page) says: the question's `id`, the page's `origin`, the `permissions` it asks for, `fromPress`, whether the person had just pressed in the page, and `canRemember`, whether an `Allow` is remembered; only the window part gets it. |
+| `PermissionSettled` | The `id` of a question that ended without the person's answer; only the window part gets it. |
+| `PermissionUsed` | A page got what the person allowed earlier, without a question: the page's `origin` and the `permissions` it got; only the window part gets it. |
 | `NewWindowRequested` | A new-window request the module takes, as [New windows](#new-windows) says: the address, `hadRecentInput`, `origin`, `disposition`, `fromPress` and `fromLink`. |
 
 ### A link the person pressed
@@ -840,13 +843,13 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 - The host owns focus emulation, so it refuses a module's own `Emulation.setFocusEmulationEnabled`, declared or not, as `NotAllowed` with a message naming that rule, and sends nothing, so a module can't end the host's hold.
   The runtime's `FakeWebViewRelay` refuses it the same way, whatever answer a test gives it.
 - The engine drops key input, the person's and the relay's alike, that a newly loaded page gets before it has drawn its first content, so a module that sends keys right after a navigation first waits for the page to show something, such as its first contentful paint.
-- A relay failure has one kind: `NotOwned`, `NotAllowed`, `ShortcutRefused`, `ClipboardRefused`, `TimedOut`, `TooLarge`, `ViewClosed`, `Crashed`, `ProfileCleared`, `Unavailable`, or `Protocol` with the engine's code and message; a refusal may carry the host's message naming its rule, never a code; the module maps it onto the shared failures in [TOOLS.md](TOOLS.md#failures).
+- A relay failure has one kind: `NotOwned`, `NotAllowed`, `ShortcutRefused`, `ClipboardRefused`, `TimedOut`, `TooLarge`, `ViewClosed`, `Crashed`, `ProfileCleared`, `Unavailable`, `DevicesInUse`, or `Protocol` with the engine's code and message; a refusal may carry the host's message naming its rule, never a code; the module maps it onto the shared failures in [TOOLS.md](TOOLS.md#failures).
 - The runtime's calls reach the main process over its authenticated connection; while that connection is down, they fail as `Unavailable`.
 - A command the main process fails to carry out is answered as `Unavailable`, and the main process log names the module, the action and the error.
 
 ### webViews.json
 
-The file is an object with eleven optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default; `browser`, `{ "name": "<name>", "version": "<version>" }`, the [browser its views present](#the-browser-a-site-sees); and `fileUploads`, `true` when the person may give its views' pages [files](#files-for-a-page), `false` by default.
+The file is an object with twelve optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default; `browser`, `{ "name": "<name>", "version": "<version>" }`, the [browser its views present](#the-browser-a-site-sees); `permissions`, the names of what the person may [allow its views' pages](#asking-the-person-for-a-page), `Camera`, `Microphone` and `ClipboardRead`, each once, none by default; and `fileUploads`, `true` when the person may give its views' pages [files](#files-for-a-page), `false` by default.
 
 ```json
 {
@@ -949,20 +952,56 @@ A page's own copy button works without a question and without a declaration.
 - With `navigator.clipboard`, a page's script may put text, HTML the engine cleaned and pictures on the clipboard within 5 seconds of the person's own new press in the view.
   The press must be in the frame that copies: a press in the page gives a frame in it nothing, and a press in a frame gives the page around it nothing.
 - No agent may control the view, or have sent it input in the last 5 seconds.
-- Raw formats and reading the clipboard stay refused, and so is every such copy in a pop-up.
+- Raw formats and reading the clipboard stay refused unless the person [allows the page to read the clipboard](#asking-the-person-for-a-page), and every such copy in a pop-up stays refused.
 - What is refused in the view raises `RequestRefused` with `permission`; a copy refused in a pop-up raises nothing.
 - A page that asks `navigator.permissions` about `clipboard-write` reads `granted`, so it tries; each copy is still judged by these rules.
 - The older `document.execCommand("copy")` asks the host for nothing, so these rules don't reach it, a stated limit.
 - Two frames with the same address, such as two `about:srcdoc` frames, count as one: a press in one also counts for the other, a stated limit.
 - A touch in a frame of another site never counts, since the host gets no event for it, so a copy button there works with a mouse or a key only, a stated limit.
 
+## Asking the person for a page
+
+A module whose `webViews.json` names `permissions`, such as `["Camera", "Microphone", "ClipboardRead"]`, can ask the person whether a page may use them.
+Without them, the host refuses each such request.
+Location stays refused, without a question.
+
+- The window part gets a `PermissionRequested` event, shows the question itself, and answers it with the handle's `answerPermissionAsync`:
+
+  | Answer | What it does |
+  |---|---|
+  | `AllowOnce` | Allows it until the page goes to another site or the view closes. |
+  | `Allow` | Allows it and remembers that for the site. |
+  | `Block` | Refuses it and remembers that for the site. |
+  | `Dismiss` | Refuses it this time; the same page is asked about again only after the person's next press in it. |
+
+- Only the view's page itself can ask, never a frame in it, a worker, a pop-up, or a page without a site of its own, such as a sandboxed one.
+- A second request for the same thing waits for the question that is open, and the question names only what the person hasn't decided on yet.
+- A question ends without an answer when the page goes, the view closes or an agent takes control; a `PermissionSettled` event then tells the window part to take it away.
+- A page reads the clipboard only after the person's own new press in it, and never while an agent controls the view or right after an agent sent it input.
+  Once the person answered, the host checks again that it's the same page and that no agent took part, and gives the page the focus back, which the engine needs before it reads.
+- While an agent controls the view, every such request is refused with `RequestRefused` and `permission`, also for what the person allowed.
+  An earlier answer doesn't count in a page an agent has controlled: until the view loads another page, the person is asked each time, and a yes holds for that one request and isn't remembered.
+- A page the person let use the camera or the microphone keeps the view from every agent until the view loads another page: `setControlledAsync` fails as `DevicesInUse` with a message for the agent.
+  The host never loads the page again by itself, since that would end the person's call, and the engine doesn't tell it when a page stops using them.
+- When a page gets what the person allowed earlier, the view raises `PermissionUsed`, so the module can show it, also for a page behind another tab.
+- The engine takes one answer for a request of the camera and the microphone together, so the host refuses it without a question when the person blocked either.
+- `permissionsAsync`, `setPermissionAsync` and `clearPermissionsAsync` read, set and forget what the person chose for the sites of a profile, so the module can show it and the person can change it.
+  The choices belong to the profile, hold after a restart, and go with `clearProfileAsync`.
+  A file that makes no sense counts as empty, and one the host can't read at that moment is never written over; both leave a line in the log.
+- On macOS, the system asks the person once itself whether the app may use the camera or the microphone, after the person allowed the page; Windows has a switch for it in its settings.
+  When the system says no, the page is refused, and the view raises `RequestRefused` with `systemPermission`, so the module can say where to change it.
+
+A page that looks first whether it may use something reads yes only where the person allowed it, and no in every other case, since the engine can't tell a page that the person will be asked.
+A page that asks anyway reaches the person.
+One that gives up at the no never asks, so a module should let the person allow a permission for a site themselves; the page reads yes once it's loaded again.
+
 ## The host's defaults
 
 - Every view is sandboxed and context-isolated, without a preload, Node.js or the window's protocols, credentials or messages.
 - Only a module that declares `webViews.json` beside `module.json`, even with no methods, opens web views.
 - A profile is persistent, its cookies encrypted, and never the default session or another module's.
-- The host refuses, without asking: device and media access, notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers and dropped files unless the module [takes files](#files-for-a-page), authentication prompts, client certificates and nested web views; and it keeps real-time media to proxied routes.
-  So a page in a view can't download a file unless the view takes downloads, upload one unless the module takes files, use the camera, microphone, location or notifications, or sign in through a browser prompt: each such request raises `RequestRefused`, and the module tells the person and offers to open the page in their own browser.
+- The host refuses, without asking: device and media access unless the module [asks the person](#asking-the-person-for-a-page), notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers and dropped files unless the module [takes files](#files-for-a-page), authentication prompts, client certificates and nested web views; and it keeps real-time media to proxied routes.
+  So a page in a view can't download a file unless the view takes downloads, upload one unless the module takes files, use the camera or microphone unless the person allowed it, use the location or notifications, or sign in through a browser prompt: each such request raises `RequestRefused`, and the module tells the person and offers to open the page in their own browser.
   Electron itself refuses a connection whose certificate isn't trusted, for a page, a frame, a request, a socket and a pop-up alike; the host only reports it, as `RequestRefused` with `certificate`.
 - A view of a module that doesn't [take files](#files-for-a-page) refuses every file chooser and every dropped file in all of its frames, also those of other sites, and so do its pop-ups; the view raises `RequestRefused` with `fileChooser` for its own, once for each drag over a frame.
   While the person drags a file over the page, the pointer shows that it can't be dropped, and the page isn't told of it.

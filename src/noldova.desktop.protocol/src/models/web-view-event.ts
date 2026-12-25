@@ -11,6 +11,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
 
 import { WebViewEventKind } from "../enums/web-view-event-kind.js";
+import { WebViewPermission } from "../enums/web-view-permission.js";
 import { Resources } from "../resources.js";
 import { WireContract } from "../services/wire-contract.js";
 import { WebViewContextMenu } from "./web-view-context-menu.js";
@@ -20,6 +21,7 @@ import { WebViewPane } from "./web-view-pane.js";
 export class WebViewEvent {
   private static readonly FIELDS: readonly string[] = [Resources.moduleField, Resources.viewField, Resources.kindField, Resources.detailsField];
   private static readonly KINDS: readonly WebViewEventKind[] = Object.values(WebViewEventKind);
+  private static readonly PERMISSIONS: readonly string[] = Object.values(WebViewPermission);
   private static readonly TEXT: (value: unknown) => boolean = t => Object.isString(t);
   private static readonly TEXT_OR_NULL: (value: unknown) => boolean = t => Object.isString(t) || Object.isNull(t);
   private static readonly TEXT_OR_ABSENT: (value: unknown) => boolean = t => Object.isString(t) || Object.isUndefined(t);
@@ -31,6 +33,7 @@ export class WebViewEvent {
   private static readonly COUNT: (value: unknown) => boolean = t => Number.isSafeInteger(t) && Number(t) >= 0;
   private static readonly FACTOR: (value: unknown) => boolean = t => Object.isNumber(t) && t >= Resources.webViewZoomMinimum && t <= Resources.webViewZoomMaximum;
   private static readonly ICON: (value: unknown) => boolean = t => Object.isNull(t) || (Object.isString(t) && t.length <= Resources.webViewIconLengthLimit && Resources.webViewIconPattern.test(t));
+  private static readonly PERMISSION_LIST: (value: unknown) => boolean = t => Array.isArray(t) && t.length > 0 && new Set(t).size === t.length && t.every(u => WebViewEvent.PERMISSIONS.includes(String(u)));
   private static readonly DETAILS: Readonly<Record<WebViewEventKind, ReadonlyMap<string, (value: unknown) => boolean>>> = {
     [WebViewEventKind.Opened]: new Map([[Resources.paneField, WebViewEvent.OBJECT], [Resources.profileKeyField, WebViewEvent.TEXT]]),
     [WebViewEventKind.Closed]: new Map(),
@@ -51,6 +54,12 @@ export class WebViewEvent {
     [WebViewEventKind.Crashed]: new Map(),
     [WebViewEventKind.ProfileCleared]: new Map([[Resources.profileKeyField, WebViewEvent.TEXT]]),
     [WebViewEventKind.RequestRefused]: new Map([[Resources.requestField, WebViewEvent.TEXT], [Resources.originField, WebViewEvent.TEXT]]),
+    [WebViewEventKind.PermissionRequested]: new Map([
+      [Resources.idField, WebViewEvent.TEXT], [Resources.originField, WebViewEvent.TEXT], [Resources.permissionsField, WebViewEvent.PERMISSION_LIST], [Resources.fromPressField, WebViewEvent.FLAG],
+      [Resources.canRememberField, WebViewEvent.FLAG]
+    ]),
+    [WebViewEventKind.PermissionSettled]: new Map([[Resources.idField, WebViewEvent.TEXT]]),
+    [WebViewEventKind.PermissionUsed]: new Map([[Resources.originField, WebViewEvent.TEXT], [Resources.permissionsField, WebViewEvent.PERMISSION_LIST]]),
     [WebViewEventKind.NewWindowRequested]: new Map([[Resources.addressField, WebViewEvent.TEXT], [Resources.hadRecentInputField, WebViewEvent.FLAG], [Resources.originField, WebViewEvent.TEXT_OR_NULL],
       [Resources.dispositionField, WebViewEvent.TEXT_OR_ABSENT], [Resources.fromPressField, WebViewEvent.FLAG_OR_ABSENT], [Resources.fromLinkField, WebViewEvent.FLAG_OR_ABSENT]]),
     [WebViewEventKind.Protocol]: new Map([[Resources.methodField, WebViewEvent.TEXT], [Resources.paramsField, WebViewEvent.OBJECT], [Resources.isCutField, WebViewEvent.FLAG]]),

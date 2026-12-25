@@ -383,6 +383,9 @@ export class Resources {
   public static readonly browserField: string = "browser";
   public static readonly popUpsField: string = "popUps";
   public static readonly fileUploadsField: string = "fileUploads";
+  public static readonly permissionsField: string = "permissions";
+  public static readonly permissionField: string = "permission";
+  public static readonly canRememberField: string = "canRemember";
   public static readonly webViewSettingsField: string = "settings";
   public static readonly partitionConnectionsField: string = "partitionConnections";
   public static readonly thirdPartyCookiesField: string = "thirdPartyCookies";
@@ -504,7 +507,7 @@ export class Resources {
   public static readonly webViewTimeoutLimit: number = 10000;
   public static readonly notificationActionLimit: number = 2;
   public static readonly indeterminateProgress: "indeterminate" = "indeterminate";
-  public static readonly webViewRefusedRequests: readonly string[] = ["download", "newWindow", "permission", "fileChooser", "droppedFolder", "folderWithoutSite", "authentication", "certificate", "nestedView", "print"];
+  public static readonly webViewRefusedRequests: readonly string[] = ["download", "newWindow", "permission", "systemPermission", "fileChooser", "droppedFolder", "folderWithoutSite", "authentication", "certificate", "nestedView", "print"];
   public static readonly webViewMethodPattern: RegExp = /^[A-Z][A-Za-z]*\.[a-z][A-Za-z]*$/;
   public static readonly webViewRefusedMethods: readonly string[] = [
     "Page.navigate", "Page.navigateToHistoryEntry", "Page.reload", "Page.setDocumentContent", "Page.resetNavigationHistory",
@@ -517,6 +520,7 @@ export class Resources {
   public static readonly browserNamePattern: RegExp = /^[A-Za-z0-9]+$/;
   public static readonly browserVersionPattern: RegExp = /^[0-9]+(?:\.[0-9]+)*$/;
   public static readonly webViewKeysLimit: number = 32;
+  public static readonly webViewSiteOriginLimit: number = 2048;
   public static readonly webViewKeyChordsLimit: number = 4;
   public static readonly keysField: string = "keys";
   public static readonly macKeysField: string = "macKeys";
@@ -575,6 +579,9 @@ export class Resources {
   public static readonly webViewNamesRepeated: string = "A web view declaration names each method and each event once.";
   public static readonly webViewKeyNameInvalid: string = "A declared key's name must start with a lowercase letter followed by letters and digits.";
   public static readonly webViewKeysRepeated: string = `A web view declaration names each key once across its keys and loading keys, and gives each key once on each platform, with at most ${Resources.webViewKeysLimit} names in all.`;
+  public static readonly webViewPermissionsRepeated: string = "The permissions of a web view declaration must differ.";
+  public static readonly webViewPermissionUnknown: string = "A web view permission must be Camera, Microphone or ClipboardRead.";
+  public static readonly webViewSiteOriginInvalid: string = "A site must be an origin, such as https://example.com.";
   public static readonly webViewWatchedKeysRepeated: string = `A web view declaration watches at most ${Resources.webViewWatchedKeysLimit} keys, `
     + "names each once apart from its keys and loading keys, and watches no key it also takes.";
   public static readonly webViewKeyChordsInvalid: string = `A declared key has one to ${Resources.webViewKeyChordsLimit} keys on each platform.`;

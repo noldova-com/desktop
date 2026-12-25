@@ -11,7 +11,7 @@ import type { Exception, ExceptionOptions } from "@noldova/context.exceptions";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AgentControlState, KeyChord, NotificationPost, SettingEntry, SettingOption, SettingScope, WebViewDownload, WebViewDownloads, WebViewEvent,
-  WebViewNavigation, WebViewPane
+  WebViewNavigation, WebViewPane, WebViewPermissionAnswer, WebViewSitePermission
 } from "@noldova/desktop.protocol";
 import type { LinkGesture } from "@noldova/ui.components.angular";
 
@@ -1526,6 +1526,27 @@ export interface IWebViewHandle {
    * ```
    */
   setDownloadsAsync(choice: WebViewDownloads): Promise<void>;
+
+  /**
+   * Answers a `PermissionRequested` event with what the person chose. The page
+   * waits until then.
+   *
+   * @param question The event's `id`.
+   * @param answer What the person chose.
+   * @returns A promise of whether the question still waited; it no longer does
+   * once it is answered, after its `PermissionSettled` event, or once the view
+   * is closed.
+   * @example
+   * ```ts
+   * import { WebViewPermissionAnswer } from "@noldova/desktop.protocol";
+   * import type { IWebViewHandle } from "@noldova/desktop.window";
+   *
+   * export function allowOnceAsync(view: IWebViewHandle, question: string): Promise<boolean> {
+   *   return view.answerPermissionAsync(question, WebViewPermissionAnswer.AllowOnce);
+   * }
+   * ```
+   */
+  answerPermissionAsync(question: string, answer: WebViewPermissionAnswer): Promise<boolean>;
 
   /**
    * Reads the view's zoom, which it keeps across its navigations and shares
@@ -4741,6 +4762,62 @@ export interface IWindowWebViews {
    * ```
    */
   removeDownloadAsync(id: string): Promise<boolean>;
+
+  /**
+   * Reads what the person chose for the sites of a profile: each permission
+   * they allowed or blocked. A site that isn't listed has to ask.
+   *
+   * @param profileKey The profile's key, as {@link IWindowWebViews.openAsync}
+   * takes it.
+   * @returns A promise of the choices; none once the part has ended, or when
+   * the module's `webViews.json` declares no `permissions`.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export async function hasChoices(context: IWindowPartContext): Promise<boolean> {
+   *   return (await context.webViews.permissionsAsync("workspace-1")).length > 0;
+   * }
+   * ```
+   */
+  permissionsAsync(profileKey: string): Promise<readonly WebViewSitePermission[]>;
+
+  /**
+   * Keeps what the person chose for a site, whether a page asked or not;
+   * `Ask` forgets an earlier choice. A page sees it once it is loaded again.
+   *
+   * @param profileKey The profile's key.
+   * @param choice The site, the permission and what the person chose.
+   * @returns A promise of whether it is kept, also after a restart.
+   * @example
+   * ```ts
+   * import { WebViewPermission, WebViewPermissionSetting, WebViewSitePermission } from "@noldova/desktop.protocol";
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function blockCameraAsync(context: IWindowPartContext, origin: string): Promise<boolean> {
+   *   return context.webViews.setPermissionAsync("workspace-1", new WebViewSitePermission(origin, WebViewPermission.Camera, WebViewPermissionSetting.Block));
+   * }
+   * ```
+   */
+  setPermissionAsync(profileKey: string, choice: WebViewSitePermission): Promise<boolean>;
+
+  /**
+   * Forgets what the person chose for one site of a profile, or for all of
+   * them, so they ask again.
+   *
+   * @param profileKey The profile's key.
+   * @param origin The site's exact origin; every site when omitted.
+   * @returns A promise of whether it is forgotten, also after a restart.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function askAgainAsync(context: IWindowPartContext): Promise<boolean> {
+   *   return context.webViews.clearPermissionsAsync("workspace-1", "https://example.com");
+   * }
+   * ```
+   */
+  clearPermissionsAsync(profileKey: string, origin?: string): Promise<boolean>;
 }
 
 /**

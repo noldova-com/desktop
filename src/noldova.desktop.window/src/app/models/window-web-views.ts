@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type WebViewDownload, WebViewDownloadAction, WebViewDownloadRules, type WebViewPane } from "@noldova/desktop.protocol";
+import { type WebViewDownload, WebViewDownloadAction, WebViewDownloadRules, type WebViewPane, type WebViewSitePermission } from "@noldova/desktop.protocol";
 
 import { WebViewClosedException } from "../exceptions/web-view-closed.exception.js";
 import type { IWebViewDownloadsHost } from "../interfaces/i-web-view-downloads-host.js";
@@ -86,6 +86,18 @@ export class WindowWebViews implements IWindowWebViews {
 
   public removeDownloadAsync(id: string): Promise<boolean> {
     return this.actAsync(id, WebViewDownloadAction.Remove);
+  }
+
+  public async permissionsAsync(profileKey: string): Promise<readonly WebViewSitePermission[]> {
+    return this.isWithdrawn ? [] : await this.host.readWebViewPermissionsAsync(this.moduleId, profileKey);
+  }
+
+  public async setPermissionAsync(profileKey: string, choice: WebViewSitePermission): Promise<boolean> {
+    return !this.isWithdrawn && await this.host.setWebViewPermissionAsync(this.moduleId, profileKey, choice);
+  }
+
+  public async clearPermissionsAsync(profileKey: string, origin?: string): Promise<boolean> {
+    return !this.isWithdrawn && await this.host.clearWebViewPermissionsAsync(this.moduleId, profileKey, origin ?? null);
   }
 
   public withdraw(): void {

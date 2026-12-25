@@ -14,7 +14,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
 import {
   ModuleState, type ModuleStatus, NotificationPost, NotificationSeverity, QualifiedName, type SettingOption, SettingScope, WebViewDownloadAction,
-  WebViewDownloadRules, WebViewPane
+  WebViewDownloadRules, WebViewPane, WebViewPermission, WebViewPermissionSetting, WebViewSitePermission
 } from "@noldova/desktop.protocol";
 import { FileNotOpenedException as ExportedFileNotOpenedException, FileNotShownException as ExportedFileNotShownException, TimeFormatService } from "@noldova/desktop.window";
 import { LinkGesture } from "@noldova/ui.components.angular";
@@ -2554,6 +2554,18 @@ describe("WindowPartHostService", () => {
 
     expect([heard, listed.map(t => t.name), isCancelled]).toEqual([["1"], ["a"], true]);
     expect(bridge.webViewCalls).toEqual(["downloads notes", "download notes 1 Cancel"]);
+  });
+
+  it("hands a window part what the person chose for its sites through the main process", async () => {
+    const { host } = start([], []);
+    const choice = new WebViewSitePermission("https://example.com", WebViewPermission.Microphone, WebViewPermissionSetting.Allow);
+    bridge.webViewPermissions = [choice.toJson()];
+
+    const listed = await host.readWebViewPermissionsAsync("notes", "one");
+    const done = [await host.setWebViewPermissionAsync("notes", "one", choice), await host.clearWebViewPermissionsAsync("notes", "one", "https://example.com")];
+
+    expect([listed, done]).toEqual([[choice], [true, true]]);
+    expect(bridge.webViewCalls).toEqual(["permissions notes one", `set-permission notes one ${JSON.stringify(choice.toJson())}`, "clear-permissions notes one https://example.com"]);
   });
 
   it("gives a window part's web view the part's tokens for its layers, the active document while the view's tab is", async () => {

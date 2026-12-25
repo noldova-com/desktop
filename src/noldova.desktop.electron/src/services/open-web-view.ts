@@ -21,7 +21,8 @@ import {
   WebViewNavigationKind,
   type IKeyStroke,
   type WebViewDeclaration,
-  type WebViewInfo
+  type WebViewInfo,
+  type WebViewPermission
 } from "@noldova/desktop.protocol";
 import { HeldInputKind } from "../enums/held-input-kind.js";
 import type { IFrameNavigation } from "../interfaces/i-frame-navigation.js";
@@ -79,6 +80,8 @@ import { WebViewKeyInput } from "./web-view-key-input.js";
 import { WebViewMenu } from "./web-view-menu.js";
 import { WebViewMouseReports } from "./web-view-mouse-reports.js";
 import type { WebViewOriginCheck } from "./web-view-origin-check.js";
+import type { WebViewPermissionBook } from "./web-view-permission-book.js";
+import { WebViewPermissionGate } from "./web-view-permission-gate.js";
 import { WebViewPopUpAddresses } from "./web-view-pop-up-addresses.js";
 import type { WebViewPressOrder } from "./web-view-press-order.js";
 import { WebViewPrintGuard } from "./web-view-print-guard.js";
@@ -221,6 +224,7 @@ export class OpenWebView implements IWebViewPressTarget {
   public readonly windowId: number;
   public readonly partition: string;
   public readonly downloads: WebViewDownloadGate;
+  public readonly permissions: WebViewPermissionGate;
 
   public constructor(
     info: WebViewInfo,
@@ -248,7 +252,9 @@ export class OpenWebView implements IWebViewPressTarget {
     openPopUp: (window: IPopUpWindow) => void,
     pressOrder: WebViewPressOrder,
     askForFilesAsync: (request: WebViewFileRequest) => Promise<readonly string[]>,
-    sites: SiteGate) {
+    sites: SiteGate,
+    permissions: WebViewPermissionBook,
+    askSystemAsync: (permission: WebViewPermission) => Promise<boolean>) {
     this.info = info;
     this.windowId = windowId;
     this.partition = partition;
@@ -277,6 +283,9 @@ export class OpenWebView implements IWebViewPressTarget {
     this.frameSessions = new WebViewFrameSessions(info.id, privacyGuard, printGuard, log);
     this.frameSessions.takeFiles(null, declaration.fileUploads);
     this.fileChooser = new WebViewFileChooser(info.id, askForFilesAsync, log);
+    this.permissions = new WebViewPermissionGate(declaration.permissions, permissions,
+      () => ({ origin: this.readOrigin(), isControlled: this.isControlAsked, isPressed: this.isPagePressed(), presses: this.pressCount, relays: this.relays }),
+      t => this.wasFramePressedAsync(t), askSystemAsync, t => this.refuse(t), (kind, details) => this.emit(kind, details), () => this.focusPageAsync());
     const hasRequestEnds = !Object.isUndefined(session.onRequestEnded);
     this.commit = new WebViewCommit(waitAsync, hasRequestEnds);
     this.focus = new WebViewFocusHold(waitAsync);
@@ -368,6 +377,7 @@ export class OpenWebView implements IWebViewPressTarget {
     if (!Object.isNull(previous) && previous.id === guest.id)
       return true;
     if (!Object.isNull(previous)) {
+      this.permissions.leave();
       this.setFullScreen(false);
       this.favicon.close();
       this.filtering.endRequests();
@@ -505,9 +515,13 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   private async changeControlAsync(isControlled: boolean): Promise<boolean> {
+    if (isControlled && this.permissions.holdsDevices)
+      return false;
     if (!isControlled)
       this.markControlled(false);
     this.isControlAsked = isControlled;
+    if (isControlled)
+      this.permissions.noteControl();
     this.takeDrops();
     const isHeld = await this.printGuard.setControlledAsync(isControlled);
     if (isControlled) {
@@ -968,8 +982,7 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   public async takesCopyAsync(request: IWebViewPermissionRequest): Promise<boolean> {
-    const guest = this.guest;
-    const isTaken = !Object.isNull(guest) && this.isPagePressed() && await this.frameSessions.wasPressedAsync(guest, request) && this.isBound(guest) && this.isPagePressed();
+    const isTaken = this.isPagePressed() && await this.wasFramePressedAsync(request) && this.isPagePressed();
     if (!isTaken && !this.isClosed)
       this.refuse(Resources.permissionRequest);
     return isTaken;
@@ -993,6 +1006,8 @@ export class OpenWebView implements IWebViewPressTarget {
     const held = [shown, this.kept].filter(t => !Object.isNull(t)).flatMap(t => t.entries.map(u => u.url));
     this.keeper.clear([...this.restored, ...held]);
     this.formGuard.forget();
+    this.permissions.forgetOnce();
+    this.permissions.leave();
     this.end(WebViewFailureKind.ProfileCleared);
     this.endAttachWaits(WebViewFailureKind.ProfileCleared);
   }
@@ -1001,6 +1016,7 @@ export class OpenWebView implements IWebViewPressTarget {
     if (this.isClosed)
       return;
     this.setFullScreen(false);
+    this.permissions.leave();
     this.isClosed = true;
     this.siteHold?.resolve();
     this.closePopUp();
@@ -1230,6 +1246,7 @@ export class OpenWebView implements IWebViewPressTarget {
       this.documentCount += 1;
       this.refusals.forgetHeld();
       this.downloads.noteDocument(guest.getURL());
+      this.permissions.noteDocument(guest.getURL());
       this.sizeWait.end(guest);
       this.endCommits();
       this.filtering.noteNavigation(guest);
@@ -2056,6 +2073,20 @@ export class OpenWebView implements IWebViewPressTarget {
     return !Object.isUndefined(this.lastInput) && now - this.lastInput <= Resources.recentInputMilliseconds;
   }
 
+  private readOrigin(): string | null {
+    const guest = this.guest;
+    return Object.isNull(guest) || guest.isDestroyed() ? null : guest.readOrigin();
+  }
+
+  private async focusPageAsync(): Promise<void> {
+    await this.guest?.executeJavaScriptInNamedWorld(Resources.permissionWorld, Resources.pageFocusScript).catch(() => undefined);
+  }
+
+  private async wasFramePressedAsync(request: IWebViewPermissionRequest): Promise<boolean> {
+    const guest = this.guest;
+    return !Object.isNull(guest) && await this.frameSessions.wasPressedAsync(guest, request) && this.isBound(guest);
+  }
+
   private isPagePressed(): boolean {
     return !this.isControlAsked && this.relayedInputs === 0 && this.isRecent(this.lastPagePress) && !this.isRecent(this.lastRelay);
   }
@@ -2231,6 +2262,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.isCrashed = true;
     this.askedLoad = null;
     this.downloads.noteCrash();
+    this.permissions.leave();
     this.siteUse.forgetDocument();
     this.refusals.forgetHeld();
     this.menu.clear();

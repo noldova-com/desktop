@@ -9,6 +9,7 @@
 declare global {
   interface URL {
     readonly href: string;
+    readonly origin: string;
     readonly protocol: string;
     readonly username: string;
     readonly password: string;

@@ -187,6 +187,25 @@ export class ModuleWebViewsTests {
   }
 
   @TestMethod
+  public async keepsWhatAModulesPagesMayAskFor(): Promise<void> {
+    await using asking = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ permissions: ["Camera", "ClipboardRead"] }) });
+    await using silent = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ permissions: [] }) });
+
+    const read = [await ModuleWebViews.readAsync(asking.path, ModuleWebViewsTests.FOLDER), await ModuleWebViews.readAsync(silent.path, ModuleWebViewsTests.FOLDER)];
+
+    Assert.areEqual(JSON.stringify([{ methods: [], events: [], permissions: ["Camera", "ClipboardRead"] }, { methods: [], events: [] }]), JSON.stringify(read));
+  }
+
+  @TestMethod
+  @TestData("[\"location\"]")
+  @TestData("[\"Camera\", \"Camera\"]")
+  @TestData("[1]")
+  public refusesPermissionsItDoesNotKnowOrThatRepeat(value: string): Promise<void> {
+    return ModuleWebViewsTests.assertOutputAsync({ permissions: JSON.parse(value) },
+      `${ModuleWebViewsTests.FILE}must list its permissions once each, from Camera, Microphone, ClipboardRead.\n`);
+  }
+
+  @TestMethod
   public async keepsPopUpsOnlyWhenTheModuleAllowsThem(): Promise<void> {
     await using allowing = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ popUps: true }) });
     await using refusing = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ popUps: false }) });
@@ -284,7 +303,7 @@ export class ModuleWebViewsTests {
 
   @TestMethod
   public refusesAnUnknownField(): Promise<void> {
-    return ModuleWebViewsTests.assertOutputAsync({ popups: true }, `${ModuleWebViewsTests.FILE}must be an object with optional methods, events, keys, newWindows, loadingKeys, watchedKeys, filter, privacy, popUps, browser and fileUploads.\n`);
+    return ModuleWebViewsTests.assertOutputAsync({ popups: true }, `${ModuleWebViewsTests.FILE}must be an object with optional methods, events, keys, newWindows, loadingKeys, watchedKeys, filter, privacy, popUps, browser, fileUploads and permissions.\n`);
   }
 
   @TestMethod

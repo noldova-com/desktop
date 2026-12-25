@@ -27,10 +27,13 @@ import {
   WebViewNavigation,
   WebViewNavigationKind,
   WebViewPane,
+  WebViewPermissionAnswer,
   WebViewPrivacy,
+  WebViewSitePermission,
   type IKeyStroke,
   type WebViewCommand,
-  type WebViewDeclaration
+  type WebViewDeclaration,
+  type WebViewPermission
 } from "@noldova/desktop.protocol";
 import { WebViewDownloadVerdict } from "../enums/web-view-download-verdict.js";
 import { ProfileNotClearedException } from "../exceptions/profile-not-cleared.exception.js";
@@ -59,6 +62,8 @@ import type { WebViewDownloadRegistry } from "./web-view-download-registry.js";
 import { WebViewEventBacklog } from "./web-view-event-backlog.js";
 import { WebViewFiltering } from "./web-view-filtering.js";
 import { WebViewOriginCheck } from "./web-view-origin-check.js";
+import { WebViewPermissionBook } from "./web-view-permission-book.js";
+import { WebViewPermissionNames } from "./web-view-permission-names.js";
 import { WebViewPopUp } from "./web-view-pop-up.js";
 import { WebViewPopUpFilter } from "./web-view-pop-up-filter.js";
 import { WebViewPressOrder } from "./web-view-press-order.js";
@@ -77,9 +82,11 @@ export class WebViewHost {
   private static readonly SITE_ACTIONS: readonly WebViewAction[] = [WebViewAction.Navigate, WebViewAction.Send, ...WebViewHost.MOVES];
   private static readonly DOWNLOADS: readonly WebViewDownloads[] = Object.values(WebViewDownloads);
   private static readonly PERMITS: readonly WebViewDownloadPermit[] = Object.values(WebViewDownloadPermit);
+  private static readonly ANSWERS: readonly WebViewPermissionAnswer[] = Object.values(WebViewPermissionAnswer);
   private static readonly RUNTIME_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Protocol, WebViewEventKind.PageUsed];
   private static readonly WINDOW_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Key, WebViewEventKind.WatchedKey, WebViewEventKind.Zoom, WebViewEventKind.Found, WebViewEventKind.Favicon,
-    WebViewEventKind.Controlled, WebViewEventKind.ContextMenu, WebViewEventKind.PopUpRefused];
+    WebViewEventKind.Controlled, WebViewEventKind.ContextMenu, WebViewEventKind.PopUpRefused, WebViewEventKind.PermissionRequested, WebViewEventKind.PermissionSettled,
+    WebViewEventKind.PermissionUsed];
 
   private readonly engine: IWebViewEngine;
   private readonly check: WebViewOriginCheck;
@@ -108,6 +115,7 @@ export class WebViewHost {
   private readonly popUps: Map<number, WebViewPopUp> = new Map();
   private readonly storageReaders: Set<IWebViewStorageReader> = new Set();
   private readonly sessions: Map<string, IWebViewSession> = new Map();
+  private readonly permissionBooks: Map<string, WebViewPermissionBook> = new Map();
   private readonly privacies: Map<string, WebViewPrivacy> = new Map();
   private readonly shortcuts: Map<number, readonly KeyChord[]> = new Map();
   private readonly pressOrders: Map<number, WebViewPressOrder> = new Map();
@@ -192,6 +200,9 @@ export class WebViewHost {
     this.nextId += 1;
     const waitAsync = (milliseconds: number, signal: AbortSignal): Promise<void> => this.engine.waitAsync(milliseconds, signal);
     const clears = this.clearsOf(partition);
+    const permissions = this.bookOf(owner, key);
+    if (declaration.permissions.length > 0)
+      await permissions.loadAsync();
     const keeper = Object.isNull(sessionKey) ? WebViewSessionKeeper.createIdle(waitAsync) : await this.createKeeperAsync(windowId, info, session, sessionKey, waitAsync);
     if (!this.hasRoom(windowId, info, closes, sessionKey))
       return null;
@@ -202,7 +213,7 @@ export class WebViewHost {
       new WebViewFiltering(info.id, declaration.filter, this.filterCaller, this.log), allowsInspect, keeper,
       new WebViewPrivacyGuard(info.id, () => this.privacies.get(partition) ?? null, waitAsync, this.log),
       new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log), t => this.startPopUp(open, session, declaration, t), this.pressOrderOf(windowId),
-      t => this.askForFilesAsync(windowId, t), this.sites);
+      t => this.askForFilesAsync(windowId, t), this.sites, permissions, t => this.askSystemAsync(t));
     if (this.clearsOf(partition) !== clears)
       open.clearProfile();
     this.views.set(info.id, open);
@@ -258,6 +269,28 @@ export class WebViewHost {
       return false;
     open.downloads.choose(choice);
     return true;
+  }
+
+  public answerPermission(windowId: number, module: unknown, view: unknown, question: unknown, answer: unknown): boolean {
+    const open = this.find(windowId, module, view);
+    const choice = WebViewHost.ANSWERS.find(t => t === answer);
+    return !Object.isNull(open) && !Object.isUndefined(choice) && open.permissions.answer(String(question), choice);
+  }
+
+  public async readPermissionsAsync(module: unknown, profileKey: unknown): Promise<JsonObject[] | null> {
+    const book = await this.findBookAsync(module, profileKey);
+    return Object.isNull(book) ? null : book.all.map(t => t.toJson());
+  }
+
+  public async setPermissionAsync(module: unknown, profileKey: unknown, choice: unknown): Promise<boolean> {
+    const book = await this.findBookAsync(module, profileKey);
+    const chosen = WebViewHost.read(() => WebViewSitePermission.fromJson(choice));
+    return !Object.isNull(book) && !Object.isNull(chosen) && WebViewOriginCheck.isSiteOrigin(chosen.origin) && book.setAsync([chosen]);
+  }
+
+  public async clearPermissionsAsync(module: unknown, profileKey: unknown, origin: unknown): Promise<boolean> {
+    const book = await this.findBookAsync(module, profileKey);
+    return !Object.isNull(book) && (Object.isNull(origin) || Object.isString(origin)) && book.clearAsync(origin);
   }
 
   public async actAsync(windowId: number, module: unknown, view: unknown, action: unknown): Promise<JsonObject | null> {
@@ -449,7 +482,7 @@ export class WebViewHost {
       }
       case WebViewAction.SetControlled:
         return await open.setControlledAsync(command.value === true) ? new WebViewAnswered(command.call)
-          : WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
+          : open.permissions.holdsDevices ? WebViewHost.fail(command.call, WebViewFailureKind.DevicesInUse, Resources.devicesInUse) : WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
       case WebViewAction.LeaveFullScreen:
         open.leaveFullScreen();
         return new WebViewAnswered(command.call);
@@ -498,8 +531,11 @@ export class WebViewHost {
     const session = this.readSession(partition);
     const folder = session.locateFolder();
     const isDropped = Object.isNull(folder) || await this.store.dropProfileAsync(folder, command.module);
+    const book = this.bookOf(command.module, profileKey);
+    await book.loadAsync();
+    const isForgotten = await book.clearAsync();
     const isCleared = await WebViewHost.clearsAsync(() => session.clearStorageDataAsync());
-    if (!isDropped || !isCleared)
+    if (!isDropped || !isForgotten || !isCleared)
       return WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
     for (const open of views)
       this.report(open, WebViewHost.createEvent(open, WebViewEventKind.ProfileCleared, { [Resources.profileKeyField]: profileKey }));
@@ -576,10 +612,18 @@ export class WebViewHost {
         void open.takesCopyAsync(request).then(callback);
         return;
       }
+      const permissions = WebViewPermissionNames.read(permission, request.mediaTypes ?? []);
+      if (permissions.length > 0 && !Object.isNull(open)) {
+        void open.permissions.requestAsync(permissions, request).then(callback);
+        return;
+      }
       callback(false);
       open?.refuse(Resources.permissionRequest);
     });
-    session.setPermissionCheckHandler((contents, permission) => permission === Resources.copyPermission && !Object.isNull(this.findByContents(contents?.id)));
+    session.setPermissionCheckHandler((contents, permission, request) => {
+      const open = this.findByContents(contents?.id);
+      return !Object.isNull(open) && (permission === Resources.copyPermission || open.permissions.allows(WebViewPermissionNames.read(permission, request.mediaTypes ?? []), request));
+    });
     session.setDevicePermissionHandler(() => false);
     session.setDisplayMediaRequestHandler((contentsId, refuse) => {
       refuse();
@@ -635,6 +679,36 @@ export class WebViewHost {
     });
     this.sessions.set(partition, session);
     return session;
+  }
+
+  private bookOf(module: string, profileKey: string): WebViewPermissionBook {
+    const partition = Resources.formatWebViewPartition(module, profileKey);
+    const book = this.permissionBooks.get(partition) ?? new WebViewPermissionBook(this.readSession(partition).locateFolder(), module, this.log);
+    this.permissionBooks.set(partition, book);
+    return book;
+  }
+
+  private async findBookAsync(module: unknown, profileKey: unknown): Promise<WebViewPermissionBook | null> {
+    if (!Object.isString(module) || !Object.isString(profileKey) || !Resources.profileKeyPattern.test(profileKey))
+      return null;
+    const owner: string = module;
+    const key: string = profileKey;
+    const declaration = (await this.readDeclarationsAsync()).get(owner);
+    if (Object.isUndefined(declaration) || declaration.permissions.length === 0)
+      return null;
+    const book = this.bookOf(owner, key);
+    await book.loadAsync();
+    return book;
+  }
+
+  private async askSystemAsync(permission: WebViewPermission): Promise<boolean> {
+    try {
+      return await this.engine.askSystemAsync?.(permission) ?? true;
+    }
+    catch (error) {
+      this.log(Resources.formatWebViewSystemNotAsked(permission, String(error)));
+      return false;
+    }
   }
 
   private async keepOneAsync(open: OpenWebView): Promise<boolean> {

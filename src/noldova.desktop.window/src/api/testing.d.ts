@@ -2316,6 +2316,72 @@ export declare class FakeWindowWebViews extends Fake<IWindowWebViews> implements
   public readonly removeDownloadAsync: IWindowWebViews["removeDownloadAsync"];
 
   /**
+   * Stands in for {@link IWindowWebViews.permissionsAsync}. Records each call,
+   * which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowWebViews } from "@noldova/desktop.window";
+   * import type { FakeWindowWebViews } from "@noldova/desktop.window/testing";
+   *
+   * export function answerPermissionsAsync(fake: FakeWindowWebViews, value: Awaited<ReturnType<IWindowWebViews["permissionsAsync"]>>): void {
+   *   fake.answer("permissionsAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly permissionsAsync: IWindowWebViews["permissionsAsync"];
+
+  /**
+   * Stands in for {@link IWindowWebViews.setPermissionAsync}. Records each call,
+   * which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowWebViews } from "@noldova/desktop.window";
+   * import type { FakeWindowWebViews } from "@noldova/desktop.window/testing";
+   *
+   * export function answerSetPermissionAsync(fake: FakeWindowWebViews, value: Awaited<ReturnType<IWindowWebViews["setPermissionAsync"]>>): void {
+   *   fake.answer("setPermissionAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly setPermissionAsync: IWindowWebViews["setPermissionAsync"];
+
+  /**
+   * Stands in for {@link IWindowWebViews.clearPermissionsAsync}. Records each call,
+   * which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowWebViews } from "@noldova/desktop.window";
+   * import type { FakeWindowWebViews } from "@noldova/desktop.window/testing";
+   *
+   * export function answerClearPermissionsAsync(fake: FakeWindowWebViews, value: Awaited<ReturnType<IWindowWebViews["clearPermissionsAsync"]>>): void {
+   *   fake.answer("clearPermissionsAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly clearPermissionsAsync: IWindowWebViews["clearPermissionsAsync"];
+
+  /**
    * Tells each listener of {@link IWindowWebViews.onDownload} that a download
    * of the module's views changed.
    *
