@@ -60,6 +60,9 @@ const proxiedRequests: string[] = [];
 const heldResponses: ServerResponse[] = [];
 const accessPage = "<!doctype html><title>Loading</title><p>Access</p><script>const keys = []; new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Access\"; } }).observe({ type: \"paint\", buffered: true }); addEventListener(\"keydown\", event => { if (!event.altKey || event.key === \"Alt\") return; keys.push(event.code); if (event.code === \"KeyE\") event.preventDefault(); document.title = [\"Access\", ...keys].join(\" \"); });</script>";
 const keysPage = "<!doctype html><title>Loading</title><p>Keys</p><script>const keys = []; new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Keys\"; } }).observe({ type: \"paint\", buffered: true }); addEventListener(\"keydown\", event => { keys.push(event.key); document.title = [\"Keys\", ...keys].join(\" \"); });</script>";
+const clipboardKeys: readonly (readonly [string, string, number])[] = [
+  ["v", "KeyV", 2], ["V", "KeyV", 10], ["v", "KeyV", 4], ["c", "KeyC", 2], ["c", "KeyC", 4], ["x", "KeyX", 2], ["x", "KeyX", 4], ["Insert", "Insert", 8], ["Insert", "Insert", 2], ["Delete", "Delete", 8]
+];
 const typePage = "<!doctype html><title>Loading</title><p>Type</p><input><script>const field = document.querySelector(\"input\"); const keys = []; let painted = false; let typed = false; let blurs = 0; const show = () => { if (painted) document.title = [\"Type\", field.value, ...keys, blurs].join(\" \").trim(); }; new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); painted = true; show(); } }).observe({ type: \"paint\", buffered: true }); field.addEventListener(\"input\", () => { typed = true; show(); }); field.addEventListener(\"blur\", () => { blurs += typed ? 1 : 0; show(); }); addEventListener(\"keydown\", event => { keys.push(event.key); show(); }); field.focus();</script>";
 const formPage = "<!doctype html><title>Form</title><body style=\"margin:0\"><input style=\"position:fixed;top:0\"><div style=\"height:5000px\"></div><script>const field = document.querySelector(\"input\"); field.focus();</script></body>";
 const manualFormPage = formPage.replace("<script>", "<script>history.scrollRestoration = \"manual\"; ");
@@ -1376,6 +1379,92 @@ test.describe("web views", () => {
 
       await expect(view(window, 0)).toHaveText("Type héllo q w 0");
       await expect(tab).toBeFocused();
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("input an agent sends never pastes, copies or cuts, while the person's own does, also while an agent has the page", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    const readClipboardAsync = (): Promise<string> => mainProcess.application.evaluate(({ clipboard }) => clipboard.readText());
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/focus` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Focus - - - 0");
+      await requestAsync(window, "pages.control", { view: 0, isControlled: true });
+      await requestAsync(window, "pages.click", { view: 0, x: 60, y: 25 });
+      await requestAsync(window, "pages.type", { view: 0, text: "typed" });
+      await expect(view(window, 0)).toHaveText("Focus typed - first 0");
+      expect(await runInFirstViewAsync(mainProcess, "first.select();")).toBe(true);
+      await mainProcess.application.evaluate(({ clipboard }) => clipboard.writeText("kept"));
+
+      for (const [key, code, modifiers] of clipboardKeys)
+        expect([key, modifiers, await requestAsync(window, "pages.press", { view: 0, key, code, nativeKeyCode: 0, modifiers })]).toEqual([key, modifiers, ["ClipboardRefused", "ClipboardRefused"]]);
+      if (process.platform === "linux")
+        expect(await requestAsync(window, "pages.click", { view: 0, x: 250, y: 25, button: "middle" })).toEqual(["ClipboardRefused", "ClipboardRefused"]);
+      expect(await requestAsync(window, "pages.press", { view: 0, key: "k", code: "KeyK", nativeKeyCode: 0 })).toEqual(["Taken", "Taken"]);
+
+      await expect(view(window, 0)).toHaveText("Focus typed - first 0 k");
+      expect(await readClipboardAsync()).toBe("kept");
+      await pressInFirstViewAsync(mainProcess, "Insert", ["shift"]);
+      await expect.poll(() => readFirstViewAsync(mainProcess, "first.value")).toBe("kept");
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("input an agent sends never pastes, copies or cuts in a frame of another site or a pop-up", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    const refuseAsync = async (): Promise<void> => {
+      for (const [key, code, modifiers] of clipboardKeys)
+        expect([key, modifiers, await requestAsync(window, "pages.press", { view: 0, key, code, nativeKeyCode: 0, modifiers })]).toEqual([key, modifiers, ["ClipboardRefused", "ClipboardRefused"]]);
+      if (process.platform === "linux")
+        expect(await requestAsync(window, "pages.click", { view: 0, x: 60, y: 25, button: "middle" })).toEqual(["ClipboardRefused", "ClipboardRefused"]);
+    };
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      const frameOrigin = `http://localhost:${portOf(server)}`;
+      const page = `${origin}/framed?${encodeURIComponent(`${frameOrigin}/focus`)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin, frameOrigin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: page })).toEqual({ kind: "Started", origin: null });
+      await expect.poll(async () => (await mainProcess.readFrameInViewAtAsync(page, "document.title"))?.value).toBe("Focus - - - 0");
+      await mainProcess.readFrameInViewAtAsync(page, "void first.focus()");
+      await expect.poll(async () => (await mainProcess.readFrameInViewAtAsync(page, "document.activeElement?.id"))?.value).toBe("first");
+      const recorded = "globalThis.got = []; for (const kind of [\"keydown\", \"mousedown\", \"paste\", \"copy\", \"cut\"]) addEventListener(kind, () => globalThis.got.push(kind), true); true";
+      await mainProcess.readFrameInViewAtAsync(page, recorded);
+
+      await refuseAsync();
+
+      expect((await mainProcess.readFrameInViewAtAsync(page, "globalThis.got.join(\" \")"))?.value).toBe(String.empty);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/sign-in-opener` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Sign-in opener");
+      expect(await clickInFirstViewAsync(mainProcess, 50, 20)).toBe(true);
+      const readPopUpAsync = (script: string): Promise<unknown> => mainProcess.application.evaluate(({ BrowserWindow }, code) =>
+        BrowserWindow.getAllWindows().find(t => t.getParentWindow() !== null)?.webContents.executeJavaScript(code), script);
+      await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.answer !== undefined")).toBe(true);
+      await readPopUpAsync(recorded);
+
+      await refuseAsync();
+
+      expect(await readPopUpAsync("globalThis.got.join(\" \")")).toBe(String.empty);
+      expect(await runInFirstViewAsync(mainProcess, "globalThis.popUp.postMessage(\"done\", \"*\")")).toBe(true);
+      await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.popUp.closed")).toBe(true);
+      expect(mainProcess.acceptFailures(/^main: \S+ Web view \d+ opened a pop-up for a page's popup request on the person's press$/)).toHaveLength(1);
     }
     finally {
       await stopServerAsync(server);
