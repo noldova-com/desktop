@@ -104,7 +104,7 @@ async function goBackAsync(mainProcess: MainProcessFixture, address: string): Pr
 async function waitForPageAsync(mainProcess: MainProcessFixture, address: string): Promise<void> {
   await expect(mainProcess.window.locator("[data-fixture-content=pages-view-0]")).toHaveAttribute("data-address", address);
   await expect(mainProcess.window.locator("[data-fixture-content=pages-view-0]")).toHaveText("Asks");
-  await expect.poll(() => readGotAsync(mainProcess)).toMatch(/^\|?$/u);
+  await expect.poll(() => isFreshAsync(mainProcess)).toBe(true);
 }
 
 async function waitForViewsAsync(mainProcess: MainProcessFixture, server: Server): Promise<void> {
@@ -121,6 +121,14 @@ async function openAsync(mainProcess: MainProcessFixture, server: Server, path: 
   await window.keyboard.press("Enter");
   await waitForViewsAsync(mainProcess, server);
   await loadAsync(mainProcess, `${originOf(server)}${path}`);
+}
+
+function isFreshAsync(mainProcess: MainProcessFixture): Promise<boolean> {
+  return mainProcess.application.evaluate(async ({ webContents }) => {
+    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    const all = await Promise.all((first?.mainFrame.framesInSubtree ?? []).map(t => t.executeJavaScript("document.title === \"Asks\" && globalThis.got?.length === 0")));
+    return all.length > 0 && all.every(t => t === true);
+  });
 }
 
 function readGotAsync(mainProcess: MainProcessFixture): Promise<string> {
