@@ -68,6 +68,7 @@ import { WebViewFavicon } from "./web-view-favicon.js";
 import { WebViewFiltering } from "./web-view-filtering.js";
 import { WebViewFocusHold } from "./web-view-focus-hold.js";
 import { WebViewFrameCommits } from "./web-view-frame-commits.js";
+import { WebViewFileRule } from "./web-view-file-rule.js";
 import { WebViewFrameSessions } from "./web-view-frame-sessions.js";
 import { WebViewGuestWait } from "./web-view-guest-wait.js";
 import { WebViewKeyInput } from "./web-view-key-input.js";
@@ -1412,7 +1413,7 @@ export class OpenWebView implements IWebViewPressTarget {
     try {
       WebViewContentsRules.attach(guest);
       this.isAttached = true;
-      await WebViewContentsRules.startAsync(guest, this.printGuard, this.privacyGuard);
+      await WebViewContentsRules.startAsync(guest, this.printGuard, this.privacyGuard, t => this.log(Resources.formatWebViewTakesDrops(this.info.id, t)));
       if (this.platform !== Resources.macPlatform) {
         await guest.debugger.sendCommand(Resources.addScriptMethod,
           { [Resources.sourceField]: Resources.accessKeyScript, [Resources.worldNameField]: Resources.accessKeyWorld, [Resources.runImmediatelyField]: true });
@@ -2167,11 +2168,12 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   private receive(guest: IWebViewContents, method: string, params: unknown, sessionId: string): void {
-    this.frameSessions.receive(guest, method, params, this.committedUrl ?? guest.getURL());
-    if (!String.isNullOrWhitespace(sessionId))
-      return;
-    if (method === Resources.fileChooserOpenedEvent)
+    this.frameSessions.receive(guest, method, params, this.committedUrl ?? guest.getURL(), sessionId);
+    const isDrop = WebViewFileRule.isDrop(method, params);
+    if (isDrop || method === Resources.fileChooserOpenedEvent)
       this.refuse(Resources.fileChooserRequest);
+    if (isDrop || !String.isNullOrWhitespace(sessionId))
+      return;
     const fields = OpenWebView.readObject(params);
     if (Object.isNull(fields))
       return;

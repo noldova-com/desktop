@@ -198,7 +198,8 @@ export class WebViewPopUp {
   private async attachAsync(contents: IWebViewContents): Promise<boolean> {
     try {
       WebViewContentsRules.attach(contents);
-      await Promise.all([...this.runOpenersScripts(contents), WebViewContentsRules.startAsync(contents, this.printGuard, this.privacyGuard)]);
+      await Promise.all([...this.runOpenersScripts(contents), WebViewContentsRules.startAsync(contents, this.printGuard, this.privacyGuard,
+        t => this.log(Resources.formatWebViewTakesDrops(this.name, t)))]);
       return true;
     }
     catch (error) {
@@ -243,9 +244,9 @@ export class WebViewPopUp {
     contents.on(Resources.didStopLoadingEvent, () => void this.privacyGuard.noteStopAsync(contents, false));
     contents.on(Resources.renderProcessGoneEvent, () => this.close());
     contents.on(Resources.destroyedEvent, () => this.end());
-    contents.debugger.on(Resources.messageEvent, (_event, method, params) => {
+    contents.debugger.on(Resources.messageEvent, (_event, method, params, sessionId) => {
       if (!this.isClosed)
-        this.frameSessions.receive(contents, method, params, contents.getURL());
+        this.frameSessions.receive(contents, method, params, contents.getURL(), sessionId);
     });
     contents.debugger.on(Resources.detachEvent, () => this.close());
     this.window.on(Resources.closedEvent, () => this.end());
