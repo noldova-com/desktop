@@ -157,7 +157,10 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
 - The main process saves the session two seconds after the page commits a navigation or a person's input, and when the window closes or the app quits.
   It keeps the 50 entries around the current one; a session over 1 MiB keeps only its current page's address, title and scroll position, and a module keeps its 200 last saved sessions.
 - A session lives in its profile's folder, encrypted with the system's secret storage, since a page's state can hold what a person typed.
-  Where the system protects no secrets, as on a Linux desktop without a keyring, nothing is kept, and the main log says so once.
+  Where the system protects no secrets, as on a Linux desktop without a keyring, nothing is kept, and the main log says so once; what an earlier start kept stays for a start whose keyring answers.
+  A keyring that hasn't answered within 5 seconds counts as none until it answers, so no view and no quit waits longer for it.
+  A view that opened without its kept session for that reason saves nothing over it, so the next start still finds it.
+  On macOS, the app's process still ends only once the person has answered the Keychain's question, since Electron waits for that answer.
   No window, module or page can read one.
 - The session is dropped when the module closes the view with `close()`, when its pane closes, when its window closes while others stay open, and when the module clears the profile; after a clear, the entries from before it are never saved again, whatever page the view showed then.
   A page from before the clear that the view navigates to again is saved from then on, with its address and title and without its page state, which can't be told from the old one.
@@ -213,10 +216,7 @@ A page that asks for full screen, such as from a video's button, fills the displ
   So what the person does with the window right after leaving stays, with one exception: a maximize during the third of a second in which the system is maximizing the window raises nothing of its own, and the window goes back.
   The host looks for the system's maximize for 2 seconds, or until the person maximizes, moves or resizes the window.
   In the measurements it began within 35 ms after the window went back, and one that began within the 2 seconds is undone however long it takes.
-- While macOS moves a window into full screen of its own, the window counts as hidden, and the engine would pass an Escape the page can't take back to Desktop's own content without end, which freezes the app; so there the host takes a key's press or release that comes to its window again within the same turn, with no release or press of the key between the two.
-  Stopping only releases isn't enough, since macOS sends back presses too.
-  A held key's repeats pass, except Escape's.
-  During that move the engine also goes on telling the pages that they are in full screen, so a page that leaves then would stay over the window; once the move ends, in either direction, the host has the engine send the state again, with a change of the window's zoom that it undoes at once.
+- While macOS moves a window into or out of full screen of its own, the engine goes on telling the pages that they are in full screen, so a page that leaves then would stay over the window; once the move ends, in either direction, the host has the engine send the state again, with a change of the window's zoom that it undoes at once.
 - The window then goes back as it was, with its size, its place and whether it was maximized; a window that was in full screen before stays there.
   Meanwhile the app saves the window's earlier size and place, so an app that ends during it opens as it was.
   On macOS it does so until the window has settled, so a maximize by the system is never saved.

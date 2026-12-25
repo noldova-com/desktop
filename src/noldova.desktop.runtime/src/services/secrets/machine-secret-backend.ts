@@ -16,32 +16,42 @@ import { ProductInfo } from "../../models/product-info.js";
 import { SecretCall } from "../../models/secret-call.js";
 import { SecretStore } from "../../models/secret-store.js";
 import { SecretTarget } from "../../models/secret-target.js";
+import { SecretWrite } from "../../models/secret-write.js";
 import { Resources } from "../../resources.js";
 import type { SecretTable } from "./secret-table.js";
 
 export class MachineSecretBackend implements ISecretBackend {
   private readonly channel: EventChannel | null;
   private readonly answerLimit: number;
+  private readonly platform: string;
   private readonly calls: Map<number, SecretCall> = new Map();
-  private readonly writes: Map<string, Promise<void>> = new Map();
+  private readonly writes: Map<string, SecretWrite> = new Map();
   private target: SecretTarget | null = null;
   private table: SecretTable | null = null;
   private device: Promise<string> | null = null;
   private nextCall: number = 1;
 
-  public constructor(channel: EventChannel | null = null, answerLimit: number = Resources.secretAnswerLimit) {
+  public constructor(channel: EventChannel | null = null, answerLimit: number = Resources.secretAnswerLimit, platform: string = process.platform) {
     this.channel = channel;
     this.answerLimit = answerLimit;
+    this.platform = platform;
   }
 
   public open(table: SecretTable): void {
     this.table = table;
   }
 
-  public async saveAsync(name: QualifiedName, value: string): Promise<void> {
-    await this.writeInOrderAsync(name, async () => {
+  public async saveAsync(name: QualifiedName, value: string, signal: AbortSignal | null = null): Promise<void> {
+    await this.writeInOrderAsync(name, signal, async findNewer => {
+      const queued = findNewer();
+      if (!Object.isNull(queued))
+        return queued;
       const store = await this.requireStoreAsync();
-      await store.table.saveAsync(store.device, name, await this.commandAsync(SecretAction.Encrypt, value, name));
+      const ciphertext = await this.commandAsync(SecretAction.Encrypt, value, name);
+      const newer = findNewer();
+      if (Object.isNull(newer))
+        await store.table.saveAsync(store.device, name, ciphertext);
+      return newer;
     });
   }
 
@@ -51,10 +61,12 @@ export class MachineSecretBackend implements ISecretBackend {
     return Object.isNull(ciphertext) ? null : await this.commandAsync(SecretAction.Decrypt, ciphertext, name);
   }
 
-  public async removeAsync(name: QualifiedName): Promise<void> {
-    await this.writeInOrderAsync(name, async () => {
+  public async removeAsync(name: QualifiedName, signal: AbortSignal | null = null): Promise<void> {
+    await this.writeInOrderAsync(name, signal, async findNewer => {
       const store = await this.requireStoreAsync();
+      findNewer();
       await store.table.removeAsync(store.device, name);
+      return null;
     });
   }
 
@@ -71,7 +83,7 @@ export class MachineSecretBackend implements ISecretBackend {
     if (!Object.isNull(answered.value))
       call.complete(answered.value);
     else if (!Object.isNull(answered.failure))
-      call.fail(MachineSecretBackend.failureOf(answered.failure, call.action, call.name));
+      call.fail(this.failureOf(answered.failure, call.action, call.name));
   }
 
   public check(connection: number | null): void {
@@ -94,16 +106,27 @@ export class MachineSecretBackend implements ISecretBackend {
     return this.device;
   }
 
-  private async writeInOrderAsync(name: QualifiedName, write: () => Promise<void>): Promise<void> {
+  private async writeInOrderAsync(
+    name: QualifiedName, signal: AbortSignal | null, write: (findNewer: () => SecretWrite | null) => Promise<SecretWrite | null>
+  ): Promise<void> {
     const key = name.text;
-    const written = (this.writes.get(key) ?? Promise.resolve()).then(write);
-    const settled = written.catch(() => undefined);
-    this.writes.set(key, settled);
+    const earlier = this.writes.get(key);
+    const findNewer = (): SecretWrite | null => {
+      if (entry.isEnded)
+        throw new MethodFailureException(new Failure(FailureCode.Cancelled, Resources.cancelled));
+      return entry.newer;
+    };
+    const written: Promise<SecretWrite | null> = (earlier?.settled ?? Promise.resolve()).then(() => write(findNewer));
+    const result: Promise<void> = written.then(t => t?.result);
+    const entry: SecretWrite = new SecretWrite(result, written.then(() => undefined, () => undefined), signal);
+    if (!Object.isUndefined(earlier))
+      entry.follow(earlier);
+    this.writes.set(key, entry);
     try {
-      await written;
+      await result;
     }
     finally {
-      if (this.writes.get(key) === settled)
+      if (this.writes.get(key) === entry)
         this.writes.delete(key);
     }
   }
@@ -135,20 +158,20 @@ export class MachineSecretBackend implements ISecretBackend {
     call.fail(MachineSecretBackend.unavailable(SecretFailureReason.NotConnected, Resources.formatSecretsNotAnswered(ProductInfo.current.name)));
   }
 
-  private static needsApp(): MethodFailureException {
-    return MachineSecretBackend.unavailable(SecretFailureReason.NotConnected, Resources.formatSecretsNeedApp(ProductInfo.current.name));
-  }
-
-  private static failureOf(kind: SecretFailureKind, action: SecretAction, name: QualifiedName | null): MethodFailureException {
+  private failureOf(kind: SecretFailureKind, action: SecretAction, name: QualifiedName | null): MethodFailureException {
     switch (kind) {
       case SecretFailureKind.NoDevice:
         return MachineSecretBackend.unavailable(SecretFailureReason.NoDevice, Resources.formatSecretsNoDevice(ProductInfo.current.name));
       case SecretFailureKind.Unprotected:
         return MachineSecretBackend.unavailable(SecretFailureReason.Unprotected, action === SecretAction.Decrypt
-          ? Resources.formatSecretUnreadable(ProductInfo.current.name, String(name)) : Resources.formatSecretsUnprotected(ProductInfo.current.name));
+          ? Resources.formatSecretUnreadable(ProductInfo.current.name, String(name)) : Resources.formatSecretsUnprotected(ProductInfo.current.name, this.platform));
       default:
         return MachineSecretBackend.unavailable(SecretFailureReason.Undecryptable, Resources.formatSecretUndecryptable(String(name)));
     }
+  }
+
+  private static needsApp(): MethodFailureException {
+    return MachineSecretBackend.unavailable(SecretFailureReason.NotConnected, Resources.formatSecretsNeedApp(ProductInfo.current.name));
   }
 
   private static unavailable(reason: SecretFailureReason, message: string): MethodFailureException {

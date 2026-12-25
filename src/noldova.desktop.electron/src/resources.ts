@@ -439,6 +439,7 @@ export class Resources {
   public static readonly pageStateField: string = "pageState";
   public static readonly webViewSessionsUnprotected: string =
     "This system protects no secrets, so no web view's session is kept for the next start.";
+  public static readonly keyringAnswerLimit: number = 5_000;
   public static readonly webViewScrollUnread: string = "its restored page did not answer where it was scrolled";
   public static readonly webViewScrollUnbound: string = "its page was replaced or closed while it loaded";
   public static readonly webViewScrollNavigated: string = "a navigation came while its page loaded";
@@ -958,6 +959,8 @@ export class Resources {
   public static readonly macWindowRestorationDefaults: Readonly<Record<string, boolean>> = { ApplePersistenceIgnoreState: true };
   public static readonly linuxPlatform: string = "linux";
   public static readonly unprotectedStorageBackends: readonly string[] = ["basic_text", "unknown"];
+  public static readonly storageProbeText: string = "probe";
+  public static readonly fixedKeyMark: string = "v10";
   public static readonly relaunchPlatforms: readonly string[] = [Resources.linuxPlatform, Resources.macPlatform, Resources.windowsPlatform];
   public static readonly appImageVariables: readonly string[] = ["APPIMAGE", "APPDIR", "ARGV0", "OWD"];
   public static readonly appImageFolderVariable: string = "APPDIR";
@@ -1023,7 +1026,6 @@ export class Resources {
   public static readonly enableFeaturesSwitch: string = "enable-features";
   public static readonly ozonePlatformSwitch: string = "ozone-platform";
   public static readonly waylandPlatform: string = "wayland";
-  public static readonly globalShortcutsPortalFeature: string = "GlobalShortcutsPortalPreferredTrigger";
   public static readonly partitionConnectionsFeature: string = "PartitionConnectionsByNetworkIsolationKey";
   public static readonly disableBlinkFeaturesSwitch: string = "disable-blink-features";
   public static readonly webBluetoothFeature: string = "WebBluetooth";

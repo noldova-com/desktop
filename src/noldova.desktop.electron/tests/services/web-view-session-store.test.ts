@@ -20,6 +20,7 @@ import { WebViewSavedSession } from "../../src/models/web-view-saved-session.js"
 import { WebViewSessionKey } from "../../src/models/web-view-session-key.js";
 import { ProtectedStorage } from "../../src/services/protected-storage.js";
 import { WebViewSessionStore } from "../../src/services/web-view-session-store.js";
+import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeSecretStorageHost } from "../fixtures/fake-secret-storage-host.fixture.js";
 
 class StoreHarness {
@@ -31,8 +32,8 @@ class StoreHarness {
     this.root = root;
   }
 
-  public create(platform: string = "linux"): WebViewSessionStore {
-    return new WebViewSessionStore(() => this.root, new ProtectedStorage(this.storage, platform), t => this.logs.push(t));
+  public create(platform: string = "linux", answerLimit?: number): WebViewSessionStore {
+    return new WebViewSessionStore(() => this.root, new ProtectedStorage(this.storage, platform, answerLimit), t => this.logs.push(t));
   }
 
   public profile(name: string): string {
@@ -118,6 +119,72 @@ export class WebViewSessionStoreTests {
   }
 
   @TestMethod
+  public async leavesAKeptSessionWhereItIsWhileTheKeyringDoesntAnswerAndReadsItOnceItDoes(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const key = WebViewSessionStoreTests.key();
+      await harness.create().writeAsync(harness.profile("main"), key, WebViewSessionStoreTests.session("https://example.com/"));
+      harness.storage.hasFixedKey = true;
+      const store = harness.create();
+
+      const without = await store.readAsync(harness.profile("main"), key);
+      await store.writeAsync(harness.profile("main"), key, WebViewSessionStoreTests.session("https://example.com/later"));
+      harness.storage.hasFixedKey = false;
+      const read = await harness.create().readAsync(harness.profile("main"), key);
+
+      Assert.isNull(without);
+      Assert.areEqual("https://example.com/", read?.history.currentUrl);
+      Assert.areEqual("This system protects no secrets, so no web view's session is kept for the next start.", harness.logs.join("|"));
+    });
+  }
+
+  @TestMethod
+  public async writesNothingOverASessionItCouldntReadInTimeUntilThatOneIsReadOrDropped(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const [key, other] = [WebViewSessionStoreTests.key(), WebViewSessionStoreTests.key("tab-2")];
+      const profile = harness.profile("main");
+      const earlier = harness.create();
+      await earlier.writeAsync(profile, key, WebViewSessionStoreTests.session("https://example.com/first"));
+      await earlier.writeAsync(profile, other, WebViewSessionStoreTests.session("https://example.com/other"));
+      const keyring = Promise.withResolvers<boolean>();
+      harness.storage.answer = keyring.promise;
+      const store = harness.create("linux", 1);
+      const late = [await store.readAsync(profile, key), await store.readAsync(profile, other)];
+      const probes = harness.storage.probes;
+      harness.storage.answer = null;
+      keyring.resolve(true);
+      await Condition.waitAsync(() => harness.storage.probes > probes);
+
+      await store.writeAsync(profile, key, WebViewSessionStoreTests.session("https://example.com/later"));
+      const kept = await store.readAsync(profile, key);
+      await store.writeAsync(profile, key, WebViewSessionStoreTests.session("https://example.com/later"));
+      const saved = await store.readAsync(profile, key);
+      store.drop(profile, other);
+      await store.writeAsync(profile, other, WebViewSessionStoreTests.session("https://example.com/new"));
+      await store.writeAsync(profile, other, WebViewSessionStoreTests.session("https://example.com/newer"));
+      const renewed = await store.readAsync(profile, other);
+
+      Assert.areEqual(JSON.stringify([null, null]), JSON.stringify(late));
+      Assert.areEqual("https://example.com/first https://example.com/later https://example.com/newer",
+        [kept, saved, renewed].map(t => t?.history.currentUrl).join(" "));
+    });
+  }
+
+  @TestMethod
+  public async letsTheAppQuitWhenTheKeyringNeverAnswers(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      harness.storage.answer = Promise.withResolvers<boolean>().promise;
+      const store = harness.create("linux", 1);
+      const written = store.writeAsync(harness.profile("main"), WebViewSessionStoreTests.key(), WebViewSessionStoreTests.session("https://example.com/"));
+
+      await WebViewSessionStoreTests.settleAsync(store);
+      await written;
+
+      Assert.areEqual(0, (await harness.filesAsync()).length);
+      Assert.areEqual("This system protects no secrets, so no web view's session is kept for the next start.", harness.logs.join("|"));
+    });
+  }
+
+  @TestMethod
   public async keepsOnlyTheCurrentPagesAddressTitleAndScrollOfASessionOverTheLimit(): Promise<void> {
     await WebViewSessionStoreTests.runAsync(async harness => {
       const store = harness.create();
@@ -186,17 +253,16 @@ export class WebViewSessionStoreTests {
       const order: string[] = [];
       store.settle(() => order.push("idle"));
       order.push("after idle");
-      harness.storage.encryptFailure = new Error("The keychain is locked.");
-      const failed = store.writeAsync(harness.profile("main"), WebViewSessionStoreTests.key(), WebViewSessionStoreTests.session("https://example.com/"));
+      const failed = store.writeAsync(harness.profile("\0"), WebViewSessionStoreTests.key(), WebViewSessionStoreTests.session("https://example.com/"));
       store.settle(() => order.push("settled"));
       order.push("after write");
       await failed;
       await WebViewSessionStoreTests.settleAsync(store);
-      harness.storage.encryptFailure = null;
       await store.writeAsync(harness.profile("main"), WebViewSessionStoreTests.key(), WebViewSessionStoreTests.session("https://example.com/"));
 
       Assert.areEqual("idle,after idle,after write,settled", order.join(","));
-      Assert.areEqual("A web view session of browser could not be written or dropped: Error: The keychain is locked.", harness.logs.join("|"));
+      Assert.areEqual(1, harness.logs.length);
+      Assert.isTrue(harness.logs[0]?.startsWith("A web view session of browser could not be written or dropped: ") === true, harness.logs[0]);
       Assert.areEqual(1, (await harness.filesAsync()).length);
     });
   }

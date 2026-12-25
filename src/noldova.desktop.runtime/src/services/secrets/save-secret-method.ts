@@ -22,7 +22,7 @@ export class SaveSecretMethod implements IMethodHandler {
 
   public async handleAsync(context: RequestContext): Promise<JsonValue> {
     const secret = SecretValue.fromJson(context.payload);
-    await this.backend.saveAsync(secret.name, secret.value);
+    await this.backend.saveAsync(secret.name, secret.value, context.signal);
     return null;
   }
 }

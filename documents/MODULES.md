@@ -302,6 +302,8 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
 - A window part and a command-line part save, replace, remove and check them with their contexts' `secrets`, and never read one back: only the module's runtime part reads a value, which the main process decrypts and sends to the runtime over the runtime's connection to the main process, as `desktop.secretAnswered`, and the runtime hands to that part alone, in its own process.
 - A value is 1 to 16,384 characters with no lone surrogate, so a read gives back the value saved, and is kept for this machine alone.
 - A save or a removal resolves once it is on the disk; one that can't be written fails as `Internal`, and the value saved before stays.
+- A save or a read waits while the system's keyring hasn't answered, such as while it asks the person for its password, however long that takes.
+  So a part doesn't wait for a read in its activation, which would hold up its views, its tools and other modules' switches, and until the read ends it doesn't say that the person is signed out, and lets no new sign-in replace the kept one.
 - Saving and removing one name take effect in the order they were asked, so a removal asked while a save waits for the main process is never undone by it.
 - Each part refuses a name that is another module's, Noldova Desktop's or not a qualified name, and a value it can't keep, before it asks.
   The runtime enforces a runtime part's refusal, but the runtime's methods take any module's name from a window or the command line, so a window part's and a command-line part's refusal is the part's own: with the app's privileges, a window part could claim another module's name, save over its value or remove it, though it can't read one.
