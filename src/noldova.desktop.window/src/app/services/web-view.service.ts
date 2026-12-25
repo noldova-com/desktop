@@ -151,17 +151,15 @@ export class WebViewService {
   }
 
   public show(handle: WebViewHandle): void {
-    for (const other of [...this.handles.values()].filter(t => t !== handle && t.moduleId === handle.moduleId && t.pane.equals(handle.pane))) {
+    for (const other of this.othersOfPane(handle))
       other.isWanted = false;
-      this.apply(other);
-    }
     handle.isWanted = true;
-    this.apply(handle);
+    this.applyPane(handle);
   }
 
   public hide(handle: WebViewHandle): void {
     handle.isWanted = false;
-    this.apply(handle);
+    this.applyPane(handle);
   }
 
   public async openLayerAsync<T>(handle: WebViewHandle, load: () => Promise<Type<T>>): Promise<IWebViewLayer<T>> {
@@ -330,6 +328,7 @@ export class WebViewService {
     }
     if (input.kind === WebViewInputKind.SitesOpened) {
       handle.sitesNotice?.close();
+      this.apply(handle);
       return;
     }
     if (input.kind === WebViewInputKind.Refocus) {
@@ -371,6 +370,7 @@ export class WebViewService {
     });
     notice.componentRef.setInput(nameof<SitesNoticeComponent>(t => t.offersDebianPackage), offersDebianPackage);
     handle.sitesNotice = notice;
+    this.apply(handle);
   }
 
   private dismiss(handle: WebViewHandle, dismissed: IWebViewDismissed): void {
@@ -506,8 +506,14 @@ export class WebViewService {
     this.paint(handle.tab);
   }
 
+  private applyPane(handle: WebViewHandle): void {
+    for (const other of this.othersOfPane(handle))
+      this.apply(other);
+    this.apply(handle);
+  }
+
   private apply(handle: WebViewHandle): void {
-    const isShown = handle.isWanted && this.shownTabs.has(handle.tab.key);
+    const isShown = (handle.isWanted || this.showsNoticeAlone(handle)) && this.shownTabs.has(handle.tab.key);
     if (isShown === handle.isShown)
       return;
     handle.isShown = isShown;
@@ -515,6 +521,14 @@ export class WebViewService {
       this.leaveFullScreen(handle);
     this.applyVisibility(handle);
     this.applyPointerEvents(handle);
+  }
+
+  private showsNoticeAlone(handle: WebViewHandle): boolean {
+    return !Object.isNull(handle.sitesNotice) && !this.othersOfPane(handle).some(t => t.isWanted);
+  }
+
+  private othersOfPane(handle: WebViewHandle): readonly WebViewHandle[] {
+    return [...this.handles.values()].filter(t => t !== handle && t.moduleId === handle.moduleId && t.pane.equals(handle.pane));
   }
 
   private applyVisibility(handle: WebViewHandle): void {

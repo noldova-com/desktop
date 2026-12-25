@@ -1189,6 +1189,28 @@ describe("WebViewService", () => {
     expect([isOnTop, opened, again, count(other)]).toEqual([true, 0, 1, 0]);
   });
 
+  it("shows the notice of a view that its part hides, until sites open, but not over another view of the pane that the part shows", async () => {
+    const handle = await openAsync();
+    const other = await openAsync();
+    handle.mount(host);
+    other.mount(host);
+    const tell = (kind: WebViewInputKind): void => bridge.publishWebViewInput({
+      module: "notes", view: handle.id, kind, ...kind === WebViewInputKind.SitesHeld ? { offersDebianPackage: false } : {}
+    });
+    const read = (): string => getComputedStyle(handle.frame).visibility;
+    const seen = [read()];
+    tell(WebViewInputKind.SitesHeld);
+    seen.push(read());
+    other.show();
+    seen.push(read());
+    other.hide();
+    seen.push(read());
+    tell(WebViewInputKind.SitesOpened);
+    seen.push(read());
+
+    expect(seen).toEqual(["hidden", "visible", "hidden", "visible", "hidden"]);
+  });
+
   it("rejects a layer whose view closed while its component loaded, and leaves none for a component that throws or a load that fails", async () => {
     const handle = await openAsync(layerInjector());
     const failure = new Error("load");

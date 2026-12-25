@@ -17,6 +17,7 @@ import { WebViewSessionsFixture } from "./fixtures/web-view-sessions.fixture.ts"
 const unprotected = /This system protects no secrets, so no web view's session is kept for the next start\./u;
 
 test.describe("sites while the engine's sandbox is off", () => {
+  test.skip(process.platform === "win32", "On Windows the app doesn't start with --no-sandbox.");
   test.use({ mainProcessArguments: process.platform === "linux" ? ["--no-sandbox", "--password-store=gnome-libsecret"] : ["--no-sandbox"] });
 
   const requests: string[] = [];

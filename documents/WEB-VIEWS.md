@@ -936,6 +936,7 @@ An app opens sites only while the engine's sandbox is on, or when the person cho
 - The main process reads once, before it asks Electron for the sandbox, which takes the switch off the command line without turning the sandbox on, whether the app runs with `--no-sandbox`, as an AppImage's launcher starts it where the system refuses the sandbox ([ARCHITECTURE.md](ARCHITECTURE.md#code)).
 - While the sandbox is off, no web view loads an HTTP or HTTPS address, whoever asks: an opening navigation, a kept session, an address the person typed or a link from another program.
   The navigation waits, and Desktop shows a notice over the view that says why, above the module's own [layer](#layers-over-a-view).
+  The notice shows even while the module hides the view, as it may until a page loads, unless the module shows another view of the same pane.
   Where the system has `dpkg`, the notice offers the app's releases page for the Debian package, which keeps the sandbox on; elsewhere it names the system setting.
 - The person's **Open sites anyway** opens sites in every view and window until the app ends, and the waiting navigations go on.
   The choice is kept in memory only, so the next start asks again.
