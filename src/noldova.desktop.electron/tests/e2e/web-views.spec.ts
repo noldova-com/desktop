@@ -1100,6 +1100,7 @@ test.describe("web views", () => {
       expect(await requestAsync(window, "pages.navigate", { view: 0, url: `http://localhost:${port}/first` })).toEqual({ kind: "Refused", origin: `http://localhost:${port}` });
       expect(await requestAsync(window, "pages.capture", 0)).toBeGreaterThan(0);
       await expect(view(window, 0)).toHaveText("First page");
+      await mainProcess.checkpointAsync("web-views-first-of-two");
       expect(await requestAsync(window, "pages.events", null)).toEqual(expect.arrayContaining(ids.flatMap(id => [`${id} Opened`, `${id} State`])));
 
       expect(await detachFirstDebuggerAsync(mainProcess)).toBe(true);

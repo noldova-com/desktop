@@ -34,4 +34,5 @@ test("the pages, frames, workers, sockets, downloads and pop-ups of a module tha
   expect(`${hints} ${names.brandHints.join(" ")}`).not.toMatch(/Electron|Browser/);
   const own = [await mainProcess.window.evaluate(() => navigator.userAgent), await mainProcess.application.evaluate(({ session }) => session.defaultSession.getUserAgent())];
   expect(own).toEqual([expect.stringContaining(" Electron/"), expect.stringContaining(" Electron/")]);
+  await mainProcess.checkpointAsync("web-view-browser-name");
 });

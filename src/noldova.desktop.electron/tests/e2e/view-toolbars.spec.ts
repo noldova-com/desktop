@@ -31,6 +31,7 @@ test.describe("view toolbar bands", () => {
     await expect(own.getByRole("menuitemcheckbox", { name: "Board" })).toHaveCount(1);
     await expect(own.getByRole("menuitemcheckbox", { name: "More" })).toHaveCount(1);
     await window.keyboard.press("Escape");
+    await mainProcess.checkpointAsync("view-toolbars-own-band");
   });
 
   test("a view's toolbar dragged by its grip moves within its band's row and to a new row, and hides and shows from the band's menu, a shown one standing where it was declared", async ({ mainProcess }) => {

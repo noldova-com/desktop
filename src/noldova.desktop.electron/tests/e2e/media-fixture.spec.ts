@@ -59,5 +59,6 @@ test.describe("media fixture", () => {
 
     expect([wasSettled, isSettled]).toEqual([false, true]);
     expect(await window.evaluate(() => [...document.fonts].find(t => t.family.replaceAll("\"", "") === "Held Face")?.status ?? "none")).toBe("loaded");
+    await mainProcess.checkpointAsync("media-fixture-forced-colors");
   });
 });

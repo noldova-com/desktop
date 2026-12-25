@@ -45,5 +45,6 @@ test.describe("lasting pseudo-terminals", () => {
     expect(second.readString("replay")).toMatch(/got:before[\s\S]*got:after/u);
     expect(second.readString("live")).toContain("got:after");
     await expect.poll(() => MainProcessFixture.isAlive(started), { timeout: 10_000 }).toBe(false);
+    await mainProcess.checkpointAsync("lasting-terminals-after-restarts");
   });
 });

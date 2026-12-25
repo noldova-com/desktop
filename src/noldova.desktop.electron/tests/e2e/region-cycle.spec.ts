@@ -55,4 +55,5 @@ test("Ctrl+F6 from a control in a document's page visits every region, passing o
     true,
     [band, row, status, page, right, back]
   ]);
+  await mainProcess.checkpointAsync("region-cycle-back-at-start");
 });

@@ -34,4 +34,5 @@ test("a module's ask holds idle sleep off until it ends, and the hold ends with 
     await KeepAwakeFixture.waitHeldAsync(mainProcess, false);
 
     expect(before).toBe(false);
+    await mainProcess.checkpointAsync("keep-awake-after-restart");
   });
