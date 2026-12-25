@@ -24,12 +24,17 @@ export class LayoutKeeper {
   private readonly log: (text: string) => void;
   private readonly written: Map<string, Promise<void>> = new Map();
   private readonly failures: Map<string, string> = new Map();
+  private readonly withoutDocuments: Set<string> = new Set();
 
   public constructor(windows: WindowRegistry, runtime: RuntimeCaller, device: KnownDevice, log: (text: string) => void) {
     this.windows = windows;
     this.runtime = runtime;
     this.device = device;
     this.log = log;
+  }
+
+  public hasNoDocuments(window: string): boolean {
+    return this.withoutDocuments.has(window);
   }
 
   public async readAsync(event: IIpcEvent): Promise<JsonObject> {
@@ -57,6 +62,10 @@ export class LayoutKeeper {
     if (Object.isUndefined(value))
       return Promise.resolve(RuntimeRequests.fail(FailureCode.InvalidMessage, Resources.layoutNotObject));
     const window = open.key;
+    if (LayoutKeeper.isWithoutDocuments(value))
+      this.withoutDocuments.add(window);
+    else
+      this.withoutDocuments.delete(window);
     const write = this.afterWrites(window).then(() => this.keepAsync(window, value));
     this.written.set(window, write.then(() => undefined, (error: unknown) => {
       this.failures.set(window, String(error));
@@ -65,6 +74,7 @@ export class LayoutKeeper {
   }
 
   public forgetAsync(window: string): Promise<void> {
+    this.withoutDocuments.delete(window);
     const forget = this.afterWrites(window).then(() => this.forgetNowAsync(window));
     this.written.set(window, forget);
     return forget;
@@ -94,6 +104,14 @@ export class LayoutKeeper {
     else
       this.failures.set(window, failure);
     return response.hasFailed ? response.toJson() : { [Resources.payloadField]: null };
+  }
+
+  private static isWithoutDocuments(layout: JsonObject): boolean {
+    return Object.isPlainObject(layout[Resources.layoutMiddleField]) && ![layout[Resources.layoutMiddleField], layout[Resources.layoutDocksField]].some(t => LayoutKeeper.hasDocument(t));
+  }
+
+  private static hasDocument(value: unknown): boolean {
+    return (Object.isPlainObject(value) || Array.isArray(value)) && (Object.hasOwn(value, Resources.layoutDocumentField) || Object.values(value).some(t => LayoutKeeper.hasDocument(t)));
   }
 
   private static readLayout(layout: unknown): JsonObject | undefined {

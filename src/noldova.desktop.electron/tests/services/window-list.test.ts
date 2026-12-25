@@ -13,7 +13,7 @@ import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Event, Failure, FailureCode, Response, ShellEvents } from "@noldova/desktop.protocol";
 import { FolderCreation } from "@noldova/desktop.runtime";
 import type { IIpcEvent } from "@noldova/desktop.electron";
@@ -21,6 +21,7 @@ import type { IIpcEvent } from "@noldova/desktop.electron";
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeDeviceFiles } from "../fixtures/fake-device-files.fixture.js";
 import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
+import { FakeDockHost } from "../fixtures/fake-dock-host.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
 import type { FakeMainProcessWindow } from "../fixtures/fake-main-process-window.fixture.js";
@@ -145,6 +146,52 @@ export class WindowListTests {
     Assert.isFalse(connection.states.has(`writeWindowLayout:${FakeDeviceIdentity.ID}:${key}`));
     Assert.areEqual(1, files.windowStates.get(`window-state-${key}.json`)?.deletes);
     Assert.areEqual(1, connection.calls.filter(t => t === "desktop.forgetWindowState").length);
+  }
+
+  @TestMethod
+  @TestData("no document", { middle: { tabs: [] }, docks: { Left: { root: { tabs: [{ view: "notes.list" }] } } } }, false)
+  @TestData("a document", { middle: { children: [{ tabs: [] }, { tabs: [{ document: "notes.note", instance: "1" }] }] }, docks: {} }, true)
+  @TestData("a document in a dock", { middle: { tabs: [] }, docks: { Right: { root: { tabs: [{ document: "notes.note", instance: "1" }] } } } }, true)
+  @TestData("a layout it can't tell", { version: 1 }, true)
+  public async forgetsTheLastWindowOnceANewOneOpensOnlyWhenItClosedWithoutADocument(_name: string, layout: JsonObject, isKept: boolean): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const files = new FakeDeviceFiles();
+    const electron = new FakeElectron();
+    const dock = new FakeDockHost();
+    electron.app.dock = dock;
+    await WindowListTests.startAsync("darwin", new FakeRuntimeLauncher(connection), electron, new FakeDeviceIdentity(), new FakeMainProcessEnvironment("darwin"), files);
+    const [first] = electron.windows;
+    Assert.isDefined(first);
+    await WindowListTests.invokeAsync(electron, "desktop:writeLayout", MainProcessStartFixture.trustedEvent("darwin", 1), layout);
+    await WindowListTests.closeAsync(electron, "darwin", first);
+    const closed = WindowListTests.keys(files);
+
+    MainProcessStartFixture.click(electron.menu.templates.find(t => t === dock.menus[0])?.find(t => t.label === "New Window"));
+    await Condition.waitAsync(() => electron.windows.length === 2 && WindowListTests.keys(files).length === (isKept ? 2 : 1) && WindowListTests.keys(files).at(-1) !== "main");
+    if (!isKept)
+      await Condition.waitAsync(() => connection.calls.includes("desktop.forgetWindowState"));
+
+    Assert.areEqual(JSON.stringify(["main"]), JSON.stringify(closed));
+    Assert.areEqual(isKept, WindowListTests.keys(files).includes("main"));
+    Assert.areEqual(isKept, connection.states.has(`writeWindowLayout:${FakeDeviceIdentity.ID}:main`));
+  }
+
+  @TestMethod
+  public async bringsBackTheWindowClosedWithoutADocumentWhenTheAppIsOpenedAgain(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const files = new FakeDeviceFiles();
+    const electron = await WindowListTests.startAsync("darwin", new FakeRuntimeLauncher(connection), new FakeElectron(), new FakeDeviceIdentity(),
+      new FakeMainProcessEnvironment("darwin"), files);
+    const [first] = electron.windows;
+    Assert.isDefined(first);
+    await WindowListTests.invokeAsync(electron, "desktop:writeLayout", MainProcessStartFixture.trustedEvent("darwin", 1), { middle: { tabs: [] }, docks: {} });
+
+    await WindowListTests.closeAsync(electron, "darwin", first);
+    electron.app.emit("activate");
+    await Condition.waitAsync(() => electron.windows.length === 2);
+
+    Assert.areEqual(JSON.stringify(["main"]), JSON.stringify(WindowListTests.keys(files)));
+    Assert.isFalse(connection.calls.includes("desktop.forgetWindowState"));
   }
 
   @TestMethod
