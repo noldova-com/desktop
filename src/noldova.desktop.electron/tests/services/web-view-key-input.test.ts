@@ -107,4 +107,48 @@ export class WebViewKeyInputTests {
   public sendsNothingForAnEventWithNoKeyOrATypeThePageInputDoesntTake(params: JsonObject): void {
     Assert.areEqual(0, WebViewKeyInput.read(params).length);
   }
+
+  @TestMethod
+  @TestData({ windowsVirtualKeyCode: 86, modifiers: 2 }, true)
+  @TestData({ windowsVirtualKeyCode: 67, modifiers: 6 }, true)
+  @TestData({ windowsVirtualKeyCode: 88, modifiers: 4 }, true)
+  @TestData({ windowsVirtualKeyCode: 45, modifiers: 8 }, true)
+  @TestData({ windowsVirtualKeyCode: 46, modifiers: 8 }, true)
+  @TestData({ windowsVirtualKeyCode: 46, modifiers: 2 }, false)
+  @TestData({ windowsVirtualKeyCode: 86, modifiers: 9 }, false)
+  @TestData({ windowsVirtualKeyCode: 86 }, false)
+  @TestData({ windowsVirtualKeyCode: 65, modifiers: 2 }, false)
+  @TestData({ modifiers: 2 }, false)
+  public knowsAKeyThatPastesCopiesOrCutsByItsNumber(params: JsonObject, expected: boolean): void {
+    Assert.areEqual(expected, WebViewKeyInput.usesClipboardNumber({ type: "keyDown", key: "z", ...params }));
+  }
+
+  @TestMethod
+  @TestData({ type: "keyDown", key: "a", code: "KeyA", text: "a", windowsVirtualKeyCode: 65, modifiers: 0, commands: ["paste"], nativeVirtualKeyCode: 9 },
+    { type: "keyDown", key: "a", code: "KeyA", text: "a", windowsVirtualKeyCode: 65, modifiers: 0 })
+  @TestData({ type: "char", key: "q" }, { type: "char", key: "q", text: "q" })
+  @TestData({ type: "char", key: "q", text: "w" }, { type: "char", key: "q", text: "w" })
+  public keepsOnlyTheFieldsAFramesKeyNeedsWithoutEditorCommands(params: JsonObject, expected: JsonObject): void {
+    Assert.areEqual(JSON.stringify(expected), JSON.stringify(WebViewKeyInput.readForFrame(params)));
+  }
+
+  @TestMethod
+  @TestData(256)
+  @TestData(-1)
+  @TestData(65.5)
+  @TestData("65")
+  public refusesAKeyWhoseNumberIsOutOfRange(windowsVirtualKeyCode: number | string): void {
+    const error = Assert.throws(() => WebViewKeyInput.readFrameInput("Input.dispatchKeyEvent", { type: "keyDown", key: "a", windowsVirtualKeyCode }), Error);
+
+    Assert.areEqual("The key event's windowsVirtualKeyCode is no whole number from 0 to 255.", error.message);
+  }
+
+  @TestMethod
+  @TestData(0)
+  @TestData(255)
+  public takesAKeyWhoseNumberIsInRange(windowsVirtualKeyCode: number): void {
+    const params: JsonObject = { type: "keyDown", key: "a", windowsVirtualKeyCode };
+
+    Assert.areEqual(JSON.stringify(params), JSON.stringify(WebViewKeyInput.readFrameInput("Input.dispatchKeyEvent", params)));
+  }
 }
