@@ -277,6 +277,7 @@ export class WebViewDownloadRegistryTests {
       WebViewDownloadRegistryTests.download(electron, item);
       await writeFile(item.getSavePath(), "part");
       const window = MainProcessStartFixture.firstWindow(electron);
+      await MainProcessStartFixture.showAsync(electron, WebViewDownloadRegistryTests.platform, window);
 
       electron.app.quit();
       await MainProcessStartFixture.answerSaveAsync(electron, WebViewDownloadRegistryTests.platform, window, 1);

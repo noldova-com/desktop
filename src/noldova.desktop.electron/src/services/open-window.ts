@@ -63,7 +63,7 @@ export class OpenWindow implements IQuitPrompt {
     this.isWayland = isWayland;
     this.log = log;
     this.guard = guard;
-    this.coordinator = new CloseCoordinator((t, u) => this.sendRequest(Resources.closeRequestChannel, t, u), Resources.closeAnswerTimeout);
+    this.coordinator = new CloseCoordinator((t, u) => this.sendCloseRequest(t, u), Resources.closeAnswerTimeout);
     this.updateSaves = new UpdateSaveCoordinator(t => this.sendRequest(Resources.updateSaveRequestChannel, t), Resources.closeAnswerTimeout);
     this.bounds = new WindowBoundsKeeper(window, displays, Resources.boundsSaveDelay, log, platform === Resources.windowsPlatform, isWayland);
     this.pageFullScreen = new PageFullScreen(window, this.bounds, platform);
@@ -280,6 +280,10 @@ export class OpenWindow implements IQuitPrompt {
     this.closing = undefined;
     if (canClose)
       this.closeNow();
+  }
+
+  private sendCloseRequest(requestId: string, kind: CloseRequestKind): boolean {
+    return (this.isPainted || this.coordinator.hasUnsavedText) && this.sendRequest(Resources.closeRequestChannel, requestId, kind);
   }
 
   private sendRequest(channel: string, requestId: string, ...values: readonly string[]): boolean {

@@ -55,6 +55,7 @@ export class OpenWindowTests {
     for (const [index, failure] of failures.entries()) {
       const window = new FakeMainProcessWindow({}, index + 1);
       const open = new OpenWindow(window, new FakeDisplayHost(), log, new FakeCloseGuard(), "win32");
+      open.markPainted();
       await open.bounds.restoreAsync(new RefusingStore(failure));
       window.close();
       await Condition.waitAsync(() => OpenWindowTests.closeRequests(window).length === 1);
@@ -157,6 +158,7 @@ export class OpenWindowTests {
     const guard = new FakeCloseGuard();
     guard.canClose = false;
     const open = new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), guard, "win32");
+    open.markPainted();
 
     window.close();
     await Condition.waitAsync(() => guard.prompts.length === 1);
@@ -171,10 +173,43 @@ export class OpenWindowTests {
   }
 
   @TestMethod
+  public async closesWithoutAskingAPageThatNeitherPaintedNorReportedUnsavedTextInAWindowNotYetShown(): Promise<void> {
+    const window = new FakeMainProcessWindow({}, 1);
+    const open = new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "win32");
+
+    const isKeepingNothing = await open.askAsync();
+    window.close();
+    await Condition.waitAsync(() => window.isGone);
+
+    Assert.isTrue(isKeepingNothing);
+    Assert.areEqual(0, OpenWindowTests.closeRequests(window).length);
+  }
+
+  @TestMethod
+  @TestData("shown unpainted")
+  @TestData("unsaved text")
+  public async asksAPageThatHasNotPaintedOnceItsWindowIsShownOrItReportedUnsavedText(state: string): Promise<void> {
+    const window = new FakeMainProcessWindow({}, 1);
+    const open = new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "win32");
+    if (state === "unsaved text")
+      open.coordinator.setUnsavedText(true);
+    else
+      open.showNow();
+
+    const saving = open.saveAsync();
+    const [request] = OpenWindowTests.closeRequests(window);
+    open.coordinator.answer(request, false);
+
+    Assert.isTrue(Object.isString(request));
+    Assert.isFalse(await saving);
+  }
+
+  @TestMethod
   public async savesForAQuitWithoutClosingAndClosesAtOnceWithoutTheGuardWhenTold(): Promise<void> {
     const window = new FakeMainProcessWindow({}, 1);
     const guard = new FakeCloseGuard();
     const open = new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), guard, "win32");
+    open.markPainted();
 
     const refusing = open.saveAsync();
     await Condition.waitAsync(() => OpenWindowTests.closeRequests(window).length === 1);
@@ -378,6 +413,7 @@ export class OpenWindowTests {
   public async letsAHeldAskCloseWhenItsPageGoesAwayOrReloadsButNotForAnInPageOrFrameNavigation(): Promise<void> {
     const window = new FakeMainProcessWindow({}, 1);
     const open = new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "win32");
+    open.markPainted();
 
     const gone = await OpenWindowTests.settleHeldAskAsync(open, window, () => window.webContents.goAway("crashed"));
     const reloaded = await OpenWindowTests.settleHeldAskAsync(open, window, () => window.webContents.startLoading());

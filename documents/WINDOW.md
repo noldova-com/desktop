@@ -683,6 +683,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Changes of one setting made in quick succession go to the runtime in turn, each after the one before is saved.
   Unless a part's save failed, the window doesn't wait for that as it closes: it sends the last change of each setting at once, leaves out those between, and then answers that it may close.
   The main process waits at most 5 seconds for each window's answer, unless a document is asking.
+  It asks nothing of a window that hasn't been shown yet and whose page has neither painted nor reported unsaved text: the person has had nothing to change there, so a quit right after the start doesn't wait for a page that is still loading.
   A window part calls `registerUnsavedText()` for each draft and calls the returned function when it saves or discards that draft.
   Calling it again does nothing, and deactivating a part releases its remaining registrations.
   Only the presence of unsaved text goes to the main process.

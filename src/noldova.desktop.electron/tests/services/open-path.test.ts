@@ -156,6 +156,7 @@ export class OpenPathTests {
   public async opensAWindowAtTheDefaultPlaceForAPathMacOSGivesWhileNoWindowIsOpen(): Promise<void> {
     const electron = await OpenPathTests.startAsync("darwin");
     const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "darwin", window);
     window.bounds = { x: 400, y: 300, width: 900, height: 600 };
     window.close();
     await MainProcessStartFixture.answerSaveAsync(electron, "darwin", window, 1);
@@ -183,8 +184,10 @@ export class OpenPathTests {
     await MainProcessStartFixture.openAsync(electron);
     await setImmediate();
     const afterStart = electron.windows.length;
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "linux", window);
     electron.app.quit();
-    await MainProcessStartFixture.answerSaveAsync(electron, "linux", MainProcessStartFixture.firstWindow(electron), 1);
+    await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 1);
     await Condition.waitAsync(() => connection.calls.includes("desktop.stop"));
     electron.app.emit("second-instance", {}, [OpenPathTests.ELECTRON, OpenPathTests.APP, "notes"], OpenPathTests.FOLDER);
     const whileQuitting = electron.windows.length;

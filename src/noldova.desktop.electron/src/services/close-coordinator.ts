@@ -21,7 +21,7 @@ export class CloseCoordinator {
   private readonly timeout: number;
   private readonly pending: Map<string, (canClose: boolean) => void> = new Map();
   private readonly timers: Map<string, ReturnType<typeof setTimeout>> = new Map();
-  private hasUnsavedText: boolean = false;
+  private hasUnsavedTextValue: boolean = false;
   private isKeptByTimeoutValue: boolean = false;
   private confirmAsync: (signal: AbortSignal) => Promise<boolean> = () => Promise.resolve(false);
   private question: AbortController | undefined;
@@ -34,6 +34,10 @@ export class CloseCoordinator {
     this.timeout = timeout;
     this.question = undefined;
     this.decision = undefined;
+  }
+
+  public get hasUnsavedText(): boolean {
+    return this.hasUnsavedTextValue;
   }
 
   public get isKeptByTimeout(): boolean {
@@ -91,13 +95,13 @@ export class CloseCoordinator {
   }
 
   private report(hasUnsavedText: boolean, reason?: symbol): void {
-    this.hasUnsavedText = hasUnsavedText;
+    this.hasUnsavedTextValue = hasUnsavedText;
     this.decision = undefined;
     this.question?.abort(reason);
   }
 
   private async allowTimeoutAsync(): Promise<boolean> {
-    if (!this.hasUnsavedText)
+    if (!this.hasUnsavedTextValue)
       return true;
     this.decision ??= this.askAsync();
     const canClose = await this.decision;
@@ -111,7 +115,7 @@ export class CloseCoordinator {
     const canClose = await this.confirmAsync(question.signal).catch(() => false);
     if (this.question === question)
       this.question = undefined;
-    return question.signal.aborted ? question.signal.reason === CloseCoordinator.TEXT_CLEARED && !this.hasUnsavedText : canClose;
+    return question.signal.aborted ? question.signal.reason === CloseCoordinator.TEXT_CLEARED && !this.hasUnsavedTextValue : canClose;
   }
 
   private stopTimer(requestId: string): void {

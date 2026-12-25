@@ -29,6 +29,7 @@ export class TrayNoticesTests {
     fixture.files.state.readFailure = new SyntaxError("Unexpected end of JSON input");
     await fixture.startAsync();
     const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    await MainProcessStartFixture.showAsync(fixture.electron, "win32", window);
 
     window.close();
     const hintsBeforeSaving = fixture.electron.notifications.created.length;
@@ -37,10 +38,11 @@ export class TrayNoticesTests {
     const [hint] = fixture.electron.notifications.created;
     hint?.click();
     const reopened = fixture.electron.windows[1];
-    reopened?.close();
-    if (!Object.isUndefined(reopened))
-      await MainProcessStartFixture.answerSaveAsync(fixture.electron, "win32", reopened, 1);
-    await Condition.waitAsync(() => reopened?.isGone === true);
+    Assert.isDefined(reopened);
+    await MainProcessStartFixture.showAsync(fixture.electron, "win32", reopened);
+    reopened.close();
+    await MainProcessStartFixture.answerSaveAsync(fixture.electron, "win32", reopened, 1);
+    await Condition.waitAsync(() => reopened.isGone);
 
     Assert.areEqual(0, hintsBeforeSaving);
     Assert.areEqual(JSON.stringify(["Noldova Desktop Sample is still running", "Open it again or quit it from its icon in the notification area.", true]),
@@ -57,6 +59,7 @@ export class TrayNoticesTests {
     const fixture = new TrayFixture("win32");
     await fixture.startAsync();
     const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    await MainProcessStartFixture.showAsync(fixture.electron, "win32", window);
     window.close();
     await MainProcessStartFixture.answerSaveAsync(fixture.electron, "win32", window, 1);
     await Condition.waitAsync(() => window.isGone && fixture.electron.notifications.created.length === 1);
@@ -75,6 +78,7 @@ export class TrayNoticesTests {
     const fixture = new TrayFixture("win32");
     await fixture.startAsync();
     const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    await MainProcessStartFixture.showAsync(fixture.electron, "win32", window);
     window.close();
     await MainProcessStartFixture.answerSaveAsync(fixture.electron, "win32", window, 1);
     await Condition.waitAsync(() => window.isGone && fixture.electron.notifications.created.length === 1);
@@ -141,6 +145,7 @@ export class TrayNoticesTests {
     fixture.electron.notifications.isSupportedNow = false;
     await fixture.startAsync();
     const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    await MainProcessStartFixture.showAsync(fixture.electron, "win32", window);
     const checksBeforeClosing = fixture.electron.notifications.supportChecks;
 
     window.close();
@@ -158,6 +163,7 @@ export class TrayNoticesTests {
     await fixture.startAsync();
     await fixture.process.programs.answerAsync("(<true>,)\n");
     const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    await MainProcessStartFixture.showAsync(fixture.electron, "linux", window);
     window.close();
     await MainProcessStartFixture.answerSaveAsync(fixture.electron, "linux", window, 1);
     await Condition.waitAsync(() => window.isGone && MainProcessStartFixture.readErrors(fixture.process, "The operating system did not show").length === 1);
@@ -165,10 +171,11 @@ export class TrayNoticesTests {
     fixture.electron.notifications.refusal = null;
     fixture.tray.click();
     const reopened = fixture.electron.windows[1];
-    reopened?.close();
-    if (!Object.isUndefined(reopened))
-      await MainProcessStartFixture.answerSaveAsync(fixture.electron, "linux", reopened, 1);
-    await Condition.waitAsync(() => reopened?.isGone === true);
+    Assert.isDefined(reopened);
+    await MainProcessStartFixture.showAsync(fixture.electron, "linux", reopened);
+    reopened.close();
+    await MainProcessStartFixture.answerSaveAsync(fixture.electron, "linux", reopened, 1);
+    await Condition.waitAsync(() => reopened.isGone);
 
     Assert.areEqual(JSON.stringify(["The operating system did not show the hint that Noldova Desktop Sample is still running, so it counts as not shown: Notifications are turned off."]),
       JSON.stringify(MainProcessStartFixture.readErrors(fixture.process, "The operating system did not show")));
@@ -182,6 +189,7 @@ export class TrayNoticesTests {
     const fixture = new TrayFixture("win32");
     await fixture.startAsync();
     const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    await MainProcessStartFixture.showAsync(fixture.electron, "win32", window);
     const stopping = Promise.withResolvers<Response>();
     fixture.connection.deferred.set("desktop.stop", () => stopping.promise);
 

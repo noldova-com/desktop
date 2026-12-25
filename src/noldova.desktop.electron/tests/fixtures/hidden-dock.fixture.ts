@@ -36,6 +36,7 @@ export class HiddenDockFixture {
       tray.send("settingsChanged", { name: "desktop.hideDockWithoutWindows", device: FakeDeviceIdentity.ID, value: false, isSet: true });
     if (!Object.isNull(offSetting))
       tray.send("settingsChanged", { name: offSetting, device: FakeDeviceIdentity.ID, value: false, isSet: true });
+    await MainProcessStartFixture.showAsync(tray.electron, "darwin", window);
     window.close();
     await MainProcessStartFixture.answerSaveAsync(tray.electron, "darwin", window, 1);
     await Condition.waitAsync(() => window.isGone);
