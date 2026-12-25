@@ -3627,6 +3627,21 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async presentsTheBrowserAModuleNamesAndTheEnginesOwnUserAgentForAModuleThatNamesNone(): Promise<void> {
+    const named = new SessionHostHarness("missing", WebViewHostTests.createDownloads(), WebViewDeclaration.fromJson({ browser: { name: "SampleBrowser", version: "1.2.3" } }));
+    const plain = new SessionHostHarness("missing", WebViewHostTests.createDownloads());
+    const presented: string[] = [];
+
+    for (const harness of [named, plain]) {
+      await harness.openAsync(null);
+      presented.push(harness.engine.readSession(WebViewHostTests.PARTITION).userAgents.join("|"), harness.engine.fallbackUserAgents.join("|"));
+    }
+
+    const userAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36 SampleBrowser/1.2.3";
+    Assert.areEqual([userAgent, userAgent, plain.engine.userAgent, String.empty].join("\n"), presented.join("\n"));
+  }
+
+  @TestMethod
   public async tellsThePersonsUseOfAPopUpsPageMarkedAsThePopUpsToTheRuntimeAloneAndOnlyForAModuleThatDeclaresIt(): Promise<void> {
     const [electron, launcher, connection] = await WebViewHostTests.startAsync({
       browser: WebViewDeclaration.fromJson({ popUps: true, privacy: { siteUse: true } }), notes: WebViewDeclaration.fromJson({ popUps: true, privacy: { settings: true } })

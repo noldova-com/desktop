@@ -15,6 +15,9 @@ import { FakeWebView } from "./fake-web-view.fixture.js";
 import { FakeWebViewSession } from "./fake-web-view-session.fixture.js";
 
 export class FakeWebViewEngine implements IWebViewEngine {
+  public readonly engineVersion: string = "156.0.8078.159";
+  public readonly userAgent: string = "Sample/1.2.3 Chrome/156.0.8078.159 Electron/45.8.2";
+  public readonly fallbackUserAgents: string[] = [];
   public readonly sessions: Map<string, FakeWebViewSession> = new Map();
   public readonly views: FakeWebView[] = [];
   public prepare: (view: FakeWebView) => void = () => undefined;
@@ -29,6 +32,10 @@ export class FakeWebViewEngine implements IWebViewEngine {
     const session = this.sessions.get(partition) ?? new FakeWebViewSession();
     this.sessions.set(partition, session);
     return session;
+  }
+
+  public setFallbackUserAgent(userAgent: string): void {
+    this.fallbackUserAgents.push(userAgent);
   }
 
   public createGuest(hostId: number | null, partition: string | null): FakeWebView {

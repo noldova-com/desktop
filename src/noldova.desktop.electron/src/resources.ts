@@ -1438,6 +1438,9 @@ export class Resources {
   public static readonly datePadCharacter: string = "0";
   public static readonly dateSeparator: string = "-";
   public static readonly userAgentCommentSeparator: string = "; ";
+  public static readonly windowsBrowserSystem: string = "Windows NT 10.0; Win64; x64";
+  public static readonly macBrowserSystem: string = "Macintosh; Intel Mac OS X 10_15_7";
+  public static readonly linuxBrowserSystem: string = "X11; Linux x86_64";
   public static readonly grantByteLength: number = 16;
   public static readonly stagedFolderMode: number = 0o700;
   public static readonly stagedFileMode: number = 0o600;
@@ -2790,6 +2793,10 @@ export class Resources {
 
   public static formatJsonLine(json: string): string {
     return `${json}${Resources.logLineSeparator}`;
+  }
+
+  public static formatBrowserUserAgent(system: string, engineMajor: string, name: string, version: string): string {
+    return `Mozilla/5.0 (${system}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${engineMajor}.0.0.0 Safari/537.36 ${name}/${version}`;
   }
 
   public static formatFeedUserAgent(slug: string, version: string, comments: readonly string[]): string {
