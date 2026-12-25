@@ -2220,6 +2220,21 @@ export interface IMainProcessEnvironment {
   areWebConnectionsPartitioned(): boolean;
 
   /**
+   * Reads which module may open addresses on this computer or its network for the person, as `ProductInfo.localAddressModule` says.
+   *
+   * @returns The module's id, or `null` when none may.
+   * @example
+   * ```ts
+   * import type { IMainProcessEnvironment } from "@noldova/desktop.electron";
+   *
+   * export function opensLocalAddresses(process: IMainProcessEnvironment, module: string): boolean {
+   *   return process.readLocalAddressModule() === module;
+   * }
+   * ```
+   */
+  readLocalAddressModule(): string | null;
+
+  /**
    * Reads the `webViews.json` declarations of the app's modules from the runtime's build, so the main process opens web views only for a
    * module that declares the file and relays only what it declares.
    *
@@ -5672,6 +5687,12 @@ export interface IWebViewRequest {
    * The frame that asked, which for a `subFrame` load is the frame that navigates; `null` once it is gone.
    */
   readonly frame?: IWebViewFrame | null;
+
+  /**
+   * The origin that sent the request, such as `https://example.com`, or `null` as a text for one without an origin of its own. It stays the
+   * same across redirects, and is left out for a request the browser started itself.
+   */
+  readonly initiatorOrigin?: string;
 
   /**
    * Its headers, once they are known.
@@ -10385,6 +10406,21 @@ export declare class WebViewOriginCheck {
    * ```
    */
   public static isSiteOrigin(text: string): boolean;
+
+  /**
+   * Finds the origin of an address on this computer or its network: one whose host is a loopback or private IP address, or a loopback name
+   * such as `localhost`. A link-local or unspecified address has none, nor has any other name, whatever it resolves to.
+   *
+   * @param url The address; a WebSocket's counts as the `http:` or `https:` one of its host and port.
+   * @returns The origin, or `null` when the address isn't such a one.
+   * @example
+   * ```ts
+   * import { WebViewOriginCheck } from "@noldova/desktop.electron";
+   *
+   * export const origin: string | null = new WebViewOriginCheck().findLocalOrigin("http://192.168.1.1/login");
+   * ```
+   */
+  public findLocalOrigin(url: string): string | null;
 
   /**
    * The address checks, for any request of the view's profile: a subresource on a public origin, a `data:` or a `blob:` address passes

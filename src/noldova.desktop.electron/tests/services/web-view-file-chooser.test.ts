@@ -23,6 +23,7 @@ export class WebViewFileChooserTests {
   private readonly fields: (object | undefined)[] = [];
   private readonly asked: WebViewFileRequest[] = [];
   private paths: readonly string[] = ["/chosen/one.txt"];
+  private givenCount: number = 0;
   private askAsync: () => Promise<readonly string[]> = () => Promise.resolve(this.paths);
 
   @TestMethod
@@ -33,6 +34,7 @@ export class WebViewFileChooserTests {
 
     Assert.isNull(await chooser.chooseAsync(this.contents, WebViewFileChooserTests.OPENED, session, () => true));
 
+    Assert.areEqual(1, this.givenCount);
     Assert.areEqual("example.com .txt", this.asked.map(t => `${t.site} ${t.accept}`).join(","));
     Assert.areEqual(JSON.stringify([{ backendNodeId: 9, files: ["/chosen/one.txt"] }]), JSON.stringify(this.sent("DOM.setFileInputFiles")));
     Assert.areEqual(expected, this.contents.debugger.framed.filter(t => t.includes("setFileInputFiles")).join(","));
@@ -56,6 +58,7 @@ export class WebViewFileChooserTests {
     Assert.isNull(await chooser.chooseAsync(this.contents, WebViewFileChooserTests.OPENED, String.empty, () => true));
 
     Assert.isTrue(String(Reflect.get(this.sent("Runtime.callFunctionOn").at(-1) ?? {}, "functionDeclaration")).includes("new Event(\"cancel\""));
+    Assert.areEqual(0, this.givenCount);
     Assert.areEqual(0, this.sent("DOM.setFileInputFiles").length);
   }
 
@@ -76,6 +79,29 @@ export class WebViewFileChooserTests {
   }
 
   @TestMethod
+  public async knowsWhichFieldItAsksForUntilItHasTheAnswer(): Promise<void> {
+    const waiting = Promise.withResolvers<readonly string[]>();
+    this.askAsync = () => waiting.promise;
+    const chooser = this.create(WebViewFileChooserTests.FIELD, WebViewFileChooserTests.FIELD);
+    const asks = (): string => [
+      chooser.isAskingFor(WebViewFileChooserTests.OPENED, "frame-1"),
+      chooser.isAskingFor(WebViewFileChooserTests.OPENED, String.empty),
+      chooser.isAskingFor({ frameId: "main", mode: "selectSingle", backendNodeId: 10 }, "frame-1"),
+      chooser.isAskingFor({ frameId: "main", mode: "selectSingle" }, "frame-1")
+    ].join(" ");
+    const before = asks();
+
+    const answer = chooser.chooseAsync(this.contents, WebViewFileChooserTests.OPENED, "frame-1", () => true);
+    const during = asks();
+    waiting.resolve(["/chosen/one.txt"]);
+    await answer;
+
+    Assert.areEqual("false false false false", before);
+    Assert.areEqual("true false false false", during);
+    Assert.areEqual(before, asks());
+  }
+
+  @TestMethod
   @TestData(1, 0)
   @TestData(2, 1)
   @TestData(3, 1)
@@ -89,6 +115,7 @@ export class WebViewFileChooserTests {
     }));
 
     Assert.areEqual(asked, this.asked.length);
+    Assert.areEqual(0, this.givenCount);
     Assert.areEqual(0, this.sent("DOM.setFileInputFiles").length);
   }
 
@@ -114,6 +141,7 @@ export class WebViewFileChooserTests {
     Assert.areEqual("fileChooser", await chooser.chooseAsync(this.contents, WebViewFileChooserTests.OPENED, String.empty, () => true));
 
     Assert.areEqual(expected, this.logs.join("|"));
+    Assert.areEqual(0, this.givenCount);
   }
 
   private create(...fields: readonly (object | undefined)[]): WebViewFileChooser {
@@ -127,6 +155,8 @@ export class WebViewFileChooserTests {
     return new WebViewFileChooser("1", request => {
       this.asked.push(request);
       return this.askAsync();
+    }, () => {
+      this.givenCount += 1;
     }, t => this.logs.push(t));
   }
 

@@ -167,8 +167,9 @@ class Preload {
       clearWebViewPermissions: (moduleId: string, profileKey: string, origin: string | null): Promise<boolean> =>
         this.askAsync("webViewPermissionsClear", moduleId, profileKey, origin),
       attachWebView: (moduleId: string, view: string, contentsId: number): Promise<unknown> => this.invokeAsync("webViewAttach", moduleId, view, contentsId),
-      navigateWebView: (moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress?: boolean, keepsAsking?: boolean): Promise<unknown> =>
-        this.invokeAsync("webViewNavigate", moduleId, view, url, isOpening, countsAsPress, keepsAsking),
+      navigateWebView: (moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress?: boolean, keepsAsking?: boolean,
+        opensLocal?: boolean): Promise<unknown> =>
+        this.invokeAsync("webViewNavigate", moduleId, view, url, isOpening, countsAsPress, keepsAsking, opensLocal),
       actOnWebView: (moduleId: string, view: string, action: string): Promise<unknown> => this.invokeAsync("webViewAct", moduleId, view, action),
       actOnWebViewMenu: (moduleId: string, view: string, action: string, suggestion?: string): Promise<boolean> =>
         this.askAsync("webViewMenuAct", moduleId, view, action, suggestion),

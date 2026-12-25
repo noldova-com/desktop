@@ -61,9 +61,13 @@ export class WebViewFileRule {
   }
 
   public static readRefusal(method: string, params: unknown): string | null {
-    if (!WebViewFileRule.isDrop(method, params))
+    if (!WebViewFileRule.isDrop(method, params) || WebViewFileRule.isGiven(method, params))
       return null;
     return JsonReader.fromValue(params).readString(Resources.payloadField) === Resources.droppedFolderRequest ? Resources.droppedFolderRequest : Resources.fileChooserRequest;
+  }
+
+  public static isGiven(method: string, params: unknown): boolean {
+    return WebViewFileRule.isDrop(method, params) && JsonReader.fromValue(params).readString(Resources.payloadField) === Resources.filesGivenNote;
   }
 
   private static async changeFrameAsync(contents: IWebViewContents, note: (reason: string) => void, frame: string, takesFiles: boolean, session?: string): Promise<void> {

@@ -1495,6 +1495,21 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  public async keepsTheLanguageItNamesForPagesFromTheRuntimeAlsoWhenTheAppStartedItAgain(): Promise<void> {
+    const environment: NodeJS.ProcessEnv = { KEPT: "yes" };
+    const first = new FakeElectron();
+    first.app.systemLanguages = ["c"];
+    await MainProcessStartFixture.startAsync(first, new FakeMainProcessEnvironment("linux", ["electron", "main.js"], environment));
+    await first.app.becomeReadyAsync();
+    const named = environment["LANGUAGE"];
+
+    const [settings] = await MainProcessStartFixture.startAsync(new FakeElectron(), new FakeMainProcessEnvironment("linux", ["electron", "main.js"], { ...environment }));
+
+    Assert.areEqual("en_US", named);
+    Assert.areEqual(JSON.stringify({ KEPT: "yes", ELECTRON_RUN_AS_NODE: "1" }), JSON.stringify(settings?.environment));
+  }
+
+  @TestMethod
   public async usesTheDataDirectoryAndProfileItIsGiven(): Promise<void> {
     const electron = new FakeElectron();
     const files = new FakeDeviceFiles();

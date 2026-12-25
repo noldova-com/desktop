@@ -1,0 +1,225 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+
+import type { IWebViewFrame } from "../../src/interfaces/i-web-view-frame.js";
+import type { IWebViewRequest } from "../../src/interfaces/i-web-view-request.js";
+import { WebViewNavigationPolicy } from "../../src/models/web-view-navigation-policy.js";
+import { WebViewLocalAccess } from "../../src/services/web-view-local-access.js";
+import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
+import { FakeFrameNavigation } from "../fixtures/fake-frame-navigation.fixture.js";
+import { FakeWebViewFrame } from "../fixtures/fake-web-view-frame.fixture.js";
+
+@TestClass
+export class WebViewLocalAccessTests {
+  private static readonly ROUTER: string = "http://192.168.1.1";
+  private static readonly PAGE: string = "http://192.168.1.1/";
+  private static readonly SITE: string = "https://example.com";
+  private static readonly PERSON: WebViewNavigationPolicy = new WebViewNavigationPolicy([], Symbol(), true);
+
+  @TestMethod
+  @TestData("a person's address", true, true, true, "http://192.168.1.1")
+  @TestData("another app", false, true, true, null)
+  @TestData("a module's own load", true, false, true, null)
+  @TestData("a view held to its list", true, true, false, null)
+  public offersALocalAddressOnlyToAPersonsLoadInAViewOpenToPublicPages(_name: string, isOffered: boolean, opensLocal: boolean, isPublic: boolean, origin: string | null): void {
+    const access = new WebViewLocalAccess(new WebViewOriginCheck(), isOffered);
+
+    const offered = access.offers(WebViewLocalAccessTests.PAGE, new WebViewNavigationPolicy([], isPublic ? Symbol() : null, opensLocal));
+
+    Assert.areEqual(origin, offered);
+  }
+
+  @TestMethod
+  public opensThePersonsLoadAndItsPageButNoOtherRequest(): void {
+    const access = WebViewLocalAccessTests.expecting(WebViewLocalAccessTests.PAGE);
+
+    const pages = [
+      access.judge(WebViewLocalAccessTests.page(1, "http://192.168.1.1/reboot"), false),
+      access.judge(WebViewLocalAccessTests.page(1, `${WebViewLocalAccessTests.PAGE}#top`), false),
+      access.judge(WebViewLocalAccessTests.page(2, WebViewLocalAccessTests.PAGE), false),
+      access.judge(WebViewLocalAccessTests.part(3, "http://192.168.1.1/a.png", WebViewLocalAccessTests.SITE), false)
+    ];
+    const early = access.judge(WebViewLocalAccessTests.part(4, "http://192.168.1.1/a.css", WebViewLocalAccessTests.ROUTER), false);
+    access.noteShown(WebViewLocalAccessTests.PAGE);
+    const parts = [
+      access.judge(WebViewLocalAccessTests.part(5, "http://192.168.1.1/a.js", WebViewLocalAccessTests.ROUTER), false),
+      access.judge(WebViewLocalAccessTests.part(6, "ws://192.168.1.1/live", WebViewLocalAccessTests.ROUTER), false),
+      access.judge(WebViewLocalAccessTests.part(7, "http://192.168.1.1/a.js", WebViewLocalAccessTests.SITE), false),
+      access.judge(WebViewLocalAccessTests.part(8, "http://192.168.1.1/a.js", "null"), false),
+      access.judge(WebViewLocalAccessTests.part(9, "http://192.168.1.1/a.js", null), false),
+      access.judge(WebViewLocalAccessTests.part(10, "http://192.168.1.1:8080/a.js", WebViewLocalAccessTests.ROUTER), false),
+      access.judge(WebViewLocalAccessTests.part(11, "https://example.com/a.js", WebViewLocalAccessTests.ROUTER), false)
+    ];
+
+    Assert.areEqual("null,http://192.168.1.1,null,null", pages.map(String).join(","));
+    Assert.areEqual(WebViewLocalAccessTests.ROUTER, early);
+    Assert.areEqual("http://192.168.1.1,http://192.168.1.1,null,null,null,null,null", parts.map(String).join(","));
+    Assert.areEqual(WebViewLocalAccessTests.ROUTER, access.pageOrigins.join(","));
+  }
+
+  @TestMethod
+  @TestData("the same site", "http://192.168.1.1/login", "http://192.168.1.1")
+  @TestData("the same host over https", "https://192.168.1.1/", "https://192.168.1.1")
+  @TestData("the same host over https on another port", "https://192.168.1.1:8443/", "https://192.168.1.1:8443")
+  @TestData("the same host on another port", "http://192.168.1.1:8080/", null)
+  @TestData("another local host over https", "https://192.168.1.2/", null)
+  @TestData("a public site", "https://example.com/", null)
+  public followsTheRedirectOfThePersonsLoadOnlyWithinItsHost(_name: string, url: string, origin: string | null): void {
+    const access = WebViewLocalAccessTests.expecting(WebViewLocalAccessTests.PAGE);
+    access.judge(WebViewLocalAccessTests.page(1, WebViewLocalAccessTests.PAGE), false);
+
+    const redirected = access.judge(WebViewLocalAccessTests.page(1, url), true);
+    const back = access.judge(WebViewLocalAccessTests.page(1, url), true);
+    access.noteShown(url);
+
+    Assert.areEqual(origin, redirected);
+    Assert.areEqual(origin, back);
+    Assert.areEqual(origin, access.pageOrigins[0] ?? null);
+  }
+
+  @TestMethod
+  public followsNoRedirectBackFromAPublicSiteAndNoneOfAnotherRequest(): void {
+    const access = WebViewLocalAccessTests.expecting(WebViewLocalAccessTests.PAGE);
+    access.judge(WebViewLocalAccessTests.page(1, WebViewLocalAccessTests.PAGE), false);
+
+    const foreign = access.judge(WebViewLocalAccessTests.page(2, WebViewLocalAccessTests.PAGE), true);
+    const away = access.judge(WebViewLocalAccessTests.page(1, "https://example.com/"), true);
+    const back = access.judge(WebViewLocalAccessTests.page(1, WebViewLocalAccessTests.PAGE), true);
+
+    Assert.areEqual("null,null,null", [foreign, away, back].map(String).join(","));
+  }
+
+  @TestMethod
+  public securesOnlyThePersonsOwnLoad(): void {
+    const access = WebViewLocalAccessTests.showing(WebViewLocalAccessTests.PAGE);
+    const frame = new FakeWebViewFrame(1, WebViewLocalAccessTests.ROUTER);
+    const navigation = new FakeFrameNavigation("http://192.168.1.1/next", true, frame);
+    access.startNavigation(navigation, access.findNavigation(navigation));
+
+    const next = access.judge(WebViewLocalAccessTests.page(2, "http://192.168.1.1/next"), false);
+    const secured = access.judge(WebViewLocalAccessTests.page(2, "https://192.168.1.1/next"), true);
+
+    Assert.areEqual(WebViewLocalAccessTests.ROUTER, next);
+    Assert.isNull(secured);
+  }
+
+  @TestMethod
+  public letsOnlyItsOwnPagesNavigateToTheLocalSite(): void {
+    const access = WebViewLocalAccessTests.showing(WebViewLocalAccessTests.PAGE);
+    const own = new FakeWebViewFrame(1, WebViewLocalAccessTests.ROUTER);
+    const other = new FakeWebViewFrame(2, WebViewLocalAccessTests.SITE, own);
+    const url = "http://192.168.1.1/next";
+
+    const found = [
+      new FakeFrameNavigation(url, true, own, own), new FakeFrameNavigation(url, true, own, other), new FakeFrameNavigation(url, true, own, null),
+      new FakeFrameNavigation(url, false, other, own), new FakeFrameNavigation(url, false, other, other), new FakeFrameNavigation("https://192.168.1.1/", true, own, own),
+      new FakeFrameNavigation("https://example.com/", true, own, own)
+    ].map(t => access.findNavigation(t));
+    access.noteShown("https://example.com/");
+    const left = access.findNavigation(new FakeFrameNavigation(url, true, own, own));
+
+    Assert.areEqual("http://192.168.1.1,null,null,http://192.168.1.1,null,null,null", found.map(String).join(","));
+    Assert.isNull(left);
+    Assert.areEqual(0, access.pageOrigins.length);
+  }
+
+  @TestMethod
+  public opensAFramesPageOnceAndItsRedirectWithinTheSite(): void {
+    const access = WebViewLocalAccessTests.showing(WebViewLocalAccessTests.PAGE);
+    const own = new FakeWebViewFrame(1, WebViewLocalAccessTests.ROUTER);
+    const frame = new FakeWebViewFrame(2, "null", own);
+    const url = "http://192.168.1.1/menu";
+    const start = (address: string, target: IWebViewFrame | null): void => {
+      const navigation = new FakeFrameNavigation(address, false, target, own);
+      access.startNavigation(navigation, access.findNavigation(navigation));
+    };
+    const judge = (id: number, address: string, target: IWebViewFrame | null = frame, isRedirect: boolean = false): string | null =>
+      access.judge({ id, url: address, resourceType: "subFrame", frame: target }, isRedirect);
+
+    const unannounced = judge(2, url);
+    start(url, null);
+    start(url, frame);
+    const other = judge(3, "http://192.168.1.1/other");
+    start(url, frame);
+    const shown = judge(4, url);
+    const again = judge(5, url);
+    const redirected = judge(4, "http://192.168.1.1/menu/2", frame, true);
+    const away = judge(4, "https://example.com/", frame, true);
+    const back = judge(4, url, frame, true);
+    start(url, frame);
+    start("https://example.com/", frame);
+    const replaced = judge(6, url);
+    const nobody = judge(7, url, null);
+
+    Assert.areEqual("null,null,http://192.168.1.1,null,http://192.168.1.1,null,null,null,null",
+      [unannounced, other, shown, again, redirected, away, back, replaced, nobody].map(String).join(","));
+  }
+
+  @TestMethod
+  public keepsARequestsAnswerUntilItEnds(): void {
+    const access = WebViewLocalAccessTests.expecting(WebViewLocalAccessTests.PAGE);
+    const page = WebViewLocalAccessTests.page(1, WebViewLocalAccessTests.PAGE);
+    access.judge(page, false);
+
+    const asked = access.find(page);
+    access.endRequest(1);
+
+    Assert.areEqual(WebViewLocalAccessTests.ROUTER, asked);
+    Assert.isNull(access.find(page));
+  }
+
+  @TestMethod
+  public keepsThePersonsLoadWhileAnOlderPageStillShowsAndForgetsItOnceItEnded(): void {
+    const access = WebViewLocalAccessTests.expecting(WebViewLocalAccessTests.PAGE);
+
+    access.noteShown("https://example.com/");
+    const later = access.judge(WebViewLocalAccessTests.page(1, WebViewLocalAccessTests.PAGE), false);
+    access.endLoad();
+    const ended = access.judge(WebViewLocalAccessTests.page(1, WebViewLocalAccessTests.PAGE), false);
+
+    Assert.areEqual(WebViewLocalAccessTests.ROUTER, later);
+    Assert.isNull(ended);
+  }
+
+  @TestMethod
+  public knowsWhetherItShowsAnAddressUntilItIsCleared(): void {
+    const access = WebViewLocalAccessTests.showing(WebViewLocalAccessTests.PAGE);
+
+    const shows = [access.shows("http://192.168.1.1/next"), access.shows("http://192.168.1.2/"), access.shows("https://example.com/"), access.shows(undefined)];
+    access.expect(null, WebViewLocalAccessTests.PERSON);
+    access.clear();
+
+    Assert.areEqual("true,false,false,false", shows.join(","));
+    Assert.isFalse(access.shows(WebViewLocalAccessTests.PAGE));
+  }
+
+  private static expecting(url: string): WebViewLocalAccess {
+    const access = new WebViewLocalAccess(new WebViewOriginCheck(), true);
+    access.expect(url, WebViewLocalAccessTests.PERSON);
+    return access;
+  }
+
+  private static showing(url: string): WebViewLocalAccess {
+    const access = WebViewLocalAccessTests.expecting(url);
+    access.judge(WebViewLocalAccessTests.page(1, url), false);
+    access.noteShown(url);
+    return access;
+  }
+
+  private static page(id: number, url: string): IWebViewRequest {
+    return { id, url, resourceType: "mainFrame" };
+  }
+
+  private static part(id: number, url: string, origin: string | null): IWebViewRequest {
+    const request = { id, url, resourceType: "image", frame: new FakeWebViewFrame(1, WebViewLocalAccessTests.ROUTER) };
+    return Object.isNull(origin) ? request : { ...request, initiatorOrigin: origin };
+  }
+}

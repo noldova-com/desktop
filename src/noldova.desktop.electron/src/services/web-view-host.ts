@@ -86,7 +86,7 @@ export class WebViewHost {
   private static readonly RUNTIME_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Protocol, WebViewEventKind.PageUsed];
   private static readonly WINDOW_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Key, WebViewEventKind.WatchedKey, WebViewEventKind.Zoom, WebViewEventKind.Found, WebViewEventKind.Favicon,
     WebViewEventKind.Controlled, WebViewEventKind.ContextMenu, WebViewEventKind.PopUpRefused, WebViewEventKind.PermissionRequested, WebViewEventKind.PermissionSettled,
-    WebViewEventKind.PermissionUsed];
+    WebViewEventKind.PermissionUsed, WebViewEventKind.FilesGiven];
 
   private readonly engine: IWebViewEngine;
   private readonly check: WebViewOriginCheck;
@@ -109,6 +109,7 @@ export class WebViewHost {
   private readonly askForFilesAsync: (windowId: number, request: WebViewFileRequest) => Promise<readonly string[]>;
   private readonly sites: SiteGate;
   private readonly noteSite: (show: (isLocked: boolean) => boolean) => void;
+  private readonly localModule: string | null;
   private readonly views: Map<string, OpenWebView> = new Map();
   private readonly kept: OpenWebView[] = [];
   private readonly expected: OpenWebView[] = [];
@@ -152,7 +153,8 @@ export class WebViewHost {
     readWindowKey: (windowId: number) => string | undefined,
     askForFilesAsync: (windowId: number, request: WebViewFileRequest) => Promise<readonly string[]>,
     sites: SiteGate,
-    noteSite: (show: (isLocked: boolean) => boolean) => void) {
+    noteSite: (show: (isLocked: boolean) => boolean) => void,
+    localModule: string | null = null) {
     this.engine = engine;
     this.check = check;
     this.readDeclarationsAsync = readDeclarationsAsync;
@@ -174,6 +176,7 @@ export class WebViewHost {
     this.askForFilesAsync = askForFilesAsync;
     this.sites = sites;
     this.noteSite = noteSite;
+    this.localModule = localModule;
     engine.watchAttach((windowId, partition) => this.isAttachable(windowId, partition), log,
       (windowId, partition, view) => this.claim(windowId, partition, view), (windowId, contents) => this.restore(windowId, contents));
   }
@@ -216,7 +219,7 @@ export class WebViewHost {
       new WebViewFiltering(info.id, declaration.filter, this.filterCaller, this.log), allowsInspect, keeper,
       new WebViewPrivacyGuard(info.id, () => this.privacies.get(partition) ?? null, waitAsync, this.log),
       new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log), t => this.startPopUp(open, session, declaration, t), this.pressOrderOf(windowId),
-      t => this.askForFilesAsync(windowId, t), this.sites, permissions, t => this.askSystemAsync(t));
+      t => this.askForFilesAsync(windowId, t), this.sites, permissions, t => this.askSystemAsync(t), owner === this.localModule);
     if (this.clearsOf(partition) !== clears)
       open.clearProfile();
     this.views.set(info.id, open);
@@ -261,9 +264,10 @@ export class WebViewHost {
   }
 
   public async navigateAsync(windowId: number, module: unknown, view: unknown, url: unknown, isOpening: unknown = false, countsAsPress: unknown = false,
-    keepsAsking: unknown = false): Promise<JsonObject | null> {
+    keepsAsking: unknown = false, opensLocal: unknown = false): Promise<JsonObject | null> {
     const open = this.find(windowId, module, view);
-    return Object.isNull(open) || !Object.isString(url) ? null : open.navigateAsync(url, isOpening === true, undefined, countsAsPress === true, keepsAsking === true);
+    return Object.isNull(open) || !Object.isString(url) ? null
+      : open.navigateAsync(url, isOpening === true, undefined, countsAsPress === true, keepsAsking === true, opensLocal === true);
   }
 
   public setDownloads(windowId: number, module: unknown, view: unknown, downloads: unknown): boolean {
@@ -304,7 +308,7 @@ export class WebViewHost {
       return Object.isNull(open) ? null : new WebViewNavigation(WebViewNavigationKind.Started).toJson();
     }
     const move = WebViewHost.MOVES.find(t => t === action);
-    return Object.isNull(open) || Object.isUndefined(move) ? null : open.actAsync(move);
+    return Object.isNull(open) || Object.isUndefined(move) ? null : open.actAsync(move, open.personPolicy);
   }
 
   public async actOnMenuAsync(windowId: number, module: unknown, view: unknown, action: unknown, suggestion: unknown): Promise<boolean> {

@@ -82,6 +82,9 @@ export class ProductInfoTests {
           { item: null, isSeparator: false, text: "Fetch", toggledText: null, command: "git.fetch", icon: "data:image/png;base64,CCCC", iconDark: null, isTemplate: true }
         ]),
         JSON.stringify(product.tray));
+      Assert.isNull(ProductInfo.read(file).localAddressModule);
+      await writeFile(file, JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "permissionsModule"))));
+      Assert.areEqual("pages", ProductInfo.read(file).localAddressModule);
       await writeFile(file, JSON.stringify({ ...ProductInfoTests.PRODUCT, updateFeed: null, windowsPublisher: null }));
       const unsigned = ProductInfo.read(file);
       Assert.isNull(unsigned.updateFeed);
@@ -92,6 +95,7 @@ export class ProductInfoTests {
       Assert.isNull(ProductInfo.read(file).tray);
       Assert.isNull(ProductInfo.read(file).permissionsModule);
       Assert.isNull(ProductInfo.read(file).browserModule);
+      Assert.isNull(ProductInfo.read(file).localAddressModule);
       Assert.isNull(ProductInfo.read(file).installFolder);
       Assert.isNull(ProductInfo.read(file).website);
       Assert.isFalse(ProductInfo.read(file).isManyWindows);

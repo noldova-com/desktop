@@ -96,8 +96,8 @@ export class IpcRouter {
     ipc.handle(Resources.webViewOpenChannel, (event, module, pane, profileKey, name, downloads, sessionKey, allowInspect) =>
       this.onWebView(event, null, t => views.openAsync(t, module, pane, profileKey, name, downloads, sessionKey, allowInspect)));
     ipc.handle(Resources.webViewAttachChannel, (event, module, view, contentsId) => this.onWebView(event, null, t => views.attachAsync(t, module, view, contentsId)));
-    ipc.handle(Resources.webViewNavigateChannel, (event, module, view, url, isOpening, countsAsPress, keepsAsking) =>
-      this.onWebView(event, null, t => views.navigateAsync(t, module, view, url, isOpening, countsAsPress, keepsAsking)));
+    ipc.handle(Resources.webViewNavigateChannel, (event, module, view, url, isOpening, countsAsPress, keepsAsking, opensLocal) =>
+      this.onWebView(event, null, t => views.navigateAsync(t, module, view, url, isOpening, countsAsPress, keepsAsking, opensLocal)));
     ipc.handle(Resources.webViewActChannel, (event, module, view, action) => this.onWebView(event, null, t => views.actAsync(t, module, view, action)));
     ipc.handle(Resources.webViewMenuActChannel, (event, module, view, action, suggestion) =>
       this.onWebView(event, false, t => views.actOnMenuAsync(t, module, view, action, suggestion)));

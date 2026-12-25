@@ -739,8 +739,13 @@ export class Resources {
     if (!event.isTrusted || !event.dataTransfer?.types.includes("Files") || isOwn())
       return;
     const hasFolder = event.type === "drop" && [...event.dataTransfer.items].some(t => t.webkitGetAsEntry()?.isDirectory);
-    if (globalThis.noldovaTakesFiles === true && !hasFolder)
+    if (globalThis.noldovaTakesFiles === true && !hasFolder) {
+      if (event.type === "drop" && event.dataTransfer.files.length > 0 && globalThis.noldovaGivenAt !== event.timeStamp) {
+        globalThis.noldovaGivenAt = event.timeStamp;
+        globalThis.noldovaNoteFile?.("filesGiven");
+      }
       return;
+    }
     event.preventDefault();
     event.stopImmediatePropagation();
     event.dataTransfer.dropEffect = "none";
@@ -831,6 +836,7 @@ export class Resources {
   public static readonly systemPermissionRequest: string = "systemPermission";
   public static readonly fileChooserRequest: string = "fileChooser";
   public static readonly droppedFolderRequest: string = "droppedFolder";
+  public static readonly filesGivenNote: string = "filesGiven";
   public static readonly folderWithoutSiteRequest: string = "folderWithoutSite";
   public static readonly authenticationRequest: string = "authentication";
   public static readonly certificateRequest: string = "certificate";
@@ -1209,6 +1215,9 @@ export class Resources {
   public static readonly mouseDownType: string = "mouseDown";
   public static readonly spellingTextLimit: number = 100;
   public static readonly languageTagPattern: RegExp = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/;
+  public static readonly languageVariable: string = "LANGUAGE";
+  public static readonly unnamedLanguage: string = "en_US";
+  public static readonly earlierLanguageVariable: string = "NOLDOVA_DESKTOP_EARLIER_LANGUAGE";
   public static readonly dictionaryFilePattern: RegExp = /^[A-Za-z0-9-]+\.bdic$/;
   public static readonly dictionaryWordPattern: RegExp = /^\S{1,100}$/u;
   public static readonly urlSeparator: string = "/";

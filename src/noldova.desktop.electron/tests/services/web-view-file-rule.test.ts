@@ -5,9 +5,12 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
+import { createContext, runInContext } from "node:vm";
+
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
+import { Resources } from "../../src/resources.js";
 import { WebViewFileRule } from "../../src/services/web-view-file-rule.js";
 import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
 
@@ -92,10 +95,48 @@ export class WebViewFileRuleTests {
   @TestMethod
   @TestData("Runtime.bindingCalled", { name: "noldovaNoteFile", payload: "" }, "fileChooser")
   @TestData("Runtime.bindingCalled", { name: "noldovaNoteFile", payload: "droppedFolder" }, "droppedFolder")
+  @TestData("Runtime.bindingCalled", { name: "noldovaNoteFile", payload: "filesGiven" }, null)
   @TestData("Runtime.bindingCalled", { name: "other", payload: "" }, null)
   @TestData("Page.frameNavigated", {}, null)
   public readsWhatADropWasRefusedFor(method: string, params: object, expected: string | null): void {
     Assert.areEqual(expected, WebViewFileRule.readRefusal(method, params));
+  }
+
+  @TestMethod
+  public tellsOnceOfADropThatGaveThePageFilesAlsoWhenThePageHoldsTheScriptTwice(): void {
+    const told: string[] = [];
+    const listeners: ((event: object) => void)[] = [];
+    const page = createContext({
+      noldovaTakesFiles: true,
+      noldovaNoteFile: (payload: string): number => told.push(payload),
+      addEventListener: (type: string, listener: (event: object) => void): void => {
+        if (type === "drop")
+          listeners.push(listener);
+      }
+    });
+    const drop = (timeStamp: number, files: readonly string[]): string => {
+      told.length = 0;
+      const event = { type: "drop", isTrusted: true, timeStamp, dataTransfer: { types: ["Files"], files, items: [{ webkitGetAsEntry: (): object => ({ isDirectory: false }) }] } };
+      listeners.forEach(t => t(event));
+      return told.join(",");
+    };
+
+    runInContext(Resources.fileDropScript, page);
+    runInContext(Resources.fileDropScript, page);
+
+    Assert.areEqual(2, listeners.length);
+    Assert.areEqual("filesGiven", drop(5, ["one.txt"]));
+    Assert.areEqual("filesGiven", drop(6, ["one.txt", "two.txt"]));
+    Assert.areEqual(String.empty, drop(7, []));
+  }
+
+  @TestMethod
+  @TestData("Runtime.bindingCalled", { name: "noldovaNoteFile", payload: "filesGiven" }, true)
+  @TestData("Runtime.bindingCalled", { name: "noldovaNoteFile", payload: "droppedFolder" }, false)
+  @TestData("Runtime.bindingCalled", { name: "other", payload: "filesGiven" }, false)
+  @TestData("Page.frameNavigated", {}, false)
+  public readsWhetherADropGaveThePageFiles(method: string, params: object, expected: boolean): void {
+    Assert.areEqual(expected, WebViewFileRule.isGiven(method, params));
   }
 
   @TestMethod

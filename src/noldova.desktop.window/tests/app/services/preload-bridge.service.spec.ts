@@ -896,9 +896,9 @@ describe("PreloadBridgeService", () => {
       bridge.webViewAttached = Promise.resolve(answer);
       attached.push(await service.attachWebViewAsync("notes", "1", 7));
     }
-    const navigation = await service.navigateWebViewAsync("notes", "1", "https://example.com/", false, true, false);
+    const navigation = await service.navigateWebViewAsync("notes", "1", "https://example.com/", false, true, false, false);
     bridge.webViewAnswer = null;
-    const unknown = await Promise.all([service.actOnWebViewAsync("notes", "1", WebViewAction.Back), service.navigateWebViewAsync("notes", "1", "https://example.org/", false, false, false)]);
+    const unknown = await Promise.all([service.actOnWebViewAsync("notes", "1", WebViewAction.Back), service.navigateWebViewAsync("notes", "1", "https://example.org/", false, false, false, true)]);
     service.setWebViewShortcuts([KeyChord.parse("Mod+K"), KeyChord.parse("Mod+Shift+P")]);
     const stop = service.onWebViewEvent(t => events.push(`${t.view} ${t.kind}`));
     bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "Crashed" });
@@ -917,7 +917,7 @@ describe("PreloadBridgeService", () => {
     expect(bridge.webViewKeys).toEqual([["Mod+K", "Mod+Shift+P"]]);
     expect(events).toEqual(["1 Crashed"]);
     expect(bridge.webViewCalls).toEqual([...Array.from({ length: 5 }, () => "attach notes 1 7"),
-      "navigate notes 1 https://example.com/ pressed", "act notes 1 Back", "navigate notes 1 https://example.org/"]);
+      "navigate notes 1 https://example.com/ pressed", "act notes 1 Back", "navigate notes 1 https://example.org/ local"]);
   });
 
   it("zooms and finds in a web view through the main process, reading only a finite factor, whole counts and a timed-out search", async () => {

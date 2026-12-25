@@ -84,6 +84,7 @@ import { MainProcessTray } from "./main-process-tray.js";
 import { MainProcessUpdates } from "./main-process-updates.js";
 import { OpenWindow } from "./open-window.js";
 import type { PathCommand } from "./path-command.js";
+import { PageLanguages } from "./page-languages.js";
 import { QuitControl } from "./quit-control.js";
 import { QuitQuestionBox } from "./quit-question-box.js";
 import { RestartArguments } from "./restart-arguments.js";
@@ -300,6 +301,7 @@ export class MainProcess {
     const timeline = StartupTimeline.take(process.env);
     const recovery = new MainProcessRecovery(electron.app, electron.dialog, process.errorOutput, new DiagnosticRedactor(process.homeFolder));
     TerminalRelaunch.forgetConsole(process);
+    PageLanguages.restore(process.env);
     process.onUncaughtException(t => recovery.receive(t, MainProcessFailureKind.UncaughtException));
     process.onUnhandledRejection(t => recovery.receive(t, MainProcessFailureKind.UnhandledRejection));
     electron.app.setName(Resources.applicationName);
@@ -498,6 +500,7 @@ export class MainProcess {
   private ready(barrier: Promise<boolean>): void {
     const { electron, log } = this.options;
     this.options.timeline.mark(Resources.startupElectronReady);
+    PageLanguages.name(electron.app, this.options.settings.platform, this.options.process.env);
     this.options.spelling.start();
     const session = electron.session.defaultSession;
     ApplicationMenu.install(electron.menu, this.options.settings);

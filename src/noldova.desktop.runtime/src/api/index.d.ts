@@ -12877,6 +12877,13 @@ export declare class ProductInfo {
   public withAppDefault(definition: SettingDefinition): SettingDefinition;
 
   /**
+   * The id of the module whose web views may open an address on this computer or its network that the person asks for:
+   * {@link ProductInfo.browserModule} in an app without a {@link ProductInfo.permissionsModule}, so without agents, and `null` in any
+   * other app.
+   */
+  public get localAddressModule(): string | null;
+
+  /**
    * The settings this app hides from the person, since it lacks what they
    * show with: those that show with a permissions module, while
    * {@link ProductInfo.permissionsModule} is `null`, and those that show only

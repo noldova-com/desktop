@@ -1597,6 +1597,30 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  @TestData("the app's browser module", "browser", "Started")
+  @TestData("another module of the app", "pages", "Refused")
+  @TestData("an app that is no browser", null, "Refused")
+  public async opensALocalAddressForThePersonOnlyInTheModuleThatMakesTheAppABrowser(_name: string, module: string | null, kind: string): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const launcher = new FakeRuntimeLauncher(connection);
+    const process = new FakeMainProcessEnvironment("linux");
+    process.webViews = new Map([["browser", WebViewHostTests.DECLARATION]]);
+    process.localAddressModule = module;
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", launcher, new FakeElectron(), new FakeDeviceIdentity(), process);
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    await WebViewHostTests.openAsync(electron);
+    await this.commandAsync(launcher, connection, WebViewAction.SetPublicNavigation, "1", []);
+
+    const byPerson = await electron.ipcMain.invoke("desktop:webViewNavigate", event, "browser", "1", "http://192.168.1.1/", false, true, false, true);
+    const byModule = await electron.ipcMain.invoke("desktop:webViewNavigate", event, "browser", "1", "http://192.168.1.1/", false, true, false);
+    const byRuntime = await this.commandAsync(launcher, connection, WebViewAction.Navigate, "1", "http://192.168.1.1/");
+
+    Assert.areEqual(kind, JsonReader.fromValue(byPerson).readString("kind"));
+    Assert.areEqual("Refused", JsonReader.fromValue(byModule).readString("kind"));
+    Assert.isTrue(JSON.stringify(byRuntime).includes("Refused"), JSON.stringify(byRuntime));
+  }
+
+  @TestMethod
   public async navigatesOnlyToAnAllowedOriginWhoseNameResolvesToAddressesTheCheckAllowsOrToNone(): Promise<void> {
     const [electron, launcher, connection] = await WebViewHostTests.startAsync();
     const event = MainProcessStartFixture.trustedEvent("linux");

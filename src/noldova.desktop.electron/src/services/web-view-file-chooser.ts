@@ -16,23 +16,33 @@ import { Resources } from "../resources.js";
 export class WebViewFileChooser {
   private readonly view: string;
   private readonly askAsync: (request: WebViewFileRequest) => Promise<readonly string[]>;
+  private readonly noteGiven: () => void;
   private readonly log: (text: string) => void;
-  private isAsking: boolean = false;
+  private askingField: number | null = null;
+  private askingSession: string = String.empty;
 
-  public constructor(view: string, askAsync: (request: WebViewFileRequest) => Promise<readonly string[]>, log: (text: string) => void) {
+  public constructor(view: string, askAsync: (request: WebViewFileRequest) => Promise<readonly string[]>, noteGiven: () => void, log: (text: string) => void) {
     this.view = view;
     this.askAsync = askAsync;
+    this.noteGiven = noteGiven;
     this.log = log;
+  }
+
+  public isAskingFor(params: unknown, session: string): boolean {
+    const chooser = JsonReader.fromValue(params);
+    return !Object.isNull(this.askingField) && session === this.askingSession && chooser.hasField(Resources.backendNodeIdField)
+      && chooser.readNumber(Resources.backendNodeIdField) === this.askingField;
   }
 
   public async chooseAsync(guest: IWebViewContents, params: unknown, session: string, isAllowed: () => boolean): Promise<string | null> {
     const chooser = JsonReader.fromValue(params);
-    if (this.isAsking || !chooser.hasField(Resources.backendNodeIdField))
+    if (!Object.isNull(this.askingField) || !chooser.hasField(Resources.backendNodeIdField))
       return Resources.fileChooserRequest;
-    this.isAsking = true;
+    this.askingField = chooser.readNumber(Resources.backendNodeIdField);
+    this.askingSession = session;
     try {
       const target = String.isNullOrWhitespace(session) ? undefined : session;
-      const field: JsonObject = { [Resources.backendNodeIdField]: chooser.readNumber(Resources.backendNodeIdField) };
+      const field: JsonObject = { [Resources.backendNodeIdField]: this.askingField };
       const frame = chooser.readString(Resources.frameIdField);
       const request = await this.readFieldAsync(guest, frame, field, target, Resources.readFileFieldScript);
       if (Object.isNull(request) || !isAllowed())
@@ -48,6 +58,7 @@ export class WebViewFileChooser {
       if (Object.isNull(current) || !current.asksAs(request) || !isAllowed())
         return Resources.fileChooserRequest;
       await guest.debugger.sendCommand(Resources.setFilesMethod, { ...field, [Resources.filesField]: [...paths] }, target);
+      this.noteGiven();
       return null;
     }
     catch (error) {
@@ -56,7 +67,7 @@ export class WebViewFileChooser {
       return Resources.fileChooserRequest;
     }
     finally {
-      this.isAsking = false;
+      this.askingField = null;
     }
   }
 
