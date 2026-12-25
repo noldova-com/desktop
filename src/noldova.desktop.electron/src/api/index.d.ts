@@ -5111,6 +5111,23 @@ export interface IWebViewContents {
   on(event: "enter-html-full-screen" | "leave-html-full-screen", listener: () => void): unknown;
 
   /**
+   * Listens for a page that refuses to be left, with `beforeunload`; the page stays.
+   *
+   * @param event The event's name.
+   * @param listener Runs on each refusal.
+   * @returns Electron's own return value, which the main process does not use.
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function watchRefusals(contents: IWebViewContents, stays: () => void): void {
+   *   contents.on("will-prevent-unload", stays);
+   * }
+   * ```
+   */
+  on(event: "will-prevent-unload", listener: () => void): unknown;
+
+  /**
    * Listens for a frame about to navigate, which the listener may cancel.
    *
    * @param event The event's name.

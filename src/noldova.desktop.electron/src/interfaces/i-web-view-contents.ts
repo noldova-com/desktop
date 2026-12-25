@@ -85,6 +85,7 @@ export interface IWebViewContents {
   executeJavaScriptInFrame(url: string, code: string): Promise<unknown>;
   executeJavaScriptInNamedWorld(worldName: string, code: string): Promise<unknown>;
   on(event: "enter-html-full-screen" | "leave-html-full-screen", listener: () => void): unknown;
+  on(event: "will-prevent-unload", listener: () => void): unknown;
   on(event: "will-frame-navigate", listener: (navigation: IFrameNavigation) => void): unknown;
   on(event: "did-start-navigation", listener: (navigation: IWindowNavigation) => void): unknown;
   on(event: "will-attach-webview", listener: (event: IPreventableEvent) => void): unknown;
