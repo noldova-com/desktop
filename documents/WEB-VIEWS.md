@@ -356,6 +356,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `PermissionRequested` | A page wants something the person decides on, as [Asking the person for a page](#asking-the-person-for-a-page) says: the question's `id`, the page's `origin`, the `permissions` it asks for, `fromPress`, whether the person had just pressed in the page, and `canRemember`, whether an `Allow` is remembered; only the window part gets it. |
 | `PermissionSettled` | The `id` of a question that ended without the person's answer; only the window part gets it. |
 | `PermissionUsed` | A page got what the person allowed earlier, without a question: the page's `origin` and the `permissions` it got; only the window part gets it. |
+| `FilesGiven` | A page got the files or the folder the person chose or dropped on it: only the page's `origin`, never which files or how many; only the window part gets it. |
 | `NewWindowRequested` | A new-window request the module takes, as [New windows](#new-windows) says: the address, `hadRecentInput`, `origin`, `disposition`, `fromPress` and `fromLink`. |
 
 ### A link the person pressed
@@ -932,6 +933,7 @@ Without it, the host refuses every file chooser and every dropped file, as [its 
 - A page gets a file only through the person's own choice, drop or paste, never through anything an agent sends.
   A file chooser opens only on the person's own new press in the view within the last 5 seconds: not on a script's call, a key held down, or input a tool sends.
   One press opens one chooser, and a pop-up's page gets none.
+  Another press on a field whose chooser is open, such as a double click, does nothing and isn't told as refused.
 - The system's window for choosing files opens over the app's window, one at a time for a window, and offers what the page asks for: one file or several, or a folder, and the kinds of files its `accept` names, with "All files" beside them.
   When the page names a kind the host doesn't know, the window offers every file.
 - The page gets the files' names and content, never where they are on the disk; a folder's files also have their places inside it.
@@ -942,6 +944,8 @@ Without it, the host refuses every file chooser and every dropped file, as [its 
 - After the choice the host checks again: the page gets nothing when the view closed, an agent took control, the page moved on, or its field asks for something else by then.
   The system's window stays open when its view closes, since the engine can't close it; its choice then reaches no page, and the app's other file windows wait until the person closes it.
 - When the person cancels, the field keeps what it had, and the page gets the `cancel` event.
+- Once a page has what the person chose or dropped, the view raises `FilesGiven`, once for each choice or drop, so the module can take away a line that says the page got nothing.
+  A cancel, a refused chooser and a refused drop raise none.
 - A dropped file reaches the page, in all of its frames, unless an agent controls the view.
   A dropped folder never does: the view raises `RequestRefused` with `droppedFolder`, and the module tells the person to use the page's own button for folders.
 - While an agent controls the view, a file chooser and a dropped file are refused as in a view that takes none, with `RequestRefused` and `fileChooser`.

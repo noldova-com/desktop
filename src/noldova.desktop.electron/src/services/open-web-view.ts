@@ -283,7 +283,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.sites = sites;
     this.frameSessions = new WebViewFrameSessions(info.id, privacyGuard, printGuard, log);
     this.frameSessions.takeFiles(null, declaration.fileUploads);
-    this.fileChooser = new WebViewFileChooser(info.id, askForFilesAsync, log);
+    this.fileChooser = new WebViewFileChooser(info.id, askForFilesAsync, () => this.noteFilesGiven(), log);
     this.permissions = new WebViewPermissionGate(declaration.permissions, permissions,
       () => new WebViewPermissionState(this.readOrigin(), this.isControlAsked, !Object.isNull(this.popUp), this.isPagePressed(), this.pressCount, this.relays),
       t => this.wasFramePressedAsync(t), askSystemAsync, t => this.refuse(t), (kind, details) => this.emit(kind, details), () => this.focusPageAsync());
@@ -975,10 +975,7 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   public refuse(request: string, asker: string | null = null): void {
-    const guest = this.guest;
-    const url = Object.isNull(guest) || guest.isDestroyed() ? String.empty : guest.getURL();
-    const origin = asker ?? OpenWebView.originOf(url);
-    this.refusals.note(request, origin, this.pressCount + this.navigationCount);
+    this.refusals.note(request, asker ?? this.readPageOrigin(), this.pressCount + this.navigationCount);
   }
 
   public askFullScreen(request: IWebViewPermissionRequest): void {
@@ -2004,6 +2001,8 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   private openFileChooser(guest: IWebViewContents, params: unknown, sessionId: string): void {
+    if (!this.isControlAsked && this.fileChooser.isAskingFor(params, sessionId))
+      return;
     if (!this.takesFileChooser())
       return this.refuse(Resources.fileChooserRequest);
     const isAllowed = (): boolean => this.isBound(guest) && !guest.isDestroyed() && !this.isClosed && !this.isControlAsked;
@@ -2013,6 +2012,11 @@ export class OpenWebView implements IWebViewPressTarget {
       if (!Object.isNull(refused) && !this.isClosed)
         this.refuse(refused);
     });
+  }
+
+  private noteFilesGiven(): void {
+    if (!this.isClosed)
+      this.emit(WebViewEventKind.FilesGiven, { [Resources.originField]: this.readPageOrigin() });
   }
 
   private takesFileChooser(): boolean {
@@ -2080,6 +2084,11 @@ export class OpenWebView implements IWebViewPressTarget {
 
   private hadInput(now: number): boolean {
     return !Object.isUndefined(this.lastInput) && now - this.lastInput <= Resources.recentInputMilliseconds;
+  }
+
+  private readPageOrigin(): string {
+    const guest = this.guest;
+    return OpenWebView.originOf(Object.isNull(guest) || guest.isDestroyed() ? String.empty : guest.getURL());
   }
 
   private readOrigin(): string | null {
@@ -2322,6 +2331,8 @@ export class OpenWebView implements IWebViewPressTarget {
     this.frameSessions.receive(guest, method, params, this.committedUrl ?? guest.getURL(), sessionId);
     if (method === Resources.fileChooserOpenedEvent)
       this.openFileChooser(guest, params, sessionId);
+    if (WebViewFileRule.isGiven(method, params))
+      return this.noteFilesGiven();
     const refusedDrop = WebViewFileRule.readRefusal(method, params);
     if (!Object.isNull(refusedDrop))
       this.refuse(refusedDrop);

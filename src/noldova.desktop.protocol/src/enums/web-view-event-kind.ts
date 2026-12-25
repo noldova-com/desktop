@@ -22,6 +22,7 @@ export enum WebViewEventKind {
   PermissionRequested = "PermissionRequested",
   PermissionSettled = "PermissionSettled",
   PermissionUsed = "PermissionUsed",
+  FilesGiven = "FilesGiven",
   NewWindowRequested = "NewWindowRequested",
   Protocol = "Protocol",
   Dropped = "Dropped",

@@ -737,8 +737,13 @@ export class Resources {
     if (!event.isTrusted || !event.dataTransfer?.types.includes("Files") || isOwn())
       return;
     const hasFolder = event.type === "drop" && [...event.dataTransfer.items].some(t => t.webkitGetAsEntry()?.isDirectory);
-    if (globalThis.noldovaTakesFiles === true && !hasFolder)
+    if (globalThis.noldovaTakesFiles === true && !hasFolder) {
+      if (event.type === "drop" && event.dataTransfer.files.length > 0 && globalThis.noldovaGivenAt !== event.timeStamp) {
+        globalThis.noldovaGivenAt = event.timeStamp;
+        globalThis.noldovaNoteFile?.("filesGiven");
+      }
       return;
+    }
     event.preventDefault();
     event.stopImmediatePropagation();
     event.dataTransfer.dropEffect = "none";
@@ -829,6 +834,7 @@ export class Resources {
   public static readonly systemPermissionRequest: string = "systemPermission";
   public static readonly fileChooserRequest: string = "fileChooser";
   public static readonly droppedFolderRequest: string = "droppedFolder";
+  public static readonly filesGivenNote: string = "filesGiven";
   public static readonly folderWithoutSiteRequest: string = "folderWithoutSite";
   public static readonly authenticationRequest: string = "authentication";
   public static readonly certificateRequest: string = "certificate";
