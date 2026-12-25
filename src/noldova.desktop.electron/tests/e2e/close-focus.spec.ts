@@ -73,4 +73,5 @@ test("Ctrl+W puts the focus back where the page of the tab that becomes active l
 
   await expect(window.locator("nol-tab[data-tab-key^='document/']")).toHaveCount(0);
   await expect.poll(() => CloseFocus.whereAsync(window)).toBe("nol-status-bar");
+  await mainProcess.checkpointAsync("close-focus-no-tab-left");
 });

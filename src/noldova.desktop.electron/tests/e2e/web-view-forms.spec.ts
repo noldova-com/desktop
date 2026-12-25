@@ -71,7 +71,7 @@ test.describe("form text of web views that keep their session", () => {
     });
   }
 
-  test("a custom form element keeps the page's text only while its open root shows a field without a secret", async () => {
+  test("a custom form element keeps the page's text only while its open root shows a field without a secret", async ({ mainProcess }) => {
     await forms.showAsync("tidy");
     await forms.writeNoteAsync("first words");
     await expect.poll(() => forms.readKeptAsync("tidy")).toContain("first words");
@@ -87,6 +87,7 @@ test.describe("form text of web views that keep their session", () => {
       await forms.writeNoteAsync("w");
       return forms.readKeptAsync("open");
     }, { intervals: [500] }).toBe("no state");
+    await mainProcess.checkpointAsync("web-view-forms-open-root");
   });
 
   test("a custom form element with an editable area keeps none of the page's text", async () => {

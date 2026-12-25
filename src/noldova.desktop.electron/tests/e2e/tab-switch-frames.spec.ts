@@ -243,5 +243,6 @@ test.describe("tab switch frames", () => {
       + "frames of neither tab"))
       .toEqual(switches.map(t => `${t.name}: 0 frames of neither tab`));
     expect(record.frames.filter(t => t.at >= first.start && t.at <= last.end && !restIndexes.has(t.index)).length).toBe(0);
+    await mainProcess.checkpointAsync("tab-switch-frames-page");
   });
 });

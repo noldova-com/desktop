@@ -50,6 +50,7 @@ test.describe("web view sessions", () => {
     }
     expect(await PageBridgeFixture.evaluateAsync(mainProcess.window, t => Object.keys(t).filter(u => /session/iu.test(u)))).toEqual([]);
     expect(mainProcess.acceptFailures(unprotected)).toHaveLength(isKept ? 0 : 2);
+    await mainProcess.checkpointAsync("web-view-session-back");
   });
 
   test("a web view's kept session goes when its document closes and when its profile is cleared, and stays gone after a restart", async ({ mainProcess }) => {

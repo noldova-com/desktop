@@ -110,5 +110,6 @@ test.describe("the titles of tabs a module opened", () => {
 
     await mainProcess.restartAsync();
     await expectTitledAsync(mainProcess);
+    await mainProcess.checkpointAsync("view-instance-titles-restored");
   });
 });
