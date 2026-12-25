@@ -19,7 +19,7 @@ export class UpdateSpaceExceptionTests {
     const failure = new UpdateSpaceException(cause);
 
     Assert.areEqual("Noldova Desktop Sample needs more disk space for the update, so it didn't start and nothing was changed. "
-      + "Free up space until the drive with /data/backups has at least 2,480 MB free. It has 1,900 MB now. Then choose Restart to update again.", failure.message);
+      + "The drive with /data/backups needs at least 2,480 MB free, and it has 1,900 MB now. Free up some space, then choose Restart to update again.", failure.message);
     Assert.areEqual("/data/backups,2479000001,1900999999", [failure.folder, failure.neededBytes, failure.freeBytes].join());
     Assert.areEqual<unknown>(cause, failure.cause);
     Assert.areEqual("UpdateSpaceException", failure.name);

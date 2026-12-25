@@ -49,6 +49,7 @@ export { DataDirectoryOwnedException } from "../exceptions/data-directory-owned.
 export { DatabaseBusyException } from "../exceptions/database-busy.exception.js";
 export { DatabaseDamagedException } from "../exceptions/database-damaged.exception.js";
 export { DatabaseIoException } from "../exceptions/database-io.exception.js";
+export { DatabaseSpaceException } from "../exceptions/database-space.exception.js";
 export { DeclarationFieldInvalidException } from "../exceptions/declaration-field-invalid.exception.js";
 export { DeclarationNotObjectException } from "../exceptions/declaration-not-object.exception.js";
 export { DeclarationsFormatException } from "../exceptions/declarations-format.exception.js";
@@ -76,6 +77,7 @@ export { LaunchDescriptorsUnavailableException } from "../exceptions/launch-desc
 export { LaunchException } from "../exceptions/launch.exception.js";
 export { LaunchLimitReachedException } from "../exceptions/launch-limit-reached.exception.js";
 export { LaunchShellUnavailableException } from "../exceptions/launch-shell-unavailable.exception.js";
+export { LaunchSpaceException } from "../exceptions/launch-space.exception.js";
 export { LaunchStartFailedException } from "../exceptions/launch-start-failed.exception.js";
 export { LaunchTimedOutException } from "../exceptions/launch-timed-out.exception.js";
 export { LogFileClosedException } from "../exceptions/log-file-closed.exception.js";

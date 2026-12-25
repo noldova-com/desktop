@@ -22,6 +22,7 @@ import { RestoreUnsettledException } from "../../exceptions/restore-unsettled.ex
 import { StartupCancelledException } from "../../exceptions/startup-cancelled.exception.js";
 import { BackupSpaceException } from "../../exceptions/backup-space.exception.js";
 import { DatabaseDamagedException } from "../../exceptions/database-damaged.exception.js";
+import { DatabaseSpaceException } from "../../exceptions/database-space.exception.js";
 import { MigrationSpaceException } from "../../exceptions/migration-space.exception.js";
 import { ModuleActivationException } from "../../exceptions/module-activation.exception.js";
 import { UnknownSchemaException } from "../../exceptions/unknown-schema.exception.js";
@@ -483,8 +484,8 @@ export class ModuleHost {
   }
 
   private static causeOfDatabase(error: unknown): string {
-    if (error instanceof DatabaseDamagedException || error instanceof BackupSpaceException || error instanceof MigrationSpaceException
-      || error instanceof RestoreUnfinishedException || error instanceof RestoreUnsettledException)
+    if (error instanceof DatabaseDamagedException || error instanceof BackupSpaceException || error instanceof DatabaseSpaceException
+      || error instanceof MigrationSpaceException || error instanceof RestoreUnfinishedException || error instanceof RestoreUnsettledException)
       return error.message;
     return error instanceof UnknownSchemaException ? Resources.moduleDatabaseUnknown : Resources.moduleDatabaseFailed;
   }

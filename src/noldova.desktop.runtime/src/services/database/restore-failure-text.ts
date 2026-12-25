@@ -17,7 +17,7 @@ import { DatabaseDamage } from "./database-damage.js";
 export class RestoreFailureText {
   public static of(failure: unknown): string {
     if (failure instanceof BackupSpaceException)
-      return Resources.formatSpaceToFree(failure.folder, failure.neededBytes, failure.freeBytes);
+      return Resources.formatRestoreSpace(failure.folder, failure.neededBytes, failure.freeBytes);
     if (failure instanceof BackupVerificationException || !Object.isNull(DatabaseDamage.codeOf(failure)))
       return Resources.restoreBackupDamaged;
     return failure instanceof UnknownSchemaException ? Resources.restoreBackupUnknown : Resources.restoreFailed;

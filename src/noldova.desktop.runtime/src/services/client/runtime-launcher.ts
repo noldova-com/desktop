@@ -13,6 +13,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 
 import "@noldova/context.core";
+import { ExceptionOptions } from "@noldova/context.exceptions";
 import { type BuildIdentity, FailureCode, type RuntimeHandover, RunningWork, StopPolicy } from "@noldova/desktop.protocol";
 
 import { BuildRelation } from "../../enums/build-relation.js";
@@ -20,6 +21,7 @@ import { UpdateBarrierStatus } from "../../enums/update-barrier-status.js";
 import { BuildMismatchException } from "../../exceptions/build-mismatch.exception.js";
 import { ConnectionException } from "../../exceptions/connection.exception.js";
 import { LaunchLimitReachedException } from "../../exceptions/launch-limit-reached.exception.js";
+import { LaunchSpaceException } from "../../exceptions/launch-space.exception.js";
 import { LaunchTimedOutException } from "../../exceptions/launch-timed-out.exception.js";
 import { LaunchException } from "../../exceptions/launch.exception.js";
 import { MainProcessRefusedAgainException } from "../../exceptions/main-process-refused-again.exception.js";
@@ -50,6 +52,7 @@ import { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
 import { StandardErrorCap } from "../diagnostics/standard-error-cap.js";
 import { DiscoveryReader } from "../discovery/discovery.reader.js";
 import { FolderWatch } from "../files/folder-watch.js";
+import { FullDisk } from "../files/full-disk.js";
 import type { Installation } from "../installation/installation.js";
 import { ProcessPresence } from "../installation/process-presence.js";
 import { OwnershipLock } from "../ownership/ownership-lock.js";
@@ -231,10 +234,23 @@ export class RuntimeLauncher {
         await watch.waitAsync(checking ? Resources.startProgressInterval : Math.min(remaining, Resources.startProgressInterval), () => this.isLost(started));
       }
     }
+    catch (error) {
+      throw await this.explainSpaceAsync(error);
+    }
     finally {
       watch[Symbol.dispose]();
       await Promise.allSettled(waiting.map(t => rm(t, { force: true })));
     }
+  }
+
+  private async explainSpaceAsync(error: unknown): Promise<unknown> {
+    if (!(error instanceof RuntimeExitedException || error instanceof RuntimeExitedWithoutReasonException || FullDisk.isSuspectedFrom(error)))
+      return error;
+    const disk = await FullDisk.findAsync(this.settings.dataDirectory);
+    if (Object.isNull(disk))
+      return error;
+    this.log(Resources.formatLaunchOnFullDisk(String(error)));
+    return new LaunchSpaceException(disk.folder, disk.neededBytes, disk.freeBytes, new ExceptionOptions(error));
   }
 
   private isLost(started: StartedRuntime | null): boolean {
