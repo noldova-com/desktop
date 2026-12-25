@@ -3473,15 +3473,16 @@ export interface ISecretStorageHost {
 
   /**
    * The Linux keyring the desktop should have, such as `gnome_libsecret`, `kwallet6`, `basic_text` for none, or
-   * `unknown` before the app is ready. It doesn't tell whether that keyring answers.
+   * `unknown` before the app is ready. It's a guess from the desktop's name and doesn't tell whether secrets are
+   * protected: a desktop it doesn't know gives `basic_text`, also where a keyring runs and its key is used.
    *
    * @returns The keyring's name.
    * @example
    * ```ts
    * import type { ISecretStorageHost } from "@noldova/desktop.electron";
    *
-   * export function hasKeyring(storage: ISecretStorageHost): boolean {
-   *   return !["basic_text", "unknown"].includes(storage.getSelectedStorageBackend());
+   * export function describeStorage(storage: ISecretStorageHost): string {
+   *   return `The desktop's name suggests ${storage.getSelectedStorageBackend()}.`;
    * }
    * ```
    */

@@ -756,7 +756,7 @@ A module keeps its tokens, keys and passwords in this machine's secret store, as
   They open what an earlier version saved with the synchronous ones, and an earlier version opens what they save.
 - Before each value, the main process encrypts a short text of its own, and it encrypts or decrypts the value only when that worked; otherwise it answers `Unprotected`, and nothing is written or read.
   On Linux, that short text must also not start with `v10`: when the keyring doesn't answer, `safeStorage` uses a fixed key instead, which is the same on every machine and protects nothing, and still says that encryption is available.
-  The name of the storage backend decides nothing: `safeStorage` guesses it from the desktop's name, so it says `basic_text` on a desktop it doesn't know, also where a keyring runs and its key is used.
+  The name of the storage backend doesn't decide whether a value is protected: `safeStorage` guesses it from the desktop's name, so it says `basic_text` on a desktop it doesn't know, also where a keyring runs and its key is used.
 - On Windows, `safeStorage` makes its key as the app first starts and writes it to the profile's `Local State` only about 10 seconds later, or at a normal quit.
   Until then a crash would lose the key, and with it what it encrypted, so the main process answers a save only once that file holds a key.
   A save in the first seconds of the very first start therefore takes that long; every later start has the key already.
