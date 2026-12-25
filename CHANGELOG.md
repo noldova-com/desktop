@@ -4,6 +4,26 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.80
+
+**Building an app**
+
+- `package` bundles the code of the `@noldova/` packages into a few files per package, so an app starts sooner (#454).
+  With TeamRun, the open chat's messages showed 38% sooner on Windows, 40% on Linux and 32% on macOS.
+  Development builds and the packages as published stay as they are, and a module from a package needs no change.
+- Every package still has one copy, and licence comments stay.
+  Packaging names each package it bundled, and each one it left as it is, with the reason.
+- An error's stack names the `.ts` file and line in a packaged app.
+- A file that a module's code starts or reads by its path keeps its place when the code gives its name in full, such as `new URL("./filter.worker.js", import.meta.url)`.
+  `MODULES.md` says which other ways of writing a path are seen.
+- `package:smoke` fails when the installed app holds a source file twice.
+
+**Updates**
+
+- The Debian package recommends `pkexec`, which an app needs to install its own update (#1278).
+- An app looks for `pkexec` at each update check and each install, so installing it while the app runs is enough (#1279).
+  In code, `DebianHandoff` takes a function that finds `pkexec`, and `UpdateController` one that gives the refusal, each in place of a value.
+
 ## 0.0.79
 
 **Settings**
