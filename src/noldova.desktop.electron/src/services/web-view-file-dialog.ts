@@ -52,7 +52,7 @@ export class WebViewFileDialog {
     const { canceled, filePaths: [folder] } = await this.dialog.showOpenDialog(windowId, { properties: [Resources.openDirectoryProperty] });
     if (canceled || Object.isUndefined(folder))
       return [];
-    const { fileCount, problem } = await this.folders.readAsync(folder);
+    const { fileCount, hasFolders, problem } = await this.folders.readAsync(folder);
     const name = basename(folder);
     if (!Object.isNull(problem)) {
       await this.dialog.showMessageBox(windowId, {
@@ -61,8 +61,8 @@ export class WebViewFileDialog {
       return [];
     }
     const { response } = await this.dialog.showMessageBox(windowId, {
-      type: Resources.warningBoxType, message: Resources.formatPageFolderQuestion(name, request.site), detail: Resources.formatPageFolderDetail(fileCount),
-      buttons: [Resources.giveFilesButton, Resources.cancelButton], defaultId: 1, cancelId: 1, noLink: true
+      type: Resources.warningBoxType, message: Resources.formatPageFolderQuestion(name, request.site), detail: Resources.formatPageFolderDetail(fileCount, hasFolders),
+      buttons: [Resources.uploadButton, Resources.cancelButton], defaultId: 1, cancelId: 1, noLink: true
     });
     return response === 0 ? [folder] : [];
   }

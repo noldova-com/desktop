@@ -8,10 +8,12 @@
 
 export class PageFolder {
   public readonly fileCount: number;
+  public readonly hasFolders: boolean;
   public readonly problem: string | null;
 
-  public constructor(fileCount: number, problem: string | null = null) {
+  public constructor(fileCount: number, hasFolders: boolean, problem: string | null = null) {
     this.fileCount = fileCount;
+    this.hasFolders = hasFolders;
     this.problem = problem;
   }
 }

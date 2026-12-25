@@ -155,7 +155,7 @@ test.describe("files a person gives a page of a module that takes them", () => {
     await pressAsync(mainProcess, single);
     await expect.poll(() => readGotAsync(mainProcess)).toBe("change one.txt=one|");
     const [asked] = await readAskedAsync(mainProcess);
-    expect(asked).toContain("{\"properties\":[\"openFile\"],\"filters\":[{\"name\":\"Files the page asks for\",\"extensions\":[\"txt\",\"jpg\"");
+    expect(asked).toContain("{\"properties\":[\"openFile\"],\"filters\":[{\"name\":\"Files this page accepts\",\"extensions\":[\"txt\",\"jpg\"");
     await answerAsync(mainProcess, [one, two]);
     await pressAsync(mainProcess, several);
     await expect.poll(() => readGotAsync(mainProcess)).toBe("change one.txt=one;change one.txt=one,two.txt=two|");
@@ -177,7 +177,7 @@ test.describe("files a person gives a page of a module that takes them", () => {
     await answerAsync(mainProcess, [trip]);
     await pressAsync(mainProcess, folder);
     await expect.poll(() => readGotAsync(mainProcess)).toBe("cancel |");
-    expect(await readAskedAsync(mainProcess)).toEqual(["{\"properties\":[\"openDirectory\"]}", expect.stringMatching(/^Give all files in “Trip” to 127\.0\.0\.1:\d+\?$/)]);
+    expect(await readAskedAsync(mainProcess)).toEqual(["{\"properties\":[\"openDirectory\"]}", expect.stringMatching(/^Upload all files in “Trip” to 127\.0\.0\.1:\d+\?$/)]);
     await answerAsync(mainProcess, [trip], 0);
     await pressAsync(mainProcess, folder);
     await expect.poll(() => readGotAsync(mainProcess)).toBe("cancel ;change Trip/Day 1/map.txt=map,Trip/plan.txt=plan|");
@@ -187,7 +187,7 @@ test.describe("files a person gives a page of a module that takes them", () => {
     await pressAsync(mainProcess, folder);
 
     await expect.poll(async () => (await readGotAsync(mainProcess)).split(";").length).toBe(3);
-    expect(await readAskedAsync(mainProcess)).toEqual(["{\"properties\":[\"openDirectory\"]}", "The page can’t get “Trip”"]);
+    expect(await readAskedAsync(mainProcess)).toEqual(["{\"properties\":[\"openDirectory\"]}", "“Trip” can’t be uploaded"]);
   });
 
   test("a page's script and an agent's click open no chooser, and an agent's page takes no dropped file", async ({ mainProcess, folder: root, server }) => {

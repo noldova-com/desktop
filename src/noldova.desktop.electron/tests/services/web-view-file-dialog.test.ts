@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import "@noldova/context.core";
@@ -38,7 +38,7 @@ export class WebViewFileDialogTests {
 
     Assert.areEqual(JSON.stringify([["/chosen/one.txt"], ["/chosen/one.txt", "/chosen/two.txt"], []]), JSON.stringify(await Promise.all(answers)));
     Assert.areEqual(JSON.stringify([
-      { properties: ["openFile"], filters: [{ name: "Files the page asks for", extensions: ["txt"] }, { name: "All files", extensions: ["*"] }] },
+      { properties: ["openFile"], filters: [{ name: "Files this page accepts", extensions: ["txt"] }, { name: "All files", extensions: ["*"] }] },
       { properties: ["openFile", "multiSelections"] },
       { properties: ["openFile"] }
     ]), JSON.stringify(host.openDialogs.map(t => t.options)));
@@ -61,18 +61,19 @@ export class WebViewFileDialogTests {
       Assert.areEqual(String.empty, await chooseAsync(false, [folder]));
       await writeFile(join(folder, "one.txt"), "one");
       Assert.areEqual(folder, await chooseAsync(false, [folder]));
-      await writeFile(join(folder, "two.txt"), "two");
+      await mkdir(join(folder, "inner"));
+      await writeFile(join(folder, "inner", "two.txt"), "two");
       Assert.areEqual(String.empty, await chooseAsync(false, [folder]));
       Assert.areEqual(String.empty, await chooseAsync(true, [folder]));
       Assert.areEqual(String.empty, await chooseAsync(false, []));
 
       const name = basename(folder);
-      const question = { type: "warning", message: `Give all files in “${name}” to example.com?` };
-      const choices = { buttons: ["Give files", "Cancel"], defaultId: 1, cancelId: 1, noLink: true };
+      const question = { type: "warning", message: `Upload all files in “${name}” to example.com?` };
+      const choices = { buttons: ["Upload", "Cancel"], defaultId: 1, cancelId: 1, noLink: true };
       Assert.areEqual(JSON.stringify([
-        { type: "warning", message: `The page can’t get “${name}”`, detail: "It holds no files.", buttons: ["OK"], defaultId: 0, cancelId: 0, noLink: true },
-        { ...question, detail: "The page gets 1 file, also from the folders inside, with their names.", ...choices },
-        { ...question, detail: "The page gets 2 files, also from the folders inside, with their names.", ...choices }
+        { type: "warning", message: `“${name}” can’t be uploaded`, detail: "It has no files.", buttons: ["OK"], defaultId: 0, cancelId: 0, noLink: true },
+        { ...question, detail: "The page gets 1 file with its name.", ...choices },
+        { ...question, detail: "The page gets 2 files with their names. Files in the folders inside are included.", ...choices }
       ]), JSON.stringify(host.boxes.map(t => t.options)));
     }
     finally {

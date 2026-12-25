@@ -28,25 +28,28 @@ export class PageFolderReader {
       const waiting = [root];
       let fileCount = 0;
       let entryCount = 0;
+      let hasFolders = false;
       for (let next = waiting.pop(); !Object.isUndefined(next); next = waiting.pop()) {
         const entries = await readdir(next, { withFileTypes: true });
         entryCount += entries.length;
         if (entryCount > Resources.pageFolderLimit)
-          return new PageFolder(fileCount, Resources.pageFolderTooLarge);
+          return new PageFolder(fileCount, hasFolders, Resources.pageFolderTooLarge);
         for (const entry of entries) {
           if (entry.isSymbolicLink() && !await PageFolderReader.staysInsideAsync(root, entry))
-            return new PageFolder(fileCount, Resources.pageFolderLeadsOut);
-          if (entry.isDirectory())
+            return new PageFolder(fileCount, hasFolders, Resources.pageFolderLeadsOut);
+          if (entry.isDirectory()) {
+            hasFolders = true;
             waiting.push(join(entry.parentPath, entry.name));
+          }
           else
             fileCount += 1;
         }
       }
-      return new PageFolder(fileCount, fileCount === 0 ? Resources.pageFolderEmpty : null);
+      return new PageFolder(fileCount, hasFolders, fileCount === 0 ? Resources.pageFolderEmpty : null);
     }
     catch (error) {
       this.log(Resources.formatPageFolderNotRead(String(error)));
-      return new PageFolder(0, Resources.pageFolderUnread);
+      return new PageFolder(0, false, Resources.pageFolderUnread);
     }
   }
 

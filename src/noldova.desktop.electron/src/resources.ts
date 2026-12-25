@@ -27,6 +27,7 @@ export class Resources {
   public static readonly restartErrorFile: string = "update-restart.log";
   public static readonly installerErrorFile: string = "update-installer.log";
   public static readonly okButton: string = "OK";
+  public static readonly linuxOkButton: string = "_OK";
   public static readonly updateStoppedBeforeHandoff: string = "An update stopped before its handoff, so its launch barrier was removed.";
   public static readonly updateBarrierCleared: string = "The person chose to open the application after an unfinished update, so its launch barrier was removed.";
   public static readonly checkoutHashAlgorithm: string = "sha256";
@@ -772,12 +773,12 @@ export class Resources {
   public static readonly shownSiteLimit: number = 60;
   public static readonly pageFolderLimit: number = 10000;
   public static readonly anyExtension: string = "*";
-  public static readonly pageFilesFilter: string = "Files the page asks for";
+  public static readonly pageFilesFilter: string = "Files this page accepts";
   public static readonly allFilesFilter: string = "All files";
-  public static readonly giveFilesButton: string = "Give files";
-  public static readonly pageFolderTooLarge: string = "It holds more than 10,000 files and folders.";
-  public static readonly pageFolderLeadsOut: string = "It holds a link to a place outside it, so the page would get files you didn’t choose.";
-  public static readonly pageFolderEmpty: string = "It holds no files.";
+  public static readonly uploadButton: string = "Upload";
+  public static readonly pageFolderTooLarge: string = "It has more than 10,000 files and folders.";
+  public static readonly pageFolderLeadsOut: string = "It has a link to a place outside the folder, so the page would get files you didn’t choose.";
+  public static readonly pageFolderEmpty: string = "It has no files.";
   public static readonly pageFolderUnread: string = "It couldn’t be read.";
   public static readonly addBindingMethod: string = "Runtime.addBinding";
   public static readonly removeBindingMethod: string = "Runtime.removeBinding";
@@ -2257,16 +2258,16 @@ export class Resources {
   }
 
   public static formatPageFolderQuestion(folder: string, site: string): string {
-    return `Give all files in “${folder}” to ${site}?`;
+    return `Upload all files in “${folder}” to ${site}?`;
   }
 
-  public static formatPageFolderDetail(fileCount: number): string {
-    const files = fileCount === 1 ? "1 file" : `${fileCount.toLocaleString("en-US")} files`;
-    return `The page gets ${files}, also from the folders inside, with their names.`;
+  public static formatPageFolderDetail(fileCount: number, hasFolders: boolean): string {
+    const files = fileCount === 1 ? "The page gets 1 file with its name." : `The page gets ${fileCount.toLocaleString("en-US")} files with their names.`;
+    return hasFolders ? `${files} Files in the folders inside are included.` : files;
   }
 
   public static formatPageFolderRefused(folder: string): string {
-    return `The page can’t get “${folder}”`;
+    return `“${folder}” can’t be uploaded`;
   }
 
   public static formatPageFolderNotRead(reason: string): string {
