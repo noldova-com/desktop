@@ -40,10 +40,10 @@ export class WebViewFrameTyping {
   }
 
   public reset(): void {
-    this.page.abort(new Error(Resources.webViewInputPageGone));
-    this.page = new AbortController();
     this.answers.abort(new Error(Resources.webViewInputUnanswered));
     this.answers = new AbortController();
+    this.page.abort(new Error(Resources.webViewInputPageGone));
+    this.page = new AbortController();
     this.downs.clear();
   }
 
