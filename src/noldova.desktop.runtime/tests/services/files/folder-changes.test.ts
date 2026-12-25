@@ -188,6 +188,22 @@ export class FolderChangesTests {
   }
 
   @TestMethod
+  public async stampsAnotherFileOfTheSameTimeWhoseNumberDiffersOnlyInItsLowestBits(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    await writeFile(path.join(folder.path, "a.json"), "a.json");
+    using reads = new FolderReadsFixture(folder.path);
+    reads.inode = 0x0123_0000_0000_1000n;
+    const before = [FolderStamp.read(folder.path), await FolderStamp.readAsync(folder.path)];
+
+    reads.inode = 0x0123_0000_0000_1001n;
+    const after = [FolderStamp.read(folder.path), await FolderStamp.readAsync(folder.path)];
+
+    Assert.areEqual(String(before[0]), String(before[1]));
+    Assert.areEqual(String(after[0]), String(after[1]));
+    Assert.areNotEqual(String(before[0]), String(after[0]));
+  }
+
+  @TestMethod
   public async refusesAMissingFolderOnEachSystem(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
 

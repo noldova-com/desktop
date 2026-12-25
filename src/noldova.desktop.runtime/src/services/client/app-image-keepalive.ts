@@ -37,7 +37,7 @@ export class AppImageKeepalive {
 
   private static isPipe(descriptor: number, link: string): boolean {
     try {
-      const status = fstatSync(descriptor);
+      const status = fstatSync(descriptor, { bigint: true });
       return status.isFIFO() && Resources.formatPipeLink(status.ino) === link;
     }
     catch (error) {

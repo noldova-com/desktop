@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type Stats, constants } from "node:fs";
+import { type BigIntStats, constants } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 
 import "@noldova/context.core";
@@ -31,12 +31,13 @@ export class OpenedFileReader implements IOpenedFileReader {
   public async readAsync(file: string): Promise<IOpenedFileStart> {
     const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
-      const before = await handle.stat();
+      const before = await handle.stat({ bigint: true });
       const storesNoPermissions = this.addon.expect(this.addon.load().storesNoPermissions?.(handle.fd), Object.isBoolean);
       if (!storesNoPermissions)
         return new OpenedFileStart(storesNoPermissions, new Uint8Array(0), true);
       const { buffer, bytesRead } = await handle.read(Buffer.alloc(Resources.programMarkLength), 0, Resources.programMarkLength, 0);
-      const isUnchanged = before.isFile() && OpenedFileReader.isSame(before, await handle.stat()) && OpenedFileReader.isSame(before, await lstat(file));
+      const isUnchanged = before.isFile() && OpenedFileReader.isSame(before, await handle.stat({ bigint: true }))
+        && OpenedFileReader.isSame(before, await lstat(file, { bigint: true }));
       return new OpenedFileStart(storesNoPermissions, buffer.subarray(0, bytesRead), isUnchanged);
     }
     finally {
@@ -44,7 +45,7 @@ export class OpenedFileReader implements IOpenedFileReader {
     }
   }
 
-  private static isSame(first: Stats, second: Stats): boolean {
-    return first.dev === second.dev && first.ino === second.ino && first.size === second.size && first.mtimeMs === second.mtimeMs && first.ctimeMs === second.ctimeMs;
+  private static isSame(first: BigIntStats, second: BigIntStats): boolean {
+    return first.dev === second.dev && first.ino === second.ino && first.size === second.size && first.mtimeNs === second.mtimeNs && first.ctimeNs === second.ctimeNs;
   }
 }
