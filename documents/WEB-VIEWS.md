@@ -816,6 +816,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
   A key up goes where its key went down, and once the page has asked for its next document, keys go to the page's own frame without a search, so the key up of an Enter that loads a page doesn't wait for that page.
   In a page with such a frame, keys and texts go one after another, each once the one before it was answered or its call ended.
   A call that ended while it waited, or whose page changed first, is never sent: a text sent while the page loads its next one fails as `Protocol` when that comes, with "The page changed before it took the input."
+  One that was already sent fails with "The page changed before it answered; the input may have been taken."
   The host also refuses as `ClipboardRefused` a key whose `windowsVirtualKeyCode` pastes, copies or cuts, whatever its `key` says.
 - Any other call the relay sends reaches the page as sent, and the person's focus stays theirs.
   Before each such call, the host turns on `Emulation.setFocusEmulationEnabled` for the page, once until it is released or the page changes, so the page keeps its focus state: it sees no `blur` when the focus leaves it, or between an agent's click and the typing after it, and its field keeps its focus.

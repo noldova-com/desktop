@@ -22,6 +22,7 @@ export class WebViewFrameTyping {
   private readonly sendToPageAsync: (guest: IWebViewContents, method: string, params: JsonObject) => Promise<unknown>;
   private readonly downs: Map<string, string | null> = new Map();
   private page: AbortController = new AbortController();
+  private answers: AbortController = new AbortController();
   private leave: AbortController = new AbortController();
   private turn: Promise<void> = Promise.resolve();
   private held: number = 0;
@@ -41,6 +42,8 @@ export class WebViewFrameTyping {
   public reset(): void {
     this.page.abort(new Error(Resources.webViewInputPageGone));
     this.page = new AbortController();
+    this.answers.abort(new Error(Resources.webViewInputUnanswered));
+    this.answers = new AbortController();
     this.downs.clear();
   }
 
@@ -49,8 +52,8 @@ export class WebViewFrameTyping {
   }
 
   private async sendInTurnAsync(guest: IWebViewContents, method: string, params: JsonObject, call: AbortSignal): Promise<unknown> {
-    const page = this.page.signal;
-    const ended = AbortSignal.any([call, page]);
+    const answers = this.answers.signal;
+    const ended = AbortSignal.any([call, this.page.signal]);
     const turn = this.turn;
     const answered = Promise.withResolvers<void>();
     const release = (): void => answered.resolve();
@@ -61,7 +64,7 @@ export class WebViewFrameTyping {
       await WebViewFrameTyping.untilAsync(turn, ended);
       const session = method === Resources.insertTextMethod ? await this.findAsync(guest, ended) : await this.findForKeyAsync(guest, params, ended);
       return await WebViewFrameTyping.untilAsync(Object.isNull(session) ? this.sendToPageAsync(guest, method, params)
-        : guest.debugger.sendCommand(method, WebViewKeyInput.readFrameInput(method, params), session), page);
+        : guest.debugger.sendCommand(method, WebViewKeyInput.readFrameInput(method, params), session), answers);
     }
     finally {
       ended.removeEventListener(Resources.abortEvent, release);

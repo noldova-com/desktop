@@ -164,7 +164,7 @@ export class WebViewFrameTypingTests {
     await Promise.all(old);
     await this.type("new");
 
-    Assert.areEqual("Error: The page changed before it took the input.,Error: The page changed before it took the input.,sent", this.outcomes.join(","));
+    Assert.areEqual("Error: The page changed before it answered; the input may have been taken.,Error: The page changed before it took the input.,sent", this.outcomes.join(","));
     Assert.areEqual("rawKeyDown a,new", this.readFramed().join(","));
   }
 
