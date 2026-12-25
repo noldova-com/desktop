@@ -55,6 +55,7 @@ test.describe("sites while the engine's sandbox is off", () => {
     await expect(notice(mainProcess)).toHaveCount(0);
     await askAsync(mainProcess, "first");
     await expect(notice(mainProcess)).toBeVisible();
+    await mainProcess.checkpointAsync("site-gate-notice");
     expect(byAgent).not.toContain("Started");
     expect(requests).toEqual([]);
 

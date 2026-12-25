@@ -6187,6 +6187,17 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async refusesWhatIsNoAddressAtOnceWhileSitesAreClosed(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", null, true, false, new SiteGate(false)).startAsync();
+
+    const answer = await harness.open.navigateAsync("not an address");
+
+    Assert.areEqual("Refused", JsonReader.fromValue(answer).readString("kind"));
+    Assert.areEqual(String.empty, harness.inputs.join(","));
+    Assert.isFalse(harness.contents.calls.some(t => t.startsWith("load")));
+  }
+
+  @TestMethod
   public async endsAHeldNavigationWhenItsViewClosesWithoutLoadingAnything(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", null, true, false, new SiteGate(false)).startAsync();
     harness.open.setAllowedOrigins(["https://example.com"]);

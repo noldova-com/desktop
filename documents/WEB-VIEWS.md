@@ -1007,8 +1007,8 @@ The print dialog blocks its page until the person answers it, so the host decide
 ## What fails closed
 
 - An address the check can't judge is refused.
-- While the engine's [sandbox is off](#sites-while-the-sandbox-is-off), no site loads until the person chooses it.
   A request whose host lookup fails, for a name that doesn't exist or while offline, goes on, so the engine shows its own error; if the engine still connects, the address it reaches is judged when the answer arrives.
+- While the engine's [sandbox is off](#sites-while-the-sandbox-is-off), no site loads until the person chooses it.
 - While the main process doesn't know the app's endpoint ports, before the runtime answers them, after a failed read or once the runtime has gone, every loopback port is refused.
 - A page's own top-level `about:srcdoc`, by a link or by `location`, never reaches the check: the engine refuses it itself, loads nothing, and shows its own error page in place of the page; the host reports it as `NavigationRefused`, without a `LoadFailed`.
   A frame's `about:srcdoc` loads.
