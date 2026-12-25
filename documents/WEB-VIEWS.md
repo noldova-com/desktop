@@ -175,7 +175,10 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
     A one-time code in one plain field that doesn't say so isn't recognized, nor is a secret that a page's script fills in and takes out again between two saves.
     What a page itself puts into its address or its `history.state` is kept, as in any browser.
 - A session lives in its profile's folder, encrypted with the system's secret storage, since a page's state can hold what a person typed.
-  Where the system protects no secrets, as on a Linux desktop without a keyring, nothing is kept, and the main log says so once.
+  Where the system protects no secrets, as on a Linux desktop without a keyring, nothing is kept, and the main log says so once; what an earlier start kept stays for a start whose keyring answers.
+  A keyring that hasn't answered within 5 seconds counts as none until it answers, so no view and no quit waits longer for it.
+  A view that opened without its kept session for that reason saves nothing over it, so the next start still finds it.
+  On macOS, the app's process still ends only once the person has answered the Keychain's question, since Electron waits for that answer.
   No window, module or page can read one.
 - The session is dropped when the module closes the view with `close()`, when its pane closes, when its window closes while others stay open, and when the module clears the profile; after a clear, the entries from before it are never saved again, whatever page the view showed then.
   A page from before the clear that the view navigates to again is saved from then on, with its address and title and without its page state, which can't be told from the old one.
@@ -231,10 +234,7 @@ A page that asks for full screen, such as from a video's button, fills the displ
   So what the person does with the window right after leaving stays, with one exception: a maximize during the third of a second in which the system is maximizing the window raises nothing of its own, and the window goes back.
   The host looks for the system's maximize for 2 seconds, or until the person maximizes, moves or resizes the window.
   In the measurements it began within 35 ms after the window went back, and one that began within the 2 seconds is undone however long it takes.
-- While macOS moves a window into full screen of its own, the window counts as hidden, and the engine would pass an Escape the page can't take back to Desktop's own content without end, which freezes the app; so there the host takes a key's press or release that comes to its window again within the same turn, with no release or press of the key between the two.
-  Stopping only releases isn't enough, since macOS sends back presses too.
-  A held key's repeats pass, except Escape's.
-  During that move the engine also goes on telling the pages that they are in full screen, so a page that leaves then would stay over the window; once the move ends, in either direction, the host has the engine send the state again, with a change of the window's zoom that it undoes at once.
+- While macOS moves a window into or out of full screen of its own, the engine goes on telling the pages that they are in full screen, so a page that leaves then would stay over the window; once the move ends, in either direction, the host has the engine send the state again, with a change of the window's zoom that it undoes at once.
 - The window then goes back as it was, with its size, its place and whether it was maximized; a window that was in full screen before stays there.
   Meanwhile the app saves the window's earlier size and place, so an app that ends during it opens as it was.
   On macOS it does so until the window has settled, so a maximize by the system is never saved.
@@ -766,6 +766,9 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 
 - A module declares its methods and events in `webViews.json`, with bounds on any parameter a method needs held, such as an image's size; the build checks the file, and the host enforces it without running module code, as [webViews.json](#webviewsjson) says.
 - The host refuses a call that names a child target's session, and a key input whose keys are one of the app's shortcuts.
+- Input an agent sends never pastes, copies or cuts what the person copied or selected: the host refuses such input from every module as `ClipboardRefused`, and the page gets nothing.
+  The person's own keys, presses and menus do as before, also while an agent has the page.
+  A stated limit: a page's own copy button still replaces what the person copied when an agent presses it.
 - A key or text the relay sends, `Input.dispatchKeyEvent` or `Input.insertText`, goes straight to that view's page, whichever page has the person's focus, and the focus stays where it is: the page's focused field takes it and keeps its focus, so it gets no `blur`, and the person's own keys still go where the person's focus is; nothing switches the page's focus state on or off, and a key event that names no key or a type a page doesn't take, or text that is no string, fails as `Protocol`.
   A key the relay sends reaches only the page's own frame, since the host gives it to the engine through Electron's `sendInputEvent`, which sends it to the page's own frame, so a field focused in a frame of another site doesn't get it, a stated limit (#622).
 - Any other call the relay sends reaches the page as sent, and the person's focus stays theirs.
@@ -802,7 +805,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 - The host owns focus emulation, so it refuses a module's own `Emulation.setFocusEmulationEnabled`, declared or not, as `NotAllowed` with a message naming that rule, and sends nothing, so a module can't end the host's hold.
   The runtime's `FakeWebViewRelay` refuses it the same way, whatever answer a test gives it.
 - The engine drops key input, the person's and the relay's alike, that a newly loaded page gets before it has drawn its first content, so a module that sends keys right after a navigation first waits for the page to show something, such as its first contentful paint.
-- A relay failure has one kind: `NotOwned`, `NotAllowed`, `ShortcutRefused`, `TimedOut`, `TooLarge`, `ViewClosed`, `Crashed`, `ProfileCleared`, `Unavailable`, or `Protocol` with the engine's code and message; a refusal may carry the host's message naming its rule, never a code; the module maps it onto the shared failures in [TOOLS.md](TOOLS.md#failures).
+- A relay failure has one kind: `NotOwned`, `NotAllowed`, `ShortcutRefused`, `ClipboardRefused`, `TimedOut`, `TooLarge`, `ViewClosed`, `Crashed`, `ProfileCleared`, `Unavailable`, or `Protocol` with the engine's code and message; a refusal may carry the host's message naming its rule, never a code; the module maps it onto the shared failures in [TOOLS.md](TOOLS.md#failures).
 - The runtime's calls reach the main process over its authenticated connection; while that connection is down, they fail as `Unavailable`.
 - A command the main process fails to carry out is answered as `Unavailable`, and the main process log names the module, the action and the error.
 

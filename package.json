@@ -1,6 +1,6 @@
 {
   "name": "@noldova/desktop",
-  "version": "0.0.76",
+  "version": "0.0.77",
   "description": "A sample app that shows what Noldova Desktop offers to its modules",
   "desktop": {
     "protocolVersion": 1,
@@ -63,22 +63,22 @@
     "test:ui:ci": "node scripts/ui-workflows-ci.ts"
   },
   "dependencies": {
-    "@noldova/context.collections": "0.0.20",
-    "@noldova/context.core": "0.0.20",
-    "@noldova/context.exceptions": "0.0.20",
-    "@noldova/context.json": "0.0.20",
-    "@noldova/context.processes": "0.0.20",
-    "@noldova/context.text": "0.0.20",
+    "@noldova/context.collections": "0.0.21",
+    "@noldova/context.core": "0.0.21",
+    "@noldova/context.exceptions": "0.0.21",
+    "@noldova/context.json": "0.0.21",
+    "@noldova/context.processes": "0.0.21",
+    "@noldova/context.text": "0.0.21",
     "electron-updater": "6.8.9",
     "node-pty": "1.2.0-beta.15",
     "tldts": "7.6.8"
   },
   "devDependencies": {
-    "@noldova/context.testing": "0.0.20",
+    "@noldova/context.testing": "0.0.21",
     "@playwright/test": "1.65.1",
     "@types/node": "26.6.6",
     "@types/semver": "7.8.0",
-    "electron": "44.13.3",
+    "electron": "45.8.2",
     "electron-builder": "26.16.1",
     "resedit": "3.1.0",
     "typescript": "6.0.3"

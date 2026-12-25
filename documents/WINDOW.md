@@ -320,9 +320,10 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A change of the binding takes effect at once, and with the binding removed no key is taken.
 - A press of the stop key while none of the app's windows is in front shows a notification that agents are stopped, and so does each later press while they are; a click on it brings the app forward, where the bar with Resume is.
 - When the system refuses the stop key, because another program holds it, a notification says so once per key while the app runs, the tray's Stop agents says the key works only in the app, and the key still works inside the app.
-  On Linux under Wayland the main process asks the desktop's GlobalShortcuts portal for the key, with Chromium's `GlobalShortcutsPortalPreferredTrigger` feature added to any `--enable-features` the app was started with, so that GNOME is asked too, and the portal never tells the app the answer: GNOME asks the person once and KDE Plasma takes the key without asking.
+  On Linux under Wayland the main process asks the desktop's GlobalShortcuts portal for the key, on GNOME too, and the portal never tells the app the answer: GNOME asks the person once and KDE Plasma takes the key without asking.
   When the person declined, or the desktop runs no portal, the key works only inside the app and no notice says so, while the tray's Stop agents always works.
 - Spell checking runs only from the dictionaries the app ships, and never downloads one; on macOS the system chooses the languages.
+  Chromium looks for one file name per language, such as `en-US-10-2.bdic`, and a new Electron can ask for a newer one, so an app that moves to it ships the dictionary with that name; with another name nothing is checked on Linux.
 
 ### Menu groups
 
@@ -601,7 +602,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   It serves a PNG, JPEG, GIF or WebP image with its media type and any other file as `application/octet-stream`, never as HTML or SVG, and every answer carries `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and a content security policy that sandboxes it.
   Anything else, a request from another origin, one that is not a `GET` of a share's exact address, a grant the runtime refuses, a page that ended, or a file it can't open or that changed, gets a plain 404 and a log line with the reason, never the path or the grant.
 - The main process encrypts and decrypts the runtime's secrets with Electron's `safeStorage`, which uses the system's keyring: the Keychain on macOS, DPAPI on Windows, and the Secret Service or KWallet on Linux.
-  It refuses while encryption isn't available and, on Linux, while `safeStorage` would use its own text key, and it answers a decrypted value only to the runtime, as [RUNTIME.md](RUNTIME.md#secrets) says.
+  It refuses while encryption isn't available and, on Linux, while `safeStorage` would use its own fixed key, and it answers a decrypted value only to the runtime, as [RUNTIME.md](RUNTIME.md#secrets) says.
   A window saves, removes and checks a module's secrets through the runtime, which the main process forwards, and never reads one.
 - The window sends each error it doesn't handle to the main process once, which redacts it and writes at most ten a minute from each window to its log.
 

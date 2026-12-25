@@ -77,6 +77,7 @@ export class MainProcessTests {
   public async makesEveryCallElectronAllowsOnlyBeforeReadyBeforeItsFirstAwait(): Promise<void> {
     const electron = new FakeElectron(true, true);
     const process = new FakeMainProcessEnvironment("linux");
+    process.partitioned = true;
 
     const started = MainProcessStartFixture.startAsync(electron, process);
     electron.app.isReady = true;
@@ -1506,25 +1507,24 @@ export class MainProcessTests {
   @TestData("linux", false)
   @TestData("win32", true)
   @TestData("darwin", false)
-  public async namesItsMainProcessFileAndAsksForGnomesShortcutPortalOnLinux(platform: string, isPackaged: boolean): Promise<void> {
+  public async namesItsMainProcessFileOnLinuxAndAsksForNoEngineFeature(platform: string, isPackaged: boolean): Promise<void> {
     const electron = new FakeElectron(true, isPackaged);
     const appId = isPackaged ? "com.noldova.desktop" : MainProcessStartFixture.DEVELOPMENT_APP_ID;
 
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment(platform));
 
-    Assert.areEqual(platform === "linux" ? `appendSwitch enable-features GlobalShortcutsPortalPreferredTrigger,setDesktopName ${appId}.desktop` : String.empty,
+    Assert.areEqual(platform === "linux" ? `setDesktopName ${appId}.desktop` : String.empty,
       electron.app.calls.filter(t => t.startsWith("setDesktopName") || t.startsWith("appendSwitch enable-features")).join(","));
   }
 
   @TestMethod
-  public async keepsTheFeaturesThePersonEnabledWhenItAsksForGnomesShortcutPortal(): Promise<void> {
+  public async leavesTheFeaturesThePersonEnabledAsTheyAre(): Promise<void> {
     const electron = new FakeElectron(true, true);
     electron.app.switches.set("enable-features", "WaylandWindowDecorations,UseOzonePlatform");
 
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment("linux"));
 
-    Assert.areEqual("appendSwitch enable-features WaylandWindowDecorations,UseOzonePlatform,GlobalShortcutsPortalPreferredTrigger",
-      electron.app.calls.filter(t => t.startsWith("appendSwitch enable-features")).join(","));
+    Assert.areEqual(String.empty, electron.app.calls.filter(t => t.startsWith("appendSwitch enable-features")).join(","));
   }
 
   @TestMethod
@@ -1539,7 +1539,7 @@ export class MainProcessTests {
     };
 
     Assert.areEqual("appendSwitch enable-features PartitionConnectionsByNetworkIsolationKey|false", await features(true, "win32"));
-    Assert.areEqual("appendSwitch enable-features Own,GlobalShortcutsPortalPreferredTrigger,PartitionConnectionsByNetworkIsolationKey|false",
+    Assert.areEqual("appendSwitch enable-features Own,PartitionConnectionsByNetworkIsolationKey|false",
       await features(true, "linux", "Own"));
     Assert.areEqual("|true", await features(new Error("unreadable"), "darwin"));
   }

@@ -47,6 +47,22 @@ export class RuntimeCallerTests {
   }
 
   @TestMethod
+  public async staysWithTheConnectionItHasAndTakesTheNextOneOnlyWhenItHasNone(): Promise<void> {
+    const [first, second] = [new FakeRuntimeConnection(), new FakeRuntimeConnection()];
+    let connection: FakeRuntimeConnection | null = null;
+    const caller = new RuntimeCaller(() => connection);
+    const unconnected = caller.pinnedIfConnected();
+    connection = first;
+    const connected = caller.pinnedIfConnected();
+    connection = second;
+
+    await unconnected.callAsync(ShellMethods.secretAnswered, null);
+    await connected.callAsync(ShellMethods.secretAnswered, null);
+
+    Assert.areEqual("desktop.secretAnswered desktop.secretAnswered", [first.calls.join(","), second.calls.join(",")].join(" "));
+  }
+
+  @TestMethod
   public async waitsForTheUnansweredChangesOfSettingsOnlyAndNoLongerThanItsLimit(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     const change = Promise.withResolvers<Response>();
