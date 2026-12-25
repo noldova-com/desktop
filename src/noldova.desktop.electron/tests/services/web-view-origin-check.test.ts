@@ -187,6 +187,8 @@ export class WebViewOriginCheckTests {
     Assert.isFalse(check.allowsNavigation("http://127.0.0.1:4600/", allowed, false));
     Assert.isTrue(check.allowsRequest(`https://example.com/${"a".repeat(32768 - 20)}`, allowed));
     Assert.isFalse(check.allowsRequest(`https://example.com/${"a".repeat(32768 - 19)}`, allowed));
+    Assert.areEqual("http://127.0.0.1:3000", check.findLocalOrigin(`http://127.0.0.1:3000/${"a".repeat(32768 - 22)}`));
+    Assert.isNull(check.findLocalOrigin(`http://127.0.0.1:3000/${"a".repeat(32768 - 21)}`));
     Assert.isTrue(WebViewOriginCheck.isEntry(`https://${"ab.".repeat(10919)}com`));
     Assert.isFalse(WebViewOriginCheck.isEntry(`https://${"ab.".repeat(10919)}coms`));
     Assert.isTrue(WebViewOriginCheck.isSiteOrigin(`https://${"ab.".repeat(10919)}com`));
