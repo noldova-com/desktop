@@ -1195,6 +1195,7 @@ export class Resources {
   public static readonly updateCheckerUnknown: string = "The main process could not identify its own process, so it cannot check for updates.";
   public static readonly restartToUpdateTitle: string = "Restart to update";
   public static readonly restartToUpdateMember: string = "restartToUpdate";
+  public static readonly openAboutMember: string = "openAbout";
   public static readonly updateInfoInvalidCodes: readonly string[] = [
     "ERR_UPDATER_INVALID_VERSION", "ERR_UPDATER_INVALID_UPDATE_INFO", "ERR_UPDATER_NO_FILES_PROVIDED", "ERR_UPDATER_NO_CHECKSUM", "ERR_UPDATER_ZIP_FILE_NOT_FOUND"
   ];
@@ -1767,7 +1768,6 @@ export class Resources {
   public static readonly zoomRole: "zoom" = "zoom";
   public static readonly closeRole: "close" = "close";
   public static readonly frontRole: "front" = "front";
-  public static readonly aboutRole: "about" = "about";
   public static readonly windowRole: "window" = "window";
   public static readonly helpRole: "help" = "help";
   public static readonly pngMimeType: string = "image/png";
@@ -1994,6 +1994,10 @@ export class Resources {
 
   public static get applicationName(): string {
     return ProductInfo.current.name;
+  }
+
+  public static get aboutTitle(): string {
+    return `About ${Resources.applicationName}`;
   }
 
   public static formatStartupStatePhase(kind: string): string {

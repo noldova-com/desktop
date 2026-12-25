@@ -10,6 +10,7 @@ import { type ElectronApplication, type Locator, type Page, expect } from "@play
 
 export class HelpMenuFixture {
   private static readonly TITLE: string = "Help";
+  private static readonly ABOUT: string = "About Noldova Desktop Sample";
   private static readonly ROWS: string = "button[nol-menu-item], nol-menu-separator";
 
   public static async openInWindowAsync(window: Page): Promise<Locator> {
@@ -33,5 +34,20 @@ export class HelpMenuFixture {
 
   public static readNativeApplicationAsync(application: ElectronApplication): Promise<readonly string[]> {
     return application.evaluate(({ Menu }) => Menu.getApplicationMenu()?.items[0]?.submenu?.items.map(t => t.type === "separator" ? "" : t.label) ?? []);
+  }
+
+  public static async clickNativeAboutAsync(application: ElectronApplication): Promise<void> {
+    expect(await application.evaluate(({ Menu }) => {
+      const about = Menu.getApplicationMenu()?.items[0]?.submenu?.items[0];
+      about?.click();
+      return about?.label;
+    })).toBe(HelpMenuFixture.ABOUT);
+  }
+
+  public static async expectAboutInFrontAsync(application: ElectronApplication, window: Page): Promise<void> {
+    await expect(window.getByRole("region", { name: HelpMenuFixture.ABOUT })).toBeVisible();
+    const shown = await application.browserWindow(window);
+    await expect.poll(() => shown.evaluate(t => ({ isVisible: t.isVisible(), isMinimized: t.isMinimized(), isFocused: t.isFocused() })))
+      .toEqual({ isVisible: true, isMinimized: false, isFocused: true });
   }
 }
