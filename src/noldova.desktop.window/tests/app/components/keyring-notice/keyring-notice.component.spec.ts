@@ -20,7 +20,7 @@ describe("KeyringNoticeComponent", () => {
   }
 
   it.each([
-    [true, "Your system's keyring is locked, so other programs could read the sign-ins saved here. Unlock it and start Noldova Desktop Sample again."],
+    [true, "Your system's keyring is locked. Your saved sign-ins are safe, but you can't use them now, and new ones won't be kept. Unlock the keyring and start Noldova Desktop Sample again."],
     [false, "Noldova Desktop Sample found no keyring on this computer, so other programs could read the sign-ins saved here."]
   ])("says what the keyring lacks, as a status, when it is locked: %s", async (isLocked, text) => {
     const fixture = await renderAsync(isLocked);
