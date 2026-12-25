@@ -6,11 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { spawn } from "node:child_process";
+import { type ChildProcessByStdio, spawn } from "node:child_process";
 import { once } from "node:events";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import type { Readable } from "node:stream";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -22,6 +23,7 @@ import { QuickExitFixture } from "../fixtures/quick-exit.fixture.js";
 import { RuntimeCopyFixture } from "../fixtures/runtime-copy.fixture.js";
 import { RuntimeHostFixture } from "../fixtures/runtime-host.fixture.js";
 import { StuckReadFixture } from "../fixtures/stuck-read.fixture.js";
+import { WaitFixture } from "../fixtures/wait.fixture.js";
 
 @TestClass
 export class RuntimeProgramTests {
@@ -140,6 +142,62 @@ export class RuntimeProgramTests {
     });
   }
 
+  @TestMethod
+  public async namesAModuleWhoseStopNeverEndsAndKeepsTheDataDirectoryUntilItsProcessIsEnded(): Promise<void> {
+    await using copy = await RuntimeCopyFixture.createAsync();
+    await copy.addModuleAsync("notes", "export class RuntimePart { async activateAsync() { setInterval(() => undefined, 3_600_000); } deactivateAsync() { return new Promise(() => undefined); } }");
+
+    await RuntimeProgramTests.runAsync(async fixture => {
+      const child = RuntimeProgramTests.start([copy.entryPath], fixture);
+      const closed = once(child, "close");
+      child.stderr.resume();
+      try {
+        await WaitFixture.untilAsync(async () => (await RuntimeProgramTests.readLogAsync(fixture)).includes("still stopping"), RuntimeProgramTests.STOP_LIMIT);
+
+        await RuntimeProgramTests.verifyStillStoppingAsync(fixture);
+        Assert.isNull(child.exitCode);
+        Assert.isTrue(OwnershipLock.isOwned(fixture.dataDirectory));
+      }
+      finally {
+        child.kill("SIGKILL");
+        await closed;
+      }
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+    });
+  }
+
+  @TestMethod
+  public async namesAModuleWhoseStopNeverEndsBeforeItsProcessEndsByItselfWithNothingOpen(): Promise<void> {
+    await using copy = await RuntimeCopyFixture.createAsync();
+    await copy.addModuleAsync("notes", "export class RuntimePart { async activateAsync() {} deactivateAsync() { return new Promise(() => undefined); } }");
+
+    await RuntimeProgramTests.runAsync(async fixture => {
+      const child = RuntimeProgramTests.start([copy.entryPath], fixture);
+      const closed = once(child, "close");
+      child.stderr.resume();
+      try {
+        const [code] = await RuntimeProgramTests.withinAsync(closed, RuntimeProgramTests.STOP_LIMIT, "The runtime with nothing open did not end");
+
+        await RuntimeProgramTests.verifyStillStoppingAsync(fixture);
+        Assert.areEqual(0, code);
+        Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+      }
+      finally {
+        child.kill("SIGKILL");
+        await closed;
+      }
+    });
+  }
+
+  private static async verifyStillStoppingAsync(fixture: RuntimeHostFixture): Promise<void> {
+    const log = await RuntimeProgramTests.readLogAsync(fixture);
+    Assert.isTrue(/The module notes \S+ is still stopping after 5000 ms, and the runtime waits for it\.\r?\n$/u.test(log), log);
+  }
+
+  private static readLogAsync(fixture: RuntimeHostFixture): Promise<string> {
+    return readFile(fixture.dataDirectory.runtimeLog, "utf8").catch(() => String.empty);
+  }
+
   private static endsWithATimerLeftAsync(limit: number, program: readonly string[]): Promise<void> {
     return RuntimeProgramTests.runAsync(async fixture => {
       const [code, lines] = await RuntimeProgramTests.endAsync(program, fixture);
@@ -164,12 +222,16 @@ export class RuntimeProgramTests {
     Assert.areEqual(process.platform === "win32" ? 1 : null, code);
   }
 
-  private static async endAsync(program: readonly string[], fixture: RuntimeHostFixture): Promise<[unknown, readonly string[]]> {
-    const child = spawn(process.execPath, [...program, "--data-dir", fixture.dataDirectory.root, "--idle-grace", "20", "--launch-timeout", "300"], {
+  private static start(program: readonly string[], fixture: RuntimeHostFixture): ChildProcessByStdio<null, null, Readable> {
+    return spawn(process.execPath, [...program, "--data-dir", fixture.dataDirectory.root, "--idle-grace", "20", "--launch-timeout", "300"], {
       env: CoverageEnvironmentFixture.forChild(process.env),
       stdio: ["ignore", "ignore", "pipe"],
       windowsHide: true
     });
+  }
+
+  private static async endAsync(program: readonly string[], fixture: RuntimeHostFixture): Promise<[unknown, readonly string[]]> {
+    const child = RuntimeProgramTests.start(program, fixture);
     let output = String.empty;
     child.stderr.setEncoding("utf8").on("data", (chunk: string) => output += chunk);
     const stopped = once(child.stderr, "data");

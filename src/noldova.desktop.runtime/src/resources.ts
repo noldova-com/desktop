@@ -1174,6 +1174,7 @@ export class Resources {
   public static readonly launchLimit: number = 60_000;
   public static readonly stopTimeoutMargin: number = 10_000;
   public static readonly exitLimit: number = 3_000;
+  public static readonly moduleStopNoticeLimit: number = 5_000;
   public static readonly launchCheckInterval: number = 100;
   public static readonly folderCheckInterval: number = 100;
   public static readonly productVersionPattern: RegExp = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/;
@@ -2520,6 +2521,14 @@ export class Resources {
 
   public static formatModuleDiagnostic(moduleId: string, version: string, cause: string, detail: string): string {
     return `The module ${moduleId} ${version}: ${cause}\n${detail}\n`;
+  }
+
+  public static formatModuleStopWaiting(moduleId: string, version: string, limit: number): string {
+    return `The module ${moduleId} ${version} is still stopping after ${limit} ms, and the runtime waits for it.\n`;
+  }
+
+  public static formatModuleStopEnded(moduleId: string, version: string, elapsed: number): string {
+    return `The module ${moduleId} ${version} stopped after ${elapsed} ms.\n`;
   }
 
   public static formatModuleLogLine(moduleId: string, line: string): string {

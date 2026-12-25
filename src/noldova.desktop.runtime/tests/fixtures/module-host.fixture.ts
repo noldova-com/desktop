@@ -34,7 +34,8 @@ export class ModuleHostFixture {
     platform: string = process.platform,
     noldovaDesktop: string | null = null,
     progress: StartProgress = StartProgress.none,
-    onDatabaseDamaged?: (moduleId: string, damage: DatabaseDamagedException) => void): ModuleHost {
+    onDatabaseDamaged?: (moduleId: string, damage: DatabaseDamagedException) => void,
+    stopNoticeLimit?: number): ModuleHost {
     return new ModuleHost(
       declarations,
       new DataDirectory(root),
@@ -48,6 +49,6 @@ export class ModuleHostFixture {
       new DiagnosticRedactor(path.resolve("home", "person")),
       undefined, undefined, undefined, undefined, undefined, undefined,
       platform,
-      noldovaDesktop, undefined, undefined, progress, undefined, onDatabaseDamaged);
+      noldovaDesktop, undefined, undefined, progress, undefined, onDatabaseDamaged, undefined, undefined, stopNoticeLimit);
   }
 }

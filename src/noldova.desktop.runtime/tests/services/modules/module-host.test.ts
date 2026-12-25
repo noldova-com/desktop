@@ -32,6 +32,7 @@ import { RuntimePartFixture } from "../../fixtures/runtime-part.fixture.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
+import { WaitFixture } from "../../fixtures/wait.fixture.js";
 import { ToolHandlerFixture } from "../../fixtures/tool-handler.fixture.js";
 import { UnreadableErrorFixture } from "../../fixtures/unreadable-error.fixture.js";
 
@@ -365,6 +366,56 @@ export class ModuleHostTests {
     Assert.isUndefined(methods.find(new QualifiedName("notes", "list")));
     Assert.isUndefined(methods.find(new QualifiedName("tasks", "list")));
     Assert.isTrue(diagnostics.text.startsWith("The module notes 0.0.1: Its runtime part failed to deactivate.\nError: The notes cannot be saved.\n"));
+  }
+
+  @TestMethod
+  public async namesAModuleWhoseStopTakesLongAndSaysWhenItEndsWithoutCuttingIt(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const log: string[] = [];
+    const diagnostics = new TextOutputFixture();
+    const stop = Promise.withResolvers<void>();
+    const slow: IRuntimePart = { activateAsync: async () => undefined, deactivateAsync: () => stop.promise };
+    const host = ModuleHostFixture.create([
+      ModuleHostFixture.declare("tasks", [], "tasks-runtime"),
+      ModuleHostFixture.declare("notes", ["tasks"], "notes-runtime")
+    ], new Map<string, IRuntimePart>([["tasks-runtime", new RuntimePartFixture("tasks", log)], ["notes-runtime", slow]]),
+    new MethodRegistry(), diagnostics, undefined, undefined, undefined, undefined, undefined, undefined, undefined, 20);
+    await host.activateAsync(settings.service, settings.processes);
+
+    const stopping = host.deactivateAsync();
+    await WaitFixture.untilAsync(() => diagnostics.text.length > 0, 5_000);
+    const waiting = `${diagnostics.text}${log.join()}`;
+    stop.resolve();
+    await stopping;
+
+    Assert.areEqual("The module notes 0.0.1 is still stopping after 20 ms, and the runtime waits for it.\nactivate tasks", waiting);
+    Assert.isTrue(/ms, and the runtime waits for it\.\nThe module notes 0\.0\.1 stopped after \d+ ms\.\n$/u.test(diagnostics.text), diagnostics.text);
+    Assert.areEqual("activate tasks,deactivate tasks", log.join());
+  }
+
+  @TestMethod
+  public async keepsAPartsFailureAndStopsTheOtherModulesWhenTheEndOfALongStopCannotBeWritten(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const log: string[] = [];
+    const diagnostics = new TextOutputFixture();
+    const stop = Promise.withResolvers<void>();
+    const slow: IRuntimePart = { activateAsync: async () => undefined, deactivateAsync: () => stop.promise };
+    const host = ModuleHostFixture.create([
+      ModuleHostFixture.declare("tasks", [], "tasks-runtime"),
+      ModuleHostFixture.declare("notes", ["tasks"], "notes-runtime")
+    ], new Map<string, IRuntimePart>([["tasks-runtime", new RuntimePartFixture("tasks", log)], ["notes-runtime", slow]]),
+    new MethodRegistry(), diagnostics, undefined, undefined, undefined, undefined, undefined, undefined, undefined, 20);
+    await host.activateAsync(settings.service, settings.processes);
+
+    const stopping = Assert.throwsAsync(() => host.deactivateAsync(), AggregateError);
+    await WaitFixture.untilAsync(() => diagnostics.text.length > 0, 5_000);
+    let refused = 0;
+    diagnostics.write = () => { throw new Error(`Line ${++refused} cannot be written.`); };
+    stop.reject(new Error("The notes cannot be saved."));
+    const exception = await stopping;
+
+    Assert.areEqual("The notes cannot be saved.,Line 1 cannot be written.,Line 2 cannot be written.", exception.errors.map((t: Error) => t.message).join(","));
+    Assert.areEqual("activate tasks,deactivate tasks", log.join());
   }
 
   @TestMethod
