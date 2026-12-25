@@ -641,6 +641,34 @@ export class UpdateStopTests {
   }
 
   @TestMethod
+  public closesTheRuntimeThatTookTheEndedOnesPlaceAfterAnotherRefused(): Promise<void> {
+    return this.runAsync(async (installation, folder) => {
+      const first = await this.recordAsync(installation, folder, "first");
+      const second = await this.recordAsync(installation, folder, "second");
+      this.connection(first).answers.set("desktop.update", Response.failure("r", UpdateStopTests.REFUSED));
+      this.presence.running.add(9000);
+      this.dropAt("desktop.update", second, () => {
+        this.connections.delete(second);
+        this.ready(second, []);
+      });
+      this.onWait = async () => {
+        for (let turn = 0; turn < 10_000 && !this.connection(first).isClosed; turn++)
+          await setImmediate();
+        this.presence.running.delete(9000);
+      };
+
+      const failure = await this.failAsync(installation, UpdateRefusedException);
+
+      Assert.isTrue(failure.message.includes(UpdateStopTests.REFUSED.message), failure.message);
+      Assert.areEqual("250", this.waits.join("|"));
+      Assert.areEqual("desktop.update", this.connection(second).calls.join("|"));
+      Assert.isTrue(this.connection(first).isClosed);
+      Assert.isTrue(this.connection(second).isClosed);
+      Assert.isFalse(existsSync(installation.barrierFile));
+    });
+  }
+
+  @TestMethod
   public saysWhichRuntimeCannotBeReachedWhenItRunsOnWithoutAnswering(): Promise<void> {
     return this.runAsync(async (installation, folder) => {
       const first = await this.recordAsync(installation, folder, "first");

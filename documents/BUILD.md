@@ -494,6 +494,7 @@ Before the handoff replaces its files, every process of the installation stops w
   2. creates the barrier and asks each runtime to prepare with `desktop.update`, so no new client or program starts until the update is done or given up;
   3. waits up to 6 seconds for every client to save;
      a runtime that ended before it answered needs no answer, and one that took its place is asked to prepare instead, while one that still runs after its connection closed fails the update with its data directory named;
+     when one runtime fails this step, the update ends only once each of the others has answered or failed too, so none is asked to prepare for an update that is over;
   4. asks each runtime to stop: after "Stop the work and update", with all its work, also what started since the answer, as quitting does; otherwise only while idle, and when work started since the last look, it removes the barrier, waits until every runtime runs on, and goes back to the first step, where a person who chose to wait sees the new work in the same question;
   5. waits for every runtime, program and terminal host to exit, checked by process id and start time;
      this check decides, also for a runtime whose connection closed before it answered that it stops;

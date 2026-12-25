@@ -96,7 +96,7 @@ export class UpdateStop {
         const recorded = await this.installation.listDataDirectoriesAsync();
         recorded.forEach(t => dataDirectories.add(t));
         targets.push(...await this.connectAllAsync(recorded.filter(t => !targets.some(u => u.dataDirectory === t))));
-        processes = (await Promise.all(targets.map(t => this.prepareOrReplaceAsync(targets, t)))).flat();
+        processes = await this.prepareAllAsync(targets);
         if (await this.stopAllAsync(targets))
           break;
         isHeld = false;
@@ -246,6 +246,17 @@ export class UpdateStop {
     const resumed = new AbortController();
     await Promise.race([Promise.all([...this.held.values()].map(t => t.promise)), this.wait(Resources.updateResumeWait, resumed.signal)]);
     resumed.abort();
+  }
+
+  private async prepareAllAsync(targets: IUpdateTarget[]): Promise<readonly UpdateProcess[]> {
+    const failures: unknown[] = [];
+    const processes = await Promise.all(targets.map(t => this.prepareOrReplaceAsync(targets, t).catch((error: unknown) => {
+      failures.push(error);
+      return [];
+    })));
+    if (failures.length > 0)
+      throw failures[0];
+    return processes.flat();
   }
 
   private async prepareOrReplaceAsync(targets: IUpdateTarget[], target: IUpdateTarget): Promise<readonly UpdateProcess[]> {
