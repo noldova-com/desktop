@@ -15,6 +15,7 @@ import {
 } from "@noldova/desktop.protocol";
 
 import { ScrollPosition } from "../../src/models/scroll-position.js";
+import type { WebViewFileRequest } from "../../src/models/web-view-file-request.js";
 import { WebViewHistory } from "../../src/models/web-view-history.js";
 import { WebViewRefusedPage } from "../../src/models/web-view-refused-page.js";
 import { WebViewSavedSession } from "../../src/models/web-view-saved-session.js";
@@ -101,6 +102,7 @@ class OpenWebViewHarness {
   public isLost: boolean = false;
   public isAnswerHeld: boolean = false;
   public appearance: WindowAppearance | null = new WindowAppearance("#202020", "#303030", "#F0F0F0", 32);
+  public askForFilesAsync: (request: WebViewFileRequest) => Promise<readonly string[]> = () => Promise.resolve([]);
   public onInput: () => void = () => undefined;
   public onReport: (event: WebViewEvent) => void = () => undefined;
 
@@ -126,7 +128,8 @@ class OpenWebViewHarness {
       new WebViewFiltering("1", declaration.filter, this.filterCaller, t => this.logs.push(t)), false,
       new WebViewSessionKeeper(isKept ? this.record : null, saved, (t, signal) => this.waits.waitAsync(t, signal)),
       new WebViewPrivacyGuard("1", () => this.privacy, (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)),
-      new WebViewPrintGuard("1", "key-1", (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)), t => this.popUps.push(t), this.pressOrder);
+      new WebViewPrintGuard("1", "key-1", (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)), t => this.popUps.push(t), this.pressOrder,
+      t => this.askForFilesAsync(t));
   }
 
   public get contents(): FakeWebView["contents"] {

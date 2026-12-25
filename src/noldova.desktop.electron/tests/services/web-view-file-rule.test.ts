@@ -51,7 +51,7 @@ export class WebViewFileRuleTests {
     contents.debugger.replies.set("Page.createIsolatedWorld", () => Promise.resolve({ executionContextId: 7 }));
     contents.debugger.replies.set(method, () => Promise.reject(new Error(failure)));
 
-    await WebViewFileRule.refuseDropsOnPageAsync(contents, t => notes.push(t), "main");
+    await WebViewFileRule.refuseDropsOnPageAsync(contents, t => notes.push(t), "main", false);
 
     Assert.areEqual(expected, notes.join("|"));
   }
@@ -61,7 +61,7 @@ export class WebViewFileRuleTests {
     const contents = new FakeWebViewContents(41);
     const notes: string[] = [];
 
-    await WebViewFileRule.refuseDropsOnPageAsync(contents, t => notes.push(t), "main");
+    await WebViewFileRule.refuseDropsOnPageAsync(contents, t => notes.push(t), "main", false);
 
     Assert.areEqual("Page.createIsolatedWorld", contents.debugger.methods().join(","));
     Assert.areEqual(String.empty, notes.join("|"));

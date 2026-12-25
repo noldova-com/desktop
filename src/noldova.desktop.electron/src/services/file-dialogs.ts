@@ -155,6 +155,18 @@ export class FileDialogs {
     return await this.issueFilesAsync(event.sender.id, current, request, offered);
   }
 
+  public async askOnceAsync(open: OpenWindow, askAsync: () => Promise<readonly string[]>): Promise<readonly string[] | null> {
+    if (!this.beginAsking(open))
+      return null;
+    try {
+      open.tellFileDialogOpened();
+      return await askAsync();
+    }
+    finally {
+      this.asking.delete(open);
+    }
+  }
+
   private beginAsking(open: OpenWindow): boolean {
     if (this.asking.has(open)) {
       this.log(Resources.dialogAlreadyOpen);

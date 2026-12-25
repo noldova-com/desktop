@@ -29,7 +29,9 @@ import type { IMainProcessOptions } from "../interfaces/i-main-process-options.j
 import { CaughtFailure } from "../models/caught-failure.js";
 import type { WindowRegistry } from "../models/window-registry.js";
 import { Resources } from "../resources.js";
+import type { FileDialogs } from "./file-dialogs.js";
 import type { MainProcessLog } from "./main-process-log.js";
+import { PageFolderReader } from "./page-folder-reader.js";
 import type { ProtectedStorage } from "./protected-storage.js";
 import type { RuntimeCaller } from "./runtime-caller.js";
 import type { ShellOpener } from "./shell-opener.js";
@@ -38,6 +40,7 @@ import { WebViewDownloadDialog } from "./web-view-download-dialog.js";
 import { WebViewDownloadMark } from "./web-view-download-mark.js";
 import { WebViewDownloadRegistry } from "./web-view-download-registry.js";
 import type { WebViewEngineFolder } from "./web-view-engine-folder.js";
+import { WebViewFileDialog } from "./web-view-file-dialog.js";
 import { WebViewFilterCaller } from "./web-view-filter-caller.js";
 import { WebViewHost } from "./web-view-host.js";
 import { WebViewOriginCheck } from "./web-view-origin-check.js";
@@ -57,7 +60,7 @@ export class WebViewBridge {
   private connection: object | null = null;
 
   public constructor(options: IMainProcessOptions, windows: WindowRegistry, runtime: RuntimeCaller, opener: ShellOpener, engineFolder: WebViewEngineFolder, storage: ProtectedStorage,
-    isReady: () => boolean) {
+    isReady: () => boolean, fileDialogs: FileDialogs) {
     this.process = options.process;
     this.windows = windows;
     this.runtime = runtime;
@@ -66,6 +69,7 @@ export class WebViewBridge {
     const log = (text: string): void => options.log.write(text);
     const { app, webViews } = options.electron;
     const dialog = new WebViewDownloadDialog(options.electron.dialog, t => windows.find(t));
+    const files = new WebViewFileDialog(options.electron.dialog, t => windows.find(t), fileDialogs, new PageFolderReader(log));
     this.downloads = new WebViewDownloadRegistry(opener, new WebViewDownloadMark(options.process, options.process.programs, log),
       { link, open, renameSync, rm, rmSync, rmdir, rmdirSync, stat, statfs, waitSync: SynchronousWait.wait }, t => windows.find(t),
       engineFolder, () => webViews.now(),
@@ -79,7 +83,7 @@ export class WebViewBridge {
       t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), log, t => windows.find(t)?.appearance,
       (windowId, isFullScreen) => this.fillScreen(windowId, isFullScreen), t => windows.find(t)?.window.getContentBounds().y, this.downloads,
       new WebViewFilterCaller(runtime, log), t => options.spelling.follow(t),
-      this.sessions, t => windows.find(t)?.key);
+      this.sessions, t => windows.find(t)?.key, (windowId, request) => files.askAsync(windowId, request));
   }
 
   public async answerAsync(payload: JsonValue): Promise<void> {

@@ -714,17 +714,71 @@ export class Resources {
   const refuse = event => {
     if (!event.isTrusted || !event.dataTransfer?.types.includes("Files") || isOwn())
       return;
+    const hasFolder = event.type === "drop" && [...event.dataTransfer.items].some(t => t.webkitGetAsEntry()?.isDirectory);
+    if (globalThis.noldovaTakesFiles === true && !hasFolder)
+      return;
     event.preventDefault();
     event.stopImmediatePropagation();
     event.dataTransfer.dropEffect = "none";
     if (!isTold)
-      globalThis.noldovaNoteFile?.("");
+      globalThis.noldovaNoteFile?.(globalThis.noldovaTakesFiles === true ? "droppedFolder" : "");
     isTold = true;
   };
   const listeners = { dragstart: begin, dragend: end, mousedown: end, mousemove: end, mouseup: end, dragenter: refuse, dragover: refuse, dragleave: refuse, drop: refuse };
   for (const [type, listener] of Object.entries(listeners))
     addEventListener(type, listener, true);
 })()`;
+  public static readonly readFileFieldScript: string = `function () {
+  if (!(this instanceof HTMLInputElement) || this.type !== "file" || this.ownerDocument !== document)
+    return undefined;
+  return { accept: this.accept, multiple: this.multiple, wantsFolder: this.webkitdirectory, origin: location.origin };
+}`;
+  public static readonly cancelFileFieldScript: string = `function () {
+  if (this instanceof HTMLInputElement && this.ownerDocument === document)
+    this.dispatchEvent(new Event("cancel", { bubbles: true }));
+}`;
+  public static readonly acceptField: string = "accept";
+  public static readonly wantsFolderField: string = "wantsFolder";
+  public static readonly backendNodeIdField: string = "backendNodeId";
+  public static readonly objectField: string = "object";
+  public static readonly objectIdField: string = "objectId";
+  public static readonly functionDeclarationField: string = "functionDeclaration";
+  public static readonly filesField: string = "files";
+  public static readonly resolveNodeMethod: string = "DOM.resolveNode";
+  public static readonly callFunctionMethod: string = "Runtime.callFunctionOn";
+  public static readonly setFilesMethod: string = "DOM.setFileInputFiles";
+  public static readonly acceptedTypeLimit: number = 100;
+  public static readonly acceptedExtensionPattern: RegExp = /^(?:\.[a-z0-9_+-]{1,32}){1,4}$/;
+  public static readonly acceptedTypes: ReadonlyMap<string, readonly string[]> = new Map([
+    ["image/*", ["jpg", "jpeg", "png", "gif", "webp", "avif", "heic", "heif", "bmp", "tif", "tiff", "svg", "ico"]],
+    ["audio/*", ["mp3", "m4a", "aac", "wav", "ogg", "oga", "opus", "flac", "weba", "aif", "aiff"]],
+    ["video/*", ["mp4", "m4v", "mov", "webm", "ogv", "mkv", "avi", "mpg", "mpeg", "3gp"]],
+    ["image/jpeg", ["jpg", "jpeg"]],
+    ["image/jpg", ["jpg", "jpeg"]],
+    ["image/png", ["png"]],
+    ["image/gif", ["gif"]],
+    ["image/webp", ["webp"]],
+    ["image/avif", ["avif"]],
+    ["image/heic", ["heic"]],
+    ["image/svg+xml", ["svg"]],
+    ["audio/mpeg", ["mp3"]],
+    ["video/mp4", ["mp4", "m4v"]],
+    ["application/pdf", ["pdf"]],
+    ["application/json", ["json"]],
+    ["application/zip", ["zip"]],
+    ["text/csv", ["csv"]],
+    ["text/plain", ["txt"]]
+  ]);
+  public static readonly shownSiteLimit: number = 60;
+  public static readonly pageFolderLimit: number = 10000;
+  public static readonly anyExtension: string = "*";
+  public static readonly pageFilesFilter: string = "Files the page asks for";
+  public static readonly allFilesFilter: string = "All files";
+  public static readonly giveFilesButton: string = "Give files";
+  public static readonly pageFolderTooLarge: string = "It holds more than 10,000 files and folders.";
+  public static readonly pageFolderLeadsOut: string = "It holds a link to a place outside it, so the page would get files you didn’t choose.";
+  public static readonly pageFolderEmpty: string = "It holds no files.";
+  public static readonly pageFolderUnread: string = "It couldn’t be read.";
   public static readonly addBindingMethod: string = "Runtime.addBinding";
   public static readonly removeBindingMethod: string = "Runtime.removeBinding";
   public static readonly bindingCalledEvent: string = "Runtime.bindingCalled";
@@ -746,6 +800,7 @@ export class Resources {
   public static readonly refusalMilliseconds: number = 1000;
   public static readonly permissionRequest: string = "permission";
   public static readonly fileChooserRequest: string = "fileChooser";
+  public static readonly droppedFolderRequest: string = "droppedFolder";
   public static readonly authenticationRequest: string = "authentication";
   public static readonly certificateRequest: string = "certificate";
   public static readonly nestedViewRequest: string = "nestedView";
@@ -2187,6 +2242,39 @@ export class Resources {
 
   public static formatOfferedFileUnstaged(code: string): string {
     return `it can't be staged for the module (${code}).`;
+  }
+
+  public static formatFilesTakenScript(takesFiles: boolean): string {
+    return `globalThis.noldovaTakesFiles = ${takesFiles};`;
+  }
+
+  public static formatFilePageScript(takesFiles: boolean): string {
+    return `${Resources.formatFilesTakenScript(takesFiles)}${Resources.fileDropScript}`;
+  }
+
+  public static formatShortenedSite(end: string): string {
+    return `…${end}`;
+  }
+
+  public static formatPageFolderQuestion(folder: string, site: string): string {
+    return `Give all files in “${folder}” to ${site}?`;
+  }
+
+  public static formatPageFolderDetail(fileCount: number): string {
+    const files = fileCount === 1 ? "1 file" : `${fileCount.toLocaleString("en-US")} files`;
+    return `The page gets ${files}, also from the folders inside, with their names.`;
+  }
+
+  public static formatPageFolderRefused(folder: string): string {
+    return `The page can’t get “${folder}”`;
+  }
+
+  public static formatPageFolderNotRead(reason: string): string {
+    return `A folder chosen for a page could not be read, so the page did not get it: ${reason}`;
+  }
+
+  public static formatWebViewFilesNotGiven(view: string, reason: string): string {
+    return `Web view ${view} could not give the page the chosen files: ${reason}`;
   }
 
   public static formatFileFilterName(extensions: readonly string[]): string {
