@@ -4,6 +4,19 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.77
+
+**Web views**
+
+- Input an agent sends never pastes, copies or cuts what the person copied or selected (#1256, #1255).
+  A module's call that would do so fails as `ClipboardRefused`, a new `WebViewFailureKind`, and the page gets nothing.
+  The person's own keys, presses and menus stay as they are.
+
+**Window**
+
+- "Copy as Markdown" and a module's other rows for selected text ask the part the selection starts in, as "Copy" does (#1239, #1233).
+  A part that draws only some of its rows answers with the whole text, or has nothing copied, never only the rows in view.
+
 ## 0.0.76
 
 **Window**
