@@ -639,7 +639,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   On Linux the icon shows only while a tray host is registered on the session bus.
 - On Windows and Linux the icon follows the system's theme as the window's icon does, and a state without a light icon keeps its dark one.
 - The icon shows whether work is running and whether notifications are unread, and its menu lists what waits for the person, how much work is running, the newest unread notifications, Stop agents, opening the app, Turn on or Turn off Do not disturb for this device, and quitting.
-  An app that names no permissions module, as [PERMISSIONS.md](PERMISSIONS.md#answering) says, has no agent that could act, so its menu leaves Stop agents out.
+  An app that names no permissions module, as [PERMISSIONS.md](PERMISSIONS.md#answering) says, answers no permission request, so its menu leaves Stop agents out; an app whose modules open agent sessions names one.
   Stop agents runs `desktop.stopAgentControl`, and is disabled while the runtime is away; while agent control is stopped, Resume agents takes its place and runs `desktop.resumeAgentControl`.
   What waits for the person comes first, above every other item, the oldest first: five rows at most, then one that says how many more wait and opens the app.
   A module reports each with a title and a command through its runtime context's `reportWaiting`, and a click runs that command in the window focused last, or in a new window once its modules are ready when none is open; several clicks run one at a time, in their order, also those that come before that.
