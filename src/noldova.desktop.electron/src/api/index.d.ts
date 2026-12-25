@@ -9686,7 +9686,8 @@ export declare class MainProcess {
     createUpdater: (installation: Installation, feed: string, logsFolder: string, log: (text: string) => void) => IUpdateSetup | null,
     createUpdateLock: (installation: Installation, log: (text: string) => void) => IUpdateCheckLock,
     tray?: readonly ProductTrayItem[] | null,
-    isManyWindows?: boolean): Promise<void>;
+    isManyWindows?: boolean,
+    offersAgentControl?: boolean): Promise<void>;
 }
 
 /**

@@ -2764,7 +2764,7 @@ export class MainProcessTests {
     const window = MainProcessStartFixture.firstWindow(electron);
 
     electron.ipcMain.send("desktop:appShortcuts", MainProcessStartFixture.trustedEvent("win32", window.id), { shortcuts: [{ key: "Mod+B", command: "desktop.toggleLeftDock", isGlobal: false }] });
-    await Condition.waitAsync(() => JSON.stringify(MainProcessTests.last(connection, MainProcessTests.SHORTCUTS))?.includes("Mod+B") === true);
+    await Condition.waitAsync(() => String(JSON.stringify(MainProcessTests.last(connection, MainProcessTests.SHORTCUTS))).includes("Mod+B"));
 
     Assert.areEqual(JSON.stringify({ shortcuts: [{ key: "Mod+B", command: "desktop.toggleLeftDock", isGlobal: false }] }), JSON.stringify(MainProcessTests.last(connection, MainProcessTests.SHORTCUTS)));
   }
