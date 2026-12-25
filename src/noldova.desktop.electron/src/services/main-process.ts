@@ -431,8 +431,9 @@ export class MainProcess {
     const app = electron.app;
     if (MainProcess.readPartitioned(process, log))
       MainProcess.addFeature(app, Resources.enableFeaturesSwitch, Resources.partitionConnectionsFeature);
+    const disabled = Resources.formatFeatureList(Resources.failureReportsFeature, Resources.localNameFeature);
     MainProcess.addFeature(app, Resources.disableFeaturesSwitch, process.platform === Resources.linuxPlatform
-      ? Resources.formatFeatureList(Resources.failureReportsFeature, Resources.secretPortalFeature) : Resources.failureReportsFeature);
+      ? Resources.formatFeatureList(disabled, Resources.secretPortalFeature) : disabled);
     MainProcess.refuseBluetooth(app);
     if (!app.requestSingleInstanceLock(new LaunchFolder(AppImageEnvironment.locateStartFolder(process)).toJson()))
       return false;

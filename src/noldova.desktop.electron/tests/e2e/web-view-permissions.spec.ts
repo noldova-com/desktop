@@ -139,6 +139,26 @@ function readGotAsync(mainProcess: MainProcessFixture): Promise<string> {
   });
 }
 
+function readCameraRoutesAsync(mainProcess: MainProcessFixture): Promise<string> {
+  return mainProcess.application.evaluate(async ({ webContents }) => {
+    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    return String(await first?.mainFrame.executeJavaScript(`(async () => {
+      const [track] = (await navigator.mediaDevices.getUserMedia({ video: true })).getTracks();
+      const connection = new RTCPeerConnection();
+      const found = [track.readyState];
+      const gathered = new Promise(resolve => {
+        connection.onicecandidate = t => t.candidate === null ? resolve() : found.push(t.candidate.candidate);
+      });
+      connection.addTrack(track);
+      await connection.setLocalDescription(await connection.createOffer());
+      await gathered;
+      connection.close();
+      track.stop();
+      return found.filter(t => t.length > 0).join("|");
+    })()`));
+  });
+}
+
 async function pressAsync(mainProcess: MainProcessFixture, x: number): Promise<void> {
   const box = await new ViewPressFixture(mainProcess).findBoxAsync(null);
   if (Object.isNull(box))
@@ -214,6 +234,13 @@ test.describe("what a page may use", () => {
 
     await expect.poll(() => readGotAsync(mainProcess)).toBe("granted camera,NotAllowedError");
     await expect(questions(mainProcess)).toHaveCount(0);
+  });
+
+  test("a page that uses the camera gets no local address in its connection candidates", async ({ mainProcess, server }) => {
+    await openAsync(mainProcess, server);
+    await chooseAsync(mainProcess, `${originOf(server)} Camera Allow`);
+
+    expect(await readCameraRoutesAsync(mainProcess)).toBe("live");
   });
 
   test("neither a frame of the allowed site nor a page without a site of its own gets the camera", async ({ mainProcess, server }) => {

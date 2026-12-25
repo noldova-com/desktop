@@ -136,6 +136,7 @@ test.describe("the harness's trace", () => {
 test.describe("the workflows' checkpoints", () => {
   const reasons: ReadonlyMap<string, string> = new Map([
     ["bluetooth.spec.ts", "It asks what the pages' scripts find, which the window doesn't show."],
+    ["local-network.spec.ts", "It reads what a page's script finds and the system's list of open sockets."],
     ["copy-image.spec.ts", "It fills the clipboard, which the window doesn't show."],
     ["dock-yield.spec.ts", "Its fixture takes the checkpoints."],
     ["error-output.spec.ts", "It reads made-up output and starts no app."],

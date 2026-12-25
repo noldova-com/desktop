@@ -238,6 +238,17 @@ export class WebViewFaviconTests {
   }
 
   @TestMethod
+  public async looksUpNoIconsNameOfTheLocalNetwork(): Promise<void> {
+    const harness = new FaviconHarness();
+    harness.contents.show("https://example.com/");
+    harness.session.addresses.set("printer.local", ["93.184.215.15"]);
+
+    await harness.expectNoRequestAsync("https://printer.local/site.png");
+
+    Assert.isFalse(harness.session.lookedUp.includes("printer.local"));
+  }
+
+  @TestMethod
   public async refusesUnsafeSchemesPrivateAddressesAndNamesThatDontResolveAndReportsNull(): Promise<void> {
     const harness = new FaviconHarness();
     harness.allowed = [...harness.allowed, "https://unknown.example.com"];

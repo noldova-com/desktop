@@ -295,6 +295,7 @@ export class Resources {
   public static readonly webViewSocketSchemes: ReadonlyMap<string, string> = new Map([["ws:", "http:"], ["wss:", "https:"]]);
   public static readonly webViewLoopbackName: string = "localhost";
   public static readonly webViewLoopbackSuffix: string = ".localhost";
+  public static readonly webViewLocalNameSuffix: string = ".local";
   public static readonly webViewWildcardPrefix: string = "*.";
   public static readonly webViewOriginSeparator: string = "//";
   public static readonly webViewHextets: number = 8;
@@ -1396,6 +1397,7 @@ export class Resources {
   public static readonly disableFeaturesSwitch: string = "disable-features";
   public static readonly secretPortalFeature: string = "DbusSecretPortal";
   public static readonly failureReportsFeature: string = "NetworkErrorLogging";
+  public static readonly localNameFeature: string = "WebRtcHideLocalIpsWithMdns";
   public static readonly noSandboxSwitch: string = "no-sandbox";
   public static readonly openSitesSwitch: string = "open-sites-without-sandbox";
   public static readonly ozonePlatformSwitch: string = "ozone-platform";

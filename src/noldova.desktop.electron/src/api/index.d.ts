@@ -6271,6 +6271,21 @@ export interface IWindowContents {
   setWindowOpenHandler(handler: () => WindowOpenHandlerResponse): void;
 
   /**
+   * Sets which routes real-time media may take.
+   *
+   * @param policy `disable_non_proxied_udp`, which keeps it to proxied routes.
+   * @example
+   * ```ts
+   * import type { IWindowContents } from "@noldova/desktop.electron";
+   *
+   * export function keepToProxies(contents: IWindowContents): void {
+   *   contents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
+   * }
+   * ```
+   */
+  setWebRTCIPHandlingPolicy(policy: "disable_non_proxied_udp"): void;
+
+  /**
    * Sends a message to the page.
    *
    * @param channel The channel's name.
@@ -10859,6 +10874,22 @@ export declare class WebViewOriginCheck {
    * ```
    */
   public allowsNavigation(url: string, allowed: readonly string[], isFrame: boolean, allowPublicNavigation?: boolean): boolean;
+
+  /**
+   * Judges whether a request's name may be looked up: a name that ends in `.local` belongs to the local network, so it is looked up only
+   * where the allowed origins hold its origin. Every other name may be, and an address that can't be read may not.
+   *
+   * @param url The request's address.
+   * @param allowed The view's allowed origins.
+   * @returns True when the name may be looked up.
+   * @example
+   * ```ts
+   * import { WebViewOriginCheck } from "@noldova/desktop.electron";
+   *
+   * export const isAllowed: boolean = new WebViewOriginCheck().allowsLookup("http://printer.local/", ["https://example.com"]);
+   * ```
+   */
+  public allowsLookup(url: string, allowed: readonly string[]): boolean;
 
   /**
    * Judges the address a request connected to, or its name resolved to: a public address passes, a loopback or private one only for a

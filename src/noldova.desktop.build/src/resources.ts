@@ -1638,6 +1638,7 @@ export class Resources {
     ["Camera", { NSCameraUsageDescription: "Websites you allow can use your camera." }],
     ["Microphone", { NSMicrophoneUsageDescription: "Websites you allow can use your microphone." }]
   ]);
+  public static readonly macLocalNetworkReason: Readonly<Record<string, string>> = { NSLocalNetworkUsageDescription: "This lets you open pages on your own network, like your router's." };
   public static readonly macDeviceReasonPattern: RegExp = /[ \t]*<key>NS(?:Camera|Microphone)UsageDescription<\/key>\s*<string>[^<]*<\/string>\r?\n?/g;
   public static readonly macDeviceReasonKeys: readonly string[] = ["NSCameraUsageDescription", "NSMicrophoneUsageDescription"];
   public static readonly plistDictionaryEnd: string = "</dict>";
