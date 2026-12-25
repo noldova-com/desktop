@@ -45,7 +45,7 @@ function page(name: string, frame: string): string {
   const button = (left: number, label: string, call: string): string =>
     `<button style="position:absolute;left:${left}px;top:0;width:95px;height:30px" onclick="${call}">${label}</button>`;
   return `<!doctype html><title>Loading</title><body style="margin:0">
-${button(0, "Text", "copyText()")}${button(100, "Picture", "copyPicture()")}${button(200, "Raw", "copyRaw()")}${button(300, "Tell", "tell()")}${frame}
+${button(0, "Text", "copyText()")}${button(100, "Picture", "copyPicture()")}${button(200, "Raw", "copyRaw()")}${button(300, "Tell", "tell()")}
 <script>
   globalThis.got = [];
   const note = copied => copied.then(() => got.push("copied"), t => got.push(t.name));
@@ -57,9 +57,24 @@ ${button(0, "Text", "copyText()")}${button(100, "Picture", "copyPicture()")}${bu
   };
   const copyRaw = () => note(navigator.clipboard.write([new ClipboardItem({ "web text/made-up": new Blob(["made-up"], { type: "web text/made-up" }) })]));
   const tell = () => parent.postMessage("copy", "*");
-  addEventListener("message", () => { focus(); copyText(); });
-  new PerformanceObserver((list, observer) => { if (list.getEntriesByName("first-contentful-paint").length > 0) { observer.disconnect(); document.title = "Copies"; } }).observe({ type: "paint", buffered: true });
-</script></body>`;
+  let unpainted = ${frame === String.empty ? 1 : 2};
+  const notePaint = () => {
+    unpainted -= 1;
+    if (unpainted === 0)
+      document.title = "Copies";
+    if (parent !== globalThis)
+      parent.postMessage("painted", "*");
+  };
+  addEventListener("message", t => {
+    if (t.data === "painted") {
+      notePaint();
+      return;
+    }
+    focus();
+    copyText();
+  });
+  new PerformanceObserver((list, observer) => { if (list.getEntriesByName("first-contentful-paint").length > 0) { observer.disconnect(); notePaint(); } }).observe({ type: "paint", buffered: true });
+</script>${frame}</body>`;
 }
 
 async function openAsync(mainProcess: MainProcessFixture, server: Server): Promise<void> {
