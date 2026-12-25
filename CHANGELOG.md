@@ -4,6 +4,26 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.83
+
+**Saved sign-ins**
+
+- A locked or missing keyring no longer costs a person their saved sign-ins (#1353).
+  Where a profile holds sign-ins that the system's key protects and this start can't open them, on Linux and macOS, its sites open in a temporary session for that start, and the saved ones stay as they are.
+  A line above the page tells the person, and also when their system can't protect saved sign-ins.
+  In a temporary session, clearing one site and asking which sites store data answer `Unavailable`; clearing the whole profile empties both sessions.
+  An app's real-app tests on Linux should start it with `--password-store=basic`; without it, the line can show on a machine whose keyring gives no key.
+- On Linux, the engine asks for the keyring only once at a start (#1353).
+- On a Linux desktop the engine doesn't know, such as Sway or LXQt, secrets and kept sessions are saved when the keyring is open, where they were refused (#1362).
+  The key the engine really uses decides, not the desktop's name.
+
+**Web views**
+
+- A PDF shows in the engine's own viewer: the person scrolls, zooms, searches, selects, copies, prints and saves it, also a form they filled in (#1347).
+  A view an agent controls shows none, and its `State` event says so with `isPdfHidden`.
+  A PDF with changes the person hasn't saved keeps its view from an agent, as `UnsavedPdf`.
+- A key or text a module sends to a web view reaches the field focused in a frame of another site, and text no longer ends the page's process there (#1343).
+
 ## 0.0.82
 
 **Web views**
