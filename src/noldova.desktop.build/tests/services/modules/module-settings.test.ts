@@ -331,10 +331,10 @@ export class ModuleSettingsTests {
     await using tree = await SourceTreeFixture.createAsync({ [ModuleSettingsTests.FILE]: JSON.stringify({ settings: [setting] }) });
 
     const read = await ModuleSettings.readAsync(tree.path, ModuleSettingsTests.FOLDER, [], ModuleSettingsTests.contribute([ModuleSettingsTests.NAME]));
-    const messages = await ModuleSettingsTests.failEachAsync(["Always", null, true].map(t => ModuleSettingsTests.define({ shownWith: t })));
+    const messages = await ModuleSettingsTests.failEachAsync(["Always", null, true, ["PermissionsModule"]].map(t => ModuleSettingsTests.define({ shownWith: t })));
 
     Assert.areEqual(JSON.stringify([setting]), JSON.stringify(read.settings));
-    Assert.areEqual(ModuleSettingsTests.repeat(3, `${ModuleSettingsTests.FIRST}no shownWith or PermissionsModule.`).join("\n"), messages.join("\n"));
+    Assert.areEqual(ModuleSettingsTests.repeat(4, `${ModuleSettingsTests.FIRST}no shownWith or PermissionsModule.`).join("\n"), messages.join("\n"));
   }
 
   @TestMethod

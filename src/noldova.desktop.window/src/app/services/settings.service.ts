@@ -35,7 +35,7 @@ import { PreloadBridgeService } from "./preload-bridge.service.js";
 export class SettingsService {
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
   private readonly definitionList: WritableSignal<readonly SettingDefinition[]> = signal([]);
-  private readonly hiddenNames: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly hiddenList: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly valueMap: WritableSignal<ReadonlyMap<string, JsonValue>> = signal(new Map());
   private readonly setNames: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly listeners: Set<(change: SettingChange) => void> = new Set();
@@ -43,6 +43,7 @@ export class SettingsService {
   private loading: number = 0;
   private received: SettingChange[] = [];
 
+  public readonly hiddenNames: Signal<ReadonlySet<string>> = this.hiddenList.asReadonly();
   public readonly knownDefinitions: Signal<readonly SettingDefinition[]> = this.definitionList.asReadonly();
   public readonly definitions: Signal<readonly SettingDefinition[]> = computed(() => this.definitionList().filter(t => !this.hiddenNames().has(t.name.text)));
   public readonly values: Signal<ReadonlyMap<string, JsonValue>> = this.valueMap.asReadonly();
@@ -60,7 +61,7 @@ export class SettingsService {
     try {
       const snapshot = SettingsSnapshot.fromJson(await this.bridge.requestAsync(ShellMethods.settings.text, new SettingsQuery(null).toJson()));
       if (load === this.loads) {
-        this.hiddenNames.set(new Set(snapshot.hidden.map(t => t.text)));
+        this.hiddenList.set(new Set(snapshot.hidden.map(t => t.text)));
         this.definitionList.set(snapshot.definitions.map(t => this.forPlatform(t)));
         this.valueMap.set(new Map(snapshot.entries.map(t => [t.name.text, t.value])));
         this.setNames.set(new Set(snapshot.entries.filter(t => t.isSet).map(t => t.name.text)));

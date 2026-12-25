@@ -93,7 +93,8 @@ export class ModuleSettings {
     const locality = record.get(Resources.localityField);
     if (!Object.isString(locality) || !Resources.settingLocalities.includes(locality))
       throw fail(Resources.settingLocalityInvalid);
-    if (record.has(Resources.shownWithField) && !Resources.settingConditions.includes(String(record.get(Resources.shownWithField))))
+    const shownWith = record.get(Resources.shownWithField);
+    if (record.has(Resources.shownWithField) && !(Object.isString(shownWith) && Resources.settingConditions.includes(shownWith)))
       throw fail(Resources.settingShownWithInvalid);
     const scopes = record.get(Resources.scopesField);
     const isScope = (scope: unknown): boolean => Object.isString(scope) &&

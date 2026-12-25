@@ -59,13 +59,13 @@ describe("ModuleOverview", () => {
       ["views", ["clock.face"]], ["methods", ["clock.time"]], ["commands", ["clock.tick", "clock.pause"]], ["settings", []], ["notifications", ["clock.alarm"]]
     ]));
 
-    const groups = ModuleOverview.listContributions(module, (kind, name) => kind === "commands" && name === "clock.tick" ? "Tick" : null);
+    const groups = ModuleOverview.listContributions(module, new Set(), (kind, name) => kind === "commands" && name === "clock.tick" ? "Tick" : null);
 
     expect(groups.map(t => [t.kind, t.title, t.rows.map(u => `${u.name}=${u.title}`)])).toEqual([
       ["commands", "Commands", ["clock.tick=Tick", "clock.pause=null"]],
       ["views", "Views", ["clock.face=null"]],
       ["notifications", "Notification kinds", ["clock.alarm=null"]]
     ]);
-    expect(ModuleOverview.listContributions(tasks, () => null)).toEqual([]);
+    expect(ModuleOverview.listContributions(tasks, new Set(), () => null)).toEqual([]);
   });
 });

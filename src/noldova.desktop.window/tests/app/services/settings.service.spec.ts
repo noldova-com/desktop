@@ -104,6 +104,7 @@ describe("SettingsService", () => {
     bridge.publishEvent("desktop.settingsChanged", change(tools, "Off"));
 
     expect(service.definitions().map(t => t.name.text)).toEqual(["desktop.mode", "desktop.panelSize"]);
+    expect([...service.hiddenNames()]).toEqual(["notes.tools"]);
     expect(service.knownDefinitions().map(t => t.shownWith)).toEqual([SettingCondition.PermissionsModule, null, null]);
     expect([...loaded, service.read("notes.tools"), ...changes]).toEqual(["On", true, "Off", "notes.tools=Off"]);
     expect([TestBed.inject(SettingNoteService).isSetting("notes.tools"), TestBed.inject(SettingCheckService).isChecked("notes.tools")]).toEqual([true, true]);
