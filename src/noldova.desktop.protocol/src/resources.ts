@@ -440,6 +440,7 @@ export class Resources {
   public static readonly isFullScreenField: string = "isFullScreen";
   public static readonly canGoBackField: string = "canGoBack";
   public static readonly canGoForwardField: string = "canGoForward";
+  public static readonly isPdfHiddenField: string = "isPdfHidden";
   public static readonly originField: string = "origin";
   public static readonly originsField: string = "origins";
   public static readonly webViewStoredSitesLimit: number = 100;

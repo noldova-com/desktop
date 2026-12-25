@@ -338,7 +338,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `Found` | A finished search's `matches` and its 1-based `active` match, 0 when none; only the window part gets it. |
 | `Favicon` | The page's icon as an `image`, a `data:image/png` URL of at most 64 by 64 pixels and 16 KB, or null when the page has none or none of its first four icons can be read; only the window part gets it. Each committed document reports its first result even when the icon is unchanged or absent. Later reports for that document are sent only when the icon changes. The host fetches an HTTP or HTTPS icon without credentials, cookies or redirects. A separate origin must resolve only to public addresses and have a direct route. The host connects to the first checked address with the original host name and TLS checks, without a second lookup. A proxy, an unknown route or a session without `readPinnedIconAsync` skips that candidate. An explicitly allowed local page can use an icon on its own origin. Fetching an icon never permits navigation to its site. The host reads at most 1 MB per candidate within 10 seconds including address and proxy lookup and stops when the page navigates, names another icon or closes. If loading stops after a document commits without an icon report, the host reads that document’s icon links once in an isolated world. The link lookup and image decoding each have a two-second limit. If the page has no icon link and Chromium previously named that origin’s default `/favicon.ico`, the host fetches it again under the same checks. A committed main-frame error page cancels the previous read. The window receives the failed address and `LoadFailed` before the null icon. An error page or a blank page leaves the last default icon address available for a later load of that origin in the same view. A new document, a newer icon report or a closed view invalidates the read. The isolated world decodes raster and SVG icons as images, keeping their aspect ratio. The host checks the resulting PNG's size and dimensions. |
 | `Controlled` | `isControlled`, when the runtime part [marks](#a-controlled-view-keeps-painting) whether an agent controls the view and the mark changes; only the window part gets it. |
-| `State` | The address, the title, whether it is loading, and `canGoBack` and `canGoForward`; sent when the view binds a page already at an address and whenever any of them changes. |
+| `State` | The address, the title, whether it is loading, and `canGoBack` and `canGoForward`, and `isPdfHidden`, true, while the page is a [PDF](#pdf-files) kept empty for an agent; sent when the view binds a page already at an address and whenever any of them changes. |
 | `FullScreen` | `isFullScreen` and the page's `origin`, null for a page without one, as the view's page enters or leaves [full screen](#full-screen). |
 | `LoadFailed` | The address, the engine's code and its description. |
 | `LinkPressed` | The clicked `address` of a permitted same-tab link, as [A link the person pressed](#a-link-the-person-pressed) describes. |
@@ -1075,6 +1075,27 @@ An app opens sites only while the engine's sandbox is on, or when the person sta
 - The [origin check](#the-hosts-defaults) refuses every site's request as well, so an address that reached the engine another way loads nothing.
 - The rest of the app works as always, and so does a view's `about:blank`.
 
+## PDF files
+
+A PDF shows in the engine's own viewer, as the page itself, in a frame or in an embed, and in a page's pop-up.
+The person scrolls, zooms, searches, selects and copies in it.
+
+- The viewer is an extension inside the engine, and the origin check refuses every extension address, so the host lets this one in by a rule of its own.
+  Its one page loads once for each PDF the engine got, as `application/pdf`, only in a frame right below that PDF's, and never by a redirect.
+  A navigation that a page starts to that address is refused before it, from inside a PDF's frame too, and so is a request for it.
+  The viewer's own files, and the engine's `chrome://resources/` files it uses, load only for the viewer's frame.
+- A module and its agent read nothing of a PDF from the viewer: neither the page's text nor its accessibility tree holds any of it.
+  `document.contentType` of the page is `application/pdf`, so a module can say what the page is.
+- A view an agent controls gets no viewer, and its PDF stays empty until the page is loaded again after the agent let go.
+  While such a PDF is the page itself, the view's `State` holds `isPdfHidden`, so the module can say why nothing shows and load the page again afterwards.
+  A PDF can open the print dialog by itself, which the host can't hold back inside the viewer, and [no page of such a view may](#printing).
+  A PDF that the person had open before the agent took the view stays, and its viewer's print button does nothing meanwhile, with a `RequestRefused` of `print`.
+- The viewer's download button follows the view's [download](#downloads) rules.
+- The viewer's print button opens the system's print dialog.
+- Known limits: a PDF that a server sends without `application/pdf` as its type stays empty when the engine finds out by itself what it is.
+  A PDF that prints itself opens the dialog in a person's view without a press, also in a frame of another site.
+  A very low view shows the PDF without the viewer's toolbar.
+
 ## Printing
 
 The print dialog blocks its page until the person answers it, so the host decides which page may open it, for every module:
@@ -1103,7 +1124,7 @@ The print dialog blocks its page until the person answers it, so the host decide
 - While the engine hasn't confirmed the rule, a page that loads gets a `Content-Security-Policy` of `sandbox` that allows everything but dialogs, so the engine itself ignores `print()` in the page and its frames, and the main process logs it.
   Its `alert()` and `confirm()` don't open either, its console says so, and no `RequestRefused` comes; this lasts until the page is loaded again after the rule has arrived.
 - Known limits: a page may still open the dialog when two things come together: the site's own service worker serves it, so its load passes no check of the host and it can't get the policy above, and the engine took longer than 2 seconds to take the rule.
-  A script that runs in an isolated world, such as a module's own, calls the engine's `print` itself, and so does the print button of the engine's PDF viewer.
+  A script that runs in an isolated world, such as a module's own, calls the engine's `print` itself, and so does the engine's [PDF viewer](#pdf-files), whose print button the host stops in a view an agent controls.
   A page can write the console's line itself and so raise a `RequestRefused` of `print` that nobody refused; it opens nothing.
 
 ## Limits

@@ -15,6 +15,7 @@ import { type JSHandle, expect } from "@playwright/test";
 import { ServerNotListeningException } from "../exceptions/server-not-listening.exception.ts";
 import type { MainProcessFixture } from "./main-process.fixture.ts";
 import { PageBridgeFixture } from "./page-bridge.fixture.ts";
+import { PdfDocument } from "./pdf-document.ts";
 import { WebViewMenuFixture } from "./web-view-menu.fixture.ts";
 
 export class WebViewPrintFixture {
@@ -62,6 +63,8 @@ export class WebViewPrintFixture {
     const server = createServer((request, response) => {
       if (request.url === "/held.png" || request.url === WebViewPrintFixture.HELD_PATH)
         held.push(response);
+      else if (request.url === PdfDocument.PATH)
+        response.writeHead(200, { "Content-Type": "application/pdf" }).end(PdfDocument.create());
       else
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", ...request.url === WebViewPrintFixture.OPEN_PATH ? {} : { "Content-Security-Policy": WebViewPrintFixture.POLICY } })
           .end(WebViewPrintFixture.createPage(request.url ?? String.empty, request.headers.host ?? String.empty));
@@ -253,6 +256,10 @@ export class WebViewPrintFixture {
 
   public readRefusedRequestsAsync(): Promise<readonly string[]> {
     return this.menus.readRefusedRequestsAsync();
+  }
+
+  public isPdfHiddenAsync(): Promise<boolean> {
+    return this.menus.isPdfHiddenAsync();
   }
 
   public async readRuntimeEventsAsync(): Promise<string> {

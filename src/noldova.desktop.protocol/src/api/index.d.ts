@@ -784,7 +784,8 @@ export declare enum WebViewEventKind {
   Closed = "Closed",
 
   /**
-   * The view's `address`, `title`, `isLoading`, `canGoBack` or `canGoForward` changed; its details hold all five.
+   * The view's `address`, `title`, `isLoading`, `canGoBack` or `canGoForward` changed; its details hold all five, and `isPdfHidden`, true, while its
+   * page is a PDF that stays empty since an agent controlled the view as it loaded.
    */
   State = "State",
 

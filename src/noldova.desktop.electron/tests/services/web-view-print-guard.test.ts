@@ -467,6 +467,27 @@ export class WebViewPrintGuardTests {
     Assert.areEqual(isRefused ? Resources.printRefusedText : String.empty, texts.join("|"));
   }
 
+  @TestMethod
+  @TestData("chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai", true, "print", true)
+  @TestData("chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai", true, "save", false)
+  @TestData("chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai", false, "print", false)
+  @TestData("https://www.example.com", true, "print", false)
+  public stopsOnlyThePdfViewersPrintButtonInAControlledPage(origin: string, isControlled: boolean, id: string, isStopped: boolean): void {
+    const document = Object.assign(new EventTarget(), { id });
+    const texts: unknown[] = [];
+    let presses = 0;
+
+    runInNewContext(Resources.formatPrintJudgeScript("key-1", isControlled, null, null),
+      { document, origin, console: { warn: (t: unknown) => texts.push(t) }, EventTarget, Event, URL });
+    document.addEventListener("click", () => {
+      presses += 1;
+    });
+    const isDone = document.dispatchEvent(new Event("click", { cancelable: true }));
+
+    Assert.areEqual(`${!isStopped} ${isStopped ? 0 : 1}`, `${isDone} ${presses}`);
+    Assert.areEqual(isStopped ? Resources.printRefusedText : String.empty, texts.join("|"));
+  }
+
   private rules(): string {
     return this.guest.debugger.sent.map(t => /noldovaPrintRule = (?<rule>.+);/u.exec(String(Reflect.get(t.params, "source")))?.groups?.["rule"] ?? String.empty)
       .filter(t => t.length > 0).join("|");

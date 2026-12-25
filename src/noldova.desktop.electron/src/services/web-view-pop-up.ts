@@ -29,6 +29,7 @@ import { WebViewFrameSessions } from "./web-view-frame-sessions.js";
 import { WebViewKeyInput } from "./web-view-key-input.js";
 import type { WebViewOriginCheck } from "./web-view-origin-check.js";
 import type { WebViewPopUpFilter } from "./web-view-pop-up-filter.js";
+import { WebViewPdfViewer } from "./web-view-pdf-viewer.js";
 import { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
 import type { WebViewSiteUse } from "./web-view-site-use.js";
@@ -46,6 +47,7 @@ export class WebViewPopUp {
   private readonly filter: WebViewPopUpFilter;
   private readonly siteUse: WebViewSiteUse;
   private readonly frameSessions: WebViewFrameSessions;
+  private readonly pdfViewer: WebViewPdfViewer = new WebViewPdfViewer();
   private readonly readFilterScript: () => string | null;
   private readonly noteAddress: (url: string) => void;
   private readonly noteRefusal: (origin: string) => void;
@@ -102,6 +104,8 @@ export class WebViewPopUp {
   }
 
   public async judgeRequestAsync(request: IWebViewRequest): Promise<IWebViewRequestAnswer> {
+    if (this.pdfViewer.takesRequest(request, this.redirects.has(request.id)))
+      return { cancel: this.isClosed };
     const contents = this.window.contents;
     const isPage = request.resourceType === Resources.mainFrameResource;
     const policy = this.readPolicy();
@@ -121,6 +125,9 @@ export class WebViewPopUp {
   }
 
   public async judgeResponseAsync(request: IWebViewRequest): Promise<IWebViewResponseAnswer> {
+    if (WebViewPdfViewer.isOwnRequest(request))
+      return { cancel: false };
+    this.pdfViewer.noteResponse(request);
     const contents = this.window.contents;
     this.redirects.delete(request.id);
     const isPage = request.resourceType === Resources.mainFrameResource;
@@ -218,6 +225,10 @@ export class WebViewPopUp {
   private listen(contents: IWebViewContents): void {
     WebViewContentsRules.listen(contents, () => undefined);
     contents.setWindowOpenHandler(() => WindowOpenAnswer.denied);
+    contents.on(Resources.willFrameNavigateEvent, navigation => {
+      if (navigation.url.startsWith(Resources.pdfViewerAddress) && !WebViewPdfViewer.allowsNavigation(navigation))
+        navigation.preventDefault();
+    });
     contents.on(Resources.beforeInputEvent, (event, input) => {
       if (!this.takesKey(event, input))
         this.noteInput(input, input.isAutoRepeat);

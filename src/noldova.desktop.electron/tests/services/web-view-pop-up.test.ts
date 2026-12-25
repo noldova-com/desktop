@@ -14,6 +14,7 @@ import { WebViewFilterDeclaration, WebViewInjection, WebViewPrivacy, WebViewThir
 
 import type { IWebViewRequest } from "../../src/interfaces/i-web-view-request.js";
 import type { IWebViewRequestAnswer } from "../../src/interfaces/i-web-view-request-answer.js";
+import type { IWebViewResponseAnswer } from "../../src/interfaces/i-web-view-response-answer.js";
 import { WebViewNavigationPolicy } from "../../src/models/web-view-navigation-policy.js";
 import { WebViewFiltering } from "../../src/services/web-view-filtering.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
@@ -25,6 +26,7 @@ import { WebViewSiteUse } from "../../src/services/web-view-site-use.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakePopUpWindow } from "../fixtures/fake-pop-up-window.fixture.js";
 import { FakeWebViewFilterCaller } from "../fixtures/fake-web-view-filter-caller.fixture.js";
+import { FakeWebViewFrame } from "../fixtures/fake-web-view-frame.fixture.js";
 import { FakeWebViewSession } from "../fixtures/fake-web-view-session.fixture.js";
 
 class PopUpHarness {
@@ -111,6 +113,35 @@ export class WebViewPopUpTests {
     Assert.areEqual("true,false", [plainSocket.cancel, listedPlainSocket.cancel].join(","));
     Assert.areEqual(1, harness.logs.filter(t => t === "Web view 4's pop-up refused a page its view's allowed sites leave out").length);
     Assert.isFalse(harness.logs.some(t => t.includes("example.")));
+  }
+
+  @TestMethod
+  public async letsTheEnginesPdfViewerInBelowAPdfButNotWhenAPageAsksOrThePopUpIsClosed(): Promise<void> {
+    const harness = new PopUpHarness();
+    const popUp = harness.start();
+    const viewer = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai";
+    const document = new FakeWebViewFrame(1, "https://example.com");
+    const shown = new FakeWebViewFrame(2, viewer, document);
+    const answer = (id: number): Promise<IWebViewResponseAnswer> => popUp.judgeResponseAsync({
+      id, url: "https://example.com/a.pdf", resourceType: "mainFrame", frame: document, statusCode: 200, responseHeaders: { "Content-Type": ["application/pdf"] }
+    });
+    const page: IWebViewRequest = { id: 2, url: `${viewer}/index.html`, resourceType: "subFrame", frame: new FakeWebViewFrame(2, "https://example.com", document) };
+
+    const early = await popUp.judgeRequestAsync(page);
+    await answer(1);
+    const first = await popUp.judgeRequestAsync(page);
+    const got = await popUp.judgeResponseAsync(page);
+    const stopped = [
+      harness.contents.navigateFrame(`${viewer}/7c0ab6e2`, false, new FakeWebViewFrame(3, "https://example.com", shown), shown),
+      harness.contents.navigateFrame(page.url, false, new FakeWebViewFrame(4, "https://example.com", document), document),
+      harness.contents.navigateFrame("https://example.com/next", true, document)
+    ];
+    await answer(3);
+    popUp.close();
+    const closed = await popUp.judgeRequestAsync(page);
+
+    Assert.areEqual("true,false,false,true", [early, first, got, closed].map(t => t.cancel).join(","));
+    Assert.areEqual("false,true,false", stopped.join(","));
   }
 
   @TestMethod

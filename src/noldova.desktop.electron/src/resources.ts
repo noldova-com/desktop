@@ -488,6 +488,15 @@ export class Resources {
   public static readonly webViewKeyUnreadable: string = "The key event names no key, or a type the page's input doesn't take.";
   public static readonly mainFrameResource: string = "mainFrame";
   public static readonly subFrameResource: string = "subFrame";
+  public static readonly objectResource: string = "object";
+  public static readonly documentResources: readonly string[] = [Resources.mainFrameResource, Resources.subFrameResource, Resources.objectResource];
+  public static readonly pdfTypePattern: RegExp = /^\s*application\/pdf\s*(?:;|$)/iu;
+  public static readonly pdfDocumentLimit: number = 64;
+  public static readonly pdfViewerOrigin: string = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai";
+  public static readonly pdfViewerAddress: string = `${Resources.pdfViewerOrigin}/`;
+  public static readonly pdfViewerPage: string = `${Resources.pdfViewerAddress}index.html`;
+  public static readonly pdfViewerAddresses: readonly string[] = [Resources.pdfViewerAddress, "chrome://resources/"];
+  public static readonly pdfViewerPrintButton: string = "print";
   public static readonly xhrResource: string = "xhr";
   public static readonly serviceWorkerHeader: string = "Service-Worker";
   public static readonly serviceWorkerScript: string = "script";
@@ -621,6 +630,7 @@ export class Resources {
   public static readonly isLoadingField: string = "isLoading";
   public static readonly canGoBackField: string = "canGoBack";
   public static readonly canGoForwardField: string = "canGoForward";
+  public static readonly isPdfHiddenField: string = "isPdfHidden";
   public static readonly requestField: string = "request";
   public static readonly isRedirectField: string = "isRedirect";
   public static readonly frameIdField: string = "frameId";
@@ -3203,6 +3213,14 @@ export class Resources {
     event.preventDefault();
     event.relatedTarget.addEventListener(key, judge);
   }, { once: true });
+  if (globalThis.origin === ${JSON.stringify(Resources.pdfViewerOrigin)})
+    addEventListener.call(document, "click", event => {
+      if (!globalThis.noldovaPrintRule.isControlled || !event.composedPath().some(t => t.id === ${JSON.stringify(Resources.pdfViewerPrintButton)}))
+        return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      console.warn(${JSON.stringify(Resources.printRefusedText)});
+    }, true);
   dispatchEvent.call(document, new Event(key + ".ask"));
 })()`;
   }

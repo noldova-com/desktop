@@ -106,6 +106,13 @@ export class WebViewEventTests {
   }
 
   @TestMethod
+  public carriesTheStateOfAViewWhosePdfIsHidden(): void {
+    const text = "{\"module\":\"browser\",\"view\":\"7\",\"kind\":\"State\",\"details\":{\"address\":\"https://example.com/a.pdf\",\"title\":\"a.pdf\",\"isLoading\":false,\"canGoBack\":true,\"canGoForward\":false,\"isPdfHidden\":true}}";
+
+    Assert.areEqual(text, JSON.stringify(WebViewEvent.fromJson(JsonReader.parse(text).toJson()).toJson()));
+  }
+
+  @TestMethod
   public carriesThePersonsUseOfAPopUpsPageMarkedAsThePopUps(): void {
     const text = "{\"module\":\"browser\",\"view\":\"7\",\"kind\":\"PageUsed\",\"details\":{\"origin\":\"https://example.net\",\"isPopUp\":true}}";
 

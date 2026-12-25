@@ -38,6 +38,7 @@ import type { IWebViewMouseEvent } from "../../src/interfaces/i-web-view-mouse-e
 import type { IWebViewPermissionRequest } from "../../src/interfaces/i-web-view-permission-request.js";
 import type { IWebViewPointerEvent } from "../../src/interfaces/i-web-view-pointer-event.js";
 import type { IWebViewRequest } from "../../src/interfaces/i-web-view-request.js";
+import type { IWebViewResponseAnswer } from "../../src/interfaces/i-web-view-response-answer.js";
 import { FakeFormPage } from "../fixtures/fake-form-page.fixture.js";
 import { FakePopUpWindow } from "../fixtures/fake-pop-up-window.fixture.js";
 import { FakePreventableEvent } from "../fixtures/fake-preventable-event.fixture.js";
@@ -2717,6 +2718,48 @@ export class OpenWebViewTests {
     Assert.areEqual("false,true,true,true,true,false,true,true,true,false,true",
       [shown, again, inOther, fromParent, afterParent, onward, afterOnward, otherPage, afterOtherPage, afterSameDocument, afterNextPage].join(","));
     Assert.areEqual(6, new Set([first, second, third, fourth, fifth, sixth]).size);
+  }
+
+  @TestMethod
+  public async letsTheEnginesPdfViewerInBelowAPdfButNotWhenAPageAsksOrAnAgentControlsTheView(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    harness.open.setAllowedOrigins(["https://example.com"]);
+    const viewer = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai";
+    const document = new FakeWebViewFrame(1, "https://example.com");
+    const shown = new FakeWebViewFrame(2, viewer, document);
+    const answer = (id: number): Promise<IWebViewResponseAnswer> => harness.open.judgeResponseAsync({
+      id, url: "https://example.com/a.pdf", resourceType: "mainFrame", frame: document, statusCode: 200, responseHeaders: { "Content-Type": ["application/pdf"] }
+    });
+    const page: IWebViewRequest = { id: 2, url: `${viewer}/index.html`, resourceType: "subFrame", frame: new FakeWebViewFrame(2, "https://example.com", document) };
+
+    const early = await OpenWebViewTests.allowsAsync(harness.open, page);
+    await answer(1);
+    const first = await OpenWebViewTests.allowsAsync(harness.open, page);
+    const again = await OpenWebViewTests.allowsAsync(harness.open, page);
+    const got = await harness.open.judgeResponseAsync(page);
+    const isContentStopped = harness.contents.navigateFrame(`${viewer}/7c0ab6e2`, false, new FakeWebViewFrame(3, "https://example.com", shown), shown);
+    const isPagesStopped = harness.contents.navigateFrame(page.url, false, new FakeWebViewFrame(4, "https://example.com", document), document);
+    await answer(3);
+    await harness.open.setControlledAsync(true);
+    const reported = harness.describe();
+    const isAgentsAllowed = await OpenWebViewTests.allowsAsync(harness.open, page);
+    const hidden = harness.describe().slice(reported.length);
+    harness.contents.show("https://example.com/framed");
+    const shownAgain = harness.describe().slice(reported.length + hidden.length);
+    const frame = new FakeWebViewFrame(5, "https://example.com", document);
+    await harness.open.judgeResponseAsync({
+      id: 4, url: "https://example.com/a.pdf", resourceType: "subFrame", frame, statusCode: 200, responseHeaders: { "Content-Type": ["application/pdf"] }
+    });
+    const isFramedAllowed = await OpenWebViewTests.allowsAsync(harness.open, { ...page, frame: new FakeWebViewFrame(6, "https://example.com", frame) });
+
+    Assert.isTrue(hidden.startsWith("|State ") && hidden.endsWith(",\"isPdfHidden\":true}"));
+    Assert.isTrue(shownAgain.startsWith("|State ") && !shownAgain.includes("isPdfHidden"));
+    Assert.isFalse(isFramedAllowed);
+    Assert.areEqual(reported.length + hidden.length + shownAgain.length, harness.describe().length);
+    Assert.areEqual("false,true,false", [early, first, again].join(","));
+    Assert.areEqual("{\"cancel\":false}", JSON.stringify(got));
+    Assert.areEqual("false,true", [isContentStopped, isPagesStopped].join(","));
+    Assert.isFalse(isAgentsAllowed);
   }
 
   @TestMethod

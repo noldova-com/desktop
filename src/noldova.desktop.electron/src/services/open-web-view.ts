@@ -85,6 +85,7 @@ import type { WebViewPermissionBook } from "./web-view-permission-book.js";
 import { WebViewPermissionGate } from "./web-view-permission-gate.js";
 import { WebViewPopUpAddresses } from "./web-view-pop-up-addresses.js";
 import type { WebViewPressOrder } from "./web-view-press-order.js";
+import { WebViewPdfViewer } from "./web-view-pdf-viewer.js";
 import { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
 import { WebViewRefusals } from "./web-view-refusals.js";
@@ -118,6 +119,8 @@ export class OpenWebView implements IWebViewPressTarget {
   private readonly commit: WebViewCommit;
   private readonly focus: WebViewFocusHold;
   private readonly frameCommits: WebViewFrameCommits;
+  private readonly pdfViewer: WebViewPdfViewer = new WebViewPdfViewer();
+  private isPdfHidden: boolean = false;
   private readonly keeper: WebViewSessionKeeper;
   private readonly asked: PromiseWithResolvers<WebViewNavigationPolicy> = Promise.withResolvers();
   private readonly endings: Set<(kind: WebViewFailureKind) => void> = new Set();
@@ -715,6 +718,11 @@ export class OpenWebView implements IWebViewPressTarget {
   public async judgeRequestAsync(request: IWebViewRequest): Promise<IWebViewRequestAnswer> {
     const guest = this.guest;
     const isRedirect = this.redirects.has(request.id);
+    if (this.pdfViewer.takesRequest(request, isRedirect)) {
+      if (this.printGuard.isAgents && Object.isNullOrUndefined(request.frame?.parent?.parent))
+        this.hidePdf();
+      return { cancel: this.printGuard.isAgents };
+    }
     const isPage = request.resourceType === Resources.mainFrameResource;
     const isFrame = request.resourceType === Resources.subFrameResource;
     if (isPage && !isRedirect && request.url === Resources.processStartPage)
@@ -754,6 +762,9 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   public async judgeResponseAsync(request: IWebViewRequest): Promise<IWebViewResponseAnswer> {
+    if (WebViewPdfViewer.isOwnRequest(request))
+      return { cancel: false };
+    this.pdfViewer.noteResponse(request);
     const guest = this.guest;
     const needsRule = request.resourceType === Resources.mainFrameResource && !Object.isNull(guest);
     this.printGuard.endLeave(request.id);
@@ -1201,6 +1212,10 @@ export class OpenWebView implements IWebViewPressTarget {
       this.releaseWatchedKeysOf(guest);
       if (this.isBound(guest))
         this.dismissal.releaseKey();
+    });
+    guest.on(Resources.didNavigateEvent, () => {
+      if (this.isBound(guest))
+        this.isPdfHidden = false;
     });
     for (const name of [Resources.didStartLoadingEvent, Resources.didStopLoadingEvent, Resources.didNavigateEvent, Resources.didNavigateInPageEvent, Resources.pageTitleUpdatedEvent] as const)
       guest.on(name, () => {
@@ -1894,6 +1909,8 @@ export class OpenWebView implements IWebViewPressTarget {
   private judgeFrame(guest: IWebViewContents, navigation: IFrameNavigation): void {
     if (!this.isBound(guest))
       return navigation.preventDefault();
+    if (WebViewPdfViewer.allowsNavigation(navigation))
+      return;
     if (!navigation.isMainFrame && this.takesRefusedPage(navigation))
       return;
     const pressed = this.pressedLink;
@@ -2249,8 +2266,14 @@ export class OpenWebView implements IWebViewPressTarget {
       [Resources.titleField]: guest.getTitle(),
       [Resources.isLoadingField]: guest.isLoading(),
       [Resources.canGoBackField]: guest.canGoBack(),
-      [Resources.canGoForwardField]: guest.canGoForward()
+      [Resources.canGoForwardField]: guest.canGoForward(),
+      ...this.isPdfHidden ? { [Resources.isPdfHiddenField]: true } : {}
     };
+  }
+
+  private hidePdf(): void {
+    this.isPdfHidden = true;
+    this.reportState();
   }
 
   private reportState(): void {

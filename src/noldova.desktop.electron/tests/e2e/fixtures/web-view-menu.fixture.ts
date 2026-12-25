@@ -165,6 +165,11 @@ export class WebViewMenuFixture {
     return kept.filter(t => t.readString("kind") === "RequestRefused").map(t => t.readObject("details")).map(t => `${t.readString("request")} ${t.readString("origin")}`);
   }
 
+  public async isPdfHiddenAsync(): Promise<boolean> {
+    const states = (await this.events.jsonValue()).map(t => JsonReader.fromValue(t)).filter(t => t.readString("kind") === "State");
+    return states.at(-1)?.readObject("details").hasField("isPdfHidden") === true;
+  }
+
   public async askAsync(x: number, y: number, isMouse: boolean = false): Promise<JsonReader> {
     const count = (await this.readMenusAsync()).length;
     await (isMouse ? this.clickAsync(x, y) : this.pressAsync(x, y));
