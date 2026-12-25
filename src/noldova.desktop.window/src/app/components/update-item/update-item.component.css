@@ -15,6 +15,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--nol-space-1);
+  min-width: 0;
   margin: 0;
   padding: 0 var(--nol-pill-padding);
   border: 0;
@@ -34,7 +35,14 @@
   outline-offset: calc(var(--nol-border-width) * -1);
 }
 
+.nol-update-item-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .nol-update-item-icon {
+  flex: none;
   font-size: var(--nol-icon);
 }
 

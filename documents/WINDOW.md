@@ -283,6 +283,16 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The new-tab button and the group's other row commands follow the last tab, and stay in sight at the row's end while it overflows, instead of folding into the overflow list; the tabs scroll only up to them, never under them.
   The search field leaves the row, and the command list still opens with its key and from the menu; in its place the row keeps 6rem of drag region after the group's actions, before the row's own actions and the window's controls, that the tabs never cover, and the empty part of the tab row after the new-tab button drags the window too.
 - An app whose `titleBar` sets `panelActions` to false leaves the Panel actions, the group's menu button and its place in the overflow list, out of the window row's tab group, whichever tab is active; the tab's actions stay on its context menu and in the View menu, and every other group keeps its Panel actions.
+- An app whose `titleBar` sets `leftDock` to false shows no button for the left dock in the window row, and one that sets `navigation` to false shows no Back, Forward and Settings there, as [BUILD.md](BUILD.md#an-apps-inputs) says; each is its own choice.
+  Their commands, keys and menu rows stay, so the dock still opens with its key and Settings from the app's menu on macOS and with its key everywhere; an app that hides the menus too on Windows and Linux offers Settings in a menu of its own module.
+- An app that sets `statusBar` to false, as [BUILD.md](BUILD.md#an-apps-inputs) says, ends the window with the panels' margin instead of the status bar.
+  The window row then shows at its end, before the window's controls, what the bar's own items say, each only while there is something to say: an update, the bell while a notification is unread, and the modules that didn't start.
+  The bell stays while its list is open or it has the focus, and opens its list below it.
+  With nothing unread, Notifications in the View menu shows the bell and opens its list, with Do not disturb in it; an app with a status bar has no such row, since its bell always shows.
+  The row runs `desktop.showNotifications`, "Show notifications" in the command list, which opens the list in every app, from the status bar's bell where there is one.
+  Where the row is too narrow for them beside tabs in the browser style, their text is cut with an ellipsis, shown whole in a tooltip, and the icons stay, so the drag region and the window's controls keep their room.
+  Tabs in the browser style keep their widths while the pointer is over them, so none moves under it as one of these comes or goes: the drag region gives or takes the room down to 2rem, which always stay free for dragging, and only then do the tabs give way; they share the row again once the pointer leaves them or the window is resized.
+  The modules' status bar items show nowhere, and F6 passes over the missing bar.
 - The View menu lists every panel the layout button lists, each view without instances, in the same order and checked while it is open, so opening or closing a panel anywhere changes the check in both.
   They stand under the docks' rows, in a submenu, Panels, or in View itself, as the shared setting `desktop.viewPanels`, Panels in the View menu, chooses: `Submenu`, the default, or `List`.
 - On Windows and Linux the menus show at the start of the window row, as a menu bar or a menu button, or not at all, as the shared setting `desktop.menuBar` chooses.
@@ -331,7 +341,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   These names are public; they are, place by place:
   - `desktop.file`: `desktop.new` and `desktop.close`, and on Windows and Linux `desktop.quit`.
   - `desktop.edit`, on Windows and Linux, since macOS gives its own Edit menu: `desktop.editing`.
-  - `desktop.view`: `desktop.search`, `desktop.modules`, `desktop.docks` with the docks' switches, `desktop.maximizeDock`, `desktop.viewPanels` with the panels, `desktop.bottomDock`, `desktop.groups`, `desktop.viewToolbars` and `desktop.layout`.
+  - `desktop.view`: `desktop.search`, `desktop.modules`, `desktop.notifications`, `desktop.docks` with the docks' switches, `desktop.maximizeDock`, `desktop.viewPanels` with the panels, `desktop.bottomDock`, `desktop.groups`, `desktop.viewToolbars` and `desktop.layout`.
   - `desktop.help`: `desktop.support`, and on Windows and Linux `desktop.updates` and `desktop.about`.
   - The macOS application menu, `desktop.app`: `desktop.updates`, `desktop.settings` and `desktop.commandLine`.
   - `desktop.tab`: `desktop.tabArrange`, `desktop.tabToolbars` and `desktop.tabClose`; its submenus `desktop.tabMoveTo`, `desktop.tabSplit` and `desktop.tabDock`: `desktop.tabDestinations`, `desktop.tabSplitEdges` and `desktop.tabDockSides`.

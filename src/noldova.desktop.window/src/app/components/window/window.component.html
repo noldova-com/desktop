@@ -20,7 +20,11 @@ LICENSE file in the root directory of this source tree.
 } @else {
   <nol-startup />
 }
-<nol-status-bar />
+@if (hasStatusBar) {
+  <nol-status-bar />
+} @else {
+  <div class="nol-window-foot"></div>
+}
 <nol-toasts />
 <nol-page-full-screen-notice />
 <nol-field-menu />

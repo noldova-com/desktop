@@ -17,6 +17,7 @@ import { CoverSize } from "../../models/cover-size.js";
 import { AppearanceSettingsService } from "../../services/appearance-settings.service.js";
 import { SpellingService } from "../../services/spelling.service.js";
 import { CloseCheckService } from "../../services/close-check.service.js";
+import { BuildTokens } from "../../models/build-tokens.js";
 import { ClosingService } from "../../services/closing.service.js";
 import { DialogCoverService } from "../../services/dialog-cover.service.js";
 import { FontWarmUpService } from "../../services/font-warm-up.service.js";
@@ -47,7 +48,8 @@ import { Resources } from "../../../resources.js";
   styleUrl: "./window.component.css",
   host: {
     "[class.nol-window-see-through]": "translucency.isTranslucent()",
-    "[class.nol-window-faded]": "translucency.isFaded()"
+    "[class.nol-window-faded]": "translucency.isFaded()",
+    "[class.nol-window-without-status-bar]": "!hasStatusBar"
   }
 })
 export class WindowComponent {
@@ -62,6 +64,7 @@ export class WindowComponent {
   private openedFocus: HTMLElement | null = null;
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly hasStatusBar: boolean = inject(BuildTokens.statusBar);
   protected readonly startup: StartupService = inject(StartupService);
   protected readonly cover: DialogCoverService = inject(DialogCoverService);
   protected readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
