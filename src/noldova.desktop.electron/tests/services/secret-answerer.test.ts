@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Event, Failure, FailureCode, Response, SecretAction, SecretCommand, ShellEvents } from "@noldova/desktop.protocol";
 
@@ -20,7 +20,6 @@ import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import { FakeRuntimeConnection } from "../fixtures/fake-runtime-connection.fixture.js";
 import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.js";
 import { FakeSecretStorageHost } from "../fixtures/fake-secret-storage-host.fixture.js";
-import { KeyringBackendFixture } from "../fixtures/keyring-backend.fixture.js";
 import { SecretKeyProfileFixture } from "../fixtures/secret-key-profile.fixture.js";
 import { StartedMainProcessFixture } from "../fixtures/started-main-process.fixture.js";
 import { ProtectedStorage } from "../../src/services/protected-storage.js";
@@ -162,21 +161,21 @@ export class SecretAnswererTests {
   }
 
   @TestMethod
-  public async refusesLinuxsFallbackTextKeyButNotTheBackendNameElsewhere(): Promise<void> {
+  @TestData("linux", "basic_text")
+  @TestData("linux", "unknown")
+  @TestData("linux", "kwallet6")
+  @TestData("win32", "unknown")
+  @TestData("darwin", "unknown")
+  public async savesASecretWithTheSystemsKeyWhateverNameTheBackendHas(platform: string, backend: string): Promise<void> {
     await SecretKeyProfileFixture.useAsync(async profile => {
       await profile.writeAsync();
-      const answers: JsonValue[] = [];
-      const keyrings = [new KeyringBackendFixture("linux", "basic_text"), new KeyringBackendFixture("linux", "unknown"), new KeyringBackendFixture("linux", "kwallet6"),
-        new KeyringBackendFixture("win32", "unknown"), new KeyringBackendFixture("darwin", "unknown")];
-      for (const keyring of keyrings) {
-        const { electron, launcher, connection } = await SecretAnswererTests.startAsync(keyring.platform);
-        electron.app.sessionData = profile.folder;
-        electron.safeStorage.backend = keyring.backend;
-        const answer = await this.commandAsync(launcher, connection, SecretAction.Encrypt, "s3cret");
-        answers.push(answer["failure"] ?? "sealed");
-      }
+      const { electron, launcher, connection } = await SecretAnswererTests.startAsync(platform);
+      electron.app.sessionData = profile.folder;
+      electron.safeStorage.backend = backend;
 
-      Assert.areEqual("Unprotected,Unprotected,sealed,sealed,sealed", answers.join(","));
+      const answer = await this.commandAsync(launcher, connection, SecretAction.Encrypt, "s3cret");
+
+      Assert.areEqual("sealed", answer["failure"] ?? "sealed");
     });
   }
 
@@ -208,10 +207,10 @@ export class SecretAnswererTests {
     electron.safeStorage.isAvailable = false;
     const noKeyring = await this.commandAsync(launcher, connection, SecretAction.Decrypt, sealed);
     electron.safeStorage.isAvailable = true;
-    electron.safeStorage.backend = "basic_text";
+    electron.safeStorage.hasFixedKey = true;
     const fallback = await this.commandAsync(launcher, connection, SecretAction.Decrypt, sealed);
     const refused = electron.safeStorage.decrypted.length;
-    electron.safeStorage.backend = "gnome_libsecret";
+    electron.safeStorage.hasFixedKey = false;
     const opened = await this.commandAsync(launcher, connection, SecretAction.Decrypt, sealed);
 
     Assert.areEqual(JSON.stringify({ call: 1, failure: "Unprotected" }), JSON.stringify(noKeyring));

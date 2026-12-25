@@ -101,12 +101,12 @@ export class WebViewSessionStoreTests {
   }
 
   @TestMethod
-  @TestData("linux", true, "basic_text")
-  @TestData("win32", false, "unknown")
-  public async keepsNothingAndLogsItOnceWhereTheSystemProtectsNoSecrets(platform: string, isAvailable: boolean, backend: string): Promise<void> {
+  @TestData("linux", true, true)
+  @TestData("win32", false, false)
+  public async keepsNothingAndLogsItOnceWhereTheSystemProtectsNoSecrets(platform: string, isAvailable: boolean, hasFixedKey: boolean): Promise<void> {
     await WebViewSessionStoreTests.runAsync(async harness => {
       harness.storage.isAvailable = isAvailable;
-      harness.storage.backend = backend;
+      harness.storage.hasFixedKey = hasFixedKey;
       const store = harness.create(platform);
       await store.writeAsync(harness.profile("main"), WebViewSessionStoreTests.key(), WebViewSessionStoreTests.session("https://example.com/"));
 
