@@ -14,6 +14,7 @@ import type { ProcessPresence } from "@noldova/desktop.runtime";
 import type { IDiskFiles } from "./i-disk-files.js";
 import type { IProgramHost } from "./i-program-host.js";
 import type { IMainProcessFiles } from "./i-main-process-files.js";
+import type { IProfileFolderHost } from "./i-profile-folder-host.js";
 
 export interface IMainProcessEnvironment {
   readonly argv: readonly string[];
@@ -31,6 +32,7 @@ export interface IMainProcessEnvironment {
   readonly programs: IProgramHost;
   readonly files: IMainProcessFiles;
   readonly diskFiles: IDiskFiles;
+  readonly profiles: IProfileFolderHost;
   readonly presence: Pick<ProcessPresence, "stampAsync" | "isRunningAsync">;
   readonly isTerminal: boolean;
 
