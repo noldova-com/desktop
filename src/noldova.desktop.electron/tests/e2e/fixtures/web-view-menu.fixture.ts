@@ -25,6 +25,7 @@ import { ViewPressFixture } from "./view-press.fixture.ts";
 export class WebViewMenuFixture {
   private static readonly HOST: string = "127.0.0.1";
   private static readonly HELD_PATH: string = "/held";
+  private static readonly SENT_PATH: string = "/sent";
   private static readonly IMAGE: Buffer = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
   private static readonly SOUND: Buffer = WebViewMenuFixture.createSound();
   private static readonly MENUS: string = "<!doctype html><title>Menus</title><body style=\"margin:0\">"
@@ -59,6 +60,8 @@ export class WebViewMenuFixture {
       + "<a href=\"/next\"><img src=\"/garden.svg\" style=\"position:absolute;left:12px;top:40px;width:96px;height:64px\"></a>"
       + "<p id=\"words\" style=\"position:absolute;left:124px;top:40px;width:190px;margin:0\">Roses like the morning sun</p>"
       + "<input id=\"field\" style=\"position:absolute;left:124px;top:76px;width:180px;height:26px;box-sizing:border-box;font-size:14px\"></body>"],
+    ["/form", "<!doctype html><title>Form</title><body style=\"background:white\"><form method=\"post\" action=\"/sent\">"
+      + "<input name=\"note\" value=\"ideas\"></form></body>"],
     ["/empty", "<!doctype html><title>Empty</title>"]
   ]);
 
@@ -69,12 +72,16 @@ export class WebViewMenuFixture {
   private readonly events: JSHandle<unknown[]>;
   private readonly view: string;
   private lastNumber: number = 0;
+  public readonly sent: string[];
   public readonly origin: string;
   public readonly otherOrigin: string;
 
-  private constructor(server: Server, held: ServerResponse[], mainProcess: MainProcessFixture, events: JSHandle<unknown[]>, view: string, port: number) {
+  private constructor(
+    server: Server, held: ServerResponse[], sent: string[], mainProcess: MainProcessFixture, events: JSHandle<unknown[]>, view: string, port: number
+  ) {
     this.server = server;
     this.held = held;
+    this.sent = sent;
     this.mainProcess = mainProcess;
     this.window = mainProcess.window;
     this.events = events;
@@ -87,14 +94,16 @@ export class WebViewMenuFixture {
     const window = mainProcess.window;
     const view = window.locator("[data-fixture-content=pages-view-0]");
     const held: ServerResponse[] = [];
-    const server = await WebViewMenuFixture.startServerAsync(held);
+    const sent: string[] = [];
+    const server = await WebViewMenuFixture.startServerAsync(held, sent);
     try {
       await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
       await CommandSearchFixture.searchAsync(window, command);
       await window.keyboard.press("Enter");
       await expect(window.locator("[data-fixture-content=pages-view-1]")).toHaveAttribute("data-view", /./);
       const id = await view.getAttribute("data-view") ?? String.empty;
-      const menus = new WebViewMenuFixture(server, held, mainProcess, await WebViewMenuFixture.listenAsync(window), id, WebViewMenuFixture.portOf(server));
+      const events = await WebViewMenuFixture.listenAsync(window);
+      const menus = new WebViewMenuFixture(server, held, sent, mainProcess, events, id, WebViewMenuFixture.portOf(server));
       await PageBridgeFixture.payloadAsync(window, "pages.allow", [menus.origin, menus.otherOrigin]);
       await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${menus.origin}/menus` });
       await expect(view).toHaveText("Menus");
@@ -298,7 +307,7 @@ export class WebViewMenuFixture {
     });
   }
 
-  private static async startServerAsync(held: ServerResponse[]): Promise<Server> {
+  private static async startServerAsync(held: ServerResponse[], sent: string[]): Promise<Server> {
     const server = createServer((request, response) => {
       const page = WebViewMenuFixture.PAGES.get(request.url ?? String.empty);
       if (!Object.isUndefined(page))
@@ -311,6 +320,9 @@ export class WebViewMenuFixture {
         response.writeHead(200, { "Content-Type": "audio/wav", "Content-Length": WebViewMenuFixture.SOUND.length }).end(WebViewMenuFixture.SOUND);
       else if (request.url === WebViewMenuFixture.HELD_PATH)
         held.push(response);
+      else if (request.url === WebViewMenuFixture.SENT_PATH && request.method === "POST")
+        request.on("data", part => sent.push(String(part))).on("end", () => response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" })
+          .end(`<!doctype html><title>Sent ${sent.length}</title><body style="background:white">Thank you.</body>`));
       else
         response.writeHead(404).end();
     });

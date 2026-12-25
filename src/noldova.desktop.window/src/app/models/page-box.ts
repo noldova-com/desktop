@@ -30,7 +30,15 @@ export class PageBox {
   }
 
   public get title(): string {
-    return Resources.formatPageBoxTitle(this.host, this.kind !== PageBoxKind.Message);
+    return this.isSendAgain ? Resources.formatSendAgainTitle(this.host) : Resources.formatPageBoxTitle(this.host, this.kind !== PageBoxKind.Message);
+  }
+
+  public get words(): string {
+    return this.isSendAgain ? Resources.sendAgainText : this.text;
+  }
+
+  public get isSendAgain(): boolean {
+    return this.kind === PageBoxKind.SendAgain;
   }
 
   public static fromJson(json: JsonReader): PageBox {

@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
+import { MediaFixture } from "./fixtures/media.fixture.ts";
 import { TabDragFixture } from "./fixtures/tab-drag.fixture.ts";
 import { WebViewBoxFixture } from "./fixtures/web-view-box.fixture.ts";
 
@@ -238,4 +239,49 @@ test("a pop-up's alert and confirm wait in the system's message box that names i
   expect(await boxes.readPopUpBoxesAsync()).toEqual([`${boxes.site} asks: Now?`, `${boxes.site} asks: Go on?`, "ended"]);
   await boxes.closePopUpAsync();
   expect(mainProcess.acceptFailures(/^main: \S+ Web view \d+ opened a pop-up for a page's popup request on the person's press$/)).toHaveLength(1);
+});
+
+test("Reload on the page of a sent form asks first, and sends the form again only after the person's yes", async ({ mainProcess }) => {
+  const window = mainProcess.window;
+  await using boxes = await WebViewBoxFixture.openAsync(mainProcess);
+  const menus = boxes.menus;
+  const question = `Send the form to ${boxes.site} again?`;
+  const text = "This page came from a form you sent. If you load it again, the same data is sent again. That could place an order twice, for example.";
+  await boxes.navigateAsync("/form");
+  await expect.poll(() => boxes.readLoadsAsync()).toEqual(["/form"]);
+  await expect.poll(() => menus.readAsync("document.title")).toBe("Form");
+  await menus.readAsync("void document.forms[0].submit()");
+  await expect.poll(() => boxes.readLoadsAsync()).toEqual(["/form", "/sent"]);
+  await expect.poll(() => menus.readAsync("document.title")).toBe("Sent 1");
+  await window.locator("[data-fixture-content=pages-content]").evaluate(t => t.style.height = "320px");
+  await expect.poll(() => menus.readAsync("innerHeight")).toBe(320);
+
+  await boxes.reloadAsync();
+  await boxes.expectBoxAsync(question, text);
+  await expect(boxes.box.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+  for (const scheme of ["light", "dark"] as const) {
+    await MediaFixture.emulateAsync(window, { colorScheme: scheme });
+    await expect.poll(() => window.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe(scheme);
+    await mainProcess.checkpointAsync(`web-view-form-again-${scheme}`);
+  }
+  await boxes.pressAsync("Cancel");
+  expect(menus.sent).toEqual(["note=ideas"]);
+  expect(await menus.readAsync("document.title")).toBe("Sent 1");
+
+  await boxes.reloadAsync();
+  await boxes.expectBoxAsync(question, text);
+  await boxes.pressAsync("Send again");
+  await expect.poll(() => boxes.readLoadsAsync()).toEqual(["/form", "/sent", "/sent"]);
+  await expect.poll(() => menus.readAsync("document.title")).toBe("Sent 2");
+  expect(menus.sent).toEqual(["note=ideas", "note=ideas"]);
+
+  await boxes.reloadAsync();
+  await boxes.expectBoxAsync(question, text);
+  await boxes.navigateAsync("/empty");
+  await expect.poll(() => boxes.readLoadsAsync()).toEqual(["/form", "/sent", "/sent", "/empty"]);
+  await expect(boxes.box).toHaveCount(0);
+  await boxes.reloadAsync();
+  await expect.poll(() => boxes.readLoadsAsync()).toEqual(["/form", "/sent", "/sent", "/empty", "/empty"]);
+  await expect(boxes.box).toHaveCount(0);
+  expect(menus.sent).toHaveLength(2);
 });

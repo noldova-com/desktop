@@ -8,10 +8,12 @@
 
 import "@noldova/context.core";
 
+import { WebViewBoxKind } from "../enums/web-view-box-kind.js";
 import { WebViewBoxLoad } from "../enums/web-view-box-load.js";
 import { WebViewBoxOutcome } from "../enums/web-view-box-outcome.js";
 import type { IWebViewBoxRequest } from "../interfaces/i-web-view-box-request.js";
 import { OpenWebViewBox } from "../models/open-web-view-box.js";
+import { SendAgainRequest } from "../models/send-again-request.js";
 import { WebViewBox } from "../models/web-view-box.js";
 import { Resources } from "../resources.js";
 
@@ -54,29 +56,33 @@ export class WebViewBoxes {
   public ask(request: IWebViewBoxRequest, pageOrigin: string | null, isAllowed: boolean, answer: (isAccepted: boolean, text: string) => void): void {
     if (!isAllowed || !WebViewBoxes.isFromPage(request, pageOrigin) || !Object.isNull(this.open) || this.isSilenced || this.isLeaving || this.isClosed)
       return this.refuse(request.origin, answer);
-    this.lastId += 1;
-    const open = new OpenWebViewBox(new WebViewBox(this.lastId, request, pageOrigin, this.shownCount > 0), request.origin, answer);
-    this.open = open;
-    this.waitAsync(Resources.webViewBoxShownMilliseconds, open.confirmed.signal).then(() => {
-      if (this.open === open)
-        this.end();
-    }, () => undefined);
-    this.show(open.box);
+    this.present(request, pageOrigin, this.shownCount > 0, answer);
+  }
+
+  public askToSendAgainAsync(pageOrigin: string | null): Promise<boolean> {
+    this.end();
+    if (this.isClosed)
+      return Promise.resolve(false);
+    return new Promise(resolve => this.present(new SendAgainRequest(pageOrigin), pageOrigin, false, resolve));
   }
 
   public receive(id: number, outcome: WebViewBoxOutcome, text: string, stops: boolean): boolean {
     const open = this.open;
     if (Object.isNull(open) || open.box.id !== id)
       return false;
+    const isPages = open.box.kind !== WebViewBoxKind.SendAgain;
     if (outcome === WebViewBoxOutcome.Shown) {
-      this.shownCount += open.isShown ? 0 : 1;
+      this.shownCount += open.isShown || !isPages ? 0 : 1;
       open.isShown = true;
       open.confirmed.abort();
       return true;
     }
     if (outcome === WebViewBoxOutcome.Hidden) {
       this.release(open);
-      this.refuse(open.origin, open.answer);
+      if (isPages)
+        this.refuse(open.origin, open.answer);
+      else
+        open.answer(false, String.empty);
       return true;
     }
     if (!open.isShown)
@@ -156,6 +162,17 @@ export class WebViewBoxes {
   public close(): void {
     this.isClosed = true;
     this.end();
+  }
+
+  private present(request: IWebViewBoxRequest, pageOrigin: string | null, offersStop: boolean, answer: (isAccepted: boolean, text: string) => void): void {
+    this.lastId += 1;
+    const open = new OpenWebViewBox(new WebViewBox(this.lastId, request, pageOrigin, offersStop), request.origin, answer);
+    this.open = open;
+    this.waitAsync(Resources.webViewBoxShownMilliseconds, open.confirmed.signal).then(() => {
+      if (this.open === open)
+        this.end();
+    }, () => undefined);
+    this.show(open.box);
   }
 
   private release(open: OpenWebViewBox): void {

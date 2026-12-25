@@ -163,6 +163,15 @@ describe("PageBoxComponent", () => {
     expect(document.activeElement).toBe(button(plain, "Accept"));
   });
 
+  it("starts at Cancel when it's told to and there is one", async () => {
+    const alone = await renderAsync({ startsAtCancel: true, takesFocus: true });
+    const accepts = document.activeElement === button(alone, "Accept");
+    box.destroy();
+    const element = await renderAsync({ startsAtCancel: true, takesFocus: true, cancelLabel: "Cancel" });
+
+    expect([accepts, document.activeElement === button(element, "Cancel")]).toEqual([true, true]);
+  });
+
   it("answers a real press of its button by pointer and by key", async () => {
     const element = await renderAsync({ cancelLabel: "Cancel", takesFocus: true });
     await userEvent.click(button(element, "Cancel"));

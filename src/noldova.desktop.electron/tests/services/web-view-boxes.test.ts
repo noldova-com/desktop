@@ -233,6 +233,43 @@ export class WebViewBoxesTests {
     Assert.areEqual(0, this.clock.pending);
   }
 
+  @TestMethod
+  @TestData(WebViewBoxOutcome.Accepted, true)
+  @TestData(WebViewBoxOutcome.Dismissed, false)
+  @TestData(WebViewBoxOutcome.Hidden, false)
+  public async asksWhetherToSendAFormAgainThoughThePageMayShowNoBoxesAndSaysNothingOfItToThePage(outcome: WebViewBoxOutcome, expected: boolean): Promise<void> {
+    this.silence();
+    const asked = this.boxes.askToSendAgainAsync(WebViewBoxesTests.PAGE);
+    const box = JSON.stringify(this.shown.at(-1)?.toJson());
+    this.boxes.receive(3, WebViewBoxOutcome.Shown, String.empty, false);
+    this.boxes.receive(3, outcome, String.empty, false);
+    const isSent = await asked;
+    this.ask();
+
+    Assert.areEqual(expected, isSent);
+    Assert.areEqual(JSON.stringify({ id: 3, kind: "SendAgain", host: "example.com", text: "", preset: "", offersStop: false }), box);
+    Assert.areEqual("true |true |false ", this.answers.join("|"));
+    Assert.areEqual("https://example.com", this.refused.join(","));
+  }
+
+  @TestMethod
+  public async endsThePagesBoxAndAnEarlierQuestionBeforeItAsksAndCountsNoQuestionAsThePagesBox(): Promise<void> {
+    this.ask();
+    const first = this.boxes.askToSendAgainAsync(null);
+    const second = this.boxes.askToSendAgainAsync(null);
+    this.boxes.receive(3, WebViewBoxOutcome.Shown, String.empty, false);
+    this.boxes.receive(3, WebViewBoxOutcome.Accepted, String.empty, false);
+    this.ask();
+    const offersStop = this.shown.at(-1)?.offersStop;
+    this.boxes.close();
+    const closed = await this.boxes.askToSendAgainAsync(null);
+
+    Assert.areEqual("false,true,false", [await first, await second, closed].join(","));
+    Assert.areEqual("1,2,4", this.hidden.join(","));
+    Assert.areEqual(false, offersStop);
+    Assert.areEqual(4, this.shown.length);
+  }
+
   private ask(request: IWebViewBoxRequest = new WebViewBoxRequestFixture(), page: string | null = WebViewBoxesTests.PAGE): void {
     this.boxes.ask(request, page, true, (isAccepted, text) => this.answers.push(`${isAccepted} ${text}`));
   }

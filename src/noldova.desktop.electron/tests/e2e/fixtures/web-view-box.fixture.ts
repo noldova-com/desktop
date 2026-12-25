@@ -83,7 +83,7 @@ export class WebViewBoxFixture {
     await expect(this.box.locator(".nol-page-box-text")).toHaveText(text);
   }
 
-  public async pressAsync(name: "OK" | "Cancel"): Promise<void> {
+  public async pressAsync(name: "OK" | "Cancel" | "Send again"): Promise<void> {
     const button = this.box.getByRole("button", { name, exact: true });
     await expect(async () => {
       if (await button.count() > 0)

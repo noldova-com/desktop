@@ -202,6 +202,8 @@ export class OpenWebView implements IWebViewPressTarget {
   private keptScroll: ScrollPosition | null = null;
   private pendingScroll: { readonly guest: IWebViewContents; readonly scroll: ScrollPosition; readonly url: string | null; readonly count: number; readonly inputs: number } | null = null;
   private documentCount: number = 0;
+  private isFormPage: boolean = false;
+  private isFormSentAgain: boolean = false;
   private pageLoad: IWebViewRequest | null = null;
   private answeredPage: number | null = null;
   private readonly answering: Set<number> = new Set();
@@ -718,12 +720,19 @@ export class OpenWebView implements IWebViewPressTarget {
           return this.actOnNewPageAsync(action, policy, isPersons);
         if (!leaves)
           return OpenWebView.refused(url);
+        const isFormLoading = this.isFormPage && !this.isNavigating && contents.isLoading();
         this.navigationCount += 1;
         this.startLoad(contents, isPersons, () => {
           this.loadingPolicy = policy;
           this.local.expect(url, policy);
           contents.reload();
         });
+        if (!isFormLoading && contents.isLoading())
+          return OpenWebView.started();
+        this.endUnstartedLoad(contents);
+        if (this.isControlAsked && !isPersons)
+          return OpenWebView.noHistory();
+        void this.sendFormAgainAsync(contents, url, policy, isPersons);
         return OpenWebView.started();
       }
       default:
@@ -735,6 +744,36 @@ export class OpenWebView implements IWebViewPressTarget {
         contents.stop();
         return OpenWebView.started();
     }
+  }
+
+  private async sendFormAgainAsync(guest: IWebViewContents, url: string, policy: WebViewNavigationPolicy, isPersons: boolean): Promise<void> {
+    const documents = this.documentCount;
+    const isStillShown = (): boolean => this.isBound(guest) && !guest.isDestroyed() && this.documentCount === documents && guest.getURL() === url;
+    if (!await this.boxes.askToSendAgainAsync(guest.readOrigin()) || !isStillShown())
+      return;
+    const leaves = await this.leavesAsync(guest, url, policy, isPersons, null);
+    if (!leaves || !isStillShown())
+      return this.endUnstartedLoad(guest);
+    this.navigationCount += 1;
+    this.startLoad(guest, false, () => {
+      this.isFormSentAgain = isPersons;
+      guest.executeJavaScriptInIsolatedWorld(Resources.scrollBackWorld, [{ code: Resources.reloadScript }]).catch((error: unknown) => {
+        if (this.documentCount !== documents || this.isNavigating)
+          return;
+        this.log(Resources.formatWebViewFormNotSentAgain(this.info.id, String(error)));
+        this.endUnstartedLoad(guest);
+      });
+    });
+  }
+
+  private endUnstartedLoad(guest: IWebViewContents): void {
+    if (!this.isBound(guest) || guest.isDestroyed())
+      return;
+    this.isFormSentAgain = false;
+    this.endNavigation();
+    this.local.endLoad();
+    this.stayBoxes();
+    this.focus.noteStop(guest);
   }
 
   public async sendAsync(call: number, method: string, params: JsonObject, timeoutMilliseconds: number): Promise<WebViewAnswered> {
@@ -1410,6 +1449,8 @@ export class OpenWebView implements IWebViewPressTarget {
       if (Object.isNull(this.popUp))
         this.popUpAddresses.clear();
       this.documentCount += 1;
+      this.isFormPage = this.pageLoad?.method === Resources.postMethod;
+      this.isFormSentAgain = false;
       this.refusals.forgetHeld();
       this.downloads.noteDocument(guest.getURL());
       this.permissions.noteDocument(guest.getURL(), () => guest.readHistory());
@@ -2088,7 +2129,9 @@ export class OpenWebView implements IWebViewPressTarget {
       return;
     const pressed = this.pressedLink;
     const local = this.local.findNavigation(navigation);
+    const isSentAgain = this.isFormSentAgain && navigation.url === guest.getURL();
     if (navigation.isMainFrame) {
+      this.isFormSentAgain = false;
       this.lastPress = undefined;
       this.pressedLink = null;
       if (this.askedLoad?.outlasts(navigation.url, this.inputCount) !== true)
@@ -2101,7 +2144,7 @@ export class OpenWebView implements IWebViewPressTarget {
       if (navigation.isMainFrame) {
         this.loadingPolicy = this.policy;
         const isFromLink = pressed === navigation.url && this.hasLinkPress() && !Object.isNull(navigation.frame) && navigation.initiator?.frameTreeNodeId === navigation.frame.frameTreeNodeId;
-        this.boxes.notePageLoad(isFromLink && !this.isControlAsked);
+        this.boxes.notePageLoad((isSentAgain || isFromLink) && !this.isControlAsked);
         if (isFromLink)
           this.emit(WebViewEventKind.LinkPressed, { [Resources.addressField]: pressed });
       }
