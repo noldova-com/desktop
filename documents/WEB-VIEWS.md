@@ -684,6 +684,11 @@ A module whose `webViews.json` has `"browser": { "name": "SampleBrowser", "versi
 - The engine keeps the user agent of pop-ups and of scripts in shared workers once for the whole app.
   So in an app where several modules open web views and one of them names a browser, the pop-ups and shared workers of all of them present the browser named by the module that last opened a view; everything else keeps to its own module's.
 
+`navigator.languages` holds the app's language and then the system's preferred ones, in pages, frames and workers alike.
+On Linux, where the system names no language, as with the locale `C.UTF-8`, `C` or `POSIX`, a page gets `en-US` and `en`, as in other Chromium browsers.
+The engine would list such a locale as a language, such as `c`, so the main process sets `LANGUAGE` to `en_US` for itself then, once its launch settings hold the environment for the runtime.
+A stated limit: a locale with a modifier, such as `sr_RS@latin`, still adds `sr-RS@latin` beside `sr-RS` and `sr`.
+
 The client hints, `Sec-CH-UA` and the headers beside it and `navigator.userAgentData`, come from the engine and are the same with and without a named browser, as measured on Linux, macOS and Windows with Chromium 156:
 
 | Hint | What it says |
