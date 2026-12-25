@@ -1216,7 +1216,8 @@ It covers only that view's page, below the address and beside everything else in
 - OK and Cancel take no press in the first half second, neither a click nor a key, so a click the person meant for the page answers nothing.
   Enter in the field of a `prompt()` is OK, and Escape is Cancel.
 - From the second box of a page on, it offers "Don't show more boxes from this page".
-  The choice is for the whole view and all three kinds, until the person loads a page themselves, with Reload, Back, an address or a link they press.
+  The choice is for the whole view and all three kinds, until the person loads a page themselves, with Reload, Back, Forward, a link they press or an address.
+  An address counts only when the module says the person asked for it, with `countsAsPress`.
 - A page in full screen leaves it before its box shows, and doesn't go back by itself.
 - A view keeps one box at a time.
   Closing the view, Reload, Back and another address always work while a box is open: the page gets "no" for it first, and shows no other box until the next page is there.

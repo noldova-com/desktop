@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 
+import { WebViewBoxLoad } from "../enums/web-view-box-load.js";
 import { WebViewBoxOutcome } from "../enums/web-view-box-outcome.js";
 import type { IWebViewBoxRequest } from "../interfaces/i-web-view-box-request.js";
 import { OpenWebViewBox } from "../models/open-web-view-box.js";
@@ -28,7 +29,7 @@ export class WebViewBoxes {
   private isPersonsLoad: boolean = false;
   private isLeaving: boolean = false;
   private move: string | null = null;
-  private isLoading: boolean = false;
+  private load: WebViewBoxLoad = WebViewBoxLoad.None;
   private isClosed: boolean = false;
   private refusals: number = 0;
   private lastRefusal: number | null = null;
@@ -44,6 +45,10 @@ export class WebViewBoxes {
 
   public get isAway(): boolean {
     return this.isLeaving;
+  }
+
+  public get mayStillLeave(): boolean {
+    return this.load === WebViewBoxLoad.FrameEnded;
   }
 
   public ask(request: IWebViewBoxRequest, pageOrigin: string | null, isAllowed: boolean, answer: (isAccepted: boolean, text: string) => void): void {
@@ -96,7 +101,7 @@ export class WebViewBoxes {
   public leave(isPersons: boolean, move: string | null): void {
     this.isLeaving = true;
     this.move = move;
-    this.isLoading = false;
+    this.load = WebViewBoxLoad.None;
     this.isPersonsLoad = isPersons;
     this.end();
   }
@@ -105,10 +110,19 @@ export class WebViewBoxes {
     return url === this.move;
   }
 
+  public noteHistoryMove(): void {
+    this.load = WebViewBoxLoad.History;
+  }
+
+  public noteFrameStart(): void {
+    if (this.load === WebViewBoxLoad.History)
+      this.load = WebViewBoxLoad.Frame;
+  }
+
   public stay(): void {
     this.isLeaving = false;
     this.move = null;
-    this.isLoading = false;
+    this.load = WebViewBoxLoad.None;
     this.isPersonsLoad = false;
   }
 
@@ -117,12 +131,16 @@ export class WebViewBoxes {
   }
 
   public noteStart(): void {
-    this.isLoading = true;
+    this.load = WebViewBoxLoad.Page;
   }
 
   public noteStop(): void {
-    if (this.isLoading)
-      this.stay();
+    const ended = this.load;
+    if (ended !== WebViewBoxLoad.Page && ended !== WebViewBoxLoad.Frame)
+      return;
+    this.stay();
+    if (ended === WebViewBoxLoad.Frame)
+      this.load = WebViewBoxLoad.FrameEnded;
   }
 
   public noteDocument(): void {

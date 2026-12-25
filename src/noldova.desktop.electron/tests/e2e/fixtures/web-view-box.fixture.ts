@@ -101,7 +101,32 @@ export class WebViewBoxFixture {
   }
 
   public async reloadAsync(): Promise<void> {
-    await PageBridgeFixture.evaluateAsync(this.mainProcess.window, (t, id) => t.actOnWebView("pages", id, "Reload"), this.view);
+    await this.actAsync("Reload");
+  }
+
+  public async actAsync(action: "Reload" | "Back" | "Forward"): Promise<void> {
+    await PageBridgeFixture.evaluateAsync(this.mainProcess.window, (t, [id, name]) => t.actOnWebView("pages", id, name), [this.view, action] as const);
+  }
+
+  public async followFrameLinkAsync(address: string): Promise<void> {
+    await this.menus.readAsync(`{
+      const frame = document.getElementById("other");
+      frame.setAttribute("style", "position:absolute;left:0;top:0;width:90px;height:24px;border:0;z-index:1;background:white");
+      const link = frame.contentDocument.createElement("a");
+      link.href = ${JSON.stringify(address)};
+      link.textContent = "Go on";
+      link.style = "position:absolute;left:0;top:0;width:90px;height:24px";
+      frame.contentDocument.body.replaceChildren(link);
+    }`);
+    await expect(async () => {
+      if (await this.readFrameAddressAsync() !== address)
+        await this.menus.clickAsync(20, 10, "left");
+      expect(await this.readFrameAddressAsync()).toBe(address);
+    }).toPass({ timeout: 10_000 });
+  }
+
+  public readFrameAddressAsync(): Promise<unknown> {
+    return this.menus.readAsync("document.getElementById(\"other\").contentWindow.location.href");
   }
 
   public async controlAsync(isControlled: boolean): Promise<void> {
@@ -115,6 +140,11 @@ export class WebViewBoxFixture {
   public readProcessAsync(): Promise<number | null> {
     return this.mainProcess.application.evaluate(({ webContents }) =>
       webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0]?.getOSProcessId() ?? null);
+  }
+
+  public isLoadingAsync(): Promise<boolean> {
+    return this.mainProcess.application.evaluate(({ webContents }) =>
+      webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0]?.isLoading() === true);
   }
 
   public countDialogListenersAsync(): Promise<readonly number[]> {

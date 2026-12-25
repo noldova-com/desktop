@@ -6067,6 +6067,11 @@ export interface IWindowNavigation {
    * Whether the navigation stays in the same document, such as a change of the URL's fragment.
    */
   readonly isSameDocument: boolean;
+
+  /**
+   * The frame that started the navigation, such as the frame itself or its parent, or `null` when no frame did.
+   */
+  readonly initiator?: IWebViewFrame | null;
 }
 
 /**

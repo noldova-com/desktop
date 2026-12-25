@@ -1991,6 +1991,7 @@ export class OpenWebView implements IWebViewPressTarget {
       return OpenWebView.refused(url);
     this.isCrashed = false;
     this.navigationCount += 1;
+    this.boxes.noteHistoryMove();
     this.startLoad(guest, isPersons, () => {
       this.loadingPolicy = policy;
       this.local.expect(url, policy);
@@ -2151,10 +2152,14 @@ export class OpenWebView implements IWebViewPressTarget {
     }
     if (this.isBound(guest) && navigation.isMainFrame && !navigation.isSameDocument) {
       this.isNavigating = true;
+      if (this.boxes.mayStillLeave && Object.isNullOrUndefined(navigation.initiator))
+        this.leaveBoxes(false, null);
       this.boxes.noteStart();
       this.noteLeave();
       this.focus.noteStart(guest, navigation.url);
     }
+    if (this.isBound(guest) && !navigation.isMainFrame && Object.isNullOrUndefined(navigation.initiator))
+      this.boxes.noteFrameStart();
     if (this.isBound(guest) && navigation.isMainFrame && !navigation.isSameDocument && OpenWebView.isSourceDocument(navigation.url))
       this.answerInOrder(guest, null, () => this.emitRefusedNavigation(navigation.url, false, false));
   }

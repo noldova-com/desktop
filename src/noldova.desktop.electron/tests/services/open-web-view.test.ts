@@ -3950,6 +3950,60 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(WebViewAction.Back, "frame", false, "kept shown")
+  @TestData(WebViewAction.Forward, "frame", false, "kept shown")
+  @TestData(WebViewAction.Back, "frame", true, "kept shown")
+  @TestData(WebViewAction.Back, "page's frame", false, "kept kept")
+  @TestData(WebViewAction.Back, "page's frame", true, "kept kept")
+  @TestData(WebViewAction.Back, "page, then frame", true, "kept shown")
+  @TestData(WebViewAction.Reload, "frame", false, "kept kept")
+  @TestData(WebViewAction.Reload, "frame", true, "kept kept")
+  public async showsAPagesBoxesAgainOnceTheHostsBackOrForwardMovedOnlyAFrame(action: WebViewAction, way: string, isSameDocument: boolean, expected: string): Promise<void> {
+    const harness = await OpenWebViewTests.openWithBoxAsync();
+    const { contents, open } = harness;
+    const initiator = way === "page's frame" ? new FakeWebViewFrame(2, "https://example.com") : null;
+    const shown: string[] = [];
+    const ask = (): void => {
+      const before = harness.boxes.length;
+      harness.askBox();
+      shown.push(harness.boxes.length > before ? "shown" : "kept");
+    };
+    contents.history = ["https://example.com/", "https://example.com/", "https://example.com/"];
+    contents.index = 1;
+
+    await open.actAsync(action);
+    if (way === "page, then frame")
+      contents.emit("did-start-navigation", { url: "https://example.com/", isMainFrame: true, isSameDocument: false, initiator: null });
+    contents.emit("did-start-navigation", { url: "https://example.com/frame", isMainFrame: false, isSameDocument, initiator });
+    ask();
+    contents.emit("did-stop-loading");
+    ask();
+
+    Assert.areEqual(expected, shown.join(" "));
+  }
+
+  @TestMethod
+  @TestData(false, "Box,BoxEnded,Box,BoxEnded")
+  @TestData(true, "Box,BoxEnded,Box,Box")
+  public async leavesThePageAgainWhenTheHostsBackStartsOnlyAfterThePageMovedItsFrame(isPages: boolean, expected: string): Promise<void> {
+    const harness = await OpenWebViewTests.openWithBoxAsync();
+    const { contents, open } = harness;
+    const first = "https://example.com/first";
+    contents.history = [first, "https://example.com/"];
+    contents.index = 1;
+
+    await open.actAsync(WebViewAction.Back, undefined, true);
+    contents.emit("did-start-navigation", { url: "https://example.com/frame#part", isMainFrame: false, isSameDocument: true });
+    contents.emit("did-stop-loading");
+    harness.askBox();
+    contents.emit("did-start-navigation", { url: first, isMainFrame: true, isSameDocument: false, initiator: isPages ? new FakeWebViewFrame(1, "https://example.com") : null });
+    open.answerBox(2, WebViewBoxOutcome.Hidden, String.empty, false);
+    harness.askBox();
+
+    Assert.areEqual(expected, harness.boxes.map(t => t.split(" ", 1).join(String.empty)).join(","));
+  }
+
+  @TestMethod
   @TestData("reload", true)
   @TestData("address", true)
   @TestData("same address", true)

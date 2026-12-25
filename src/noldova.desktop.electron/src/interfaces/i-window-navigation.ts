@@ -6,8 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { IWebViewFrame } from "./i-web-view-frame.js";
+
 export interface IWindowNavigation {
   readonly url: string;
   readonly isMainFrame: boolean;
   readonly isSameDocument: boolean;
+  readonly initiator?: IWebViewFrame | null;
 }

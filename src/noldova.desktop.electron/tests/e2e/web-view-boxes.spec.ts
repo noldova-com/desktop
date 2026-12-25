@@ -174,6 +174,24 @@ test("a page that refuses to be left at Reload or another address stays and stil
   await boxes.menus.readAsync("void (globalThis.onbeforeunload = null)");
 });
 
+test("a page still shows its boxes after Back or Forward moved only its frame, to another document or within the same one", async ({ mainProcess }) => {
+  await using boxes = await WebViewBoxFixture.openAsync(mainProcess);
+  const first = `${boxes.menus.origin}/empty`;
+  for (const next of [`${boxes.menus.origin}/fields`, `${first}#part`]) {
+    await boxes.followFrameLinkAsync(next);
+    for (const [action, address] of [["Back", first], ["Forward", next], ["Back", first]] as const) {
+      await boxes.actAsync(action);
+      await expect.poll(() => boxes.readFrameAddressAsync()).toBe(address);
+      await expect.poll(() => boxes.isLoadingAsync()).toBe(false);
+      await boxes.startAsync("confirm(\"Go on?\")");
+      await boxes.expectBoxAsync(`${boxes.site} asks`, "Go on?");
+      await boxes.pressAsync("OK");
+      await boxes.expectAnswerAsync(true);
+    }
+  }
+  expect(await boxes.readLoadsAsync()).toEqual([]);
+});
+
 test("a page in full screen leaves it before its box shows", async ({ mainProcess }) => {
   const window = mainProcess.window;
   await using boxes = await WebViewBoxFixture.openAsync(mainProcess);
