@@ -1292,6 +1292,7 @@ export class Resources {
   public static readonly fileGrantTaken: string = "The file grant is already given.";
   public static readonly fileGrantUnknown: string = "The file grant is unknown or has ended, or it was given to another module or page.";
   public static readonly grantedFileNotRegular: string = "The granted file is no longer a regular file, so it is not read.";
+  public static readonly grantedFileInUse: string = "The file is one of the app's own databases, so it is not read.";
   public static readonly grantedFileChanged: string = "The granted file changed or was replaced since it was granted, so it is not read.";
   public static readonly fileSharesNotFromApp: string = "Only the app's main process resolves a shared file.";
   public static readonly fileSharesNotFromPage: string = "A runtime part shares a file only while it answers a request from its window's page.";
@@ -2600,8 +2601,14 @@ export class Resources {
     return `Open ${productName} to use secrets on this machine: only its main process reaches this machine's secret store.`;
   }
 
-  public static formatSecretsUnprotected(productName: string): string {
-    return `This machine has no secret store that ${productName} can keep a secret in safely, such as a keyring on Linux, so nothing was saved.`;
+  public static formatSecretsUnprotected(productName: string, platform: string): string {
+    if (platform === Resources.windowsPlatform)
+      return "Nothing was saved. Windows couldn't protect it. Restart your computer, then try again.";
+    if (platform === Resources.macPlatform)
+      return `Nothing was saved. ${productName} keeps keys and sign-ins in your Mac's Keychain, and the Keychain doesn't answer. `
+        + `Unlock it, restart ${productName}, then try again.`;
+    return `Nothing was saved. ${productName} keeps keys and sign-ins in your system's keyring, and the keyring doesn't answer. `
+      + `Unlock it or set one up, restart ${productName}, then try again.`;
   }
 
   public static formatSecretUnreadable(productName: string, name: string): string {

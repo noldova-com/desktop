@@ -67,8 +67,9 @@ export class WebViewSessionsFixture {
   }
 
   public isProtectedAsync(): Promise<boolean> {
-    return this.mainProcess.application.evaluate(({ safeStorage }) => safeStorage.isEncryptionAvailable()
-      && (process.platform !== "linux" || !["basic_text", "unknown"].includes(safeStorage.getSelectedStorageBackend())));
+    return this.mainProcess.application.evaluate(async ({ safeStorage }) => await safeStorage.isAsyncEncryptionAvailable()
+      && (process.platform !== "linux" || !["basic_text", "unknown"].includes(safeStorage.getSelectedStorageBackend())
+        && !(await safeStorage.encryptStringAsync("probe")).toString("latin1").startsWith("v10")));
   }
 
   public runAsync<T>(script: string): Promise<T> {

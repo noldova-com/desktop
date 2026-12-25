@@ -16,13 +16,17 @@ export class ProductTitleBar {
   public readonly isDocumentTabs: boolean;
   public readonly tabStyle: string;
   public readonly hasPanelActions: boolean;
+  public readonly hasLeftDock: boolean;
+  public readonly hasNavigation: boolean;
 
   public constructor(name: string | null, icon: string | null, isDocumentTabs: boolean, tabStyle: string = Resources.panelTabStyle,
-    hasPanelActions: boolean = true) {
+    hasPanelActions: boolean = true, hasLeftDock: boolean = true, hasNavigation: boolean = true) {
     this.name = name;
     this.icon = icon;
     this.isDocumentTabs = isDocumentTabs;
     this.tabStyle = tabStyle;
     this.hasPanelActions = hasPanelActions;
+    this.hasLeftDock = hasLeftDock;
+    this.hasNavigation = hasNavigation;
   }
 }

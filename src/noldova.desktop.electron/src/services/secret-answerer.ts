@@ -38,8 +38,9 @@ export class SecretAnswerer {
       this.log(Resources.formatSecretCommandInvalid(CaughtFailure.expect(error, JsonException).message));
       return;
     }
+    const asking = this.runtime.pinnedIfConnected();
     const answer = await this.answerOfAsync(command);
-    await this.runtime.callAsync(ShellMethods.secretAnswered, answer.toJson());
+    await asking.callAsync(ShellMethods.secretAnswered, answer.toJson());
   }
 
   private async answerOfAsync(command: SecretCommand): Promise<SecretAnswered> {
@@ -47,13 +48,13 @@ export class SecretAnswerer {
       const device = await this.readDeviceAsync();
       return Object.isNull(device) ? new SecretAnswered(command.call, null, SecretFailureKind.NoDevice) : new SecretAnswered(command.call, device);
     }
-    if (!this.storage.isProtected)
+    if (!await this.storage.isProtectedAsync())
       return new SecretAnswered(command.call, null, SecretFailureKind.Unprotected);
     const value = command.value;
     ArgumentNullException.throwIfNull(value, Resources.secretValueParameter);
     try {
-      return command.action === SecretAction.Encrypt ? new SecretAnswered(command.call, this.storage.encrypt(value).toString(Resources.base64Encoding))
-        : new SecretAnswered(command.call, this.storage.decrypt(Buffer.from(value, Resources.base64Encoding)));
+      return command.action === SecretAction.Encrypt ? new SecretAnswered(command.call, (await this.storage.encryptAsync(value)).toString(Resources.base64Encoding))
+        : new SecretAnswered(command.call, await this.storage.decryptAsync(Buffer.from(value, Resources.base64Encoding)));
     }
     catch {
       return new SecretAnswered(command.call, null, command.action === SecretAction.Encrypt ? SecretFailureKind.Unprotected : SecretFailureKind.Undecryptable);

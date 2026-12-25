@@ -3142,8 +3142,8 @@ export declare class FileGrantTable {
   /**
    * Creates the table.
    *
-   * @param stagedFolder The data directory's staged folder, the only folder
-   * whose copies the table deletes.
+   * @param directory The data directory: its staged folder is the only one
+   * whose copies the table deletes, and its databases are never opened.
    * @param closures The closures that end a window's or a connection's grants.
    * @param now The clock, in milliseconds; `performance.now()` by default,
    * so a wall clock set back doesn't keep a grant alive.
@@ -3154,10 +3154,10 @@ export declare class FileGrantTable {
    * ```ts
    * import { ClientClosures, DataDirectory, FileGrantTable } from "@noldova/desktop.runtime";
    *
-   * export const table: FileGrantTable = new FileGrantTable(new DataDirectory("/home/person/.noldova/desktop").stagedFolder, new ClientClosures(process.stderr));
+   * export const table: FileGrantTable = new FileGrantTable(new DataDirectory("/home/person/.noldova/desktop"), new ClientClosures(process.stderr));
    * ```
    */
-  public constructor(stagedFolder: string, closures: ClientClosures, now?: () => number, removeAsync?: (target: string, options: RmOptions) => Promise<void>);
+  public constructor(directory: DataDirectory, closures: ClientClosures, now?: () => number, removeAsync?: (target: string, options: RmOptions) => Promise<void>);
 
   /**
    * The number of live grants.
@@ -3278,8 +3278,9 @@ export declare class FileGrantTable {
    * @throws MethodFailureException asynchronously: as `NotFound` when the
    * grant is unknown or ended, or was given to another module, window or
    * page, which leaves it as it was; as `InvalidParams` when the file is no
-   * longer a regular file; as `Conflict` when it changed or was replaced since
-   * it was granted, or can't be read. Each refusal but the first ends the grant.
+   * longer a regular file, or is one of the app's own databases, which it
+   * doesn't open; as `Conflict` when it changed or was replaced since it was
+   * granted, or can't be read. Each refusal but the first ends the grant.
    *
    * @example
    * ```ts
@@ -9846,7 +9847,10 @@ export interface IModuleSecrets {
   /**
    * Saves a value under one of the module's own names, replacing any value
    * saved there. Saves and removes of one name take effect in the order they
-   * were asked.
+   * were asked. While this machine's keyring hasn't answered, the save waits for
+   * it, however long that takes; when a later save or remove of the same name is
+   * asked meanwhile, only the newest one takes effect, and the earlier ones end as
+   * it does.
    *
    * @param name The name, `<module>.<member>`.
    * @param value The value, from 1 to 16,384 characters, with no lone
@@ -9875,7 +9879,9 @@ export interface IModuleSecrets {
 
   /**
    * Reads a value back from the main process, which decrypts it for this
-   * part alone.
+   * part alone. While this machine's keyring hasn't answered, the read waits for
+   * it, however long that takes, so nothing a part needs at its start waits for a
+   * read, and until it ends the part doesn't say that the person is signed out.
    *
    * @param name The name, `<module>.<member>`.
    * @returns The value, or `null` when none is saved on this machine.
@@ -9996,6 +10002,7 @@ export interface ISecretBackend {
    *
    * @param name The name.
    * @param value The value.
+   * @param signal Ends the save: once it is aborted, a save that isn't written yet is never written.
    * @example
    * ```ts
    * import { QualifiedName } from "@noldova/desktop.protocol";
@@ -10006,7 +10013,7 @@ export interface ISecretBackend {
    * }
    * ```
    */
-  saveAsync(name: QualifiedName, value: string): Promise<void>;
+  saveAsync(name: QualifiedName, value: string, signal?: AbortSignal | null): Promise<void>;
 
   /**
    * Reads the value saved under a name.
@@ -10029,6 +10036,7 @@ export interface ISecretBackend {
    * Removes the value saved under a name, if any.
    *
    * @param name The name.
+   * @param signal Ends the remove: once it is aborted, a remove that isn't done yet is never done.
    * @example
    * ```ts
    * import { QualifiedName } from "@noldova/desktop.protocol";
@@ -10039,7 +10047,7 @@ export interface ISecretBackend {
    * }
    * ```
    */
-  removeAsync(name: QualifiedName): Promise<void>;
+  removeAsync(name: QualifiedName, signal?: AbortSignal | null): Promise<void>;
 
   /**
    * Says whether a value is saved under a name.
@@ -12762,6 +12770,25 @@ export declare class ProductInfo {
    * ```
    */
   public withAppDefault(definition: SettingDefinition): SettingDefinition;
+
+  /**
+   * The settings this app hides from the person, since it lacks what they
+   * show with: those that show with a permissions module, while
+   * {@link ProductInfo.permissionsModule} is `null`.
+   *
+   * @param definitions The settings of the app's modules.
+   * @returns The names of the hidden ones.
+   * @example
+   * ```ts
+   * import type { QualifiedName, SettingDefinition } from "@noldova/desktop.protocol";
+   * import { ProductInfo } from "@noldova/desktop.runtime";
+   *
+   * export function hiddenInThisApp(definitions: readonly SettingDefinition[]): readonly QualifiedName[] {
+   *   return ProductInfo.current.hiddenSettings(definitions);
+   * }
+   * ```
+   */
+  public hiddenSettings(definitions: readonly SettingDefinition[]): readonly QualifiedName[];
 }
 
 /**
@@ -15838,6 +15865,8 @@ export declare class SettingsService {
    * migrations.
    * @param definitions Every setting's definition.
    * @param diagnostics Where an ignored stored value is reported.
+   * @param hidden The settings the snapshot marks as hidden from the person;
+   * none by default.
    * @example
    * ```ts
    * import type { ShellDatabase } from "@noldova/desktop.runtime";
@@ -15848,7 +15877,7 @@ export declare class SettingsService {
    * }
    * ```
    */
-  public constructor(database: ShellDatabase, definitions: readonly SettingDefinition[], diagnostics: Writable);
+  public constructor(database: ShellDatabase, definitions: readonly SettingDefinition[], diagnostics: Writable, hidden?: readonly QualifiedName[]);
 
   /**
    * The device this runtime serves, which a module's read of a device
@@ -20016,8 +20045,8 @@ export interface IRuntimeFiles {
    * @returns The open file, which the part closes.
    * @throws MethodFailureException asynchronously, as
    * `FileGrantTable.redeemAsync` says, when the grant is unknown, ended,
-   * another module's or another page's, or the file changed or is no longer a
-   * regular file.
+   * another module's or another page's, or the file changed, is no longer a
+   * regular file or is one of the app's own databases.
    *
    * @example
    * ```ts

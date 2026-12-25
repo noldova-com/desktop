@@ -96,6 +96,7 @@ export class Resources {
     ["desktop.editing", ["desktop.edit"]],
     ["desktop.search", ["desktop.view"]],
     ["desktop.modules", ["desktop.view"]],
+    ["desktop.notifications", ["desktop.view"]],
     ["desktop.docks", ["desktop.view"]],
     ["desktop.maximizeDock", ["desktop.view"]],
     ["desktop.viewPanels", ["desktop.view"]],
@@ -949,6 +950,7 @@ export class Resources {
   public static readonly typeField: string = "type";
   public static readonly kindField: string = "kind";
   public static readonly localityField: string = "locality";
+  public static readonly shownWithField: string = "shownWith";
   public static readonly scopesField: string = "scopes";
   public static readonly summaryField: string = "summary";
   public static readonly argumentsField: string = "arguments";
@@ -1130,6 +1132,7 @@ export class Resources {
     Resources.nameField, Resources.titleField, Resources.descriptionField, Resources.typeField, Resources.defaultField, Resources.localityField, Resources.scopesField,
     Resources.pageField, Resources.groupField
   ];
+  public static readonly settingConditions: readonly string[] = ["PermissionsModule"];
   public static readonly settingTextFields: readonly string[] = [Resources.titleField, Resources.descriptionField, Resources.pageField, Resources.groupField];
   public static readonly settingLocalities: readonly string[] = [Resources.deviceLocality, Resources.sharedLocality];
   public static readonly settingKindFields: ReadonlyMap<string, readonly string[]> = new Map([
@@ -1148,10 +1151,11 @@ export class Resources {
   public static readonly settingListOptionalFields: readonly string[] = [Resources.checkedField, Resources.settingSplitField];
   public static readonly settingStepTolerance: number = 1e-9;
   public static readonly settingChoiceOptionFieldCount: number = 2;
-  public static readonly settingFieldsInvalid: string = `must have exactly the fields ${Resources.settingFields.join(", ")}`;
+  public static readonly settingFieldsInvalid: string = `must have exactly the fields ${Resources.settingFields.join(", ")}, and optionally ${Resources.shownWithField}`;
   public static readonly settingTextsBlank: string = "must have a title, description, page and group that are not blank";
   public static readonly settingDefaultInvalid: string = "must have a default its type accepts";
   public static readonly settingLocalityInvalid: string = `must have the locality ${Resources.settingLocalities.join(" or ")}`;
+  public static readonly settingShownWithInvalid: string = `must have no ${Resources.shownWithField} or ${Resources.settingConditions.join(" or ")}`;
   public static readonly settingScopesInvalid: string =
     `must list distinct scopes, each one its module declares among its ${Resources.settingScopesKind} or a dependency's, and none for a device setting`;
   public static readonly settingTypeInvalid: string =
@@ -1467,6 +1471,9 @@ export class Resources {
   public static readonly productHiddenMenuGroupsField: string = "hiddenMenuGroups";
   public static readonly productTitleBarTabStyleField: string = "titleBarTabStyle";
   public static readonly productTitleBarPanelActionsField: string = "titleBarPanelActions";
+  public static readonly productTitleBarLeftDockField: string = "titleBarLeftDock";
+  public static readonly productTitleBarNavigationField: string = "titleBarNavigation";
+  public static readonly productStatusBarField: string = "statusBar";
   public static readonly panelTabStyle: string = "panel";
   public static readonly browserTabStyle: string = "browser";
   public static readonly productHideMacLayoutButtonField: string = "hideMacLayoutButton";
@@ -2148,6 +2155,9 @@ export class Resources {
   public static readonly productHiddenMenuGroupsExpected: string = `a list of Noldova Desktop's menu groups, each named once, among ${[...Resources.shellMenuGroups.keys()].join(", ")}`;
   public static readonly productTitleBarTabStyleExpected: string = "\"panel\" or \"browser\", and \"browser\" only with titleBarDocumentTabs true";
   public static readonly productTitleBarPanelActionsExpected: string = "true or false";
+  public static readonly productTitleBarLeftDockExpected: string = "true or false";
+  public static readonly productTitleBarNavigationExpected: string = "true or false";
+  public static readonly productStatusBarExpected: string = "true or false";
   public static readonly productHideMacLayoutButtonExpected: string = "true or false";
   public static readonly productManyWindowsExpected: string = "true or false";
   public static readonly productWindowOpacityExpected: string = "true or false";
@@ -4105,6 +4115,10 @@ export class Resources {
 
   public static formatProductHiddenMenuGroupsLine(groups: readonly string[]): string {
     return `export const productHiddenMenuGroups: readonly string[] = ${JSON.stringify(groups)};`;
+  }
+
+  public static formatProductStatusBarLine(isShown: boolean): string {
+    return `export const productStatusBar: boolean = ${isShown};`;
   }
 
   public static formatProductHideMacLayoutButtonLine(isHidden: boolean): string {

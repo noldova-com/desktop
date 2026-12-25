@@ -152,7 +152,7 @@ export class WebViewHostTests {
     Assert.areEqual(JSON.stringify({ view: { id: "1", module: "browser", pane: WebViewHostTests.PANE, profileKey: "workspace-1" }, partition: WebViewHostTests.PARTITION, keys: [] }),
       JSON.stringify(answer));
     Assert.areEqual(0, electron.webViews.views.length);
-    Assert.areEqual("false,false,false,true", [session.checkHandler?.(), session.deviceHandler?.(), session.askPermission(500, "media"), session.askDisplayMedia(500)].join(","));
+    Assert.areEqual("false,false,false,false,true", [session.checkHandler?.(), session.deviceHandler?.(), session.askPermission(500, "media"), session.askPermission(500, "display-capture"), session.askDisplayMedia(500)].join(","));
     Assert.areEqual(JSON.stringify([{ module: "browser", view: "1", kind: "Opened", details: { pane: WebViewHostTests.PANE, profileKey: "workspace-1" } }]),
       JSON.stringify(WebViewHostTests.windowEvents(window)));
   }

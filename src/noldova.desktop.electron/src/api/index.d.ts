@@ -3083,8 +3083,8 @@ export interface ICommandLineHost {
    * ```ts
    * import type { IApplicationHost } from "@noldova/desktop.electron";
    *
-   * export function enablePortal(app: IApplicationHost): void {
-   *   app.commandLine.appendSwitch("enable-features", "GlobalShortcutsPortalPreferredTrigger");
+   * export function drawDecorations(app: IApplicationHost): void {
+   *   app.commandLine.appendSwitch("enable-features", "WaylandWindowDecorations");
    * }
    * ```
    */
@@ -3409,29 +3409,39 @@ export interface ISchemeRegistry {
 }
 
 /**
+ * What Electron's `safeStorage.decryptStringAsync` answers, as far as the main process uses it.
+ */
+export interface IOpenedSecret {
+  /**
+   * The decrypted text.
+   */
+  readonly result: string;
+}
+
+/**
  * Electron's `safeStorage`, which encrypts the runtime's secrets with the system's keyring: the Keychain on macOS, DPAPI
  * on Windows, and the Secret Service or KWallet on Linux. The main process refuses to encrypt or decrypt while it is not
- * available, or on Linux while it falls back to its own text key.
+ * available, or on Linux while it falls back to its own fixed key.
  */
 export interface ISecretStorageHost {
   /**
-   * Whether encryption is available; on Linux, whether a key is available at all, which may be the fallback text key.
+   * Whether encryption is available; on Linux, whether a key is available at all, which may be the fixed one.
    *
-   * @returns Whether encryption is available.
+   * @returns Whether encryption is available, once the system's keyring has answered.
    * @example
    * ```ts
    * import type { ISecretStorageHost } from "@noldova/desktop.electron";
    *
-   * export function canProtect(storage: ISecretStorageHost): boolean {
-   *   return storage.isEncryptionAvailable();
+   * export function canEncryptAsync(storage: ISecretStorageHost): Promise<boolean> {
+   *   return storage.isAsyncEncryptionAvailable();
    * }
    * ```
    */
-  isEncryptionAvailable(): boolean;
+  isAsyncEncryptionAvailable(): Promise<boolean>;
 
   /**
-   * The Linux keyring in use, such as `gnome_libsecret`, `kwallet6`, `basic_text` for the fallback text key, or
-   * `unknown` before the app is ready.
+   * The Linux keyring the desktop should have, such as `gnome_libsecret`, `kwallet6`, `basic_text` for none, or
+   * `unknown` before the app is ready. It doesn't tell whether that keyring answers.
    *
    * @returns The keyring's name.
    * @example
@@ -3446,38 +3456,64 @@ export interface ISecretStorageHost {
   getSelectedStorageBackend(): string;
 
   /**
-   * Encrypts text.
+   * Encrypts text. On Linux, bytes that start with `v10` were encrypted with a fixed key that protects nothing.
+   *
+   * @param plainText The text.
+   * @returns The encrypted bytes; the promise rejects when encryption fails.
+   * @example
+   * ```ts
+   * import type { ISecretStorageHost } from "@noldova/desktop.electron";
+   *
+   * export async function sealAsync(storage: ISecretStorageHost, text: string): Promise<string> {
+   *   return (await storage.encryptStringAsync(text)).toString("base64");
+   * }
+   * ```
+   */
+  encryptStringAsync(plainText: string): Promise<Buffer>;
+
+  /**
+   * Decrypts bytes `encryptStringAsync` returned on this machine, or `encryptString` in an earlier version of Electron.
+   *
+   * @param encrypted The encrypted bytes.
+   * @returns The opened secret; the promise rejects when the bytes can't be decrypted.
+   * @example
+   * ```ts
+   * import type { ISecretStorageHost } from "@noldova/desktop.electron";
+   *
+   * export async function openAsync(storage: ISecretStorageHost, sealed: string): Promise<string> {
+   *   return (await storage.decryptStringAsync(Buffer.from(sealed, "base64"))).result;
+   * }
+   * ```
+   */
+  decryptStringAsync(encrypted: Buffer): Promise<IOpenedSecret>;
+
+  /**
+   * Whether encryption is available. Noldova Desktop no longer calls it; it is gone with Electron 46.
+   *
+   * @returns Whether encryption is available.
+   * @deprecated Use `isAsyncEncryptionAvailable`.
+   */
+  isEncryptionAvailable?(): boolean;
+
+  /**
+   * Encrypts text while the app waits. Noldova Desktop no longer calls it; it is gone with Electron 46.
    *
    * @param plainText The text.
    * @returns The encrypted bytes.
    * @throws Error when encryption fails.
-   * @example
-   * ```ts
-   * import type { ISecretStorageHost } from "@noldova/desktop.electron";
-   *
-   * export function seal(storage: ISecretStorageHost, text: string): string {
-   *   return storage.encryptString(text).toString("base64");
-   * }
-   * ```
+   * @deprecated Use `encryptStringAsync`.
    */
-  encryptString(plainText: string): Buffer;
+  encryptString?(plainText: string): Buffer;
 
   /**
-   * Decrypts bytes `encryptString` returned on this machine.
+   * Decrypts bytes while the app waits. Noldova Desktop no longer calls it; it is gone with Electron 46.
    *
    * @param encrypted The encrypted bytes.
    * @returns The text.
    * @throws Error when the bytes can't be decrypted.
-   * @example
-   * ```ts
-   * import type { ISecretStorageHost } from "@noldova/desktop.electron";
-   *
-   * export function open(storage: ISecretStorageHost, sealed: string): string {
-   *   return storage.decryptString(Buffer.from(sealed, "base64"));
-   * }
-   * ```
+   * @deprecated Use `decryptStringAsync`.
    */
-  decryptString(encrypted: Buffer): string;
+  decryptString?(encrypted: Buffer): string;
 }
 
 /**
@@ -8944,6 +8980,38 @@ export declare class OpenWindow implements IQuitPrompt {
    * ```
    */
   public show(question: QuitQuestion | null): boolean;
+
+  /**
+   * Follows the question about work in progress, so something else can ask it when the page doesn't show it in time.
+   *
+   * @param onQuestion Runs with each question the page is told, and with `null` once it is taken away or the page can't
+   * show it.
+   * @param onQuestionShown Runs once the page has shown the question.
+   * @param onPageLeft Runs when the page ends or the window loads another, which doesn't hold the question.
+   * @example
+   * ```ts
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function follow(open: OpenWindow, asked: string[]): void {
+   *   open.followQuestion(t => void asked.push(...t?.descriptions ?? []), () => void asked.splice(0), () => void asked.push("The page has gone"));
+   * }
+   * ```
+   */
+  public followQuestion(onQuestion: (question: QuitQuestion | null) => void, onQuestionShown: () => void, onPageLeft: () => void): void;
+
+  /**
+   * Notes that the page has shown the question about work in progress.
+   *
+   * @example
+   * ```ts
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function shown(open: OpenWindow): void {
+   *   open.markQuestionShown();
+   * }
+   * ```
+   */
+  public markQuestionShown(): void;
 
   /**
    * Tells the page that an update failed after the person chose to install it, so it shows why and offers to try again.

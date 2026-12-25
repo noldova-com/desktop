@@ -77,6 +77,7 @@ export class MainProcessTests {
   public async makesEveryCallElectronAllowsOnlyBeforeReadyBeforeItsFirstAwait(): Promise<void> {
     const electron = new FakeElectron(true, true);
     const process = new FakeMainProcessEnvironment("linux");
+    process.partitioned = true;
 
     const started = MainProcessStartFixture.startAsync(electron, process);
     electron.app.isReady = true;
@@ -259,6 +260,41 @@ export class MainProcessTests {
     Assert.areEqual(2000, connection.timeouts[connection.calls.lastIndexOf("desktop.work")]);
     Assert.areEqual(JSON.stringify([MainProcessTests.IF_IDLE, MainProcessTests.IF_IDLE]), JSON.stringify(MainProcessTests.stops(connection)));
     Assert.isTrue(electron.app.calls.includes("quit"));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async quitsByItsOwnMessageBoxWhenThePageNeverShowsTheQuestionAboutWork(isShown: boolean): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    connection.answers.set("desktop.work", Response.success("r", { descriptions: ["Indexing the project"], sequence: 1 }));
+    MainProcessTests.answerStops(connection, [MainProcessTests.busy()]);
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connection));
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    MainProcessTests.paint(electron, "linux", window);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      window.close();
+      await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 1);
+      await Condition.waitAsync(() => MainProcessTests.quitQuestions(window).length === 1);
+      electron.ipcMain.send("desktop:quitShown", isShown ? event : { ...event, senderFrame: null });
+      mock.timers.tick(5_000);
+      const boxes = electron.dialog.boxes.length;
+      if (isShown)
+        electron.ipcMain.invoke("desktop:quitAnswer", event, "Stop");
+      else
+        electron.dialog.pendingBoxes[0]?.({ response: 1, checkboxChecked: false });
+      await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 2);
+      await Condition.waitAsync(() => window.isGone);
+
+      Assert.areEqual(isShown ? 0 : 1, boxes);
+      Assert.areEqual(2, MainProcessTests.stops(connection).length);
+      Assert.isTrue(electron.app.calls.includes("quit"));
+    }
+    finally {
+      mock.timers.reset();
+    }
   }
 
   @TestMethod
@@ -1506,25 +1542,24 @@ export class MainProcessTests {
   @TestData("linux", false)
   @TestData("win32", true)
   @TestData("darwin", false)
-  public async namesItsMainProcessFileAndAsksForGnomesShortcutPortalOnLinux(platform: string, isPackaged: boolean): Promise<void> {
+  public async namesItsMainProcessFileOnLinuxAndAsksForNoEngineFeature(platform: string, isPackaged: boolean): Promise<void> {
     const electron = new FakeElectron(true, isPackaged);
     const appId = isPackaged ? "com.noldova.desktop" : MainProcessStartFixture.DEVELOPMENT_APP_ID;
 
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment(platform));
 
-    Assert.areEqual(platform === "linux" ? `appendSwitch enable-features GlobalShortcutsPortalPreferredTrigger,setDesktopName ${appId}.desktop` : String.empty,
+    Assert.areEqual(platform === "linux" ? `setDesktopName ${appId}.desktop` : String.empty,
       electron.app.calls.filter(t => t.startsWith("setDesktopName") || t.startsWith("appendSwitch enable-features")).join(","));
   }
 
   @TestMethod
-  public async keepsTheFeaturesThePersonEnabledWhenItAsksForGnomesShortcutPortal(): Promise<void> {
+  public async leavesTheFeaturesThePersonEnabledAsTheyAre(): Promise<void> {
     const electron = new FakeElectron(true, true);
     electron.app.switches.set("enable-features", "WaylandWindowDecorations,UseOzonePlatform");
 
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment("linux"));
 
-    Assert.areEqual("appendSwitch enable-features WaylandWindowDecorations,UseOzonePlatform,GlobalShortcutsPortalPreferredTrigger",
-      electron.app.calls.filter(t => t.startsWith("appendSwitch enable-features")).join(","));
+    Assert.areEqual(String.empty, electron.app.calls.filter(t => t.startsWith("appendSwitch enable-features")).join(","));
   }
 
   @TestMethod
@@ -1539,7 +1574,7 @@ export class MainProcessTests {
     };
 
     Assert.areEqual("appendSwitch enable-features PartitionConnectionsByNetworkIsolationKey|false", await features(true, "win32"));
-    Assert.areEqual("appendSwitch enable-features Own,GlobalShortcutsPortalPreferredTrigger,PartitionConnectionsByNetworkIsolationKey|false",
+    Assert.areEqual("appendSwitch enable-features Own,PartitionConnectionsByNetworkIsolationKey|false",
       await features(true, "linux", "Own"));
     Assert.areEqual("|true", await features(new Error("unreadable"), "darwin"));
   }

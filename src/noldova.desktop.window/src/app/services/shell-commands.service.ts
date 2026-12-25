@@ -20,6 +20,7 @@ import { PanelEdge } from "../enums/panel-edge.js";
 import { ToolbarMove } from "../enums/toolbar-move.js";
 import { UpdateAction } from "../enums/update-action.js";
 import { UpdateStateKind } from "../enums/update-state-kind.js";
+import { BuildTokens } from "../models/build-tokens.js";
 import { CommandContribution } from "../models/command-contribution.js";
 import { SideDropTarget } from "../models/layout/side-drop-target.js";
 import { SplitDropTarget } from "../models/layout/split-drop-target.js";
@@ -47,6 +48,7 @@ import { LayoutService } from "./layout.service.js";
 import { CloseCheckService } from "./close-check.service.js";
 import { ClosingService } from "./closing.service.js";
 import { WindowPartHostService } from "./window-part-host.service.js";
+import { NotificationListService } from "./notification-list.service.js";
 import { RegionFocusService } from "./region-focus.service.js";
 import { SettingsPageService } from "./settings-page.service.js";
 import { SupportService } from "./support.service.js";
@@ -77,6 +79,8 @@ export class ShellCommandsService {
   private readonly regions: RegionFocusService = inject(RegionFocusService);
   private readonly settingsPages: SettingsPageService = inject(SettingsPageService);
   private readonly updates: UpdateService = inject(UpdateService);
+  private readonly notifications: NotificationListService = inject(NotificationListService);
+  private readonly hasStatusBar: boolean = inject(BuildTokens.statusBar);
   private readonly support: SupportService = inject(SupportService);
   private readonly restores: DatabaseRestoreService = inject(DatabaseRestoreService);
   private readonly document: Document = inject(DOCUMENT);
@@ -187,6 +191,8 @@ export class ShellCommandsService {
     new CommandContribution(Resources.openModulesCommand, Resources.openModulesTitle, Resources.modulesGlyph, null,
       () => this.done(() => this.layout.openDocument(ShellDocuments.modulesTab)),
       () => this.layout.registry().hasDocument(ShellDocuments.modules.name)),
+    new CommandContribution(Resources.showNotificationsCommand, Resources.showNotificationsTitle, Resources.notificationsGlyph, null,
+      () => this.done(() => this.notifications.ask()), () => true, null, () => !this.hasStatusBar),
     this.argumentCommand(Resources.showInDialogCommand, Resources.showInDialogTitle, Resources.showInDialogGlyph,
       commandArguments => this.showInDialogAsync(commandArguments),
       commandArguments => !Object.isNull(this.shownTabOf(commandArguments))),

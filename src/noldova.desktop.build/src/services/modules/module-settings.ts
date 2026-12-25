@@ -82,7 +82,8 @@ export class ModuleSettings {
     checks: Map<string, (candidate: unknown) => boolean>
   ): Readonly<Record<string, unknown>> {
     const record = ModuleSettings.record(value);
-    if (Object.isNull(record) || record.size !== Resources.settingFields.length || !Resources.settingFields.every(t => record.has(t)))
+    if (Object.isNull(record) || !Resources.settingFields.every(t => record.has(t))
+      || record.size !== Resources.settingFields.length + (record.has(Resources.shownWithField) ? 1 : 0))
       throw fail(Resources.settingFieldsInvalid);
     if (!Resources.settingTextFields.every(t => ModuleSettings.isText(record.get(t))))
       throw fail(Resources.settingTextsBlank);
@@ -92,6 +93,9 @@ export class ModuleSettings {
     const locality = record.get(Resources.localityField);
     if (!Object.isString(locality) || !Resources.settingLocalities.includes(locality))
       throw fail(Resources.settingLocalityInvalid);
+    const shownWith = record.get(Resources.shownWithField);
+    if (record.has(Resources.shownWithField) && !(Object.isString(shownWith) && Resources.settingConditions.includes(shownWith)))
+      throw fail(Resources.settingShownWithInvalid);
     const scopes = record.get(Resources.scopesField);
     const isScope = (scope: unknown): boolean => Object.isString(scope) &&
       (ownScopes.includes(scope) || dependencies.some(t => scope.startsWith(Resources.formatQualifiedPrefix(t))));

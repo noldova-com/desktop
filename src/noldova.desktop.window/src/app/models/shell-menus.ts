@@ -49,6 +49,7 @@ export class ShellMenus {
     new MenuGroup(Resources.closeGroup, Resources.fileMenu, false, [MenuItem.ofCommand(Resources.closeTabCommand)]),
     new MenuGroup(Resources.searchGroup, Resources.viewMenu, false, [MenuItem.ofCommand(Resources.searchCommand), MenuItem.ofCommand(Resources.showCommandsCommand)]),
     new MenuGroup(Resources.modulesGroup, Resources.viewMenu, false, [MenuItem.ofCommand(Resources.openModulesCommand)]),
+    new MenuGroup(Resources.notificationsGroup, Resources.viewMenu, false, [MenuItem.ofCommand(Resources.showNotificationsCommand, {}, Resources.notificationsTitle)]),
     new MenuGroup(Resources.docksGroup, Resources.viewMenu, false,
       Object.values(DockSide).map(t => MenuItem.ofCommand(Resources.toggleDockCommands[t], {}, Resources.dockRowLabels[t]))),
     new MenuGroup(Resources.maximizeDockGroup, Resources.viewMenu, false, [MenuItem.ofCommand(Resources.maximizeDockCommand)]),

@@ -38,15 +38,17 @@ export class SettingsService {
   private readonly table: SettingsTable;
   private readonly diagnostics: Writable;
   private readonly definitions: ReadonlyMap<string, SettingDefinition>;
+  private readonly hidden: readonly QualifiedName[];
   private readonly listeners: Set<(change: SettingChange) => void> = new Set();
   private readonly deviceListeners: Set<() => void> = new Set();
   private readonly reported: Set<string> = new Set();
   private ownDevice: string | null = null;
 
-  public constructor(database: ShellDatabase, definitions: readonly SettingDefinition[], diagnostics: Writable) {
+  public constructor(database: ShellDatabase, definitions: readonly SettingDefinition[], diagnostics: Writable, hidden: readonly QualifiedName[] = []) {
     this.table = new SettingsTable(database, diagnostics);
     this.diagnostics = diagnostics;
     this.definitions = new Map(definitions.map(t => [t.name.text, t]));
+    this.hidden = [...hidden];
   }
 
   public get device(): string | null {
@@ -98,7 +100,7 @@ export class SettingsService {
     return new SettingsSnapshot(definitions, definitions.map(t => {
       const stored = this.resolve(t, new SettingKey(t.name, null, device));
       return new SettingEntry(t.name, SettingsService.valueOf(t, stored), !Object.isUndefined(stored));
-    }));
+    }), this.hidden);
   }
 
   public write(write: SettingValue): Promise<string | null> {

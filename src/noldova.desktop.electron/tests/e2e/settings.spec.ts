@@ -143,7 +143,7 @@ test.describe("settings", () => {
       await expect(languages.getByRole("checkbox", { name: "English (United States)" })).not.toBeChecked();
       const notes = await languages.locator(".nol-setting-row-note").allTextContents();
       expect(notes.filter(t => t !== "None of this device's languages has a dictionary here, so words are checked in English (United States).")).toEqual([]);
-      await access(path.join(mainProcess.dataDirectory, "main", "Dictionaries", "en-US-10-1.bdic"));
+      await access(path.join(mainProcess.dataDirectory, "main", "Dictionaries", "en-US-10-2.bdic"));
     }
     await mainProcess.checkpointAsync("settings-spelling");
   });

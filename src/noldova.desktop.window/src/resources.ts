@@ -308,6 +308,8 @@ export class Resources {
   public static readonly openModulesCommand: string = "desktop.openModules";
   public static readonly openModulesTitle: string = "Modules…";
   public static readonly modulesDocument: string = "desktop.modules";
+  public static readonly showNotificationsCommand: string = "desktop.showNotifications";
+  public static readonly showNotificationsTitle: string = "Show notifications";
   public static readonly modulesTitle: string = "Modules";
   public static readonly modulesGlyph: IconName = "extension";
   public static readonly modifiedLabel: string = "Modified";
@@ -799,6 +801,7 @@ export class Resources {
   public static readonly menuBarLabel: string = "Menus";
   public static readonly menuBarSetting: string = "desktop.menuBar";
   public static readonly menuBarItemSelector: string = "[nol-menu-bar-item]";
+  public static readonly truncatingSelector: string = "[data-truncates]";
   public static readonly windowRowMinimumDragRem: number = 6;
   public static readonly searchFieldMinimumRem: number = 12;
   public static readonly windowRowTabsMinimumRem: number = 10;
@@ -929,6 +932,7 @@ export class Resources {
   public static readonly layoutViewsGroup: string = "desktop.layoutViews";
   public static readonly layoutResetGroup: string = "desktop.layoutReset";
   public static readonly modulesGroup: string = "desktop.modules";
+  public static readonly notificationsGroup: string = "desktop.notifications";
   public static readonly toolbarsMenu: string = "desktop.toolbars";
   public static readonly toolbarsMenuTitle: string = "Toolbars";
   public static readonly noPlace: string = String.empty;
@@ -1015,6 +1019,7 @@ export class Resources {
   public static readonly productLayoutToken: string = "The app's places for its modules' views and the docks it starts collapsed";
   public static readonly productHiddenMenuGroupsToken: string = "The shell's menu groups the app hides";
   public static readonly productHideMacLayoutButtonToken: string = "Whether the app hides the layout button on macOS";
+  public static readonly productStatusBarToken: string = "Whether the window shows the status bar";
   public static readonly tabInput: string = "tab";
   public static readonly dockedInput: string = "isDocked";
   public static readonly shownInput: string = "isShown";

@@ -43,6 +43,7 @@ describe("ModulesComponent", () => {
   let programs: WritableSignal<readonly ProgramStatus[]>;
   let isShown: WritableSignal<boolean>;
   let values: WritableSignal<ReadonlyMap<string, JsonValue>>;
+  let hiddenNames: WritableSignal<ReadonlySet<string>>;
   let formats: TimeFormatsFixture;
   let bridge: PreloadBridgeFixture;
   let errors: unknown[];
@@ -96,6 +97,8 @@ describe("ModulesComponent", () => {
     programs = signal([]);
     isShown = signal(true);
     values = signal(new Map());
+    hiddenNames = signal(new Set());
+    const definitions = signal<readonly SettingDefinition[]>(SettingsFixture.all);
     formats = new TimeFormatsFixture();
     errors = [];
     TestBed.configureTestingModule({
@@ -103,7 +106,7 @@ describe("ModulesComponent", () => {
         { provide: ModuleStatusService, useValue: { modules } },
         { provide: WindowPartTokens.shown, useValue: isShown },
         { provide: ProgramStatusService, useValue: { ofModule: (id: string) => programs().filter(t => t.moduleId === id) } },
-        { provide: SettingsService, useValue: { definitions: signal<readonly SettingDefinition[]>(SettingsFixture.all), values } },
+        { provide: SettingsService, useValue: { definitions, knownDefinitions: definitions, hiddenNames, values } },
         formats.provider,
         { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } },
         KitTooltipFixture.atOnce
@@ -154,6 +157,20 @@ describe("ModulesComponent", () => {
     expect(opened).toEqual([["commands", "views"], [["Tick the clock", "clock.tick"], ["clock.gone"], ["clock.face"]]]);
     expect(controls[0]).toBe(controls[1]);
     expect([group("commands").getAttribute("aria-expanded"), group("commands").hasAttribute("aria-controls"), texts(".nol-modules-contribution")]).toEqual(["false", false, ["clock.face"]]);
+  });
+
+  it("leaves the settings the app hides out of a module's list and its count, and the group too once it hides them all", async () => {
+    await renderAsync();
+    click(group("settings"));
+
+    hiddenNames.set(new Set(["clock.oldStep", "clock.tick"]));
+    fixture.detectChanges();
+    const some = [texts(".nol-modules-group .nol-group-header-title"), texts(".nol-modules-group .nol-group-header-count"), parts(".nol-modules-contribution")];
+    hiddenNames.set(new Set(["clock.oldStep", "clock.tickStep"]));
+    fixture.detectChanges();
+
+    expect(some).toEqual([["Commands", "Settings", "Views"], ["2", "1", "1"], [["Tick step", "clock.tickStep"]]]);
+    expect(texts(".nol-modules-group .nol-group-header-title")).toEqual(["Commands", "Views"]);
   });
 
   it("starts another module's contributions closed, and keeps a module's open groups when it is shown again", async () => {

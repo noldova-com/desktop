@@ -12,4 +12,6 @@ export interface IProductTitleBar {
   readonly documentTabs: boolean;
   readonly tabStyle?: "panel" | "browser";
   readonly panelActions?: boolean;
+  readonly leftDock?: boolean;
+  readonly navigation?: boolean;
 }

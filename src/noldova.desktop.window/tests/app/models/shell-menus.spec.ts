@@ -88,6 +88,7 @@ describe("ShellMenus", () => {
       ["desktop.maximizeDock", ["desktop.view"]],
       ["desktop.modules", ["desktop.view"]],
       ["desktop.new", ["desktop.file"]],
+      ["desktop.notifications", ["desktop.view"]],
       ["desktop.panelList", ["desktop.panels"]],
       ["desktop.quit", ["desktop.file"]],
       ["desktop.search", ["desktop.view"]],

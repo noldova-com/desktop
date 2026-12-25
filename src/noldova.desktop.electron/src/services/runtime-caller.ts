@@ -29,6 +29,10 @@ export class RuntimeCaller {
     return new RuntimeCaller(() => connection);
   }
 
+  public pinnedIfConnected(): RuntimeCaller {
+    return Object.isNull(this.readConnection()) ? this : this.pinned();
+  }
+
   public callAsync(method: QualifiedName, payload: JsonValue, window?: number, signal?: AbortSignal, page?: number, timeout?: number,
     windowKey?: string): Promise<Response> {
     const answer = this.sendAsync(method, payload, window, signal, page, timeout, windowKey);

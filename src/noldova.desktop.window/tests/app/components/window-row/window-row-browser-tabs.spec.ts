@@ -12,12 +12,14 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import type {} from "@vitest/browser-playwright";
 import { userEvent } from "vitest/browser";
 
+import { ModuleState, NotificationState } from "@noldova/desktop.protocol";
 import { AppearanceService, DefaultTheme, ModePreference, ThemeMode, Typography } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { TabGroupComponent } from "../../../../src/app/components/tab-group/tab-group.component";
 import { WindowRowComponent } from "../../../../src/app/components/window-row/window-row.component";
 import { DocumentMarkerPlacement } from "../../../../src/app/enums/document-marker-placement";
+import { UpdateStateKind } from "../../../../src/app/enums/update-state-kind";
 import { BuildTokens } from "../../../../src/app/models/build-tokens";
 import { CommandContribution } from "../../../../src/app/models/command-contribution";
 import { DocumentLook } from "../../../../src/app/models/document-look";
@@ -26,16 +28,23 @@ import { DocumentTab } from "../../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../../src/app/models/layout/layout";
 import { ViewRegistry } from "../../../../src/app/models/layout/view-registry";
 import { MenuDeclarations } from "../../../../src/app/models/menu-declarations";
+import { ModuleFailure } from "../../../../src/app/models/module-failure";
+import { UpdateState } from "../../../../src/app/models/update-state";
 import { CommandService } from "../../../../src/app/services/command.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
 import { MenuService } from "../../../../src/app/services/menu.service";
+import { NotificationService } from "../../../../src/app/services/notification.service";
 import { SearchService } from "../../../../src/app/services/search.service";
 import { TabLabelService } from "../../../../src/app/services/tab-label.service";
 import { TabRenameService } from "../../../../src/app/services/tab-rename.service";
+import { UpdateService } from "../../../../src/app/services/update.service";
+import { WindowPartHostService } from "../../../../src/app/services/window-part-host.service";
 import { DomFixture } from "../../../fixtures/dom.fixture";
 import { LayoutFixture } from "../../../fixtures/layout.fixture";
 import { LayoutServiceFixture } from "../../../fixtures/layout-service.fixture";
+import { NotificationsFixture } from "../../../fixtures/notifications.fixture";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
+import { WindowPartHostFixture } from "../../../fixtures/window-part-host.fixture";
 
 @Component({
   imports: [WindowRowComponent, TabGroupComponent],
@@ -82,6 +91,16 @@ describe("The browser-style document tabs in the window row", () => {
 
   function useTitleBar(tabStyle: string, panelActions: boolean): void {
     TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.titleBar, useValue: { ...BuildTokens.noTitleBar, documentTabs: true, tabStyle, panelActions } }] });
+  }
+
+  function leaveOutStatusBar(notifications: NotificationsFixture, modules: WindowPartHostFixture = new WindowPartHostFixture()): void {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: BuildTokens.statusBar, useValue: false },
+        { provide: NotificationService, useValue: notifications },
+        { provide: WindowPartHostService, useValue: modules }
+      ]
+    });
   }
 
   function notes(count: number): Layout {
@@ -180,6 +199,148 @@ describe("The browser-style document tabs in the window row", () => {
       expect(DomFixture.one(row(), ".nol-tab-group-row-end button").getAttribute("aria-label")).toBe("New note");
       expect([tabs().querySelector(".nol-tab-group-overflow"), tabs().querySelector(".nol-tab-group-actions nol-tab-row-actions")]).toEqual([null, null]);
     });
+
+  for (const platform of ["win32", "darwin", "linux"])
+    it(`starts the tabs right after the menus or the system's buttons once the app leaves out the row's own buttons, on ${platform}`, async () => {
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: BuildTokens.titleBar, useValue: { ...BuildTokens.noTitleBar, documentTabs: true, tabStyle: "browser", leftDock: false, navigation: false } },
+          { provide: BuildTokens.hiddenMenuGroups, useValue: ["desktop.layoutDocks", "desktop.layoutViews", "desktop.layoutReset"] }
+        ]
+      });
+      await renderAsync(platform, notes(3));
+      const menu = [...row().querySelectorAll(".nol-window-row-menu, .nol-window-row-menu-bar:not(.nol-window-row-menu-bar-folded)")].at(-1);
+      const padded = row().getBoundingClientRect().left + Number.parseFloat(getComputedStyle(row()).paddingLeft);
+      const before = Object.isUndefined(menu) ? padded : menu.getBoundingClientRect().right + Number.parseFloat(getComputedStyle(menu).marginInlineEnd);
+
+      expect([box(".nol-window-row-start").width, row().querySelectorAll(".nol-window-row-start button").length]).toEqual([0, 0]);
+      AppearanceFixture.expectPixels(tabs().getBoundingClientRect().left, before);
+      expectEqualTabs(AppearanceFixture.toPixels(16));
+    });
+
+  it("keeps a full row's tabs where they are under the pointer while the bell comes and goes without a status bar, and shares the row again once the pointer leaves", async () => {
+    const notifications = new NotificationsFixture();
+    const show = (count: number): void => notifications.stateValue.set(new NotificationState(
+      Array.from({ length: count }, (_, index) => NotificationsFixture.createNotification(index + 1, "clock.alarm", "Alarm")), false, [], 0));
+    const read = (): readonly (readonly number[])[] => boxes().map(t => [t.left, t.width]);
+    const drag = (): number => box(".nol-window-row-middle").width;
+    const hoverAsync = async (): Promise<void> => {
+      await userEvent.hover(DomFixture.tabOf(tabs(), new DocumentTab("notes.note", "note 0")));
+      await settleAsync();
+    };
+    const leaveAsync = async (): Promise<void> => {
+      await userEvent.unhover(document.body);
+      await settleAsync();
+      await settleAsync();
+    };
+    leaveOutStatusBar(notifications);
+    useTitleBar("browser", false);
+    await renderAsync("win32", notes(12));
+    const widest = AppearanceFixture.toPixels(6);
+
+    try {
+      await leaveAsync();
+      const quiet = read();
+      await hoverAsync();
+      show(3);
+      await settleAsync();
+      const held = read();
+      const [bell, heldDrag] = [box(".nol-window-row-notices").width, drag()];
+      await leaveAsync();
+      const counted = read();
+      const countedDrag = drag();
+      await hoverAsync();
+      show(0);
+      await settleAsync();
+      const heldCounted = read();
+      await leaveAsync();
+
+      expect(quiet[0]?.[1]).toBeLessThan(AppearanceFixture.toPixels(16) - 0.5);
+      expect(held).toEqual(quiet);
+      expect(bell).toBeGreaterThan(0);
+      AppearanceFixture.expectPixels(heldDrag, widest - bell);
+      expect(counted[0]?.[1]).toBeLessThan((quiet[0]?.[1] ?? Number.NaN) - 0.5);
+      AppearanceFixture.expectPixels(countedDrag, widest);
+      expect(heldCounted).toEqual(counted);
+      expect(read()).toEqual(quiet);
+    }
+    finally {
+      await userEvent.unhover(document.body);
+    }
+  });
+
+  it("gives the tabs' held width up once the row is resized, and lets them give way to notices that would take the last 2rem of the drag region", async () => {
+    leaveOutStatusBar(new NotificationsFixture());
+    useTitleBar("browser", false);
+    await renderAsync("win32", notes(12));
+    const width = tabs().getBoundingClientRect().width;
+
+    try {
+      await userEvent.hover(DomFixture.tabOf(tabs(), new DocumentTab("notes.note", "note 0")));
+      await settleAsync();
+      DomFixture.one(row(), ".nol-window-row-notices").style.width = "200px";
+      await settleAsync();
+      const [crowdedDrag, crowdedWidth] = [box(".nol-window-row-middle").width, tabs().getBoundingClientRect().width];
+      const isInside = box(".nol-window-row-actions").right <= row().getBoundingClientRect().right;
+      const wasHolding = row().classList.contains("nol-window-row-holding-tabs");
+      await widenAsync(1500);
+
+      AppearanceFixture.expectPixels(crowdedDrag, AppearanceFixture.toPixels(2));
+      expect(isInside).toBe(true);
+      AppearanceFixture.expectPixels(crowdedWidth, width + AppearanceFixture.toPixels(6 - 2) - 200);
+      expect([wasHolding, row().classList.contains("nol-window-row-holding-tabs")]).toEqual([true, false]);
+      AppearanceFixture.expectPixels(box(".nol-window-row-middle").width, AppearanceFixture.toPixels(6));
+    }
+    finally {
+      await userEvent.unhover(document.body);
+    }
+  });
+
+  for (const platform of ["win32", "darwin", "linux"])
+    for (const width of [1600, 921, 640])
+      it(`keeps a drag region free after the tabs while an update, unread notifications and a failed module show at once, ${width}px wide on ${platform}`, async () => {
+        const notifications = new NotificationsFixture();
+        const modules = new WindowPartHostFixture();
+        const update = signal(UpdateState.off);
+        leaveOutStatusBar(notifications, modules);
+        TestBed.configureTestingModule({ providers: [{ provide: UpdateService, useValue: { state: update } }] });
+        useTitleBar("browser", false);
+        await renderAsync(platform, notes(12));
+        await widenAsync(width);
+        const read = (): readonly unknown[] => [
+          DomFixture.all(row(), ".nol-window-row-notices button").length,
+          getComputedStyle(DomFixture.one(row(), ".nol-window-row-middle")).getPropertyValue("app-region"),
+          box(".nol-window-row-middle").left >= box(".nol-window-row-tabs").right - 0.5,
+          box(".nol-window-row-actions").left >= box(".nol-window-row-middle").right - 0.5,
+          box(".nol-window-row-actions").right <= row().getBoundingClientRect().right + 0.5
+        ];
+
+        try {
+          await userEvent.hover(DomFixture.one(tabs(), "nol-tab[aria-selected=true]"));
+          await settleAsync();
+          update.set(new UpdateState(UpdateStateKind.Ready, "1.3.0", null, null, null, false));
+          notifications.stateValue.set(new NotificationState([NotificationsFixture.createNotification(1, "clock.alarm", "Alarm")], false, [], 0));
+          modules.failures.set([new ModuleFailure("clock", "Clock", ModuleState.Failed, "Its runtime part failed to activate.", ["clock.face"])]);
+          await settleAsync();
+          const held = read();
+          const heldDrag = box(".nol-window-row-middle").width;
+          const texts = DomFixture.all(row(), ".nol-window-row-notices [data-truncates]");
+          const icons = DomFixture.all(row(), ".nol-window-row-notices button > :first-child");
+          await userEvent.unhover(document.body);
+          await settleAsync();
+          await settleAsync();
+
+          expect(held).toEqual([3, "drag", true, true, true]);
+          expect(heldDrag).toBeGreaterThanOrEqual(AppearanceFixture.toPixels(2) - 0.5);
+          expect(read()).toEqual([3, "drag", true, true, true]);
+          expect(texts.map(t => t.scrollWidth > t.clientWidth)).toEqual([width === 640, width === 640]);
+          expect(icons.map(t => t.getBoundingClientRect().right <= DomFixture.present(t.parentElement).getBoundingClientRect().right + 0.5)).toEqual([true, true, true]);
+          AppearanceFixture.expectPixels(box(".nol-window-row-middle").width, AppearanceFixture.toPixels(6));
+        }
+        finally {
+          await userEvent.unhover(document.body);
+        }
+      });
 
   it("shrinks every tab by the same width to share the row, and overflows only once they are down to 4.5rem, keeping the new-tab button in sight after them", async () => {
     useTitleBar("browser", true);

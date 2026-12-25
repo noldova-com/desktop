@@ -21,7 +21,7 @@ export class RemoveSecretMethod implements IMethodHandler {
   }
 
   public async handleAsync(context: RequestContext): Promise<JsonValue> {
-    await this.backend.removeAsync(SecretReference.fromJson(context.payload).name);
+    await this.backend.removeAsync(SecretReference.fromJson(context.payload).name, context.signal);
     return null;
   }
 }

@@ -16,6 +16,7 @@ import { ContentPadding } from "../../../src/app/enums/content-padding";
 import { DockSide } from "../../../src/app/enums/dock-side";
 import { LinkPlace } from "../../../src/app/enums/link-place";
 import { ToolbarMove } from "../../../src/app/enums/toolbar-move";
+import { BuildTokens } from "../../../src/app/models/build-tokens";
 import type { CommandContribution } from "../../../src/app/models/command-contribution";
 import { ContributionMatch } from "../../../src/app/models/contribution-match";
 import { ProductName } from "../../../src/app/models/product-name";
@@ -27,6 +28,7 @@ import { ViewTab } from "../../../src/app/models/layout/view-tab";
 import { ViewType } from "../../../src/app/models/layout/view-type";
 import type { LayoutService } from "../../../src/app/services/layout.service";
 import { LinkService } from "../../../src/app/services/link.service";
+import { NotificationListService } from "../../../src/app/services/notification-list.service";
 import { RegionFocusService } from "../../../src/app/services/region-focus.service";
 import { EditTargetService } from "../../../src/app/services/edit-target.service";
 import { ModuleStatusService } from "../../../src/app/services/module-status.service";
@@ -162,7 +164,7 @@ describe("ShellCommandsService", () => {
       "desktop.toggleLeftDock", "desktop.toggleRightDock", "desktop.toggleBottomDock", "desktop.maximizeDock", "desktop.undo", "desktop.redo", "desktop.cut",
       "desktop.copy", "desktop.paste", "desktop.selectAll", "desktop.copyAsMarkdown", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser", "desktop.newWindow", "desktop.search", "desktop.showCommands", "desktop.openSettings", "desktop.showShortcuts", "desktop.openAbout", "desktop.quit",
       "desktop.installCommand", "desktop.checkForUpdates",
-      "desktop.restartToUpdate", "desktop.openLogFolder", "desktop.openBackupsFolder", "desktop.restoreDatabase", "desktop.copyDetails", "desktop.openModules",
+      "desktop.restartToUpdate", "desktop.openLogFolder", "desktop.openBackupsFolder", "desktop.restoreDatabase", "desktop.copyDetails", "desktop.openModules", "desktop.showNotifications",
       "desktop.showInDialog",
       "desktop.toggleToolbar", "desktop.moveToolbarLeft",
       "desktop.moveToolbarRight", "desktop.moveToolbarUp", "desktop.moveToolbarDown", "desktop.hideToolbar",
@@ -289,6 +291,22 @@ describe("ShellCommandsService", () => {
     expect([opened.active?.key, opened.preview?.key]).toEqual([modules.key, settings.key]);
     expect(opened.tabs.filter(t => t.equals(modules)).length).toBe(1);
     expect(command("desktop.openModules").title).toBe("Modules…");
+  });
+
+  it("asks for the notifications list with and without a status bar, whose bell opens it, and gives the menus its row only without one", async () => {
+    const offered = (name: string): readonly boolean[] => [enabled(name), command(name).isApplicable(null)];
+    await runAsync("desktop.showNotifications");
+    const withStatusBar = [offered("desktop.showNotifications"), TestBed.inject(NotificationListService).isAsked()];
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.statusBar, useValue: false }] });
+    layout = await LayoutServiceFixture.prepareAsync(registry, prepared);
+    service = TestBed.inject(ShellCommandsService);
+    const list = TestBed.inject(NotificationListService);
+
+    await runAsync("desktop.showNotifications");
+
+    expect(withStatusBar).toEqual([[true, false], true]);
+    expect([offered("desktop.showNotifications"), list.isAsked()]).toEqual([[true, true], true]);
   });
 
   it("opens a new window through the main process and answers whether it opened", async () => {

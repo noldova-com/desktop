@@ -283,6 +283,16 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The new-tab button and the group's other row commands follow the last tab, and stay in sight at the row's end while it overflows, instead of folding into the overflow list; the tabs scroll only up to them, never under them.
   The search field leaves the row, and the command list still opens with its key and from the menu; in its place the row keeps 6rem of drag region after the group's actions, before the row's own actions and the window's controls, that the tabs never cover, and the empty part of the tab row after the new-tab button drags the window too.
 - An app whose `titleBar` sets `panelActions` to false leaves the Panel actions, the group's menu button and its place in the overflow list, out of the window row's tab group, whichever tab is active; the tab's actions stay on its context menu and in the View menu, and every other group keeps its Panel actions.
+- An app whose `titleBar` sets `leftDock` to false shows no button for the left dock in the window row, and one that sets `navigation` to false shows no Back, Forward and Settings there, as [BUILD.md](BUILD.md#an-apps-inputs) says; each is its own choice.
+  Their commands, keys and menu rows stay, so the dock still opens with its key and Settings from the app's menu on macOS and with its key everywhere; an app that hides the menus too on Windows and Linux offers Settings in a menu of its own module.
+- An app that sets `statusBar` to false, as [BUILD.md](BUILD.md#an-apps-inputs) says, ends the window with the panels' margin instead of the status bar.
+  The window row then shows at its end, before the window's controls, what the bar's own items say, each only while there is something to say: an update, the bell while a notification is unread, and the modules that didn't start.
+  The bell stays while its list is open or it has the focus, and opens its list below it.
+  With nothing unread, Notifications in the View menu shows the bell and opens its list, with Do not disturb in it; an app with a status bar has no such row, since its bell always shows.
+  The row runs `desktop.showNotifications`, "Show notifications" in the command list, which opens the list in every app, from the status bar's bell where there is one.
+  Where the row is too narrow for them beside tabs in the browser style, their text is cut with an ellipsis, shown whole in a tooltip, and the icons stay, so the drag region and the window's controls keep their room.
+  Tabs in the browser style keep their widths while the pointer is over them, so none moves under it as one of these comes or goes: the drag region gives or takes the room down to 2rem, which always stay free for dragging, and only then do the tabs give way; they share the row again once the pointer leaves them or the window is resized.
+  The modules' status bar items show nowhere, and F6 passes over the missing bar.
 - The View menu lists every panel the layout button lists, each view without instances, in the same order and checked while it is open, so opening or closing a panel anywhere changes the check in both.
   They stand under the docks' rows, in a submenu, Panels, or in View itself, as the shared setting `desktop.viewPanels`, Panels in the View menu, chooses: `Submenu`, the default, or `List`.
 - On Windows and Linux the menus show at the start of the window row, as a menu bar or a menu button, or not at all, as the shared setting `desktop.menuBar` chooses.
@@ -320,9 +330,10 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A change of the binding takes effect at once, and with the binding removed no key is taken.
 - A press of the stop key while none of the app's windows is in front shows a notification that agents are stopped, and so does each later press while they are; a click on it brings the app forward, where the bar with Resume is.
 - When the system refuses the stop key, because another program holds it, a notification says so once per key while the app runs, the tray's Stop agents says the key works only in the app, and the key still works inside the app.
-  On Linux under Wayland the main process asks the desktop's GlobalShortcuts portal for the key, with Chromium's `GlobalShortcutsPortalPreferredTrigger` feature added to any `--enable-features` the app was started with, so that GNOME is asked too, and the portal never tells the app the answer: GNOME asks the person once and KDE Plasma takes the key without asking.
+  On Linux under Wayland the main process asks the desktop's GlobalShortcuts portal for the key, on GNOME too, and the portal never tells the app the answer: GNOME asks the person once and KDE Plasma takes the key without asking.
   When the person declined, or the desktop runs no portal, the key works only inside the app and no notice says so, while the tray's Stop agents always works.
 - Spell checking runs only from the dictionaries the app ships, and never downloads one; on macOS the system chooses the languages.
+  Chromium looks for one file name per language, such as `en-US-10-2.bdic`, and a new Electron can ask for a newer one, so an app that moves to it ships the dictionary with that name; with another name nothing is checked on Linux.
 
 ### Menu groups
 
@@ -330,7 +341,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   These names are public; they are, place by place:
   - `desktop.file`: `desktop.new` and `desktop.close`, and on Windows and Linux `desktop.quit`.
   - `desktop.edit`, on Windows and Linux, since macOS gives its own Edit menu: `desktop.editing`.
-  - `desktop.view`: `desktop.search`, `desktop.modules`, `desktop.docks` with the docks' switches, `desktop.maximizeDock`, `desktop.viewPanels` with the panels, `desktop.bottomDock`, `desktop.groups`, `desktop.viewToolbars` and `desktop.layout`.
+  - `desktop.view`: `desktop.search`, `desktop.modules`, `desktop.notifications`, `desktop.docks` with the docks' switches, `desktop.maximizeDock`, `desktop.viewPanels` with the panels, `desktop.bottomDock`, `desktop.groups`, `desktop.viewToolbars` and `desktop.layout`.
   - `desktop.help`: `desktop.support`, and on Windows and Linux `desktop.updates` and `desktop.about`.
   - The macOS application menu, `desktop.app`: `desktop.updates`, `desktop.settings` and `desktop.commandLine`.
   - `desktop.tab`: `desktop.tabArrange`, `desktop.tabToolbars` and `desktop.tabClose`; its submenus `desktop.tabMoveTo`, `desktop.tabSplit` and `desktop.tabDock`: `desktop.tabDestinations`, `desktop.tabSplitEdges` and `desktop.tabDockSides`.
@@ -394,6 +405,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 ## Settings and modules
 
 - Settings is a document of Noldova Desktop's own, `desktop.settings`: its pages are General, Appearance, Notifications and Keyboard shortcuts first, then the modules' pages in the order they first appear, and About last; it opens on General, which shows only while it has rows.
+  A setting the app hides, since it lacks what the setting's `shownWith` asks for, as [MODULES.md](MODULES.md#settings-and-their-scopes) says, is on no page and in no search, and a page left without settings doesn't show.
   The search field and every page's content take the full width beside the page list, inside Settings' own margins, at any window width.
   Settings' margin, `--nol-settings-margin`, is the same on both sides: before the page list and the search field, and after the search field and a page's rows, where the content's scrollbar gutter, kept whether the page scrolls or not, lies inside it.
   Where the page list gives way to a select, a page's rows start at the margin too.
@@ -448,6 +460,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   While a module has a web view open in the window, a command's row whose key the module declares for its pane says under the key that the module takes it in its pages, such as "Browser takes Ctrl+L in its pages", since the pane gets the key ahead of the command while one of its views has the focus; outside its views the command keeps the key.
 - The window applies the appearance settings as soon as they load and on every change; the main process keeps the device's last appearance and gives it to the window before its first frame, so a restart paints in the chosen theme without a flash.
 - The Modules document shows every module the runtime reports, with what it declares and its state.
+  A setting the app hides is left out of its module's list and count there, and a module's switch keeps its checkbox and label even where the app hides its setting.
   A module's row in its list gives its description on one line, whole in a tooltip while cut; its details give each running program one line, its name, then how long it has run at the row's end before Copy path, with its path, process and start in the row's tooltip and in Copy path's after its action, Copy path or Copied, and each kind of contribution closed with its count until opened, its twistie on the section's left edge and its open list indented to its title by the theme's icon size.
   While a module is failed or blocked, a status bar item opens it; a failed module's views keep their places and say why it didn't start, and nothing retries.
   A view or document whose component fails to load shows its module's failure card in its place, saying its page could not be loaded, and the window reports the failure once; a shell page that fails to load stays empty, and the window reports it once.
@@ -604,7 +617,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   It serves a PNG, JPEG, GIF or WebP image with its media type and any other file as `application/octet-stream`, never as HTML or SVG, and every answer carries `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and a content security policy that sandboxes it.
   Anything else, a request from another origin, one that is not a `GET` of a share's exact address, a grant the runtime refuses, a page that ended, or a file it can't open or that changed, gets a plain 404 and a log line with the reason, never the path or the grant.
 - The main process encrypts and decrypts the runtime's secrets with Electron's `safeStorage`, which uses the system's keyring: the Keychain on macOS, DPAPI on Windows, and the Secret Service or KWallet on Linux.
-  It refuses while encryption isn't available and, on Linux, while `safeStorage` would use its own text key, and it answers a decrypted value only to the runtime, as [RUNTIME.md](RUNTIME.md#secrets) says.
+  It refuses while encryption isn't available and, on Linux, while `safeStorage` would use its own fixed key, and it answers a decrypted value only to the runtime, as [RUNTIME.md](RUNTIME.md#secrets) says.
   A window saves, removes and checks a module's secrets through the runtime, which the main process forwards, and never reads one.
 - The window sends each error it doesn't handle to the main process once, which redacts it and writes at most ten a minute from each window to its log.
 
@@ -683,6 +696,10 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   With no registration, a timeout still permits closing.
 - A failed save of the layout is logged and closing goes on.
 - Quitting asks the runtime to stop as [RUNTIME.md](RUNTIME.md#work-and-quitting) says, and asks the person first when work is in progress; closing the window that asks answers Cancel, so the app stays open.
+  When the window hasn't shown that question within 5 seconds, such as when its document never leaves a page's full screen, the main process asks it in the operating system's message box, with the same choices.
+  The box goes away without an answer once the window shows the question or no work is left.
+  When the window's page stops or loads again while it shows the question, the new page doesn't have it, so the box asks it 5 seconds later.
+  The question asked before an update stops the work does the same.
 - On Linux and macOS the main process quits this way on SIGTERM and SIGHUP.
 - On Linux a logout, a shutdown or a signal to the app's process group ends all of its processes at once, so its pages can't save or ask any more and Chromium can't start its GPU process again, for which it would crash the app after a few tries.
   When that process fails to start three times within a second, the main process logs it, asks an idle runtime to stop, waits up to 1 second for its answer and exits with 0; a runtime with work in progress goes on.

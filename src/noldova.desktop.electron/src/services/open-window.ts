@@ -17,7 +17,6 @@ import type { IMainProcessLog } from "../interfaces/i-main-process-log.js";
 import type { IMainProcessWindow } from "../interfaces/i-main-process-window.js";
 import type { IDisplayHost } from "../interfaces/i-display-host.js";
 import type { IQuitPrompt } from "../interfaces/i-quit-prompt.js";
-import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import type { QuitQuestion } from "../models/quit-question.js";
 import type { WindowAppearance } from "../models/window-appearance.js";
 import { Resources } from "../resources.js";
@@ -33,7 +32,6 @@ export class OpenWindow implements IQuitPrompt {
   private readonly painted: PromiseWithResolvers<boolean> = Promise.withResolvers<boolean>();
   private readonly pagePainted: PromiseWithResolvers<boolean> = Promise.withResolvers<boolean>();
   private readonly openedAt: number = Date.now();
-  private readonly turnKeys: Map<string, string> = new Map();
   private closing: Promise<void> | undefined;
   private canClose: boolean = false;
   private isPainted: boolean = false;
@@ -45,6 +43,9 @@ export class OpenWindow implements IQuitPrompt {
   private openPath: string | null = null;
   private readonly isWayland: boolean;
   private readonly commands: CommandRun[] = [];
+  private onQuestion: (question: QuitQuestion | null) => void = () => undefined;
+  private onQuestionShown: () => void = () => undefined;
+  private onPageLeft: () => void = () => undefined;
 
   public readonly window: IMainProcessWindow;
   public readonly key: string;
@@ -84,14 +85,13 @@ export class OpenWindow implements IQuitPrompt {
       this.closing ??= this.closeWhenSavedAsync();
     });
     window.webContents.on(Resources.beforeInputEvent, (event, input) => {
-      const hasEnded = input.type === Resources.keyDownType && input.key === Resources.escapeKey && this.pageFullScreen.end();
-      if (platform === Resources.macPlatform && this.hasComeBack(input) || hasEnded)
+      if (input.type === Resources.keyDownType && input.key === Resources.escapeKey && this.pageFullScreen.end())
         event.preventDefault();
     });
-    window.webContents.on(Resources.renderProcessGoneEvent, () => this.coordinator.release());
+    window.webContents.on(Resources.renderProcessGoneEvent, () => this.leavePage());
     window.webContents.on(Resources.didStartNavigationEvent, t => {
       if (t.isMainFrame && !t.isSameDocument)
-        this.coordinator.release();
+        this.leavePage();
     });
     window.once(Resources.closedEvent, () => {
       this.painted.resolve(false);
@@ -181,7 +181,19 @@ export class OpenWindow implements IQuitPrompt {
   }
 
   public show(question: QuitQuestion | null): boolean {
-    return this.tell(Resources.quitQuestionChannel, question?.toJson() ?? null);
+    const isTold = this.tell(Resources.quitQuestionChannel, question?.toJson() ?? null);
+    this.onQuestion(isTold ? question : null);
+    return isTold;
+  }
+
+  public followQuestion(onQuestion: (question: QuitQuestion | null) => void, onQuestionShown: () => void, onPageLeft: () => void): void {
+    this.onQuestion = onQuestion;
+    this.onQuestionShown = onQuestionShown;
+    this.onPageLeft = onPageLeft;
+  }
+
+  public markQuestionShown(): void {
+    this.onQuestionShown();
   }
 
   public tellUpdateFailure(reason: string): boolean {
@@ -232,21 +244,15 @@ export class OpenWindow implements IQuitPrompt {
     this.window.focus();
   }
 
-  private hasComeBack(input: IWebViewInput): boolean {
-    if (input.isAutoRepeat && input.key !== Resources.escapeKey)
-      return false;
-    if (this.turnKeys.get(input.code) === input.type)
-      return true;
-    if (this.turnKeys.size === 0)
-      setImmediate(() => this.turnKeys.clear());
-    this.turnKeys.set(input.code, input.type);
-    return false;
-  }
-
   private showUnpainted(milliseconds: number): void {
     const contents = this.window.webContents;
     this.log.write(Resources.formatWindowShownUnpainted(milliseconds / Resources.millisecondsPerSecond, contents.isLoading(), contents.isCrashed()));
     this.showNow();
+  }
+
+  private leavePage(): void {
+    this.coordinator.release();
+    this.onPageLeft();
   }
 
   private stopPaintTimer(): void {
