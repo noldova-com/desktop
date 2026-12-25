@@ -4,6 +4,32 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.84
+
+**Web views**
+
+- A right click on a page opens a menu that Noldova Desktop draws, with rows for a link, a picture, selected text, a text field, a video or sound, and the plain page (#1352).
+  A row that can't do anything there is left out.
+  The new menu place `desktop.page` takes groups from the module that holds the page's view, and only from that one.
+  `WebViewContextMenu` has the new `number`, and `actOnWebViewMenu` takes it.
+- After that menu closes, typing goes on in the field it was opened on, also inside a frame (#1376).
+- A typed address, Reload, Back and Forward work again on a page that stopped responding (#1363).
+  Only the person's own load ends such a page, and a page that answers is never touched.
+  A test double of `IWebViewContents` needs three new methods: `isLoadingMainFrame()`, `sharesProcess()` and `endProcess()`.
+
+**Apps**
+
+- On macOS, "About" in the app menu opens the app's own About page (#1378).
+  Bringing a window forward also shows an app again that was hidden with Command+H.
+  `IApplicationHost` has the new required method `show`, which an app's own test double must add.
+- A refused update check no longer ends the engine's network process, and the app no longer sends reports about failed requests (#1379).
+
+**Packages**
+
+- Every package holds the license texts of Electron and Chromium in its `licenses` folder, now also on macOS (#1373).
+  Packaging fails when one of them is missing.
+- The packages need `@noldova/context` packages from 0.0.24 instead of 0.0.23 (#1360).
+
 ## 0.0.83
 
 **Saved sign-ins**
