@@ -109,9 +109,11 @@ export class StopKeyControllerTests {
     fixture.send("agentControl", { isStopped: false, isActing: true });
     const [notice] = fixture.electron.notifications.created.filter(t => t.title === StopKeyControllerTests.REFUSED_TITLE);
     const isClosedBeforeQuitting = notice?.isClosed;
+    const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    await MainProcessStartFixture.showAsync(fixture.electron, "win32", window);
 
     fixture.click("Quit Noldova Desktop Sample");
-    await MainProcessStartFixture.answerSaveAsync(fixture.electron, "win32", MainProcessStartFixture.firstWindow(fixture.electron), 1);
+    await MainProcessStartFixture.answerSaveAsync(fixture.electron, "win32", window, 1);
     await Condition.waitAsync(() => fixture.electron.app.calls.includes("quit"));
     fixture.electron.app.emit("will-quit");
 

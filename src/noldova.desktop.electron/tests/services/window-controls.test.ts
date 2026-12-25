@@ -115,12 +115,14 @@ export class WindowControlsTests {
   @TestMethod
   public async quitsTheAppAsItsQuitDoesForATrustedWindowOnly(): Promise<void> {
     const electron = await MainProcessStartFixture.startReadyAsync("linux");
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "linux", window);
     const quits = (): readonly string[] => electron.app.calls.filter(t => t.startsWith("quit"));
 
     const refused = electron.ipcMain.invoke("desktop:windowAction", { sender: { id: 1 }, senderFrame: null }, "Quit");
     const before = quits();
     const answer = electron.ipcMain.invoke("desktop:windowAction", MainProcessStartFixture.trustedEvent("linux"), "Quit");
-    await MainProcessStartFixture.answerSaveAsync(electron, "linux", MainProcessStartFixture.firstWindow(electron), 1);
+    await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 1);
     await Condition.waitAsync(() => electron.app.calls.includes("quit"));
 
     Assert.areEqual(JSON.stringify([false, [], true, ["quit prevented", "quit"]]), JSON.stringify([refused, before, answer, quits()]));
@@ -131,6 +133,7 @@ export class WindowControlsTests {
     const electron = await MainProcessStartFixture.startReadyAsync("linux");
     const trusted = MainProcessStartFixture.trustedEvent("linux");
     const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "linux", window);
     window.calls.length = 0;
 
     const refused = electron.ipcMain.invoke("desktop:windowAction", { sender: { id: 1 }, senderFrame: null }, "Minimize");

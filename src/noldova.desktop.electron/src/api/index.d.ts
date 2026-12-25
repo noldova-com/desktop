@@ -8609,7 +8609,7 @@ export declare class CloseCoordinator {
   /**
    * Creates the coordinator.
    *
-   * @param send Sends a close request with its id, and what it asks, to the window; returns `false` when the window is gone.
+   * @param send Sends a close request with its id, and what it asks, to the window; returns `false` when there's nothing to ask, so the window may close.
    * @param timeout How long to wait for an answer, in milliseconds; a positive integer.
    * @throws ArgumentOutOfRangeException synchronously when the timeout is not a positive integer.
    * @example
@@ -8620,6 +8620,11 @@ export declare class CloseCoordinator {
    * ```
    */
   public constructor(send: (requestId: string, kind: CloseRequestKind) => boolean, timeout: number);
+
+  /**
+   * Whether the page last reported unsaved text and hasn't gone away since.
+   */
+  public get hasUnsavedText(): boolean;
 
   /**
    * Whether the newest refusal came from a page with unsaved text that didn't answer in time, not from the page's own answer.

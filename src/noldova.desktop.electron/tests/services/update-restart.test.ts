@@ -197,6 +197,7 @@ export class UpdateRestartTests {
       await Condition.waitAsync(() => JsonReader.fromValue(electron.ipcMain.invoke("desktop:readUpdate", trusted)).readNullableString("reason") === "The update's installer couldn't be held unchanged for its start (Windows error 32).");
 
       const window = MainProcessStartFixture.firstWindow(electron);
+      await MainProcessStartFixture.showAsync(electron, platform, window);
       electron.app.quit();
       await Condition.waitAsync(() => MainProcessStartFixture.closeRequests(window).length === 1);
       electron.ipcMain.invoke("desktop:closeAnswer", MainProcessStartFixture.trustedEvent(platform), MainProcessStartFixture.closeRequests(window)[0], false);
@@ -237,6 +238,7 @@ export class UpdateRestartTests {
     target.deferred.set("desktop.update", () => refused.promise);
     await UpdateRestartTests.restartToUpdateAsync("linux", handoff, async electron => {
       const window = MainProcessStartFixture.firstWindow(electron);
+      await MainProcessStartFixture.showAsync(electron, "linux", window);
       await Condition.waitAsync(() => target.calls.includes("desktop.update"));
 
       electron.app.quit();
@@ -377,6 +379,7 @@ export class UpdateRestartTests {
     target.answers.set("desktop.work", Response.success("r", { descriptions: ["Indexing the project"], sequence: 1 }));
     return UpdateRestartTests.restartToUpdateAsync("linux", handoff, async (electron, _desktop, _installation, launcher) => {
       const window = MainProcessStartFixture.firstWindow(electron);
+      await MainProcessStartFixture.showAsync(electron, "linux", window);
       const trusted = MainProcessStartFixture.trustedEvent("linux");
       await Condition.waitAsync(() => UpdateRestartTests.quitQuestions(window).length === 1);
 
@@ -401,6 +404,7 @@ export class UpdateRestartTests {
     target.answers.set("desktop.work", Response.success("r", { descriptions: ["Indexing the project"], sequence: 1 }));
     return UpdateRestartTests.restartToUpdateAsync("linux", handoff, async electron => {
       const window = MainProcessStartFixture.firstWindow(electron);
+      await MainProcessStartFixture.showAsync(electron, "linux", window);
       const trusted = MainProcessStartFixture.trustedEvent("linux");
       await Condition.waitAsync(() => UpdateRestartTests.quitQuestions(window).length === 1);
 

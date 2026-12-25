@@ -294,9 +294,10 @@ export class TrayControllerTests {
     linux.tray.click();
     window.destroy();
     windows.click("Open Noldova Desktop Sample");
-    windows.click("Quit Noldova Desktop Sample");
     const reopened = windows.electron.windows[1];
     Assert.isDefined(reopened);
+    await MainProcessStartFixture.showAsync(windows.electron, "win32", reopened);
+    windows.click("Quit Noldova Desktop Sample");
     await MainProcessStartFixture.answerSaveAsync(windows.electron, "win32", reopened, 1);
     await Condition.waitAsync(() => windows.electron.app.calls.includes("quit"));
 

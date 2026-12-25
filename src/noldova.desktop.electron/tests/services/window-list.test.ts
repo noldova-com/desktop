@@ -338,6 +338,7 @@ export class WindowListTests {
     const files = new FakeDeviceFiles();
     const electron = await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(connection), undefined, undefined, undefined, files);
     const key = await WindowListTests.openSecondAsync(electron, files);
+    await WindowListTests.showAllAsync(electron);
 
     electron.app.quit();
     for (const window of electron.windows)
@@ -386,6 +387,7 @@ export class WindowListTests {
     electron.answersCloseAsks = false;
     await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(new FakeRuntimeConnection()), electron, undefined, undefined, files);
     await WindowListTests.openSecondAsync(electron, files);
+    await WindowListTests.showAllAsync(electron);
 
     electron.app.quit();
     await Condition.waitAsync(() => WindowListTests.closeRequestsOf(electron).length === 1);
@@ -410,6 +412,7 @@ export class WindowListTests {
       electron.answersCloseAsks = phase === "Save";
       await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(new FakeRuntimeConnection()), electron, undefined, undefined, files);
       await WindowListTests.openSecondAsync(electron, files);
+      await WindowListTests.showAllAsync(electron);
       const asksOf = (kind: string): readonly SentCloseRequest[] => WindowListTests.closeRequestsOf(electron).filter(t => t.kind === kind);
 
       electron.app.quit();
@@ -437,6 +440,7 @@ export class WindowListTests {
     const files = new FakeDeviceFiles();
     const electron = await WindowListTests.startAsync("linux", launcher, undefined, undefined, undefined, files);
     await WindowListTests.openSecondAsync(electron, files);
+    await WindowListTests.showAllAsync(electron);
     const savesOf = (): readonly SentCloseRequest[] => WindowListTests.closeRequestsOf(electron).filter(t => t.kind === "Save");
     electron.ipcMain.invoke("desktop:setUnsavedText", WindowListTests.event(1), true);
     mock.timers.enable({ apis: ["setTimeout"] });
@@ -483,7 +487,13 @@ export class WindowListTests {
     return connection.calls.flatMap((t, index) => t === method ? [connection.payloads[index]] : []);
   }
 
+  private static async showAllAsync(electron: FakeElectron): Promise<void> {
+    for (const window of electron.windows)
+      await MainProcessStartFixture.showAsync(electron, "linux", window);
+  }
+
   private static async closeAsync(electron: FakeElectron, platform: string, window: FakeMainProcessWindow): Promise<void> {
+    await MainProcessStartFixture.showAsync(electron, platform, window);
     window.close();
     await MainProcessStartFixture.answerSaveAsync(electron, platform, window, 1);
     await Condition.waitAsync(() => window.isGone);

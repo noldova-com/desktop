@@ -190,6 +190,7 @@ export class MainProcessTests {
   public async closesOnlyAfterThePageSaysItSaved(): Promise<void> {
     const electron = await MainProcessStartFixture.startReadyAsync("linux");
     const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "linux", window);
 
     window.close();
     window.close();
@@ -210,9 +211,23 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  public async quitsWithoutWaitingForAPageThatIsStillLoadingRightAfterTheStart(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connection));
+    const window = MainProcessStartFixture.firstWindow(electron);
+
+    electron.app.quit();
+    await Condition.waitAsync(() => electron.app.calls.includes("quit"));
+
+    Assert.isFalse(window.webContents.sent.some(t => t[0] === "desktop:closeRequest"));
+    Assert.areEqual(JSON.stringify([MainProcessTests.IF_IDLE]), JSON.stringify(MainProcessTests.stops(connection)));
+  }
+
+  @TestMethod
   public async staysOpenWhenThePageKeepsUnsavedWork(): Promise<void> {
     const electron = await MainProcessStartFixture.startReadyAsync("linux");
     const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "linux", window);
 
     window.close();
     await Condition.waitAsync(() => MainProcessStartFixture.closeRequests(window).length === 1);
@@ -303,6 +318,7 @@ export class MainProcessTests {
     const launcher = new FakeRuntimeLauncher(connection);
     const electron = await MainProcessStartFixture.startReadyAsync("linux", launcher);
     const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "linux", window);
 
     launcher.listener?.onEvent(new Event(ShellEvents.quitting, null));
     await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 1);
@@ -454,7 +470,9 @@ export class MainProcessTests {
     const idle = new FakeRuntimeConnection();
     const alone = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(idle));
     const first = MainProcessStartFixture.firstWindow(shared);
+    await MainProcessStartFixture.showAsync(shared, "linux", first);
     const second = MainProcessStartFixture.firstWindow(alone);
+    await MainProcessStartFixture.showAsync(alone, "linux", second);
 
     first.close();
     second.close();
@@ -476,6 +494,7 @@ export class MainProcessTests {
     connection.answers.set("desktop.stop", Response.success("r", { keptFor: 1 }));
     const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connection));
     const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "linux", window);
 
     const change = MainProcessTests.requestAsync(electron, MainProcessStartFixture.trustedEvent("linux"), "desktop.setSetting", { name: "desktop.mode", value: "Dark" });
     await Condition.waitAsync(() => connection.calls.includes("desktop.setSetting"));
@@ -513,6 +532,7 @@ export class MainProcessTests {
     const windows = apps.map(([t]) => [t, MainProcessStartFixture.firstWindow(t)] as const);
 
     for (const [electron, window] of windows) {
+      await MainProcessStartFixture.showAsync(electron, "linux", window);
       window.close();
       await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 1);
     }
@@ -606,6 +626,7 @@ export class MainProcessTests {
     await fixture.startAsync();
     await fixture.process.programs.answerAsync("(<true>,)\n");
     const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    await MainProcessStartFixture.showAsync(fixture.electron, "linux", window);
     window.close();
     await MainProcessStartFixture.answerSaveAsync(fixture.electron, "linux", window, 1);
     await Condition.waitAsync(() => window.isGone);
@@ -663,6 +684,7 @@ export class MainProcessTests {
     const fixture = new TrayFixture("win32");
     await fixture.startAsync();
     const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    await MainProcessStartFixture.showAsync(fixture.electron, "win32", window);
     window.close();
     await MainProcessStartFixture.answerSaveAsync(fixture.electron, "win32", window, 1);
     await Condition.waitAsync(() => window.isGone && fixture.electron.notifications.created.length === 1);
@@ -721,6 +743,7 @@ export class MainProcessTests {
     const mainProcess = new FakeMainProcessEnvironment("linux");
     const electron = await MainProcessStartFixture.startReadyAsync("linux", undefined, undefined, undefined, mainProcess);
     const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "linux", window);
     electron.app.quit();
     await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 1);
     await Condition.waitAsync(() => electron.app.calls.includes("quit"));
@@ -737,6 +760,7 @@ export class MainProcessTests {
     connection.deferred.set("desktop.stop", () => stopping.promise);
     const electron = await MainProcessStartFixture.startReadyAsync("darwin", new FakeRuntimeLauncher(connection));
     const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "darwin", window);
     window.close();
     await MainProcessStartFixture.answerSaveAsync(electron, "darwin", window, 1);
     await Condition.waitAsync(() => window.isGone);
@@ -758,6 +782,7 @@ export class MainProcessTests {
     const fixture = new TrayFixture("win32");
     await fixture.startAsync();
     const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    await MainProcessStartFixture.showAsync(fixture.electron, "win32", window);
 
     window.close();
     await MainProcessStartFixture.answerSaveAsync(fixture.electron, "win32", window, 1);
@@ -792,6 +817,7 @@ export class MainProcessTests {
     windows.electron.app.dock = winDock;
     await windows.startAsync();
     const window = MainProcessStartFixture.firstWindow(windows.electron);
+    await MainProcessStartFixture.showAsync(windows.electron, "win32", window);
     window.close();
     await MainProcessStartFixture.answerSaveAsync(windows.electron, "win32", window, 1);
     await Condition.waitAsync(() => window.isGone);
@@ -838,6 +864,7 @@ export class MainProcessTests {
     const fixture = new TrayFixture("win32");
     await fixture.startAsync();
     const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    await MainProcessStartFixture.showAsync(fixture.electron, "win32", window);
     window.close();
     await MainProcessStartFixture.answerSaveAsync(fixture.electron, "win32", window, 1);
     await Condition.waitAsync(() => window.isGone);
@@ -856,6 +883,7 @@ export class MainProcessTests {
     const fixture = new TrayFixture("win32");
     await fixture.startAsync();
     const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    await MainProcessStartFixture.showAsync(fixture.electron, "win32", window);
     window.close();
     await MainProcessStartFixture.answerSaveAsync(fixture.electron, "win32", window, 1);
     await Condition.waitAsync(() => window.isGone);
@@ -876,6 +904,7 @@ export class MainProcessTests {
     await MainProcessStartFixture.startAsync(electron, process);
     await MainProcessStartFixture.openAsync(electron);
     const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "darwin", window);
     window.close();
     await MainProcessStartFixture.answerSaveAsync(electron, "darwin", window, 1);
     await Condition.waitAsync(() => window.isGone);
@@ -917,6 +946,7 @@ export class MainProcessTests {
     fixture.connection.deferred.set("desktop.stop", () => answers.shift() ?? Promise.resolve(Response.success("r", null)));
     await fixture.startAsync();
     const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    await MainProcessStartFixture.showAsync(fixture.electron, "win32", window);
     window.close();
     await MainProcessStartFixture.answerSaveAsync(fixture.electron, "win32", window, 1);
     await Condition.waitAsync(() => window.isGone);
@@ -941,6 +971,7 @@ export class MainProcessTests {
     MainProcessTests.answerStops(fixture.connection, [MainProcessTests.busy()]);
     await fixture.startAsync();
     const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    await MainProcessStartFixture.showAsync(fixture.electron, "win32", window);
     window.close();
     await MainProcessStartFixture.answerSaveAsync(fixture.electron, "win32", window, 1);
     await Condition.waitAsync(() => window.isGone);
@@ -969,6 +1000,7 @@ export class MainProcessTests {
     MainProcessTests.answerStops(fixture.connection, [MainProcessTests.busy()]);
     await fixture.startAsync();
     const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    await MainProcessStartFixture.showAsync(fixture.electron, "win32", window);
     window.close();
     await MainProcessStartFixture.answerSaveAsync(fixture.electron, "win32", window, 1);
     await Condition.waitAsync(() => window.isGone);
@@ -989,6 +1021,7 @@ export class MainProcessTests {
     const files = new FakeDeviceFiles();
     const electron = await MainProcessStartFixture.startReadyAsync("darwin", undefined, undefined, undefined, undefined, files);
     const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "darwin", window);
 
     window.close();
     await MainProcessStartFixture.answerSaveAsync(electron, "darwin", window, 1);
@@ -1044,6 +1077,8 @@ export class MainProcessTests {
   public async sendsNoCloseRequestToAWindowThatIsGone(): Promise<void> {
     const electron = await MainProcessStartFixture.startReadyAsync("linux");
     const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "linux", window);
+    window.calls.length = 0;
 
     window.isGone = true;
     window.close();
@@ -2231,6 +2266,7 @@ export class MainProcessTests {
     const connection = new FakeRuntimeConnection();
     const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connection));
     const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "linux", window);
     await Condition.waitAsync(() => connection.calls.length > 0);
     window.bounds = { x: 300, y: 150, width: 1100, height: 750 };
 
@@ -2248,7 +2284,9 @@ export class MainProcessTests {
     const connection = new FakeRuntimeConnection();
     const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connection));
     const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "linux", window);
     await Condition.waitAsync(() => connection.calls.length > 0);
+    window.calls.length = 0;
     connection.onCall = () => {
       if (connection.calls.at(-1) === "desktop.writeWindowBounds")
         window.destroy();
@@ -2268,6 +2306,7 @@ export class MainProcessTests {
     const process = new FakeMainProcessEnvironment("linux");
     const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connection), new FakeElectron(), new FakeDeviceIdentity(), process);
     const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "linux", window);
     await Condition.waitAsync(() => connection.calls.length > 0);
     connection.isFailing = true;
 
