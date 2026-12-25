@@ -373,7 +373,7 @@ Each target is packaged through electron-builder for its platform and processor,
   A run that finds the release's draft from an earlier run, as a re-run or a new run of the same version does, replaces, with a line in the job's log, each file the draft holds that differs from the file this run built, and publishes the draft with this run's notes; a file that differs after this run's own upload fails the job.
 - Versions are `major.minor.patch`, with no prerelease suffix, each higher than every version already published, tagged `v<version>`; each publication becomes the latest release.
   `release-check` refuses a version that isn't, and `release-publish` checks it again before it makes the release's draft and before it tags and publishes it, so when another run published a newer version after this run's check, this run's version isn't published and its draft stays a draft.
-- A person can check a release's finished `.pkg` by hand with `release-install`, which no job of a release runs: in the app's folder, on a Mac of the package's processor where an administrator needs no password, with the `release-<platform>-<architecture>` artifact in `_build/package/out` and the `report-<platform>-<architecture>` artifact in `_build/package`.
+- A person can check a release's finished `.pkg` by hand with `noldova-desktop-release release-install`, which no job of a release runs: in the app's folder, on a Mac of the package's processor where an administrator needs no password, with the `release-<platform>-<architecture>` artifact in `_build/package/out` and the `report-<platform>-<architecture>` artifact in `_build/package`.
   It requires the `.pkg` to match the SHA-256 beside it, the one `release-publish` checks again, and then does what `package:smoke --pkg` does.
   It installs no packages and builds nothing: `package` writes the version, the unpacked files, the modules it packaged and whether one of them has web views to `package-contents.json`, which the report's artifact holds beside the report.
 - One release of a repository publishes at a time: its `publish` job runs `release-lock` before anything is published, which takes the release lock, the ref `refs/locks/release` of the repository the release runs in, pointing at a commit named `Release lock for run <run id>`, and its `unlock` job, which runs after `feed` once `publish` started, whether they passed, failed or were cancelled, runs `release-unlock`, which removes the ref while it still names its run.
@@ -528,7 +528,8 @@ Before the handoff replaces its files, every process of the installation stops w
   When `installer` fails or leaves no app, the smoke removes the neighbour, whatever part of the app it left and the receipt before it fails; it refuses to start when the app's bundle or its receipt, which `pkgutil --pkgs` lists, is on the machine already.
   When that removal fails as well, on either system, the smoke reports the install's failure followed by the removal's, saying what may be left.
   `package-app.yml` runs it before the plain smoke when the build made a `.pkg`, on a GitHub-hosted runner alone, since it needs `sudo` without a password, and says so on any other runner.
-  A release that packages on self-hosted runners doesn't install its `.pkg`; CI's run on a GitHub-hosted runner does.
+  This repository's CI installs its sample app's `.pkg` on a GitHub-hosted runner.
+  An app's own `.pkg` is installed only when the app's CI packages macOS on such a runner, and by hand with `noldova-desktop-release release-install`.
 
 ## Installation scope
 
