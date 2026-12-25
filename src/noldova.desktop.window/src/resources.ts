@@ -1404,6 +1404,8 @@ export class Resources {
   public static readonly opacityStyle: string = "opacity";
   public static readonly unseenOpacity: string = "0";
   public static readonly webViewLayerStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", overflow: "hidden", "pointer-events": "none" };
+  public static readonly marginBottomProperty: string = "margin-bottom";
+  public static readonly resizeStep: string = "1px";
   public static readonly visibilityProperty: string = "visibility";
   public static readonly hiddenVisibility: string = "hidden";
   public static readonly pointerEventsProperty: string = "pointer-events";

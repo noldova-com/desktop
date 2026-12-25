@@ -192,20 +192,22 @@ test("a page still shows its boxes after Back or Forward moved only its frame, t
   expect(await boxes.readLoadsAsync()).toEqual([]);
 });
 
-test("a page in full screen leaves it before its box shows", async ({ mainProcess }) => {
+test("a page in full screen leaves it before its box shows, and the person can press the box each time", async ({ mainProcess }) => {
   const window = mainProcess.window;
   await using boxes = await WebViewBoxFixture.openAsync(mainProcess);
-  await boxes.menus.readAsync("void document.addEventListener(\"click\", () => void document.documentElement.requestFullscreen(), { once: true })");
-  await boxes.menus.clickAsync(110, 10, "left");
-  await expect.poll(() => window.evaluate(() => document.fullscreenElement?.tagName ?? null)).toBe("WEBVIEW");
-  await expect.poll(() => boxes.menus.readAsync("document.fullscreenElement !== null")).toBe(true);
+  await boxes.menus.readAsync("void document.addEventListener(\"click\", () => void document.documentElement.requestFullscreen())");
+  for (let round = 0; round < 5; round++) {
+    await boxes.menus.clickAsync(110, 10, "left");
+    await expect.poll(() => window.evaluate(() => document.fullscreenElement?.tagName ?? null)).toBe("WEBVIEW");
+    await expect.poll(() => boxes.menus.readAsync("document.fullscreenElement !== null")).toBe(true);
 
-  await boxes.startAsync("confirm(\"Go on?\")");
-  await boxes.expectBoxAsync(`${boxes.site} asks`, "Go on?");
-  await expect.poll(() => window.evaluate(() => document.fullscreenElement?.tagName ?? null)).toBeNull();
-  await boxes.pressAsync("OK");
-  await boxes.expectAnswerAsync(true);
-  await expect.poll(() => boxes.menus.readAsync("document.fullscreenElement === null")).toBe(true);
+    await boxes.startAsync("confirm(\"Go on?\")");
+    await boxes.expectBoxAsync(`${boxes.site} asks`, "Go on?");
+    await expect.poll(() => window.evaluate(() => document.fullscreenElement?.tagName ?? null)).toBeNull();
+    await boxes.pressAsync("OK");
+    await boxes.expectAnswerAsync(true);
+    await expect.poll(() => boxes.menus.readAsync("document.fullscreenElement === null")).toBe(true);
+  }
 });
 
 test("a pop-up's alert and confirm wait in the system's message box that names its site, its prompt fails, and its box ends when its tab goes to another page", async ({ mainProcess }) => {

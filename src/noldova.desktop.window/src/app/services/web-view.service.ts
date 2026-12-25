@@ -91,7 +91,11 @@ export class WebViewService {
     const release = (event: MouseEvent): void => this.release(event);
     this.document.addEventListener(Resources.mouseDownEvent, start, true);
     this.document.addEventListener(Resources.mouseUpEvent, release, true);
-    const change = (): void => this.applyFullScreen();
+    const change = (): void => {
+      this.applyFullScreen();
+      for (const handle of this.handles.values())
+        this.resizeHeld(handle);
+    };
     this.document.addEventListener(Resources.fullScreenChangeEvent, change);
     destroyRef.onDestroy(() => {
       this.document.removeEventListener(Resources.mouseDownEvent, start, true);
@@ -452,6 +456,21 @@ export class WebViewService {
       this.answerPageBox(handle, box.id, answer);
     });
     this.answerPageBox(handle, box.id, new PageBoxAnswer(PageBoxOutcome.Shown));
+    this.resizeHeld(handle);
+  }
+
+  private resizeHeld(handle: WebViewHandle): void {
+    if (!handle.wasFullScreen || Object.isNull(handle.pageBox) || !Object.isNull(this.document.fullscreenElement))
+      return;
+    handle.wasFullScreen = false;
+    WebViewService.afterFrames(() => {
+      handle.guest.style.setProperty(Resources.marginBottomProperty, Resources.resizeStep);
+      WebViewService.afterFrames(() => handle.guest.style.removeProperty(Resources.marginBottomProperty));
+    });
+  }
+
+  private static afterFrames(action: () => void): void {
+    requestAnimationFrame(() => requestAnimationFrame(() => action()));
   }
 
   private closePageBox(handle: WebViewHandle): void {
@@ -563,6 +582,7 @@ export class WebViewService {
   private followFullScreen(handle: WebViewHandle, event: WebViewEvent): void {
     handle.isFullScreen = event.details[Resources.isFullScreenField] === true;
     if (handle.isFullScreen && handle.isShown) {
+      handle.wasFullScreen = true;
       for (const other of [...this.handles.values()].filter(t => t !== handle))
         WebViewService.uncover(other);
       if (!handle.frame.contains(this.document.fullscreenElement))

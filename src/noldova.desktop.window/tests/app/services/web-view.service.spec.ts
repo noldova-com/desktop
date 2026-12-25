@@ -1320,6 +1320,54 @@ describe("WebViewService", () => {
 
       expect([taken, back, kept, document.activeElement === outside]).toEqual([true, true, true, true]);
     });
+
+    describe("after full screen", () => {
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+      });
+
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      function full(isFullScreen: boolean): void {
+        bridge.publishWebViewEvent({ module: "notes", view: shown.id, kind: "FullScreen", details: { isFullScreen, origin: null } });
+      }
+
+      function lost(): number[] {
+        return [0, 1, 2, 3, 4].map(() => {
+          vi.advanceTimersToNextFrame();
+          return shown.frame.getBoundingClientRect().height - shown.guest.getBoundingClientRect().height;
+        });
+      }
+
+      it.each([[true, "after"], [false, "before"]])("makes the held page's view a pixel shorter for two frames, once, when the document left %s the box showed", isAfter => {
+        const element = vi.spyOn(document, "fullscreenElement", "get").mockReturnValue(null);
+        full(true);
+        element.mockReturnValue(shown.guest);
+        document.dispatchEvent(new Event("fullscreenchange"));
+        full(false);
+        const leave = (): void => {
+          element.mockReturnValue(null);
+          document.dispatchEvent(new Event("fullscreenchange"));
+        };
+        if (!isAfter)
+          leave();
+        const alone = lost();
+        ask(1);
+        if (isAfter)
+          alone.push(...lost());
+        if (isAfter)
+          leave();
+        const held = lost();
+        end(1);
+        ask(2);
+        const next = lost();
+
+        expect(alone.every(t => t === 0)).toBe(true);
+        expect([held, next]).toEqual([[0, 1, 1, 0, 0], [0, 0, 0, 0, 0]]);
+      });
+    });
   });
 
   it("says in a line above the page that the keyring protects nothing, once, gives the page the rest and all of it again once the person closes the line, and leaves the line out of full screen", async () => {

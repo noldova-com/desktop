@@ -48,6 +48,7 @@ export class WebViewHandle implements IOwnedWebView {
   public isShown: boolean = false;
   public isControlled: boolean = false;
   public isFullScreen: boolean = false;
+  public wasFullScreen: boolean = false;
   public agentInputs: number = 0;
   public keptFocus: HTMLElement | null = null;
   public isFocusHeld: boolean = false;
