@@ -97,8 +97,9 @@ export class Package {
       await new ProductIcons(this.root).writeAsync();
       const electron = new ElectronDistribution(this.root, layout.electron);
       const hasWebViews = await new ModuleCatalog(this.root).hasWebViewsAsync(fixtures);
+      const permissions = await new ModuleCatalog(this.root).listWebViewPermissionsAsync(fixtures);
       const configuration = new PackageConfiguration(this.root, product, version, target, this.stage.folder, layout.output, electron.folder, await electron.readVersionAsync(),
-        !Object.isNull(signing), signing?.windowsPublisher ?? null, hasWebViews, metadata);
+        !Object.isNull(signing), signing?.windowsPublisher ?? null, hasWebViews, metadata, permissions);
       await configuration.writeAsync(layout.configuration);
       const sourcePages = await this.stage.stageAsync(target, this.output, updateFeed, signing?.windowsPublisher ?? null, signing?.updateKeys, fixtures);
       const natives = ShippedFiles.filter(await NativeBinaries.listAsync(this.stage.folder), target);

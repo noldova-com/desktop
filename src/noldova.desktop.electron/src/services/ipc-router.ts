@@ -96,8 +96,8 @@ export class IpcRouter {
     ipc.handle(Resources.webViewOpenChannel, (event, module, pane, profileKey, name, downloads, sessionKey, allowInspect) =>
       this.onWebView(event, null, t => views.openAsync(t, module, pane, profileKey, name, downloads, sessionKey, allowInspect)));
     ipc.handle(Resources.webViewAttachChannel, (event, module, view, contentsId) => this.onWebView(event, null, t => views.attachAsync(t, module, view, contentsId)));
-    ipc.handle(Resources.webViewNavigateChannel, (event, module, view, url, isOpening, countsAsPress) =>
-      this.onWebView(event, null, t => views.navigateAsync(t, module, view, url, isOpening, countsAsPress)));
+    ipc.handle(Resources.webViewNavigateChannel, (event, module, view, url, isOpening, countsAsPress, keepsAsking) =>
+      this.onWebView(event, null, t => views.navigateAsync(t, module, view, url, isOpening, countsAsPress, keepsAsking)));
     ipc.handle(Resources.webViewActChannel, (event, module, view, action) => this.onWebView(event, null, t => views.actAsync(t, module, view, action)));
     ipc.handle(Resources.webViewMenuActChannel, (event, module, view, action, suggestion) =>
       this.onWebView(event, false, t => views.actOnMenuAsync(t, module, view, action, suggestion)));
@@ -107,6 +107,12 @@ export class IpcRouter {
     ipc.handle(Resources.webViewDownloadActChannel, (event, module, id, action) =>
       this.onWebView(event, false, t => downloads.actAsync(t, module, id, action)));
     ipc.handle(Resources.webViewDownloadsSetChannel, (event, module, view, choice) => this.onWebView(event, false, t => views.setDownloads(t, module, view, choice)));
+    ipc.handle(Resources.webViewPermissionAnswerChannel, (event, module, view, question, answer) =>
+      this.onWebView(event, false, t => views.answerPermission(t, module, view, question, answer)));
+    ipc.handle(Resources.webViewPermissionsChannel, (event, module, profileKey) => this.onWebView(event, null, () => views.readPermissionsAsync(module, profileKey)));
+    ipc.handle(Resources.webViewPermissionSetChannel, (event, module, profileKey, choice) => this.onWebView(event, false, () => views.setPermissionAsync(module, profileKey, choice)));
+    ipc.handle(Resources.webViewPermissionsClearChannel, (event, module, profileKey, origin) =>
+      this.onWebView(event, false, () => views.clearPermissionsAsync(module, profileKey, origin)));
     ipc.on(Resources.webViewCloseChannel, (event, module, view, keepsSession) => this.onWebView(event, false, t => views.close(t, module, view, keepsSession)));
     ipc.handle(Resources.webViewPageCheckChannel, (event, module, view, isLast) => this.onWebView(event, false, t => views.checkPage(t, module, view, isLast)));
     ipc.on(Resources.webViewPanesChannel, (event, panes) => this.onWebView(event, false, t => views.keepPanes(t, panes)));

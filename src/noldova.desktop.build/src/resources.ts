@@ -1000,6 +1000,7 @@ export class Resources {
   public static readonly newWindowsField: string = "newWindows";
   public static readonly popUpsField: string = "popUps";
   public static readonly fileUploadsField: string = "fileUploads";
+  public static readonly permissionsField: string = "permissions";
   public static readonly filterField: string = "filter";
   public static readonly webViewSettingsField: string = "settings";
   public static readonly requestsField: string = "requests";
@@ -1257,7 +1258,7 @@ export class Resources {
     "Emulation.setNavigatorOverrides", "Network.setExtraHTTPHeaders"
   ];
   public static readonly webViewRefusedDomains: readonly string[] = ["Target", "Browser", "Fetch", "Security"];
-  public static readonly webViewFields: readonly string[] = [Resources.methodsKind, Resources.eventsKind, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField, Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField, Resources.popUpsField, Resources.browserField, Resources.fileUploadsField];
+  public static readonly webViewFields: readonly string[] = [Resources.methodsKind, Resources.eventsKind, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField, Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField, Resources.popUpsField, Resources.browserField, Resources.fileUploadsField, Resources.permissionsField];
   public static readonly webViewBrowserFields: readonly string[] = [Resources.nameField, Resources.versionField];
   public static readonly browserNamePattern: RegExp = /^[A-Za-z0-9]+$/;
   public static readonly browserVersionPattern: RegExp = /^[0-9]+(?:\.[0-9]+)*$/;
@@ -1272,7 +1273,7 @@ export class Resources {
   public static readonly webViewStandardPlatforms: string = "Windows and Linux";
   public static readonly webViewMacPlatform: string = "macOS";
   public static readonly webViewFileInvalid: string =
-    `must be an object with optional ${Resources.methodsKind}, ${Resources.eventsKind}, ${Resources.keysField}, ${Resources.newWindowsField}, ${Resources.loadingKeysField}, ${Resources.watchedKeysField}, ${Resources.filterField}, ${Resources.webViewPrivacyField}, ${Resources.popUpsField}, ${Resources.browserField} and ${Resources.fileUploadsField}`;
+    `must be an object with optional ${Resources.methodsKind}, ${Resources.eventsKind}, ${Resources.keysField}, ${Resources.newWindowsField}, ${Resources.loadingKeysField}, ${Resources.watchedKeysField}, ${Resources.filterField}, ${Resources.webViewPrivacyField}, ${Resources.popUpsField}, ${Resources.browserField}, ${Resources.fileUploadsField} and ${Resources.permissionsField}`;
   public static readonly webViewMethodRepeated: string = "names a method more than once";
   public static readonly webViewEventsInvalid: string =
     "must list its events once each as a debugging protocol domain, a dot and a name, such as Page.loadEventFired";
@@ -1282,6 +1283,8 @@ export class Resources {
   public static readonly webViewBrowserNameInvalid: string = `must give ${Resources.browserField}.${Resources.nameField} letters and digits only, such as SampleBrowser`;
   public static readonly webViewBrowserVersionInvalid: string = `must give ${Resources.browserField}.${Resources.versionField} numbers and dots only, such as 1.2.3`;
   public static readonly webViewFileUploadsNotBoolean: string = `must say ${Resources.fileUploadsField} as true or false`;
+  public static readonly webViewPermissions: readonly string[] = ["Camera", "Microphone", "ClipboardRead"];
+  public static readonly webViewPermissionsInvalid: string = `must list its ${Resources.permissionsField} once each, from ${Resources.webViewPermissions.join(", ")}`;
   public static readonly webViewFilterInvalid: string = `must give ${Resources.filterField} ${Resources.requestsField}, ${Resources.injectField} or ${Resources.pagesField}, each as true or false, at least one of them true`;
   public static readonly webViewPrivacyInvalid: string = `must give ${Resources.webViewPrivacyField} ${Resources.webViewSettingsField}, ${Resources.partitionConnectionsField}, ${Resources.siteUseField} or ${Resources.scriptField}, each as true or false, at least one of them true, and ${Resources.scriptField} only with ${Resources.webViewSettingsField}`;
   public static readonly webViewKeysInvalid: string = `must name each of its keys and loading keys once, with at most ${Resources.webViewKeysLimit} names in all`;
@@ -1615,6 +1618,18 @@ export class Resources {
   public static readonly builderLibraryManifest: string = "app-builder-lib/package.json";
   public static readonly builderLinuxTemplatesSegments: readonly string[] = ["templates", "linux"];
   public static readonly packageDebianTemplatesFolder: string = "debian-templates";
+  public static readonly packageMacEntitlementsFile: string = "entitlements.plist";
+  public static readonly macDeviceEntitlements: ReadonlyMap<string, string> = new Map([
+    ["Camera", "com.apple.security.device.camera"],
+    ["Microphone", "com.apple.security.device.audio-input"]
+  ]);
+  public static readonly macDeviceReasons: ReadonlyMap<string, Readonly<Record<string, string>>> = new Map([
+    ["Camera", { NSCameraUsageDescription: "Websites you allow can use your camera." }],
+    ["Microphone", { NSMicrophoneUsageDescription: "Websites you allow can use your microphone." }]
+  ]);
+  public static readonly macDeviceReasonPattern: RegExp = /[ \t]*<key>NS(?:Camera|Microphone)UsageDescription<\/key>\s*<string>[^<]*<\/string>\r?\n?/g;
+  public static readonly macDeviceReasonKeys: readonly string[] = ["NSCameraUsageDescription", "NSMicrophoneUsageDescription"];
+  public static readonly plistDictionaryEnd: string = "</dict>";
   public static readonly packageMacInstallerScriptsFolder: string = "mac-installer-scripts";
   public static readonly macPostinstallFile: string = "postinstall";
   public static readonly debianTemplates: ReadonlyMap<string, string> = new Map([["afterInstall", "after-install.tpl"], ["afterRemove", "after-remove.tpl"],
@@ -2532,6 +2547,18 @@ export class Resources {
 
   public static formatMacUpdateDifferences(archive: string, count: number, shown: readonly string[]): string {
     return `The app in ${archive} extracts unlike the packaged app in ${count} entries:\n` + shown.join(Resources.lineSeparator);
+  }
+
+  public static formatPlistFlag(key: string): string {
+    return `  <key>${key}</key>\n  <true/>\n`;
+  }
+
+  public static formatEntitlementsUnreadable(file: string): string {
+    return `${file} has no ${Resources.plistDictionaryEnd} to add the camera's or the microphone's entitlement before, so the package cannot be built.`;
+  }
+
+  public static formatElectronReasonsLeft(file: string): string {
+    return `${file} still names Electron's own reasons for the camera or the microphone, so the package cannot be built.`;
   }
 
   public static formatPackageAssetMissing(segments: readonly string[], role: string): string {

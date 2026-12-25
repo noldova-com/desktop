@@ -50,10 +50,14 @@ export class ModuleWebViews {
     const fileUploads = top.has(Resources.fileUploadsField) ? top.get(Resources.fileUploadsField) : false;
     if (!Object.isBoolean(fileUploads))
       throw fail(Resources.webViewFileUploadsNotBoolean);
+    const permissions = ModuleWebViews.readList(top, Resources.permissionsField, fail);
+    if (!permissions.every(t => Resources.webViewPermissions.includes(String(t))) || new Set(permissions).size !== permissions.length)
+      throw fail(Resources.webViewPermissionsInvalid);
     const windows = {
       ...newWindows ? { newWindows } : {},
       ...popUps ? { popUps } : {},
       ...fileUploads ? { fileUploads } : {},
+      ...permissions.length > 0 ? { permissions } : {},
       ...top.has(Resources.filterField) ? { filter: ModuleWebViews.readSwitches(top.get(Resources.filterField), Resources.webViewFilterFields, Resources.webViewFilterInvalid, fail) } : {},
       ...top.has(Resources.webViewPrivacyField) ? { privacy: ModuleWebViews.readPrivacy(top.get(Resources.webViewPrivacyField), fail) } : {},
       ...top.has(Resources.browserField) ? { browser: ModuleWebViews.readBrowser(top.get(Resources.browserField), fail) } : {}

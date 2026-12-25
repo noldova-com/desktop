@@ -12,7 +12,7 @@ import { TestBed } from "@angular/core/testing";
 import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
 import {
   FileGrantsDiscard, KeyChord, QualifiedName, WebViewAction, WebViewDownload, WebViewDownloadAction, WebViewDownloadRules, WebViewDownloads, WebViewDownloadState,
-  WebViewNavigationKind, WebViewPane, WindowAction
+  WebViewNavigationKind, WebViewPane, WebViewPermission, WebViewPermissionAnswer, WebViewPermissionSetting, WebViewSitePermission, WindowAction
 } from "@noldova/desktop.protocol";
 
 import { FileSaveOutcome } from "../../../src/app/enums/file-save-outcome";
@@ -104,6 +104,10 @@ describe("PreloadBridgeService", () => {
     takeOpenPath: (): Promise<unknown> => Promise.resolve(null),
     openWebView: (): Promise<unknown> => Promise.resolve(null),
     setWebViewDownloads: (): Promise<boolean> => Promise.resolve(false),
+    answerWebViewPermission: (): Promise<boolean> => Promise.resolve(false),
+    readWebViewPermissions: (): Promise<unknown> => Promise.resolve([]),
+    setWebViewPermission: (): Promise<boolean> => Promise.resolve(false),
+    clearWebViewPermissions: (): Promise<boolean> => Promise.resolve(false),
     attachWebView: (): Promise<unknown> => Promise.resolve(null),
     navigateWebView: (): Promise<unknown> => Promise.resolve(null),
     actOnWebView: (): Promise<unknown> => Promise.resolve(null),
@@ -196,6 +200,10 @@ describe("PreloadBridgeService", () => {
     ["no takeOpenPath", { ...complete, takeOpenPath: null }],
     ["no openWebView", { ...complete, openWebView: null }],
     ["no setWebViewDownloads", { ...complete, setWebViewDownloads: null }],
+    ["no answerWebViewPermission", { ...complete, answerWebViewPermission: null }],
+    ["no readWebViewPermissions", { ...complete, readWebViewPermissions: null }],
+    ["no setWebViewPermission", { ...complete, setWebViewPermission: null }],
+    ["no clearWebViewPermissions", { ...complete, clearWebViewPermissions: null }],
     ["no attachWebView", { ...complete, attachWebView: null }],
     ["no navigateWebView", { ...complete, navigateWebView: null }],
     ["no actOnWebView", { ...complete, actOnWebView: null }],
@@ -849,6 +857,23 @@ describe("PreloadBridgeService", () => {
     expect(bridge.webViewCalls).toEqual(["downloads notes", "downloads notes", "downloads notes", "download notes 1 Pause", "download notes 1 Open"]);
   });
 
+  it("answers a page's question and reads, sets and clears what the person chose for sites, none when the main process gives no list", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const choice = new WebViewSitePermission("https://example.com", WebViewPermission.Camera, WebViewPermissionSetting.Block);
+
+    bridge.webViewPermissions = [choice.toJson()];
+    const listed = await service.readWebViewPermissionsAsync("notes", "one");
+    bridge.webViewPermissions = null;
+    const none = await service.readWebViewPermissionsAsync("notes", "one");
+    const done = [await service.answerWebViewPermissionAsync("notes", "1", "2", WebViewPermissionAnswer.AllowOnce), await service.setWebViewPermissionAsync("notes", "one", choice),
+      await service.clearWebViewPermissionsAsync("notes", "one", null)];
+
+    expect([listed, none, done]).toEqual([[choice], [], [true, true, true]]);
+    expect(bridge.webViewCalls).toEqual(["permissions notes one", "permissions notes one", "permission notes 1 2 AllowOnce",
+      `set-permission notes one ${JSON.stringify(choice.toJson())}`, "clear-permissions notes one null"]);
+  });
+
   it("opens, attaches and drives web views through the main process, reading only its answers' and events' wire forms", async () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
@@ -871,9 +896,9 @@ describe("PreloadBridgeService", () => {
       bridge.webViewAttached = Promise.resolve(answer);
       attached.push(await service.attachWebViewAsync("notes", "1", 7));
     }
-    const navigation = await service.navigateWebViewAsync("notes", "1", "https://example.com/", false, true);
+    const navigation = await service.navigateWebViewAsync("notes", "1", "https://example.com/", false, true, false);
     bridge.webViewAnswer = null;
-    const unknown = await Promise.all([service.actOnWebViewAsync("notes", "1", WebViewAction.Back), service.navigateWebViewAsync("notes", "1", "https://example.org/", false, false)]);
+    const unknown = await Promise.all([service.actOnWebViewAsync("notes", "1", WebViewAction.Back), service.navigateWebViewAsync("notes", "1", "https://example.org/", false, false, false)]);
     service.setWebViewShortcuts([KeyChord.parse("Mod+K"), KeyChord.parse("Mod+Shift+P")]);
     const stop = service.onWebViewEvent(t => events.push(`${t.view} ${t.kind}`));
     bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "Crashed" });

@@ -43,11 +43,11 @@ test.describe("the empty window", () => {
     const windowKey = await PageBridgeFixture.evaluateAsync(mainProcess.window, t => t.windowKey);
 
     expect({ ...globals, bridge }).toEqual({ require: "undefined", process: "undefined", module: "undefined", buffer: "undefined", bridge: [
-      "actOnStartup", "actOnUpdate", "actOnWebView", "actOnWebViewDownload", "actOnWebViewMenu", "actOnWindow", "addToDictionary", "answerClose", "answerQuit", "answerUpdateSave", "answerWebViewShortcut", "appearance", "attachWebView", "canBeTranslucent", "cancelRequest", "checkWebViewPage", "chooseFilePath", "chooseFiles", "chooseFolder", "closeWebView", "copyDetails", "copyImage", "copyText",
+      "actOnStartup", "actOnUpdate", "actOnWebView", "actOnWebViewDownload", "actOnWebViewMenu", "actOnWindow", "addToDictionary", "answerClose", "answerQuit", "answerUpdateSave", "answerWebViewPermission", "answerWebViewShortcut", "appearance", "attachWebView", "canBeTranslucent", "cancelRequest", "checkWebViewPage", "chooseFilePath", "chooseFiles", "chooseFolder", "clearWebViewPermissions", "closeWebView", "copyDetails", "copyImage", "copyText",
       "edit", "expectWebView", "findInWebView", "grantFiles", "holdClose", "installCommand", "isElevated", "isManyWindows", "isTimingStartup", "keepAppearance", "keepSpelling", "keepWebViewPanes", "keepWebViews", "listWebViewDownloads", "logError", "logModule", "navigateWebView", "notifyAppearance", "notifyQuitShown", "notifyReady", "onCloseRequest", "onCommandWaiting", "onEvent", "onFieldMenu", "onFileDialogOpened",
       "onFullScreen", "onMaximized", "onMenuCommand", "onNotificationOpened", "onQuitQuestion", "onStartup", "onTrayAvailable", "onUpdate", "onUpdateFailure", "onUpdateSaveRequest", "onWebViewEvent", "onWebViewInput", "onWebViewShortcut", "openBackupsFolder", "openFile", "openLicenses", "openLink", "openLogFolder", "openWebView",
-      "platform", "pressWebView", "processor", "readBuild", "readFullScreen", "readLayout", "readMaximized", "readSpelling", "readStartup", "readTrayAvailable", "readUpdate", "releaseWebViewFocus", "replaceMisspelling", "request", "saveFile",
-      "setAppShortcuts", "setMenuBar", "setUnsavedText", "setWebViewDownloads", "setWebViewShortcuts", "showInFolder", "takeCommand", "takeOpenPath", "watchWebViewDismissal", "windowKey", "writeLayout", "writeStartupPhase", "zoomWebView"
+      "platform", "pressWebView", "processor", "readBuild", "readFullScreen", "readLayout", "readMaximized", "readSpelling", "readStartup", "readTrayAvailable", "readUpdate", "readWebViewPermissions", "releaseWebViewFocus", "replaceMisspelling", "request", "saveFile",
+      "setAppShortcuts", "setMenuBar", "setUnsavedText", "setWebViewDownloads", "setWebViewPermission", "setWebViewShortcuts", "showInFolder", "takeCommand", "takeOpenPath", "watchWebViewDismissal", "windowKey", "writeLayout", "writeStartupPhase", "zoomWebView"
     ] });
     expect(windowKey).toBe("main");
   });

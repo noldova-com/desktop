@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 import type { IWebViewContents, IWebViewEngine } from "@noldova/desktop.electron";
+import type { WebViewPermission } from "@noldova/desktop.protocol";
 
 import { FakeSessionMissingException } from "../exceptions/fake-session-missing.exception.js";
 import { FakeClock } from "./fake-clock.fixture.js";
@@ -25,6 +26,8 @@ export class FakeWebViewEngine implements IWebViewEngine {
   public logRefusal: (text: string) => void = () => undefined;
   public claim: (windowId: number, partition: string, view: string) => boolean = () => false;
   public attached: (windowId: number, contents: IWebViewContents) => void = () => undefined;
+  public readonly systemAsks: WebViewPermission[] = [];
+  public answerSystem: () => Promise<boolean> = () => Promise.resolve(true);
   public time: number = 1000;
   public readonly clock: FakeClock = new FakeClock();
 
@@ -56,6 +59,11 @@ export class FakeWebViewEngine implements IWebViewEngine {
     this.logRefusal = log;
     this.claim = claim;
     this.attached = attached;
+  }
+
+  public askSystemAsync(permission: WebViewPermission): Promise<boolean> {
+    this.systemAsks.push(permission);
+    return this.answerSystem();
   }
 
   public now(): number {

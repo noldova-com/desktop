@@ -153,7 +153,7 @@ export class WebViewHostTests {
     Assert.areEqual(JSON.stringify({ view: { id: "1", module: "browser", pane: WebViewHostTests.PANE, profileKey: "workspace-1" }, partition: WebViewHostTests.PARTITION, keys: [] }),
       JSON.stringify(answer));
     Assert.areEqual(0, electron.webViews.views.length);
-    Assert.areEqual("false,false,false,false,true", [session.checkHandler?.(null, "media"), session.deviceHandler?.(), session.askPermission(500, "media"), session.askPermission(500, "display-capture"), session.askDisplayMedia(500)].join(","));
+    Assert.areEqual("false,false,false,false,true", [session.checkHandler?.(null, "media", { requestingUrl: "https://example.com/", isMainFrame: true }), session.deviceHandler?.(), session.askPermission(500, "media"), session.askPermission(500, "display-capture"), session.askDisplayMedia(500)].join(","));
     Assert.areEqual(JSON.stringify([{ module: "browser", view: "1", kind: "Opened", details: { pane: WebViewHostTests.PANE, profileKey: "workspace-1" } }]),
       JSON.stringify(WebViewHostTests.windowEvents(window)));
   }
@@ -346,8 +346,81 @@ export class WebViewHostTests {
     const read = await session.askPermissionAsync(contents.id, "clipboard-read");
 
     Assert.areEqual("false,true,false,false", [before, after, read, session.askPermission(999, "clipboard-sanitized-write")].join(","));
-    Assert.areEqual("true,false,false,false", [session.checkHandler?.(contents, "clipboard-sanitized-write"), session.checkHandler?.(contents, "clipboard-read"),
-      session.checkHandler?.({ id: 999 }, "clipboard-sanitized-write"), session.checkHandler?.(null, "clipboard-sanitized-write")].join(","));
+    const page = { requestingUrl: "https://example.com/", isMainFrame: true };
+    Assert.areEqual("true,false,false,false", [session.checkHandler?.(contents, "clipboard-sanitized-write", page), session.checkHandler?.(contents, "clipboard-read", page),
+      session.checkHandler?.({ id: 999 }, "clipboard-sanitized-write", page), session.checkHandler?.(null, "clipboard-sanitized-write", page)].join(","));
+  }
+
+  @TestMethod
+  public async asksTheWindowForAPagesPermissionAndRemembersTheAnswer(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ permissions: ["Camera", "Microphone"] }) });
+    await WebViewHostTests.openAsync(electron);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    const { contents } = WebViewHostTests.view(electron, 0);
+    contents.origin = "https://example.com";
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    const camera = { requestingUrl: "https://example.com/", isMainFrame: true, mediaTypes: ["video"] };
+    const request = { requestingUrl: "https://example.com/", isMainFrame: true, mediaTypes: ["video", "audio"] };
+    const answerAsync = (...values: readonly unknown[]): Promise<unknown> => Promise.resolve(electron.ipcMain.invoke("desktop:webViewPermissionAnswer", event, ...values));
+
+    const before = session.checkHandler?.({ id: contents.id }, "media", camera);
+    const asked = session.askPermissionAsync(contents.id, "media", request);
+    await Condition.waitAsync(() => WebViewHostTests.windowEvents(window).some(t => JSON.stringify(t).includes("PermissionRequested")));
+    const refused = [await answerAsync("notes", "1", "1", "Allow"), await answerAsync("browser", "1", "1", "Always"), await answerAsync("browser", "1", "9", "Allow")];
+    const isTaken = await answerAsync("browser", "1", "1", "Allow");
+
+    Assert.isTrue(await asked);
+    Assert.areEqual("false,false,false,false,true,true,false,false", [before, ...refused, isTaken, session.checkHandler?.({ id: contents.id }, "media", camera),
+      session.checkHandler?.(null, "media", camera), session.checkHandler?.({ id: contents.id }, "media", { requestingUrl: camera.requestingUrl, isMainFrame: true })].join(","));
+    Assert.areEqual("Camera,Microphone", electron.webViews.systemAsks.join(","));
+    Assert.isFalse(await session.askPermissionAsync(contents.id, "clipboard-read"));
+  }
+
+  @TestMethod
+  public async setsListsAndClearsWhatThePersonChoseForASiteOnlyForAModuleThatDeclaresIt(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ permissions: ["Camera"] }), notes: new WebViewDeclaration() });
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    const callAsync = async (channel: string, ...values: readonly unknown[]): Promise<string> => JSON.stringify(await electron.ipcMain.invoke(`desktop:${channel}`, event, ...values));
+    const choice = { origin: "https://example.com", permission: "Camera", setting: "Block" };
+
+    const refused = [
+      await callAsync("webViewPermissionSet", "notes", "workspace-1", choice), await callAsync("webViewPermissionSet", "other", "workspace-1", choice),
+      await callAsync("webViewPermissionSet", "browser", "../workspace-1", choice), await callAsync("webViewPermissionSet", "browser", 1, choice),
+      await callAsync("webViewPermissionSet", 1, "workspace-1", choice), await callAsync("webViewPermissionSet", "browser", "workspace-1", { ...choice, origin: "ftp://example.com" }),
+      await callAsync("webViewPermissionSet", "browser", "workspace-1", { ...choice, setting: "Maybe" }), await callAsync("webViewPermissionsClear", "notes", "workspace-1", null),
+      await callAsync("webViewPermissionsClear", "browser", "workspace-1", 1)
+    ];
+    const unknown = await callAsync("webViewPermissions", "notes", "workspace-1");
+    const isSet = await callAsync("webViewPermissionSet", "browser", "workspace-1", choice);
+    const listed = await callAsync("webViewPermissions", "browser", "workspace-1");
+    const elsewhere = await callAsync("webViewPermissions", "browser", "workspace-2");
+    await callAsync("webViewPermissionsClear", "browser", "workspace-1", "https://example.net");
+    const kept = await callAsync("webViewPermissions", "browser", "workspace-1");
+    const isCleared = await callAsync("webViewPermissionsClear", "browser", "workspace-1", null);
+
+    Assert.areEqual("false", [...new Set(refused)].join(","));
+    Assert.areEqual(`null|true|[${JSON.stringify(choice)}]|[]|[${JSON.stringify(choice)}]|true|[]`,
+      [unknown, isSet, listed, elsewhere, kept, isCleared, await callAsync("webViewPermissions", "browser", "workspace-1")].join("|"));
+  }
+
+  @TestMethod
+  public async refusesAPageWhenTheSystemCannotBeAskedAndAllowsItWhereTheEngineAsksNobody(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ permissions: ["Camera"] }) });
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    await WebViewHostTests.openAsync(electron);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    contents.origin = "https://example.com";
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    const request = { requestingUrl: "https://example.com/", isMainFrame: true, mediaTypes: ["video"] };
+    await electron.ipcMain.invoke("desktop:webViewPermissionSet", event, "browser", "workspace-1", { origin: "https://example.com", permission: "Camera", setting: "Allow" });
+
+    electron.webViews.answerSystem = () => Promise.reject(new Error("no answer"));
+    const failed = await session.askPermissionAsync(contents.id, "media", request);
+    Reflect.set(electron.webViews, "askSystemAsync", undefined);
+    const unasked = await session.askPermissionAsync(contents.id, "media", request);
+
+    Assert.areEqual("false,true", [failed, unasked].join(","));
   }
 
   @TestMethod
@@ -1023,6 +1096,25 @@ export class WebViewHostTests {
 
     Assert.areEqual(JSON.stringify([{ kind: "Unavailable" }, 0, null]), JSON.stringify([refused["failure"], marks, given["value"]]));
     Assert.areEqual(1, WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Controlled").length);
+  }
+
+  @TestMethod
+  public async tellsARuntimePartThatAPageWithTheCameraTakesNoAgent(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const launcher = new FakeRuntimeLauncher(connection);
+    const process = new FakeMainProcessEnvironment("linux");
+    process.webViews = new Map([["browser", WebViewDeclaration.fromJson({ permissions: ["Camera"] })]]);
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", launcher, new FakeElectron(), new FakeDeviceIdentity(), process);
+    await WebViewHostTests.openAsync(electron);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    contents.origin = "https://example.com";
+    await electron.ipcMain.invoke("desktop:webViewPermissionSet", MainProcessStartFixture.trustedEvent("linux"), "browser", "workspace-1", { origin: "https://example.com", permission: "Camera", setting: "Allow" });
+
+    const isGiven = await electron.webViews.session(WebViewHostTests.PARTITION).askPermissionAsync(contents.id, "media", { requestingUrl: "https://example.com/", isMainFrame: true, mediaTypes: ["video"] });
+    const answer = await this.commandAsync(launcher, connection, WebViewAction.SetControlled, "1", true);
+
+    Assert.isTrue(isGiven);
+    Assert.areEqual("{\"kind\":\"DevicesInUse\",\"message\":\"This page was allowed to use the camera or microphone. The person has to load it again first.\"}", JSON.stringify(answer["failure"]));
   }
 
   @TestMethod
@@ -3644,7 +3736,8 @@ export class WebViewHostTests {
 
     Assert.areEqual("Unavailable", answered.failure?.kind);
     Assert.areEqual(1, harness.engine.readSession(WebViewHostTests.PARTITION).clears);
-    Assert.areEqual(1, harness.logs.length);
+    Assert.areEqual(3, harness.logs.length);
+    Assert.areEqual("read,saved", harness.logs.flatMap(u => /^The permissions of browser's sites could not be (read|saved), /.exec(u)?.[1] ?? []).join(","));
   }
 
   @TestMethod

@@ -9,4 +9,5 @@
 export interface IWebViewPermissionRequest {
   readonly requestingUrl: string;
   readonly isMainFrame: boolean;
+  readonly mediaTypes?: readonly string[];
 }

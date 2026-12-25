@@ -9,7 +9,8 @@
 import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
-import { app, session, webContents, type Session } from "electron";
+import { WebViewPermission } from "@noldova/desktop.protocol";
+import { app, session, systemPreferences, webContents, type Session } from "electron";
 
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewEngine } from "../interfaces/i-web-view-engine.js";
@@ -57,6 +58,15 @@ export class ElectronWebViewEngine implements IWebViewEngine {
         guard.judge(contents.id, contents.getType() === Resources.webViewContentsType, event, preferences, params));
       contents.on(Resources.didAttachWebviewEvent, (_event, guest) => attached(contents.id, new ElectronWebViewContents(guest)));
     });
+  }
+
+  public askSystemAsync(permission: WebViewPermission): Promise<boolean> {
+    if (permission === WebViewPermission.ClipboardRead)
+      return Promise.resolve(true);
+    const device = permission === WebViewPermission.Camera ? "camera" : "microphone";
+    if (process.platform === Resources.macPlatform)
+      return systemPreferences.askForMediaAccess(device);
+    return Promise.resolve(process.platform !== Resources.windowsPlatform || systemPreferences.getMediaAccessStatus(device) !== "denied");
   }
 
   public now(): number {

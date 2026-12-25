@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readFile, rm } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 
@@ -102,6 +102,23 @@ export class ModuleCatalogTests {
     const withClock = await catalog.listBuildAsync(false, [], ["clock"]);
 
     Assert.areEqual("clock:true, notes:false, tasks:false", withClock.map(t => `${t.id}:${t.isFixture}`).sort().join(", "));
+  }
+
+  @TestMethod
+  public async listsEachPermissionItsModulesPagesMayAskForOnce(): Promise<void> {
+    await using tree = await ModuleCatalogTests.createAsync();
+    const catalog = new ModuleCatalog(tree.path);
+
+    const before = await catalog.listWebViewPermissionsAsync(["clock"]);
+    const folder = path.join(tree.path, Resources.moduleFixtureFolder, "clock");
+    const declaration = JsonReader.parse(await readFile(path.join(folder, "module.json"), "utf8")).toJson();
+    await writeFile(path.join(folder, "module.json"), JSON.stringify({ ...declaration, parts: ["window"] }));
+    await mkdir(path.join(folder, "window", "src", "api"), { recursive: true });
+    await writeFile(path.join(folder, "window", "src", "api", "index.ts"), String.empty);
+    await writeFile(path.join(folder, "webViews.json"), "{ \"permissions\": [\"Camera\", \"ClipboardRead\"] }");
+    const after = await catalog.listWebViewPermissionsAsync(["clock"]);
+
+    Assert.areEqual("|Camera,ClipboardRead|", [before.join(","), after.join(","), (await catalog.listWebViewPermissionsAsync()).join(",")].join("|"));
   }
 
   @TestMethod

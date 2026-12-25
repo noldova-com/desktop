@@ -10,8 +10,9 @@ import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  WebViewAction, type WebViewAnswered, WebViewCutAddress, WebViewDeclaration, WebViewDownloadRules, WebViewDownloads, type WebViewEvent, WebViewEventKind, WebViewInfo, WebViewInjection,
-  WebViewPane, WebViewPrivacy, WebViewThirdPartyCookies
+  WebViewAction, type WebViewAnswered, WebViewCutAddress, WebViewDeclaration, WebViewDownloadRules, WebViewDownloads, type WebViewEvent,
+  WebViewEventKind, WebViewInfo, WebViewInjection, WebViewPane, WebViewPermission, WebViewPermissionAnswer, WebViewPermissionSetting, WebViewPrivacy,
+  WebViewSitePermission, WebViewThirdPartyCookies
 } from "@noldova/desktop.protocol";
 
 import { ScrollPosition } from "../../src/models/scroll-position.js";
@@ -26,6 +27,7 @@ import { SiteGate } from "../../src/services/site-gate.js";
 import { WebViewFiltering } from "../../src/services/web-view-filtering.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
 import type { WindowOpenAnswer } from "../../src/models/window-open-answer.js";
+import { WebViewPermissionBook } from "../../src/services/web-view-permission-book.js";
 import { WebViewPressOrder } from "../../src/services/web-view-press-order.js";
 import { WebViewPrintGuard } from "../../src/services/web-view-print-guard.js";
 import { WebViewPrivacyGuard } from "../../src/services/web-view-privacy-guard.js";
@@ -104,6 +106,8 @@ class OpenWebViewHarness {
   public isAnswerHeld: boolean = false;
   public appearance: WindowAppearance | null = new WindowAppearance("#202020", "#303030", "#F0F0F0", 32);
   public askForFilesAsync: (request: WebViewFileRequest) => Promise<readonly string[]> = () => Promise.resolve([]);
+  public readonly permissions: WebViewPermissionBook = new WebViewPermissionBook(null, "browser", t => this.logs.push(t));
+  public askSystemAsync: (permission: WebViewPermission) => Promise<boolean> = () => Promise.resolve(true);
   public onInput: () => void = () => undefined;
   public onReport: (event: WebViewEvent) => void = () => undefined;
 
@@ -130,7 +134,7 @@ class OpenWebViewHarness {
       new WebViewSessionKeeper(isKept ? this.record : null, saved, (t, signal) => this.waits.waitAsync(t, signal)),
       new WebViewPrivacyGuard("1", () => this.privacy, (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)),
       new WebViewPrintGuard("1", "key-1", (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)), t => this.popUps.push(t), this.pressOrder,
-      t => this.askForFilesAsync(t), sites);
+      t => this.askForFilesAsync(t), sites, this.permissions, t => this.askSystemAsync(t));
   }
 
   public get contents(): FakeWebView["contents"] {
@@ -1095,6 +1099,143 @@ export class OpenWebViewTests {
 
     Assert.areEqual(expected, await answer);
     Assert.areEqual(expected ? String.empty : "RequestRefused {\"request\":\"permission\",\"origin\":\"https://example.com\"}", harness.describe().replace("Controlled {\"isControlled\":true}|", String.empty));
+  }
+
+  @TestMethod
+  @TestData("answered", true)
+  @TestData("unanswered focus", true)
+  @TestData("closed meanwhile", false)
+  @TestData("destroyed", false)
+  public async givesThePageTheFocusBackBeforeItReadsTheClipboard(way: string, expected: boolean): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ permissions: ["ClipboardRead"] })).startAsync();
+    const { contents, open } = harness;
+    const request = { requestingUrl: "https://example.com/form", isMainFrame: true };
+    contents.origin = "https://example.com";
+    contents.debugger.replies.set("Page.getFrameTree", () => Promise.resolve({ frameTree: { frame: { id: "main" } } }));
+    contents.debugger.replies.set("Page.createIsolatedWorld", () => Promise.resolve({ executionContextId: 7 }));
+    contents.debugger.replies.set("Runtime.evaluate", () => Promise.resolve({ result: { value: true } }));
+    if (way === "unanswered focus")
+      contents.onIsolated = () => Promise.reject(new Error("no page"));
+    harness.time = 1000;
+    contents.inputInPage("mouseDown");
+    contents.destroyed = way === "destroyed";
+
+    const answer = open.permissions.requestAsync([WebViewPermission.ClipboardRead], request);
+    if (way !== "destroyed") {
+      await Condition.waitAsync(() => harness.describe().includes("PermissionRequested"));
+      harness.time += 60_000;
+      open.permissions.answer("1", WebViewPermissionAnswer.AllowOnce);
+    }
+    if (way === "closed meanwhile")
+      open.close();
+
+    Assert.areEqual(expected, await answer);
+    Assert.areEqual(expected, contents.isolated.some(t => t.startsWith("noldova.permissions ") && t.includes("document.hasFocus()")));
+  }
+
+  @TestMethod
+  @TestData("own", true)
+  @TestData("unsaid", false)
+  @TestData("page", false)
+  @TestData("early", false)
+  @TestData("between", false)
+  @TestData("reload", false)
+  @TestData("window", false)
+  @TestData("asking", false)
+  public async countsAnEarlierAnswerAgainOnlyOnceTheViewShowsAPageThePersonAskedFor(way: string, expected: boolean): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ newWindows: true, popUps: true, permissions: ["Camera"] })).startAsync();
+    const { contents, open } = harness;
+    const next = "https://example.com/next";
+    const goAsync = (countsAsPress: boolean = true): Promise<JsonObject | null> => open.navigateAsync(next, false, undefined, countsAsPress, way === "asking");
+    contents.origin = "https://example.com";
+    contents.url = "https://example.com/";
+    open.setAllowedOrigins(["https://example.com"]);
+    void harness.permissions.setAsync([new WebViewSitePermission("https://example.com", WebViewPermission.Camera, WebViewPermissionSetting.Allow)]);
+    const allows = (): boolean => open.permissions.allows([WebViewPermission.Camera], OpenWebViewTests.PAGE);
+
+    const before = allows();
+    await open.setControlledAsync(true);
+    if (way === "early")
+      await goAsync();
+    await open.setControlledAsync(false);
+    if (way === "window") {
+      harness.time = 60_000;
+      contents.inputInPage("mouseDown");
+      contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(new FakePopUpWindow(61));
+      Assert.areEqual(1, harness.popUps.length);
+    }
+    if (way !== "early")
+      await goAsync(way !== "unsaid");
+    if (way === "page")
+      Assert.isFalse(contents.navigateFrame(next, true));
+    if (way === "between") {
+      await open.setControlledAsync(true);
+      await open.setControlledAsync(false);
+    }
+    if (way === "reload")
+      await open.actAsync(WebViewAction.Reload);
+    contents.url = next;
+    contents.emit("did-navigate", {}, next);
+
+    Assert.areEqual(`true,${expected}`, [before, allows()].join(","));
+  }
+
+  @TestMethod
+  public async countsNoEarlierAnswerInAViewThatKeepsAskingOrAPageBeforeOrAfterThePersonsOwn(): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ permissions: ["Camera"] })).startAsync();
+    const { contents, open } = harness;
+    const counts: boolean[] = [];
+    const show = (url: string, index: number): void => {
+      contents.url = url;
+      contents.index = index;
+      contents.emit("did-navigate", {}, url);
+      counts.push(open.permissions.allows([WebViewPermission.Camera], OpenWebViewTests.PAGE));
+    };
+    contents.origin = "https://example.com";
+    contents.history = ["https://example.com/first", "https://example.com/second"];
+    open.setAllowedOrigins(["https://example.com"]);
+    void harness.permissions.setAsync([new WebViewSitePermission("https://example.com", WebViewPermission.Camera, WebViewPermissionSetting.Allow)]);
+
+    await open.navigateAsync("https://example.com/first", true, undefined, true, true);
+    show("https://example.com/first", 0);
+    await open.navigateAsync("https://example.com/second", false, undefined, true);
+    show("https://example.com/second", 1);
+    show("https://example.com/first", 0);
+    await open.navigateAsync("https://example.com/first", false, undefined, true);
+    show("https://example.com/first", 0);
+    show("https://example.com/second", 1);
+
+    Assert.areEqual("false,true,false,false,false", counts.join(","));
+  }
+
+  @TestMethod
+  public async endsAQuestionWhenItsPageIsGone(): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ permissions: ["Camera"] })).startAsync();
+    const { contents, open } = harness;
+    contents.origin = "https://example.com";
+    const asked = open.permissions.requestAsync([WebViewPermission.Camera], OpenWebViewTests.PAGE);
+    await Condition.waitAsync(() => harness.describe().includes("PermissionRequested"));
+
+    contents.emit("destroyed");
+
+    Assert.areEqual("false,false", [await asked, open.permissions.answer("1", WebViewPermissionAnswer.Allow)].join(","));
+    Assert.isTrue(harness.describe().includes("PermissionSettled {\"id\":\"1\"}"));
+    Assert.areEqual(0, harness.permissions.all.length);
+  }
+
+  @TestMethod
+  public async givesNoAgentAViewWhosePageHoldsTheCamera(): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ permissions: ["Camera"] })).startAsync();
+    const { contents, open } = harness;
+    contents.origin = "https://example.com";
+    void harness.permissions.setAsync([new WebViewSitePermission("https://example.com", WebViewPermission.Camera, WebViewPermissionSetting.Allow)]);
+
+    const isGiven = await open.permissions.requestAsync([WebViewPermission.Camera], { requestingUrl: "https://example.com/call", isMainFrame: true });
+    const during = await open.setControlledAsync(true);
+    contents.emit("did-navigate", {}, "https://example.com/next");
+    const afterwards = await open.setControlledAsync(true);
+
+    Assert.areEqual("true,false,true", [isGiven, during, afterwards].join(","));
   }
 
   @TestMethod

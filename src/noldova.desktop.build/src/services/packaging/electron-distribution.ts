@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { cp, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { cp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -47,5 +48,18 @@ export class ElectronDistribution {
       verbatimSymlinks: true,
       filter: t => t !== version && path.basename(t) !== Resources.electronDefaultAppFile
     });
+    await this.removeDeviceReasonsAsync();
+  }
+
+  private async removeDeviceReasonsAsync(): Promise<void> {
+    const file = path.join(this.folder, Resources.electronMacBundle, ...Resources.macPlistSegments);
+    if (!existsSync(file))
+      return;
+
+    const text = (await readFile(file, Resources.textEncoding)).replace(Resources.macDeviceReasonPattern, String.empty);
+    if (Resources.macDeviceReasonKeys.some(t => text.includes(t)))
+      throw new BuildException(Resources.formatElectronReasonsLeft(file));
+
+    await writeFile(file, text);
   }
 }

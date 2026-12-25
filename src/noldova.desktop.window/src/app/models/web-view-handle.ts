@@ -9,7 +9,7 @@
 import type { Injector, Type } from "@angular/core";
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
-import { WebViewAction, type WebViewDownloads, type WebViewEvent, type WebViewInfo, type WebViewNavigation, type WebViewPane } from "@noldova/desktop.protocol";
+import { WebViewAction, type WebViewDownloads, type WebViewEvent, type WebViewInfo, type WebViewNavigation, type WebViewPane, type WebViewPermissionAnswer } from "@noldova/desktop.protocol";
 
 import type { WebViewDismissal } from "../enums/web-view-dismissal.js";
 import type { IWebViewFindOptions } from "../interfaces/i-web-view-find-options.js";
@@ -86,7 +86,7 @@ export class WebViewHandle implements IOwnedWebView {
   }
 
   public navigateAsync(url: string, options: IWebViewNavigateOptions = {}): Promise<WebViewNavigation> {
-    return this.host.navigateAsync(this, url, options.isOpening ?? false, options.countsAsPress ?? false);
+    return this.host.navigateAsync(this, url, options.isOpening ?? false, options.countsAsPress ?? false, options.keepsAsking ?? false);
   }
 
   public goBackAsync(): Promise<WebViewNavigation> {
@@ -111,6 +111,10 @@ export class WebViewHandle implements IOwnedWebView {
 
   public setDownloadsAsync(choice: WebViewDownloads): Promise<void> {
     return this.host.setDownloadsAsync(this, choice);
+  }
+
+  public answerPermissionAsync(question: string, answer: WebViewPermissionAnswer): Promise<boolean> {
+    return this.host.answerPermissionAsync(this, question, answer);
   }
 
   public getZoomAsync(): Promise<number> {

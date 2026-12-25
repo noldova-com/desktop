@@ -142,6 +142,7 @@ test.describe("what a page copies", () => {
     expect(await readClipboardAsync(mainProcess)).toBe("made-up text of the frame");
     expect(await countRefusalsAsync(mainProcess)).toBe(0);
     await pressAsync(mainProcess, raw);
+    await mainProcess.window.locator("[data-fixture-content=pages-question]", { hasText: "ClipboardRead" }).getByRole("button", { name: "Block" }).click();
 
     await expect.poll(() => readGotAsync(mainProcess)).toBe("copied,copied,NotAllowedError|copied");
     expect(await readClipboardAsync(mainProcess)).toBe("made-up text of the frame");

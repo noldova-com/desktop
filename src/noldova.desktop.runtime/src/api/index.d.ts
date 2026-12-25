@@ -20196,6 +20196,8 @@ export interface IRuntimeWebViews {
    * An agent gets the view only once its open page and frames refuse the print dialog. When the engine refuses that rule, or
    * doesn't confirm it within 2 seconds, such as for a page that is busy, the view stays the person's and the call fails as
    * `Unavailable`; no agent may act in the view until a later call succeeds.
+   * A page the person let use the camera or the microphone keeps the view from every agent until the view loads another page:
+   * the call fails as `DevicesInUse`.
    * For a page that waits for its next page's answer, the call succeeds at once and the rule follows: until it is in, an
    * `Input` call fails as `Unavailable`, and the next page opens no dialogs until it is loaded again.
    *

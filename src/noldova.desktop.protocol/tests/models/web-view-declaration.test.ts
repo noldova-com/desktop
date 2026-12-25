@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { KeyChord, WebViewBrowser, WebViewDeclaration, WebViewKey, WebViewMethod, WebViewWatchedKey } from "@noldova/desktop.protocol";
+import { KeyChord, WebViewBrowser, WebViewDeclaration, WebViewKey, WebViewMethod, WebViewPermission, WebViewWatchedKey } from "@noldova/desktop.protocol";
 
 @TestClass
 export class WebViewDeclarationTests {
@@ -47,6 +47,19 @@ export class WebViewDeclarationTests {
     Assert.isFalse(WebViewDeclaration.fromJson({}).fileUploads);
     Assert.isFalse(new WebViewDeclaration().fileUploads);
     Assert.areEqual("$.fileUploads", Assert.throws(() => WebViewDeclaration.fromJson({ fileUploads: "yes" }), JsonException).path);
+  }
+
+  @TestMethod
+  public namesWhatItsPagesMayAskFor(): void {
+    const declaration = WebViewDeclaration.fromJson({ permissions: ["Camera", "ClipboardRead"] });
+    const both = [WebViewPermission.Microphone, WebViewPermission.Microphone];
+
+    Assert.areEqual("Camera,ClipboardRead", declaration.permissions.join(","));
+    Assert.areEqual("{\"methods\":[],\"events\":[],\"keys\":[],\"permissions\":[\"Camera\",\"ClipboardRead\"]}", JSON.stringify(declaration.toJson()));
+    Assert.areEqual(0, new WebViewDeclaration().permissions.length);
+    Assert.areEqual(0, WebViewDeclaration.fromJson({}).permissions.length);
+    Assert.areEqual("$.permissions[1]", Assert.throws(() => WebViewDeclaration.fromJson({ permissions: ["Camera", "location"] }), JsonException).path);
+    Assert.areEqual("permissions", Assert.throws(() => new WebViewDeclaration([], [], [], false, [], [], null, null, false, null, false, both), ArgumentException).parameterName);
   }
 
   @TestMethod

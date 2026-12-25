@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { QualifiedName, WebViewDownload, WebViewDownloadState, WebViewPane } from "@noldova/desktop.protocol";
+import { QualifiedName, WebViewDownload, WebViewDownloadState, WebViewPane, WebViewPermission, WebViewPermissionSetting, WebViewSitePermission } from "@noldova/desktop.protocol";
 import type { IWindowWebViews } from "@noldova/desktop.window";
 import { FakeWindowWebViews } from "@noldova/desktop.window/testing";
 
@@ -23,7 +23,11 @@ const MEMBERS: Readonly<Record<keyof IWindowWebViews, FakeMember<IWindowWebViews
   cancelDownloadAsync: FakeMember.answered(t => t.cancelDownloadAsync("1")),
   openDownloadAsync: FakeMember.answered(t => t.openDownloadAsync("1")),
   showDownloadAsync: FakeMember.answered(t => t.showDownloadAsync("1")),
-  removeDownloadAsync: FakeMember.answered(t => t.removeDownloadAsync("1"))
+  removeDownloadAsync: FakeMember.answered(t => t.removeDownloadAsync("1")),
+  permissionsAsync: FakeMember.answered(t => t.permissionsAsync("workspace-1")),
+  setPermissionAsync: FakeMember.answered(t => t.setPermissionAsync("workspace-1",
+    new WebViewSitePermission("https://example.com", WebViewPermission.Camera, WebViewPermissionSetting.Allow))),
+  clearPermissionsAsync: FakeMember.answered(t => t.clearPermissionsAsync("workspace-1"))
 };
 
 describe("FakeWindowWebViews", () => {

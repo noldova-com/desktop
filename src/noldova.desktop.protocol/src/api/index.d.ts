@@ -530,6 +530,71 @@ export declare enum WebViewThirdPartyCookies {
 }
 
 /**
+ * What a web view's page can ask the person for.
+ */
+export declare enum WebViewPermission {
+  /**
+   * Seeing through the camera.
+   */
+  Camera = "Camera",
+
+  /**
+   * Hearing through the microphone.
+   */
+  Microphone = "Microphone",
+
+  /**
+   * Reading what the person copied.
+   */
+  ClipboardRead = "ClipboardRead"
+}
+
+/**
+ * The person's answer to a `PermissionRequested` event.
+ */
+export declare enum WebViewPermissionAnswer {
+  /**
+   * Allows it until the page leaves the site or the view closes, and remembers nothing.
+   */
+  AllowOnce = "AllowOnce",
+
+  /**
+   * Allows it and remembers that for the site.
+   */
+  Allow = "Allow",
+
+  /**
+   * Refuses it and remembers that for the site.
+   */
+  Block = "Block",
+
+  /**
+   * Refuses it this time and remembers nothing; the site can ask again after the person's next press in the page.
+   */
+  Dismiss = "Dismiss"
+}
+
+/**
+ * What the person chose for a site's permission.
+ */
+export declare enum WebViewPermissionSetting {
+  /**
+   * The site has to ask; the default.
+   */
+  Ask = "Ask",
+
+  /**
+   * The site gets it without a question.
+   */
+  Allow = "Allow",
+
+  /**
+   * The site is refused without a question.
+   */
+  Block = "Block"
+}
+
+/**
  * How much of a page's address a profile's requests tell another origin, in a `WebViewPrivacy`.
  */
 export declare enum WebViewReferrer {
@@ -783,6 +848,24 @@ export declare enum WebViewEventKind {
    * the `origin` that asked.
    */
   RequestRefused = "RequestRefused",
+
+  /**
+   * A page asks for permissions the module declares in `webViews.json` and the person hasn't decided on; its details are the question's `id`, the site's `origin`, the `permissions` asked for together, `fromPress`, whether the person pressed in the page just before, and `canRemember`, whether an `Allow` is kept for the site: not in a page an agent has controlled, where it holds for this request only.
+   * Only the window part of the view's module gets it, and answers with `answerPermissionAsync`; the page waits until then.
+   * A module built before this kind ignores it, as it ignores any kind it doesn't know.
+   */
+  PermissionRequested = "PermissionRequested",
+
+  /**
+   * A question ended without the module's answer, since the page left, stopped or closed, or an agent took the view, so the module takes it away; its sole detail is the question's `id`.
+   * Only the window part of the view's module gets it.
+   */
+  PermissionSettled = "PermissionSettled",
+
+  /**
+   * A page got what the person allowed earlier, without a question; its details are the site's `origin` and the `permissions` the page got together.
+   */
+  PermissionUsed = "PermissionUsed",
 
   /**
    * A link or a script in the view asked for a new window, and the module's
@@ -1215,6 +1298,11 @@ export declare enum WebViewFailureKind {
    * The host can't answer, such as while the main process's connection is down, or a view can't be created.
    */
   Unavailable = "Unavailable",
+
+  /**
+   * The view's open page was given the camera or the microphone, so no agent gets the view until it loads another page.
+   */
+  DevicesInUse = "DevicesInUse",
 
   /**
    * The engine refused the call, with its code and message.
@@ -4610,6 +4698,12 @@ export declare class WebViewDeclaration {
   public readonly fileUploads: boolean;
 
   /**
+   * What the module's pages may ask the person for; the host refuses
+   * everything else without a question.
+   */
+  public readonly permissions: readonly WebViewPermission[];
+
+  /**
    * Creates the declaration.
    *
    * @param methods The methods; none by default.
@@ -4628,12 +4722,14 @@ export declare class WebViewDeclaration {
    * for the engine's own user agent, by default.
    * @param fileUploads Whether the person can give a page files; `false` by
    * default.
+   * @param permissions What the pages may ask the person for; nothing by
+   * default.
    * @throws ArgumentException synchronously when a method or an event is
    * named twice, an event is not a domain, a dot and a name, a key is named
    * twice across `keys` and `loadingKeys`, a platform's key belongs to two of
    * them, `keys` holds a loading key, there are more than 32 keys in all, or
-   * a watched key shares a name or a key with another key, or there are more
-   * than four watched keys.
+   * a watched key shares a name or a key with another key, there are more
+   * than four watched keys, or a permission is named twice.
    *
    * @example
    * ```ts
@@ -4644,7 +4740,7 @@ export declare class WebViewDeclaration {
    */
   public constructor(methods?: readonly WebViewMethod[], events?: readonly string[], keys?: readonly WebViewKey[], newWindows?: boolean, loadingKeys?: readonly WebViewKey[],
     watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null, popUps?: boolean,
-    browser?: WebViewBrowser | null, fileUploads?: boolean);
+    browser?: WebViewBrowser | null, fileUploads?: boolean, permissions?: readonly WebViewPermission[]);
 
   /**
    * Reads a declaration from its wire form; every field is optional.
@@ -5110,6 +5206,75 @@ export declare class WebViewContextMenu {
    * export function write(menu: WebViewContextMenu): JsonObject {
    *   return menu.toJson();
    * }
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What the person chose for one permission of one site.
+ */
+export declare class WebViewSitePermission {
+  /**
+   * The site's exact origin, such as `https://example.com`.
+   */
+  public readonly origin: string;
+
+  /**
+   * The permission.
+   */
+  public readonly permission: WebViewPermission;
+
+  /**
+   * What the person chose.
+   */
+  public readonly setting: WebViewPermissionSetting;
+
+  /**
+   * Creates the choice.
+   *
+   * @param origin The site's exact origin.
+   * @param permission The permission.
+   * @param setting What the person chose.
+   * @throws ArgumentException synchronously when the origin isn't exactly an origin.
+   *
+   * @example
+   * ```ts
+   * import { WebViewPermission, WebViewPermissionSetting, WebViewSitePermission } from "@noldova/desktop.protocol";
+   *
+   * export const choice: WebViewSitePermission = new WebViewSitePermission("https://example.com", WebViewPermission.Camera, WebViewPermissionSetting.Allow);
+   * ```
+   */
+  public constructor(origin: string, permission: WebViewPermission, setting: WebViewPermissionSetting);
+
+  /**
+   * Reads the choice from its wire form.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The choice.
+   * @throws JsonException synchronously when the value isn't a valid choice.
+   *
+   * @example
+   * ```ts
+   * import { WebViewSitePermission } from "@noldova/desktop.protocol";
+   *
+   * export const choice: WebViewSitePermission = WebViewSitePermission.fromJson({ origin: "https://example.com", permission: "Camera", setting: "Allow" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewSitePermission;
+
+  /**
+   * Writes the choice in its wire form.
+   *
+   * @returns Its JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { WebViewPermission, WebViewPermissionSetting, WebViewSitePermission } from "@noldova/desktop.protocol";
+   *
+   * export const json: JsonObject = new WebViewSitePermission("https://example.com", WebViewPermission.Camera, WebViewPermissionSetting.Block).toJson();
    * ```
    */
   public toJson(): JsonObject;

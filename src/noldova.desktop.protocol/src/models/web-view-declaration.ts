@@ -8,8 +8,9 @@
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
-import { JsonReader, type JsonObject } from "@noldova/context.json";
+import { JsonException, JsonReader, type JsonObject } from "@noldova/context.json";
 
+import { WebViewPermission } from "../enums/web-view-permission.js";
 import { Resources } from "../resources.js";
 import type { IKeyStroke } from "../interfaces/i-key-stroke.js";
 import { WireContract } from "../services/wire-contract.js";
@@ -22,7 +23,8 @@ import { WebViewWatchedKey } from "./web-view-watched-key.js";
 
 export class WebViewDeclaration {
   private static readonly FIELDS: readonly string[] = [Resources.methodsField, Resources.eventsField, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField,
-    Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField, Resources.popUpsField, Resources.browserField, Resources.fileUploadsField];
+    Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField, Resources.popUpsField, Resources.browserField, Resources.fileUploadsField, Resources.permissionsField];
+  private static readonly PERMISSIONS: readonly WebViewPermission[] = Object.values(WebViewPermission);
 
   public readonly methods: readonly WebViewMethod[];
   public readonly events: readonly string[];
@@ -35,11 +37,12 @@ export class WebViewDeclaration {
   public readonly popUps: boolean;
   public readonly browser: WebViewBrowser | null;
   public readonly fileUploads: boolean;
+  public readonly permissions: readonly WebViewPermission[];
 
   public constructor(methods: readonly WebViewMethod[] = [], events: readonly string[] = [], keys: readonly WebViewKey[] = [], newWindows: boolean = false,
     loadingKeys: readonly WebViewKey[] = [], watchedKeys: readonly WebViewWatchedKey[] = [],
     filter: WebViewFilterDeclaration | null = null, privacy: WebViewPrivacyDeclaration | null = null, popUps: boolean = false,
-    browser: WebViewBrowser | null = null, fileUploads: boolean = false) {
+    browser: WebViewBrowser | null = null, fileUploads: boolean = false, permissions: readonly WebViewPermission[] = []) {
     if (new Set(methods.map(t => t.name)).size !== methods.length)
       throw new ArgumentException(Resources.webViewNamesRepeated, Resources.methodsField);
     if (events.some(t => !Resources.webViewMethodPattern.test(t)))
@@ -52,6 +55,8 @@ export class WebViewDeclaration {
       throw new ArgumentException(Resources.webViewKeysRepeated, Resources.loadingKeysField);
     if (!WebViewDeclaration.areDistinctWatched(watchedKeys, [...keys, ...loadingKeys]))
       throw new ArgumentException(Resources.webViewWatchedKeysRepeated, Resources.watchedKeysField);
+    if (new Set(permissions).size !== permissions.length)
+      throw new ArgumentException(Resources.webViewPermissionsRepeated, Resources.permissionsField);
 
     this.methods = [...methods];
     this.events = [...events];
@@ -64,6 +69,7 @@ export class WebViewDeclaration {
     this.popUps = popUps;
     this.browser = browser;
     this.fileUploads = fileUploads;
+    this.permissions = [...permissions];
   }
 
   public static fromJson(value: unknown, path?: string): WebViewDeclaration {
@@ -80,7 +86,8 @@ export class WebViewDeclaration {
       reader.hasField(Resources.webViewPrivacyField) ? WebViewPrivacyDeclaration.fromJson(reader.readValue(Resources.webViewPrivacyField), Resources.formatFieldPath(reader.path, Resources.webViewPrivacyField)) : null,
       reader.hasField(Resources.popUpsField) ? reader.readBoolean(Resources.popUpsField) : false,
       reader.hasField(Resources.browserField) ? WebViewBrowser.fromJson(reader.readValue(Resources.browserField), Resources.formatFieldPath(reader.path, Resources.browserField)) : null,
-      reader.hasField(Resources.fileUploadsField) ? reader.readBoolean(Resources.fileUploadsField) : false));
+      reader.hasField(Resources.fileUploadsField) ? reader.readBoolean(Resources.fileUploadsField) : false,
+      reader.hasField(Resources.permissionsField) ? WebViewDeclaration.readPermissions(reader) : []));
   }
 
   public allows(method: string, parameters: unknown): boolean {
@@ -112,8 +119,18 @@ export class WebViewDeclaration {
       ...Object.isNull(this.privacy) ? {} : { [Resources.webViewPrivacyField]: this.privacy.toJson() },
       ...this.popUps ? { [Resources.popUpsField]: true } : {},
       ...Object.isNull(this.browser) ? {} : { [Resources.browserField]: this.browser.toJson() },
-      ...this.fileUploads ? { [Resources.fileUploadsField]: true } : {}
+      ...this.fileUploads ? { [Resources.fileUploadsField]: true } : {},
+      ...this.permissions.length > 0 ? { [Resources.permissionsField]: [...this.permissions] } : {}
     };
+  }
+
+  private static readPermissions(reader: JsonReader): readonly WebViewPermission[] {
+    return reader.readStringArray(Resources.permissionsField).map((name, index) => {
+      const permission = WebViewDeclaration.PERMISSIONS.find(t => t === name);
+      if (Object.isUndefined(permission))
+        throw new JsonException(Resources.webViewPermissionUnknown, `${Resources.formatFieldPath(reader.path, Resources.permissionsField)}[${index}]`);
+      return permission;
+    });
   }
 
   private static areDistinct(keys: readonly WebViewKey[]): boolean {

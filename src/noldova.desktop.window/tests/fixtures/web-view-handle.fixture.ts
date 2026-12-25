@@ -7,7 +7,7 @@
  */
 
 import type { Type } from "@angular/core";
-import { type WebViewDownloads, type WebViewEvent, WebViewNavigation, WebViewNavigationKind, type WebViewPane } from "@noldova/desktop.protocol";
+import { type WebViewDownloads, type WebViewEvent, WebViewNavigation, WebViewNavigationKind, type WebViewPane, type WebViewPermissionAnswer } from "@noldova/desktop.protocol";
 
 import type { WebViewDismissal } from "../../src/app/enums/web-view-dismissal";
 import type { IOwnedWebView } from "../../src/app/interfaces/i-owned-web-view";
@@ -78,6 +78,11 @@ export class WebViewHandleFixture implements IOwnedWebView {
   public setDownloadsAsync(choice: WebViewDownloads): Promise<void> {
     this.calls.push(`downloads ${choice}`);
     return Promise.resolve();
+  }
+
+  public answerPermissionAsync(question: string, answer: WebViewPermissionAnswer): Promise<boolean> {
+    this.calls.push(`permission ${question} ${answer}`);
+    return Promise.resolve(true);
   }
 
   public getZoomAsync(): Promise<number> {

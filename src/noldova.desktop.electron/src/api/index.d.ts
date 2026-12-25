@@ -20,7 +20,7 @@ import { type CancellationToken, type Logger, type ProgressInfo, Provider, type 
 
 import { type ArgumentException, Exception, type ExceptionOptions } from "@noldova/context.exceptions";
 import type { JsonException, JsonObject, JsonValue } from "@noldova/context.json";
-import type { CommandRun, Event, Failure, FileGrant, NotificationBroadcast, QualifiedName, QuitAnswer, Response, RuntimeHandover, StopPolicy, UpdateProcess, WebViewDeclaration, WindowStateKey, WorkReport } from "@noldova/desktop.protocol";
+import type { CommandRun, Event, Failure, FileGrant, NotificationBroadcast, QualifiedName, QuitAnswer, Response, RuntimeHandover, StopPolicy, UpdateProcess, WebViewDeclaration, WebViewPermission, WindowStateKey, WorkReport } from "@noldova/desktop.protocol";
 import {
   type AttachOptions, type BackupSpaceException, type ConnectionException, type DataDirectory, type DiagnosticRedactor, type Installation, type IProcessStarter,
   type IRuntimeClientListener, type IWindowsProcessApi,
@@ -4015,6 +4015,24 @@ export interface IWebViewEngine {
     claim?: (windowId: number, partition: string, view: string) => boolean, attached?: (windowId: number, contents: IWebViewContents) => void): void;
 
   /**
+   * Asks the system for the camera or the microphone on the person's behalf, as macOS does once for each app.
+   * An engine without it counts as one whose system never refuses.
+   *
+   * @param permission What the page asks for.
+   * @returns A promise of whether the system lets the app use it.
+   * @example
+   * ```ts
+   * import type { IWebViewEngine } from "@noldova/desktop.electron";
+   * import { WebViewPermission } from "@noldova/desktop.protocol";
+   *
+   * export async function mayUseCamera(engine: IWebViewEngine): Promise<boolean> {
+   *   return await engine.askSystemAsync?.(WebViewPermission.Camera) ?? true;
+   * }
+   * ```
+   */
+  askSystemAsync?(permission: WebViewPermission): Promise<boolean>;
+
+  /**
    * Reads a clock that only moves forward, for how long ago a view last had the person's input.
    *
    * @returns The time in milliseconds since a fixed point.
@@ -4664,6 +4682,13 @@ export interface IWebViewContents {
   sendMouseEvent(event: IWebViewMouseEvent): Promise<boolean>;
 
   /**
+   * Reads the origin the engine gave the view's page, which a page's address alone doesn't tell.
+   *
+   * @returns The origin, or `null` as a text for a page without a site of its own, such as a sandboxed one.
+   */
+  readOrigin(): string;
+
+  /**
    * Whether the keyboard's focus is still on the window's own page rather than in a frame of a view, as the engine
    * leaves it on macOS after a press sent with `sendMouseEvent`.
    *
@@ -5282,6 +5307,11 @@ export interface IWebViewPermissionRequest {
    * Whether the page's own frame asks, rather than one of its frames.
    */
   readonly isMainFrame: boolean;
+
+  /**
+   * What a `media` request or check is for, `video` for the camera and `audio` for the microphone; absent for other permissions.
+   */
+  readonly mediaTypes?: readonly string[];
 }
 
 /**
@@ -5380,9 +5410,9 @@ export interface IWebViewSession extends ISpellCheckHost {
   /**
    * Answers permission checks.
    *
-   * @param handler Receives the page that checks, if any, and the permission, and returns whether it is granted.
+   * @param handler Receives the page that checks, if any, the permission and which of the page's frames checks, and returns whether it is granted.
    */
-  setPermissionCheckHandler(handler: (contents: { readonly id: number } | null, permission: string) => boolean): void;
+  setPermissionCheckHandler(handler: (contents: { readonly id: number } | null, permission: string, request: IWebViewPermissionRequest) => boolean): void;
 
   /**
    * Answers device permission checks, such as for USB or serial devices.

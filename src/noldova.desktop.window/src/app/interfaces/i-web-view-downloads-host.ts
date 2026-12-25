@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { WebViewDownload, WebViewDownloadAction } from "@noldova/desktop.protocol";
+import type { WebViewDownload, WebViewDownloadAction, WebViewSitePermission } from "@noldova/desktop.protocol";
 
 export interface IWebViewDownloadsHost {
   onWebViewDownload(moduleId: string, listener: (download: WebViewDownload) => void): () => void;
@@ -14,4 +14,10 @@ export interface IWebViewDownloadsHost {
   readWebViewDownloadsAsync(moduleId: string): Promise<readonly WebViewDownload[]>;
 
   actOnWebViewDownloadAsync(moduleId: string, id: string, action: WebViewDownloadAction): Promise<boolean>;
+
+  readWebViewPermissionsAsync(moduleId: string, profileKey: string): Promise<readonly WebViewSitePermission[]>;
+
+  setWebViewPermissionAsync(moduleId: string, profileKey: string, choice: WebViewSitePermission): Promise<boolean>;
+
+  clearWebViewPermissionsAsync(moduleId: string, profileKey: string, origin: string | null): Promise<boolean>;
 }

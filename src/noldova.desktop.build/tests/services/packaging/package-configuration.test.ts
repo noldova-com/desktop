@@ -24,6 +24,7 @@ import { PackageMetadata } from "../../../src/models/packaging/package-metadata.
 import { PackageTarget } from "../../../src/models/packaging/package-target.js";
 import { Resources } from "../../../src/resources.js";
 import { PackageConfiguration } from "../../../src/services/packaging/package-configuration.js";
+import { PackageLayout } from "../../../src/services/packaging/package-layout.js";
 import { MainPackageConfigurationsFixture } from "../../fixtures/main-package-configurations.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { PostinstallRunFixture } from "../../fixtures/postinstall-run.fixture.js";
@@ -271,6 +272,29 @@ export class PackageConfigurationTests {
 
     Assert.areEqual("electron-builder's Debian template /templates/after-remove.tpl links no '/opt/${sanitizedProductName}/${executable}', so the package can't link /usr/bin to its "
       + "command line in its place.", refusal.message);
+  }
+
+  @TestMethod
+  public async givesAMacPackageTheCameraAndTheMicrophoneItsModulesDeclare(): Promise<void> {
+    await using root = await PackageConfigurationTests.createRootAsync();
+    const create = (permissions: readonly string[]): PackageConfiguration => new PackageConfiguration(root.path, PackageConfigurationTests.PRODUCT, "1.2.3", new PackageTarget("macos", "arm64"),
+      path.join(root.path, "stage"), path.join(root.path, "out"), path.join(root.path, "electron"), "44.5.1", true, null, true, PackageConfigurationTests.METADATA, permissions);
+    const file = new PackageLayout(root.path).macEntitlements;
+
+    await create(["Camera", "Microphone", "ClipboardRead"]).writeAsync(new PackageLayout(root.path).configuration);
+    const both = await readFile(file, "utf8");
+    await create(["Microphone"]).writeAsync(new PackageLayout(root.path).configuration);
+    const one = await readFile(file, "utf8");
+    const mac = PackageConfigurationTests.read(create(["Microphone"])).readObject("mac");
+    const none = PackageConfigurationTests.read(create(["ClipboardRead"])).readObject("mac");
+
+    Assert.isTrue(both.includes("com.apple.security.cs.allow-jit") && both.trimEnd().endsWith("</plist>"));
+    Assert.areEqual("true,true,false,true", [both, one].flatMap(u => ["com.apple.security.device.camera", "com.apple.security.device.audio-input"].map(v => u.includes(`<key>${v}</key>\n  <true/>`))).join(","));
+    Assert.areEqual(file, mac.readString("entitlements"));
+    Assert.areEqual(file, mac.readString("entitlementsInherit"));
+    Assert.areEqual("{\"NSMicrophoneUsageDescription\":\"Websites you allow can use your microphone.\"}", JSON.stringify(mac.readValue("extendInfo")));
+    Assert.isFalse(none.hasField("extendInfo"));
+    Assert.isTrue(none.readString("entitlements").endsWith(path.join("assets", "macos", "entitlements.plist")));
   }
 
   @TestMethod
