@@ -30,6 +30,7 @@ export class WebViewEventTests {
     [WebViewEventKind.PermissionRequested, { id: "3", origin: "https://example.com", permissions: ["Camera", "Microphone"], fromPress: true, canRemember: false }],
     [WebViewEventKind.PermissionSettled, { id: "3" }],
     [WebViewEventKind.PermissionUsed, { origin: "https://example.com", permissions: ["Camera"] }],
+    [WebViewEventKind.FilesGiven, { origin: "https://example.com" }],
     [WebViewEventKind.NewWindowRequested, { address: "https://example.com/next", hadRecentInput: true, origin: "https://example.com", disposition: "background-tab", fromPress: true, fromLink: true }],
     [WebViewEventKind.Protocol, { method: "Page.loadEventFired", params: { timestamp: 1 }, isCut: false }],
     [WebViewEventKind.Dropped, { count: 3 }],
@@ -165,6 +166,7 @@ export class WebViewEventTests {
         { id: 3, origin: "https://example.com", permissions: ["Camera"], fromPress: true, canRemember: true }
       ]],
       [WebViewEventKind.PermissionUsed, [{ origin: "https://example.com" }, { origin: "https://example.com", permissions: [] }, { permissions: ["Camera"] }]],
+      [WebViewEventKind.FilesGiven, [{}, { origin: null }, { origin: "https://example.com", files: ["one.txt"] }, { origin: "https://example.com", count: 1 }]],
       [WebViewEventKind.PermissionSettled, [{}, { id: 3 }, { id: "3", origin: "x" }]],
       [WebViewEventKind.PageUsed, [{}, { origin: null }, { origin: "x", key: "a" }, { origin: "x", isPopUp: "yes" }]],
       [WebViewEventKind.PopUpRefused, [{}, { origin: null }, { origin: "x", address: "x" }]],

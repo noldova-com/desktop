@@ -23,7 +23,7 @@ The window part reaches its views through `context.webViews`.
 | `handle.mount(host)` | Puts the view in the part's element, which it fills, so that element is positioned, such as with `position: relative`; views mounted in one element lie over each other, and mounting a view in another element moves it there. |
 | `handle.show()`, `handle.hide()` | Shows or hides the view, at once; showing it hides the pane's other views, and the host also hides it while its pane is hidden, with its tab, in the frame that draws the tab chosen next ([WINDOW.md](WINDOW.md#workspace)). |
 | `handle.openLayerAsync(load)` | Shows the part's component over the live view, in the view's [layer](#layers-over-a-view); returns `{ componentRef, closed, close() }`. |
-| `handle.navigateAsync(url, { isOpening, countsAsPress, keepsAsking })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin. An address overtaken by a later one that has loaded loads nothing and returns `Started`. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. `countsAsPress`, optional too, says that the person asked for the address, for a [file](#who-decides-on-a-download) it leads to and for [what the person allowed](#asking-the-person-for-a-page). `keepsAsking`, optional as well, says that what the person allowed [doesn't count yet](#asking-the-person-for-a-page). |
+| `handle.navigateAsync(url, { isOpening, countsAsPress, keepsAsking, opensLocal })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin. An address overtaken by a later one that has loaded loads nothing and returns `Started`. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. `countsAsPress`, optional too, says that the person asked for the address, for a [file](#who-decides-on-a-download) it leads to and for [what the person allowed](#asking-the-person-for-a-page). `keepsAsking`, optional as well, says that what the person allowed [doesn't count yet](#asking-the-person-for-a-page). `opensLocal`, also optional, says that the person opened this very address, which may then be [on this computer or its network](#a-local-address-the-person-opens). |
 | `handle.goBackAsync()`, `handle.goForwardAsync()`, `handle.reloadAsync()`, `handle.stopAsync()` | Move through the view's history, reload or stop it; returns `Started`, `Refused` with the origin, or `NoHistory`. |
 | `handle.isFullScreen`, `handle.leaveFullScreenAsync()` | Tells whether the view's page is in [full screen](#full-screen), and ends it; does nothing when it isn't. |
 | `handle.setDownloadsAsync(choice)` | Changes what the host does with the files the view's page [downloads](#downloads). |
@@ -356,6 +356,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `PermissionRequested` | A page wants something the person decides on, as [Asking the person for a page](#asking-the-person-for-a-page) says: the question's `id`, the page's `origin`, the `permissions` it asks for, `fromPress`, whether the person had just pressed in the page, and `canRemember`, whether an `Allow` is remembered; only the window part gets it. |
 | `PermissionSettled` | The `id` of a question that ended without the person's answer; only the window part gets it. |
 | `PermissionUsed` | A page got what the person allowed earlier, without a question: the page's `origin` and the `permissions` it got; only the window part gets it. |
+| `FilesGiven` | A page got the files or the folder the person chose or dropped on it: only the page's `origin`, never which files or how many; only the window part gets it. |
 | `NewWindowRequested` | A new-window request the module takes, as [New windows](#new-windows) says: the address, `hadRecentInput`, `origin`, `disposition`, `fromPress` and `fromLink`. |
 
 ### A link the person pressed
@@ -684,6 +685,12 @@ A module whose `webViews.json` has `"browser": { "name": "SampleBrowser", "versi
 - The engine keeps the user agent of pop-ups and of scripts in shared workers once for the whole app.
   So in an app where several modules open web views and one of them names a browser, the pop-ups and shared workers of all of them present the browser named by the module that last opened a view; everything else keeps to its own module's.
 
+`navigator.languages` holds the app's language and then the system's preferred ones, in pages, frames and workers alike.
+On Linux, where the system names no language, as with the locale `C.UTF-8`, `C` or `POSIX`, a page gets `en-US` and `en`, as in other Chromium browsers.
+The engine would list such a locale as a language, such as `c`, so the main process sets `LANGUAGE` to `en_US` for itself then, once its launch settings hold the environment for the runtime.
+It keeps the earlier value in `NOLDOVA_DESKTOP_EARLIER_LANGUAGE`, and an app started from it, such as after an update, puts that value back before its own launch settings, so the runtime and the terminals never get the change.
+A stated limit: a locale with a modifier, such as `sr_RS@latin`, `de_DE@euro` or `ca_ES@valencia`, still adds a name that is no language tag, such as `sr-RS@latin`, beside `sr-RS` and `sr` (#1341).
+
 The client hints, `Sec-CH-UA` and the headers beside it and `navigator.userAgentData`, come from the engine and are the same with and without a named browser, as measured on Linux, macOS and Windows with Chromium 156:
 
 | Hint | What it says |
@@ -932,6 +939,7 @@ Without it, the host refuses every file chooser and every dropped file, as [its 
 - A page gets a file only through the person's own choice, drop or paste, never through anything an agent sends.
   A file chooser opens only on the person's own new press in the view within the last 5 seconds: not on a script's call, a key held down, or input a tool sends.
   One press opens one chooser, and a pop-up's page gets none.
+  Another press on a field whose chooser is open, such as a double click, does nothing and isn't told as refused.
 - The system's window for choosing files opens over the app's window, one at a time for a window, and offers what the page asks for: one file or several, or a folder, and the kinds of files its `accept` names, with "All files" beside them.
   When the page names a kind the host doesn't know, the window offers every file.
 - The page gets the files' names and content, never where they are on the disk; a folder's files also have their places inside it.
@@ -942,6 +950,8 @@ Without it, the host refuses every file chooser and every dropped file, as [its 
 - After the choice the host checks again: the page gets nothing when the view closed, an agent took control, the page moved on, or its field asks for something else by then.
   The system's window stays open when its view closes, since the engine can't close it; its choice then reaches no page, and the app's other file windows wait until the person closes it.
 - When the person cancels, the field keeps what it had, and the page gets the `cancel` event.
+- Once a page has what the person chose or dropped, the view raises `FilesGiven`, once for each choice or drop, so the module can take away a line that says the page got nothing.
+  A cancel, a refused chooser and a refused drop raise none.
 - A dropped file reaches the page, in all of its frames, unless an agent controls the view.
   A dropped folder never does: the view raises `RequestRefused` with `droppedFolder`, and the module tells the person to use the page's own button for folders.
 - While an agent controls the view, a file chooser and a dropped file are refused as in a view that takes none, with `RequestRefused` and `fileChooser`.
@@ -1033,7 +1043,7 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   If the runtime disconnects, each view returns to its explicit list until the runtime grants public navigation again.
   The module must wait for the restricted call to succeed before an agent acts.
   If the call fails, block the action.
-  An address on the machine itself or its local network passes only when the allowed origins name it exactly, and the module takes such origins only from the app's settings.
+  An address on the machine itself or its local network passes only when the allowed origins name it exactly, and the module takes such origins only from the app's settings; in an app that is a browser, also when [the person opens it](#a-local-address-the-person-opens).
 - Every request of the profile, of every kind, a page's own navigation, a frame, a fetch and a WebSocket's handshake included, is also judged by the addresses its host resolves to through the view's profile, before it is sent.
   When one of them is loopback, private, link-local or unspecified, the request passes only when its host is that address or a loopback name, or its origin is one of the app's local entries, and the allowed origins name it exactly; so an allowed public name that the profile resolves to such an address when the request starts is refused, and its server sees no WebSocket upgrade.
 - Every response of the profile, including redirects and same-origin icons, is judged again by the same rule once its headers arrive, by the address the engine connected to, and is refused before the page reads any of it; a refused page or frame shows the not-allowed page, as at the start.
@@ -1051,6 +1061,25 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   The runtime sends those ports to the main process on each change, and gives a tool endpoint's address to anyone only after the main process has acknowledged its port; it takes a port off the list only after its endpoint has closed.
   A runtime endpoint on a Unix socket has no port, and a view can't reach a socket, so it isn't listed.
 - The app's shortcuts reach the window when the person presses them in a view, and the keys the module declares reach its window part, as [Keys from a view](#keys-from-a-view) says.
+
+### A local address the person opens
+
+In an app that is a web browser, an address on this computer or its network opens when the person opens it, without a place in the allowed origins.
+A page from the internet still can't reach it.
+
+- It holds only for the module the app names as its `browserModule` ([BUILD.md](BUILD.md)), in an app that names no `permissionsModule`, so one without agents, and only in a view open to public pages.
+  The host checks this itself; in every other app the allowed origins alone decide.
+- The window part says so with `handle.navigateAsync(url, { opensLocal: true })`, for an address the person typed, a bookmark or a history row.
+  Back, Forward and Reload from the window part count too, for the address in the view's history.
+  An address a refused redirect led to never comes into the history, so they don't open it.
+  This rests on the engine, so a move to a new Electron also runs `web-view-local.spec.ts` on macOS and Windows, which a pull request's checks don't.
+  A navigation from the runtime part and a restored session never do, so a kept session whose page is a local one isn't restored.
+- It counts for IP addresses and for `localhost` and the names under it, never for another name, a link-local or unspecified address, or a port of the app's own endpoints.
+- It counts for that one load, and then for the page it shows: the page, with its frames and workers of the same origin, may load from that origin and move within it, until the view shows another site.
+  The host goes by the origin that sent a request, not by the page the view shows, so a page that is being left gets nothing from it, and neither does a frame from another site, another port of the same host or a pop-up.
+- A redirect stays within the origin; only the person's own load may also go from `http:` to `https:` on the same host, as many routers do.
+  A redirect from an internet address to a local one is refused, also when the person typed the first.
+- The view keeps nothing of it in its allowed origins, and it ends when the view returns to its list.
 
 ## Sites while the sandbox is off
 

@@ -116,8 +116,8 @@ export class CliFixture implements AsyncDisposable {
     return [...commandLineArguments, "--data-dir", this.dataDirectory];
   }
 
-  public async startHostAsync(declarationsFile: string, installationFolder: string | null = null): Promise<RuntimeHost> {
-    const options = new RuntimeOptions(new DataDirectory(this.dataDirectory), 30_000, new ServerSettings(), declarationsFile, null, undefined, installationFolder);
+  public async startHostAsync(declarationsFile: string, installationFolder: string | null = null, permissionsModule: string | null = null): Promise<RuntimeHost> {
+    const options = new RuntimeOptions(new DataDirectory(this.dataDirectory), 30_000, new ServerSettings(), declarationsFile, null, undefined, installationFolder, undefined, null, permissionsModule);
     const host = await RuntimeHost.startAsync(options, process.platform, process.env, ProcessPresence.create(process.platform));
     this.hosts.push(host);
     return host;

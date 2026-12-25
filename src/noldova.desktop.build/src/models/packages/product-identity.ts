@@ -191,8 +191,10 @@ export class ProductIdentity {
     ProductIdentity.require(!product.hasField(Resources.productAboutField) || !Object.isNull(about), Resources.productAboutField, Resources.productAboutExpected);
     const tray = ProductIdentity.readTray(product);
     const isManyWindows = ProductIdentity.readFlag(product, Resources.productManyWindowsField, Resources.productManyWindowsExpected);
+    const permissionsModule = ProductIdentity.readModule(product, Resources.productPermissionsModuleField);
     const iconsPackage = ProductIdentity.readIconsPackage(product);
-    ProductIdentity.requireNewWindowItem(tray, isManyWindows);
+    ProductIdentity.requireItemOffered(tray, Resources.productTrayNewWindowItem, isManyWindows, Resources.productTrayNewWindowExpected);
+    ProductIdentity.requireItemOffered(tray, Resources.productTrayAgentsItem, !Object.isNull(permissionsModule), Resources.productTrayAgentsExpected);
     return new ProductIdentity(
       ProductIdentity.readText(product, Resources.productNameField),
       ProductIdentity.readText(product, Resources.productPublisherField),
@@ -208,7 +210,7 @@ export class ProductIdentity {
       new ProductCategories(ProductIdentity.readText(categories, Resources.macosTarget, Resources.productDefaultMacCategory),
         ProductIdentity.readText(categories, Resources.linuxTarget, Resources.productDefaultLinuxCategory)),
       ProductIdentity.readRecord(product, Resources.productWindowsSigningField)?.toJson() ?? null,
-      ProductIdentity.readModule(product, Resources.productPermissionsModuleField),
+      permissionsModule,
       new ProductAbout(ProductIdentity.readOptionalText(about, Resources.productDescriptionField), ProductIdentity.readOptionalText(about, Resources.productWebsiteField),
         ProductIdentity.readOptionalText(about, Resources.productReleasesField), ProductIdentity.readOptionalText(about, Resources.productLicensesField)),
       ProductIdentity.readOptionalText(product, Resources.productUpdateFeedField),
@@ -279,9 +281,9 @@ export class ProductIdentity {
     return product.readObjectArray(Resources.productTrayField).map((t, index) => ProductIdentity.readTrayItem(t, index));
   }
 
-  private static requireNewWindowItem(tray: readonly ProductTrayItem[] | null, isManyWindows: boolean): void {
-    const index = tray?.findIndex(t => t.item === Resources.productTrayNewWindowItem) ?? -1;
-    ProductIdentity.require(index < 0 || isManyWindows, Resources.formatTrayFieldPath(index, Resources.productTrayItemField), Resources.productTrayNewWindowExpected);
+  private static requireItemOffered(tray: readonly ProductTrayItem[] | null, item: string, isOffered: boolean, expected: string): void {
+    const index = tray?.findIndex(t => t.item === item) ?? -1;
+    ProductIdentity.require(index < 0 || isOffered, Resources.formatTrayFieldPath(index, Resources.productTrayItemField), expected);
   }
 
   private static readTrayItem(entry: JsonReader, index: number): ProductTrayItem {

@@ -1495,6 +1495,21 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  public async keepsTheLanguageItNamesForPagesFromTheRuntimeAlsoWhenTheAppStartedItAgain(): Promise<void> {
+    const environment: NodeJS.ProcessEnv = { KEPT: "yes" };
+    const first = new FakeElectron();
+    first.app.systemLanguages = ["c"];
+    await MainProcessStartFixture.startAsync(first, new FakeMainProcessEnvironment("linux", ["electron", "main.js"], environment));
+    await first.app.becomeReadyAsync();
+    const named = environment["LANGUAGE"];
+
+    const [settings] = await MainProcessStartFixture.startAsync(new FakeElectron(), new FakeMainProcessEnvironment("linux", ["electron", "main.js"], { ...environment }));
+
+    Assert.areEqual("en_US", named);
+    Assert.areEqual(JSON.stringify({ KEPT: "yes", ELECTRON_RUN_AS_NODE: "1" }), JSON.stringify(settings?.environment));
+  }
+
+  @TestMethod
   public async usesTheDataDirectoryAndProfileItIsGiven(): Promise<void> {
     const electron = new FakeElectron();
     const files = new FakeDeviceFiles();
@@ -2794,6 +2809,18 @@ export class MainProcessTests {
     Assert.areEqual(hasHandle ? 1 : 0, window.mediaSourceReads);
     Assert.areEqual(JSON.stringify({ shortcuts: [{ key: "Ctrl+Shift+Period", command: "desktop.stopAgentControl", isGlobal: true }] }),
       JSON.stringify(MainProcessTests.last(connection, MainProcessTests.SHORTCUTS)));
+  }
+
+  @TestMethod
+  public async listsNoStopKeyInAnAppWithoutAgentControl(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const electron = await MainProcessStartFixture.startReadyAsync("win32", new FakeRuntimeLauncher(connection), undefined, undefined, undefined, undefined, undefined, undefined, undefined, false);
+    const window = MainProcessStartFixture.firstWindow(electron);
+
+    electron.ipcMain.send("desktop:appShortcuts", MainProcessStartFixture.trustedEvent("win32", window.id), { shortcuts: [{ key: "Mod+B", command: "desktop.toggleLeftDock", isGlobal: false }] });
+    await Condition.waitAsync(() => String(JSON.stringify(MainProcessTests.last(connection, MainProcessTests.SHORTCUTS))).includes("Mod+B"));
+
+    Assert.areEqual(JSON.stringify({ shortcuts: [{ key: "Mod+B", command: "desktop.toggleLeftDock", isGlobal: false }] }), JSON.stringify(MainProcessTests.last(connection, MainProcessTests.SHORTCUTS)));
   }
 
   @TestMethod

@@ -16,6 +16,7 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { TabSlotComponent } from "../../../../src/app/components/tab-slot/tab-slot.component";
 import { ContentPadding } from "../../../../src/app/enums/content-padding";
+import { CommandContribution } from "../../../../src/app/models/command-contribution";
 import { ContributionMatch } from "../../../../src/app/models/contribution-match";
 import { Layout } from "../../../../src/app/models/layout/layout";
 import type { Tab } from "../../../../src/app/models/layout/tab";
@@ -204,6 +205,7 @@ describe("TabSlotComponent", () => {
 describe("TabSlotComponent while agent control is stopped", () => {
   let bridge: PreloadBridgeFixture;
   let runs: string[];
+  let commands: WritableSignal<readonly CommandContribution[]>;
   let fixture: ComponentFixture<TwoViewsHostComponent>;
 
   function notes(contributions: readonly (readonly [string, readonly string[]])[]): ModuleStatus {
@@ -222,11 +224,12 @@ describe("TabSlotComponent while agent control is stopped", () => {
   beforeEach(async () => {
     bridge = PreloadBridgeFixture.install();
     runs = [];
+    commands = signal([new CommandContribution("desktop.resumeAgentControl", "Resume agents", null, null, () => Promise.resolve(null))]);
     const host = new WindowPartHostFixture();
     for (const tab of [LayoutFixture.plan, LayoutFixture.todo])
       host.contributions.set(tab.key, new ContributionMatch(() => Promise.resolve(TestPageComponent), null, ContentPadding.Default));
     TestBed.configureTestingModule({
-      providers: [{ provide: WindowPartHostService, useValue: host }, { provide: CommandService, useValue: { run: (name: string) => runs.push(name) } }]
+      providers: [{ provide: WindowPartHostService, useValue: host }, { provide: CommandService, useValue: { commands, run: (name: string) => runs.push(name) } }]
     });
     const registry = LayoutFixture.createRegistry();
     await LayoutServiceFixture.prepareAsync(registry, Layout.createDefault(registry).openDocument(LayoutFixture.plan).openDocument(LayoutFixture.todo));
@@ -246,6 +249,14 @@ describe("TabSlotComponent while agent control is stopped", () => {
     await publishAsync(false);
 
     expect([before, shown, runs, bars().length]).toEqual([0, ["Agents are stopped|Resume", "Agents are stopped|Resume"], ["desktop.resumeAgentControl"], 0]);
+  });
+
+  it("shows nothing while agents are stopped in an app that offers no Resume agents", async () => {
+    commands.set([]);
+
+    await publishAsync(true);
+
+    expect(bars().length).toBe(0);
   });
 
   it("shows nothing over the views of a module that offers no tools", async () => {

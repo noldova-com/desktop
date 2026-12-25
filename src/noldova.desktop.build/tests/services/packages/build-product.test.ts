@@ -140,6 +140,7 @@ export class BuildProductTests {
   @TestMethod
   public async writesTheTrayWithEachIconAsADataUrlAndMarksTemplateImagesAsync(): Promise<void> {
     const root = await BuildProductTests.createRootAsync({
+      permissionsModule: "permissions",
       tray: [
         { item: "open", text: "Open Sample", icon: "assets/openTemplate.png", iconDark: "data:image/png;base64,REFSSw==" },
         { separator: true },

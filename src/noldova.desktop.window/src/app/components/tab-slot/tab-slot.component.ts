@@ -43,7 +43,8 @@ export class TabSlotComponent {
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly isStopped: Signal<boolean> = computed(() => {
     const owner = QualifiedName.find(this.tab().name)?.owner;
-    return this.agentControl.state()?.isStopped === true && !Object.isUndefined(owner) && this.modules.offeringTools().includes(owner);
+    return this.agentControl.state()?.isStopped === true && this.commands.commands().some(t => t.name === Resources.resumeAgentControlCommand)
+      && !Object.isUndefined(owner) && this.modules.offeringTools().includes(owner);
   });
 
   public readonly tab: InputSignal<Tab> = input.required<Tab>();

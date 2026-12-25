@@ -43,7 +43,7 @@ export class ProgramsMethodTests {
       Assert.areEqual("{\"programs\":[],\"sequence\":0}", JSON.stringify(before.payload));
       Assert.areEqual("desktop.programsChanged,desktop.commandsChanged", startEvents.map(t => t.name.text).join(","));
       Assert.areEqual(`1 clock ${process.execPath} ${processId} false`, describe(startEvents[0]?.payload));
-      Assert.areEqual(5, CommandList.fromJson(startEvents[1]?.payload).sequence);
+      Assert.areEqual(3, CommandList.fromJson(startEvents[1]?.payload).sequence);
       Assert.areEqual(JSON.stringify(startEvents[0]?.payload), JSON.stringify(listed.payload));
       Assert.areEqual("desktop.programsChanged", stopEvents.map(t => t.name.text).join(","));
       Assert.areEqual("2", describe(stopEvents[0]?.payload));

@@ -367,7 +367,7 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
   On Linux the identity is the window's X11 window, and under Wayland, which gives a window no identity other programs can see, it is `null`.
   Any window of a listed window's process is the app's, its dialogs, menus and tooltips among them, so a module goes by the process id where the identity is `null`.
 - A runtime part's context gives the app's shortcuts as key chords and reports their changes, so a module that sends keys can refuse them.
-  The list holds the window's keys as the person bound them, the stop key, marked global since it works while agents act in another app, and on macOS the app and window menus' keys, Quit, Hide, Hide Others, Minimize and Close Window, with no command, since they quit, hide or close the app while its window is focused.
+  The list holds the window's keys as the person bound them, in an app that names a permissions module the stop key, marked global since it works while agents act in another app, and on macOS the app and window menus' keys, Quit, Hide, Hide Others, Minimize and Close Window, with no command, since they quit, hide or close the app while its window is focused.
   The edit menu's keys, such as copy, paste, undo and select all, are not on it, so agents can use them freely.
 - `appWindows.list()` and `shortcuts.list()` are empty while the app's main process isn't connected; `onChanged` is called when a list changes and each time the main process connects or goes, even with no window open, but not when the same main process reports the same list again, and the runtime withdraws its listeners when the part deactivates.
 
