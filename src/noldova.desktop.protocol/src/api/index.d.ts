@@ -5084,6 +5084,11 @@ export declare class WebViewNavigation {
  */
 export declare class WebViewContextMenu {
   /**
+   * The menu's number in its view, from 1; an action names it, and the host runs one only for the view's last menu, and only once.
+   */
+  public readonly number: number;
+
+  /**
    * The menu's horizontal position in the window's page, from its left edge, in device-independent pixels whatever the window's or the page's zoom.
    */
   public readonly x: number;
@@ -5156,6 +5161,7 @@ export declare class WebViewContextMenu {
   /**
    * Creates the context.
    *
+   * @param number The menu's number in its view, from 1.
    * @param x The menu's horizontal position in the window's page, from its left edge, in device-independent pixels whatever the window's or the page's zoom.
    * @param y The menu's vertical position in the window's page, from its top edge, in device-independent pixels whatever the window's or the page's zoom.
    * @param isKeyboard Whether the keyboard asked for the menu, so it takes the focus on its first command.
@@ -5170,18 +5176,18 @@ export declare class WebViewContextMenu {
    * @param word The misspelled word under the menu, or `null` when there is none.
    * @param suggestions The replacements the spell checker suggests for the word, best first.
    * @param actions What the host offers to do in the page for this menu.
-   * @throws ArgumentException synchronously when the point is not two whole numbers, a media address or suggestions come without media or a word,
+   * @throws ArgumentException synchronously when the number is not a whole number from 1, the point is not two whole numbers, a media address or suggestions come without media or a word,
    * the word is empty, or an action repeats.
    *
    * @example
    * ```ts
    * import { WebViewContextMenu, WebViewMenuAction } from "@noldova/desktop.protocol";
    *
-   * export const menu: WebViewContextMenu = new WebViewContextMenu(40, 60, false, "https://example.com/", null,
+   * export const menu: WebViewContextMenu = new WebViewContextMenu(1, 40, 60, false, "https://example.com/", null,
    *   "https://example.com/next", "Next", null, null, "", false, null, [], [WebViewMenuAction.SelectAll]);
    * ```
    */
-  public constructor(x: number, y: number, isKeyboard: boolean, page: string, frame: string | null, link: string | null, linkText: string,
+  public constructor(number: number, x: number, y: number, isKeyboard: boolean, page: string, frame: string | null, link: string | null, linkText: string,
     media: WebViewMenuMedia | null, mediaAddress: string | null, selection: string, isEditable: boolean, word: string | null, suggestions: readonly string[],
     actions: readonly WebViewMenuAction[]);
 
@@ -5198,7 +5204,7 @@ export declare class WebViewContextMenu {
    * import { WebViewContextMenu } from "@noldova/desktop.protocol";
    *
    * export const menu: WebViewContextMenu = WebViewContextMenu.fromJson({
-   *   x: 40, y: 60, isKeyboard: false, page: "https://example.com/", linkText: "", selection: "text", isEditable: false, suggestions: [], actions: ["Copy"]
+   *   number: 1, x: 40, y: 60, isKeyboard: false, page: "https://example.com/", linkText: "", selection: "text", isEditable: false, suggestions: [], actions: ["Copy"]
    * });
    * ```
    */

@@ -164,7 +164,6 @@ export class OpenWebView implements IWebViewPressTarget {
   private linkAnswers: Promise<void> = Promise.resolve();
   private pendingAnswers: number = 0;
   private relayedInputs: number = 0;
-  private isLastInputRelayed: boolean = false;
   private relayedPresses: readonly symbol[] = [];
   private relayedReleases: readonly symbol[] = [];
   private heldInputs: readonly WebViewHeldInput[] = [];
@@ -318,7 +317,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.search = undefined;
     this.dismissal = new WebViewDismissal((watch, reason) =>
       this.input(Resources.inputDismissedKind, { [Resources.dismissalField]: { [Resources.dismissalWatchField]: watch, [Resources.dismissalReasonField]: reason } }));
-    this.menu = new WebViewMenu(session, allowsInspect, waitAsync);
+    this.menu = new WebViewMenu(session, allowsInspect, waitAsync, Date.now, () => this.input(Resources.inputMenuEndedKind));
     this.refusals = new WebViewRefusals(waitAsync, (request, origin) => this.emit(WebViewEventKind.RequestRefused, { [Resources.requestField]: request, [Resources.originField]: origin }));
     this.favicon = new WebViewFavicon(session, check, () => [...this.policy.origins, ...this.local.pageOrigins], waitAsync, t => this.emit(WebViewEventKind.Favicon, { [Resources.imageField]: t }));
   }
@@ -547,6 +546,8 @@ export class OpenWebView implements IWebViewPressTarget {
     this.pdfRefusal = isControlled && !Object.isNull(guest) && this.frameSessions.holdsPdf ? await this.readPdfRefusalAsync(guest) : null;
     if (!Object.isNull(this.pdfRefusal))
       return false;
+    if (isControlled !== this.isControlAsked)
+      this.menu.clear();
     if (!isControlled)
       this.markControlled(false);
     this.isControlAsked = isControlled;
@@ -986,9 +987,9 @@ export class OpenWebView implements IWebViewPressTarget {
     this.filtering.endRequest(requestId);
   }
 
-  public async actOnMenuAsync(action: unknown, suggestion: unknown): Promise<boolean> {
+  public async actOnMenuAsync(number: unknown, action: unknown, suggestion: unknown): Promise<boolean> {
     const guest = this.guest;
-    return !Object.isNull(guest) && !guest.isDestroyed() && await this.menu.actAsync(guest, action, suggestion);
+    return !Object.isNull(guest) && !guest.isDestroyed() && await this.menu.actAsync(guest, number, action, suggestion);
   }
 
   public stepZoom(direction: number): number {
@@ -1120,6 +1121,7 @@ export class OpenWebView implements IWebViewPressTarget {
       this.pressedLink = null;
       this.lastLinkPress = undefined;
       this.relays += 1;
+      this.menu.noteAgentInput();
       this.lastRelay = this.now();
     }
     if (isUncounted)
@@ -1245,7 +1247,7 @@ export class OpenWebView implements IWebViewPressTarget {
       }
       this.notePointer(input);
       if (Resources.everyFrameMouseTypes.includes(input.type)) {
-        this.menu.notePress(input);
+        this.menu.notePress(input, this.isAskRelayed(input.type), this.platform === Resources.macPlatform);
         this.noteInput(input);
       }
     });
@@ -1413,7 +1415,7 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   private showMenu(params: IWebViewMenuParams): void {
-    if (!this.isLastInputRelayed)
+    if (this.menu.isForPerson)
       this.emit(WebViewEventKind.ContextMenu, { [Resources.menuField]: this.menu.show(params).toJson() });
   }
 
@@ -2236,6 +2238,8 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   private hearInput(guest: IWebViewContents, input: IWebViewInputEvent): void {
+    if (input.type === Resources.touchStartType)
+      this.menu.noteTouch(this.isAskRelayed(input.type));
     if (!Resources.everyFrameMouseTypes.includes(input.type) && !Resources.everyFrameKeyTypes.includes(input.type))
       this.noteInput(input);
     if (input.type === Resources.gestureScrollUpdateType)
@@ -2307,14 +2311,11 @@ export class OpenWebView implements IWebViewPressTarget {
     const isPress = Resources.personPressTypes.includes(type);
     if (isPress && this.relayedPresses.length > 0) {
       this.relayedPresses = this.relayedPresses.slice(1);
-      this.isLastInputRelayed = true;
       return;
     }
     if (isPress && this.uncountedInputs === 0)
       this.dismissal.notePress();
     const isPersonInput = Resources.personInputTypes.includes(type);
-    if (isPersonInput)
-      this.isLastInputRelayed = (isPress ? this.uncountedInputs : this.relayedInputs) > 0;
     if (isPersonInput && this.relayCopies > 0)
       this.relayCopies -= 1;
     else if (this.relayedInputs === 0 && isPersonInput) {
@@ -2490,8 +2491,20 @@ export class OpenWebView implements IWebViewPressTarget {
     const observed = new ObservedPreventableEvent(event);
     this.watchInput(guest, input);
     this.judgeInput(guest, observed, input);
-    if (!observed.isPrevented && Resources.everyFrameKeyTypes.includes(input.type))
-      this.noteInput(input, input.isAutoRepeat);
+    if (observed.isPrevented || !Resources.everyFrameKeyTypes.includes(input.type))
+      return;
+    this.menu.noteKey(input, this.isAskRelayed(input.type));
+    this.noteInput(input, input.isAutoRepeat);
+  }
+
+  private isAskRelayed(type: string): boolean {
+    return this.relayedInputs > 0 || this.isRelayed(type);
+  }
+
+  private isRelayed(type: string): boolean {
+    return Resources.personPressTypes.includes(type)
+      ? this.relayedPresses.length > 0 || this.uncountedInputs > 0
+      : this.relayedInputs > 0 || this.relayCopies > 0;
   }
 
   private judgeInput(guest: IWebViewContents, event: IPreventableEvent, input: IWebViewInput): void {
@@ -2631,6 +2644,7 @@ export class OpenWebView implements IWebViewPressTarget {
     const events = WebViewKeyInput.fromInput(input, this.platform);
     if (isRelayed) {
       this.relays += 1;
+      this.menu.noteAgentInput();
       this.lastRelay = this.now();
       OpenWebView.expectKeys(guest);
       this.replays.push({ key: input.key, code: String.empty, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta });

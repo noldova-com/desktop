@@ -171,8 +171,8 @@ class Preload {
         opensLocal?: boolean): Promise<unknown> =>
         this.invokeAsync("webViewNavigate", moduleId, view, url, isOpening, countsAsPress, keepsAsking, opensLocal),
       actOnWebView: (moduleId: string, view: string, action: string): Promise<unknown> => this.invokeAsync("webViewAct", moduleId, view, action),
-      actOnWebViewMenu: (moduleId: string, view: string, action: string, suggestion?: string): Promise<boolean> =>
-        this.askAsync("webViewMenuAct", moduleId, view, action, suggestion),
+      actOnWebViewMenu: (moduleId: string, view: string, number: number, action: string, suggestion?: string): Promise<boolean> =>
+        this.askAsync("webViewMenuAct", moduleId, view, number, action, suggestion),
       zoomWebView: (moduleId: string, view: string, change: unknown): Promise<unknown> => this.invokeAsync("webViewZoom", moduleId, view, change),
       findInWebView: (moduleId: string, view: string, request: unknown): Promise<unknown> => this.invokeAsync("webViewFind", moduleId, view, request),
       closeWebView: (moduleId: string, view: string, keepsSession?: boolean): void => this.send("webViewClose", moduleId, view, keepsSession),

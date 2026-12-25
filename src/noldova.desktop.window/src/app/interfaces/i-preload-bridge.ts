@@ -90,6 +90,7 @@ export interface IPreloadBridge {
   attachWebView(moduleId: string, view: string, contentsId: number): Promise<unknown>;
   navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress: boolean, keepsAsking: boolean, opensLocal: boolean): Promise<unknown>;
   actOnWebView(moduleId: string, view: string, action: string): Promise<unknown>;
+  actOnWebViewMenu(moduleId: string, view: string, number: number, action: string, suggestion?: string): Promise<boolean>;
   zoomWebView(moduleId: string, view: string, change: string | number | null): Promise<unknown>;
   findInWebView(moduleId: string, view: string, request: string | JsonObject): Promise<unknown>;
   closeWebView(moduleId: string, view: string, keepsSession: boolean): void;

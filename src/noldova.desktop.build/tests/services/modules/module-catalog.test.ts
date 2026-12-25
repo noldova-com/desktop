@@ -1030,7 +1030,8 @@ export class ModuleCatalogTests {
   @TestData("desktop.field", "before", "desktop.fieldEditing")
   @TestData("desktop.link", "after", "desktop.linkOpen")
   @TestData("desktop.selection", "after", "desktop.selectionCopy")
-  public async letsAModulePlaceItsGroupInTheLayoutMenuATextFieldsMenuALinksMenuAndSelectedTextsMenu(place: string, side: string, anchor: string): Promise<void> {
+  @TestData("desktop.page", "before", "desktop.pageLink")
+  public async letsAModulePlaceItsGroupInTheLayoutMenuATextFieldsMenuALinksMenuSelectedTextsMenuAndAPagesMenu(place: string, side: string, anchor: string): Promise<void> {
     await using tree = await SourceTreeFixture.createAsync({
       "package.json": JSON.stringify({ desktop: { modules: ["notes"] } }),
       "src/modules/notes/module.json": ModuleCatalogTests.declare("notes", [], { contributes: { commands: ["notes.add"] } }),
