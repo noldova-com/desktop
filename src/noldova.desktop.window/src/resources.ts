@@ -300,6 +300,7 @@ export class Resources {
   public static readonly restartToUpdateLabel: string = "Restart to update";
   public static readonly restartToUpdateGlyph: IconName = "restart_alt";
   public static readonly pageArgument: string = "page";
+  public static readonly settingArgument: string = "setting";
   public static readonly openLogFolderCommand: string = "desktop.openLogFolder";
   public static readonly openBackupsFolderCommand: string = "desktop.openBackupsFolder";
   public static readonly restoreDatabaseCommand: string = "desktop.restoreDatabase";
