@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { spawnSync } from "node:child_process";
 import { type EventEmitter, once } from "node:events";
 import { existsSync, writeFileSync } from "node:fs";
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -50,6 +51,7 @@ import { ModuleLogFixture } from "../../fixtures/module-log.fixture.js";
 import { ModuleSourceFixture } from "../../fixtures/module-source.fixture.js";
 import { PermissionAnswererFixture } from "../../fixtures/permission-answerer.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
+import { ProcessTableFixture } from "../../fixtures/process-table.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { RawConnectionFixture } from "../../fixtures/raw-connection.fixture.js";
 import { RawServerFixture } from "../../fixtures/raw-server.fixture.js";
@@ -57,6 +59,8 @@ import { RenameRetryFixture } from "../../fixtures/rename-retry.fixture.js";
 import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
+import { WaitFixture } from "../../fixtures/wait.fixture.js";
+import { WindowsProcessApiFixture } from "../../fixtures/windows-process-api.fixture.js";
 
 @TestClass
 export class RuntimeHostTests {
@@ -971,6 +975,39 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
+  public stopsWithoutWaitingWhenTheProcessThatStartedItHasEndedBeforeAnyClientConnected(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const exited = spawnSync(process.execPath, ["-e", String.empty]).pid;
+
+      const host = await RuntimeHostTests.startForLauncherAsync(fixture, String(exited), RuntimeHostTests.PRESENCE);
+
+      Assert.areEqual("launcher", await host.waitForStopAsync());
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+      Assert.isTrue((await readFile(fixture.dataDirectory.runtimeLog, "utf8")).includes("The process that started the runtime ended before any client reached it, so the runtime stops."));
+    });
+  }
+
+  @TestMethod
+  public staysForAClientThatConnectsWhileItLooksForTheEndedProcessThatStartedIt(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const exited = spawnSync(process.execPath, ["-e", String.empty]).pid;
+      const listed = Promise.withResolvers<string>();
+      const table = new ProcessTableFixture([() => listed.promise]);
+      const host = await RuntimeHostTests.startForLauncherAsync(fixture, String(exited), new ProcessPresence("linux", table, new WindowsProcessApiFixture()));
+      await WaitFixture.reachAsync("the look for the process", () => table.reads === 1);
+
+      const { connection, response } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      listed.resolve(String.empty);
+      const answer = await RuntimeHostFixture.callAsync(connection, "main:1", ShellMethods.work, null);
+
+      Assert.areEqual("false|false", `${response.hasFailed}|${answer.hasFailed}`);
+      Assert.isTrue(await WaitFixture.isPendingAsync(host.waitForStopAsync()));
+      host.requestStop("test");
+      Assert.areEqual("test", await host.waitForStopAsync());
+    });
+  }
+
+  @TestMethod
   public stopsAfterItsIdleGraceOnceItsFirstClientHasLeft(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const host = await fixture.startAsync(50, undefined, undefined, process.env, new ServerSettings(), null, RuntimeHostTests.PRESENCE, null, RuntimeHostTests.LAUNCH_PAST_TEST_LIMIT);
@@ -1813,5 +1850,13 @@ export class RuntimeHostTests {
 
   private static locateCopyRecord(fixture: RuntimeHostFixture): string {
     return path.join(fixture.dataDirectory.logsFolder, `copy-${RuntimeHostTests.START_LOG.slice("start-".length)}`);
+  }
+
+  private static async startForLauncherAsync(fixture: RuntimeHostFixture, launcher: string, presence: ProcessPresence): Promise<RuntimeHost> {
+    const startLog = path.join(fixture.dataDirectory.logsFolder, RuntimeHostTests.START_LOG);
+    await mkdir(fixture.dataDirectory.logsFolder, { recursive: true });
+    await writeFile(startLog, String.empty);
+    await writeFile(`${startLog}.waiting`, launcher);
+    return await fixture.startAsync(30_000, undefined, undefined, process.env, new ServerSettings(), null, presence, RuntimeHostTests.START_LOG, RuntimeHostTests.LAUNCH_PAST_TEST_LIMIT);
   }
 }

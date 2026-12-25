@@ -14,6 +14,7 @@ import path from "node:path";
 import { mock } from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -38,13 +39,17 @@ import {
   NoRuntimeException,
   OwnershipLock,
   PreShellDataFoundException,
+  ProcessPresence,
   Refusal,
   type RequestContext,
   RuntimeBuild,
   RuntimeEntry,
   RuntimeExitedException,
   RuntimeHandoverException,
+  RuntimeHost,
   RuntimeLauncher,
+  RuntimeOptions,
+  ServerSettings,
   ShellDatabase,
   ShellMigrations,
   StartProgress,
@@ -55,6 +60,7 @@ import {
   WorkInProgressException
 } from "@noldova/desktop.runtime";
 
+import { BroadcastChannelFixture } from "../../fixtures/broadcast-channel.fixture.js";
 import { ClientListenerFixture } from "../../fixtures/client-listener.fixture.js";
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
 import { RejoiningStarterFixture } from "../../fixtures/rejoining-starter.fixture.js";
@@ -270,6 +276,80 @@ export class RuntimeLauncherTests {
     Assert.isFalse((await late.stopAsync(StopPolicy.IfIdle)).hasFailed);
     await listener.disconnectedAsync;
     Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
+  }
+
+  @TestMethod
+  public async startsARuntimeOfItsOwnOnceTheOneWhoseLauncherIsGoneHasFullyEnded(): Promise<void> {
+    await using launch = await RuntimeLaunchFixture.createAsync();
+    using channel = new BroadcastChannelFixture("nol-launcher-gone");
+    const old = await RuntimeLauncherTests.startWithoutLauncherAsync(launch, [
+      "import { once } from \"node:events\";",
+      "export class RuntimePart {",
+      "  async activateAsync() {}",
+      "  async deactivateAsync() {",
+      `    const channel = new BroadcastChannel(${JSON.stringify(channel.name)});`,
+      "    const released = once(channel, \"message\");",
+      "    channel.postMessage(\"stopping\");",
+      "    await released;",
+      "    channel.close();",
+      "  }",
+      "}"
+    ].join("\n"));
+    const oldEnd = old.waitForStopAsync();
+    await channel.messageAsync();
+
+    const ownedAtStarts: boolean[] = [];
+    const starter: IProcessStarter = {
+      startAsync: (executable, launchArguments, environment, errorFile) => {
+        ownedAtStarts.push(OwnershipLock.isOwned(launch.dataDirectory));
+        return launch.starter.startAsync(executable, launchArguments, environment, errorFile);
+      }
+    };
+    const attaching = UpdateBarrierFixture.createLauncher(launch.createSettings(), RuntimeBuild.identity, starter).attachAsync("main", new ClientListenerFixture());
+    channel.send("end");
+    const client = await attaching;
+
+    Assert.areEqual("false|launcher", `${ownedAtStarts.join(",")}|${await oldEnd}`);
+    Assert.areNotEqual(process.pid, await launch.readProcessIdAsync());
+    Assert.isFalse((await client.callAsync(ShellMethods.work, null)).hasFailed);
+    await client.stopAsync(StopPolicy.IfIdle);
+  }
+
+  @TestMethod
+  public async aSecondStartAsTheFirstOnesRuntimeLosesItsLauncherGetsAWorkingRuntime(): Promise<void> {
+    await using launch = await RuntimeLaunchFixture.createAsync();
+    const startLog = path.join(launch.dataDirectory.logsFolder, "start-0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e.log");
+    await mkdir(launch.dataDirectory.logsFolder, { recursive: true });
+    await writeFile(startLog, String.empty);
+    await writeFile(`${startLog}.waiting`, String(spawnSync(process.execPath, ["-e", String.empty]).pid));
+    await launch.starter.startAsync(process.execPath, [RuntimeEntry.entryPath, "--data-dir", launch.dataDirectory.root, "--start-log", path.basename(startLog)], process.env, startLog);
+
+    const client = await UpdateBarrierFixture.createLauncher(launch.createSettings(), RuntimeBuild.identity, launch.starter).attachAsync("main", new ClientListenerFixture());
+
+    Assert.isFalse((await client.callAsync(ShellMethods.work, null)).hasFailed);
+    await client.stopAsync(StopPolicy.IfIdle);
+  }
+
+  @TestMethod
+  public async startsAgainWhenTheRuntimeItStartedLeftSilentlyForOneThatHasEndedSince(): Promise<void> {
+    await using fake = await FakeRuntimeFixture.ownAsync();
+    const silent = new ScriptedStarterFixture("process.exit(0);");
+    const rejoining = new RejoiningStarterFixture(fake);
+    const starter: IProcessStarter = {
+      startAsync: async (executable, launchArguments, environment, errorFile) => {
+        if (silent.processIds.length > 0)
+          return await rejoining.startAsync();
+        const processId = await silent.startAsync(executable, launchArguments, environment, errorFile);
+        fake.release();
+        return processId;
+      }
+    };
+
+    const client = await UpdateBarrierFixture.createLauncher(fake.createSettings(), RuntimeServerFixture.IDENTITY, starter).attachAsync("main", new ClientListenerFixture());
+    client.close();
+
+    Assert.areEqual("1|1", `${silent.processIds.length}|${rejoining.starts}`);
+    Assert.areEqual(String.empty, (await readdir(fake.dataDirectory.logsFolder)).join(","));
   }
 
   @TestMethod
@@ -1467,6 +1547,23 @@ export class RuntimeLauncherTests {
         return Promise.resolve(null);
       }
     };
+  }
+
+  private static async startWithoutLauncherAsync(launch: RuntimeLaunchFixture, source: string): Promise<RuntimeHost> {
+    const folder = path.dirname(launch.dataDirectory.root);
+    const module = path.join(folder, "notes.mjs");
+    const declarations = path.join(folder, "declarations.json");
+    await writeFile(module, source);
+    await writeFile(declarations, JSON.stringify({
+      formatVersion: 2,
+      modules: [{ id: "notes", version: "0.0.1", displayName: "Notes", description: "Notes", dependencies: {}, runtimePackage: pathToFileURL(module).href, contributes: {} }]
+    }));
+    const startLog = path.join(launch.dataDirectory.logsFolder, "start-0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e.log");
+    await mkdir(launch.dataDirectory.logsFolder, { recursive: true });
+    await writeFile(startLog, String.empty);
+    await writeFile(`${startLog}.waiting`, String(spawnSync(process.execPath, ["-e", String.empty]).pid));
+    return await RuntimeHost.startAsync(new RuntimeOptions(launch.dataDirectory, 30_000, new ServerSettings(), declarations, path.basename(startLog)), process.platform, process.env,
+      ProcessPresence.create(process.platform));
   }
 
   private static owningStarter(fake: FakeRuntimeFixture, change: () => void): IProcessStarter & { starts: number } {

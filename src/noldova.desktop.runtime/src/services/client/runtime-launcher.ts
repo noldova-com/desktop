@@ -145,6 +145,7 @@ export class RuntimeLauncher {
       let joining = false;
       let refusals = 0;
       let isRefusedBefore = false;
+      let isStartedAgain = false;
       for (;;) {
         if (joining && !OwnershipLock.isOwned(this.settings.dataDirectory)) {
           joining = false;
@@ -191,8 +192,17 @@ export class RuntimeLauncher {
             continue;
           }
         }
-        else if (!started.isRunning && !OwnershipLock.isOwned(this.settings.dataDirectory))
-          throw await this.describeExitAsync(started);
+        else if (!started.isRunning && !OwnershipLock.isOwned(this.settings.dataDirectory)) {
+          const exit = await this.describeExitAsync(started);
+          if (isStartedAgain || !(exit instanceof RuntimeExitedWithoutReasonException))
+            throw exit;
+          isStartedAgain = true;
+          started = null;
+          deadline = Date.now() + this.settings.launchTimeout;
+          waited = this.settings.launchLimit;
+          limit = Date.now() + waited;
+          continue;
+        }
         const reported = await this.readProgressAsync();
         if (reported !== progress) {
           waited = RuntimeLauncher.readPatience(reported, this.settings.launchLimit);

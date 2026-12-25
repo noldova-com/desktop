@@ -149,6 +149,7 @@ import { AppImageCopyCleanup } from "./app-image-copy-cleanup.js";
 import { AppUpdates } from "./app-updates.js";
 import { CleanupSteps } from "./cleanup-steps.js";
 import { IdleMonitor } from "./idle-monitor.js";
+import { LauncherWatch } from "./launcher-watch.js";
 import { MoveAsideMethod } from "./move-aside-method.js";
 import { QuitAnsweredMethod } from "./quit-answered-method.js";
 import { QuitMethod } from "./quit-method.js";
@@ -170,6 +171,7 @@ export class RuntimeHost implements IIdleParticipant {
   private readonly publisher: DiscoveryPublisher;
   private readonly idle: IdleMonitor;
   private readonly unreached: IdleMonitor;
+  private readonly launcher: LauncherWatch | null;
   private isReached: boolean = false;
   private readonly stopped: PromiseWithResolvers<string> = Promise.withResolvers<string>();
   private readonly declarations: readonly ModuleDeclaration[];
@@ -260,6 +262,10 @@ export class RuntimeHost implements IIdleParticipant {
     this.publisher = new DiscoveryPublisher(lock, FolderProtectorFactory.create(platform, new SystemCommand(), environment));
     this.idle = new IdleMonitor(options.idleGraceMilliseconds, this);
     this.unreached = new IdleMonitor(options.launchTimeoutMilliseconds, new UnreachedStop(() => this.requestStop(Resources.stoppedByUnreached)));
+    this.launcher = Object.isNull(options.startLogName)
+      ? null
+      : new LauncherWatch(path.join(lock.dataDirectory.logsFolder, `${options.startLogName}${Resources.waitingSuffix}`), presence, Resources.launcherCheckInterval,
+        () => this.stopWithoutLauncher(), log.diagnostics);
     this.workEvent = this.events.declare(ShellEvents.work);
     this.awakeEvent = this.events.declare(ShellEvents.awake);
     const commandsChanged = this.events.declare(ShellEvents.commandsChanged);
@@ -410,10 +416,16 @@ export class RuntimeHost implements IIdleParticipant {
     return this.stopped.promise;
   }
 
+  private stopWithoutLauncher(): void {
+    this.log.writeLine(Resources.launcherGone);
+    this.requestStop(Resources.stoppedByLauncher);
+  }
+
   private clientsChanged(): void {
     if (this.server.sessionCount > 0 && !this.isReached) {
       this.isReached = true;
       this.unreached[Symbol.dispose]();
+      this.launcher?.[Symbol.dispose]();
     }
     this.checkIdle();
     this.quit.check();
@@ -522,6 +534,7 @@ export class RuntimeHost implements IIdleParticipant {
     if (!Object.isNull(this.database) && !Object.isNull(this.checks))
       await this.startBackupsAsync(this.database, this.checks);
     this.checkIdle();
+    void this.launcher?.checkAsync();
   }
 
   private async startBackupsAsync(database: ShellDatabase, checks: BackupChecks): Promise<void> {
@@ -814,10 +827,13 @@ export class RuntimeHost implements IIdleParticipant {
 
   private async stopAsync(): Promise<void> {
     this.isStopping = true;
-    const steps = new CleanupSteps(this.log);
-    await steps.runAsync(() => this.progress.endAsync());
     this.idle[Symbol.dispose]();
     this.unreached[Symbol.dispose]();
+    this.launcher?.[Symbol.dispose]();
+    const steps = new CleanupSteps(this.log);
+    if (this.server.sessionCount === 0)
+      await steps.runAsync(() => this.server.closeAsync());
+    await steps.runAsync(() => this.progress.endAsync());
     await steps.runAsync(() => this.errorsCap?.[Symbol.asyncDispose]());
     await steps.runAsync(() => this.preparation?.[Symbol.dispose]());
     await steps.runAsync(() => this.grants.dispose());

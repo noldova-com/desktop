@@ -1248,6 +1248,10 @@ export class Resources {
   public static readonly stoppedByRestore: string = "restore";
   public static readonly stoppedBySignal: string = "signal";
   public static readonly stoppedByUnreached: string = "unreached";
+  public static readonly stoppedByLauncher: string = "launcher";
+  public static readonly launcherRole: string = "launcher";
+  public static readonly launcherCheckInterval: number = 1_000;
+  public static readonly launcherGone: string = "The process that started the runtime ended before any client reached it, so the runtime stops.";
   public static readonly portParameterName: string = "port";
   public static readonly pathParameterName: string = "path";
   public static readonly textParameterName: string = "text";
@@ -2046,6 +2050,10 @@ export class Resources {
 
   public static formatFileIdentity(device: number | bigint, inode: number | bigint, size: number | bigint, modified: number | bigint): string {
     return `${device}:${inode}:${size}:${modified}`;
+  }
+
+  public static formatLauncherUnknown(reason: string): string {
+    return `The runtime can't tell whether the process that started it still runs, so it waits its launch timeout for a client: ${reason}`;
   }
 
   public static formatUnreached(launchTimeout: number): string {
