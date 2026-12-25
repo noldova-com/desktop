@@ -144,6 +144,7 @@ test.describe("the window row's menus on Windows and Linux", () => {
     await tag.click();
     await window.keyboard.press("Alt+KeyN");
     await expect(tools.locator("button[nol-menu-item][aria-checked=\"true\"]")).toBeFocused();
+    await expect(menuItem(window, "Notes")).toHaveAttribute("aria-expanded", "true");
 
     const between = await window.evaluate(() => {
       const press = (): void => {
