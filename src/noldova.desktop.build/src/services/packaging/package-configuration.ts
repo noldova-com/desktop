@@ -16,6 +16,7 @@ import "@noldova/context.core";
 
 import { BuildException } from "../../exceptions/build.exception.ts";
 import { ProductIdentity } from "../../models/packages/product-identity.ts";
+import { MacEntitlements } from "./mac-entitlements.ts";
 import { PackageAssets } from "./package-assets.ts";
 import { PackageLayout } from "./package-layout.ts";
 import type { PackageMetadata } from "../../models/packaging/package-metadata.ts";
@@ -39,9 +40,10 @@ export class PackageConfiguration {
   private readonly windowsPublisher: string | null;
   private readonly hasWebViews: boolean;
   private readonly metadata: PackageMetadata;
+  private readonly devices: readonly string[];
 
   public constructor(root: string, product: ProductIdentity, version: string, target: PackageTarget, stage: string, output: string, electronDistribution: string, electronVersion: string,
-    isSigned: boolean, windowsPublisher: string | null, hasWebViews: boolean, metadata: PackageMetadata) {
+    isSigned: boolean, windowsPublisher: string | null, hasWebViews: boolean, metadata: PackageMetadata, permissions: readonly string[] = []) {
     this.root = root;
     this.assets = new PackageAssets(root);
     this.product = product;
@@ -55,6 +57,7 @@ export class PackageConfiguration {
     this.windowsPublisher = windowsPublisher;
     this.hasWebViews = hasWebViews;
     this.metadata = metadata;
+    this.devices = permissions.filter(t => Resources.macDeviceReasons.has(t));
   }
 
   public static isLibrary(file: string): boolean {
@@ -105,6 +108,10 @@ export class PackageConfiguration {
     if (this.target.platform === Resources.macosTarget || this.target.platform === Resources.linuxTarget) {
       await FolderCreation.createAsync(path.dirname(this.posixCommand));
       await writeFile(this.posixCommand, this.describePosixCommand(), { mode: Resources.executableMode });
+    }
+    if (this.target.platform === Resources.macosTarget && this.devices.length > 0) {
+      await FolderCreation.createAsync(path.dirname(this.entitlements));
+      await writeFile(this.entitlements, await MacEntitlements.readWithAsync(this.assets.locate(Resources.entitlementsSegments), this.devices));
     }
     if (this.target.platform === Resources.macosTarget && !Object.isNull(this.product.installFolder)) {
       const scripts = new PackageLayout(this.root).macInstallerScripts;
@@ -224,10 +231,11 @@ export class PackageConfiguration {
             category: product.macCategory,
             artifactName,
             extraResources: [{ from: this.posixCommand, to: Resources.formatPackagedCommandPath(product.slug) }],
+            ...this.devices.length === 0 ? {} : { extendInfo: Object.assign({}, ...this.devices.map(t => Resources.macDeviceReasons.get(t))) },
             ...(this.isSigned ? {
               hardenedRuntime: true,
-              entitlements: this.assets.locate(Resources.entitlementsSegments),
-              entitlementsInherit: this.assets.locate(Resources.entitlementsSegments),
+              entitlements: this.entitlements,
+              entitlementsInherit: this.entitlements,
               notarize: true
             } : {})
           },
@@ -271,6 +279,10 @@ export class PackageConfiguration {
       entry: { ...entry, Actions: Resources.formatLinuxActions(Resources.linuxNewWindowAction) },
       desktopActions: { [Resources.linuxNewWindowAction]: { Name: Resources.linuxNewWindowName, Exec: Resources.formatDesktopExec(program, Resources.linuxNewWindowSwitch) } }
     };
+  }
+
+  private get entitlements(): string {
+    return this.devices.length === 0 ? this.assets.locate(Resources.entitlementsSegments) : new PackageLayout(this.root).macEntitlements;
   }
 
   private describeWindowsCommand(): string {

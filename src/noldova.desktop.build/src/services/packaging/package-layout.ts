@@ -55,6 +55,10 @@ export class PackageLayout {
     return path.join(this.folder, Resources.packageDebianTemplatesFolder);
   }
 
+  public get macEntitlements(): string {
+    return path.join(this.folder, Resources.packageMacEntitlementsFile);
+  }
+
   public get macInstallerScripts(): string {
     return path.join(this.folder, Resources.packageMacInstallerScriptsFolder);
   }

@@ -61,6 +61,27 @@ export class ElectronDistributionTests {
     Assert.isFalse(existsSync(path.join(distribution.folder, "stale")));
   }
 
+  @TestMethod
+  public async takesElectronsOwnCameraAndMicrophoneReasonsOutOfTheCopy(): Promise<void> {
+    await using folder = await ElectronDistributionTests.createFolderAsync();
+    const plist = "node_modules/electron/dist/Electron.app/Contents/Info.plist";
+    const format = (reasons: string): string => `<plist version="1.0">\n  <dict>\n    <key>CFBundleName</key>\n    <string>Electron</string>\n${reasons}    <key>LSMinimumSystemVersion</key>\n    <string>12.0</string>\n  </dict>\n</plist>\n`;
+    const text = format("    <key>NSMicrophoneUsageDescription</key>\n    <string>This app needs access to the microphone</string>\n    <key>NSCameraUsageDescription</key>\n    <string>This app needs access to the camera</string>\n");
+    await ElectronDistributionTests.writeAsync(folder.path, plist, text);
+    const distribution = new ElectronDistribution(folder.path, path.join(folder.path, "copy"));
+    const copy = path.join(distribution.folder, "Electron.app", "Contents", "Info.plist");
+
+    await distribution.copyAsync();
+
+    Assert.areEqual(format(""), await readFile(copy, "utf8"));
+    Assert.areEqual(text, await readFile(path.join(folder.path, ...plist.split("/")), "utf8"));
+
+    await ElectronDistributionTests.writeAsync(folder.path, plist, "bplist00 NSCameraUsageDescription");
+    const error = await Assert.throwsAsync(() => distribution.copyAsync(), BuildException);
+
+    Assert.areEqual(`${copy} still names Electron's own reasons for the camera or the microphone, so the package cannot be built.`, error.message);
+  }
+
   private static async writeAsync(folder: string, file: string, text: string): Promise<void> {
     const target = path.join(folder, ...file.split("/"));
     await FolderFixture.ensureAsync(path.dirname(target));

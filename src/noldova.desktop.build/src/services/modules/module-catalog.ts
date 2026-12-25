@@ -51,6 +51,11 @@ export class ModuleCatalog {
     return (await this.listBuildAsync(false, [], fixtures)).some(t => !Object.isNull(t.webViews));
   }
 
+  public async listWebViewPermissionsAsync(fixtures: readonly string[] = []): Promise<readonly string[]> {
+    const lists = (await this.listBuildAsync(false, [], fixtures)).map(t => t.webViews?.[Resources.permissionsField]);
+    return [...new Set(lists.flatMap(t => Array.isArray(t) ? t.map(String) : []))];
+  }
+
   public async listBuildAsync(includeFixtures: boolean, excluded: readonly string[], fixtures: readonly string[] = []): Promise<readonly ModuleDeclaration[]> {
     const manifest = await this.readManifestAsync();
     const listed = ModuleCatalog.readList(manifest);

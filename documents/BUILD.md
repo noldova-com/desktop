@@ -72,6 +72,8 @@ The organization's security standard, `https://github.com/noldova-com/.github/bl
   The `tray-update` files, shown while an update is ready, are optional: without them the tray shows its `tray-unread` icon then.
   The build package brings the rest under its own `assets/`: the installer's include `installer/installer.nsh`, the macOS entitlements `macos/entitlements.plist`, the fonts' licenses `licenses/fonts/` and the reviewed license texts `licenses/third-party/`.
   An app overrides one with a file at the same path under its own `assets/`; a reviewed license text is looked up in the app's folder before the package's, and the app's own font licenses ship beside the package's.
+  When a module's `webViews.json` lets its pages ask for the camera or the microphone, the macOS package gets the entitlements and the reason texts for them, added to the entitlements file.
+  Every other macOS package gets neither: Electron's own reason texts for the camera and the microphone are taken out.
 - The build is self-contained: exact pins and the lockfile describe what it installs, and no sibling checkout or copied installation is an input.
 - The build writes the app's identity, its permissions module, its browser module, its website, its version, its update feed and the fingerprint of everything it was built from into one file, `_build/product.json`, at the root of the project that installs Noldova Desktop's packages.
   The runtime, the main process and the command line read it once, the first time something asks for the product or the build's identity, as each does when it starts; importing a package never reads it.

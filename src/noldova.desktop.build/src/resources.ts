@@ -1618,6 +1618,18 @@ export class Resources {
   public static readonly builderLibraryManifest: string = "app-builder-lib/package.json";
   public static readonly builderLinuxTemplatesSegments: readonly string[] = ["templates", "linux"];
   public static readonly packageDebianTemplatesFolder: string = "debian-templates";
+  public static readonly packageMacEntitlementsFile: string = "entitlements.plist";
+  public static readonly macDeviceEntitlements: ReadonlyMap<string, string> = new Map([
+    ["Camera", "com.apple.security.device.camera"],
+    ["Microphone", "com.apple.security.device.audio-input"]
+  ]);
+  public static readonly macDeviceReasons: ReadonlyMap<string, Readonly<Record<string, string>>> = new Map([
+    ["Camera", { NSCameraUsageDescription: "Websites you allow can use your camera." }],
+    ["Microphone", { NSMicrophoneUsageDescription: "Websites you allow can use your microphone." }]
+  ]);
+  public static readonly macDeviceReasonPattern: RegExp = /[ \t]*<key>NS(?:Camera|Microphone)UsageDescription<\/key>\s*<string>[^<]*<\/string>\r?\n?/g;
+  public static readonly macDeviceReasonKeys: readonly string[] = ["NSCameraUsageDescription", "NSMicrophoneUsageDescription"];
+  public static readonly plistDictionaryEnd: string = "</dict>";
   public static readonly packageMacInstallerScriptsFolder: string = "mac-installer-scripts";
   public static readonly macPostinstallFile: string = "postinstall";
   public static readonly debianTemplates: ReadonlyMap<string, string> = new Map([["afterInstall", "after-install.tpl"], ["afterRemove", "after-remove.tpl"],
@@ -2535,6 +2547,18 @@ export class Resources {
 
   public static formatMacUpdateDifferences(archive: string, count: number, shown: readonly string[]): string {
     return `The app in ${archive} extracts unlike the packaged app in ${count} entries:\n` + shown.join(Resources.lineSeparator);
+  }
+
+  public static formatPlistFlag(key: string): string {
+    return `  <key>${key}</key>\n  <true/>\n`;
+  }
+
+  public static formatEntitlementsUnreadable(file: string): string {
+    return `${file} has no ${Resources.plistDictionaryEnd} to add the camera's or the microphone's entitlement before, so the package cannot be built.`;
+  }
+
+  public static formatElectronReasonsLeft(file: string): string {
+    return `${file} still names Electron's own reasons for the camera or the microphone, so the package cannot be built.`;
   }
 
   public static formatPackageAssetMissing(segments: readonly string[], role: string): string {
