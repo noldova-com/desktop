@@ -1043,6 +1043,7 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
 ## The host's defaults
 
 - Every view is sandboxed and context-isolated, without a preload, Node.js or the window's protocols, credentials or messages.
+- The app starts with the engine's feature `NetworkErrorLogging` off, on every system, so the engine sends no server a report about a failed request.
 - Only a module that declares `webViews.json` beside `module.json`, even with no methods, opens web views.
 - A profile is persistent, its cookies encrypted, and never the default session or another module's.
 - The host refuses, without asking: device and media access unless the module [asks the person](#asking-the-person-for-a-page), notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers and dropped files unless the module [takes files](#files-for-a-page), authentication prompts, client certificates and nested web views; and it keeps real-time media to proxied routes.

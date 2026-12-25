@@ -56,7 +56,7 @@ export class MainProcessTests {
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment("win32"));
 
     Assert.areEqual(
-      JSON.stringify(["setName Noldova Desktop Sample", "appendSwitch disable-blink-features WebBluetooth", "requestSingleInstanceLock", "enableSandbox", `setAppUserModelId ${MainProcessStartFixture.DEVELOPMENT_APP_ID}`]),
+      JSON.stringify(["setName Noldova Desktop Sample", "appendSwitch disable-features NetworkErrorLogging", "appendSwitch disable-blink-features WebBluetooth", "requestSingleInstanceLock", "enableSandbox", `setAppUserModelId ${MainProcessStartFixture.DEVELOPMENT_APP_ID}`]),
       JSON.stringify(electron.app.calls.filter(t => !t.startsWith("setPath"))));
     Assert.areEqual(0, electron.windows.length);
   }
@@ -98,7 +98,7 @@ export class MainProcessTests {
     await electron.app.becomeReadyAsync();
 
     Assert.areEqual(
-      JSON.stringify(["setName Noldova Desktop Sample", "appendSwitch disable-blink-features WebBluetooth", "requestSingleInstanceLock", "exit 0"]), JSON.stringify(electron.app.calls.filter(t => !t.startsWith("setPath"))));
+      JSON.stringify(["setName Noldova Desktop Sample", "appendSwitch disable-features NetworkErrorLogging", "appendSwitch disable-blink-features WebBluetooth", "requestSingleInstanceLock", "exit 0"]), JSON.stringify(electron.app.calls.filter(t => !t.startsWith("setPath"))));
     Assert.areEqual(0, electron.app.count("window-all-closed"));
     Assert.areEqual(0, electron.windows.length);
     Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "Another main process owns this data directory, so this one (1000) quits and asks that one to show its window.").length);
@@ -1613,11 +1613,11 @@ export class MainProcessTests {
   }
 
   @TestMethod
-  @TestData("linux", "", "appendSwitch disable-features DbusSecretPortal")
-  @TestData("linux", "Own", "appendSwitch disable-features Own,DbusSecretPortal")
-  @TestData("darwin", "", "")
-  @TestData("win32", "", "")
-  public async asksForTheKeyringOnlyOnceOnLinux(platform: string, disabled: string, call: string): Promise<void> {
+  @TestData("linux", "", "appendSwitch disable-features NetworkErrorLogging,DbusSecretPortal")
+  @TestData("linux", "Own", "appendSwitch disable-features Own,NetworkErrorLogging,DbusSecretPortal")
+  @TestData("darwin", "", "appendSwitch disable-features NetworkErrorLogging")
+  @TestData("win32", "Own", "appendSwitch disable-features Own,NetworkErrorLogging")
+  public async letsNoServerAskForReportsAndAsksForTheKeyringOnlyOnceOnLinux(platform: string, disabled: string, call: string): Promise<void> {
     const electron = new FakeElectron(true, true);
     electron.app.switches.set("disable-features", disabled);
 

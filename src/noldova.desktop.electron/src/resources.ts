@@ -1369,6 +1369,7 @@ export class Resources {
   public static readonly enableFeaturesSwitch: string = "enable-features";
   public static readonly disableFeaturesSwitch: string = "disable-features";
   public static readonly secretPortalFeature: string = "DbusSecretPortal";
+  public static readonly failureReportsFeature: string = "NetworkErrorLogging";
   public static readonly noSandboxSwitch: string = "no-sandbox";
   public static readonly openSitesSwitch: string = "open-sites-without-sandbox";
   public static readonly ozonePlatformSwitch: string = "ozone-platform";
