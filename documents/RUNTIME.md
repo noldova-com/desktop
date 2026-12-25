@@ -742,7 +742,12 @@ A module keeps its tokens, keys and passwords in this machine's secret store, as
   They open what an earlier version saved with the synchronous ones, and an earlier version opens what they save.
 - Before each value, the main process encrypts a short text of its own, and it encrypts or decrypts the value only when that worked; otherwise it answers `Unprotected`, and nothing is written or read.
   On Linux, the keyring must also be neither `basic_text` nor `unknown`, and that short text must not start with `v10`: when the keyring doesn't answer, `safeStorage` uses a fixed key instead, which is the same on every machine and protects nothing, and still says that encryption is available.
-  A save or a read waits until the keyring has answered, however long the person takes, such as to type the keyring's password; the app's start doesn't wait for it, since the runtime activates its modules before the main process connects.
+- On Windows, `safeStorage` makes its key as the app first starts and writes it to the profile's `Local State` only about 10 seconds later, or at a normal quit.
+  Until then a crash would lose the key, and with it what it encrypted, so the main process answers a save only once that file holds a key.
+  A save in the first seconds of the very first start therefore takes that long; every later start has the key already.
+  When the key isn't there after 30 seconds, the save fails as `Unprotected`, and the log says why.
+  The main process can only see that the file holds a key, not that it is the one in use: when Windows can no longer open an old key there, `safeStorage` replaces it, and a crash in the seconds before the new key is written loses what was saved in them.
+- A save or a read waits until the keyring has answered, however long the person takes, such as to type the keyring's password; the app's start doesn't wait for it, since the runtime activates its modules before the main process connects.
   A window's or the command line's request to save or remove a secret still ends after 10 minutes, like any request, or when it is cancelled, as by closing its window; the save or remove is then never done, so what the window or the command line said stays true, and an earlier save that waits is written instead.
   Meanwhile the window, the settings and every other call go on, and a quit, an update or a closed window doesn't wait: once the main process or the runtime ends, what still waits fails as `NotConnected`, and what was saved before stays.
   The main process sends an answer only over the connection that asked, so one that comes late never reaches a runtime that has started since.
