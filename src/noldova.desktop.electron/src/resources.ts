@@ -1577,6 +1577,11 @@ export class Resources {
   public static readonly closeEvent: "close" = "close";
   public static readonly closedEvent: "closed" = "closed";
   public static readonly themeUpdatedEvent: "updated" = "updated";
+  public static readonly systemThemeSource: "system" = "system";
+  public static readonly lightThemeSource: "light" = "light";
+  public static readonly darkThemeSource: "dark" = "dark";
+  public static readonly lightMode: string = "Light";
+  public static readonly darkMode: string = "Dark";
   public static readonly clickEvent: "click" = "click";
   public static readonly showEvent: "show" = "show";
   public static readonly hideEvent: "hide" = "hide";

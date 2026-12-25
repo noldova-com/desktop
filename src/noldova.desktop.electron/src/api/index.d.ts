@@ -6615,11 +6615,16 @@ export interface ITray {
 }
 
 /**
- * The system's light or dark theme, as Electron's `nativeTheme` provides it.
+ * The light or dark theme of the system and of the app's pages, as Electron's `nativeTheme` provides it.
  */
 export interface IThemeHost {
   /**
-   * Whether the system asks applications for dark colors.
+   * The look every page of the app is told, and the engine's own menus take: the system's, or always light or dark.
+   */
+  themeSource: "system" | "light" | "dark";
+
+  /**
+   * Whether applications are asked for dark colors: by the system while `themeSource` is `system`, and otherwise by `themeSource`.
    */
   readonly shouldUseDarkColors: boolean;
 

@@ -55,6 +55,22 @@ export class AppIconsTests {
   }
 
   @TestMethod
+  public async keepsItsIconOnTheLinuxDesktopsOwnLookWhileTheAppChoosesAnotherForItsPages(): Promise<void> {
+    await MainProcessStartFixture.withIconsAsync(AppIconsTests.LIGHT_ICONS, async (icons, moduleUrl) => {
+      const electron = new FakeElectron();
+      const window = MainProcessStartFixture.firstWindow(await MainProcessStartFixture.startReadyAsync("linux", undefined, electron, undefined, undefined, undefined, moduleUrl));
+
+      electron.theme.update(false, false);
+      electron.theme.themeSource = "dark";
+      electron.theme.update(true, true);
+      electron.theme.themeSource = "system";
+      electron.theme.update(true, true);
+
+      Assert.areEqual(JSON.stringify(["icon-light-512.png", "icon-light-512.png", "icon-dark-512.png"].map(t => join(icons, t))), JSON.stringify(window.icons));
+    });
+  }
+
+  @TestMethod
   @TestData("win32", "icon-dark.ico")
   @TestData("linux", "icon-dark-512.png")
   public async keepsTheDarkIconOnALightTaskbarWhenTheAppBringsNoLightOne(platform: string, icon: string): Promise<void> {

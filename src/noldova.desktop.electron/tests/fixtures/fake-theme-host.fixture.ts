@@ -13,6 +13,7 @@ import { ListenerRegistry } from "./listener-registry.fixture.js";
 export class FakeThemeHost implements IThemeHost {
   private readonly listeners: ListenerRegistry = new ListenerRegistry();
 
+  public themeSource: "system" | "light" | "dark" = "system";
   public shouldUseDarkColors: boolean = true;
   public shouldUseDarkColorsForSystemIntegratedUI: boolean = true;
 
