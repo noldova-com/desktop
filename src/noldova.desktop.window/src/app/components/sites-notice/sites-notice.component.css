@@ -48,10 +48,6 @@
   margin: 0;
 }
 
-.nol-sites-notice-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--nol-space-2);
+.nol-sites-notice-action {
   margin-top: var(--nol-space-2);
 }

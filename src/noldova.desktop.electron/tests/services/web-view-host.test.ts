@@ -394,7 +394,7 @@ export class WebViewHostTests {
   }
 
   @TestMethod
-  public async holdsAnAddressWhileTheSandboxIsOffTellingAnAgentWhyAndLoadsItOnceThePersonOpensSites(): Promise<void> {
+  public async holdsAnAddressWhileTheSandboxIsOffTellingAnAgentWhyAlsoAfterASecondStartWithTheSwitchThatOpensSites(): Promise<void> {
     const fake = new FakeElectron();
     fake.app.switches.set("no-sandbox", String.empty);
     const [electron, launcher, connection] = await WebViewHostTests.startAsync(undefined, "linux", fake);
@@ -417,27 +417,40 @@ export class WebViewHostTests {
     const isHeld = !held.isSettled;
     const hasPassed = await session.requestAsync({ id: 1, url: "https://example.com/a.png", webContentsId: contents.id, resourceType: "image" });
     const whileHeld = [contents.calls.filter(t => t.startsWith("load")).join(","), readSites()];
-    electron.ipcMain.send("desktop:webViewSites", MainProcessStartFixture.trustedEvent("linux", 99));
-    await setImmediate();
-    const isHeldAfterStranger = !held.isSettled;
-    electron.ipcMain.send("desktop:webViewSites", event);
-    const answer = await held.answer;
+    fake.app.switches.set("open-sites-without-sandbox", String.empty);
+    electron.app.emit("second-instance", {}, ["/electron/electron", "--no-sandbox", "--open-sites-without-sandbox"], "/home/person");
     const next = await this.commandAsync(launcher, connection, WebViewAction.Navigate, "1", "https://example.com/agent");
+    await setImmediate();
+    const isHeldAfterSecondStart = !held.isSettled;
 
     Assert.isTrue(Object.isNullOrUndefined(allowed["failure"]));
-    for (const refusal of refused)
+    for (const refusal of [...refused, next])
       Assert.areEqual(JSON.stringify(["NotAllowed",
-        "Sites don't open in this copy of the app, because the system doesn't let it use the browser's sandbox. Only the person can allow them, in the app's window."]), JSON.stringify(["kind", "message"].map(t => JsonReader.fromValue(refusal).readObject("failure").readString(t))));
+        "Sites don't open in this copy of the app, because the system doesn't let it use the browser's sandbox. Only the person can change that, and the app's window tells them how."]), JSON.stringify(["kind", "message"].map(t => JsonReader.fromValue(refusal).readObject("failure").readString(t))));
     Assert.areEqual("[]", beforeAsk);
     Assert.isTrue(isHeld);
-    Assert.isTrue(isHeldAfterStranger);
+    Assert.isTrue(isHeldAfterSecondStart);
     Assert.isFalse(hasPassed);
     const asked = { module: "browser", view: "1", kind: "SitesHeld", offersDebianPackage: existsSync("/usr/bin/dpkg") };
     Assert.areEqual(JSON.stringify([String.empty, JSON.stringify([asked])]), JSON.stringify(whileHeld));
-    Assert.areEqual(JSON.stringify([asked, { module: "browser", view: "1", kind: "SitesOpened" }]), readSites());
+    Assert.areEqual(JSON.stringify([asked]), readSites());
+    Assert.isFalse(contents.calls.some(t => t.startsWith("load")));
+  }
+
+  @TestMethod
+  public async opensSitesWithoutTheSandboxWhenStartedWithTheSwitchForIt(): Promise<void> {
+    const fake = new FakeElectron();
+    for (const name of ["no-sandbox", "open-sites-without-sandbox"])
+      fake.app.switches.set(name, String.empty);
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync(undefined, "linux", fake);
+    await WebViewHostTests.openAsync(electron);
+    electron.webViews.session(WebViewHostTests.PARTITION).addresses.set("example.com", ["93.184.215.14"]);
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", ["https://example.com"]);
+
+    const answer = await electron.ipcMain.invoke("desktop:webViewNavigate", MainProcessStartFixture.trustedEvent("linux"), "browser", "1", "https://example.com/person");
+
     Assert.areEqual("{\"kind\":\"Started\"}", JSON.stringify(answer));
-    Assert.isTrue(Object.isNullOrUndefined(next["failure"]));
-    Assert.areEqual("load https://example.com/person,load https://example.com/agent", contents.calls.filter(t => t.startsWith("load")).join(","));
+    Assert.areEqual("load https://example.com/person", WebViewHostTests.view(electron, 0).contents.calls.filter(t => t.startsWith("load")).join(","));
   }
 
   @TestMethod

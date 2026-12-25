@@ -94,7 +94,6 @@ export interface IPreloadBridge {
   keepWebViews(views: readonly (readonly [string, string])[]): unknown;
   expectWebView(moduleId: string, view: string): unknown;
   setWebViewShortcuts(keys: readonly string[]): void;
-  openSites(): void;
   setAppShortcuts(shortcuts: JsonObject): void;
   onWebViewEvent(listener: (event: unknown) => void): () => void;
   onWebViewShortcut(listener: (stroke: unknown) => void): () => void;

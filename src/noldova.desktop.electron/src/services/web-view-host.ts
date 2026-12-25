@@ -383,11 +383,6 @@ export class WebViewHost {
         open.leaveFullScreen();
   }
 
-  public openSites(): boolean {
-    this.sites.open();
-    return true;
-  }
-
   public revokePublicNavigation(): void {
     for (const open of this.views.values()) {
       try {

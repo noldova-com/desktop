@@ -74,7 +74,7 @@ export class WebViewBridge {
       t => this.host.tellRuntime(t), log);
     this.sessions = new WebViewSessionStore(() => join(app.getPath(Resources.sessionDataPath), Resources.partitionsFolder), storage, log);
     const { sites } = options;
-    this.host = new WebViewHost(webViews, new WebViewOriginCheck([], () => this.blockedPorts, () => sites.isOpen), () => this.readDeclarationsAsync(), options.settings.platform,
+    this.host = new WebViewHost(webViews, new WebViewOriginCheck([], () => this.blockedPorts, sites.isOpen), () => this.readDeclarationsAsync(), options.settings.platform,
       (windowId, event) => this.sendEvent(windowId, event), (windowId, stroke, press) => this.sendShortcut(windowId, stroke, press),
       (windowId, input) => this.windows.sendTo(windowId, Resources.webViewInputChannel, input), isReady,
       t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), log, t => windows.find(t)?.appearance,

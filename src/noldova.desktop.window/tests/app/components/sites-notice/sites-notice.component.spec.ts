@@ -49,11 +49,9 @@ describe("SitesNoticeComponent", () => {
     return [...DomFixture.host(fixture).querySelectorAll("h2, p, button")].map(t => t.textContent.trim());
   }
 
-  it("names what is missing and offers the Debian package first on a system that installs one", async () => {
+  it("names what is missing and offers only the Debian package on a system that installs one", async () => {
     const fixture = await renderAsync(true);
-    const [install, open] = buttons(fixture);
-    install?.click();
-    open?.click();
+    buttons(fixture)[0]?.click();
 
     expect(DomFixture.host(fixture).getAttribute("role")).toBe("region");
     expect(DomFixture.host(fixture).getAttribute("aria-label")).toBe("Sites can't open safely in this copy");
@@ -61,18 +59,16 @@ describe("SitesNoticeComponent", () => {
       "Sites can't open safely in this copy",
       "Your system doesn't let Noldova Desktop Sample use the protection that keeps harmful pages away from your files.",
       "Install the Debian package instead. It has this protection.",
-      "Get the Debian package",
-      "Open sites anyway"
+      "Get the Debian package"
     ]);
-    expect([bridge.links, bridge.webViewCalls, errors]).toEqual([[releases], ["open sites"], []]);
+    expect([bridge.links, errors]).toEqual([[releases], []]);
   });
 
-  it("says which system setting helps on a system without Debian packages, and offers no package", async () => {
+  it("says which system setting helps on a system without Debian packages, and offers nothing", async () => {
     const fixture = await renderAsync(false);
 
     expect(read(fixture).slice(2)).toEqual([
-      "To turn the protection on, allow unprivileged user namespaces in your system's settings, then start Noldova Desktop Sample again.",
-      "Open sites anyway"
+      "To turn the protection on, allow unprivileged user namespaces in your system's settings, then start Noldova Desktop Sample again."
     ]);
   });
 
@@ -98,6 +94,6 @@ describe("SitesNoticeComponent", () => {
     buttons(fixture)[0]?.click();
     await vi.waitFor(() => expect(errors).toEqual([failure]));
 
-    expect(labels).toEqual(["Open sites anyway"]);
+    expect(labels).toEqual([]);
   });
 });

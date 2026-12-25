@@ -10248,8 +10248,7 @@ export declare class WebViewOriginCheck {
    * default.
    * @param neverAllowedPorts The loopback ports of the app's own endpoints, refused even when an allowed origin names them, or a function
    * read at each check that answers them, or `null` while they are unknown, when every loopback port is refused; none by default.
-   * @param areSitesOpen Whether sites may load at all, read at each check: while it answers `false`, every HTTP, HTTPS and WebSocket address
-   * is refused; always `true` by default.
+   * @param areSitesOpen Whether sites may load at all: when `false`, every HTTP, HTTPS and WebSocket address is refused; `true` by default.
    * @example
    * ```ts
    * import { WebViewOriginCheck } from "@noldova/desktop.electron";
@@ -10258,7 +10257,7 @@ export declare class WebViewOriginCheck {
    * ```
    */
   public constructor(localOrigins?: readonly string[], neverAllowedPorts?: readonly number[] | (() => ReadonlySet<number> | null),
-    areSitesOpen?: () => boolean);
+    areSitesOpen?: boolean);
 
   /**
    * Classifies an IP address, judging an IPv6 address that carries an IPv4 address, IPv4-mapped, IPv4-compatible or NAT64, as that IPv4

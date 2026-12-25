@@ -115,7 +115,6 @@ describe("PreloadBridgeService", () => {
     keepWebViews: (): unknown => true,
     expectWebView: (): unknown => true,
     setWebViewShortcuts: (): void => undefined,
-    openSites: (): void => undefined,
     setAppShortcuts: (): void => undefined,
     onWebViewEvent: (): (() => void) => () => undefined,
     onWebViewShortcut: (): (() => void) => () => undefined,
@@ -208,7 +207,6 @@ describe("PreloadBridgeService", () => {
     ["no keepWebViews", { ...complete, keepWebViews: null }],
     ["no expectWebView", { ...complete, expectWebView: null }],
     ["no setWebViewShortcuts", { ...complete, setWebViewShortcuts: null }],
-    ["no openSites", { ...complete, openSites: null }],
     ["no setAppShortcuts", { ...complete, setAppShortcuts: null }],
     ["no onWebViewEvent", { ...complete, onWebViewEvent: null }],
     ["no onWebViewShortcut", { ...complete, onWebViewShortcut: null }],
@@ -1041,7 +1039,7 @@ describe("PreloadBridgeService", () => {
     expect(bridge.webViewCalls).toEqual(["release browser 3", "press browser 3 {\"kind\":\"mouseDown\"}"]);
   });
 
-  it("passes on that a view's sites wait for the person's choice, with whether a Debian package helps, skipping one that doesn't say it, and opens sites through the bridge", () => {
+  it("passes on that a view's site is held, with whether a Debian package helps, skipping one that doesn't say it, and that the view left it", () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
     const heard: string[] = [];
@@ -1050,11 +1048,9 @@ describe("PreloadBridgeService", () => {
     service.onWebViewInput(t => heard.push(`${t.kind} ${t.offersDebianPackage}`));
     for (const offersDebianPackage of [true, false, undefined, null, "true"])
       bridge.publishWebViewInput({ ...input, offersDebianPackage });
-    bridge.publishWebViewInput({ ...input, kind: "SitesOpened" });
-    service.openSites();
+    bridge.publishWebViewInput({ ...input, kind: "SitesLeft" });
 
-    expect(heard).toEqual(["SitesHeld true", "SitesHeld false", "SitesOpened undefined"]);
-    expect(bridge.webViewCalls).toEqual(["open sites"]);
+    expect(heard).toEqual(["SitesHeld true", "SitesHeld false", "SitesLeft undefined"]);
   });
 
   it("passes on what ended a wait for the person's click or Escape in a view with the wait's number, skipping one that isn't whole, and starts and ends a wait through the bridge", () => {

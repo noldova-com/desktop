@@ -14,5 +14,5 @@ export enum WebViewInputKind {
   TopEdge = "TopEdge",
   Dismissed = "Dismissed",
   SitesHeld = "SitesHeld",
-  SitesOpened = "SitesOpened"
+  SitesLeft = "SitesLeft"
 }

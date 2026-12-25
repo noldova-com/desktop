@@ -1155,7 +1155,7 @@ describe("WebViewService", () => {
     expect(bridge.webViewCalls.filter(t => !t.startsWith("open"))).toEqual(["close notes 1"]);
   });
 
-  it("says over a view that its sites wait for the person's choice, once, beside a part's own layer, until sites open or the view closes", async () => {
+  it("says over a view that its site is held, once, beside a part's own layer, until the view leaves the site or closes", async () => {
     const handle = await openAsync(layerInjector());
     const other = await openAsync();
     handle.mount(host);
@@ -1164,7 +1164,7 @@ describe("WebViewService", () => {
     const tell = (of: WebViewHandle, kind: WebViewInputKind): void => bridge.publishWebViewInput({
       module: "notes", view: of.id, kind, ...kind === WebViewInputKind.SitesHeld ? { offersDebianPackage: true } : {}
     });
-    tell(handle, WebViewInputKind.SitesOpened);
+    tell(handle, WebViewInputKind.SitesLeft);
 
     tell(handle, WebViewInputKind.SitesHeld);
     TestBed.tick();
@@ -1177,8 +1177,8 @@ describe("WebViewService", () => {
     const center = handle.guest.getBoundingClientRect();
     const top = document.elementFromPoint(center.left + center.width / 2, center.top + 2);
     const isOnTop = !Object.isNullOrUndefined(top?.closest(".nol-sites-notice"));
-    tell(handle, WebViewInputKind.SitesOpened);
-    const opened = count(handle);
+    tell(handle, WebViewInputKind.SitesLeft);
+    const left = count(handle);
     mark.close();
     tell(handle, WebViewInputKind.SitesHeld);
     TestBed.tick();
@@ -1186,10 +1186,10 @@ describe("WebViewService", () => {
     other.close();
 
     expect([once, beside]).toEqual([1, [1, 1, true]]);
-    expect([isOnTop, opened, again, count(other)]).toEqual([true, 0, 1, 0]);
+    expect([isOnTop, left, again, count(other)]).toEqual([true, 0, 1, 0]);
   });
 
-  it("shows the notice of a view that its part hides, until sites open, but not over another view of the pane that the part shows", async () => {
+  it("shows the notice of a view that its part hides, until the view leaves the site, but not over another view of the pane that the part shows", async () => {
     const handle = await openAsync();
     const other = await openAsync();
     handle.mount(host);
@@ -1205,7 +1205,7 @@ describe("WebViewService", () => {
     seen.push(read());
     other.hide();
     seen.push(read());
-    tell(WebViewInputKind.SitesOpened);
+    tell(WebViewInputKind.SitesLeft);
     seen.push(read());
 
     expect(seen).toEqual(["hidden", "visible", "hidden", "visible", "hidden"]);

@@ -1663,7 +1663,7 @@ export class MainProcessTests {
   public async handsAPackagedBuildOverToANewerBuildWithItsDataArgumentsAndQuits(): Promise<void> {
     const handover = new RuntimeHandoverException(new RuntimeHandover(new BuildIdentity("2.0.0", 1, "newer"), "/opt/noldova-desktop/noldova-desktop"));
     const process = new FakeMainProcessEnvironment("linux", [
-      "/opt/noldova-desktop/noldova-desktop-1", "--data-dir=/work/data", "--inspect=9229", "--user-data-dir=/work/profile", "--device-dir=/work/device", "--data-dir-extra"
+      "/opt/noldova-desktop/noldova-desktop-1", "--data-dir=/work/data", "--inspect=9229", "--user-data-dir=/work/profile", "--device-dir=/work/device", "--data-dir-extra", "--open-sites-without-sandbox"
     ]);
     const electron = new FakeElectron(true, true);
     await MainProcessStartFixture.startAsync(electron, process, new FakeRuntimeLauncher(handover));

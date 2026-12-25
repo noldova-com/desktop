@@ -6131,59 +6131,60 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async holdsASavedSessionUntilThePersonOpensSitesAndThenRestoresIt(): Promise<void> {
-    const sites = new SiteGate(false, true);
-    const harness = OpenWebViewTests.saved(null, sites);
+  public async holdsASavedSessionWhileSitesAreClosedAndLeavesItAsItWasWhenTheViewCloses(): Promise<void> {
+    const harness = OpenWebViewTests.saved(null, new SiteGate(false, true));
     harness.open.setAllowedOrigins(["https://example.com"]);
     const contents = OpenWebViewTests.rendererless();
     const navigation = harness.open.navigateAsync("https://example.com/home", true);
     const binding = harness.open.bindAsync(contents, true);
     await Condition.waitAsync(() => harness.inputs.length === 2);
-    const before = [contents.calls.join(","), harness.inputs.join(",")];
 
-    sites.open();
+    harness.open.saveSession();
+    harness.open.close();
     const answer = await navigation;
     await binding;
 
-    Assert.areEqual(JSON.stringify([String.empty, "SitesHeld,SitesHeld"]), JSON.stringify(before));
-    Assert.areEqual("{\"kind\":\"Started\"}", JSON.stringify(answer));
-    Assert.areEqual("restore 1 https://example.com/a state a https://example.com/b state b", contents.calls.join(","));
-    Assert.areEqual("SitesHeld,SitesHeld,SitesOpened,SitesOpened", harness.inputs.join(","));
+    Assert.isNull(answer);
+    Assert.areEqual("SitesHeld,SitesHeld", harness.inputs.join(","));
+    Assert.areEqual("stop", contents.calls.join(","));
+    Assert.areEqual(0, harness.record.writes.length);
   }
 
   @TestMethod
-  public async loadsABlankPageAtOnceAndPassesOverTheAddressesHeldBeforeIt(): Promise<void> {
-    const sites = new SiteGate(false);
-    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", null, true, false, sites).startAsync();
-    harness.session.addresses.set("example.com", ["93.184.216.34"]);
+  @TestData(true, "SitesHeld,SitesLeft")
+  @TestData(false, "")
+  public async loadsABlankPageInPlaceOfAHeldSavedSession(isHeldFirst: boolean, inputs: string): Promise<void> {
+    const harness = OpenWebViewTests.saved(null, new SiteGate(false));
+    harness.open.setAllowedOrigins(["https://example.com"]);
+    const contents = OpenWebViewTests.rendererless();
+    const asked: Promise<JsonObject | null>[] = [];
+    if (!isHeldFirst)
+      asked.push(harness.open.navigateAsync("about:blank"));
+    const binding = harness.open.bindAsync(contents, true);
+    if (isHeldFirst) {
+      await Condition.waitAsync(() => harness.inputs.length === 1);
+      asked.push(harness.open.navigateAsync("about:blank"));
+    }
+    const answers = await Promise.all(asked);
+    await binding;
+
+    Assert.areEqual("[{\"kind\":\"Started\"}]", JSON.stringify(answers));
+    Assert.areEqual("load about:blank", contents.calls.join(","));
+    Assert.areEqual(inputs, harness.inputs.join(","));
+  }
+
+  @TestMethod
+  public async loadsABlankPageAtOnceAnsweringTheAddressesHeldBeforeItAndHoldsTheNextOne(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", null, true, false, new SiteGate(false)).startAsync();
     harness.open.setAllowedOrigins(["https://example.com"]);
 
-    const first = harness.open.navigateAsync("https://example.com/a");
-    const second = harness.open.navigateAsync("https://example.com/b");
-    const blank = await harness.open.navigateAsync("about:blank");
-    const before = harness.contents.calls.filter(t => t.startsWith("load")).join(",");
-    sites.open();
-    await Promise.all([first, second]);
+    const held = ["https://example.com/a", "https://example.com/b"].map(t => harness.open.navigateAsync(t));
+    const answers = await Promise.all([harness.open.navigateAsync("about:blank"), ...held]);
+    void harness.open.navigateAsync("https://example.com/c");
 
-    Assert.areEqual("{\"kind\":\"Started\"}", JSON.stringify(blank));
-    Assert.areEqual("load about:blank", before);
+    Assert.areEqual(JSON.stringify(answers.map(() => ({ kind: "Started" }))), JSON.stringify(answers));
     Assert.areEqual("load about:blank", harness.contents.calls.filter(t => t.startsWith("load")).join(","));
-  }
-
-  @TestMethod
-  public async endsOnTheLatestHeldAddressOnceSitesOpenJudgedByTheRulesOfThatMoment(): Promise<void> {
-    const sites = new SiteGate(false);
-    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", null, true, false, sites).startAsync();
-    harness.session.addresses.set("example.com", ["93.184.216.34"]);
-    harness.open.setAllowedOrigins(["https://example.com", "https://example.org"]);
-
-    const navigations = ["https://example.org/", "https://example.com/a", "https://example.com/b"].map(t => harness.open.navigateAsync(t));
-    harness.open.setAllowedOrigins(["https://example.com"]);
-    sites.open();
-    const kinds = (await Promise.all(navigations)).map(t => JsonReader.fromValue(t).readString("kind"));
-
-    Assert.areEqual("Refused,Started,Started", kinds.join(","));
-    Assert.areEqual("load https://example.com/b", harness.contents.calls.filter(t => t.startsWith("load")).at(-1));
+    Assert.areEqual("SitesHeld,SitesHeld,SitesLeft,SitesHeld", harness.inputs.join(","));
   }
 
   @TestMethod
@@ -6204,8 +6205,9 @@ export class OpenWebViewTests {
 
     const navigation = harness.open.navigateAsync("https://example.com/a");
     harness.open.close();
-    await navigation;
+    const answers = [await navigation, await harness.open.navigateAsync("https://example.com/b")];
 
+    Assert.areEqual("[null,null]", JSON.stringify(answers));
     Assert.areEqual("SitesHeld", harness.inputs.join(","));
     Assert.isFalse(harness.contents.calls.some(t => t.startsWith("load")));
   }

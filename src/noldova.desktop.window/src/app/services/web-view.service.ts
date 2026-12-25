@@ -326,7 +326,7 @@ export class WebViewService {
       this.showSitesNotice(handle, input.offersDebianPackage === true);
       return;
     }
-    if (input.kind === WebViewInputKind.SitesOpened) {
+    if (input.kind === WebViewInputKind.SitesLeft) {
       handle.sitesNotice?.close();
       this.apply(handle);
       return;

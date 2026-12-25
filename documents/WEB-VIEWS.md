@@ -931,17 +931,24 @@ The file is an object with nine optional fields: `methods`, each `{ "name": "<Do
 
 ## Sites while the sandbox is off
 
-An app opens sites only while the engine's sandbox is on, or when the person chose it.
+An app opens sites only while the engine's sandbox is on, or when the person started it with the switch that allows them without.
 
 - The main process reads once, before it asks Electron for the sandbox, which takes the switch off the command line without turning the sandbox on, whether the app runs with `--no-sandbox`, as an AppImage's launcher starts it where the system refuses the sandbox ([ARCHITECTURE.md](ARCHITECTURE.md#code)).
 - While the sandbox is off, no web view loads an HTTP or HTTPS address, whoever asks: an opening navigation, a kept session, an address the person typed or a link from another program.
-  The navigation waits, and Desktop shows a notice over the view that says why, above the module's own [layer](#layers-over-a-view).
+  The navigation loads nothing, and Desktop shows a notice over the view that says why, above the module's own [layer](#layers-over-a-view).
+  The navigation answers once the view goes to `about:blank`, which takes the notice away, or closes.
+  A kept session stays as it was, so a later start with the sandbox brings it back.
   The notice shows even while the module hides the view, as it may until a page loads, unless the module shows another view of the same pane.
   Where the system has `dpkg`, the notice offers the app's releases page for the Debian package, which keeps the sandbox on; elsewhere it names the system setting.
-- The person's **Open sites anyway** opens sites in every view and window until the app ends, and the waiting navigations go on.
-  The choice is kept in memory only, so the next start asks again.
-- A runtime part's `navigateAsync`, `actAsync` and `sendAsync` fail as `NotAllowed`, with a message that gives the reason and says that only the person can allow sites, and show no notice.
-  The module API has no call that makes the choice.
+- **The switch:** started with `--open-sites-without-sandbox`, the app opens sites though the sandbox is off.
+  A harmful page that breaks out of the engine then has all the rights of the person's account, so the switch is for tests and for systems that can't offer a sandbox at all, and the notice doesn't name it.
+  It has a name of its own because the AppImage's launcher adds `--no-sandbox` itself, without asking the person.
+  The main process reads it once, at the start it was typed for: an update's restart passes on only the app's folders, and a second start with it changes nothing in the app that runs.
+  The app's own **Restart** after its main process failed repeats that start, with its switches.
+  Nothing in the window, no module and no tool can set it.
+  A program that may run commands as the person, such as an agent with a shell, can quit the app and start it again with the switch, as it can already do whatever the person's account may, so the switch adds no right to it but isn't a barrier against it either.
+- An app whose tests run it on Linux with `--no-sandbox`, as Playwright starts an Electron app by default, and open sites, starts it with this switch too.
+- A runtime part's `navigateAsync`, `actAsync` and `sendAsync` fail as `NotAllowed`, with a message that gives the reason and says that only the person can change that, and show no notice.
 - The [origin check](#the-hosts-defaults) refuses every site's request as well, so an address that reached the engine another way loads nothing.
 - The rest of the app works as always, and so does a view's `about:blank`.
 
@@ -1008,7 +1015,7 @@ The print dialog blocks its page until the person answers it, so the host decide
 
 - An address the check can't judge is refused.
   A request whose host lookup fails, for a name that doesn't exist or while offline, goes on, so the engine shows its own error; if the engine still connects, the address it reaches is judged when the answer arrives.
-- While the engine's [sandbox is off](#sites-while-the-sandbox-is-off), no site loads until the person chooses it.
+- While the engine's [sandbox is off](#sites-while-the-sandbox-is-off), no site loads, unless the app was started with the switch for it.
 - While the main process doesn't know the app's endpoint ports, before the runtime answers them, after a failed read or once the runtime has gone, every loopback port is refused.
 - A page's own top-level `about:srcdoc`, by a link or by `location`, never reaches the check: the engine refuses it itself, loads nothing, and shows its own error page in place of the page; the host reports it as `NavigationRefused`, without a `LoadFailed`.
   A frame's `about:srcdoc` loads.

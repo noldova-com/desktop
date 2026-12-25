@@ -15,36 +15,30 @@ import { FakeApplicationHost } from "../fixtures/fake-application-host.fixture.j
 @TestClass
 export class SiteGateTests {
   @TestMethod
-  @TestData(false, false)
-  @TestData(false, true)
-  @TestData(true, false)
-  @TestData(true, true)
-  public isOpenOnlyWithTheSandboxOnAndOffersADebianPackageOnlyWhereItsProgramIs(isSandboxOff: boolean, hasProgram: boolean): void {
+  @TestData("none", true)
+  @TestData("open-sites-without-sandbox", true)
+  @TestData("no-sandbox", false)
+  @TestData("no-sandbox,open-sites-without-sandbox", true)
+  public isOpenWithTheSandboxOnOrWhenStartedWithTheSwitchForIt(switches: string, isOpen: boolean): void {
     const app = new FakeApplicationHost(true, true);
-    const read: string[] = [];
-    if (isSandboxOff)
-      app.switches.set("no-sandbox", String.empty);
+    for (const name of switches.split(","))
+      app.switches.set(name, String.empty);
 
-    const gate = SiteGate.read(app.commandLine, t => {
+    Assert.areEqual(isOpen, SiteGate.read(app.commandLine, () => false).isOpen);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public offersADebianPackageOnlyWhereItsProgramIs(hasProgram: boolean): void {
+    const read: string[] = [];
+
+    const gate = SiteGate.read(new FakeApplicationHost(true, true).commandLine, t => {
       read.push(t);
       return hasProgram;
     });
 
-    Assert.areEqual(!isSandboxOff, gate.isOpen);
     Assert.areEqual(hasProgram, gate.offersDebianPackage);
     Assert.areEqual("/usr/bin/dpkg", read.join(","));
-  }
-
-  @TestMethod
-  public async opensOnceThePersonChoosesAndStaysOpen(): Promise<void> {
-    const gate = new SiteGate(false);
-    const before = gate.isOpen;
-
-    gate.open();
-    gate.open();
-    await gate.opened;
-
-    Assert.isFalse(before);
-    Assert.isTrue(gate.isOpen);
   }
 }

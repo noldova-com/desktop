@@ -1291,7 +1291,6 @@ export class Resources {
   public static readonly sitesClosedTitle: string = "Sites can't open safely in this copy";
   public static readonly sitesClosedDebianHint: string = "Install the Debian package instead. It has this protection.";
   public static readonly getDebianPackage: string = "Get the Debian package";
-  public static readonly openSitesAnyway: string = "Open sites anyway";
   public static readonly webViewLayerClass: string = "nol-web-view-layer";
   public static readonly manualPopover: string = "manual";
   public static readonly fullScreenChangeEvent: string = "fullscreenchange";
