@@ -83,7 +83,7 @@ export class MainProcessTests {
     electron.app.isReady = true;
     await started;
 
-    const beforeReady = ["setPath userData", "appendSwitch enable-features", "appendSwitch disable-blink-features", "requestSingleInstanceLock", "enableSandbox"];
+    const beforeReady = ["setPath userData", "appendSwitch enable-features", "appendSwitch disable-features", "appendSwitch disable-blink-features", "requestSingleInstanceLock", "enableSandbox"];
     Assert.areEqual(JSON.stringify(beforeReady),
       JSON.stringify(electron.app.calls.map(t => t.split(" ").slice(0, 2).join(" ")).filter(t => beforeReady.includes(t))));
     Assert.areEqual(2, electron.protocol.schemes.length);
@@ -98,7 +98,7 @@ export class MainProcessTests {
     await electron.app.becomeReadyAsync();
 
     Assert.areEqual(
-      JSON.stringify(["setName Noldova Desktop Sample", "appendSwitch disable-blink-features WebBluetooth", "requestSingleInstanceLock", "quit"]), JSON.stringify(electron.app.calls.filter(t => !t.startsWith("setPath"))));
+      JSON.stringify(["setName Noldova Desktop Sample", "appendSwitch disable-blink-features WebBluetooth", "requestSingleInstanceLock", "exit 0"]), JSON.stringify(electron.app.calls.filter(t => !t.startsWith("setPath"))));
     Assert.areEqual(0, electron.app.count("window-all-closed"));
     Assert.areEqual(0, electron.windows.length);
     Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "Another main process owns this data directory, so this one (1000) quits and asks that one to show its window.").length);
@@ -1495,6 +1495,21 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  public async keepsTheLanguageItNamesForPagesFromTheRuntimeAlsoWhenTheAppStartedItAgain(): Promise<void> {
+    const environment: NodeJS.ProcessEnv = { KEPT: "yes" };
+    const first = new FakeElectron();
+    first.app.systemLanguages = ["c"];
+    await MainProcessStartFixture.startAsync(first, new FakeMainProcessEnvironment("linux", ["electron", "main.js"], environment));
+    await first.app.becomeReadyAsync();
+    const named = environment["LANGUAGE"];
+
+    const [settings] = await MainProcessStartFixture.startAsync(new FakeElectron(), new FakeMainProcessEnvironment("linux", ["electron", "main.js"], { ...environment }));
+
+    Assert.areEqual("en_US", named);
+    Assert.areEqual(JSON.stringify({ KEPT: "yes", ELECTRON_RUN_AS_NODE: "1" }), JSON.stringify(settings?.environment));
+  }
+
+  @TestMethod
   public async usesTheDataDirectoryAndProfileItIsGiven(): Promise<void> {
     const electron = new FakeElectron();
     const files = new FakeDeviceFiles();
@@ -1595,6 +1610,20 @@ export class MainProcessTests {
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment("linux"));
 
     Assert.areEqual(String.empty, electron.app.calls.filter(t => t.startsWith("appendSwitch enable-features")).join(","));
+  }
+
+  @TestMethod
+  @TestData("linux", "", "appendSwitch disable-features DbusSecretPortal")
+  @TestData("linux", "Own", "appendSwitch disable-features Own,DbusSecretPortal")
+  @TestData("darwin", "", "")
+  @TestData("win32", "", "")
+  public async asksForTheKeyringOnlyOnceOnLinux(platform: string, disabled: string, call: string): Promise<void> {
+    const electron = new FakeElectron(true, true);
+    electron.app.switches.set("disable-features", disabled);
+
+    await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment(platform));
+
+    Assert.areEqual(call, electron.app.calls.filter(t => t.startsWith("appendSwitch disable-features")).join(","));
   }
 
   @TestMethod
@@ -2794,6 +2823,18 @@ export class MainProcessTests {
     Assert.areEqual(hasHandle ? 1 : 0, window.mediaSourceReads);
     Assert.areEqual(JSON.stringify({ shortcuts: [{ key: "Ctrl+Shift+Period", command: "desktop.stopAgentControl", isGlobal: true }] }),
       JSON.stringify(MainProcessTests.last(connection, MainProcessTests.SHORTCUTS)));
+  }
+
+  @TestMethod
+  public async listsNoStopKeyInAnAppWithoutAgentControl(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const electron = await MainProcessStartFixture.startReadyAsync("win32", new FakeRuntimeLauncher(connection), undefined, undefined, undefined, undefined, undefined, undefined, undefined, false);
+    const window = MainProcessStartFixture.firstWindow(electron);
+
+    electron.ipcMain.send("desktop:appShortcuts", MainProcessStartFixture.trustedEvent("win32", window.id), { shortcuts: [{ key: "Mod+B", command: "desktop.toggleLeftDock", isGlobal: false }] });
+    await Condition.waitAsync(() => String(JSON.stringify(MainProcessTests.last(connection, MainProcessTests.SHORTCUTS))).includes("Mod+B"));
+
+    Assert.areEqual(JSON.stringify({ shortcuts: [{ key: "Mod+B", command: "desktop.toggleLeftDock", isGlobal: false }] }), JSON.stringify(MainProcessTests.last(connection, MainProcessTests.SHORTCUTS)));
   }
 
   @TestMethod

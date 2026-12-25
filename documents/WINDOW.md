@@ -187,6 +187,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A view already open in a tab moves into the dialog as the same live view and returns to its tab when the dialog closes.
   A window part can close the dialog while it shows one of the part's own views or documents, as the person's close does; asked about one shown in a tab or not shown, it does nothing.
 - While agent control is stopped, every open view and document of a module that declares tools shows a bar above it, laid out so it covers nothing: "Agents are stopped" and Resume, which runs `desktop.resumeAgentControl`.
+  An app that names no permissions module has no such command and shows no bar.
   The bar sits on a surface unlike the view's in both modes, the panel's in a dock and the raised one in the middle, with no line; when agent control resumes, from any bar, the tray or a command, every bar goes and each view has its whole height back.
 - Noldova Desktop pads every view and document the same way, by where it shows; a page that runs edge to edge, such as a terminal, turns the padding off for its module, its declaration or the page itself, the most specific choice winning.
 - A new layout, on a first start with no saved layout and after Reset the layout, opens each view shown by default on its side, in the group and at the place in its tab row that it names, and shows each group's first tab.
@@ -326,6 +327,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A screen reader reads the text with the title, and a confirmation that destroys something says so with `isDestructive`, which gives its button the danger look.
   It answers true only once the person presses that button: Cancel, Escape, closing the dialog and withdrawing the part all answer false.
   The window asks one such question at a time, and answers false to another one meanwhile.
+- An app that names no permissions module offers neither Stop agents nor Resume agents, in no menu, search or list of shortcuts, and their key is free for a module's command or the person's own binding.
+  Everything below about the stop key is for an app that names one.
 - While any agent session is open, the main process takes the stop key system-wide: the person's binding of `desktop.stopAgentControl`, `Ctrl+Shift+Period` by default.
   A change of the binding takes effect at once, and with the binding removed no key is taken.
 - A press of the stop key while none of the app's windows is in front shows a notification that agents are stopped, and so does each later press while they are; a click on it brings the app forward, where the bar with Resume is.
@@ -554,6 +557,21 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - The elevated instance never checks for updates; it logs that updates are off, and the person's instance checks for them.
   It still shows its own tray icon.
 
+## A start that gets no lock
+
+- Electron refuses its single-instance lock when another instance holds the profile, and also when the lock itself can't be written, such as on a full disk; its answer is the same.
+  So the main process asks whether another instance answers: on macOS and Linux it connects to the socket the profile's `SingletonSocket` links to, and on Windows it opens the profile's `lockfile`, which Chromium holds open for itself alone.
+  When one does, this process quits without a word, as any second start does; that instance has the launch already, unless it runs in another Windows session of the same account, which the launch doesn't reach.
+- When none answers, or it can't be told, the process shows a system message box, "<App> could not start", and quits with exit code 1 once the person closes it.
+  The box says what the profile's folder refuses, found by writing 1 MiB there and removing it: a full disk with the room it needs and has, a used-up quota, a read-only drive, a missing permission, or the system's own reason, each with the folder.
+  When the folder takes the write, the process tries the same in the temporary folder on macOS and Linux, where Chromium makes the lock's socket, and names that folder and its reason.
+  When both take it, the box says that the system didn't let the app lock the profile, or, when the lock can't be read, that it couldn't be told whether the app is already open.
+- A process without the lock never opens a window and never uses the profile: it moves to an empty profile of its own in the temporary folder before Electron is ready, and removes it at its end.
+  After a box, Electron, as it exits, may still write a few small files there.
+  One start moves only once Electron is ready: a packaged app started from a Windows terminal whose own new start failed, and which opens no window or session either.
+  The start doesn't wait for the box, since an app that Electron starts by its path, as in development, is ready only once the main process's entry has loaded.
+  Two Chromium processes on one profile can damage it, so the box takes the place of the start screen here.
+
 ## The main process
 
 - The main process opens the windows; the runtime never does.
@@ -636,6 +654,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   On Linux the icon shows only while a tray host is registered on the session bus.
 - On Windows and Linux the icon follows the system's theme as the window's icon does, and a state without a light icon keeps its dark one.
 - The icon shows whether work is running and whether notifications are unread, and its menu lists what waits for the person, how much work is running, the newest unread notifications, Stop agents, opening the app, Turn on or Turn off Do not disturb for this device, and quitting.
+  An app that names no permissions module, as [PERMISSIONS.md](PERMISSIONS.md#answering) says, answers no permission request, so its menu leaves Stop agents out; an app whose modules open agent sessions names one.
   Stop agents runs `desktop.stopAgentControl`, and is disabled while the runtime is away; while agent control is stopped, Resume agents takes its place and runs `desktop.resumeAgentControl`.
   What waits for the person comes first, above every other item, the oldest first: five rows at most, then one that says how many more wait and opens the app.
   A module reports each with a title and a command through its runtime context's `reportWaiting`, and a click runs that command in the window focused last, or in a new window once its modules are ready when none is open; several clicks run one at a time, in their order, also those that come before that.
@@ -652,6 +671,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - An app lists the menu's items in its build's `desktop.product.tray`, as [BUILD.md](BUILD.md) says, and without a list its menu is the one above.
   A built-in item keeps its behaviour, and its `text` replaces the label of Open, New window and Quit, and the work item's `text` is the row shown while none is counted, which the menu otherwise leaves out.
   `newWindow`, New window, opens another window, as [Several windows](#several-windows) says, and only an app whose `manyWindows` is `true` may list it.
+  `agents`, Stop agents, is an item only of an app that names a permissions module.
   Stop agents and Do not disturb take `text` for the label of their usual state, Stop agents and Turn on Do not disturb, and `toggledText` for the label once switched, Resume agents and Turn off Do not disturb; each replaces only its own label, and a refused stop key's hint still follows the label.
   The notifications' rows keep the posts' titles.
   A command item runs its module's command through the runtime, as the command palette does, and a list item the window doesn't know, such as a command that isn't a module's qualified name, is left out.

@@ -51,6 +51,7 @@ import { MainProcess } from "./services/main-process.js";
 import { MessageBoxButtons } from "./services/message-box-buttons.js";
 import { PathCommand } from "./services/path-command.js";
 import { ProductAppAdapter } from "./services/product-app-adapter.js";
+import { ProfileFolderHost } from "./services/profile-folder-host.js";
 import { PublisherCheck } from "./services/publisher-check.js";
 import { UpdateSignatureCheck } from "./services/update-signature-check.js";
 import { ReadyProcessStarter } from "./services/ready-process-starter.js";
@@ -155,6 +156,7 @@ await MainProcess.startAsync(
     programs,
     files: { lstat, readlink, realpath, rename, readdir },
     diskFiles,
+    profiles: new ProfileFolderHost(process.platform),
     presence,
     isTerminal: Resources.standardDescriptors.some(t => isatty(t)),
     startDetached: (path, args, onFailure) => programs.startDetached(path, args, process.env, onFailure),
@@ -169,6 +171,7 @@ await MainProcess.startAsync(
     readAccountHomeFolder: () => userInfo().homedir,
     isElevated: () => WindowsElevation.create()?.isElevated() ?? false,
     areWebConnectionsPartitioned: () => ModuleDeclarationReader.read(ModuleDeclarationReader.locate(RuntimeEntry.entryPath)).some(t => t.webViews?.privacy?.partitionConnections === true),
+    readLocalAddressModule: () => ProductInfo.current.localAddressModule,
     readWebViewsAsync: async () => new Map((await ModuleDeclarationReader.readAsync(ModuleDeclarationReader.locate(RuntimeEntry.entryPath)))
       .flatMap(t => Object.isNull(t.webViews) ? [] : [[t.id, t.webViews] as const]))
   },
@@ -210,4 +213,5 @@ await MainProcess.startAsync(
   },
   (installation, log) => new UpdateCheckLock(installation.folder, async () => (await presence.stampAsync([[process.pid, Resources.clientName]]))[0] ?? null, t => presence.isRunningAsync(t), log),
   ProductInfo.current.tray,
-  ProductInfo.current.isManyWindows);
+  ProductInfo.current.isManyWindows,
+  !Object.isNull(ProductInfo.current.permissionsModule));

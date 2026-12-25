@@ -23,7 +23,7 @@ export class CliOutputTests {
   public async writesTheCommandsAndACommandsResultAsTextOrJson(): Promise<void> {
     await using fixture = await CliFixture.createAsync();
     await using build = await ProbeBuildFixture.createAsync("1.0.0");
-    await fixture.startHostAsync(build.declarationsFile);
+    await fixture.startHostAsync(build.declarationsFile, null, "probe");
 
     const commands = await fixture.runAsync(fixture.withDataDirectory(["commands"]));
     const commandsJson = await fixture.runAsync(fixture.withDataDirectory(["commands", "--json"]));
@@ -49,7 +49,7 @@ export class CliOutputTests {
     await using fixture = await CliFixture.createAsync();
     const declarations = path.join(fixture.root, "declarations.json");
     await writeFile(declarations, "{\"formatVersion\":2,\"modules\":[]}");
-    await fixture.startHostAsync(declarations);
+    await fixture.startHostAsync(declarations, null, "permissions");
 
     const commands = await fixture.runAsync(fixture.withDataDirectory(["commands"]));
 

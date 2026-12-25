@@ -16,6 +16,7 @@ import type { IWebViewRequest } from "../../src/interfaces/i-web-view-request.js
 import type { IWebViewRequestAnswer } from "../../src/interfaces/i-web-view-request-answer.js";
 import type { IWebViewResponseAnswer } from "../../src/interfaces/i-web-view-response-answer.js";
 import { WebViewNavigationPolicy } from "../../src/models/web-view-navigation-policy.js";
+import { WebViewUnusedPage } from "../../src/models/web-view-unused-page.js";
 import { WebViewFiltering } from "../../src/services/web-view-filtering.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
 import { WebViewPopUp } from "../../src/services/web-view-pop-up.js";
@@ -23,6 +24,7 @@ import { WebViewPopUpFilter } from "../../src/services/web-view-pop-up-filter.js
 import { WebViewPrintGuard } from "../../src/services/web-view-print-guard.js";
 import { WebViewPrivacyGuard } from "../../src/services/web-view-privacy-guard.js";
 import { WebViewSiteUse } from "../../src/services/web-view-site-use.js";
+import { WebViewSound } from "../../src/services/web-view-sound.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakePopUpWindow } from "../fixtures/fake-pop-up-window.fixture.js";
 import { FakeWebViewFilterCaller } from "../fixtures/fake-web-view-filter-caller.fixture.js";
@@ -40,6 +42,7 @@ class PopUpHarness {
   public readonly uses: string[] = [];
   public readonly answers: ((hasRun: boolean) => void)[] = [];
   public readonly shortcuts: string[] = ["F6"];
+  public readonly sound: WebViewSound = new WebViewSound();
   public policy: WebViewNavigationPolicy = new WebViewNavigationPolicy(["https://example.com"]);
   public privacy: WebViewPrivacy | null = null;
   public filterScript: string | null = null;
@@ -67,7 +70,7 @@ class PopUpHarness {
         this.answers.push(answer);
       }, "linux", new WebViewPrivacyGuard("4's pop-up", () => this.privacy, waitAsync, log), new WebViewPrintGuard("4's pop-up", "key-4", waitAsync, log),
       new WebViewPopUpFilter(this.contents, new WebViewFiltering("4", new WebViewFilterDeclaration(true, true, true), this.caller, log, true), () => true, waitAsync, true),
-      new WebViewSiteUse(true, t => this.uses.push(t)), () => this.filterScript, t => this.addresses.push(t), t => this.refusals.push(t), () => {
+      new WebViewSiteUse(true, t => this.uses.push(t), this.sound), () => this.filterScript, t => this.addresses.push(t), t => this.refusals.push(t), () => {
         this.closings += 1;
       }, log);
     return this.popUp;
@@ -348,7 +351,9 @@ export class WebViewPopUpTests {
     const empty = harness.uses.join(",");
     harness.contents.show("https://example.com/sign-in?secret=1");
     const loaded = harness.uses.join(",");
+    const silent = harness.contents.isMuted;
     press();
+    const heard = !harness.contents.isMuted;
     press();
     harness.contents.url = "https://example.net/";
     harness.contents.emit("did-navigate");
@@ -356,6 +361,20 @@ export class WebViewPopUpTests {
 
     Assert.areEqual(String.empty, `${empty}${loaded}`);
     Assert.areEqual("https://example.com,https://example.net", harness.uses.join(","));
+    Assert.isTrue(silent && heard);
+  }
+
+  @TestMethod
+  public letsAPageBeHeardAtOnceOnlyOnASiteThePersonAlreadyUsedInItsView(): void {
+    const harness = new PopUpHarness();
+    harness.sound.noteUse(new WebViewUnusedPage(new FakePopUpWindow(2).contents, "https://www.example.com/", true));
+    harness.start();
+
+    harness.contents.show("https://example.com/player");
+    const isSameSilent = harness.contents.isMuted;
+    harness.contents.show("https://example.net/player");
+
+    Assert.areEqual("false,true", [isSameSilent, harness.contents.isMuted].join(","));
   }
 
   @TestMethod
@@ -395,6 +414,20 @@ export class WebViewPopUpTests {
     Assert.areEqual("https://example.com", declined);
     Assert.areEqual("https://example.com,https://example.net", kept);
     Assert.areEqual(kept, harness.uses.join(","));
+  }
+
+  @TestMethod
+  public letsAPageWhoseConnectionBrokeOffBeHeardAtThePersonsPressWithoutTellingIt(): void {
+    const harness = new PopUpHarness();
+    harness.start();
+    harness.contents.show("https://example.com/player");
+    harness.contents.emit("did-fail-load", {}, -354, "ERR_CONTENT_LENGTH_MISMATCH", "https://example.com/player", true);
+    const isSilent = harness.contents.isMuted;
+
+    harness.contents.inputInPage("mouseDown");
+
+    Assert.areEqual("true,false", [isSilent, harness.contents.isMuted].join(","));
+    Assert.areEqual(String.empty, harness.uses.join(","));
   }
 
   @TestMethod

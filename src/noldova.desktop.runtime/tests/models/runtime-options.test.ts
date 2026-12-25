@@ -11,7 +11,7 @@ import path from "node:path";
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DataDirectory, RuntimeEntry, RuntimeOptions, ServerSettings } from "@noldova/desktop.runtime";
+import { DataDirectory, ProductInfo, RuntimeEntry, RuntimeOptions, ServerSettings } from "@noldova/desktop.runtime";
 
 @TestClass
 export class RuntimeOptionsTests {
@@ -80,6 +80,16 @@ export class RuntimeOptionsTests {
   @TestMethod
   public defaultsTheIdleGrace(): void {
     Assert.areEqual(30_000, RuntimeOptions.parse(["--data-dir", RuntimeOptionsTests.ROOT]).idleGraceMilliseconds);
+  }
+
+  @TestMethod
+  public takesTheAppsPermissionsModuleUnlessGivenAnother(): void {
+    const folder = new DataDirectory(RuntimeOptionsTests.ROOT);
+
+    const options = new RuntimeOptions(folder, 5, new ServerSettings(), undefined, null, undefined, null, 40, null, "permissions");
+
+    Assert.areEqual("permissions", options.permissionsModule);
+    Assert.areEqual(ProductInfo.current.permissionsModule, new RuntimeOptions(folder).permissionsModule);
   }
 
   @TestMethod

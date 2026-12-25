@@ -36,3 +36,15 @@ test("the pages, frames, workers, sockets, downloads and pop-ups of a module tha
   expect(own).toEqual([expect.stringContaining(" Electron/"), expect.stringContaining(" Electron/")]);
   await mainProcess.checkpointAsync("web-view-browser-name");
 });
+
+test.describe("where a Linux system's locale names no language", () => {
+  test.use({ mainProcessEnvironment: process.platform === "linux" ? { LANG: "C.UTF-8", LC_ALL: "C.UTF-8", LANGUAGE: "" } : {} });
+
+  test("a page's languages are language tags that sites can format with", async ({ mainProcess }) => {
+    await using names = await WebViewBrowserNameFixture.openAsync(mainProcess);
+
+    const languages = await names.runAsync("navigator.languages");
+    expect(await names.runAsync("Intl.getCanonicalLocales(navigator.languages)")).toEqual(languages);
+    expect(languages).toEqual(process.platform === "linux" ? ["en-US", "en"] : expect.arrayContaining([expect.any(String)]));
+  });
+});

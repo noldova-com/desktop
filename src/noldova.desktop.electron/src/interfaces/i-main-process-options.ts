@@ -13,6 +13,7 @@ import type { TaskbarIdentity } from "../models/taskbar-identity.js";
 import type { AppIcons } from "../services/app-icons.js";
 import type { MainProcessLog } from "../services/main-process-log.js";
 import type { PathCommand } from "../services/path-command.js";
+import type { RefusedStart } from "../services/refused-start.js";
 import type { RestartArguments } from "../services/restart-arguments.js";
 import type { SiteGate } from "../services/site-gate.js";
 import type { SpellChecker } from "../services/spell-checker.js";
@@ -33,6 +34,7 @@ export interface IMainProcessOptions {
   readonly taskbar: TaskbarIdentity;
   readonly dataDirectory: DataDirectory;
   readonly profileFolder: string;
+  readonly refused: RefusedStart;
   readonly deviceFolder: string;
   readonly isPackaged: boolean;
   readonly log: MainProcessLog;
@@ -47,6 +49,7 @@ export interface IMainProcessOptions {
   readonly updater: ICreatedUpdater;
   readonly updateLock: IUpdateCheckLock;
   readonly tray: readonly ProductTrayItem[] | null;
+  readonly offersAgentControl: boolean;
 
   readDeviceAsync(folder: string): Promise<string>;
   createDeviceFile(folder: string, fileName: string): IDeviceFileStore;

@@ -115,7 +115,7 @@ class OpenWebViewHarness {
   private markLost: () => void = () => undefined;
 
   public constructor(declaration: WebViewDeclaration, platform: string = "linux", saved: WebViewSavedSession | null = null, reportsRequestEnds: boolean = true,
-    isKept: boolean = !Object.isNull(saved), sites: SiteGate = new SiteGate()) {
+    isKept: boolean = !Object.isNull(saved), sites: SiteGate = new SiteGate(), offersLocal: boolean = false) {
     this.session = new FakeWebViewSession(true, reportsRequestEnds);
     this.lost = new Promise(resolve => {
       this.markLost = () => {
@@ -135,7 +135,7 @@ class OpenWebViewHarness {
       new WebViewSessionKeeper(isKept ? this.record : null, saved, (t, signal) => this.waits.waitAsync(t, signal)),
       new WebViewPrivacyGuard("1", () => this.privacy, (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)),
       new WebViewPrintGuard("1", "key-1", (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)), t => this.popUps.push(t), this.pressOrder,
-      t => this.askForFilesAsync(t), sites, this.permissions, t => this.askSystemAsync(t));
+      t => this.askForFilesAsync(t), sites, this.permissions, t => this.askSystemAsync(t), offersLocal);
   }
 
   public get contents(): FakeWebView["contents"] {
@@ -232,6 +232,7 @@ class MouseCrossing {
 
 @TestClass
 export class OpenWebViewTests {
+  private static readonly ROUTER: string = "http://192.168.1.1/";
   private static readonly CUT_PAGE: IWebViewRequest = { id: 1, url: "https://example.com/?a=1", resourceType: "mainFrame", method: "GET" };
   private static readonly FILE: string = "https://example.com/report.pdf";
   private static readonly PAGE: IWebViewPermissionRequest = { requestingUrl: "https://example.com/", isMainFrame: true };
@@ -1026,6 +1027,31 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(9, 0)
+  @TestData(10, 1)
+  public async ignoresAnotherPressOnTheFieldWhoseFileChooserIsOpenAndRefusesAnotherFields(field: number, refusals: number): Promise<void> {
+    const harness = await OpenWebViewTests.openWithFilesAsync();
+    const chosen = Promise.withResolvers<readonly string[]>();
+    let asked = 0;
+    harness.askForFilesAsync = () => {
+      asked += 1;
+      return chosen.promise;
+    };
+
+    harness.contents.inputInPage("mouseDown");
+    harness.contents.debugger.receive("Page.fileChooserOpened", { ...OpenWebViewTests.CHOOSER, backendNodeId: 9 });
+    await Condition.waitAsync(() => asked === 1);
+    harness.time += 100;
+    harness.contents.inputInPage("mouseDown");
+    harness.contents.debugger.receive("Page.fileChooserOpened", { ...OpenWebViewTests.CHOOSER, backendNodeId: field });
+    await new Promise(resolve => setImmediate(resolve));
+
+    Assert.areEqual(refusals, harness.describe().split("RequestRefused").length - 1);
+    chosen.resolve([]);
+    Assert.areEqual(1, asked);
+  }
+
+  @TestMethod
   public async opensNoFileChooserAndTakesNoDroppedFileWhileAnAgentControlsTheView(): Promise<void> {
     const harness = await OpenWebViewTests.openWithFilesAsync();
     let asked = 0;
@@ -1313,6 +1339,46 @@ export class OpenWebViewTests {
     await Condition.waitAsync(() => harness.describe().includes("RequestRefused"));
 
     Assert.areEqual("RequestRefused {\"request\":\"folderWithoutSite\",\"origin\":\"https://example.com\"}", harness.describe());
+  }
+
+  @TestMethod
+  public async tellsOnceOfTheFilesThePersonChoseWithoutSayingWhich(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithFilesAsync();
+    harness.askForFilesAsync = () => Promise.resolve(["/chosen/one.txt", "/chosen/two.txt"]);
+
+    harness.contents.inputInPage("mouseDown");
+    harness.contents.debugger.receive("Page.fileChooserOpened", OpenWebViewTests.CHOOSER);
+    await Condition.waitAsync(() => harness.describe().includes("FilesGiven"));
+
+    Assert.areEqual("FilesGiven {\"origin\":\"https://example.com\"}", harness.describe());
+  }
+
+  @TestMethod
+  @TestData("")
+  @TestData("frame-1")
+  public async tellsOfDroppedFilesInAnyFrame(session: string): Promise<void> {
+    const harness = await OpenWebViewTests.openWithFilesAsync();
+
+    harness.contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteFile", payload: "filesGiven" }, session);
+
+    Assert.areEqual("FilesGiven {\"origin\":\"https://example.com\"}", harness.describe());
+  }
+
+  @TestMethod
+  public async tellsNothingOfFilesAPageGotAsItsViewClosed(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithFilesAsync();
+    const given = Promise.withResolvers<object>();
+    harness.askForFilesAsync = () => Promise.resolve(["/chosen/one.txt"]);
+    harness.contents.debugger.replies.set("DOM.setFileInputFiles", () => given.promise);
+
+    harness.contents.inputInPage("mouseDown");
+    harness.contents.debugger.receive("Page.fileChooserOpened", OpenWebViewTests.CHOOSER);
+    await Condition.waitAsync(() => harness.contents.debugger.methods().includes("DOM.setFileInputFiles"));
+    harness.open.close();
+    given.resolve({});
+    await new Promise(resolve => setImmediate(resolve));
+
+    Assert.isFalse(harness.describe().includes("FilesGiven"), harness.describe());
   }
 
   @TestMethod
@@ -1657,6 +1723,114 @@ export class OpenWebViewTests {
 
     Assert.isFalse(await OpenWebViewTests.allowsAsync(harness.open, { ...page, url: redirectURL }));
     Assert.isTrue(await OpenWebViewTests.allowsAsync(harness.open, { ...page, id: 2, url: redirectURL }));
+  }
+
+  @TestMethod
+  public async opensALocalAddressForThePersonAndItsOwnPageButNotForAnotherSite(): Promise<void> {
+    const harness = await OpenWebViewTests.openRouterAsync();
+    const own = new FakeWebViewFrame(1, "http://192.168.1.1");
+    const other = new FakeWebViewFrame(2, "https://example.com", own);
+    const part = { id: 2, url: "http://192.168.1.1/a.js", resourceType: "script", ip: "192.168.1.1", frame: own };
+
+    const parts = [
+      await OpenWebViewTests.allowsAsync(harness.open, { ...part, initiatorOrigin: "http://192.168.1.1" }), await harness.open.allowsResponseAsync(part),
+      await OpenWebViewTests.allowsAsync(harness.open, { ...part, id: 3, initiatorOrigin: "https://example.com" }), await harness.open.allowsResponseAsync({ ...part, id: 3 })
+    ];
+    const isOwnPrevented = harness.contents.navigateFrame("http://192.168.1.1/next", true, own);
+    const isNextAllowed = await OpenWebViewTests.allowsAsync(harness.open, { id: 4, url: "http://192.168.1.1/next", resourceType: "mainFrame" });
+    const isOtherPrevented = harness.contents.navigateFrame("http://192.168.1.1/reboot", true, own, other);
+    const isFramePrevented = harness.contents.navigateFrame("http://192.168.1.1/menu", false, other, own);
+    const isFrameAllowed = await OpenWebViewTests.allowsAsync(harness.open, { id: 5, url: "http://192.168.1.1/menu", resourceType: "subFrame", frame: other });
+
+    Assert.areEqual("true,true,false,false", parts.join(","));
+    Assert.areEqual("false,true,true,false,true", [isOwnPrevented, isNextAllowed, isOtherPrevented, isFramePrevented, isFrameAllowed].join(","));
+    Assert.areEqual(0, harness.open.navigationPolicy.origins.length);
+    Assert.isFalse(harness.open.navigationPolicy.opensLocal);
+  }
+
+  @TestMethod
+  public async keepsALocalAddressFromAnInternetPageWhileThePersonsLoadWaitsAndAfterItsPageIsLeft(): Promise<void> {
+    const harness = await OpenWebViewTests.openRouterAsync();
+    const site = new FakeWebViewFrame(1, "https://example.com");
+    const page = { url: OpenWebViewTests.ROUTER, resourceType: "mainFrame" };
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
+    harness.contents.show("https://example.com/");
+
+    const byHistory = await OpenWebViewTests.allowsAsync(harness.open, { ...page, id: 2 });
+    const isLinkPrevented = harness.contents.navigateFrame(OpenWebViewTests.ROUTER, true, site);
+    await harness.open.navigateAsync(OpenWebViewTests.ROUTER, false, undefined, true, false, true);
+    const isPrevented = harness.contents.navigateFrame("http://192.168.1.1/reboot", true, site);
+    const isPersonsAllowed = await OpenWebViewTests.allowsAsync(harness.open, { ...page, id: 3 });
+    harness.contents.navigateFrame("https://example.com/next", true, site);
+    const isLateAllowed = await OpenWebViewTests.allowsAsync(harness.open, { ...page, id: 4 });
+
+    Assert.areEqual("false,true,true,true,false", [byHistory, isLinkPrevented, isPrevented, isPersonsAllowed, isLateAllowed].join(","));
+  }
+
+  @TestMethod
+  @TestData("back", WebViewAction.Back)
+  @TestData("forward", WebViewAction.Forward)
+  @TestData("reload", WebViewAction.Reload)
+  public async opensALocalAddressAgainForThePersonsMoveButNotForTheModules(way: string, action: WebViewAction): Promise<void> {
+    const harness = await OpenWebViewTests.createLocalHarness().startAsync();
+    harness.open.setAllowedOrigins([], true);
+    harness.contents.url = OpenWebViewTests.ROUTER;
+    harness.contents.history = [OpenWebViewTests.ROUTER, OpenWebViewTests.ROUTER, OpenWebViewTests.ROUTER];
+    harness.contents.index = 1;
+
+    const module = await harness.open.actAsync(action);
+    const person = await harness.open.actAsync(action, harness.open.personPolicy);
+
+    Assert.areEqual(JSON.stringify({ kind: "Refused", origin: "http://192.168.1.1" }), JSON.stringify(module));
+    Assert.areEqual(JSON.stringify({ kind: "Started" }), JSON.stringify(person));
+    Assert.areEqual(way, harness.contents.calls.at(-1));
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(harness.open, { id: 1, url: OpenWebViewTests.ROUTER, resourceType: "mainFrame" }));
+  }
+
+  @TestMethod
+  public async refusesALocalAddressInAnotherAppWhoeverAsks(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    harness.open.setAllowedOrigins([], true);
+
+    const answer = await harness.open.navigateAsync(OpenWebViewTests.ROUTER, false, undefined, true, false, true);
+
+    Assert.areEqual(JSON.stringify({ kind: "Refused", origin: "http://192.168.1.1" }), JSON.stringify(answer));
+    Assert.isFalse(harness.open.personPolicy.opensLocal);
+  }
+
+  @TestMethod
+  public async forgetsALocalPageOnceTheViewReturnsToItsList(): Promise<void> {
+    const harness = await OpenWebViewTests.openRouterAsync();
+    const part = { id: 2, url: "http://192.168.1.1/a.js", resourceType: "script", initiatorOrigin: "http://192.168.1.1" };
+
+    harness.open.setAllowedOrigins([]);
+    harness.open.setAllowedOrigins([], true);
+
+    Assert.isFalse(await OpenWebViewTests.allowsAsync(harness.open, part));
+  }
+
+  @TestMethod
+  public async loadsALocalPageAgainWhenItsViewMovesToANewPage(): Promise<void> {
+    const harness = await OpenWebViewTests.openRouterAsync();
+    const next = new FakeWebView(8, 3, OpenWebViewHarness.PARTITION);
+
+    await harness.open.bindAsync(next.contents);
+
+    Assert.isTrue(next.contents.calls.includes(`load ${OpenWebViewTests.ROUTER}`));
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(harness.open, { id: 9, url: OpenWebViewTests.ROUTER, resourceType: "mainFrame" }));
+  }
+
+  @TestMethod
+  public async restoresNoLocalPageByItselfFromAKeptSession(): Promise<void> {
+    const saved = new WebViewSavedSession(new WebViewHistory([{ url: OpenWebViewTests.ROUTER, title: "Router", pageState: "saved" }], 0), null);
+    const harness = OpenWebViewTests.createLocalHarness(saved);
+    harness.open.setAllowedOrigins([], true);
+
+    const bound = harness.open.bindAsync(harness.contents, true);
+    await harness.open.navigateAsync("about:blank", true, undefined, true, false, true);
+    await bound;
+
+    Assert.isFalse(harness.contents.calls.some(t => t.startsWith("restore")));
   }
 
   @TestMethod
@@ -4080,6 +4254,72 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async keepsAPageSilentUntilThePersonPressesOnItsSiteAlsoWhenItsModuleIsToldNoUse(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    const silent: boolean[] = [harness.contents.isMuted];
+    const show = (url: string): void => {
+      harness.contents.show(url);
+      silent.push(harness.contents.isMuted);
+    };
+
+    harness.contents.inputInPage("mouseDown");
+    silent.push(harness.contents.isMuted);
+    show("https://www.example.com/next");
+    show("https://example.org/");
+    show("https://example.com/back");
+    harness.contents.inputInPage("mouseDown");
+    show("https://example.com/again");
+    show("file:///a.html");
+    harness.contents.inputInPage("rawKeyDown", "a");
+    silent.push(harness.contents.isMuted);
+    show("file:///b.html");
+
+    Assert.areEqual("true,false,false,true,false,false,true,false,true", silent.join(","));
+    Assert.areEqual(String.empty, OpenWebViewTests.uses(harness));
+  }
+
+  @TestMethod
+  public async letsAPageWhoseConnectionBrokeOffBeHeardAtThePersonsPressWithoutTellingItButNoSiteThatOnlyFailedToLoad(): Promise<void> {
+    const harness = await OpenWebViewTests.showUsedAsync();
+    const silent: boolean[] = [];
+    const press = (): void => {
+      harness.contents.inputInPage("mouseDown");
+      silent.push(harness.contents.isMuted);
+    };
+
+    harness.contents.show("https://example.net/player");
+    harness.contents.emit("did-fail-load", {}, -354, "ERR_CONTENT_LENGTH_MISMATCH", "https://example.net/player", true);
+    silent.push(harness.contents.isMuted);
+    press();
+    harness.contents.show("https://example.net/next");
+    silent.push(harness.contents.isMuted);
+    harness.contents.show("https://example.org/a");
+    harness.contents.showError("https://sub.example.com/failed");
+    harness.contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", "https://sub.example.com/failed", true);
+    press();
+    harness.contents.show("https://sub.example.com/failed");
+    silent.push(harness.contents.isMuted);
+
+    Assert.areEqual("true,false,false,true,true", silent.join(","));
+    Assert.areEqual(String.empty, OpenWebViewTests.uses(harness));
+  }
+
+  @TestMethod
+  public async keepsAPageSilentAfterARelayedClickUntilThePersonsOwn(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    harness.contents.debugger.replies.set("Input.dispatchMouseEvent", () => {
+      harness.contents.inputInPage("mouseDown");
+      return Promise.resolve({});
+    });
+
+    await harness.open.sendAsync(1, "Input.dispatchMouseEvent", { type: "mousePressed", x: 1, y: 1, button: "left", clickCount: 1 }, 1000);
+    const relayed = harness.contents.isMuted;
+    harness.contents.inputInPage("mouseDown");
+
+    Assert.areEqual("true,false", [relayed, harness.contents.isMuted].join(","));
+  }
+
+  @TestMethod
   public async tellsNoUseForARelayedTapOrATouchThatScrollsOrIsCancelledOrOutlivesItsPageButForALaterTap(): Promise<void> {
     const harness = await OpenWebViewTests.showUsedAsync();
     harness.contents.debugger.replies.set("Input.dispatchTouchEvent", () => {
@@ -6492,6 +6732,21 @@ export class OpenWebViewTests {
 
   private static readCookieControls(contents: FakeWebViewContents): string {
     return contents.debugger.sent.filter(t => t.method === "Network.setCookieControls").map(t => String(Reflect.get(t.params, "enableThirdPartyCookieRestriction"))).join(",");
+  }
+
+  private static async openRouterAsync(): Promise<OpenWebViewHarness> {
+    const harness = await OpenWebViewTests.createLocalHarness().startAsync();
+    harness.open.setAllowedOrigins([], true);
+    await harness.open.navigateAsync(OpenWebViewTests.ROUTER, false, undefined, true, false, true);
+    const page = { id: 1, url: OpenWebViewTests.ROUTER, resourceType: "mainFrame", ip: "192.168.1.1" };
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(harness.open, page));
+    Assert.isTrue(await harness.open.allowsResponseAsync(page));
+    harness.contents.show(OpenWebViewTests.ROUTER);
+    return harness;
+  }
+
+  private static createLocalHarness(saved: WebViewSavedSession | null = null): OpenWebViewHarness {
+    return new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", saved, true, !Object.isNull(saved), new SiteGate(), true);
   }
 
   private static async allowsAsync(open: OpenWebView, request: IWebViewRequest): Promise<boolean> {

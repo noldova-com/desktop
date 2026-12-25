@@ -26,7 +26,7 @@ export class AgentControl implements IMethodHandler {
   private readonly stop: RuntimeCommand;
   private readonly resume: RuntimeCommand;
 
-  public constructor(tools: ToolRegistry, commands: CommandRegistry, events: EventRegistry) {
+  public constructor(tools: ToolRegistry, commands: CommandRegistry, events: EventRegistry, isOffered: boolean) {
     this.tools = tools;
     this.changed = events.declare(ShellEvents.agentControlChanged);
     this.stop = new RuntimeCommand(ShellCommands.stopAgentControl.text, Resources.stopAgentControlTitle, Resources.stopAgentControlIcon, ShellCommands.stopAgentControlKey,
@@ -34,8 +34,10 @@ export class AgentControl implements IMethodHandler {
     this.resume = new RuntimeCommand(ShellCommands.resumeAgentControl.text, Resources.resumeAgentControlTitle, Resources.resumeAgentControlIcon, null,
       { handleAsync: t => AgentControl.resumeAsync(tools, t) }, null, ShellClients.mainProcess);
     this.resume.setEnabled(false);
-    commands.register(this.stop);
-    commands.register(this.resume);
+    if (isOffered) {
+      commands.register(this.stop);
+      commands.register(this.resume);
+    }
     tools.onControlChanged(() => this.report());
   }
 

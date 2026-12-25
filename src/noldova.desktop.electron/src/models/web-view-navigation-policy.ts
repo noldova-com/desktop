@@ -9,9 +9,15 @@
 export class WebViewNavigationPolicy {
   public readonly origins: readonly string[];
   public readonly permission: symbol | null;
+  public readonly opensLocal: boolean;
 
-  public constructor(origins: readonly string[], permission: symbol | null = null) {
+  public constructor(origins: readonly string[], permission: symbol | null = null, opensLocal: boolean = false) {
     this.origins = [...origins];
     this.permission = permission;
+    this.opensLocal = opensLocal;
+  }
+
+  public openingLocal(opensLocal: boolean): WebViewNavigationPolicy {
+    return opensLocal === this.opensLocal ? this : new WebViewNavigationPolicy(this.origins, this.permission, opensLocal);
   }
 }

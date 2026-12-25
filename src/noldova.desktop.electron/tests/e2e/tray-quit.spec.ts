@@ -8,7 +8,7 @@
 
 import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
@@ -72,11 +72,17 @@ async function startAgainAsync(mainProcess: MainProcessFixture): Promise<void> {
   const launch = await mainProcess.application.evaluate(() => ({ executablePath: process.execPath, argv: process.argv, workingDirectory: process.cwd(), environment: process.env }));
   const args = launch.argv.slice(1).filter(t => !PLAYWRIGHT_DEBUGGING.test(t));
   expect(args.includes(path.resolve("_build", "development-package")), `Noldova Desktop Sample's arguments name its development package: ${JSON.stringify(launch.argv)}`).toBe(true);
-  const second = spawn(launch.executablePath, args, { cwd: launch.workingDirectory, env: launch.environment, stdio: ["ignore", "ignore", "pipe"] });
+  const temporary = await mkdtemp(path.join(mainProcess.root, "second-"));
+  const second = spawn(launch.executablePath, args, {
+    cwd: launch.workingDirectory,
+    env: { ...launch.environment, TMPDIR: temporary, TEMP: temporary, TMP: temporary },
+    stdio: ["ignore", "ignore", "pipe"]
+  });
   let errors = String.empty;
   second.stderr?.setEncoding("utf8").on("data", (t: string) => errors += t);
   const ended = await new Promise<[number | null, string | null]>(resolve => second.once("close", (code, signal) => resolve([code, signal])));
   expect(ended, `The second start ended with ${JSON.stringify(ended)} and wrote: ${errors}`).toEqual([0, null]);
+  expect((await readdir(temporary)).filter(t => t.endsWith("-profile")), "The second start leaves no profile of its own.").toEqual([]);
 }
 
 async function moveOffCursorAsync(mainProcess: MainProcessFixture): Promise<void> {

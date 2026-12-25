@@ -34,6 +34,7 @@ export class FakeApplicationHost implements IApplicationHost {
   public pathFailure: Error | null = null;
   public downloads: string | null = "Downloads";
   public sessionData: string | null = "missing-session-data";
+  public temporary: string = "temporary";
   public isReady: boolean = false;
   public readonly switches: Map<string, string> = new Map();
   public readonly commandLine: ICommandLineHost = {
@@ -79,6 +80,8 @@ export class FakeApplicationHost implements IApplicationHost {
   }
 
   public getPath(name: string): string {
+    if (name === "temp")
+      return this.temporary;
     const path = name === "sessionData" ? this.sessionData : this.downloads;
     if (Object.isNull(path))
       throw new Error(`Failed to get '${name}' path`);

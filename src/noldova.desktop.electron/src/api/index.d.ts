@@ -10,6 +10,7 @@
 
 import type { SpawnSyncOptions, SpawnSyncReturns } from "node:child_process";
 import type { Stats } from "node:fs";
+import type { FileHandle } from "node:fs/promises";
 import type { Writable } from "node:stream";
 
 import type {
@@ -232,6 +233,26 @@ export declare enum WebAddressKind {
    * An unspecified address, `0.0.0.0/8` or `::`, which is never allowed.
    */
   Unspecified = "Unspecified"
+}
+
+/**
+ * Who holds an Electron profile's single-instance lock, as {@link IProfileFolderHost.findHolderAsync} finds it.
+ */
+export declare enum ProfileHolder {
+  /**
+   * No other instance: nothing answers on the lock.
+   */
+  None = "None",
+
+  /**
+   * Another instance, which answers on the lock or keeps its file open.
+   */
+  OtherInstance = "OtherInstance",
+
+  /**
+   * It can't be told, as when the profile can't be read.
+   */
+  Unknown = "Unknown"
 }
 
 /**
@@ -1246,6 +1267,81 @@ export declare class AppImageHandoff implements IUpdateHandoff {
 }
 
 /**
+ * Asks an Electron profile's folder who holds its single-instance lock and whether it takes a write: on macOS and Linux
+ * it connects to the lock's socket, and on Windows it opens the lock's file, which the instance that holds it shares with
+ * no one.
+ */
+export declare class ProfileFolderHost implements IProfileFolderHost {
+  /**
+   * @param platform The operating system, Node.js's `process.platform`.
+   * @param locks Opens the lock's file and reads the link to its socket; Node.js's own by default.
+   * @example
+   * ```ts
+   * import { ProfileFolderHost } from "@noldova/desktop.electron";
+   *
+   * export function createProfiles(): ProfileFolderHost {
+   *   return new ProfileFolderHost(process.platform);
+   * }
+   * ```
+   */
+  public constructor(platform: string, locks?: IProfileLockFiles);
+
+  public findHolderAsync(profile: string): Promise<ProfileHolder>;
+
+  public createAsync(profile: string): Promise<void>;
+
+  public tryWritingAsync(folder: string): Promise<void>;
+
+  public readFreeBytesAsync(folder: string): Promise<number>;
+
+  public removeAsync(folder: string): Promise<void>;
+}
+
+/**
+ * Ends a start that Electron refused the single-instance lock: it quits without a word when another instance answers, and
+ * otherwise shows why in a message box and quits, without ever opening the profile, which two instances must never share.
+ */
+export declare class RefusedStart {
+  /**
+   * @param app Electron's `app`.
+   * @param dialog Shows the message box.
+   * @param process The platform, the main process's own id, the system's temporary folder, and what asks the profile's folder.
+   * @param log The main process's log.
+   * @param profile The profile folder, Electron's `userData`.
+   * @example
+   * ```ts
+   * import { RefusedStart, type IApplicationHost, type IDialogHost, type IMainProcessEnvironment, type MainProcessLog } from "@noldova/desktop.electron";
+   *
+   * export function createRefused(app: IApplicationHost, dialog: IDialogHost, process: IMainProcessEnvironment, log: MainProcessLog): RefusedStart {
+   *   return new RefusedStart(app, dialog, process, log, "/home/person/.noldova/desktop/main");
+   * }
+   * ```
+   */
+  public constructor(
+    app: Pick<IApplicationHost, "exit" | "getPath" | "setPath" | "whenReady">,
+    dialog: Pick<IDialogHost, "showMessageBox">,
+    process: Pick<IMainProcessEnvironment, "platform" | "processId" | "profiles" | "temporaryFolder">,
+    log: Pick<MainProcessLog, "writeShared">,
+    profile: string);
+
+  /**
+   * Leaves the profile for an empty stand-in at once, so call it in the same step the lock was refused in, then exits with code 0 when another
+   * instance answers, and otherwise shows why the app can't start and exits with code 1.
+   *
+   * @returns A promise that settles once it's known which; the box opens after it, since an app started by its path, as in development, is ready only once the main process's entry has loaded.
+   * @example
+   * ```ts
+   * import type { RefusedStart } from "@noldova/desktop.electron";
+   *
+   * export async function endAsync(refused: RefusedStart): Promise<void> {
+   *   await refused.endAsync();
+   * }
+   * ```
+   */
+  public endAsync(): Promise<void>;
+}
+
+/**
  * The one-time move of a macOS app that names an install folder, from `/Applications/<Product>.app`, where an earlier
  * release installed it, into `/Applications/<Folder>/<Product>.app`, and the removal of the old copy and of a second copy
  * a person installed in the home folder's Applications. The data folder stays where it is.
@@ -2031,6 +2127,12 @@ export interface IMainProcessEnvironment {
   readonly diskFiles: IDiskFiles;
 
   /**
+   * Tells why Electron refused the single-instance lock: whether another instance answers on it, and whether the
+   * profile takes a write.
+   */
+  readonly profiles: IProfileFolderHost;
+
+  /**
    * Identifies processes by process id and start time, for the launch barrier and the update stop.
    */
   readonly presence: Pick<ProcessPresence, "stampAsync" | "isRunningAsync">;
@@ -2218,6 +2320,21 @@ export interface IMainProcessEnvironment {
    * ```
    */
   areWebConnectionsPartitioned(): boolean;
+
+  /**
+   * Reads which module may open addresses on this computer or its network for the person, as `ProductInfo.localAddressModule` says.
+   *
+   * @returns The module's id, or `null` when none may.
+   * @example
+   * ```ts
+   * import type { IMainProcessEnvironment } from "@noldova/desktop.electron";
+   *
+   * export function opensLocalAddresses(process: IMainProcessEnvironment, module: string): boolean {
+   *   return process.readLocalAddressModule() === module;
+   * }
+   * ```
+   */
+  readLocalAddressModule(): string | null;
 
   /**
    * Reads the `webViews.json` declarations of the app's modules from the runtime's build, so the main process opens web views only for a
@@ -2792,7 +2909,7 @@ export interface IApplicationHost {
   /**
    * Reads where a system folder is.
    *
-   * @param name The folder's name; the main process reads `downloads`, where a module's save dialog starts, and `sessionData`, which holds the web views' profiles.
+   * @param name The folder's name; the main process reads `downloads`, where a module's save dialog starts, `sessionData`, which holds the web views' profiles, and `temp`, where Chromium makes the single-instance lock's socket on macOS and Linux.
    * @returns The folder's path.
    * @throws When the system has no such folder.
    * @example
@@ -2804,7 +2921,7 @@ export interface IApplicationHost {
    * }
    * ```
    */
-  getPath(name: "downloads" | "sessionData"): string;
+  getPath(name: "downloads" | "sessionData" | "temp"): string;
 
   /**
    * Claims the single-instance lock.
@@ -3949,7 +4066,7 @@ export interface IWebViewEngine {
   /**
    * Reads a profile's session, persistent and without an HTTP cache, so every response comes from the network.
    *
-   * @param partition The profile's partition, `persist:<module>.<profile key>`.
+   * @param partition The profile's partition, `persist:<module>.<profile key>`, or without `persist:` for a session kept only in memory.
    * @returns The session; reading the same partition again returns the same profile.
    * @example
    * ```ts
@@ -4649,6 +4766,13 @@ export interface IWebViewContents {
    * @param factor The zoom as a factor, 1 for 100%.
    */
   setZoomFactor(factor: number): void;
+
+  /**
+   * Silences the page, or lets its sound be heard again; the host keeps a page silent until the person has pressed or typed something on its site in the view.
+   *
+   * @param isMuted Whether the page is silent.
+   */
+  setAudioMuted(isMuted: boolean): void;
 
   /**
    * Starts a search of the page's text, or steps through the matches of the running one; the result comes in `found-in-page` events.
@@ -5672,6 +5796,12 @@ export interface IWebViewRequest {
    * The frame that asked, which for a `subFrame` load is the frame that navigates; `null` once it is gone.
    */
   readonly frame?: IWebViewFrame | null;
+
+  /**
+   * The origin that sent the request, such as `https://example.com`, or `null` as a text for one without an origin of its own. It stays the
+   * same across redirects, and is left out for a request the browser started itself.
+   */
+  readonly initiatorOrigin?: string;
 
   /**
    * Its headers, once they are known.
@@ -7486,6 +7616,130 @@ export interface IPathCommandFiles {
    * ```
    */
   symlink(target: string, link: string): Promise<void>;
+}
+
+/**
+ * How {@link ProfileFolderHost} reaches a profile's single-instance lock, as Node.js's `fs/promises` provides it.
+ */
+export interface IProfileLockFiles {
+  /**
+   * Opens the lock's file on Windows.
+   *
+   * @param file The file.
+   * @param flags How to open it.
+   * @returns A promise of the open file; rejects with code `EBUSY` while another instance holds it.
+   * @example
+   * ```ts
+   * import type { IProfileLockFiles } from "@noldova/desktop.electron";
+   *
+   * export async function openAsync(locks: IProfileLockFiles, file: string): Promise<void> {
+   *   await (await locks.open(file, "r+")).close();
+   * }
+   * ```
+   */
+  open(file: string, flags: string): Promise<Pick<FileHandle, "close">>;
+
+  /**
+   * Reads where the link to the lock's socket points, on macOS and Linux.
+   *
+   * @param link The link.
+   * @returns A promise of the socket's path; rejects with code `ENOENT` when no instance holds the lock.
+   * @example
+   * ```ts
+   * import type { IProfileLockFiles } from "@noldova/desktop.electron";
+   *
+   * export function socketAsync(locks: IProfileLockFiles): Promise<string> {
+   *   return locks.readlink("/home/person/.noldova/desktop/main/SingletonSocket");
+   * }
+   * ```
+   */
+  readlink(link: string): Promise<string>;
+}
+
+/**
+ * What the main process asks of an Electron profile's folder once Electron refused its single-instance lock, for
+ * {@link RefusedStart}.
+ */
+export interface IProfileFolderHost {
+  /**
+   * Finds whether another instance holds the profile's lock.
+   *
+   * @param profile The profile folder.
+   * @returns A promise of who holds it; it never rejects.
+   * @example
+   * ```ts
+   * import { ProfileHolder, type IProfileFolderHost } from "@noldova/desktop.electron";
+   *
+   * export async function isOpenAsync(profiles: IProfileFolderHost, profile: string): Promise<boolean> {
+   *   return await profiles.findHolderAsync(profile) === ProfileHolder.OtherInstance;
+   * }
+   * ```
+   */
+  findHolderAsync(profile: string): Promise<ProfileHolder>;
+
+  /**
+   * Creates the profile folder when it is missing.
+   *
+   * @param profile The profile folder.
+   * @returns A promise that rejects with the system's error when the folder can't be created.
+   * @example
+   * ```ts
+   * import type { IProfileFolderHost } from "@noldova/desktop.electron";
+   *
+   * export function createAsync(profiles: IProfileFolderHost): Promise<void> {
+   *   return profiles.createAsync("/home/person/.noldova/desktop/main");
+   * }
+   * ```
+   */
+  createAsync(profile: string): Promise<void>;
+
+  /**
+   * Writes a small file in a folder and removes it.
+   *
+   * @param folder The profile folder, or the temporary folder, where the lock's socket goes on macOS and Linux.
+   * @returns A promise that rejects with the system's error when the file can't be written.
+   * @example
+   * ```ts
+   * import type { IProfileFolderHost } from "@noldova/desktop.electron";
+   *
+   * export function isWritableAsync(profiles: IProfileFolderHost, folder: string): Promise<boolean> {
+   *   return profiles.tryWritingAsync(folder).then(() => true, () => false);
+   * }
+   * ```
+   */
+  tryWritingAsync(folder: string): Promise<void>;
+
+  /**
+   * Reads how much room a folder's drive has.
+   *
+   * @param folder The folder, which may be missing.
+   * @returns A promise of the free bytes.
+   * @example
+   * ```ts
+   * import type { IProfileFolderHost } from "@noldova/desktop.electron";
+   *
+   * export async function hasRoomAsync(profiles: IProfileFolderHost, folder: string): Promise<boolean> {
+   *   return await profiles.readFreeBytesAsync(folder) > 100_000_000;
+   * }
+   * ```
+   */
+  readFreeBytesAsync(folder: string): Promise<number>;
+
+  /**
+   * Removes a file, or a folder with all it holds, and ignores a failure.
+   *
+   * @param folder The file or the folder.
+   * @returns A promise that never rejects.
+   * @example
+   * ```ts
+   * import type { IProfileFolderHost } from "@noldova/desktop.electron";
+   *
+   * export function forgetAsync(profiles: IProfileFolderHost, standIn: string): Promise<void> {
+   *   return profiles.removeAsync(standIn);
+   * }
+   * ```
+   */
+  removeAsync(folder: string): Promise<void>;
 }
 
 /**
@@ -9653,6 +9907,9 @@ export declare class MainProcess {
    * @param isManyWindows Whether the app opens more than one window, as the build's `desktop.product.manyWindows` says and
    * `ProductInfo.isManyWindows` reads it; false when left out, and the app then keeps one window, offers no New Window and keeps no
    * `window-list.json`, and launching it again brings that window forward.
+   * @param offersAgentControl Whether the app offers Stop agents and Resume agents, true for an app that names a permissions module,
+   * as `ProductInfo.permissionsModule` reads it; true when left out. When false, the tray menu leaves the `agents` item out, listed or
+   * not, and the main process neither takes the stop key system-wide nor lists it among the app's shortcuts.
    * @returns Settles once the main process has started, before Electron is ready; it rejects when the data folder can't be used.
    * @example
    * ```ts
@@ -9688,7 +9945,8 @@ export declare class MainProcess {
     createUpdater: (installation: Installation, feed: string, logsFolder: string, log: (text: string) => void) => IUpdateSetup | null,
     createUpdateLock: (installation: Installation, log: (text: string) => void) => IUpdateCheckLock,
     tray?: readonly ProductTrayItem[] | null,
-    isManyWindows?: boolean): Promise<void>;
+    isManyWindows?: boolean,
+    offersAgentControl?: boolean): Promise<void>;
 }
 
 /**
@@ -10381,6 +10639,21 @@ export declare class WebViewOriginCheck {
    * ```
    */
   public static isSiteOrigin(text: string): boolean;
+
+  /**
+   * Finds the origin of an address on this computer or its network: one whose host is a loopback or private IP address, or a loopback name
+   * such as `localhost`. A link-local or unspecified address has none, nor has any other name, whatever it resolves to.
+   *
+   * @param url The address; a WebSocket's counts as the `http:` or `https:` one of its host and port.
+   * @returns The origin, or `null` when the address isn't such a one.
+   * @example
+   * ```ts
+   * import { WebViewOriginCheck } from "@noldova/desktop.electron";
+   *
+   * export const origin: string | null = new WebViewOriginCheck().findLocalOrigin("http://192.168.1.1/login");
+   * ```
+   */
+  public findLocalOrigin(url: string): string | null;
 
   /**
    * The address checks, for any request of the view's profile: a subresource on a public origin, a `data:` or a `blob:` address passes

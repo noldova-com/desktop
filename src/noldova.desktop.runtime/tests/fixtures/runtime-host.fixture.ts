@@ -50,13 +50,15 @@ export class RuntimeHostFixture implements AsyncDisposable {
   ].join("\n");
 
   private readonly connections: RawConnectionFixture[] = [];
+  private readonly permissionsModule: string | null;
   private currentHost: RuntimeHost | null = null;
 
   public readonly root: string;
   public readonly dataDirectory: DataDirectory;
 
-  private constructor(root: string) {
+  private constructor(root: string, permissionsModule: string | null) {
     this.root = root;
+    this.permissionsModule = permissionsModule;
     this.dataDirectory = new DataDirectory(path.join(root, "data"));
   }
 
@@ -66,8 +68,8 @@ export class RuntimeHostFixture implements AsyncDisposable {
     return this.currentHost;
   }
 
-  public static async createAsync(): Promise<RuntimeHostFixture> {
-    return new RuntimeHostFixture((await SocketFolderFixture.createAsync("nol-host-")).path);
+  public static async createAsync(permissionsModule: string | null = null): Promise<RuntimeHostFixture> {
+    return new RuntimeHostFixture((await SocketFolderFixture.createAsync("nol-host-")).path, permissionsModule);
   }
 
   public async startAsync(idleGraceMilliseconds: number = 30_000, declarationsFile?: string, takeoverMilliseconds?: number,
@@ -76,7 +78,7 @@ export class RuntimeHostFixture implements AsyncDisposable {
     settingsSource: DataDirectory | null = null): Promise<RuntimeHost> {
     const declared = Object.isUndefined(declarationsFile) ? await this.writeNoModulesAsync() : declarationsFile;
     const options = new RuntimeOptions(this.dataDirectory, idleGraceMilliseconds, serverSettings, declared, startLogName, takeoverMilliseconds, installationFolder, launchTimeoutMilliseconds,
-      settingsSource);
+      settingsSource, this.permissionsModule);
     this.currentHost = await RuntimeHost.startAsync(options, process.platform, environment, presence);
     return this.currentHost;
   }
@@ -241,8 +243,8 @@ export class RuntimeHostFixture implements AsyncDisposable {
     ].join("\n");
   }
 
-  public static async runAsync(test: (fixture: RuntimeHostFixture) => Promise<void>): Promise<void> {
-    await using fixture = await RuntimeHostFixture.createAsync();
+  public static async runAsync(test: (fixture: RuntimeHostFixture) => Promise<void>, permissionsModule: string | null = null): Promise<void> {
+    await using fixture = await RuntimeHostFixture.createAsync(permissionsModule);
     await test(fixture);
   }
 

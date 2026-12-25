@@ -185,6 +185,7 @@ Use `onSessionEnded` to release anything already held.
   An `onResumed` listener that stops agent control again ends the resume there: the later `onResumed` listeners don't hear it, so none of them shows agent control running while it's stopped, and they hear only the next resume, once.
   A listener disposed by an earlier listener of the same event doesn't hear it.
 - Noldova Desktop registers the commands `desktop.stopAgentControl`, with the default key `Ctrl+Shift+Period`, and `desktop.resumeAgentControl`, and shows the first in the tray; the stop key is among the app's shortcuts that a part's context gives, as [MODULES.md](MODULES.md#the-apps-own-windows-and-keys) says.
+  An app that names no permissions module, as [PERMISSIONS.md](PERMISSIONS.md#answering) says, registers neither, and a part of it that calls `stopAll` offers its own way to resume.
   Only the app's main process, for its window and its tray, runs `desktop.resumeAgentControl`: from any other client, such as the command line, it fails with `Unauthorized`, and `desktop.commands` leaves it out of that client's list, while anyone may stop.
   The check rests on the client kind each connection names in its handshake, so like the token it keeps out other clients, not other programs running as the same person, as [RUNTIME.md](RUNTIME.md#endpoint-and-authentication) says.
 - Agents act while any agent session is open, from `openSession` until its `end`.

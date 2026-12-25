@@ -23,7 +23,7 @@ The window part reaches its views through `context.webViews`.
 | `handle.mount(host)` | Puts the view in the part's element, which it fills, so that element is positioned, such as with `position: relative`; views mounted in one element lie over each other, and mounting a view in another element moves it there. |
 | `handle.show()`, `handle.hide()` | Shows or hides the view, at once; showing it hides the pane's other views, and the host also hides it while its pane is hidden, with its tab, in the frame that draws the tab chosen next ([WINDOW.md](WINDOW.md#workspace)). |
 | `handle.openLayerAsync(load)` | Shows the part's component over the live view, in the view's [layer](#layers-over-a-view); returns `{ componentRef, closed, close() }`. |
-| `handle.navigateAsync(url, { isOpening, countsAsPress, keepsAsking })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin. An address overtaken by a later one that has loaded loads nothing and returns `Started`. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. `countsAsPress`, optional too, says that the person asked for the address, for a [file](#who-decides-on-a-download) it leads to and for [what the person allowed](#asking-the-person-for-a-page). `keepsAsking`, optional as well, says that what the person allowed [doesn't count yet](#asking-the-person-for-a-page). |
+| `handle.navigateAsync(url, { isOpening, countsAsPress, keepsAsking, opensLocal })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin. An address overtaken by a later one that has loaded loads nothing and returns `Started`. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. `countsAsPress`, optional too, says that the person asked for the address, for a [file](#who-decides-on-a-download) it leads to and for [what the person allowed](#asking-the-person-for-a-page). `keepsAsking`, optional as well, says that what the person allowed [doesn't count yet](#asking-the-person-for-a-page). `opensLocal`, also optional, says that the person opened this very address, which may then be [on this computer or its network](#a-local-address-the-person-opens). |
 | `handle.goBackAsync()`, `handle.goForwardAsync()`, `handle.reloadAsync()`, `handle.stopAsync()` | Move through the view's history, reload or stop it; returns `Started`, `Refused` with the origin, or `NoHistory`. |
 | `handle.isFullScreen`, `handle.leaveFullScreenAsync()` | Tells whether the view's page is in [full screen](#full-screen), and ends it; does nothing when it isn't. |
 | `handle.setDownloadsAsync(choice)` | Changes what the host does with the files the view's page [downloads](#downloads). |
@@ -356,6 +356,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `PermissionRequested` | A page wants something the person decides on, as [Asking the person for a page](#asking-the-person-for-a-page) says: the question's `id`, the page's `origin`, the `permissions` it asks for, `fromPress`, whether the person had just pressed in the page, and `canRemember`, whether an `Allow` is remembered; only the window part gets it. |
 | `PermissionSettled` | The `id` of a question that ended without the person's answer; only the window part gets it. |
 | `PermissionUsed` | A page got what the person allowed earlier, without a question: the page's `origin` and the `permissions` it got; only the window part gets it. |
+| `FilesGiven` | A page got the files or the folder the person chose or dropped on it: only the page's `origin`, never which files or how many; only the window part gets it. |
 | `NewWindowRequested` | A new-window request the module takes, as [New windows](#new-windows) says: the address, `hadRecentInput`, `origin`, `disposition`, `fromPress` and `fromLink`. |
 
 ### A link the person pressed
@@ -684,6 +685,12 @@ A module whose `webViews.json` has `"browser": { "name": "SampleBrowser", "versi
 - The engine keeps the user agent of pop-ups and of scripts in shared workers once for the whole app.
   So in an app where several modules open web views and one of them names a browser, the pop-ups and shared workers of all of them present the browser named by the module that last opened a view; everything else keeps to its own module's.
 
+`navigator.languages` holds the app's language and then the system's preferred ones, in pages, frames and workers alike.
+On Linux, where the system names no language, as with the locale `C.UTF-8`, `C` or `POSIX`, a page gets `en-US` and `en`, as in other Chromium browsers.
+The engine would list such a locale as a language, such as `c`, so the main process sets `LANGUAGE` to `en_US` for itself then, once its launch settings hold the environment for the runtime.
+It keeps the earlier value in `NOLDOVA_DESKTOP_EARLIER_LANGUAGE`, and an app started from it, such as after an update, puts that value back before its own launch settings, so the runtime and the terminals never get the change.
+A stated limit: a locale with a modifier, such as `sr_RS@latin`, `de_DE@euro` or `ca_ES@valencia`, still adds a name that is no language tag, such as `sr-RS@latin`, beside `sr-RS` and `sr` (#1341).
+
 The client hints, `Sec-CH-UA` and the headers beside it and `navigator.userAgentData`, come from the engine and are the same with and without a named browser, as measured on Linux, macOS and Windows with Chromium 156:
 
 | Hint | What it says |
@@ -752,7 +759,7 @@ Without it the module is told nothing and the question is refused.
   While input the runtime part sent is still on its way, the host can't tell the person's apart and counts neither, so a later press tells it.
 - A page without an `http:` or `https:` origin, an error page and a stopped page tell nothing.
   An origin whose host ends in a dot, such as `https://example.com.`, is its own site, and `findStoredSitesAsync` takes it as it comes.
-- The host keeps no list of these sites; what the module keeps of them is its own choice.
+- The host remembers the hosts of these sites only while the view is open, for [its sound](#the-hosts-defaults), and writes them nowhere; what the module keeps of them is its own choice.
 - `findStoredSitesAsync(profileKey, origins)` answers which of the sites it names still store something in the profile, in the order given, and no cookie's name or value.
   The origins are written as `clearSiteDataAsync` takes them, 1 to 100 a call.
   An app that gives its views its own engine answers it as `Unavailable` while its session has no `openStorageReader`.
@@ -932,6 +939,7 @@ Without it, the host refuses every file chooser and every dropped file, as [its 
 - A page gets a file only through the person's own choice, drop or paste, never through anything an agent sends.
   A file chooser opens only on the person's own new press in the view within the last 5 seconds: not on a script's call, a key held down, or input a tool sends.
   One press opens one chooser, and a pop-up's page gets none.
+  Another press on a field whose chooser is open, such as a double click, does nothing and isn't told as refused.
 - The system's window for choosing files opens over the app's window, one at a time for a window, and offers what the page asks for: one file or several, or a folder, and the kinds of files its `accept` names, with "All files" beside them.
   When the page names a kind the host doesn't know, the window offers every file.
 - The page gets the files' names and content, never where they are on the disk; a folder's files also have their places inside it.
@@ -942,6 +950,8 @@ Without it, the host refuses every file chooser and every dropped file, as [its 
 - After the choice the host checks again: the page gets nothing when the view closed, an agent took control, the page moved on, or its field asks for something else by then.
   The system's window stays open when its view closes, since the engine can't close it; its choice then reaches no page, and the app's other file windows wait until the person closes it.
 - When the person cancels, the field keeps what it had, and the page gets the `cancel` event.
+- Once a page has what the person chose or dropped, the view raises `FilesGiven`, once for each choice or drop, so the module can take away a line that says the page got nothing.
+  A cancel, a refused chooser and a refused drop raise none.
 - A dropped file reaches the page, in all of its frames, unless an agent controls the view.
   A dropped folder never does: the view raises `RequestRefused` with `droppedFolder`, and the module tells the person to use the page's own button for folders.
 - While an agent controls the view, a file chooser and a dropped file are refused as in a view that takes none, with `RequestRefused` and `fileChooser`.
@@ -1013,6 +1023,13 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   While the person drags a file over the page, the pointer shows that it can't be dropped, and the page isn't told of it.
   A drag that starts in the same frame of the page is the page's own and goes through, also when it carries a picture as a file, and so does a picture the person pastes.
   The host refuses every drop it can, but an app shouldn't count on this refusal as a protection.
+- A page plays no sound before the person has pressed or typed something on its site in the view, as in an ordinary browser; a video without sound still starts by itself.
+  The engine refuses such a sound, as `NotAllowedError`, until the page has had a press or a key.
+  An agent's click counts as one for the engine, so the host also keeps the page silent until the person's own: then a page may believe it plays, but nothing is heard.
+  Which input is the person's own is judged as [Sites the person uses](#sites-the-person-uses) says, whether or not the module asks to be told.
+  A page whose connection broke off after it showed counts too.
+  The site's other pages in the same view aren't silenced again, but the engine may still want a press on each.
+  A page's pop-up goes by the same list of sites as its view, so one of the site the person pressed on is heard at once, and one of another site isn't.
 - The origin check runs on every navigation, whoever starts it, history and redirects included, and on every request of the profile, of every kind.
   By default a page or frame may navigate only to one of the view's allowed origins.
   Passing `true` as the third argument to `setAllowedOriginsAsync` also permits public HTTP and HTTPS pages in that view alone, the frames in its pages and their `wss:` WebSockets to public sites included, since a page such as a shop's takes its payment or sign-in frame from another site.
@@ -1033,7 +1050,7 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   If the runtime disconnects, each view returns to its explicit list until the runtime grants public navigation again.
   The module must wait for the restricted call to succeed before an agent acts.
   If the call fails, block the action.
-  An address on the machine itself or its local network passes only when the allowed origins name it exactly, and the module takes such origins only from the app's settings.
+  An address on the machine itself or its local network passes only when the allowed origins name it exactly, and the module takes such origins only from the app's settings; in an app that is a browser, also when [the person opens it](#a-local-address-the-person-opens).
 - Every request of the profile, of every kind, a page's own navigation, a frame, a fetch and a WebSocket's handshake included, is also judged by the addresses its host resolves to through the view's profile, before it is sent.
   When one of them is loopback, private, link-local or unspecified, the request passes only when its host is that address or a loopback name, or its origin is one of the app's local entries, and the allowed origins name it exactly; so an allowed public name that the profile resolves to such an address when the request starts is refused, and its server sees no WebSocket upgrade.
 - Every response of the profile, including redirects and same-origin icons, is judged again by the same rule once its headers arrive, by the address the engine connected to, and is refused before the page reads any of it; a refused page or frame shows the not-allowed page, as at the start.
@@ -1051,6 +1068,61 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   The runtime sends those ports to the main process on each change, and gives a tool endpoint's address to anyone only after the main process has acknowledged its port; it takes a port off the list only after its endpoint has closed.
   A runtime endpoint on a Unix socket has no port, and a view can't reach a socket, so it isn't listed.
 - The app's shortcuts reach the window when the person presses them in a view, and the keys the module declares reach its window part, as [Keys from a view](#keys-from-a-view) says.
+
+### A local address the person opens
+
+In an app that is a web browser, an address on this computer or its network opens when the person opens it, without a place in the allowed origins.
+A page from the internet still can't reach it.
+
+- It holds only for the module the app names as its `browserModule` ([BUILD.md](BUILD.md)), in an app that names no `permissionsModule`, so one without agents, and only in a view open to public pages.
+  The host checks this itself; in every other app the allowed origins alone decide.
+- The window part says so with `handle.navigateAsync(url, { opensLocal: true })`, for an address the person typed, a bookmark or a history row.
+  Back, Forward and Reload from the window part count too, for the address in the view's history.
+  An address a refused redirect led to never comes into the history, so they don't open it.
+  This rests on the engine, so a move to a new Electron also runs `web-view-local.spec.ts` on macOS and Windows, which a pull request's checks don't.
+  A navigation from the runtime part and a restored session never do, so a kept session whose page is a local one isn't restored.
+- It counts for IP addresses and for `localhost` and the names under it, never for another name, a link-local or unspecified address, or a port of the app's own endpoints.
+- It counts for that one load, and then for the page it shows: the page, with its frames and workers of the same origin, may load from that origin and move within it, until the view shows another site.
+  The host goes by the origin that sent a request, not by the page the view shows, so a page that is being left gets nothing from it, and neither does a frame from another site, another port of the same host or a pop-up.
+- A redirect stays within the origin; only the person's own load may also go from `http:` to `https:` on the same host, as many routers do.
+  A redirect from an internet address to a local one is refused, also when the person typed the first.
+- The view keeps nothing of it in its allowed origins, and it ends when the view returns to its list.
+
+## Sign-ins the system protects
+
+The engine encrypts what sites save, such as sign-ins, with a key the system keeps: in the Keychain on macOS, in the desktop's keyring on Linux.
+A start can fail to get that key, as when the keyring stays locked, the person refuses it, or no keyring runs.
+Noldova Desktop then sees to two things, for every app with web views; no module has a part in it, and an agent can't choose.
+
+**A start never costs a person their saved sign-ins.**
+
+- Where a profile holds sign-ins that a protected key encrypted, the main process waits for that key before the profile's first session opens, however long the person takes.
+  Where this start can't open them, the profile's sites open in a temporary session, which is only in memory.
+  A profile without such sign-ins waits for nothing and opens as always.
+- The choice is made once for each profile and start, and it holds for all its views, pop-ups and restored views.
+  A key that comes later counts from the next start.
+- In a temporary session, sites know nothing of the person and keep nothing after the start.
+  Their other saved data, such as local storage, is away for that start too, and comes back with the next start that gets the key.
+  The permissions the person gave sites hold and are saved as always, and the kept sessions of views stay as they are.
+- `clearSiteDataAsync` and `findStoredSitesAsync` fail with `Unavailable` there, since they'd have to open the kept session.
+  Clearing the whole profile empties both sessions, and the next start is a usual one again, also without a key.
+- On Windows the engine makes a new key where the old one is lost, so there is no temporary session.
+  A keyring or Keychain that was reset has a new key too, and what the old one protected is lost.
+
+**A line above the page says what the person has to know.**
+
+- **Saved sign-ins can't be used:** the line shows at every start with a temporary session, with the first site it opens.
+- **New sign-ins aren't protected,** only on Linux, where the engine uses a fixed key without the keyring's: the line shows with the first site that a view opens in a start, once the keyring has answered.
+  It tells two cases apart: a keyring runs but gave no key, or none runs.
+  The main process goes by whether the keyring's name has an owner on the session bus, asked with `gdbus`; where it can't ask, a desktop that comes with a keyring counts as one that is locked, and another as one without a keyring.
+  Each case shows once, not at every start: the device state keeps the case last seen, and the line shows again only after the case has changed.
+- The line takes its height from the page and gives it back when the person closes it, and it doesn't show over a page in full screen.
+- A person who starts the app with `--password-store=basic` chose to use no keyring, so nothing is said of new sign-ins.
+  Sign-ins that a keyring protected before can't be used in such a start, and the line says so; they open again in a start without the switch.
+  An app's real-app tests on Linux start with it, so that the line doesn't change what they measure.
+
+On Linux the app starts with the engine's feature `DbusSecretPortal` off: the engine would ask the desktop's portal for a second key it doesn't encrypt with, and a person who cancelled the keyring's dialog would get a second one.
+The feature stays off at an engine upgrade too: once an engine encrypts with the portal's key, turning it off loses what that key protects.
 
 ## Sites while the sandbox is off
 

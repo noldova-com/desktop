@@ -117,6 +117,7 @@ export class Resources {
   public static readonly webViewMenuActChannel: string = "desktop:webViewMenuAct";
   public static readonly webViewFindChannel: string = "desktop:webViewFind";
   public static readonly webViewZoomMode: string = "isolated";
+  public static readonly webViewAutoplayPolicy: "document-user-activation-required" = "document-user-activation-required";
   public static readonly webViewZoomMinimum: number = 0.25;
   public static readonly webViewZoomMaximum: number = 5;
   public static readonly webViewFindTimeout: number = 10_000;
@@ -454,7 +455,12 @@ export class Resources {
   public static readonly webViewFormTimeout: number = 1000;
   public static readonly webViewSessionsFolderRemoval: RmOptions = { recursive: true, force: true, maxRetries: 10, retryDelay: 50 };
   public static readonly sessionDataPath: "sessionData" = "sessionData";
+  public static readonly temporaryPath: "temp" = "temp";
   public static readonly partitionsFolder: string = "Partitions";
+  public static readonly markField: string = "mark";
+  public static readonly networkFolder: string = "Network";
+  public static readonly cookiesFile: string = "Cookies";
+  public static readonly cookieMarksQuery: string = "SELECT DISTINCT CAST(substr(encrypted_value, 1, 3) AS TEXT) AS mark FROM cookies WHERE is_persistent = 1 AND length(encrypted_value) > 0";
   public static readonly entriesField: string = "entries";
   public static readonly indexField: string = "index";
   public static readonly scrollField: string = "scroll";
@@ -582,6 +588,15 @@ export class Resources {
   public static readonly webViewDownloadHeldName: string = "waiting";
   public static readonly webViewDownloadRoomFloor: number = 1024 * 1024;
   public static readonly fullDiskErrorCode: string = "ENOSPC";
+  public static readonly fullDiskErrorCodes: readonly string[] = ["EDQUOT", "ENOSPC"];
+  public static readonly fullQuotaErrorCode: string = "EDQUOT";
+  public static readonly readOnlyErrorCode: string = "EROFS";
+  public static readonly startSpaceBytes: number = 100_000_000;
+  public static readonly profileSocketLink: string = "SingletonSocket";
+  public static readonly windowsProfileLockFile: string = "lockfile";
+  public static readonly profileHeldCodes: readonly string[] = ["EBUSY"];
+  public static readonly profileFreeCodes: readonly string[] = ["ENOENT", "ENOTDIR", "ECONNREFUSED"];
+  public static readonly connectEvent: string = "connect";
   public static readonly windowsZoneStream: string = ":Zone.Identifier";
   public static readonly otherDriveErrorCode: string = "EXDEV";
   public static readonly webViewDownloadFolderPrefix: string = ".download-";
@@ -751,8 +766,13 @@ export class Resources {
     if (!event.isTrusted || !event.dataTransfer?.types.includes("Files") || isOwn())
       return;
     const hasFolder = event.type === "drop" && [...event.dataTransfer.items].some(t => t.webkitGetAsEntry()?.isDirectory);
-    if (globalThis.noldovaTakesFiles === true && !hasFolder)
+    if (globalThis.noldovaTakesFiles === true && !hasFolder) {
+      if (event.type === "drop" && event.dataTransfer.files.length > 0 && globalThis.noldovaGivenAt !== event.timeStamp) {
+        globalThis.noldovaGivenAt = event.timeStamp;
+        globalThis.noldovaNoteFile?.("filesGiven");
+      }
       return;
+    }
     event.preventDefault();
     event.stopImmediatePropagation();
     event.dataTransfer.dropEffect = "none";
@@ -843,6 +863,7 @@ export class Resources {
   public static readonly systemPermissionRequest: string = "systemPermission";
   public static readonly fileChooserRequest: string = "fileChooser";
   public static readonly droppedFolderRequest: string = "droppedFolder";
+  public static readonly filesGivenNote: string = "filesGiven";
   public static readonly folderWithoutSiteRequest: string = "folderWithoutSite";
   public static readonly authenticationRequest: string = "authentication";
   public static readonly certificateRequest: string = "certificate";
@@ -1191,6 +1212,7 @@ export class Resources {
   public static readonly windowsField: string = "windows";
   public static readonly trayCloseHintKey: string = "trayCloseHintShown";
   public static readonly trayIconStateKey: string = "trayIcon";
+  public static readonly keyringStateKey: string = "keyring";
   public static readonly fileNameParameter: string = "fileName";
   public static readonly executablePathParameter: string = "executablePath";
   public static readonly temporarySuffix: string = ".tmp";
@@ -1220,6 +1242,9 @@ export class Resources {
   public static readonly mouseDownType: string = "mouseDown";
   public static readonly spellingTextLimit: number = 100;
   public static readonly languageTagPattern: RegExp = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/;
+  public static readonly languageVariable: string = "LANGUAGE";
+  public static readonly unnamedLanguage: string = "en_US";
+  public static readonly earlierLanguageVariable: string = "NOLDOVA_DESKTOP_EARLIER_LANGUAGE";
   public static readonly dictionaryFilePattern: RegExp = /^[A-Za-z0-9-]+\.bdic$/;
   public static readonly dictionaryWordPattern: RegExp = /^\S{1,100}$/u;
   public static readonly urlSeparator: string = "/";
@@ -1234,6 +1259,12 @@ export class Resources {
   public static readonly macWindowRestorationDefaults: Readonly<Record<string, boolean>> = { ApplePersistenceIgnoreState: true };
   public static readonly linuxPlatform: string = "linux";
   public static readonly unprotectedStorageBackends: readonly string[] = ["basic_text", "unknown"];
+  public static readonly secretServiceName: string = "org.freedesktop.secrets";
+  public static readonly keyringBusNames: ReadonlyMap<string, string> = new Map([
+    ["gnome_libsecret", Resources.secretServiceName], ["kwallet", "org.kde.kwalletd"], ["kwallet5", "org.kde.kwalletd5"], ["kwallet6", "org.kde.kwalletd6"]
+  ]);
+  public static readonly passwordStoreSwitch: string = "password-store";
+  public static readonly noPasswordStore: string = "basic";
   public static readonly storageProbeText: string = "probe";
   public static readonly fixedKeyMark: string = "v10";
   public static readonly secretKeyFile: string = "Local State";
@@ -1306,6 +1337,8 @@ export class Resources {
   public static readonly installerArguments: readonly string[] = ["--updated", "/S", "--force-run"];
   public static readonly mainProcessFileSuffix: string = ".desktop";
   public static readonly enableFeaturesSwitch: string = "enable-features";
+  public static readonly disableFeaturesSwitch: string = "disable-features";
+  public static readonly secretPortalFeature: string = "DbusSecretPortal";
   public static readonly noSandboxSwitch: string = "no-sandbox";
   public static readonly openSitesSwitch: string = "open-sites-without-sandbox";
   public static readonly ozonePlatformSwitch: string = "ozone-platform";
@@ -1479,7 +1512,8 @@ export class Resources {
     allowRunningInsecureContent: false,
     navigateOnDragDrop: false,
     safeDialogs: true,
-    experimentalFeatures: false
+    experimentalFeatures: false,
+    autoplayPolicy: Resources.webViewAutoplayPolicy
   };
   public static readonly popUpAddressLimit: number = 1_000;
   public static readonly popUpAddressTextLimit: number = 256 * 1024;
@@ -1744,6 +1778,10 @@ export class Resources {
   public static readonly programTimeout: number = 5000;
   public static readonly programOutputLimit: number = 65536;
   public static readonly gdbusPath: string = "/usr/bin/gdbus";
+  public static readonly busOwnerQueryArguments: readonly string[] = [
+    "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus", "--method", "org.freedesktop.DBus.NameHasOwner"
+  ];
+  public static readonly busNameUnowned: string = "(false,)";
   public static readonly trayHostQueryArguments: readonly string[] = [
     "call", "--session", "--dest", "org.kde.StatusNotifierWatcher", "--object-path", "/StatusNotifierWatcher",
     "--method", "org.freedesktop.DBus.Properties.Get", "org.kde.StatusNotifierWatcher", "IsStatusNotifierHostRegistered"
@@ -2485,6 +2523,14 @@ export class Resources {
     return `${windowId} ${press}`;
   }
 
+  public static formatWebViewProfileTemporary(module: string): string {
+    return `The sites of module "${module}" open without their saved sign-ins, which this start can't decrypt. Nothing they save is kept.`;
+  }
+
+  public static formatWebViewCookiesUnread(module: string, cause: string): string {
+    return `The cookies of module "${module}" can't be read, so they count as protected: ${cause}`;
+  }
+
   public static formatWebViewPartition(module: string, profileKey: string): string {
     return `${Resources.webViewPartitionPrefix}${module}${Resources.webViewPartitionSeparator}${profileKey}`;
   }
@@ -3107,6 +3153,59 @@ export class Resources {
 
   public static formatSingleInstanceLockRefused(processId: number): string {
     return `Another main process owns this data directory, so this one (${processId}) quits and asks that one to show its window.`;
+  }
+
+  public static get startRefused(): string {
+    return `${Resources.applicationName} could not start`;
+  }
+
+  public static formatStartWithoutLockRefused(detail: string): string {
+    return `Electron refused the single-instance lock and no other main process answers, so this one shows why and quits: ${detail}`;
+  }
+
+  public static formatStartOnFullDisk(folder: string, needed: number, free: number): string {
+    return `The disk is full. The drive with ${folder} needs at least ${Resources.formatWholeMegabytes(Math.ceil(needed / Resources.bytesPerMegabyte))} free, `
+      + `and it has ${Resources.formatWholeMegabytes(Math.floor(free / Resources.bytesPerMegabyte))} now.`
+      + ` Free up some space, then open ${Resources.applicationName} again.`;
+  }
+
+  public static formatStartOnFullQuota(folder: string): string {
+    return `Your space on the drive with ${folder} is used up. Free up some space, then open ${Resources.applicationName} again.`;
+  }
+
+  public static formatStartOnReadOnlyDrive(folder: string): string {
+    return `The drive with ${folder} is read-only. Allow changes on the drive, then open ${Resources.applicationName} again.`;
+  }
+
+  public static formatStartWithoutFolder(folder: string): string {
+    return `The folder ${folder} is missing. Create it, then open ${Resources.applicationName} again.`;
+  }
+
+  public static formatStartWithoutPermission(folder: string): string {
+    return `${Resources.applicationName} has no permission to write in ${folder}. Allow it to write there, then open ${Resources.applicationName} again.`;
+  }
+
+  public static formatStartWithoutWriting(folder: string, reason: string): string {
+    return `${Resources.applicationName} couldn't write in ${folder}.`
+      + ` Make the folder writable, then open ${Resources.applicationName} again. The system's reason: ${reason}`;
+  }
+
+  public static formatProfileHolderUnknown(folder: string): string {
+    return `It couldn't be told whether ${Resources.applicationName} is already open with ${folder}.`
+      + ` Quit any open ${Resources.applicationName}, then open it again.`;
+  }
+
+  public static formatProfileLockRefused(folder: string): string {
+    return `The system didn't let ${Resources.applicationName} lock ${folder}, though no other ${Resources.applicationName} has it open.`
+      + ` Open ${Resources.applicationName} again.`;
+  }
+
+  public static formatProfileTestName(id: string): string {
+    return `write-test-${id}`;
+  }
+
+  public static formatStandInProfileName(processId: number, id: string): string {
+    return `noldova-desktop-${processId}-${id}-profile`;
   }
 
   public static formatMainProcessLogUnavailable(reason: string): string {
