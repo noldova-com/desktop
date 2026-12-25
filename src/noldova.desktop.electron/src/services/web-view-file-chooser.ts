@@ -16,13 +16,15 @@ import { Resources } from "../resources.js";
 export class WebViewFileChooser {
   private readonly view: string;
   private readonly askAsync: (request: WebViewFileRequest) => Promise<readonly string[]>;
+  private readonly noteGiven: () => void;
   private readonly log: (text: string) => void;
   private askingField: number | null = null;
   private askingSession: string = String.empty;
 
-  public constructor(view: string, askAsync: (request: WebViewFileRequest) => Promise<readonly string[]>, log: (text: string) => void) {
+  public constructor(view: string, askAsync: (request: WebViewFileRequest) => Promise<readonly string[]>, noteGiven: () => void, log: (text: string) => void) {
     this.view = view;
     this.askAsync = askAsync;
+    this.noteGiven = noteGiven;
     this.log = log;
   }
 
@@ -56,6 +58,7 @@ export class WebViewFileChooser {
       if (Object.isNull(current) || !current.asksAs(request) || !isAllowed())
         return Resources.fileChooserRequest;
       await guest.debugger.sendCommand(Resources.setFilesMethod, { ...field, [Resources.filesField]: [...paths] }, target);
+      this.noteGiven();
       return null;
     }
     catch (error) {
