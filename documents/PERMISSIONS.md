@@ -1,6 +1,6 @@
 # Permissions
 
-**Scope:** The permission contract: how a tool call asks the person before an agent acts, who answers, how remembered answers are kept and revoked, and what fails closed; and what the file grants that give a module a file the person picked, dropped or pasted do and don't guard.
+**Scope:** The permission contract: how a tool call asks the person before an agent acts, who answers, how remembered answers are kept and revoked, and what fails closed; and what the file grants that give a module a file the person picked, dropped or pasted do and don't guard, and how a web page gets a file.
 The calls that raise requests are in [TOOLS.md](TOOLS.md).
 
 ## Roles
@@ -191,6 +191,12 @@ Three risks stay, and neither grants nor shares cover them:
 - **A compromised page can read any share of its own window.**
   Every window part runs in the window's one page, so a compromised page can load and read a file any of the window's runtime parts shared, until the share ends.
   The share still ends with its page, its window, its discard and its lifetime, and the main process serves only the file it was shared as, unchanged, and only to its own window's page.
+
+## Files for a web page
+
+A page in a module's web view gets a file only through the person's own choice, drop or paste, never through anything an agent sends, and only when the module's `webViews.json` says `"fileUploads": true`.
+The choice itself is the permission: the host remembers no answer, and no module or agent can answer for the person.
+Before a page gets a folder, the host asks the person, as [WEB-VIEWS.md](WEB-VIEWS.md#files-for-a-page) says.
 
 ## Open points
 

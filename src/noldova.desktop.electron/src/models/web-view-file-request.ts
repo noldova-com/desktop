@@ -34,10 +34,12 @@ export class WebViewFileRequest {
     return this.isMultiple === other.isMultiple && this.isFolder === other.isFolder;
   }
 
-  public static read(field: JsonReader, holder: string): WebViewFileRequest {
+  public static read(field: JsonReader): WebViewFileRequest | null {
     const origin = field.readString(Resources.originField);
-    return new WebViewFileRequest(field.readString(Resources.acceptField), field.readBoolean(Resources.multipleField), field.readBoolean(Resources.wantsFolderField),
-      WebViewFileRequest.nameSite(origin === Resources.nullOrigin ? holder : origin));
+    const isFolder = field.readBoolean(Resources.wantsFolderField);
+    if (isFolder && origin === Resources.nullOrigin)
+      return null;
+    return new WebViewFileRequest(field.readString(Resources.acceptField), field.readBoolean(Resources.multipleField), isFolder, WebViewFileRequest.nameSite(origin));
   }
 
   private static nameSite(address: string): string {

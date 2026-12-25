@@ -26,20 +26,21 @@ export class WebViewFileRequestTests {
   }
 
   @TestMethod
-  @TestData("https://example.com:8443", "https://holder.example/page", "example.com:8443")
-  @TestData("null", "https://holder.example/page", "holder.example")
-  @TestData("null", "about:blank", "about:blank")
-  public namesTheSiteThatAsksOrThePageThatHoldsIt(origin: string, holder: string, expected: string): void {
-    const request = WebViewFileRequest.read(JsonReader.fromValue({ accept: ".txt", multiple: true, wantsFolder: false, origin }), holder);
+  @TestData("https://example.com:8443", false, "example.com:8443 .txt true false")
+  @TestData("https://example.com", true, "example.com .txt true true")
+  @TestData("null", false, "null .txt true false")
+  @TestData("null", true, "none")
+  public namesTheSiteThatAsksAndAsksForNoFolderWithoutOne(origin: string, wantsFolder: boolean, expected: string): void {
+    const request = WebViewFileRequest.read(JsonReader.fromValue({ accept: ".txt", multiple: true, wantsFolder, origin }));
 
-    Assert.areEqual(`${expected} .txt true false`, `${request.site} ${request.accept} ${request.isMultiple} ${request.isFolder}`);
+    Assert.areEqual(expected, Object.isNull(request) ? "none" : `${request.site} ${request.accept} ${request.isMultiple} ${request.isFolder}`);
   }
 
   @TestMethod
   public keepsTheEndOfALongSite(): void {
-    const request = WebViewFileRequest.read(JsonReader.fromValue({ accept: "", multiple: false, wantsFolder: true, origin: `https://bank.example.${"a".repeat(50)}.example.com` }), "about:blank");
+    const request = WebViewFileRequest.read(JsonReader.fromValue({ accept: "", multiple: false, wantsFolder: true, origin: `https://bank.example.${"a".repeat(50)}.example.com` }));
 
-    Assert.areEqual(`…${"a".repeat(48)}.example.com`, request.site);
+    Assert.areEqual(`…${"a".repeat(48)}.example.com`, request?.site);
   }
 
   @TestMethod

@@ -34,7 +34,7 @@ export class WebViewFileDialog {
     const open = this.findWindow(windowId);
     if (Object.isNull(open))
       return [];
-    return await this.askOnceAsync(open, () => request.isFolder ? this.askForFolderAsync(windowId, request) : this.askForFilesAsync(windowId, request)) ?? [];
+    return await this.askOnceAsync(open, () => request.isFolder ? this.askForFolderAsync(open.window.id, request) : this.askForFilesAsync(open.window.id, request)) ?? [];
   }
 
   private async askForFilesAsync(windowId: number, request: WebViewFileRequest): Promise<readonly string[]> {

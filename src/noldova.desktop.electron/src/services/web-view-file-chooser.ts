@@ -69,6 +69,6 @@ export class WebViewFileChooser {
       [Resources.returnByValueField]: true,
       [Resources.silentField]: true
     }, session)).readObject(Resources.resultField);
-    return answer.hasField(Resources.valueField) ? WebViewFileRequest.read(answer.readObject(Resources.valueField), guest.getURL()) : null;
+    return answer.hasField(Resources.valueField) ? WebViewFileRequest.read(answer.readObject(Resources.valueField)) : null;
   }
 }

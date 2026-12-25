@@ -732,7 +732,7 @@ export class Resources {
   public static readonly readFileFieldScript: string = `function () {
   if (!(this instanceof HTMLInputElement) || this.type !== "file" || this.ownerDocument !== document)
     return undefined;
-  return { accept: this.accept, multiple: this.multiple, wantsFolder: this.webkitdirectory, origin: location.origin };
+  return { accept: this.accept, multiple: this.multiple, wantsFolder: this.webkitdirectory, origin: globalThis.origin };
 }`;
   public static readonly cancelFileFieldScript: string = `function () {
   if (this instanceof HTMLInputElement && this.ownerDocument === document)

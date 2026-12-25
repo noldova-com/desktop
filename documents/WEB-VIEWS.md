@@ -930,7 +930,8 @@ Without it, the host refuses every file chooser and every dropped file, as [its 
   When the page names a kind the host doesn't know, the window offers every file.
 - The page gets the files' names and content, never where they are on the disk; a folder's files also have their places inside it.
 - Before a page gets a folder, the host asks the person, names the folder and the site, and says how many files it holds; "Cancel" is the default.
-  The site is the one of the frame that asks, or the view's page when the frame has none.
+  The site is the one of the frame that asks, and a frame without an address of its own has the site of the page that made it.
+  A frame that has no site at all, such as a sandboxed or a `data:` one, gets no folder.
   A folder that holds no files, more than 10,000 files and folders, or a link to a place outside it isn't given, and the person learns why.
 - After the choice the host checks again: the page gets nothing when the view closed, an agent took control, the page moved on, or its field asks for something else by then.
   The system's window stays open when its view closes, since the engine can't close it; its choice then reaches no page, and the app's other file windows wait until the person closes it.

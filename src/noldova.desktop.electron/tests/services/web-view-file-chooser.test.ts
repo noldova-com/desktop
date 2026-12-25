@@ -40,6 +40,15 @@ export class WebViewFileChooserTests {
   }
 
   @TestMethod
+  public async asksForNoFolderForAFrameWithoutASite(): Promise<void> {
+    const chooser = this.create({ accept: "", multiple: false, wantsFolder: true, origin: "null" });
+
+    Assert.isFalse(await chooser.chooseAsync(this.contents, WebViewFileChooserTests.OPENED, String.empty, () => true));
+
+    Assert.areEqual(0, this.asked.length);
+  }
+
+  @TestMethod
   public async tellsTheFieldOfACancelAndGivesItNothing(): Promise<void> {
     this.paths = [];
     const chooser = this.create(WebViewFileChooserTests.FIELD, undefined);

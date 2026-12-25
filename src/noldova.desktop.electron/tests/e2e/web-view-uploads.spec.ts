@@ -25,6 +25,7 @@ const single = 50;
 const several = 150;
 const folder = 250;
 const frameLeft = 400;
+const sandboxLeft = 150;
 
 const test = base.extend<{ folder: string; server: Server }>({
   mainProcessArguments: async ({}, use) => {
@@ -43,8 +44,10 @@ const test = base.extend<{ folder: string; server: Server }>({
   },
   server: async ({}, use) => {
     const server = createServer((request, response) => {
-      const frame = request.url === "/framed" ? `<iframe src="http://localhost:${request.socket.localPort}/files" style="position:absolute;left:${frameLeft}px;top:0;width:350px;height:75px;border:0"></iframe>` : String.empty;
-      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(page(frame));
+      const held = request.url === "/framed" ? "files" : "holder";
+      const frame = request.url === "/files" ? String.empty
+        : `<iframe src="http://localhost:${request.socket.localPort}/${held}" style="position:absolute;left:${frameLeft}px;top:0;width:350px;height:75px;border:0"></iframe>`;
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(request.url === "/holder" ? holder() : page(frame));
     });
     server.listen(0);
     await once(server, "listening");
@@ -73,7 +76,13 @@ function page(frame: string): string {
 </script></body>`;
 }
 
-async function openAsync(mainProcess: MainProcessFixture, server: Server): Promise<void> {
+function holder(): string {
+  const field = `<input type="file" webkitdirectory style="position:absolute;left:0;top:0;width:95px;height:30px"><script>globalThis.got = []; document.addEventListener("cancel", () => got.push("cancel"));</script>`;
+  const frame = (left: number, sandbox: string): string => `<iframe ${sandbox} srcdoc='${field}' style="position:absolute;left:${left}px;top:0;width:145px;height:75px;border:0"></iframe>`;
+  return `<!doctype html><body style="margin:0">${frame(0, String.empty)}${frame(sandboxLeft, "sandbox=\"allow-scripts\"")}</body>`;
+}
+
+async function openAsync(mainProcess: MainProcessFixture, server: Server, route: string = "framed", got: string = "|"): Promise<void> {
   const window = mainProcess.window;
   const address = server.address();
   if (Object.isNull(address) || Object.isString(address))
@@ -85,9 +94,9 @@ async function openAsync(mainProcess: MainProcessFixture, server: Server): Promi
   await window.keyboard.press("Enter");
   await expect(window.locator("[data-fixture-content=pages-view-1]")).toHaveAttribute("data-view", /./);
   await PageBridgeFixture.payloadAsync(window, "pages.allow", [origin, `http://localhost:${address.port}`]);
-  expect(await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${origin}/framed` })).toEqual({ kind: "Started", origin: null });
+  expect(await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${origin}/${route}` })).toEqual({ kind: "Started", origin: null });
   await expect(window.locator("[data-fixture-content=pages-view-0]")).toHaveText("Files");
-  await expect.poll(() => readGotAsync(mainProcess)).toBe("|");
+  await expect.poll(() => readGotAsync(mainProcess)).toBe(got);
 }
 
 function answerAsync(mainProcess: MainProcessFixture, filePaths: readonly string[], response: number = 1): Promise<void> {
@@ -168,6 +177,7 @@ test.describe("files a person gives a page of a module that takes them", () => {
 
     await expect.poll(() => readGotAsync(mainProcess)).toBe("change one.txt=one;change one.txt=one,two.txt=two;cancel one.txt=one|change two.txt=two");
     expect(await countRefusalsAsync(mainProcess)).toBe(0);
+    await mainProcess.checkpointAsync("web-view-uploads");
   });
 
   test("a page gets a folder's files only after the person's yes, and none of a folder with a link out of it", async ({ mainProcess, folder: root, server }) => {
@@ -188,6 +198,21 @@ test.describe("files a person gives a page of a module that takes them", () => {
 
     await expect.poll(async () => (await readGotAsync(mainProcess)).split(";").length).toBe(3);
     expect(await readAskedAsync(mainProcess)).toEqual(["{\"properties\":[\"openDirectory\"]}", "“Trip” can’t be uploaded"]);
+  });
+
+  test("the question names the site of a frame without an address, and a frame without a site gets no folder", async ({ mainProcess, folder: root, server }) => {
+    await openAsync(mainProcess, server, "nested", "|none||");
+    await answerAsync(mainProcess, [path.join(root, "Trip")]);
+
+    await pressAsync(mainProcess, frameLeft + single);
+    await expect.poll(() => readAskedAsync(mainProcess)).toEqual(["{\"properties\":[\"openDirectory\"]}", expect.stringMatching(/^Upload all files in “Trip” to localhost:\d+\?$/)]);
+    await expect.poll(() => readGotAsync(mainProcess)).toBe("|none|cancel|");
+    expect(await countRefusalsAsync(mainProcess)).toBe(0);
+    await answerAsync(mainProcess, [path.join(root, "Trip")]);
+    await pressAsync(mainProcess, frameLeft + sandboxLeft + single);
+
+    await expect.poll(() => countRefusalsAsync(mainProcess)).toBe(1);
+    expect(await readAskedAsync(mainProcess)).toEqual([]);
   });
 
   test("a page's script and an agent's click open no chooser, and an agent's page takes no dropped file", async ({ mainProcess, folder: root, server }) => {

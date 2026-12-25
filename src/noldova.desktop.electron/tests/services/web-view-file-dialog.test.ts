@@ -23,6 +23,7 @@ import { FakeDialogHost } from "../fixtures/fake-dialog-host.fixture.js";
 import { FakeDisplayHost } from "../fixtures/fake-display-host.fixture.js";
 import { FakeMainProcessLog } from "../fixtures/fake-main-process-log.fixture.js";
 import { FakeMainProcessWindow } from "../fixtures/fake-main-process-window.fixture.js";
+import { FakeWindowSession } from "../fixtures/fake-window-session.fixture.js";
 
 @TestClass
 export class WebViewFileDialogTests {
@@ -42,6 +43,7 @@ export class WebViewFileDialogTests {
       { properties: ["openFile", "multiSelections"] },
       { properties: ["openFile"] }
     ]), JSON.stringify(host.openDialogs.map(t => t.options)));
+    Assert.areEqual("8,8,8", host.openDialogs.map(t => t.windowId).join(","));
   }
 
   @TestMethod
@@ -75,6 +77,8 @@ export class WebViewFileDialogTests {
         { ...question, detail: "The page gets 1 file with its name.", ...choices },
         { ...question, detail: "The page gets 2 files with their names. Files in the folders inside are included.", ...choices }
       ]), JSON.stringify(host.boxes.map(t => t.options)));
+      Assert.areEqual("8,8,8", host.boxes.map(t => t.windowId).join(","));
+      Assert.isTrue(host.openDialogs.every(t => t.windowId === 8));
     }
     finally {
       await rm(folder, { recursive: true, force: true });
@@ -91,7 +95,7 @@ export class WebViewFileDialogTests {
   }
 
   private static create(host: FakeDialogHost, askOnceAsync: (open: OpenWindow, askAsync: () => Promise<readonly string[]>) => Promise<readonly string[] | null> = (_, askAsync) => askAsync()): WebViewFileDialog {
-    const open = new OpenWindow(new FakeMainProcessWindow({}, 3), new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "linux");
+    const open = new OpenWindow(new FakeMainProcessWindow({}, 3, new FakeWindowSession(), 8), new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "linux");
     return new WebViewFileDialog(host, () => open, askOnceAsync, new PageFolderReader(() => undefined));
   }
 }
