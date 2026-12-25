@@ -14,11 +14,13 @@ const unprotected = /This system protects no secrets, so no web view's session i
 
 test.describe("sign-ins the system can't protect", () => {
   test.skip(process.platform !== "linux", "Only on Linux can the engine save sign-ins without the system's protection.");
-  test.use({ mainProcessArguments: ["--password-store=gnome-libsecret"] });
+  test.use({ mainProcessArguments: ["--password-store=gnome-libsecret"], mainProcessEnvironment: { DBUS_SESSION_BUS_ADDRESS: "unix:path=/nonexistent" } });
 
   test("the first site opens under a line that says so, which the person closes and which doesn't come back at the next start", async ({ mainProcess }) => {
     await mainProcess.prepareStartsAsync(t => t.evaluate(({ safeStorage }) => {
       safeStorage.getSelectedStorageBackend = () => "basic_text";
+      safeStorage.isAsyncEncryptionAvailable = () => Promise.resolve(true);
+      safeStorage.encryptStringAsync = () => Promise.resolve(Buffer.from("v10 anyone can open it"));
     }));
     const sessions = await WebViewSessionsFixture.startAsync(mainProcess);
     try {

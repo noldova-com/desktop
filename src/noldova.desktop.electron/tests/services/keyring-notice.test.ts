@@ -78,14 +78,19 @@ export class KeyringNoticeTests {
   }
 
   @TestMethod
-  public async saysThatNoKeyringIsThereWithoutAskingTheBusWhenTheEngineFoundNone(): Promise<void> {
+  @TestData("(true,)", "KeyringLocked")
+  @TestData("(false,)", "KeyringMissing")
+  @TestData(null, "KeyringMissing")
+  public async asksForTheSecretServiceOnADesktopTheEngineDoesNotName(answer: string | null, kind: string): Promise<void> {
     const harness = new KeyringHarness();
     harness.storage.backend = "basic_text";
+    harness.storage.hasFixedKey = true;
+    harness.programs.answers = () => Object.isNull(answer) ? Promise.reject(new Error("There is no gdbus.")) : Promise.resolve(answer);
 
     await harness.openSiteAsync();
 
-    Assert.areEqual("KeyringMissing", harness.shown.join(","));
-    Assert.areEqual(0, harness.programs.runs.length);
+    Assert.areEqual(kind, harness.shown.join(","));
+    Assert.areEqual("org.freedesktop.secrets", harness.programs.runs.map(t => t.programArguments.at(-1)).join(","));
   }
 
   @TestMethod
@@ -105,8 +110,11 @@ export class KeyringNoticeTests {
   }
 
   @TestMethod
-  public async writesNothingWhereTheKeyringAlwaysAnswered(): Promise<void> {
+  @TestData("gnome_libsecret")
+  @TestData("basic_text")
+  public async writesNothingWhereTheKeyringAlwaysAnswered(backend: string): Promise<void> {
     const harness = new KeyringHarness();
+    harness.storage.backend = backend;
 
     await harness.openSiteAsync();
 
@@ -177,6 +185,7 @@ export class KeyringNoticeTests {
     const harness = new KeyringHarness();
     harness.app.switches.set("password-store", "basic");
     harness.storage.backend = "basic_text";
+    harness.storage.hasFixedKey = true;
 
     await harness.openSiteAsync();
 

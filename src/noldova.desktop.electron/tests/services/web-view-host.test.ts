@@ -561,14 +561,13 @@ export class WebViewHostTests {
   }
 
   @TestMethod
-  @TestData("basic_text", "KeyringMissing")
-  @TestData("gnome_libsecret", "KeyringLocked")
-  public async tellsTheWindowOnceWithTheFirstSiteThatTheKeyringProtectsNothing(backend: string, kind: string): Promise<void> {
+  @TestData("(false,)", "KeyringMissing")
+  @TestData("(true,)", "KeyringLocked")
+  public async tellsTheWindowOnceWithTheFirstSiteThatTheKeyringProtectsNothing(answer: string, kind: string): Promise<void> {
     const fake = new FakeElectron();
-    fake.safeStorage.backend = backend;
     fake.safeStorage.hasFixedKey = true;
     const [electron, , , process] = await WebViewHostTests.startAsync(undefined, "linux", fake);
-    process.programs.answers = () => Promise.resolve("(true,)");
+    process.programs.answers = () => Promise.resolve(answer);
     const window = MainProcessStartFixture.firstWindow(electron);
     await WebViewHostTests.openAsync(electron);
     const { contents } = WebViewHostTests.view(electron, 0);

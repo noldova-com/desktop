@@ -57,12 +57,12 @@ export class KeyringNotice {
   }
 
   private async readAsync(): Promise<KeyringState> {
-    if (await this.storage.isProtectedAsync())
+    if (!Object.isNull(await this.storage.readKeyMarkAsync()))
       return KeyringState.Protected;
     const name = Resources.keyringBusNames.get(this.storage.backend);
-    if (Object.isUndefined(name))
-      return KeyringState.Missing;
-    const answer = await this.programs.runAsync(Resources.gdbusPath, [...Resources.busOwnerQueryArguments, name], this.environment).catch(() => null);
+    const unasked = Object.isUndefined(name) ? Resources.busNameUnowned : null;
+    const answer = await this.programs.runAsync(Resources.gdbusPath, [...Resources.busOwnerQueryArguments, name ?? Resources.secretServiceName], this.environment)
+      .catch(() => unasked);
     return answer?.trim() === Resources.busNameUnowned ? KeyringState.Missing : KeyringState.Locked;
   }
 }

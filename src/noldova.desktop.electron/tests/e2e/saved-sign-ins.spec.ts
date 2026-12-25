@@ -68,6 +68,8 @@ test.describe("saved sign-ins a start can't open", () => {
         await sessions.openAsync("first");
         await expect(sessions.title).toHaveText("First");
         await expect(mainProcess.window.getByRole("status").filter({ hasText: text })).toBeVisible();
+        if (name === "one")
+          await mainProcess.checkpointAsync("saved-sign-ins");
         expect(await sessions.runAsync("document.cookie")).toBe(String.empty);
         await sessions.runAsync(`document.cookie = '${name}=yes; max-age=86400'`);
         expect(await sessions.runAsync("document.cookie")).toBe(`${name}=yes`);

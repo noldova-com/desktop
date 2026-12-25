@@ -1089,9 +1089,9 @@ Noldova Desktop then sees to two things, for every app with web views; no module
 
 **A start never costs a person their saved sign-ins.**
 
-- Before a profile's first session opens, the main process looks in the profile's `Cookies` file for a persistent cookie that a protected key encrypted.
-  Where there is one, it waits for the key, however long the person takes, and where the key doesn't come, or carries another mark than the cookie, the profile's sites open in a temporary session, which is only in memory.
-  A profile without such a cookie waits for nothing and opens as always; a file that can't be read counts as one that has them.
+- Where a profile holds sign-ins that a protected key encrypted, the main process waits for that key before the profile's first session opens, however long the person takes.
+  Where this start can't open them, the profile's sites open in a temporary session, which is only in memory.
+  A profile without such sign-ins waits for nothing and opens as always.
 - The choice is made once for each profile and start, and it holds for all its views, pop-ups and restored views.
   A key that comes later counts from the next start.
 - In a temporary session, sites know nothing of the person and keep nothing after the start.
@@ -1105,11 +1105,12 @@ Noldova Desktop then sees to two things, for every app with web views; no module
 
 - **Saved sign-ins can't be used:** the line shows at every start with a temporary session, with the first site it opens.
 - **New sign-ins aren't protected,** only on Linux, where the engine uses a fixed key without the keyring's: the line shows with the first site that a view opens in a start, once the keyring has answered.
-  It tells two cases apart: the desktop's keyring runs but gave no key, or the engine found none, as on a desktop it doesn't know, whether or not one runs there.
-  The main process goes by whether the keyring's name has an owner on the session bus, asked with `gdbus`; where it can't ask, a desktop that comes with a keyring counts as one that is locked.
+  It tells two cases apart: a keyring runs but gave no key, or none runs.
+  The main process goes by whether the keyring's name has an owner on the session bus, asked with `gdbus`; where it can't ask, a desktop that comes with a keyring counts as one that is locked, and another as one without a keyring.
   Each case shows once, not at every start: the device state keeps the case last seen, and the line shows again only after the case has changed.
 - The line takes its height from the page and gives it back when the person closes it, and it doesn't show over a page in full screen.
 - A person who starts the app with `--password-store=basic` chose to use no keyring, so nothing is said of new sign-ins.
+  Sign-ins that a keyring protected before can't be used in such a start, and the line says so; they open again in a start without the switch.
   An app's real-app tests on Linux start with it, so that the line doesn't change what they measure.
 
 On Linux the app starts with the engine's feature `DbusSecretPortal` off: the engine would ask the desktop's portal for a second key it doesn't encrypt with, and a person who cancelled the keyring's dialog would get a second one.

@@ -1234,8 +1234,9 @@ export class Resources {
   public static readonly macWindowRestorationDefaults: Readonly<Record<string, boolean>> = { ApplePersistenceIgnoreState: true };
   public static readonly linuxPlatform: string = "linux";
   public static readonly unprotectedStorageBackends: readonly string[] = ["basic_text", "unknown"];
+  public static readonly secretServiceName: string = "org.freedesktop.secrets";
   public static readonly keyringBusNames: ReadonlyMap<string, string> = new Map([
-    ["gnome_libsecret", "org.freedesktop.secrets"], ["kwallet", "org.kde.kwalletd"], ["kwallet5", "org.kde.kwalletd5"], ["kwallet6", "org.kde.kwalletd6"]
+    ["gnome_libsecret", Resources.secretServiceName], ["kwallet", "org.kde.kwalletd"], ["kwallet5", "org.kde.kwalletd5"], ["kwallet6", "org.kde.kwalletd6"]
   ]);
   public static readonly passwordStoreSwitch: string = "password-store";
   public static readonly noPasswordStore: string = "basic";
