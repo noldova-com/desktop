@@ -12,8 +12,8 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ProcessPresence } from "@noldova/desktop.runtime";
 
+import { ProcessPresence } from "../../../src/services/installation/process-presence.js";
 import { LauncherWatch } from "../../../src/services/lifetime/launcher-watch.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { ProcessTableFixture } from "../../fixtures/process-table.fixture.js";
