@@ -73,7 +73,7 @@ export class WebViewFrameSessionsTests {
   public async findsTheFocusOnlyInAFrameThatIsStillThere(): Promise<void> {
     const attach = (session: string, frame: string): void =>
       this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: session, targetInfo: { type: "iframe", targetId: frame } }, WebViewFrameSessionsTests.PAGE, String.empty);
-    const find = async (): Promise<string> => await this.sessions.findFocusedAsync(this.guest) ?? "none";
+    const find = async (): Promise<string> => await this.sessions.findFocusedAsync(this.guest, new AbortController().signal) ?? "none";
     FocusPathFixture.install(this.guest.debugger, [{ nodeName: "IFRAME", frameId: "frame-b" }]);
     const before = this.sessions.isEmpty;
 

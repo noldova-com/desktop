@@ -33,7 +33,7 @@ export class WebViewFocusedFrameTests {
   public async findsTheSessionOfTheFrameThatHoldsThePagesFocus(expected: string, path: readonly JsonObject[]): Promise<void> {
     FocusPathFixture.install(this.guest.debugger, path);
 
-    const session = await WebViewFocusedFrame.findSessionAsync(this.guest, WebViewFocusedFrameTests.SESSIONS);
+    const session = await WebViewFocusedFrame.findSessionAsync(this.guest, WebViewFocusedFrameTests.SESSIONS, new AbortController().signal);
 
     Assert.areEqual(expected, session ?? "none");
   }
@@ -46,7 +46,7 @@ export class WebViewFocusedFrameTests {
     this.guest.debugger.replies.set("DOM.describeNode", () => Promise.resolve({ node: { frameId: "a" } }));
     this.guest.debugger.replies.set(WebViewFocusedFrameTests.RELEASE, () => Promise.reject(new Error("target closed")));
 
-    const failure = await WebViewFocusedFrame.findSessionAsync(this.guest, WebViewFocusedFrameTests.SESSIONS).then(() => "found", String);
+    const failure = await WebViewFocusedFrame.findSessionAsync(this.guest, WebViewFocusedFrameTests.SESSIONS, new AbortController().signal).then(() => "found", String);
 
     Assert.areEqual("Error: Session with given id not found.", failure);
     Assert.areEqual(2, this.guest.debugger.methods().filter(t => t === WebViewFocusedFrameTests.RELEASE).length);

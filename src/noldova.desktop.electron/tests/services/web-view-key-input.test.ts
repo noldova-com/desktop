@@ -131,4 +131,24 @@ export class WebViewKeyInputTests {
   public keepsOnlyTheFieldsAFramesKeyNeedsWithoutEditorCommands(params: JsonObject, expected: JsonObject): void {
     Assert.areEqual(JSON.stringify(expected), JSON.stringify(WebViewKeyInput.readForFrame(params)));
   }
+
+  @TestMethod
+  @TestData(256)
+  @TestData(-1)
+  @TestData(65.5)
+  @TestData("65")
+  public refusesAKeyWhoseNumberIsOutOfRange(windowsVirtualKeyCode: number | string): void {
+    const error = Assert.throws(() => WebViewKeyInput.readFrameInput("Input.dispatchKeyEvent", { type: "keyDown", key: "a", windowsVirtualKeyCode }), Error);
+
+    Assert.areEqual("The key event's windowsVirtualKeyCode is no whole number from 0 to 255.", error.message);
+  }
+
+  @TestMethod
+  @TestData(0)
+  @TestData(255)
+  public takesAKeyWhoseNumberIsInRange(windowsVirtualKeyCode: number): void {
+    const params: JsonObject = { type: "keyDown", key: "a", windowsVirtualKeyCode };
+
+    Assert.areEqual(JSON.stringify(params), JSON.stringify(WebViewKeyInput.readFrameInput("Input.dispatchKeyEvent", params)));
+  }
 }

@@ -15,18 +15,20 @@ import { Resources } from "../resources.js";
 export class WebViewFocusedFrame {
   private readonly guest: IWebViewContents;
   private readonly sessions: ReadonlyMap<string, string>;
+  private readonly ended: AbortSignal;
   private readonly visited: Set<string | undefined> = new Set();
   private session: string | undefined;
   private frame: string = String.empty;
   private context: number = 0;
 
-  private constructor(guest: IWebViewContents, sessions: ReadonlyMap<string, string>) {
+  private constructor(guest: IWebViewContents, sessions: ReadonlyMap<string, string>, ended: AbortSignal) {
     this.guest = guest;
     this.sessions = sessions;
+    this.ended = ended;
   }
 
-  public static async findSessionAsync(guest: IWebViewContents, sessions: ReadonlyMap<string, string>): Promise<string | undefined> {
-    const search = new WebViewFocusedFrame(guest, sessions);
+  public static async findSessionAsync(guest: IWebViewContents, sessions: ReadonlyMap<string, string>, ended: AbortSignal): Promise<string | undefined> {
+    const search = new WebViewFocusedFrame(guest, sessions, ended);
     try {
       return await search.findAsync();
     }
@@ -76,6 +78,7 @@ export class WebViewFocusedFrame {
   }
 
   private async sendAsync(method: string, params: JsonObject): Promise<JsonReader> {
+    this.ended.throwIfAborted();
     this.visited.add(this.session);
     return JsonReader.fromValue(await this.guest.debugger.sendCommand(method, params, this.session));
   }

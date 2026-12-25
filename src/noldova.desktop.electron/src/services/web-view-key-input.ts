@@ -59,6 +59,30 @@ export class WebViewKeyInput {
     return !Object.isUndefined(modifiers) && (modifiers & Number(params[Resources.modifiersField])) !== 0;
   }
 
+  public static readTyped(params: JsonObject): string {
+    const text = params[Resources.textField];
+    if (!Object.isString(text))
+      throw new Error(Resources.webViewTextUnreadable);
+    return text;
+  }
+
+  public static readPressed(params: JsonObject): readonly IWebViewKeyEvent[] {
+    const events = WebViewKeyInput.read(params);
+    if (events.length === 0)
+      throw new Error(Resources.webViewKeyUnreadable);
+    return events;
+  }
+
+  public static readFrameInput(method: string, params: JsonObject): JsonObject {
+    if (method === Resources.insertTextMethod)
+      return { [Resources.textField]: WebViewKeyInput.readTyped(params) };
+    WebViewKeyInput.readPressed(params);
+    const number = params[Resources.keyNumberField] ?? 0;
+    if (!Number.isInteger(number) || Number(number) < 0 || Number(number) > Resources.keyNumberLimit)
+      throw new Error(Resources.webViewKeyNumberUnreadable);
+    return WebViewKeyInput.readForFrame(params);
+  }
+
   public static readForFrame(params: JsonObject): JsonObject {
     const fields = Object.fromEntries(Object.entries(params).filter(t => Resources.frameKeyFields.includes(t[0])));
     const isUntexted = params[Resources.typeField] === Resources.charType && WebViewKeyInput.readText(params[Resources.textField]).length === 0;

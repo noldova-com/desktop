@@ -490,6 +490,9 @@ export class Resources {
   ]);
   public static readonly webViewTextUnreadable: string = "The text input names no text.";
   public static readonly webViewKeyUnreadable: string = "The key event names no key, or a type the page's input doesn't take.";
+  public static readonly webViewKeyNumberUnreadable: string = "The key event's windowsVirtualKeyCode is no whole number from 0 to 255.";
+  public static readonly webViewInputPageGone: string = "The page changed before it took the input.";
+  public static readonly keyNumberLimit: number = 255;
   public static readonly mainFrameResource: string = "mainFrame";
   public static readonly subFrameResource: string = "subFrame";
   public static readonly xhrResource: string = "xhr";

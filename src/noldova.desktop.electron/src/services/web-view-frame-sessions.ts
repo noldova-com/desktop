@@ -39,8 +39,12 @@ export class WebViewFrameSessions {
     return this.sessions.size === 0;
   }
 
-  public findFocusedAsync(guest: IWebViewContents): Promise<string | undefined> {
-    return WebViewFocusedFrame.findSessionAsync(guest, this.frames);
+  public has(session: string): boolean {
+    return this.sessions.has(session);
+  }
+
+  public findFocusedAsync(guest: IWebViewContents, ended: AbortSignal): Promise<string | undefined> {
+    return WebViewFocusedFrame.findSessionAsync(guest, this.frames, ended);
   }
 
   public takeFiles(guest: IWebViewContents | null, takesFiles: boolean): void {

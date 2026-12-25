@@ -21,6 +21,7 @@ import { CutServerFixture } from "./fixtures/cut-server.fixture.ts";
 import { FramedPage } from "./fixtures/framed-page.ts";
 import { FullScreenCommand } from "./fixtures/full-screen-command.ts";
 import { FullScreenExitFixture } from "./fixtures/full-screen-exit.fixture.ts";
+import { HeldLoadFixture } from "./fixtures/held-load.fixture.ts";
 import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { MarkedServerFixture } from "./fixtures/marked-server.fixture.ts";
@@ -1422,6 +1423,28 @@ test.describe("web views", () => {
     finally {
       await stopServerAsync(server);
     }
+  });
+
+  test("a relayed Enter that leaves a page with a frame of another site is answered whole, its key up by that page, before the next page comes", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    await using server = await HeldLoadFixture.startAsync();
+    const page = `${server.origin}/leaving`;
+    await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+    await CommandSearchFixture.searchAsync(window, "Open the page");
+    await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+    await window.keyboard.press("Enter");
+    await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+    await requestAsync(window, "pages.allow", [server.origin, server.frameOrigin]);
+    expect(await requestAsync(window, "pages.navigate", { view: 0, url: page })).toEqual({ kind: "Started", origin: null });
+    await expect(view(window, 0)).toHaveText("Leaving");
+
+    expect(await requestAsync(window, "pages.press", { view: 0, key: "Enter", code: "Enter", nativeKeyCode: 0 })).toEqual(["Taken", "Taken"]);
+    await expect.poll(() => server.has("/up-in-field")).toBe(true);
+    await expect.poll(() => server.has("/next")).toBe(true);
+    server.release();
+
+    await expect(view(window, 0)).toHaveText("Next");
+    expect(server.has("/up-in-next-page")).toBe(false);
   });
 
   test("input an agent sends never pastes, copies or cuts, while the person's own does, also while an agent has the page", async ({ mainProcess }) => {
