@@ -330,6 +330,24 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async letsAPageCopyOnlyAfterThePersonsPress(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    await WebViewHostTests.openAsync(electron);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    contents.debugger.replies.set("Page.getFrameTree", () => Promise.resolve({ frameTree: { frame: { id: "main", url: "https://example.com/" } } }));
+    contents.debugger.replies.set("Page.createIsolatedWorld", () => Promise.resolve({ executionContextId: 7 }));
+    contents.debugger.replies.set("Runtime.evaluate", () => Promise.resolve({ result: { value: true } }));
+
+    const before = await session.askPermissionAsync(contents.id, "clipboard-sanitized-write");
+    contents.inputInPage("mouseDown");
+    const after = await session.askPermissionAsync(contents.id, "clipboard-sanitized-write");
+    const read = await session.askPermissionAsync(contents.id, "clipboard-read");
+
+    Assert.areEqual("false,true,false,false", [before, after, read, session.askPermission(999, "clipboard-sanitized-write")].join(","));
+  }
+
+  @TestMethod
   public async asksForAPagesFilesInItsWindowOneChooserAtATime(): Promise<void> {
     const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ fileUploads: true }) });
     for (const profile of ["workspace-1", "workspace-2"])

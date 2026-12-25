@@ -214,6 +214,10 @@ export class FakeWebViewSession implements IWebViewSession {
     return isGranted;
   }
 
+  public askPermissionAsync(contentsId: number, permission: string, request: IWebViewPermissionRequest = { requestingUrl: "https://example.com/", isMainFrame: true }): Promise<boolean> {
+    return new Promise(resolve => this.permissionHandler?.({ id: contentsId }, permission, resolve, request));
+  }
+
   public askDisplayMedia(contentsId: number | null): boolean {
     let isRefused = false;
     this.displayHandler?.(contentsId, () => {

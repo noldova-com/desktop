@@ -137,12 +137,14 @@ export class OpenWebView implements IWebViewPressTarget {
   private lastInput: number | undefined;
   private lastPress: number | undefined;
   private lastNewPress: number | undefined;
+  private lastPagePress: number | undefined;
   private pressRelays: number = 0;
   private readonly popUpAddresses: WebViewPopUpAddresses = new WebViewPopUpAddresses();
   private popUp: IPopUpWindow | null = null;
   private lastLinkPress: number | undefined;
   private pressedLink: string | null = null;
   private relays: number = 0;
+  private lastRelay: number | undefined;
   private linkAnswers: Promise<void> = Promise.resolve();
   private pendingAnswers: number = 0;
   private relayedInputs: number = 0;
@@ -281,6 +283,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.lastInput = undefined;
     this.lastPress = undefined;
     this.lastNewPress = undefined;
+    this.lastPagePress = undefined;
     this.lastLinkPress = undefined;
     this.committedUrl = undefined;
     this.search = undefined;
@@ -955,6 +958,14 @@ export class OpenWebView implements IWebViewPressTarget {
       this.refuse(Resources.permissionRequest);
   }
 
+  public async takesCopyAsync(request: IWebViewPermissionRequest): Promise<boolean> {
+    const guest = this.guest;
+    const isTaken = !Object.isNull(guest) && this.isPagePressed() && await this.frameSessions.wasPressedAsync(guest, request) && this.isBound(guest) && this.isPagePressed();
+    if (!isTaken && !this.isClosed)
+      this.refuse(Resources.permissionRequest);
+    return isTaken;
+  }
+
   public leaveFullScreen(): void {
     if (!this.isFullScreenValue)
       return;
@@ -1024,6 +1035,7 @@ export class OpenWebView implements IWebViewPressTarget {
       this.pressedLink = null;
       this.lastLinkPress = undefined;
       this.relays += 1;
+      this.lastRelay = this.now();
     }
     if (isUncounted)
       this.uncountedInputs += 1;
@@ -2016,6 +2028,14 @@ export class OpenWebView implements IWebViewPressTarget {
     return !Object.isUndefined(this.lastInput) && now - this.lastInput <= Resources.recentInputMilliseconds;
   }
 
+  private isPagePressed(): boolean {
+    return !this.isControlAsked && this.relayedInputs === 0 && this.isRecent(this.lastPagePress) && !this.isRecent(this.lastRelay);
+  }
+
+  private isRecent(time: number | undefined): boolean {
+    return !Object.isUndefined(time) && this.now() - time <= Resources.recentInputMilliseconds;
+  }
+
   private takePress(now: number): boolean {
     const isFromPress = !Object.isUndefined(this.lastPress) && now - this.lastPress <= Resources.recentInputMilliseconds;
     this.lastPress = undefined;
@@ -2024,6 +2044,7 @@ export class OpenWebView implements IWebViewPressTarget {
 
   private settleInput(guest: IWebViewContents, press: symbol | null, release: symbol | null, isUncounted: boolean): void {
     this.relayedInputs -= 1;
+    this.lastRelay = this.now();
     this.relayedPresses = this.relayedPresses.filter(t => t !== press);
     this.relayedReleases = this.relayedReleases.filter(t => t !== release);
     if (isUncounted)
@@ -2142,6 +2163,7 @@ export class OpenWebView implements IWebViewPressTarget {
       if (Object.isUndefined(input.key) || !Resources.nonActivatingKeys.includes(input.key)) {
         this.lastPress = now;
         this.lastNewPress = isHeld ? this.lastNewPress : now;
+        this.lastPagePress = isHeld ? this.lastPagePress : now;
         this.pressCount += isHeld ? 0 : 1;
         this.pressRelays = this.relays;
         this.pressedLink = null;
@@ -2430,6 +2452,7 @@ export class OpenWebView implements IWebViewPressTarget {
     const events = WebViewKeyInput.fromInput(input, this.platform);
     if (isRelayed) {
       this.relays += 1;
+      this.lastRelay = this.now();
       OpenWebView.expectKeys(guest);
       this.replays.push({ key: input.key, code: String.empty, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta });
       this.relayCopies += events.filter(t => Resources.personInputTypes.includes(t.type)).length;

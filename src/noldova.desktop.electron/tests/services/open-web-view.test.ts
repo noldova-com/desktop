@@ -1048,6 +1048,70 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("press", true)
+  @TestData("two copies", true)
+  @TestData("none", false)
+  @TestData("late", false)
+  @TestData("held key", false)
+  @TestData("press elsewhere", false)
+  @TestData("agent after", false)
+  @TestData("agent before", false)
+  @TestData("agent long before", true)
+  @TestData("controlled", false)
+  @TestData("controlled meanwhile", false)
+  public async letsAPageCopyOnlyOnThePersonsOwnNewPressInTheFrameThatAsks(way: string, expected: boolean): Promise<void> {
+    const harness = await OpenWebViewTests.openWithFilesAsync();
+    const { contents, open } = harness;
+    const request = { requestingUrl: "https://example.com/form", isMainFrame: true };
+    const evaluated = Promise.withResolvers<void>();
+    contents.debugger.replies.set("Runtime.evaluate", async () => {
+      await evaluated.promise;
+      return { result: { value: way !== "press elsewhere" } };
+    });
+    const relayAsync = async (): Promise<void> => void await open.sendAsync(1, OpenWebViewTests.MOUSE, { type: "mouseMoved", x: 4, y: 5 }, 1000);
+
+    harness.time = 1000;
+    if (way.startsWith("agent") && way !== "agent after")
+      await relayAsync();
+    harness.time += way === "agent long before" ? 6000 : 1000;
+    if (way === "held key")
+      contents.prevent("before-input-event", OpenWebViewTests.input("Enter", "Enter", false, "keyDown", true));
+    else if (way !== "none")
+      contents.inputInPage("mouseDown");
+    if (way === "agent after")
+      await relayAsync();
+    if (way === "controlled")
+      await open.setControlledAsync(true);
+    harness.time += way === "late" ? 5001 : 100;
+    if (way === "two copies") {
+      evaluated.resolve();
+      Assert.isTrue(await open.takesCopyAsync(request));
+    }
+    const answer = open.takesCopyAsync(request);
+    if (way === "controlled meanwhile")
+      await open.setControlledAsync(true);
+    evaluated.resolve();
+
+    Assert.areEqual(expected, await answer);
+    Assert.areEqual(expected ? String.empty : "RequestRefused {\"request\":\"permission\",\"origin\":\"https://example.com\"}", harness.describe().replace("Controlled {\"isControlled\":true}|", String.empty));
+  }
+
+  @TestMethod
+  public async tellsNothingOfACopyInAViewThatClosed(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithFilesAsync();
+    const evaluated = Promise.withResolvers<unknown>();
+    harness.contents.debugger.replies.set("Runtime.evaluate", () => evaluated.promise);
+    harness.contents.inputInPage("mouseDown");
+
+    const answer = harness.open.takesCopyAsync({ requestingUrl: "https://example.com/form", isMainFrame: true });
+    harness.open.close();
+    evaluated.resolve({ result: { value: true } });
+
+    Assert.isFalse(await answer);
+    Assert.isFalse(harness.describe().includes("RequestRefused"), harness.describe());
+  }
+
+  @TestMethod
   public async tellsOfAFolderThatAFrameWithoutASiteAsksFor(): Promise<void> {
     const harness = await OpenWebViewTests.openWithFilesAsync();
     harness.contents.debugger.replies.set("Runtime.callFunctionOn", () => Promise.resolve({ result: { value: { accept: "", multiple: false, wantsFolder: true, origin: "null" } } }));
