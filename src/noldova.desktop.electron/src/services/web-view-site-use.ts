@@ -8,28 +8,33 @@
 
 import "@noldova/context.core";
 
+import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
+import { WebViewUnusedPage } from "../models/web-view-unused-page.js";
 import { Resources } from "../resources.js";
 import { WebViewOriginCheck } from "./web-view-origin-check.js";
+import type { WebViewSound } from "./web-view-sound.js";
 
 export class WebViewSiteUse {
   private readonly isAsked: boolean;
   private readonly report: (origin: string) => void;
-  private unusedOrigin: string | null = null;
+  private readonly sound: WebViewSound;
+  private unused: WebViewUnusedPage | null = null;
   private isTapping: boolean = false;
 
-  public constructor(isAsked: boolean, report: (origin: string) => void) {
+  public constructor(isAsked: boolean, report: (origin: string) => void, sound: WebViewSound) {
     this.isAsked = isAsked;
     this.report = report;
+    this.sound = sound;
   }
 
-  public noteDocument(url: string): void {
-    const origin = URL.parse(url)?.origin ?? Resources.nullOrigin;
-    this.unusedOrigin = WebViewOriginCheck.isSiteOrigin(origin) ? origin : null;
+  public noteDocument(contents: IWebViewContents, url: string): void {
+    this.unused = new WebViewUnusedPage(contents, url);
+    this.sound.notePage(this.unused);
     this.isTapping = false;
   }
 
   public forgetDocument(): void {
-    this.unusedOrigin = null;
+    this.unused = null;
   }
 
   public noteTouch(type: string, isPersons: boolean): void {
@@ -49,10 +54,13 @@ export class WebViewSiteUse {
   }
 
   private noteUse(): void {
-    const origin = this.unusedOrigin;
-    if (Object.isNull(origin) || !this.isAsked)
+    const page = this.unused;
+    if (Object.isNull(page))
       return;
-    this.unusedOrigin = null;
-    this.report(origin);
+    this.unused = null;
+    this.sound.noteUse(page);
+    const origin = URL.parse(page.address)?.origin ?? Resources.nullOrigin;
+    if (this.isAsked && WebViewOriginCheck.isSiteOrigin(origin))
+      this.report(origin);
   }
 }

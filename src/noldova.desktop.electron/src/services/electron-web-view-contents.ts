@@ -140,6 +140,10 @@ export class ElectronWebViewContents implements IWebViewContents {
     this.page.setZoomFactor(factor);
   }
 
+  public setAudioMuted(isMuted: boolean): void {
+    this.page.setAudioMuted(isMuted);
+  }
+
   public findInPage(text: string, options: IFindInPageOptions): number {
     return this.page.findInPage(text, options);
   }

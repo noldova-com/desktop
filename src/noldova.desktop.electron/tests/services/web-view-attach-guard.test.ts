@@ -73,7 +73,8 @@ export class WebViewAttachGuardTests {
       safeDialogs: true,
       zoomMode: "isolated",
       transparent: false,
-      disableHtmlFullscreenWindowResize: true
+      disableHtmlFullscreenWindowResize: true,
+      autoplayPolicy: "document-user-activation-required"
     }), JSON.stringify(preferences));
     Assert.areEqual(`3 ${WebViewAttachGuardTests.PARTITION}`, asked.join(","));
     Assert.areEqual(0, logs.length);

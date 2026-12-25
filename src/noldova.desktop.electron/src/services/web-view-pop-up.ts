@@ -233,7 +233,7 @@ export class WebViewPopUp {
         this.siteUse.forgetDocument();
     });
     contents.on(Resources.didNavigateEvent, (_event, url) => {
-      this.siteUse.noteDocument(url ?? contents.getURL());
+      this.siteUse.noteDocument(contents, url ?? contents.getURL());
       this.privacyGuard.noteNavigation(contents);
       this.window.showOrigin();
     });

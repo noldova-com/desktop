@@ -3982,6 +3982,45 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async keepsAPageSilentUntilThePersonPressesOnItsSiteAlsoWhenItsModuleIsToldNoUse(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    const silent: boolean[] = [harness.contents.isMuted];
+    const show = (url: string): void => {
+      harness.contents.show(url);
+      silent.push(harness.contents.isMuted);
+    };
+
+    harness.contents.inputInPage("mouseDown");
+    silent.push(harness.contents.isMuted);
+    show("https://www.example.com/next");
+    show("https://example.org/");
+    show("https://example.com/back");
+    harness.contents.inputInPage("mouseDown");
+    show("https://example.com/again");
+    show("file:///a.html");
+    harness.contents.inputInPage("rawKeyDown", "a");
+    silent.push(harness.contents.isMuted);
+
+    Assert.areEqual("true,false,false,true,false,false,true,false", silent.join(","));
+    Assert.areEqual(String.empty, OpenWebViewTests.uses(harness));
+  }
+
+  @TestMethod
+  public async keepsAPageSilentAfterARelayedClickUntilThePersonsOwn(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    harness.contents.debugger.replies.set("Input.dispatchMouseEvent", () => {
+      harness.contents.inputInPage("mouseDown");
+      return Promise.resolve({});
+    });
+
+    await harness.open.sendAsync(1, "Input.dispatchMouseEvent", { type: "mousePressed", x: 1, y: 1, button: "left", clickCount: 1 }, 1000);
+    const relayed = harness.contents.isMuted;
+    harness.contents.inputInPage("mouseDown");
+
+    Assert.areEqual("true,false", [relayed, harness.contents.isMuted].join(","));
+  }
+
+  @TestMethod
   public async tellsNoUseForARelayedTapOrATouchThatScrollsOrIsCancelledOrOutlivesItsPageButForALaterTap(): Promise<void> {
     const harness = await OpenWebViewTests.showUsedAsync();
     harness.contents.debugger.replies.set("Input.dispatchTouchEvent", () => {

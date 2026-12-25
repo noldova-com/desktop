@@ -117,6 +117,7 @@ export class Resources {
   public static readonly webViewMenuActChannel: string = "desktop:webViewMenuAct";
   public static readonly webViewFindChannel: string = "desktop:webViewFind";
   public static readonly webViewZoomMode: string = "isolated";
+  public static readonly webViewAutoplayPolicy: "document-user-activation-required" = "document-user-activation-required";
   public static readonly webViewZoomMinimum: number = 0.25;
   public static readonly webViewZoomMaximum: number = 5;
   public static readonly webViewFindTimeout: number = 10_000;
@@ -1465,7 +1466,8 @@ export class Resources {
     allowRunningInsecureContent: false,
     navigateOnDragDrop: false,
     safeDialogs: true,
-    experimentalFeatures: false
+    experimentalFeatures: false,
+    autoplayPolicy: Resources.webViewAutoplayPolicy
   };
   public static readonly popUpAddressLimit: number = 1_000;
   public static readonly popUpAddressTextLimit: number = 256 * 1024;
