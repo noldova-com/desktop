@@ -188,6 +188,7 @@ export class WindowPartHostService implements IWindowPartHost {
   public readonly maximizedDock: Signal<DockSide | null> = computed(() => this.layout.layout().maximizedSide);
   public readonly timeFormats: TimeFormatService = inject(TimeFormatService);
   public readonly isWindowTranslucent: Signal<boolean> = this.translucency.isTranslucent;
+  public readonly isBrowserApp: boolean = inject(BuildTokens.isBrowserApp);
   public readonly placeholder: Signal<ContributionMatch | null> = this.placeholderValue.asReadonly();
   public readonly settingsPages: Signal<readonly SettingsPageEntry[]> = this.settingsPagesValue.asReadonly();
   public readonly searchSources: Signal<readonly SearchSourceContribution[]> = this.searchSourcesValue.asReadonly();

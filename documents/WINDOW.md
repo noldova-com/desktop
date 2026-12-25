@@ -27,7 +27,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   It is never asked about any other scheme, and every link opens in the system's own application while no part is the in-app browser; when it throws or fails to open a link, the link opens in the system's browser, and only the failure's kind, such as `TypeError`, goes to its module's log.
   The main process takes the request only from the window's own page, opens only well-formed `http`, `https` and `mailto` links without credentials, and logs each link it refuses.
   The in-app browser gets a link only when the same `LinkPolicy`, from `@noldova/desktop.protocol`, allows it, and in its normalized form; any other link goes to the main process, which refuses it.
-- A web link's menu, which the context's `showLinkMenu` shows at the pointer and a right-click on a link that no part handled shows too, offers "Open in" the product's name while a part is the in-app browser, then "Open in your browser"; it is the `desktop.link` menu place, with the commands `desktop.openLinkInApp` and `desktop.openLinkInBrowser`, which take the link as `url`.
+- A web link's menu, which the context's `showLinkMenu` shows at the pointer and a right-click on a link that no part handled shows too, offers "Open in" the product's name while a part is the in-app browser, then "Open in your browser", or "Open in your default browser" in an app that names a `browserModule`, as [BUILD.md](BUILD.md#an-apps-inputs) says; it is the `desktop.link` menu place, with the commands `desktop.openLinkInApp` and `desktop.openLinkInBrowser`, which take the link as `url`.
   Neither command is offered for a link `LinkPolicy` refuses, and each opens the link in its normalized form.
 - Selected text's menu opens on a right click on the selected text, and at the selection with the menu key or Shift+F10; it is the `desktop.selection` menu place and offers Copy and Copy as Markdown.
   A right click beside the selection, or with nothing selected, doesn't open it, on macOS too, where such a click selects no word in the window.
@@ -405,7 +405,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 ## Settings and modules
 
 - Settings is a document of Noldova Desktop's own, `desktop.settings`: its pages are General, Appearance, Notifications and Keyboard shortcuts first, then the modules' pages in the order they first appear, and About last; it opens on General, which shows only while it has rows.
-  A setting the app hides, since it lacks what the setting's `shownWith` asks for, as [MODULES.md](MODULES.md#settings-and-their-scopes) says, is on no page and in no search, and a page left without settings doesn't show.
+  A setting the app hides, since it isn't what the setting's `shownWith` asks for, as [MODULES.md](MODULES.md#settings-and-their-scopes) says, is on no page and in no search, and a page left without settings doesn't show.
   The same holds for one whose `shownWhile` names an option of another setting that isn't chosen, until it is.
   The search field and every page's content take the full width beside the page list, inside Settings' own margins, at any window width.
   Settings' margin, `--nol-settings-margin`, is the same on both sides: before the page list and the search field, and after the search field and a page's rows, where the content's scrollbar gutter, kept whether the page scrolls or not, lies inside it.

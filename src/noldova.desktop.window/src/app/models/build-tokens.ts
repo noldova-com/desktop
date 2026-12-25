@@ -43,4 +43,7 @@ export class BuildTokens {
   public static readonly statusBar: InjectionToken<boolean> = new InjectionToken<boolean>(
     Resources.productStatusBarToken,
     { providedIn: "root", factory: () => true });
+  public static readonly isBrowserApp: InjectionToken<boolean> = new InjectionToken<boolean>(
+    Resources.productIsBrowserAppToken,
+    { providedIn: "root", factory: () => false });
 }

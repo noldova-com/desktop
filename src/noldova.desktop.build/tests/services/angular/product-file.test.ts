@@ -154,6 +154,11 @@ export class ProductFileTests {
     await ProductFileTests.writesAsync({ statusBar: false }, "export const productStatusBar: boolean = false;");
   }
 
+  @TestMethod
+  public writesThatTheAppIsABrowserItselfWhenItNamesABrowserModule(): Promise<void> {
+    return ProductFileTests.writesAsync({ browserModule: "browser" }, "export const productIsBrowserApp: boolean = true;");
+  }
+
   private static async writesAsync(fields: Readonly<Record<string, unknown>>, line: string): Promise<void> {
     await using tree = await SourceTreeFixture.createAsync();
     await writeFile(path.join(tree.path, "package.json"), JSON.stringify({ desktop: { product: { ...ProductFileTests.PRODUCT, ...fields } } }));

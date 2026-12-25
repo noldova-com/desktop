@@ -408,7 +408,12 @@ export declare enum SettingCondition {
    * The app names a permissions module, in its root `package.json`'s
    * `desktop.product.permissionsModule`.
    */
-  PermissionsModule = "PermissionsModule"
+  PermissionsModule = "PermissionsModule",
+  /**
+   * The app names no browser module in its root `package.json`'s
+   * `desktop.product.browserModule`, so it isn't a web browser itself.
+   */
+  NoBrowserModule = "NoBrowserModule"
 }
 
 /**

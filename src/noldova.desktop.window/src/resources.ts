@@ -854,6 +854,7 @@ export class Resources {
   public static readonly openLinkInAppGlyph: IconName = "tab";
   public static readonly openLinkInBrowserCommand: string = "desktop.openLinkInBrowser";
   public static readonly openLinkInBrowserTitle: string = "Open in your browser";
+  public static readonly openLinkInDefaultBrowserTitle: string = "Open in your default browser";
   public static readonly openLinkInBrowserGlyph: IconName = "open_in_new";
   public static readonly selectionMenu: string = "desktop.selection";
   public static readonly hrefAttribute: string = "href";
@@ -1020,6 +1021,7 @@ export class Resources {
   public static readonly productHiddenMenuGroupsToken: string = "The shell's menu groups the app hides";
   public static readonly productHideMacLayoutButtonToken: string = "Whether the app hides the layout button on macOS";
   public static readonly productStatusBarToken: string = "Whether the window shows the status bar";
+  public static readonly productIsBrowserAppToken: string = "Whether the app is a web browser itself";
   public static readonly tabInput: string = "tab";
   public static readonly dockedInput: string = "isDocked";
   public static readonly shownInput: string = "isShown";

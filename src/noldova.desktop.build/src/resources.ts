@@ -1048,6 +1048,7 @@ export class Resources {
   public static readonly modulesField: string = "modules";
   public static readonly productField: string = "product";
   public static readonly permissionsModuleField: string = "permissionsModule";
+  public static readonly browserModuleField: string = "browserModule";
   public static readonly modulesListSection: string = `${Resources.desktopField}.${Resources.modulesField}`;
   public static readonly textType: string = "Text";
   public static readonly numberType: string = "Number";
@@ -1165,7 +1166,7 @@ export class Resources {
     Resources.pageField, Resources.groupField
   ];
   public static readonly settingOptionalFields: readonly string[] = [Resources.shownWithField, Resources.shownWhileField];
-  public static readonly settingConditions: readonly string[] = ["PermissionsModule"];
+  public static readonly settingConditions: readonly string[] = ["PermissionsModule", "NoBrowserModule"];
   public static readonly settingMatchFields: readonly string[] = [Resources.settingField, Resources.valueField];
   public static readonly settingTextFields: readonly string[] = [Resources.titleField, Resources.descriptionField, Resources.pageField, Resources.groupField];
   public static readonly settingLocalities: readonly string[] = [Resources.deviceLocality, Resources.sharedLocality];
@@ -2137,6 +2138,7 @@ export class Resources {
   public static readonly productCategoriesField: string = "categories";
   public static readonly productWindowsSigningField: string = "windowsSigning";
   public static readonly productPermissionsModuleField: string = "permissionsModule";
+  public static readonly productBrowserModuleField: string = "browserModule";
   public static readonly productDescriptionField: string = "description";
   public static readonly productWebsiteField: string = "website";
   public static readonly productReleasesField: string = "releases";
@@ -4044,8 +4046,8 @@ export class Resources {
     return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField, name)} is a value the setting's type in ${file} refuses.`;
   }
 
-  public static formatCatalogPermissionsModuleInvalid(name: unknown): string {
-    return `The root ${Resources.packageManifestFileName}'s ${Resources.desktopField}.${Resources.productField}.${Resources.permissionsModuleField} must be the id of a module in ${Resources.modulesListSection}, not ${JSON.stringify(name)}.`;
+  public static formatCatalogProductModuleInvalid(field: string, name: unknown): string {
+    return `The root ${Resources.packageManifestFileName}'s ${Resources.desktopField}.${Resources.productField}.${field} must be the id of a module in ${Resources.modulesListSection}, not ${JSON.stringify(name)}.`;
   }
 
   public static formatModuleFormerNamesUndeclared(name: string): string {
@@ -4230,6 +4232,10 @@ export class Resources {
 
   public static formatProductStatusBarLine(isShown: boolean): string {
     return `export const productStatusBar: boolean = ${isShown};`;
+  }
+
+  public static formatProductIsBrowserAppLine(isBrowserApp: boolean): string {
+    return `export const productIsBrowserApp: boolean = ${isBrowserApp};`;
   }
 
   public static formatProductHideMacLayoutButtonLine(isHidden: boolean): string {

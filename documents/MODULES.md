@@ -527,9 +527,9 @@ A module adds settings only through `settings.json`, whose field `settings` list
 | `scopes` | The setting scopes that may override it, its module's own or a dependency's; a device setting has none. |
 | `page`, `group` | Where Settings shows it; General takes a module's settings after Noldova Desktop's own, while Keyboard shortcuts and About take none. |
 
-A setting may also have `shownWith`, what the app must have for the setting to show, whose only value is `"PermissionsModule"`: the app names a permissions module, as [PERMISSIONS.md](PERMISSIONS.md#answering) says.
+A setting may also have `shownWith`, what the app must be for the setting to show: `"PermissionsModule"`, the app names a permissions module, as [PERMISSIONS.md](PERMISSIONS.md#answering) says, or `"NoBrowserModule"`, the app names no `browserModule`, as [BUILD.md](BUILD.md#an-apps-inputs) says, so it isn't a web browser itself.
 
-- In an app without what a setting's `shownWith` asks for, the setting is hidden from the person, such as a switch for tools whose every call that app denies.
+- In an app that isn't what a setting's `shownWith` asks for, the setting is hidden from the person, such as a switch for tools whose every call that app denies, or a choice between the app's browser and the person's in an app that is a browser.
   The runtime decides it from the app's product file, so the setting never shows for a moment while the window starts.
   Settings, its search and the window's search leave it out, and a page left without settings doesn't show.
   Only the person misses it: the setting keeps its value and its default, and the module's parts read it, write it, hear its changes and give it options, checks and notes as for any other.
