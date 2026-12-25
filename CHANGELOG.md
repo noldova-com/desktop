@@ -4,6 +4,45 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.82
+
+**Web views**
+
+- A page can ask the person for the camera, the microphone, and to read what they copied (#1313).
+  A module turns it on with `permissions` in its `webViews.json`; without it, everything stays refused, as before.
+  The module's window part shows the question it gets as `PermissionRequested` and answers it with `answerPermissionAsync`.
+  A page an agent controls gets none of it, and an earlier answer doesn't count in a page an agent has controlled.
+  A module whose tabs come back after a restart says with `keepsAsking` which of them must ask again.
+  An app whose module names the camera or the microphone gets the two entitlements and their reasons in its signed Mac package; every other app gets neither.
+  "Asking the person for a page" in `WEB-VIEWS.md`, `PERMISSIONS.md` and `BUILD.md` have the rules.
+- A page plays no sound before the person has pressed or typed something on its site (#1334).
+  A video without sound still starts by itself, and an agent's click doesn't count.
+- In an app that is a web browser, an address on this computer or its network opens when the person opens it, and a page from the internet still can't reach it (#1340).
+  A window part says so with `handle.navigateAsync(url, { opensLocal: true })`; every other app stays as it was.
+- The new event `FilesGiven` tells the owning window part when a page got its files, with only the page's origin (#1331).
+  A second press on a page's file button while its window is open does nothing, where it was reported as a refused file chooser.
+- On a Linux system whose locale names no language, a page reads the languages "en-US" and "en", where one of them was "c" (#1338).
+
+**Starting and quitting**
+
+- On a full disk, the app says so, names the drive and how much room it needs, and says what to do (#1317, #1342).
+  A module whose database can't be opened for it says the same, and so do the daily backup and the restore.
+  When the app can't start because its profile can't be written, a message box says why, where the app quit without a word.
+  `IMainProcessEnvironment` has the new member `profiles`, which a test double must add.
+- Quitting in the first moments after the launch no longer takes 5 seconds (#1316).
+- A runtime that no window has reached ends once the app that started it is gone, instead of staying for 20 seconds (#1321).
+- `runtime.log` names a module whose stop takes longer than 5 seconds, and says when it ended (#1311).
+
+**An app without agents**
+
+- An app whose `product.json` names no `permissionsModule` has no "Stop agents" and "Resume agents", and their key is free (#1322).
+  A `product.json` whose `tray` names `agents` without a `permissionsModule` is refused at the build.
+
+**Other changes**
+
+- On macOS, only the person can open the app's own downloads folder, as on Windows since 0.0.81 (#1310).
+- The packages need the packages of `@noldova/context` from 0.0.23 and the kit, `@noldova/ui.components.angular`, from 0.0.125 (#1355, #1319).
+
 ## 0.0.81
 
 **Web views**
