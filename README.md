@@ -398,7 +398,7 @@ The time is the highest of the latest Linux and macOS runs of these files alone,
 | `tests/services/database/update-copy.test.ts` | 4.4 s | 15 tests make a real update's copy and migrate after it, comparing the two files in a process of their own. |
 | `tests/services/database/background-saves.test.ts` | 4.1 s | 21 tests on a fresh SQLite database each, with real flushes, for which macOS empties the drive's cache; on Linux they take 1.6 s. |
 | `tests/fixtures/rename-retry.fixture.test.ts` | 4.1 s | One test retries a held rename 40 times, 50 ms apart, as the runtime does. |
-| `tests/services/modules/module-host.test.ts` | 4.0 s | 47 tests activate modules, most on a fresh SQLite database; one ends real programs that ignore the first signal, after the grace. |
+| `tests/services/modules/module-host.test.ts` | 4.0 s | 50 tests activate modules, most on a fresh SQLite database; one ends real programs that ignore the first signal, after the grace. |
 | `tests/services/process/process-record-store.test.ts` | 3.9 s | Real programs run until the store has renewed when it last saw each, and while its saves are held or fail. |
 | `tests/models/process-ending.test.ts` | 3.3 s | Real programs whose group outlasts them, ended by a signal and, past the grace, a kill. |
 | `tests/services/database/database-comparison.test.ts` | 2.8 s | 9 tests compare files in processes of their own, one of them once for each of 29 changed bytes. |

@@ -250,8 +250,8 @@ export class ModuleHost {
     const stops: Promise<void>[] = [];
     for (const activation of [...activations].reverse()) {
       this.tools.close(activation.declaration.id);
+      const notice = new ModuleStopNotice(activation.declaration, this.diagnostics, this.stopNoticeLimit);
       try {
-        using _ = new ModuleStopNotice(activation.declaration, this.diagnostics, this.stopNoticeLimit);
         await activation.part.deactivateAsync();
       }
       catch (error) {
@@ -264,6 +264,12 @@ export class ModuleHost {
         }
       }
       finally {
+        try {
+          notice[Symbol.dispose]();
+        }
+        catch (failure) {
+          failures.push(failure);
+        }
         const moduleId = activation.context.moduleId;
         const stopping = activation.processes.stopOwnedByAsync(moduleId);
         stops.push((endsLasting ? stopping.then(() => activation.processes.endLastingOfAsync(moduleId)) : stopping).finally(() => {
