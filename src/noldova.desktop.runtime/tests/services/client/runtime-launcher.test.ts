@@ -16,7 +16,7 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   BuildIdentity, Failure, FailureCode, PreShellData, QualifiedName, SettingDefinition, SettingLocality, SettingsQuery, SettingsSnapshot, SettingType, ShellMethods, StopPolicy
 } from "@noldova/desktop.protocol";
@@ -30,6 +30,7 @@ import {
   type IProcessStarter,
   LaunchLimitReachedException,
   LaunchSettings,
+  LaunchSpaceException,
   LaunchStartFailedException,
   LaunchTimedOutException,
   MainProcessRefusedAgainException,
@@ -61,6 +62,7 @@ import { RejoiningStarterFixture } from "../../fixtures/rejoining-starter.fixtur
 import { FakeRuntimeFixture } from "../../fixtures/fake-runtime.fixture.js";
 import { FileReadsFixture } from "../../fixtures/file-reads.fixture.js";
 import { FinishedStarterFixture } from "../../fixtures/finished-starter.fixture.js";
+import { FullDiskFixture } from "../../fixtures/full-disk.fixture.js";
 import { HeldOpenFixture } from "../../fixtures/held-open.fixture.js";
 import { HeldRenameFixture } from "../../fixtures/held-rename.fixture.js";
 import { PassedWaitsFixture } from "../../fixtures/passed-waits.fixture.js";
@@ -166,6 +168,46 @@ export class RuntimeLauncherTests {
     }
     finally {
       start.mock.restore();
+    }
+  }
+
+  @TestMethod
+  public async saysThatTheDiskIsFullWhenItCannotWriteBeforeTheStart(): Promise<void> {
+    await using launch = await RuntimeLaunchFixture.createAsync();
+    await mkdir(launch.dataDirectory.logsFolder, { recursive: true });
+    using _full = new FullDiskFixture(launch.dataDirectory.root, 1_700_000);
+    const launcher = UpdateBarrierFixture.createLauncher(launch.createSettings(), RuntimeBuild.identity, launch.starter);
+
+    const exception = await Assert.throwsAsync(() => launcher.attachAsync("main", new ClientListenerFixture()), LaunchSpaceException);
+
+    Assert.areEqual([launch.dataDirectory.root, 101_700_000, 1_700_000].join(), [exception.folder, exception.neededBytes, exception.freeBytes].join());
+    Assert.areEqual("ENOSPC: the write was refused", exception.cause instanceof Error ? exception.cause.message : null);
+  }
+
+  @TestMethod
+  @TestData("with a reason", "process.stderr.write('unable to open database file'); process.exitCode = 1;")
+  @TestData("without a reason", "process.exitCode = 1;")
+  public async saysThatTheDiskIsFullWhenTheRuntimeItStartedExitedForIt(name: string, script: string): Promise<void> {
+    await using launch = await RuntimeLaunchFixture.createAsync();
+    const scripted = new ScriptedStarterFixture(script);
+    const disks: FullDiskFixture[] = [];
+    const starter: IProcessStarter = {
+      startAsync: (executable, launchArguments, environment, errorFile) => {
+        disks.push(new FullDiskFixture(launch.dataDirectory.root, 0));
+        return scripted.startAsync(executable, launchArguments, environment, errorFile);
+      }
+    };
+    try {
+      const launcher = UpdateBarrierFixture.createLauncher(launch.createSettings(), RuntimeBuild.identity, starter);
+
+      const exception = await Assert.throwsAsync(() => launcher.attachAsync("main", new ClientListenerFixture()), LaunchSpaceException);
+
+      Assert.areEqual([launch.dataDirectory.root, 100_000_000, 0].join(), [exception.folder, exception.neededBytes, exception.freeBytes].join(), name);
+      Assert.areEqual(String.empty, (await readdir(launch.dataDirectory.logsFolder)).join(), name);
+    }
+    finally {
+      for (const disk of disks)
+        disk[Symbol.dispose]();
     }
   }
 

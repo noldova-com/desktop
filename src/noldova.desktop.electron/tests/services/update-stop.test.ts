@@ -836,8 +836,8 @@ export class UpdateStopTests {
         return Promise.reject(short);
       }).runAsync("0.3.0", () => Promise.resolve(null)), UpdateSpaceException);
 
-      Assert.areEqual(`Noldova Desktop Sample needs more disk space for the update, so it didn't start and nothing was changed. Free up space until the drive with ${backups} `
-        + "has at least 2,480 MB free. It has 1,900 MB now. Then choose Restart to update again.", failure.message);
+      Assert.areEqual(`Noldova Desktop Sample needs more disk space for the update, so it didn't start and nothing was changed. The drive with ${backups} `
+        + "needs at least 2,480 MB free, and it has 1,900 MB now. Free up some space, then choose Restart to update again.", failure.message);
       Assert.areEqual([...roots].sort().join(), measured.sort().join());
       Assert.areEqual(0, copied.length);
       Assert.isFalse(existsSync(installation.barrierFile));

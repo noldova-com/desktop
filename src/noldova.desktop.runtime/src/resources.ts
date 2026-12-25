@@ -255,6 +255,9 @@ export class Resources {
   public static readonly restoredDaysPattern: RegExp = /^\d{8}T\d{6}Z\n(?:\d{8}\n)*$/u;
   public static readonly backupSpaceMargin: number = 1.1;
   public static readonly minimumMigrationSpaceBytes: number = 100_000_000;
+  public static readonly spaceTestBytes: number = 1_000_000;
+  public static readonly fullDiskCodes: readonly string[] = ["EDQUOT", "ENOSPC"];
+  public static readonly fullDiskDatabaseCodes: readonly number[] = [10, 13, 14];
   public static readonly windowsTemporaryVariables: readonly string[] = ["TMP", "TEMP", "USERPROFILE"];
   public static readonly posixTemporaryVariables: readonly string[] = ["SQLITE_TMPDIR", "TMPDIR"];
   public static readonly posixTemporaryFolders: readonly string[] = ["/var/tmp", "/usr/tmp", "/tmp"];
@@ -2936,10 +2939,34 @@ export class Resources {
     return `There wasn't enough disk space to back up the database, so nothing was changed. ${Resources.formatSpaceToFree(folder, needed, free)}`;
   }
 
+  public static formatDatabaseSpaceShort(folder: string, needed: number, free: number): string {
+    return `The disk is full, so the database couldn't be opened. ${Resources.formatSpaceToFree(folder, needed, free)}`;
+  }
+
+  public static formatLaunchSpaceShort(folder: string, needed: number, free: number): string {
+    return `The disk is full. ${Resources.formatSpaceNeeded(folder, needed, free)}, then try again.`;
+  }
+
+  public static formatDailyBackupSpace(folder: string, needed: number, free: number): string {
+    return `There wasn't enough disk space for the daily backup. ${Resources.formatSpaceNeeded(folder, needed, free)}; the app tries again every hour.`;
+  }
+
+  public static formatRestoreSpace(folder: string, needed: number, free: number): string {
+    return `There wasn't enough disk space to restore the backup. ${Resources.formatSpaceNeeded(folder, needed, free)}, then restore the backup again.`;
+  }
+
   public static formatSpaceToFree(folder: string, needed: number, free: number): string {
+    return `${Resources.formatSpaceNeeded(folder, needed, free)}, then quit and open the app again.`;
+  }
+
+  public static formatSpaceNeeded(folder: string, needed: number, free: number): string {
     const neededMegabytes = Resources.formatMegabytes(Math.ceil(needed / Resources.bytesPerMegabyte));
     const freeMegabytes = Resources.formatMegabytes(Math.floor(free / Resources.bytesPerMegabyte));
-    return `Free up space until the drive of ${folder} has at least ${neededMegabytes} free (it has ${freeMegabytes} now), then quit and open the app again.`;
+    return `The drive with ${folder} needs at least ${neededMegabytes} free, and it has ${freeMegabytes} now. Free up some space`;
+  }
+
+  public static formatSpaceTestName(unique: string): string {
+    return `.space-test-${unique}`;
   }
 
   public static formatMegabytes(megabytes: number): string {

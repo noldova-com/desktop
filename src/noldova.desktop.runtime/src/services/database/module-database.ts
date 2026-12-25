@@ -10,14 +10,19 @@ import path from "node:path";
 import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
+import { ExceptionOptions } from "@noldova/context.exceptions";
 
-import type { DatabaseDamagedException } from "../../exceptions/database-damaged.exception.js";
+import { DatabaseDamagedException } from "../../exceptions/database-damaged.exception.js";
+import { DatabaseSpaceException } from "../../exceptions/database-space.exception.js";
+import { MigrationSpaceException } from "../../exceptions/migration-space.exception.js";
 import type { IModuleDatabase } from "../../interfaces/i-module-database.js";
 import type { Migration } from "../../models/migration.js";
 import { FolderCreation } from "../files/folder-creation.js";
+import { FullDisk } from "../files/full-disk.js";
 import { Resources } from "../../resources.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
 import { StartProgress } from "../lifetime/start-progress.js";
+import { BackupSpace } from "./backup-space.js";
 import { DatabaseDamage } from "./database-damage.js";
 import { MigratedDatabase } from "./migrated-database.js";
 
@@ -38,9 +43,9 @@ export class ModuleDatabase extends MigratedDatabase implements IModuleDatabase 
     onDamaged: (damage: DatabaseDamagedException) => void = () => undefined,
     findBackupAsync: () => Promise<string | null> = ModuleDatabase.findNoBackupAsync): Promise<ModuleDatabase> {
     const file = directory.locateModuleDatabase(moduleId);
-    await FolderCreation.createAsync(path.dirname(file));
     const damage = new DatabaseDamage(displayName, file, onDamaged);
     try {
+      await FolderCreation.createAsync(path.dirname(file));
       const [connection, applied] = await MigratedDatabase.migrateAsync(
         file,
         Resources.formatModuleDatabaseName(moduleId),
@@ -56,7 +61,7 @@ export class ModuleDatabase extends MigratedDatabase implements IModuleDatabase 
       return database;
     }
     catch (error) {
-      throw damage.describe(error);
+      throw await ModuleDatabase.explainSpaceAsync(damage.describe(error), directory, file);
     }
   }
 
@@ -74,5 +79,15 @@ export class ModuleDatabase extends MigratedDatabase implements IModuleDatabase 
   public async findRestorableAsync(): Promise<Date | null> {
     const madeAt = await this.findBackupAsync();
     return Object.isNull(madeAt) ? null : new Date(madeAt);
+  }
+
+  private static async explainSpaceAsync(error: unknown, directory: DataDirectory, file: string): Promise<unknown> {
+    if (error instanceof DatabaseDamagedException || error instanceof MigrationSpaceException || !FullDisk.isSuspectedFrom(error))
+      return error;
+    const disk = await FullDisk.findAsync(directory.root);
+    if (Object.isNull(disk))
+      return error;
+    const needed = Math.max(await BackupSpace.measureNeededAsync(file), disk.neededBytes);
+    return new DatabaseSpaceException(file, disk.folder, needed, disk.freeBytes, new ExceptionOptions(error));
   }
 }

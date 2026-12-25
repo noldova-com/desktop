@@ -2556,7 +2556,8 @@ export class Resources {
     const neededMegabytes = Resources.formatWholeMegabytes(Math.ceil(needed / Resources.bytesPerMegabyte));
     const freeMegabytes = Resources.formatWholeMegabytes(Math.floor(free / Resources.bytesPerMegabyte));
     return `${Resources.applicationName} needs more disk space for the update, so it didn't start and nothing was changed. `
-      + `Free up space until the drive with ${folder} has at least ${neededMegabytes} free. It has ${freeMegabytes} now. Then choose Restart to update again.`;
+      + `The drive with ${folder} needs at least ${neededMegabytes} free, and it has ${freeMegabytes} now. `
+      + `Free up some space, then choose Restart to update again.`;
   }
 
   public static formatWholeMegabytes(megabytes: number): string {

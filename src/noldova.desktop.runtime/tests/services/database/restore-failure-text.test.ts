@@ -20,7 +20,8 @@ export class RestoreFailureTextTests {
   public saysWhatKeptTheBackupFromBeingRestored(): void {
     const damaged = "The backup is damaged too. The database is as it was.";
 
-    Assert.areEqual("Free up space until the drive of /data has at least 3 MB free (it has 1 MB now), then quit and open the app again.",
+    Assert.areEqual("There wasn't enough disk space to restore the backup. "
+      + "The drive with /data needs at least 3 MB free, and it has 1 MB now. Free up some space, then restore the backup again.",
       RestoreFailureText.of(new BackupSpaceException("/data/notes.sqlite", "/data", 3_000_000, 1_000_000)));
     Assert.areEqual(damaged, RestoreFailureText.of(new BackupVerificationException()));
     Assert.areEqual(damaged, RestoreFailureText.of(new DatabaseDamagedException("Notes", "/data/notes.sqlite", 26, "file is not a database")));

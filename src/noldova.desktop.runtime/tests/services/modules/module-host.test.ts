@@ -25,6 +25,7 @@ import {
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { EventSinkFixture } from "../../fixtures/event-sink.fixture.js";
 import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
+import { FullDiskFixture } from "../../fixtures/full-disk.fixture.js";
 import { ModuleHostFixture } from "../../fixtures/module-host.fixture.js";
 import { ProgramRequestFixture } from "../../fixtures/program-request.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
@@ -563,8 +564,23 @@ export class ModuleHostTests {
     }
 
     const described = ModuleHostTests.describe(host);
-    Assert.isTrue(described.includes(`backup Failed There wasn't enough disk space to back up the database, so nothing was changed. Free up space until the drive of ${directory.backupsFolder} has at least 1 MB free`), described);
-    Assert.isTrue(described.includes("full Failed There wasn't enough disk space to update the database, and nothing was lost. Free up space until the drive of "), described);
+    Assert.isTrue(described.includes(`backup Failed There wasn't enough disk space to back up the database, so nothing was changed. The drive with ${directory.backupsFolder} needs at least 1 MB free`), described);
+    Assert.isTrue(described.includes("full Failed There wasn't enough disk space to update the database, and nothing was lost. The drive with "), described);
+  }
+
+  @TestMethod
+  public async saysThatTheDiskIsFullForAModuleWhoseDatabaseCannotBeOpenedForIt(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const items = new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"]);
+    const parts = new Map<string, IRuntimePart>([["notes-runtime", new RuntimePartFixture("notes", [], () => undefined, null, [items])]]);
+    const host = ModuleHostFixture.create([ModuleHostFixture.declare("notes", [], "notes-runtime")], parts, new MethodRegistry(), new TextOutputFixture(), folder.path);
+    using _full = new FullDiskFixture(folder.path, 0);
+
+    await host.activateAsync(settings.service, settings.processes);
+
+    Assert.areEqual(`notes Failed The disk is full, so the database couldn't be opened. The drive with ${folder.path} needs at least 100 MB free, `
+      + "and it has 0 MB now. Free up some space, then quit and open the app again.", ModuleHostTests.describe(host));
   }
 
   @TestMethod

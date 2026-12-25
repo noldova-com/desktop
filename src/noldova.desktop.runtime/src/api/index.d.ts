@@ -517,6 +517,54 @@ export declare class MigrationException extends RuntimeException {
 }
 
 /**
+ * The exception thrown when a module's database can't be opened because its
+ * disk is full. The database is left as it was.
+ */
+export declare class DatabaseSpaceException extends RuntimeException {
+  /**
+   * The database.
+   */
+  public readonly file: string;
+
+  /**
+   * The data directory, whose drive is full.
+   */
+  public readonly folder: string;
+
+  /**
+   * The free space to ask for, in bytes: the database and its write-ahead log,
+   * plus a tenth, and at least 100 MB more than is free.
+   */
+  public readonly neededBytes: number;
+
+  /**
+   * The free space the system reported, in bytes. A file system can report
+   * some even though it refuses every write.
+   */
+  public readonly freeBytes: number;
+
+  /**
+   * Creates the exception; its message tells the person how much space to
+   * free and on which drive.
+   *
+   * @param file The database.
+   * @param folder A folder on the drive that is full.
+   * @param neededBytes The free space to ask for, in bytes.
+   * @param freeBytes The free space that drive has, in bytes.
+   * @param options The failure of the open, as the `cause`, if any.
+   * @example
+   * ```ts
+   * import { DatabaseSpaceException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new DatabaseSpaceException("/home/person/.noldova/desktop/modules/notes/notes.sqlite", "/home/person/.noldova/desktop", 100_000_000, 0);
+   * }
+   * ```
+   */
+  public constructor(file: string, folder: string, neededBytes: number, freeBytes: number, options?: ExceptionOptions);
+}
+
+/**
  * The exception thrown when a migration of the shell's or a module's database
  * runs out of disk space. Its changes and its history row were rolled back
  * together, and the next open runs it again.
@@ -4018,6 +4066,47 @@ export declare class LaunchDescriptorsUnavailableException extends LaunchExcepti
    * ```
    */
   public constructor(options?: ExceptionOptions);
+}
+
+/**
+ * The exception thrown when the runtime can't start because the data
+ * directory's disk is full.
+ */
+export declare class LaunchSpaceException extends LaunchException {
+  /**
+   * The data directory, whose drive is full.
+   */
+  public readonly folder: string;
+
+  /**
+   * The free space to ask for, in bytes: 100 MB more than is free.
+   */
+  public readonly neededBytes: number;
+
+  /**
+   * The free space the system reported, in bytes. A file system can report
+   * some even though it refuses every write.
+   */
+  public readonly freeBytes: number;
+
+  /**
+   * Creates the exception; its message tells the person how much space to
+   * free and on which drive.
+   *
+   * @param folder A folder on the drive that is full.
+   * @param neededBytes The free space to ask for, in bytes.
+   * @param freeBytes The free space that drive has, in bytes.
+   * @param options The failure of the start, as the `cause`, if any.
+   * @example
+   * ```ts
+   * import { LaunchSpaceException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(folder: string): never {
+   *   throw new LaunchSpaceException(folder, 100_000_000, 0);
+   * }
+   * ```
+   */
+  public constructor(folder: string, neededBytes: number, freeBytes: number, options?: ExceptionOptions);
 }
 
 /**

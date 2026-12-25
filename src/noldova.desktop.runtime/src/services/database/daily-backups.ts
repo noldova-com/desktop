@@ -133,7 +133,9 @@ export class DailyBackups {
         return;
       }
       this.diagnostics.write(Resources.formatDailyBackupNotMade(file, String(error)));
-      entry.settle(moment, error instanceof BackupSpaceException ? error.message : Resources.dailyBackupFailed);
+      entry.settle(moment, error instanceof BackupSpaceException
+        ? Resources.formatDailyBackupSpace(error.folder, error.neededBytes, error.freeBytes)
+        : Resources.dailyBackupFailed);
     }
   }
 

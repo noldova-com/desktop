@@ -112,7 +112,9 @@ export class DailyBackupsTests {
     Assert.areEqual(DailyBackupsTests.OLDER, kept, name);
     Assert.areEqual(freeSteps + 1, tried);
     Assert.areEqual(path.join(directory.backupsFolder, DailyBackupsTests.OLDER), status.file);
-    Assert.isTrue(status.problem?.includes(directory.backupsFolder) ?? false, String(status.problem));
+    Assert.isTrue(status.problem?.startsWith("There wasn't enough disk space for the daily backup. "
+      + `The drive with ${directory.backupsFolder} needs at least `) ?? false, String(status.problem));
+    Assert.isTrue(status.problem?.endsWith(" MB free, and it has 0 MB now. Free up some space; the app tries again every hour.") ?? false, String(status.problem));
     Assert.isTrue(settings.diagnostics.text.startsWith("The runtime made no daily backup of "), settings.diagnostics.text);
     Assert.areEqual("false,true", isDue.join());
     Assert.areEqual("notes-daily-2-unprotected-20261002T090000Z.sqlite", await DailyBackupsTests.listAsync(directory));
