@@ -1223,6 +1223,7 @@ It covers only that view's page, below the address and beside everything else in
   An address counts only when the module says the person asked for it, with `countsAsPress`.
 - A page in full screen leaves it before its box shows, and doesn't go back by itself.
   Its box holds the page while the window goes back, and on Linux the engine can then go on sending every press in the window to the page behind the box; so once the document has left, the window makes the view one pixel shorter for two frames, which ends that and which the held page never sees.
+- A box closes its page's open menu and takes the focus from the menu or the page, so its keys work at once.
 - A view keeps one box at a time.
   Closing the view, Reload, Back and another address always work while a box is open: the page gets "no" for it first, and shows no other box until the next page is there.
 

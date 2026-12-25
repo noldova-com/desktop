@@ -4119,6 +4119,7 @@ export class OpenWebViewTests {
     const harness = await OpenWebViewTests.openWithBoxAsync();
     await harness.open.setControlledAsync(true);
     harness.events.length = 0;
+    harness.contents.onIsolated = () => Promise.reject(new Error("The page has gone."));
     const before = harness.boxes.length;
 
     harness.askBox();
@@ -4165,6 +4166,7 @@ export class OpenWebViewTests {
   @TestData("close", false)
   @TestData("page", true)
   @TestData("ended", true)
+  @TestData("refused", true)
   public async endsItsPopUpsBoxWithItsOwnAndShowsThePopUpsBoxesOnlyWhileItStays(way: string, isShownAgain: boolean): Promise<void> {
     const harness = await OpenWebViewTests.openWithPopUpsAsync();
     const popUp = new FakePopUpWindow(45);
@@ -4188,6 +4190,8 @@ export class OpenWebViewTests {
       harness.contents.emit("did-start-navigation", { url: "https://example.com/next", isMainFrame: true, isSameDocument: false });
       harness.contents.emit("did-stop-loading");
     }
+    if (way === "refused")
+      harness.contents.emit("will-prevent-unload");
     const ended = popUp.questions[0]?.signal?.aborted;
     popUp.contents.askBox(new WebViewBoxRequestFixture(), t => answers.push(t));
 

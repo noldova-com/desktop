@@ -192,6 +192,18 @@ test("a page still shows its boxes after Back or Forward moved only its frame, t
   expect(await boxes.readLoadsAsync()).toEqual([]);
 });
 
+test("a box closes its page's open menu and takes the keys at once", async ({ mainProcess }) => {
+  await using boxes = await WebViewBoxFixture.openAsync(mainProcess);
+  await boxes.menus.showAsync(200, 12);
+
+  await boxes.startAsync("confirm(\"Go on?\")");
+  await boxes.expectBoxAsync(`${boxes.site} asks`, "Go on?");
+  await expect(boxes.menus.menu).toHaveCount(0);
+  await expect(boxes.box.getByRole("button", { name: "OK", exact: true })).toBeFocused();
+  await boxes.pressKeyAsync("Escape");
+  await boxes.expectAnswerAsync(false);
+});
+
 test("a page in full screen leaves it before its box shows, and the person can press the box each time", async ({ mainProcess }) => {
   const window = mainProcess.window;
   await using boxes = await WebViewBoxFixture.openAsync(mainProcess);

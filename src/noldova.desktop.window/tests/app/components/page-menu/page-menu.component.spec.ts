@@ -307,6 +307,17 @@ describe("PageMenuComponent", () => {
     expect(left()).toEqual([`leave menu notes ${handle.id} 1`]);
   });
 
+  it("closes once a box of the page shows, which takes the menu's focus without giving it to the page", async () => {
+    await askAsync({ isEditable: true, isKeyboard: true, actions: ["Paste"] });
+    const before = [Object.isNull(menu()), menu()?.contains(document.activeElement)];
+    const focus = vi.spyOn(handle.guest, "focus");
+    bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: "Box", box: { id: 1, kind: "Confirm", host: "example.com", text: "Go on?", preset: "", offersStop: false } });
+    await settledAsync();
+
+    expect([before, menu(), document.activeElement?.getAttribute("data-nol-page-box")]).toEqual([[false, true], null, "Accept"]);
+    expect([focus.mock.calls, bridge.webViewCalls.filter(t => t.startsWith("leave"))]).toEqual([[], []]);
+  });
+
   it("copies an address with the press of its row", async () => {
     await askAsync();
     const before = [...bridge.copied];

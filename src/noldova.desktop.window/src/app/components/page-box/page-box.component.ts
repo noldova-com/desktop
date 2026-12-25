@@ -53,12 +53,15 @@ export class PageBoxComponent {
   public constructor() {
     afterNextRender(() => {
       this.shownAt = performance.now();
-      if (!this.takesFocus())
-        return;
-      const field = this.field()?.nativeElement;
-      (field ?? this.acceptButton().nativeElement).focus({ preventScroll: true });
-      field?.select();
+      if (this.takesFocus())
+        this.takeFocus();
     });
+  }
+
+  public takeFocus(): void {
+    const field = this.field()?.nativeElement;
+    (field ?? this.acceptButton().nativeElement).focus({ preventScroll: true });
+    field?.select();
   }
 
   protected noteStart(event: Event): void {

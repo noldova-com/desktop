@@ -455,6 +455,11 @@ export class WebViewService {
       this.closePageBox(handle);
       this.answerPageBox(handle, box.id, answer);
     });
+    if (this.pageMenus.isOpenOn(handle)) {
+      componentRef.changeDetectorRef.detectChanges();
+      componentRef.instance.takeFocus();
+      this.pageMenus.end(handle);
+    }
     this.answerPageBox(handle, box.id, new PageBoxAnswer(PageBoxOutcome.Shown));
     this.resizeHeld(handle);
   }

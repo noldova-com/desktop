@@ -56,6 +56,7 @@ export class WebViewBoxesTests {
   @TestData("null", "null", false, false, null)
   @TestData(null, null, false, false, null)
   @TestData("null", "null", true, true, null)
+  @TestData(null, null, true, true, null)
   @TestData("https://example.com:8443", "https://example.com:8443", true, true, "example.com:8443")
   @TestData("file://", "file://", true, true, null)
   public showsABoxOnlyOfThePageAndOfAFrameWithItsOrigin(origin: string | null, page: string | null, isMainFrame: boolean, isShown: boolean, host: string | null): void {
@@ -195,6 +196,7 @@ export class WebViewBoxesTests {
 
   @TestMethod
   @TestData("leave")
+  @TestData("leave as the wait ends")
   @TestData("close")
   @TestData("end")
   @TestData("document")
@@ -202,7 +204,9 @@ export class WebViewBoxesTests {
     for (let index = 0; index < 11; index++)
       this.refuse();
     const before = this.answers.length;
-    if (way === "leave")
+    if (way === "leave as the wait ends")
+      this.clock.advance(100);
+    if (way.startsWith("leave"))
       this.boxes.leave(true, null);
     else if (way === "close")
       this.boxes.close();
