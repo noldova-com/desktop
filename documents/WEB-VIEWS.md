@@ -214,7 +214,7 @@ A **layer** draws the part's component over the live page: an element of the win
 A page that asks for full screen, such as from a video's button, fills the display, as in a browser.
 
 - The host checks for the person's own press in the view before it lets the page in, by the one activation [New windows](#new-windows) describes: a press within the last 5 seconds that no new window or navigation used first.
-  A page that asks without one, from a script or on a press the runtime part relayed, such as an agent's click, is refused with a `RequestRefused` event of `permission`: the host ends its full screen as it starts, without the page's help.
+  A page that asks without one, from a script or on a press the runtime part relayed, such as an agent's click, is refused, as [What the person is told](#what-the-person-is-told-of-a-refusal) says: the host ends its full screen as it starts, without the page's help.
   It does so once the page has entered, or after one second when the page doesn't answer, as a page that hangs: the engine tells a page nothing of a full screen that ended before the page entered, and the page would wait for it without end and never enter full screen again.
   A frame that asks, also one of another site in a process of its own, counts as the page here: the host waits for that frame alone, by the address the engine names in the request.
   The host waits the whole second when it can't tell which frame asked, as when two frames have that address or two ask at once.
@@ -362,7 +362,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `Crashed` | That the view's page stopped; the view stays closed until it is navigated again, and sends no `State` until then, even when a load the crash cut short ends after it. |
 | `ProfileCleared` | The profile key. |
 | `Dropped` | How many of the view's events the host dropped while the runtime was away. |
-| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission`, `systemPermission`, `fileChooser`, `droppedFolder`, `folderWithoutSite`, `authentication`, `certificate`, `nestedView`, [`print`](#printing) or [`box`](#boxes-a-page-opens), and the origin that asked; for the same request and origin, the first after the person's press in the view, or after a load the host starts, comes at once, and the others at most [once a second](#limits), however many the page makes. |
+| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission` when [the person's press caused it](#what-the-person-is-told-of-a-refusal), `systemPermission`, `fileChooser`, `droppedFolder`, `folderWithoutSite`, `authentication`, `certificate`, `nestedView`, [`print`](#printing) or [`box`](#boxes-a-page-opens), and the origin that asked; for the same request and origin, the first after the person's press in the view, or after a load the host starts, comes at once, and the others at most [once a second](#limits), however many the page makes. |
 | `PermissionRequested` | A page wants something the person decides on, as [Asking the person for a page](#asking-the-person-for-a-page) says: the question's `id`, the page's `origin`, the `permissions` it asks for, `fromPress`, whether the person had just pressed in the page, and `canRemember`, whether an `Allow` is remembered; only the window part gets it. |
 | `PermissionSettled` | The `id` of a question that ended without the person's answer; only the window part gets it. |
 | `PermissionUsed` | A page got what the person allowed earlier, without a question: the page's `origin` and the `permissions` it got; only the window part gets it. |
@@ -994,7 +994,7 @@ A page's own copy button works without a question and without a declaration.
   The press must be in the frame that copies: a press in the page gives a frame in it nothing, and a press in a frame gives the page around it nothing.
 - No agent may control the view, or have sent it input in the last 5 seconds.
 - Raw formats and reading the clipboard stay refused unless the person [allows the page to read the clipboard](#asking-the-person-for-a-page), and every such copy in a pop-up stays refused.
-- What is refused in the view raises `RequestRefused` with `permission`; a copy refused in a pop-up raises nothing.
+- A copy that is refused raises no event: the console of the view's page says so, and a copy refused in a pop-up says nothing.
 - A page that asks `navigator.permissions` about `clipboard-write` reads `granted`, so it tries; each copy is still judged by these rules.
 - The older `document.execCommand("copy")` asks the host for nothing, so these rules don't reach it, a stated limit.
 - Two frames with the same address, such as two `about:srcdoc` frames, count as one: a press in one also counts for the other, a stated limit.
@@ -1020,7 +1020,7 @@ Location stays refused, without a question.
 - A question ends without an answer when the page goes, the view closes or an agent takes control; a `PermissionSettled` event then tells the window part to take it away.
 - A page reads the clipboard only after the person's own new press in it, and never while an agent controls the view or right after an agent sent it input.
   Once the person answered, the host checks again that it's the same page and that no agent took part, and gives the page the focus back, which the engine needs before it reads.
-- While an agent controls the view, every such request is refused with `RequestRefused` and `permission`, also for what the person allowed.
+- While an agent controls the view, every such request is refused, also for what the person allowed, and only the page's console says so.
   An earlier answer doesn't count in a page an agent has controlled: until the view shows a page the person asked for, which the window part says with `countsAsPress`, the person is asked each time, and a yes holds for that one request and isn't remembered.
   The same goes for a page the view goes back to from there.
   A new view starts without this, so the module passes it on: `navigateAsync` with `keepsAsking` makes a view count as one an agent has controlled, for a tab that is restored or opened from such a view, and for a link pressed in one.
@@ -1041,6 +1041,14 @@ A page that asks anyway reaches the person.
 One that gives up at the no never asks, so a module should let the person allow a permission for a site themselves; the page reads yes once it's loaded again.
 In a view an agent has controlled, loading it again isn't enough: the page reads yes only once the person loads an address themselves, with `countsAsPress`.
 
+### What the person is told of a refusal
+
+- `RequestRefused` with `permission` comes only for a request the person caused: within 5 seconds of their own press in the frame that asks, with no agent controlling the view or having sent it input in the last 5 seconds.
+- Any other refused request, such as one a page makes while it loads or on an agent's click, raises no event.
+  The page gets its refusal as always, and its console says what was refused, for the same request and site at most [once a second](#limits) until the person's next press.
+- A request for lasting storage, `navigator.storage.persist()`, never raises the event, since the person can do nothing about it and the page goes on without it.
+- `systemPermission` always comes, since the person can change it in the system's settings.
+
 ## The host's defaults
 
 - Every view is sandboxed and context-isolated, without a preload, Node.js or the window's protocols, credentials or messages.
@@ -1048,7 +1056,7 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
 - Only a module that declares `webViews.json` beside `module.json`, even with no methods, opens web views.
 - A profile is persistent, its cookies encrypted, and never the default session or another module's.
 - The host refuses, without asking: device and media access unless the module [asks the person](#asking-the-person-for-a-page), notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers and dropped files unless the module [takes files](#files-for-a-page), authentication prompts, client certificates and nested web views; and it keeps real-time media to proxied routes.
-  So a page in a view can't download a file unless the view takes downloads, upload one unless the module takes files, use the camera or microphone unless the person allowed it, use the location or notifications, or sign in through a browser prompt: each such request raises `RequestRefused`, and the module tells the person and offers to open the page in their own browser.
+  So a page in a view can't download a file unless the view takes downloads, upload one unless the module takes files, use the camera or microphone unless the person allowed it, use the location or notifications, or sign in through a browser prompt: such a request raises `RequestRefused`, one for a permission only [when the person's press caused it](#what-the-person-is-told-of-a-refusal), and the module tells the person and offers to open the page in their own browser.
   Electron itself refuses a connection whose certificate isn't trusted, for a page, a frame, a request, a socket and a pop-up alike; the host only reports it, as `RequestRefused` with `certificate`.
 - A view of a module that doesn't [take files](#files-for-a-page) refuses every file chooser and every dropped file in all of its frames, also those of other sites, and so do its pop-ups; the view raises `RequestRefused` with `fileChooser` for its own, once for each drag over a frame.
   While the person drags a file over the page, the pointer shows that it can't be dropped, and the page isn't told of it.

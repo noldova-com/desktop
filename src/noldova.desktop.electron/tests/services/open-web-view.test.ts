@@ -1195,7 +1195,8 @@ export class OpenWebViewTests {
     evaluated.resolve();
 
     Assert.areEqual(expected, await answer);
-    Assert.areEqual(expected ? String.empty : "RequestRefused {\"request\":\"permission\",\"origin\":\"https://example.com\"}", harness.describe().replace("Controlled {\"isControlled\":true}|", String.empty));
+    Assert.isFalse(harness.describe().includes("RequestRefused"), harness.describe());
+    Assert.areEqual(expected ? 0 : 1, OpenWebViewTests.refusedInConsole(harness, "clipboard-sanitized-write"));
   }
 
   @TestMethod
@@ -1407,6 +1408,50 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("press", "notifications", true, 1, 0)
+  @TestData("none", "notifications", true, 0, 1)
+  @TestData("press elsewhere", "notifications", true, 0, 1)
+  @TestData("agent", "notifications", true, 0, 1)
+  @TestData("controlled", "notifications", true, 0, 1)
+  @TestData("press", "display-capture", false, 1, 0)
+  @TestData("press elsewhere", "display-capture", false, 0, 1)
+  @TestData("press", "persistent-storage", true, 0, 1)
+  @TestData("none", "persistent-storage", true, 0, 1)
+  public async tellsThePersonOnlyOfARefusedRequestTheirPressCausedAndThePagesConsoleOfTheOthers(way: string, name: string, isMainFrame: boolean, told: number, inConsole: number): Promise<void> {
+    const harness = await OpenWebViewTests.openWithFilesAsync();
+    harness.contents.debugger.replies.set("Runtime.evaluate", () => Promise.resolve({ result: { value: way !== "press elsewhere" } }));
+    harness.contents.debugger.replies.set("Page.getFrameTree", () => Promise.resolve({ frameTree: { frame: { id: "main", url: "https://example.com/form" }, childFrames: [{ frame: { id: "inner", url: "https://frame.test/" } }] } }));
+    if (way.startsWith("press") || way === "controlled")
+      harness.contents.inputInPage("mouseDown");
+    if (way === "agent")
+      await harness.open.sendAsync(1, OpenWebViewTests.MOUSE, { type: "mousePressed", x: 4, y: 5 }, 1000);
+    if (way === "controlled")
+      await harness.open.setControlledAsync(true);
+
+    await harness.open.refusePermissionAsync(name, isMainFrame ? OpenWebViewTests.PAGE : OpenWebViewTests.FRAME);
+    await harness.open.refusePermissionAsync(name, isMainFrame ? OpenWebViewTests.PAGE : OpenWebViewTests.FRAME);
+
+    Assert.areEqual(told, harness.events.filter(t => t.kind === WebViewEventKind.RequestRefused).length);
+    Assert.areEqual(inConsole, OpenWebViewTests.refusedInConsole(harness, name));
+  }
+
+  @TestMethod
+  public async tellsNothingOfARefusedRequestInAViewThatClosedMeanwhile(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithFilesAsync();
+    const evaluated = Promise.withResolvers<unknown>();
+    harness.contents.debugger.replies.set("Runtime.evaluate", () => evaluated.promise);
+    harness.contents.inputInPage("mouseDown");
+
+    const refused = harness.open.refusePermissionAsync("notifications", { requestingUrl: "https://example.com/form", isMainFrame: true });
+    harness.open.close();
+    evaluated.resolve({ result: { value: true } });
+    await refused;
+
+    Assert.isFalse(harness.describe().includes("RequestRefused"), harness.describe());
+    Assert.areEqual(0, OpenWebViewTests.refusedInConsole(harness, "notifications"));
+  }
+
+  @TestMethod
   public async tellsNothingOfACopyInAViewThatClosed(): Promise<void> {
     const harness = await OpenWebViewTests.openWithFilesAsync();
     const evaluated = Promise.withResolvers<unknown>();
@@ -1419,6 +1464,7 @@ export class OpenWebViewTests {
 
     Assert.isFalse(await answer);
     Assert.isFalse(harness.describe().includes("RequestRefused"), harness.describe());
+    Assert.areEqual(0, OpenWebViewTests.refusedInConsole(harness, "clipboard-sanitized-write"));
   }
 
   @TestMethod
@@ -3597,6 +3643,10 @@ export class OpenWebViewTests {
     const answers = [await actAfterAsync(false), await actAfterAsync(true), await actAfterAsync(true), await actAfterAsync(false)];
 
     Assert.areEqual("true 0,false 1,true 1,false 2", answers.join(","));
+  }
+
+  private static refusedInConsole(harness: OpenWebViewHarness, name: string): number {
+    return harness.contents.isolated.filter(t => t.includes("console.warn(") && t.includes(`${JSON.stringify(`"${name}"`).slice(1, -1)} was refused`)).length;
   }
 
   private static lastMenuOf(harness: OpenWebViewHarness): number {
