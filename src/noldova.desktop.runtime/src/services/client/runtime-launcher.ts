@@ -196,6 +196,7 @@ export class RuntimeLauncher {
           const exit = await this.describeExitAsync(started);
           if (isStartedAgain || !(exit instanceof RuntimeExitedWithoutReasonException))
             throw exit;
+          this.log(Resources.launcherStartsAgain);
           isStartedAgain = true;
           started = null;
           deadline = Date.now() + this.settings.launchTimeout;

@@ -162,7 +162,8 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   It looks once after its start work and then every second until a client connects, at the process `logs/start-<id>.log.waiting` names, and compares that process's start with the one it first saw, so another program that took the id later doesn't count as the launcher.
   When the file is gone, since the launcher connected or gave up, or the process list can't be read, it looks no more and the launch timeout stands.
   A runtime that stops with no client connected first closes its endpoint, so a launcher that comes then connects to none of what is ending, waits until the directory is let go and starts its own.
-  A runtime that launcher had started before, and that left silently because the directory was owned, is started once more.
+  When the runtime that launcher had started itself exits without a reason and nothing owns the directory, the launcher starts one once more and logs that it does.
+  That is for a runtime that left because the directory was still owned, but the launcher can't tell it from one that crashed without a word, so it starts that one once more too; a second such exit is reported.
 - A launcher waits 20 seconds for a runtime it can attach to, and up to 60 while the data directory is owned, so a busy machine isn't reported as a failed start; a runtime that exits first is reported at once, with the reason from its start log.
   During startup the runtime writes its process id, a count and the current operation to `logs/start-progress.txt`, and removes the file after publishing discovery or stopping.
   It renames the file before deleting it: Windows refuses to open a file that is being deleted, and the launcher would take that for a failure.

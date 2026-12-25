@@ -340,10 +340,13 @@ export class RuntimeLauncherTests {
       }
     };
 
-    const client = await UpdateBarrierFixture.createLauncher(fake.createSettings(), RuntimeServerFixture.IDENTITY, starter).attachAsync("main", new ClientListenerFixture());
+    const logged: string[] = [];
+    const client = await UpdateBarrierFixture.createLauncher(fake.createSettings(), RuntimeServerFixture.IDENTITY, starter, t => logged.push(t)).attachAsync("main", new ClientListenerFixture());
     client.close();
 
     Assert.areEqual("1|1", `${silent.processIds.length}|${rejoining.starts}`);
+    Assert.areEqual(
+      "The runtime the launcher started exited without a reason, and no other one holds the data directory, so the launcher starts one once more.\n", logged.join(String.empty));
     Assert.areEqual(String.empty, (await readdir(fake.dataDirectory.logsFolder)).join(","));
   }
 

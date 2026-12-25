@@ -1251,6 +1251,8 @@ export class Resources {
   public static readonly stoppedByLauncher: string = "launcher";
   public static readonly launcherRole: string = "launcher";
   public static readonly launcherCheckInterval: number = 1_000;
+  public static readonly launcherStartsAgain: string =
+    "The runtime the launcher started exited without a reason, and no other one holds the data directory, so the launcher starts one once more.\n";
   public static readonly launcherGone: string = "The process that started the runtime ended before any client reached it, so the runtime stops.";
   public static readonly portParameterName: string = "port";
   public static readonly pathParameterName: string = "path";
