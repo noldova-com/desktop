@@ -37,6 +37,7 @@ export interface IWebViewContents {
   getURL(): string;
   getTitle(): string;
   isLoading(): boolean;
+  isLoadingMainFrame(): boolean;
   isDestroyed(): boolean;
   canGoBack(): boolean;
   canGoForward(): boolean;

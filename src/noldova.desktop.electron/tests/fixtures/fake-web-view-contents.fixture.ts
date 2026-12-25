@@ -37,6 +37,7 @@ export class FakeWebViewContents implements IWebViewContents {
   public origin: string | null = null;
   public title: string = String.empty;
   public loading: boolean = false;
+  public staysOnPage: boolean = false;
   public isProcessShared: boolean = false;
   public processStarts: number = 0;
   public destroyed: boolean = false;
@@ -101,6 +102,10 @@ export class FakeWebViewContents implements IWebViewContents {
 
   public isLoading(): boolean {
     return this.loading;
+  }
+
+  public isLoadingMainFrame(): boolean {
+    return this.loading && !this.staysOnPage;
   }
 
   public isDestroyed(): boolean {

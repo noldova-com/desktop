@@ -67,6 +67,19 @@ test("a page that answers keeps its process while its next page's server is slow
   expect(await stuck.readProcessAsync(0)).toBe(calm);
 });
 
+test("a busy page stays while the person only goes back within it", async ({ stuck }) => {
+  await stuck.showAsync(0, stuck.format("site", "/busy"), "busy");
+  await stuck.runAsync(0, `history.pushState(1, "", "/busy?moved"); ${writeNote}`);
+  const busy = await stuck.readProcessAsync(0);
+  await stuck.hangAsync(0);
+
+  expect(await stuck.actAsync(0, "Back")).toEqual({ kind: "Started" });
+  await expect.poll(() => stuck.answersAsync(0)).toBe(true);
+
+  expect(await stuck.runAsync(0, `[document.title, location.search, ${readNote}].join("|")`)).toBe("done||typed");
+  expect(await stuck.readProcessAsync(0)).toBe(busy);
+});
+
 test("a stuck page that shares its process with another tab is reloaded, and what the person typed there stays", async ({ mainProcess, stuck }) => {
   await stuck.showAsync(0, stuck.format("site", "/loop"), "loop");
   await stuck.showAsync(1, stuck.format("other", "/framed"), "framed");

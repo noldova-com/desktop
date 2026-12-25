@@ -7723,6 +7723,8 @@ export class OpenWebViewTests {
   @TestData("closed")
   @TestData("crashed by itself")
   @TestData("taken by an agent")
+  @TestData("refused by the page")
+  @TestData("sharing its process by now")
   public async leavesAPageAloneOnceThePersonsLoadHasEnded(ending: string): Promise<void> {
     const harness = await OpenWebViewTests.showStuckAsync();
     const { contents, open } = harness;
@@ -7749,10 +7751,28 @@ export class OpenWebViewTests {
       await open.setControlledAsync(true);
     else if (ending === "crashed by itself")
       contents.emit("render-process-gone", {}, { reason: "crashed" });
+    else if (ending === "refused by the page")
+      contents.staysOnPage = true;
+    else if (ending === "sharing its process by now")
+      contents.isProcessShared = true;
     await OpenWebViewTests.elapseStuckAsync(harness);
 
     Assert.isFalse(beforeAnswer);
     Assert.isFalse(contents.calls.includes("end process"));
+  }
+
+  @TestMethod
+  @TestData("address")
+  @TestData("back")
+  @TestData("forward")
+  public async leavesABusyPageAloneWhileThePersonOnlyMovesWithinIt(kind: string): Promise<void> {
+    const harness = await OpenWebViewTests.showStuckAsync();
+    harness.contents.staysOnPage = true;
+
+    await OpenWebViewTests.leaveAsync(harness, kind, true);
+    await OpenWebViewTests.elapseStuckAsync(harness);
+
+    Assert.areEqual(1, harness.contents.calls.length);
   }
 
   @TestMethod

@@ -4612,6 +4612,21 @@ export interface IWebViewContents {
   isLoading(): boolean;
 
   /**
+   * Whether a load is replacing the page; a move within the page and a frame that loads don't count.
+   *
+   * @returns True until the new page has loaded, or the load has ended without one.
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function isLeaving(contents: IWebViewContents): boolean {
+   *   return contents.isLoadingMainFrame();
+   * }
+   * ```
+   */
+  isLoadingMainFrame(): boolean;
+
+  /**
    * Whether the page has ended.
    *
    * @returns True once it ended.

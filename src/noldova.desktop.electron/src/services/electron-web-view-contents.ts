@@ -61,6 +61,10 @@ export class ElectronWebViewContents implements IWebViewContents {
     return this.page.isLoading();
   }
 
+  public isLoadingMainFrame(): boolean {
+    return this.page.isLoadingMainFrame();
+  }
+
   public isDestroyed(): boolean {
     return this.page.isDestroyed();
   }

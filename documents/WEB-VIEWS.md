@@ -154,8 +154,10 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   While such a load is under way, the host asks the page every half second whether it still answers.
   When the page hasn't answered for 2 seconds and has held the load for another half second, the host ends the page's process and starts the load again, once, with the view's history kept and no `Crashed` event.
   A page that answers is never touched, and neither is one whose next page's server hasn't answered yet, or whose load turns into a download.
+  A page also stays when the load doesn't replace it, as for a move within the page or a page that refuses to be left; when such a page has stopped responding, a move within it waits, while a reload still helps.
   A page that shares its process with another page of the app, such as its pop-up or a frame of its site in another view, keeps its process, so nothing typed there is lost.
-  The host then asks it before the load, for up to 2 seconds, and only ends its running script; when a script of that page never ends again right after, the page stays as it is.
+  The host then asks it before the load, for up to 2 seconds, and only ends the script that runs in that process, which can also be the other page's; when a script of that page never ends again right after, the page stays as it is.
+  It also stays as it is when the other page came to share its process only while the load was under way.
   A load the runtime part asks for, or the page itself, never ends anything, and without a load nothing is asked or ended.
   A newer load, a stop, closing the view and the runtime part [taking control](#a-controlled-view-keeps-painting) of it end the asking too.
 - The origin check judges the kept page first, so the runtime part sets the view's allowed origins before either call.

@@ -632,7 +632,7 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   private async replaceStuckPageAsync(guest: IWebViewContents): Promise<void> {
-    if (!await this.stuckPage.holdsLoadAsync(guest, () => this.isLoadHeld(guest)))
+    if (!await this.stuckPage.holdsLoadAsync(guest, () => this.isLoadHeld(guest)) || guest.sharesProcess())
       return;
     this.log(Resources.formatWebViewStuckPageEnded(this.info.id));
     const replacing = Promise.withResolvers<void>();
@@ -650,7 +650,7 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   private isLoadHeld(guest: IWebViewContents): boolean {
-    return guest.isLoading() && (Object.isNull(this.pageLoad) || this.pageLoad.id === this.answeredPage);
+    return guest.isLoadingMainFrame() && (Object.isNull(this.pageLoad) || this.pageLoad.id === this.answeredPage);
   }
 
   public async actAsync(action: WebViewAction, policy: WebViewNavigationPolicy = this.policy, isPersons: boolean = false): Promise<JsonObject | null> {

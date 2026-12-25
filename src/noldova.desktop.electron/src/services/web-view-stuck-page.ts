@@ -26,7 +26,7 @@ export class WebViewStuckPage {
     do {
       const answer = WebViewStuckPage.askAsync(guest);
       let hasAnswered = await this.isWithinAsync(answer, Resources.stuckPageTimeout, signal);
-      while (!hasAnswered && !signal.aborted && guest.isLoading()) {
+      while (!hasAnswered && !signal.aborted && guest.isLoadingMainFrame()) {
         const wasHeld = isHeld();
         hasAnswered = await this.isWithinAsync(answer, Resources.stuckPageStep, signal);
         if (!hasAnswered && !signal.aborted && wasHeld && isHeld())
@@ -35,7 +35,7 @@ export class WebViewStuckPage {
       if (!signal.aborted)
         await this.waitAsync(Resources.stuckPageStep, signal).catch(() => undefined);
     }
-    while (!signal.aborted && guest.isLoading());
+    while (!signal.aborted && guest.isLoadingMainFrame());
     return false;
   }
 
