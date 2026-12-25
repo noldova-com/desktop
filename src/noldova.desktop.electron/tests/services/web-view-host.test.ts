@@ -1861,6 +1861,29 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async asksThePageWhetherItRespondsOnlyForALoadOfTheWindow(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync();
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    await WebViewHostTests.openAsync(electron);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    electron.webViews.session(WebViewHostTests.PARTITION).addresses.set("example.com", ["93.184.215.14"]);
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", ["https://example.com"]);
+    contents.show("https://example.com/a");
+
+    await this.commandAsync(launcher, connection, WebViewAction.Reload, "1");
+    await this.commandAsync(launcher, connection, WebViewAction.Navigate, "1", "https://example.com/b");
+    await electron.ipcMain.invoke("desktop:webViewNavigate", event, "browser", "1", "https://example.com/b", false, false);
+    const asks = [contents.asks];
+    await electron.ipcMain.invoke("desktop:webViewAct", event, "browser", "1", "Reload");
+    asks.push(contents.asks);
+    await electron.ipcMain.invoke("desktop:webViewNavigate", event, "browser", "1", "https://example.com/b", false, true);
+    asks.push(contents.asks);
+
+    Assert.areEqual("0,1,2", asks.join(","));
+    Assert.areEqual(5, contents.calls.length);
+  }
+
+  @TestMethod
   public async checksEveryRequestOfTheProfileAndReportsARefusedPage(): Promise<void> {
     const [electron, launcher, connection] = await WebViewHostTests.startAsync();
     const window = MainProcessStartFixture.firstWindow(electron);

@@ -150,6 +150,16 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   When the app's own `IWebViewSession` tells no `isBlocked`, the third value of `onRequestEnded`'s listener after the view's id, the view learns of the drop only once the older page has stopped loading.
   An address a person types or an agent asks for after the restore loads on top of the restored entries, and one that comes before it loads instead of the session, which then isn't restored.
   An address the origin check refuses is answered `Refused` by itself: it takes the place of neither the session nor a waiting opening navigation.
+- A page that stopped responding, such as one in a script that never ends, doesn't hold back what the person asks for: an address that [counts as a press](#who-decides-on-a-download), and a reload, back or forward from the window part.
+  While such a load is under way, the host asks the page every half second whether it still answers.
+  When the page hasn't answered for 2 seconds and has held the load for another half second, the host ends the page's process and starts the load again, once, with the view's history kept and no `Crashed` event.
+  A page that answers is never touched, and neither is one whose next page's server hasn't answered yet, or whose load turns into a download.
+  A page also stays when the load doesn't replace it, as for a move within the page or a page that refuses to be left; when such a page has stopped responding, a move within it waits, while a reload still helps.
+  A page that shares its process with another page of the app, such as its pop-up or a frame of its site in another view, keeps its process, so nothing typed there is lost.
+  The host then asks it before the load, for up to 2 seconds, and only ends the script that runs in that process, which can also be the other page's; when a script of that page never ends again right after, the page stays as it is.
+  It also stays as it is when the other page came to share its process only while the load was under way.
+  A load the runtime part asks for, or the page itself, never ends anything, and without a load nothing is asked or ended.
+  A newer load, a stop, closing the view and the runtime part [taking control](#a-controlled-view-keeps-painting) of it end the asking too.
 - The origin check judges the kept page first, so the runtime part sets the view's allowed origins before either call.
   When the page may not open any more, the asked URL loads instead; when the engine can't restore the entries, the kept page's address loads without them.
   The main log says which.

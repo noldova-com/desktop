@@ -630,6 +630,10 @@ export class Resources {
   public static readonly webViewBatchLimit: number = 64;
   public static readonly webViewBlockingRequestTimeout: number = 1_000;
   public static readonly webViewCommitTimeout: number = 10_000;
+  public static readonly stuckPageTimeout: number = 2_000;
+  public static readonly stuckPageStep: number = 500;
+  public static readonly stuckPageScript: string = "true";
+  public static readonly endScriptMethod: string = "Runtime.terminateExecution";
   public static readonly statusesWithoutPage: readonly number[] = [204, 205];
   public static readonly abortedRequestError: string = "net::ERR_ABORTED";
   public static readonly blockedRequestError: string = "net::ERR_BLOCKED_BY_CLIENT";
@@ -3476,6 +3480,14 @@ export class Resources {
 
   public static formatWebViewPrivacyNotApplied(view: string, reason: string): string {
     return `Web view ${view} loads a page without its profile's privacy settings: ${reason}`;
+  }
+
+  public static formatWebViewStuckPageEnded(view: string): string {
+    return `Web view ${view} ends its page's process, since the page didn't respond and held back the person's load, and starts that load again.`;
+  }
+
+  public static formatWebViewStuckScriptEnded(view: string): string {
+    return `Web view ${view} ends its page's running script, since the page didn't respond as the person left it.`;
   }
 
   public static formatWebViewLoadDropped(view: string): string {
