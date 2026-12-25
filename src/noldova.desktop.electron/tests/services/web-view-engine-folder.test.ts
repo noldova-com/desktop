@@ -11,11 +11,12 @@ import { mkdir, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { WebViewEngineFolder } from "../../src/services/web-view-engine-folder.js";
 import { FakeApplicationHost } from "../fixtures/fake-application-host.fixture.js";
+import { FakeFolderProtector } from "../fixtures/fake-folder-protector.fixture.js";
 
 @TestClass
 export class WebViewEngineFolderTests {
@@ -29,17 +30,17 @@ export class WebViewEngineFolderTests {
       const own = join(profile, "downloads");
       const before = [folder.path, folder.isOnOtherDrive, folder.readPersonFolder()].join();
 
-      folder.keepApart();
+      await folder.keepApartAsync();
       const mode = (await stat(own)).mode & 0o777;
       const person = folder.readPersonFolder();
       const isApart = folder.isOnOtherDrive;
       await rm(own, { recursive: true });
-      folder.keepApart();
+      await folder.keepApartAsync();
       const isBack = existsSync(own);
       const engine = app.downloads;
       app.downloads = "Elsewhere";
       const moved = folder.readPersonFolder();
-      folder.keepApart();
+      await folder.keepApartAsync();
 
       Assert.areEqual(",false,Downloads", before);
       Assert.areEqual(`${own}|Downloads|false|true|Elsewhere`, [engine, person, isApart, isBack, moved].join("|"));
@@ -52,13 +53,12 @@ export class WebViewEngineFolderTests {
 
   @TestMethod
   public async tellsNoOtherDriveWhenBothFoldersAreOnOne(): Promise<void> {
-    await WebViewEngineFolderTests.runAsync((app, folder, _logged, profile) => {
+    await WebViewEngineFolderTests.runAsync(async (app, folder, _logged, profile) => {
       app.downloads = profile;
 
-      folder.keepApart();
+      await folder.keepApartAsync();
 
       Assert.isFalse(folder.isOnOtherDrive);
-      return Promise.resolve();
     });
   }
 
@@ -67,12 +67,60 @@ export class WebViewEngineFolderTests {
     await WebViewEngineFolderTests.runAsync(async (app, folder, logged, profile) => {
       await writeFile(join(profile, "downloads"), "a file");
 
-      folder.keepApart();
-      folder.keepApart();
+      await folder.keepApartAsync();
+      await folder.keepApartAsync();
 
       Assert.areEqual("Downloads||Downloads", [app.downloads, folder.path, folder.readPersonFolder()].join("|"));
       Assert.areEqual(1, logged.length);
       Assert.isTrue(logged[0]?.startsWith("The engine keeps the first moments of web views' downloads in the Downloads folder, since the app's own folder can't be used: ") === true);
+    });
+  }
+
+  @TestMethod
+  public async givesTheEngineItsFolderOnlyOnceItIsProtectedAndProtectsItAgainOnlyWhenItIsMadeAnew(): Promise<void> {
+    await WebViewEngineFolderTests.runAsync(async (app, _folder, logged, profile) => {
+      const own = join(profile, "downloads");
+      const protector = new FakeFolderProtector();
+      const protection = Promise.withResolvers<void>();
+      protector.answer = protection.promise;
+      const folder = new WebViewEngineFolder(app, protector, t => logged.push(t));
+
+      const both = [folder.keepApartAsync(), folder.keepApartAsync()];
+      const during = [app.downloads, folder.path].join("|");
+      protection.resolve();
+      await Promise.all(both);
+      await folder.keepApartAsync();
+      const once = protector.folders.join();
+      await rm(own, { recursive: true });
+      await folder.keepApartAsync();
+
+      Assert.areEqual("Downloads|", during);
+      Assert.areEqual(own, once);
+      Assert.areEqual(`${own},${own}`, protector.folders.join());
+      Assert.areEqual(`${own}|${own}|Downloads|`, [app.downloads, folder.path, folder.readPersonFolder(), logged.join()].join("|"));
+    });
+  }
+
+  @TestMethod
+  @TestData(false, "Downloads")
+  @TestData(true, "Elsewhere")
+  public async givesTheEngineThePersonsFolderBackWhenItsOwnCannotBeProtectedAndTriesThatOnce(isMoved: boolean, expected: string): Promise<void> {
+    await WebViewEngineFolderTests.runAsync(async (app, _folder, logged, profile) => {
+      const protector = new FakeFolderProtector();
+      const folder = new WebViewEngineFolder(app, protector, t => logged.push(t));
+      await folder.keepApartAsync();
+      await rm(join(profile, "downloads"), { recursive: true });
+      if (isMoved)
+        app.downloads = "Elsewhere";
+      protector.answer = Promise.reject(new Error("Access is denied."));
+
+      await folder.keepApartAsync();
+      await folder.keepApartAsync();
+
+      Assert.areEqual(2, protector.folders.length);
+      Assert.areEqual(`${expected}||${expected}`, [app.downloads, folder.path, folder.readPersonFolder()].join("|"));
+      Assert.areEqual("The engine keeps the first moments of web views' downloads in the Downloads folder, since the app's own folder can't be used: Error: Access is denied.",
+        logged.join());
     });
   }
 
@@ -112,7 +160,7 @@ export class WebViewEngineFolderTests {
     const logged: string[] = [];
     const app = new FakeApplicationHost(true, false);
     app.sessionData = null;
-    const folder = new WebViewEngineFolder(app, t => logged.push(t));
+    const folder = new WebViewEngineFolder(app, null, t => logged.push(t));
 
     Assert.areEqual(0, folder.list().length);
     Assert.areEqual("A file the engine left of a web view's download could not be removed: Error: Failed to get 'sessionData' path", logged.join());
@@ -124,7 +172,7 @@ export class WebViewEngineFolderTests {
       const app = new FakeApplicationHost(true, false);
       app.sessionData = profile;
       const logged: string[] = [];
-      await run(app, new WebViewEngineFolder(app, t => logged.push(t)), logged, profile);
+      await run(app, new WebViewEngineFolder(app, null, t => logged.push(t)), logged, profile);
     }
     finally {
       await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });

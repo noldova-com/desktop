@@ -11,7 +11,7 @@ export interface IWebViewEngineFolder {
   readonly isOnOtherDrive: boolean;
 
   readPersonFolder(): string;
-  keepApart(): void;
+  keepApartAsync(): Promise<void>;
   list(): readonly string[];
   remove(names: readonly string[]): void;
 }

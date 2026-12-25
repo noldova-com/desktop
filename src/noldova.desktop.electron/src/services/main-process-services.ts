@@ -10,6 +10,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { FileShareResolve, ShellMethods } from "@noldova/desktop.protocol";
+import { SystemCommand, WindowsFolderProtector } from "@noldova/desktop.runtime";
 
 import type { IMainProcessOptions } from "../interfaces/i-main-process-options.js";
 import type { KnownDevice } from "../models/known-device.js";
@@ -47,7 +48,8 @@ export class MainProcessServices {
     this.clipboard = new ClipboardCopier(electron.clipboard, process.homeFolder, dataDirectory.root, t => log.write(t));
     this.shellOpener = new ShellOpener(electron.shell, process.platform, process.files, dataDirectory.logsFolder, dataDirectory.backupsFolder,
       path.join(process.resourcesFolder, Resources.licensesFolder), t => log.write(t));
-    this.engineFolder = new WebViewEngineFolder(electron.app, t => log.write(t));
+    this.engineFolder = new WebViewEngineFolder(electron.app,
+      process.platform === Resources.windowsPlatform ? new WindowsFolderProtector(new SystemCommand(), process.env) : null, t => log.write(t));
     this.fileDialogs = new FileDialogs(electron.dialog, windows,
       new FileGrantIssuer(dataDirectory.stagedFolder, process.platform, process.files, t => runtime.callAsync(ShellMethods.grantFile, t.toJson())), runtime,
       () => this.engineFolder.readPersonFolder(), t => log.write(t));

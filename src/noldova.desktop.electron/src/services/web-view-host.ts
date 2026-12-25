@@ -172,11 +172,13 @@ export class WebViewHost {
     const allowsInspect: boolean = allowInspect;
     const closes = this.closesOf(windowId);
     const declaration = (await this.readDeclarationsAsync()).get(owner);
+    if (Object.isUndefined(declaration))
+      return null;
+    await this.downloads.keepApartAsync();
     const info = WebViewHost.read(() => new WebViewInfo(String(this.nextId + 1), owner, WebViewPane.fromJson(pane), key));
-    if (Object.isUndefined(declaration) || Object.isNull(info) || !this.hasRoom(windowId, info, closes, sessionKey))
+    if (Object.isNull(info) || !this.hasRoom(windowId, info, closes, sessionKey))
       return null;
     const partition = Resources.formatWebViewPartition(owner, key);
-    this.downloads.keepApart();
     const session = this.readSession(partition);
     const userAgent = Object.isNull(declaration.browser) ? this.engine.userAgent : WebViewUserAgent.format(declaration.browser, this.platform, this.engine.engineVersion);
     session.setUserAgent(userAgent);
