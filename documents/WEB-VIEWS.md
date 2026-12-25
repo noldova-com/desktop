@@ -1088,6 +1088,42 @@ A page from the internet still can't reach it.
   A redirect from an internet address to a local one is refused, also when the person typed the first.
 - The view keeps nothing of it in its allowed origins, and it ends when the view returns to its list.
 
+## Sign-ins the system protects
+
+The engine encrypts what sites save, such as sign-ins, with a key the system keeps: in the Keychain on macOS, in the desktop's keyring on Linux.
+A start can fail to get that key, as when the keyring stays locked, the person refuses it, or no keyring runs.
+Noldova Desktop then sees to two things, for every app with web views; no module has a part in it, and an agent can't choose.
+
+**A start never costs a person their saved sign-ins.**
+
+- Where a profile holds sign-ins that a protected key encrypted, the main process waits for that key before the profile's first session opens, however long the person takes.
+  Where this start can't open them, the profile's sites open in a temporary session, which is only in memory.
+  A profile without such sign-ins waits for nothing and opens as always.
+- The choice is made once for each profile and start, and it holds for all its views, pop-ups and restored views.
+  A key that comes later counts from the next start.
+- In a temporary session, sites know nothing of the person and keep nothing after the start.
+  Their other saved data, such as local storage, is away for that start too, and comes back with the next start that gets the key.
+  The permissions the person gave sites hold and are saved as always, and the kept sessions of views stay as they are.
+- `clearSiteDataAsync` and `findStoredSitesAsync` fail with `Unavailable` there, since they'd have to open the kept session.
+  Clearing the whole profile empties both sessions, and the next start is a usual one again, also without a key.
+- On Windows the engine makes a new key where the old one is lost, so there is no temporary session.
+  A keyring or Keychain that was reset has a new key too, and what the old one protected is lost.
+
+**A line above the page says what the person has to know.**
+
+- **Saved sign-ins can't be used:** the line shows at every start with a temporary session, with the first site it opens.
+- **New sign-ins aren't protected,** only on Linux, where the engine uses a fixed key without the keyring's: the line shows with the first site that a view opens in a start, once the keyring has answered.
+  It tells two cases apart: a keyring runs but gave no key, or none runs.
+  The main process goes by whether the keyring's name has an owner on the session bus, asked with `gdbus`; where it can't ask, a desktop that comes with a keyring counts as one that is locked, and another as one without a keyring.
+  Each case shows once, not at every start: the device state keeps the case last seen, and the line shows again only after the case has changed.
+- The line takes its height from the page and gives it back when the person closes it, and it doesn't show over a page in full screen.
+- A person who starts the app with `--password-store=basic` chose to use no keyring, so nothing is said of new sign-ins.
+  Sign-ins that a keyring protected before can't be used in such a start, and the line says so; they open again in a start without the switch.
+  An app's real-app tests on Linux start with it, so that the line doesn't change what they measure.
+
+On Linux the app starts with the engine's feature `DbusSecretPortal` off: the engine would ask the desktop's portal for a second key it doesn't encrypt with, and a person who cancelled the keyring's dialog would get a second one.
+The feature stays off at an engine upgrade too: once an engine encrypts with the portal's key, turning it off loses what that key protects.
+
 ## Sites while the sandbox is off
 
 An app opens sites only while the engine's sandbox is on, or when the person started it with the switch that allows them without.

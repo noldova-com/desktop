@@ -21,11 +21,12 @@ export class WebViewLayer<T> implements IWebViewLayer<T> {
   public readonly componentRef: ComponentRef<T>;
   public readonly closed: Promise<void> = new Promise(resolve => this.settlers.push(resolve));
 
-  public constructor(frame: HTMLElement, component: Type<T>, injector: Injector, application: ApplicationRef, ending: () => void) {
+  public constructor(frame: HTMLElement, component: Type<T>, injector: Injector, application: ApplicationRef, ending: () => void,
+    style: Readonly<Record<string, string>> = Resources.webViewLayerStyle) {
     this.ending = ending;
     this.host = frame.ownerDocument.createElement(Resources.divElement);
     this.host.className = Resources.webViewLayerClass;
-    for (const [name, value] of Object.entries(Resources.webViewLayerStyle))
+    for (const [name, value] of Object.entries(style))
       this.host.style.setProperty(name, value);
     frame.append(this.host);
     try {

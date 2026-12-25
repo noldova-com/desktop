@@ -457,6 +457,10 @@ export class Resources {
   public static readonly sessionDataPath: "sessionData" = "sessionData";
   public static readonly temporaryPath: "temp" = "temp";
   public static readonly partitionsFolder: string = "Partitions";
+  public static readonly markField: string = "mark";
+  public static readonly networkFolder: string = "Network";
+  public static readonly cookiesFile: string = "Cookies";
+  public static readonly cookieMarksQuery: string = "SELECT DISTINCT CAST(substr(encrypted_value, 1, 3) AS TEXT) AS mark FROM cookies WHERE is_persistent = 1 AND length(encrypted_value) > 0";
   public static readonly entriesField: string = "entries";
   public static readonly indexField: string = "index";
   public static readonly scrollField: string = "scroll";
@@ -1194,6 +1198,7 @@ export class Resources {
   public static readonly windowsField: string = "windows";
   public static readonly trayCloseHintKey: string = "trayCloseHintShown";
   public static readonly trayIconStateKey: string = "trayIcon";
+  public static readonly keyringStateKey: string = "keyring";
   public static readonly fileNameParameter: string = "fileName";
   public static readonly executablePathParameter: string = "executablePath";
   public static readonly temporarySuffix: string = ".tmp";
@@ -1240,6 +1245,12 @@ export class Resources {
   public static readonly macWindowRestorationDefaults: Readonly<Record<string, boolean>> = { ApplePersistenceIgnoreState: true };
   public static readonly linuxPlatform: string = "linux";
   public static readonly unprotectedStorageBackends: readonly string[] = ["basic_text", "unknown"];
+  public static readonly secretServiceName: string = "org.freedesktop.secrets";
+  public static readonly keyringBusNames: ReadonlyMap<string, string> = new Map([
+    ["gnome_libsecret", Resources.secretServiceName], ["kwallet", "org.kde.kwalletd"], ["kwallet5", "org.kde.kwalletd5"], ["kwallet6", "org.kde.kwalletd6"]
+  ]);
+  public static readonly passwordStoreSwitch: string = "password-store";
+  public static readonly noPasswordStore: string = "basic";
   public static readonly storageProbeText: string = "probe";
   public static readonly fixedKeyMark: string = "v10";
   public static readonly secretKeyFile: string = "Local State";
@@ -1312,6 +1323,8 @@ export class Resources {
   public static readonly installerArguments: readonly string[] = ["--updated", "/S", "--force-run"];
   public static readonly mainProcessFileSuffix: string = ".desktop";
   public static readonly enableFeaturesSwitch: string = "enable-features";
+  public static readonly disableFeaturesSwitch: string = "disable-features";
+  public static readonly secretPortalFeature: string = "DbusSecretPortal";
   public static readonly noSandboxSwitch: string = "no-sandbox";
   public static readonly openSitesSwitch: string = "open-sites-without-sandbox";
   public static readonly ozonePlatformSwitch: string = "ozone-platform";
@@ -1751,6 +1764,10 @@ export class Resources {
   public static readonly programTimeout: number = 5000;
   public static readonly programOutputLimit: number = 65536;
   public static readonly gdbusPath: string = "/usr/bin/gdbus";
+  public static readonly busOwnerQueryArguments: readonly string[] = [
+    "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus", "--method", "org.freedesktop.DBus.NameHasOwner"
+  ];
+  public static readonly busNameUnowned: string = "(false,)";
   public static readonly trayHostQueryArguments: readonly string[] = [
     "call", "--session", "--dest", "org.kde.StatusNotifierWatcher", "--object-path", "/StatusNotifierWatcher",
     "--method", "org.freedesktop.DBus.Properties.Get", "org.kde.StatusNotifierWatcher", "IsStatusNotifierHostRegistered"
@@ -2490,6 +2507,14 @@ export class Resources {
 
   public static formatShortcutPress(windowId: number, press: number): string {
     return `${windowId} ${press}`;
+  }
+
+  public static formatWebViewProfileTemporary(module: string): string {
+    return `The sites of module "${module}" open without their saved sign-ins, which this start can't decrypt. Nothing they save is kept.`;
+  }
+
+  public static formatWebViewCookiesUnread(module: string, cause: string): string {
+    return `The cookies of module "${module}" can't be read, so they count as protected: ${cause}`;
   }
 
   public static formatWebViewPartition(module: string, profileKey: string): string {

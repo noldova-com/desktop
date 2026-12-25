@@ -4066,7 +4066,7 @@ export interface IWebViewEngine {
   /**
    * Reads a profile's session, persistent and without an HTTP cache, so every response comes from the network.
    *
-   * @param partition The profile's partition, `persist:<module>.<profile key>`.
+   * @param partition The profile's partition, `persist:<module>.<profile key>`, or without `persist:` for a session kept only in memory.
    * @returns The session; reading the same partition again returns the same profile.
    * @example
    * ```ts
