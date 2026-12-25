@@ -127,3 +127,18 @@ test("the page of a sent form that stops responding while it still loads is sent
   expect(mainProcess.acceptFailures(endedScript)).toHaveLength(1);
   await mainProcess.checkpointAsync("web-view-stuck-form-loading");
 });
+
+test("the form of a page that is stuck while it loads isn't sent again when the person presses Stop after their yes", async ({ mainProcess, stuck }) => {
+  await stuck.showAsync(0, stuck.format("site", "/calm"), "calm");
+  await stuck.sendFormAsync(0, "/spin");
+  expect(await stuck.actAsync(0, "Reload")).toEqual({ kind: "Started" });
+  await stuck.expectQuestionAsync();
+  await stuck.sendAgainAsync();
+
+  expect(await stuck.actAsync(0, "Stop")).toEqual({ kind: "Started" });
+  await expect.poll(() => mainProcess.acceptFailures(endedScript).length).toBe(1);
+  await stuck.showAsync(0, stuck.format("site", "/calm"), "calm");
+
+  expect(stuck.formCount).toBe(1);
+  await mainProcess.checkpointAsync("web-view-stuck-form-stopped");
+});

@@ -103,7 +103,7 @@ export class WebViewStuckFixture implements AsyncDisposable {
       [String(view), url] as const);
   }
 
-  public async actAsync(index: number, action: "Back" | "Reload"): Promise<unknown> {
+  public async actAsync(index: number, action: "Back" | "Reload" | "Stop"): Promise<unknown> {
     const view = await this.view(index).getAttribute("data-view");
     return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (bridge, [id, name]) => bridge.actOnWebView("pages", id, name),
       [String(view), action] as const);

@@ -1258,6 +1258,7 @@ The engine starts nothing for such a reload, so the host asks the person in the 
   The host reports it as `RequestRefused` with `box`, as for the page's own boxes, so the app can show the view and call Reload again.
 - When the page has stopped responding, the host ends its running script after the person's yes, so the form can be sent.
   A page that never ends a script again right after stays as it is.
+  When the person presses Stop or goes elsewhere before that is done, nothing is sent.
 - A form whose answer leads on to an ordinary page needs no question, since that page loads again without the form.
 
 ## Printing

@@ -4200,9 +4200,9 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  @TestData(true, 0, 1, 1)
-  @TestData(false, 1, 1, 0)
-  public async endsTheScriptOfAStuckPageBeforeItsFormIsSentAgainForThePerson(isPersons: boolean, early: number, late: number, ended: number): Promise<void> {
+  @TestData(true)
+  @TestData(false)
+  public async endsTheScriptOfAStuckPageBeforeItsFormIsSentAgainForThePerson(isPersons: boolean): Promise<void> {
     const harness = await OpenWebViewTests.openFormPageAsync();
     harness.contents.onAsk = () => Promise.withResolvers<unknown>().promise;
     await harness.open.actAsync(WebViewAction.Reload, undefined, isPersons);
@@ -4211,11 +4211,33 @@ export class OpenWebViewTests {
 
     await OpenWebViewTests.elapseStuckAsync(harness);
 
-    Assert.areEqual(early, sent);
-    Assert.areEqual(late, OpenWebViewTests.countReloads(harness));
-    Assert.areEqual(ended, harness.contents.debugger.methods().filter(t => t === "Runtime.terminateExecution").length);
-    Assert.areEqual(ended, harness.logs.filter(t => t.includes("ends its page's running script")).length);
+    Assert.areEqual(0, sent);
+    Assert.areEqual(1, OpenWebViewTests.countReloads(harness));
+    Assert.areEqual(1, harness.contents.debugger.methods().filter(t => t === "Runtime.terminateExecution").length);
+    Assert.areEqual(1, harness.logs.filter(t => t.includes("ends its page's running script")).length);
     Assert.areEqual("reload", harness.contents.calls.join(","));
+  }
+
+  @TestMethod
+  @TestData("Stop", false, "reload,stop")
+  @TestData("Address", false, "reload,load https://example.com/next,stop,end process")
+  @TestData("Address", true, "reload,load https://example.com/next")
+  public async sendsNoFormOnceThePersonStopsOrGoesElsewhereWhileAStuckPageIsWaitedFor(way: string, isShared: boolean, calls: string): Promise<void> {
+    const harness = await OpenWebViewTests.openFormPageAsync();
+    harness.contents.onAsk = () => Promise.withResolvers<unknown>().promise;
+    await harness.open.actAsync(WebViewAction.Reload, undefined, true);
+    await OpenWebViewTests.answerSendAgainAsync(harness, 1, WebViewBoxOutcome.Accepted);
+    harness.contents.loading = true;
+    harness.contents.isProcessShared = isShared;
+
+    const asked = way === "Stop" ? harness.open.actAsync(WebViewAction.Stop, undefined, true)
+      : harness.open.navigateAsync("https://example.com/next", false, undefined, true);
+    await OpenWebViewTests.elapseStuckAsync(harness);
+    await OpenWebViewTests.elapseStuckAsync(harness);
+    await asked;
+
+    Assert.areEqual(0, OpenWebViewTests.countReloads(harness));
+    Assert.areEqual(calls, harness.contents.calls.join(","));
   }
 
   @TestMethod

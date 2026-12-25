@@ -208,6 +208,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private answeredPage: number | null = null;
   private readonly answering: Set<number> = new Set();
   private navigationCount: number = 0;
+  private leaveCount: number = 0;
   private pressCount: number = 0;
   private askedCount: number = 0;
   private loadedAsk: number = 0;
@@ -751,7 +752,12 @@ export class OpenWebView implements IWebViewPressTarget {
     const isStillShown = (): boolean => this.isBound(guest) && !guest.isDestroyed() && this.documentCount === documents && guest.getURL() === url;
     if (!await this.boxes.askToSendAgainAsync(guest.readOrigin()) || !isStillShown())
       return;
-    const leaves = await this.leavesAsync(guest, url, policy, isPersons, null, true);
+    const leaving = this.leavesAsync(guest, url, policy, isPersons, null, true);
+    const asks = this.leaveCount;
+    const navigations = this.navigationCount;
+    const leaves = await leaving;
+    if (this.leaveCount !== asks || this.navigationCount !== navigations)
+      return;
     if (!leaves || !isStillShown())
       return this.endUnstartedLoad(guest);
     this.navigationCount += 1;
@@ -2054,11 +2060,12 @@ export class OpenWebView implements IWebViewPressTarget {
 
   private async leavesAsync(guest: IWebViewContents, url: string, policy: WebViewNavigationPolicy, isPersons: boolean, move: string | null,
     endsScript: boolean = false): Promise<boolean> {
+    this.leaveCount += 1;
     if (this.guest === guest) {
       this.leaveBoxes(isPersons, move);
       await this.focus.endForLoadAsync(guest, new URL(url).href);
     }
-    if (isPersons && this.guest === guest && !this.isCrashed && guest.getURL().length > 0 && (endsScript || guest.sharesProcess())
+    if ((endsScript || (isPersons && guest.sharesProcess())) && this.guest === guest && !this.isCrashed && guest.getURL().length > 0
       && await this.stuckPage.freeAsync(guest))
       this.log(Resources.formatWebViewStuckScriptEnded(this.info.id));
     const isPermitted = this.permits(url, policy);
