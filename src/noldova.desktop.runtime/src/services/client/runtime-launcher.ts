@@ -246,8 +246,11 @@ export class RuntimeLauncher {
   private async explainSpaceAsync(error: unknown): Promise<unknown> {
     if (!(error instanceof RuntimeExitedException || error instanceof RuntimeExitedWithoutReasonException || FullDisk.isSuspectedFrom(error)))
       return error;
-    const disk = await FullDisk.findAsync(this.settings.dataDirectory.root);
-    return Object.isNull(disk) ? error : new LaunchSpaceException(disk.folder, disk.neededBytes, disk.freeBytes, new ExceptionOptions(error));
+    const disk = await FullDisk.findAsync(this.settings.dataDirectory);
+    if (Object.isNull(disk))
+      return error;
+    this.log(Resources.formatLaunchOnFullDisk(String(error)));
+    return new LaunchSpaceException(disk.folder, disk.neededBytes, disk.freeBytes, new ExceptionOptions(error));
   }
 
   private isLost(started: StartedRuntime | null): boolean {

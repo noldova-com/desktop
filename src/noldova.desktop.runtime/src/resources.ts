@@ -2947,6 +2947,10 @@ export class Resources {
     return `The disk is full. ${Resources.formatSpaceNeeded(folder, needed, free)}, then try again.`;
   }
 
+  public static formatLaunchOnFullDisk(reason: string): string {
+    return `The runtime could not start, and the data directory's disk is full: ${reason}`;
+  }
+
   public static formatDailyBackupSpace(folder: string, needed: number, free: number): string {
     return `There wasn't enough disk space for the daily backup. ${Resources.formatSpaceNeeded(folder, needed, free)}; the app tries again every hour.`;
   }
@@ -2963,10 +2967,6 @@ export class Resources {
     const neededMegabytes = Resources.formatMegabytes(Math.ceil(needed / Resources.bytesPerMegabyte));
     const freeMegabytes = Resources.formatMegabytes(Math.floor(free / Resources.bytesPerMegabyte));
     return `The drive with ${folder} needs at least ${neededMegabytes} free, and it has ${freeMegabytes} now. Free up some space`;
-  }
-
-  public static formatSpaceTestName(unique: string): string {
-    return `.space-test-${unique}`;
   }
 
   public static formatMegabytes(megabytes: number): string {

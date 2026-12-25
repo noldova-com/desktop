@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -14,6 +14,7 @@ import "@noldova/context.core";
 
 import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
+import type { DataDirectory } from "../data-directory/data-directory.js";
 import { BackupSpace } from "../database/backup-space.js";
 import { FolderCreation } from "./folder-creation.js";
 
@@ -30,16 +31,16 @@ export class FullDisk {
     return this.freeBytes + Resources.minimumMigrationSpaceBytes;
   }
 
-  public static async findAsync(dataDirectory: string): Promise<FullDisk | null> {
+  public static async findAsync(directory: DataDirectory): Promise<FullDisk | null> {
     try {
-      await FolderCreation.createAsync(dataDirectory);
-      await FullDisk.tryWritingAsync(path.join(dataDirectory, Resources.formatSpaceTestName(randomUUID())));
+      await FolderCreation.createAsync(directory.logsFolder);
+      await FullDisk.tryWritingAsync(path.join(directory.logsFolder, Resources.formatStartLogName(randomUUID())));
       return null;
     }
     catch (error) {
       if (!SystemErrorCode.isAny(error, Resources.fullDiskCodes))
         return null;
-      return new FullDisk(dataDirectory, await BackupSpace.measureFreeAsync(await FullDisk.findExistingAsync(dataDirectory)));
+      return new FullDisk(directory.root, await BackupSpace.measureFreeAsync(await FullDisk.findExistingAsync(directory.root)));
     }
   }
 
@@ -55,10 +56,10 @@ export class FullDisk {
 
   private static async tryWritingAsync(file: string): Promise<void> {
     try {
-      await writeFile(file, new Uint8Array(Resources.spaceTestBytes), { flag: Resources.exclusiveWriteFlag, mode: Resources.privateFileMode, flush: true });
+      await writeFile(file, randomBytes(Resources.spaceTestBytes), { flag: Resources.exclusiveWriteFlag, mode: Resources.privateFileMode, flush: true });
     }
     finally {
-      await rm(file, { force: true });
+      await Promise.allSettled([rm(file, { force: true })]);
     }
   }
 

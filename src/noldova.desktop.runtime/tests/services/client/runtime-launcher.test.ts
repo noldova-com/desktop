@@ -176,12 +176,14 @@ export class RuntimeLauncherTests {
     await using launch = await RuntimeLaunchFixture.createAsync();
     await mkdir(launch.dataDirectory.logsFolder, { recursive: true });
     using _full = new FullDiskFixture(launch.dataDirectory.root, 1_700_000);
-    const launcher = UpdateBarrierFixture.createLauncher(launch.createSettings(), RuntimeBuild.identity, launch.starter);
+    const log: string[] = [];
+    const launcher = UpdateBarrierFixture.createLauncher(launch.createSettings(), RuntimeBuild.identity, launch.starter, t => log.push(t));
 
     const exception = await Assert.throwsAsync(() => launcher.attachAsync("main", new ClientListenerFixture()), LaunchSpaceException);
 
     Assert.areEqual([launch.dataDirectory.root, 101_700_000, 1_700_000].join(), [exception.folder, exception.neededBytes, exception.freeBytes].join());
     Assert.areEqual("ENOSPC: the write was refused", exception.cause instanceof Error ? exception.cause.message : null);
+    Assert.areEqual("The runtime could not start, and the data directory's disk is full: Error: ENOSPC: the write was refused", log.join());
   }
 
   @TestMethod

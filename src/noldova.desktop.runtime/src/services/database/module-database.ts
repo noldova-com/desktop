@@ -84,7 +84,7 @@ export class ModuleDatabase extends MigratedDatabase implements IModuleDatabase 
   private static async explainSpaceAsync(error: unknown, directory: DataDirectory, file: string): Promise<unknown> {
     if (error instanceof DatabaseDamagedException || error instanceof MigrationSpaceException || !FullDisk.isSuspectedFrom(error))
       return error;
-    const disk = await FullDisk.findAsync(directory.root);
+    const disk = await FullDisk.findAsync(directory);
     if (Object.isNull(disk))
       return error;
     const needed = Math.max(await BackupSpace.measureNeededAsync(file), disk.neededBytes);

@@ -197,7 +197,8 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   A launcher that reaches the runtime it started, by its process id, renames that start log to `logs/runtime.errors.log`, after the earlier one's last 1 MiB is written, redacted, to `logs/runtime.previous.errors.log`, so what the runtime writes there later, such as the failure it ends with, is still there after it ends; the runtime keeps writing to the renamed file.
   When the earlier one can't move aside, the start log stays under its own name, and the next runtime's start removes it.
   A launcher that reaches another runtime, or none, removes its start log, as it does after it reports why the runtime exited.
-  When the launcher can't write in the data directory, or the runtime exits while starting, and the same trial write finds the disk full, the launch fails with `LaunchSpaceException`, which names the drive and the space to free.
+  When the launcher can't write in the data directory, or the runtime exits while starting, the launcher tries to write 1 MB in the `logs` folder, under a start log's name, and removes it at once; a file that can't be removed goes at the next start, as an abandoned start log does.
+  When that write is refused for want of space, the launch fails with `LaunchSpaceException`, which names the drive and the space to free, and the first failure goes to the launcher's log.
   Before starting a process, the launcher writes its process id to `logs/start-<id>.log.waiting` and removes that record when it finishes connecting or gives up.
   When another runtime opens its log, it leaves a start log alone while the recorded launcher is running, so a waiting launch can take over if the first runtime exits before publishing discovery.
   It removes a record left by an exited launcher even if the start log is gone, but leaves an empty record without a log alone because the launcher may still be writing its process id.
@@ -424,7 +425,7 @@ SQLite holds every durable record.
   Its message asks for the same space as a copy needs, and at least 100 MB more than is free, since SQLite doesn't say how much was missing; when the next start has to copy the database again to the same drive, it asks for that copy's space too, even where that copy will be a clone and take none.
   SQLite sorts in the system's temporary folder while it builds an index, so when that folder is on another drive and the database's drive had at least 100 MB left, the message names the temporary folder's drive.
   A module's database that can't be opened at all because the disk is full fails with `DatabaseSpaceException`, which asks for the database and its write-ahead log, plus a tenth, and at least 100 MB more than is free.
-  SQLite then says only that it can't open the file, and APFS still reports some free space, so the runtime tries to write 1 MB in the data directory, never above it, and removes it at once: the disk is full only when that write is refused for want of space.
+  SQLite then says only that it can't open the file, and APFS still reports some free space, so the runtime makes the same trial write as the launcher does: the disk is full only when it is refused for want of space.
   These messages are the failed module's cause, so the person sees how much space to free and where; the migration's id goes to the log.
   Opening a database first removes the files a backup interrupted by a crash left there, unless a backup still running, in this or another process, holds the folder's guard.
   That removal is best effort: when the guard or a file can't be used, it leaves the files, writes what it left to the runtime's log, and the database opens.
