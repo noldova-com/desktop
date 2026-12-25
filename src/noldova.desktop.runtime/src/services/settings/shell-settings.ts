@@ -80,7 +80,7 @@ export class ShellSettings {
       SettingType.modules(), [], SettingLocality.Shared, [], Resources.notificationsPage, Resources.notificationsGroup)
   ];
 
-  public static definitionsFor(platform: string, info: ProductInfo = ProductInfo.current): readonly SettingDefinition[] {
+  public static definitionsFor(platform: string, info: ProductInfo = ProductInfo.current, hasToolUpdates: boolean = false): readonly SettingDefinition[] {
     const product = info.name;
     return [
       ...ShellSettings.general,
@@ -97,7 +97,8 @@ export class ShellSettings {
         SettingType.boolean(), false, SettingLocality.Device, [], Resources.notificationsPage, Resources.backgroundGroup),
       new SettingDefinition(ShellSettings.keyBindings, Resources.keyBindingsTitle, Resources.keyBindingsDescription,
         SettingType.keyBindings(), {}, SettingLocality.Shared, [], Resources.shortcutsPage, Resources.shortcutsGroup),
-      new SettingDefinition(ShellSettings.updateChecks, Resources.updateChecksTitle, Resources.updateChecksDescription,
+      new SettingDefinition(ShellSettings.updateChecks, Resources.updateChecksTitle,
+        hasToolUpdates ? `${Resources.updateChecksDescription} ${Resources.toolUpdatesDescription}` : Resources.updateChecksDescription,
         SettingType.choice(Resources.updateChecksOptions), Resources.defaultUpdateChecks, SettingLocality.Device, [], Resources.aboutPage, Resources.updatesGroup)
     ];
   }

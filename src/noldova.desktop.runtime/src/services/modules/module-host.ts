@@ -172,6 +172,10 @@ export class ModuleHost {
     return this.declarations.filter(t => !this.unavailable.has(t.id)).flatMap(t => t.settings);
   }
 
+  public get hasToolUpdates(): boolean {
+    return this.declarations.some(t => t.looksForToolUpdates && !this.unavailable.has(t.id));
+  }
+
   public get activeModuleIds(): ReadonlySet<string> {
     return new Set([...this.statuses.values()].filter(t => t.state === ModuleState.Active).map(t => t.id));
   }

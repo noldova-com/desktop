@@ -21,6 +21,7 @@ export interface IModuleDeclarationJson {
   readonly cliCommands: readonly Readonly<Record<string, unknown>>[];
   readonly webViews?: Readonly<Record<string, unknown>>;
   readonly pseudoTerminals?: true;
+  readonly toolUpdates?: true;
   readonly switchSetting?: string;
   readonly platforms?: readonly string[];
   readonly noldovaDesktop?: string;

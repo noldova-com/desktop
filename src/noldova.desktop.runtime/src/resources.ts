@@ -74,6 +74,7 @@ export class Resources {
   public static readonly platformsField: string = "platforms";
   public static readonly noldovaDesktopField: string = "noldovaDesktop";
   public static readonly formerNamesField: string = "formerNames";
+  public static readonly toolUpdatesField: string = "toolUpdates";
   public static readonly formatVersionField: string = "formatVersion";
   public static readonly modulesField: string = "modules";
   public static readonly modulePlatforms: ReadonlyMap<string, string> = new Map([["win32", "windows"], ["darwin", "macos"], ["linux", "linux"]]);
@@ -938,10 +939,10 @@ export class Resources {
     "Keeps the terminals that modules hold running after you quit the app, from its menu, its tray or the command line, so they are still there when you open it again. An update always ends them, whatever this setting says.";
   public static readonly timeFormatTitle: string = "Time format";
   public static readonly timeFormatDescription: string =
-    "Shown beside every message. Tokens: yyyy yy MMMM MMM MM M dd d EEEE EEE HH H hh h mm ss a; punctuation and spaces stay, and other text goes in single quotes, as in 'at' HH:mm.";
+    "Used where only the time shows. Letters: yyyy yy MMMM MMM MM M dd d EEEE EEE HH H hh h mm ss a; punctuation and spaces stay, and other text goes in single quotes, as in 'at' HH:mm.";
   public static readonly defaultTimeFormat: string = "h:mm a";
   public static readonly dateTimeFormatTitle: string = "Date and time format";
-  public static readonly dateTimeFormatDescription: string = "Shown where the date matters: message tooltips, recent conversations. Same tokens.";
+  public static readonly dateTimeFormatDescription: string = "Used where the date shows too. Same letters.";
   public static readonly defaultDateTimeFormat: string = "MMM d, yyyy, h:mm a";
   public static readonly maximumFormatLength: number = 64;
   public static readonly defaultThemeId: string = "desktop.default";
@@ -1125,7 +1126,10 @@ export class Resources {
   public static readonly spellCheckDescription: string = "Underline misspelled words in the text you type and offer corrections in the text field's menu. Code is never checked.";
   public static readonly spellCheckLanguagesTitle: string = "Spelling languages";
   public static readonly updateChecksTitle: string = "Check for updates";
-  public static readonly updateChecksDescription: string = "When this device looks for a newer version: shortly after starting and then every 10 minutes, only shortly after starting, or only when you choose Check for updates. A newer version downloads by itself; installing it waits for you. Modules that look for newer versions of the tools they use follow the same choice: with Only when I ask, they wait for you to ask too. Until the app has read this device's choice at start, they wait for it before they look.";
+  public static readonly updateChecksDescription: string =
+    "When this device looks for a newer version. It downloads by itself, and you choose when to install it.";
+  public static readonly toolUpdatesDescription: string =
+    "Modules that look for newer versions of the tools they use follow the same choice: with Only when I ask, they wait for you to ask too. Until the app has read this device's choice at start, they wait for it before they look.";
   public static readonly updateChecksOptions: readonly SettingOption[] = [new SettingOption("Automatic", "Automatically"), new SettingOption("AtStart", "Only at start"), new SettingOption("OnRequest", "Only when I ask")];
   public static readonly defaultUpdateChecks: string = "Automatic";
   public static readonly spellCheckLanguagesDescription: string = "The languages words are checked in on this device. With none chosen, the operating system's languages that have a dictionary are used, or else the first language offered. On macOS the system chooses the languages.";

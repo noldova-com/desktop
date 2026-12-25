@@ -981,6 +981,7 @@ export class Resources {
   public static readonly optionalDependenciesField: string = "optionalDependencies";
   public static readonly contributesField: string = "contributes";
   public static readonly pseudoTerminalsField: string = "pseudoTerminals";
+  public static readonly toolUpdatesField: string = "toolUpdates";
   public static readonly switchSettingField: string = "switchSetting";
   public static readonly platformsField: string = "platforms";
   public static readonly noldovaDesktopField: string = "noldovaDesktop";
@@ -1086,7 +1087,7 @@ export class Resources {
   public static readonly moduleDeclarationFields: readonly string[] = [
     Resources.idField, Resources.versionField, Resources.displayNameField, Resources.descriptionField, Resources.partsField, Resources.dependenciesField,
     Resources.optionalDependenciesField, Resources.contributesField, Resources.pseudoTerminalsField, Resources.switchSettingField, Resources.platformsField,
-    Resources.noldovaDesktopField
+    Resources.noldovaDesktopField, Resources.toolUpdatesField
   ];
   public static readonly modulePlatforms: readonly string[] = [Resources.windowsTarget, Resources.macosTarget, Resources.linuxTarget];
   public static readonly modulePlatformsExpected: string = `${Resources.windowsTarget}, ${Resources.macosTarget} or ${Resources.linuxTarget}`;
@@ -1107,6 +1108,7 @@ export class Resources {
   public static readonly moduleCliCommandsWithoutCli: string = "declares command-line commands without a cli part";
   public static readonly moduleWebViewsWithoutWindow: string = `declares web views in ${Resources.webViewsFileName} without a window part, which opens them`;
   public static readonly modulePseudoTerminalsNotBoolean: string = `must declare ${Resources.pseudoTerminalsField} as true or false`;
+  public static readonly moduleToolUpdatesNotBoolean: string = `must declare ${Resources.toolUpdatesField} as true or false`;
   public static readonly modulePseudoTerminalsWithoutRuntime: string = "declares pseudo-terminals without a runtime part, which starts them";
   public static readonly moduleSwitchSettingUnknown: string =
     `must name one of its own settings, which ${Resources.settingsFileName} defines, as its ${Resources.switchSettingField}`;

@@ -11,10 +11,14 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { QualifiedName, Request, SettingKey, SettingValue, SettingsQuery, SettingsSnapshot, ShellMethods } from "@noldova/desktop.protocol";
 import { ProductInfo, RuntimeBuild, ShellSettings } from "@noldova/desktop.runtime";
 
+import { ModuleSourceFixture } from "../../fixtures/module-source.fixture.js";
 import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
 
 @TestClass
 export class ShellSettingsTests {
+  private static readonly UPDATES: string = "When this device looks for a newer version. It downloads by itself, and you choose when to install it.";
+  private static readonly PART: string = "export class RuntimePart { async activateAsync() {} async deactivateAsync() {} }";
+
   @TestMethod
   public declaresTheShellsSettingsInOrderWithTheirDefaultsWhereEachIsKeptAndTheModesInOrder(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
@@ -30,11 +34,37 @@ export class ShellSettingsTests {
         snapshot.definitions.map(t => `${JSON.stringify(t.defaultValue)} ${t.locality}`).join(","));
       Assert.areEqual("Text 64 General Date and time,Text 64 General Date and time",
         snapshot.definitions.filter(t => t.name.text.endsWith("Format")).map(t => `${t.type.kind} ${String(t.type.maxLength)} ${t.page} ${t.group}`).join(","));
+      Assert.areEqual(
+        "Used where only the time shows. Letters: yyyy yy MMMM MMM MM M dd d EEEE EEE HH H hh h mm ss a; punctuation and spaces stay, and other text goes in single quotes, as in 'at' HH:mm.|" +
+          "Used where the date shows too. Same letters.",
+        snapshot.definitions.filter(t => t.name.text.endsWith("Format")).map(t => t.description).join("|"));
       Assert.areEqual("Boolean Spelling,Languages Spelling", snapshot.definitions.filter(t => t.name.text.startsWith("desktop.spellCheck")).map(t => `${t.type.kind} ${t.group}`).join(","));
       Assert.areEqual("About Updates", snapshot.definitions.filter(t => t.name.text === "desktop.updateChecks").map(t => `${t.page} ${t.group}`).join(","));
       Assert.areEqual("Light,Dark,System", snapshot.definitions.find(t => t.name.text === "desktop.mode")?.type.options.map(t => t.value).join(","));
       Assert.areEqual("Automatic Automatically,AtStart Only at start,OnRequest Only when I ask",
         snapshot.definitions.find(t => t.name.text === "desktop.updateChecks")?.type.options.map(t => `${t.value} ${t.title}`).join(","));
+    });
+  }
+
+  @TestMethod
+  public saysThatModulesFollowTheUpdateChoiceOnceAModuleLooksForNewerTools(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const modules = [new ModuleSourceFixture("notes", ShellSettingsTests.PART), new ModuleSourceFixture("agents", ShellSettingsTests.PART)];
+      await fixture.startAsync(30_000, await fixture.writeModulesAsync(modules, [], [], ["agents"]));
+
+      Assert.areEqual(
+        `${ShellSettingsTests.UPDATES} Modules that look for newer versions of the tools they use follow the same choice: with Only when I ask, they wait for you to ask too. ` +
+          "Until the app has read this device's choice at start, they wait for it before they look.",
+        await ShellSettingsTests.describeUpdateChecksAsync(fixture));
+    });
+  }
+
+  @TestMethod
+  public saysNothingAboutModulesInTheUpdateChoiceWhileNoneLooksForNewerTools(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      await fixture.startAsync(30_000, await fixture.writeModulesAsync([new ModuleSourceFixture("notes", ShellSettingsTests.PART)]));
+
+      Assert.areEqual(ShellSettingsTests.UPDATES, await ShellSettingsTests.describeUpdateChecksAsync(fixture));
     });
   }
 
@@ -94,5 +124,11 @@ export class ShellSettingsTests {
       [hide?.title, String(hide?.defaultValue), hide?.type.kind, hide?.locality, hide?.page, hide?.group].join(" "));
     Assert.areEqual(`Takes ${product} out of the Dock and the app switcher once its last window closes, while its menu bar icon shows; opening a window brings it back.`,
       hide?.description);
+  }
+
+  private static async describeUpdateChecksAsync(fixture: RuntimeHostFixture): Promise<string | undefined> {
+    const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+    const snapshot = SettingsSnapshot.fromJson((await RuntimeHostFixture.callAsync(connection, "main:1", ShellMethods.settings, new SettingsQuery("d1").toJson())).payload);
+    return snapshot.definitions.find(t => t.name.text === ShellSettings.updateChecks.text)?.description;
   }
 }

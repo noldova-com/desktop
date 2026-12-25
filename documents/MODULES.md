@@ -48,6 +48,7 @@ A module declares itself in `module.json` at its folder's root, with exactly the
 | `noldovaDesktop` | Optional for now: the Noldova Desktop versions it accepts, `>=<lowest version> <first version refused>`, such as `>=0.0.70 <0.1.0`, as [Noldova Desktop versions](#noldova-desktop-versions) says. |
 | `platforms` | Optional: the platforms it runs on, at least one, each once: `windows`, `macos` or `linux`; without it, the module runs on every platform. |
 | `pseudoTerminals` | Optional: `true` when its runtime part starts programs in pseudo-terminals, as [RUNTIME.md](RUNTIME.md#programs-modules-start) says; only a module with a runtime part declares it, and the runtime refuses a pseudo-terminal to a module that doesn't. |
+| `toolUpdates` | Optional: `true` when it looks for newer versions of the tools it uses and follows the device setting `desktop.updateChecks` for that; Check for updates in Settings then says that such modules follow the same choice, and says nothing about modules in an app without one. |
 | `contributes` | The names it registers, by kind: `methods`, `events`, `commands`, `notifications`, `views`, `documents`, `placeholders`, `statusBarItems`, `topBarActions`, `menus`, `themes`, `settings`, `settingScopes`, `settingsPages`, `cliCommands` and `tools`, and `formerNames`, the names its commands and documents had before, as [Former names](#former-names) says. |
 
 - A module that contributes settings defines them in `settings.json`, menus in `menus.json`, and command-line commands in `cli.json`, each beside `module.json`.

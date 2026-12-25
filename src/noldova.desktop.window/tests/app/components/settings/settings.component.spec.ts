@@ -244,22 +244,33 @@ describe("SettingsComponent", () => {
     expect(markers).toEqual([true, false]);
   });
 
-  it("opens on General once it has rows, with the runtime's state first, then the Clock row before the formats and a module's rows after them", async () => {
+  it("opens on General once it has rows, with the Clock row before the formats and a module's rows after them, and the runtime's state first only while it isn't connected", async () => {
     settings.definitions.set([SettingsFixture.timeFormat, SettingsFixture.dateTimeFormat, ...SettingsFixture.all, SettingsFixture.alarmSound]);
     render();
     await fixture.whenStable();
     fixture.detectChanges();
+    const shown = [texts(".nol-tree-label"), texts("[aria-selected=true]"), texts(".nol-settings-group-title"), texts(".nol-setting-row-title")];
+    const connected = element().querySelector("nol-runtime-status");
+    bridge.publishStartup({ kind: "Failed", details: ["The data folder is read-only."] });
+    fixture.detectChanges();
     const status = DomFixture.one(element(), "nol-runtime-status [role=status] > span");
     const heading = DomFixture.one(element(), "[data-setting='desktop.clock'] .nol-setting-row-heading");
-    const shown = [texts(".nol-tree-label"), texts("[aria-selected=true]"), texts(".nol-settings-group-title"), texts(".nol-setting-row-title"), status.textContent?.trim()];
+    const away = [texts(".nol-settings-group-title"), status.textContent?.trim()];
+    const offset = status.getBoundingClientRect().left - heading.getBoundingClientRect().left;
     await searchAsync("runtime");
+    const searched = element().querySelector("nol-runtime-status");
+    await searchAsync(String.empty);
+    bridge.publishStartup({ kind: "Ready", details: [] });
+    fixture.detectChanges();
 
     expect(shown).toEqual([
-      ["General", "Appearance", "Notifications", "Keyboard shortcuts", "Clock", "About"], ["General"], ["Runtime", "Date and time", "Clock"],
-      ["Clock", "Time format", "Date and time format", "Alarm sound"], "Connected"
+      ["General", "Appearance", "Notifications", "Keyboard shortcuts", "Clock", "About"], ["General"], ["Date and time", "Clock"],
+      ["Clock", "Time format", "Date and time format", "Alarm sound"]
     ]);
-    expect(status.getBoundingClientRect().left - heading.getBoundingClientRect().left).toBe(0);
-    expect(element().querySelector("nol-runtime-status")).toBeNull();
+    expect(away).toEqual([["Runtime", "Date and time", "Clock"], "Not connected"]);
+    expect(offset).toBe(0);
+    expect([connected, searched, element().querySelector("nol-runtime-status")]).toEqual([null, null, null]);
+    expect(texts(".nol-settings-group-title")).toEqual(["Date and time", "Clock"]);
   });
 
   it("shows each format as the time now looks in it, from the text as it is typed until it is committed, and sets both formats from the Clock row", async () => {

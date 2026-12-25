@@ -43,9 +43,8 @@ describe("RuntimeStatusComponent", () => {
     return [...line.children].map(t => t.textContent?.trim() ?? String.empty);
   }
 
-  it("says the runtime is connected while it is ready, as a status, and not connected and why, as the startup card says, in every other state", async () => {
+  it("says the runtime is not connected and why, as the startup card says, as a status, in every state but ready", async () => {
     const fixture = await renderAsync();
-    const ready = [...DomFixture.host(fixture).querySelectorAll("[role=status] > span")].map(t => t.textContent?.trim());
 
     const shown = [
       read(fixture, "Connecting", []),
@@ -55,11 +54,9 @@ describe("RuntimeStatusComponent", () => {
       read(fixture, "NewerBuild", ["2.1.0"]),
       read(fixture, "Updating", ["2.1.0"]),
       read(fixture, "Failed", ["The data folder is read-only."]),
-      read(fixture, "Failed", []),
-      read(fixture, "Ready", [])
+      read(fixture, "Failed", [])
     ];
 
-    expect(ready).toEqual(["Connected"]);
     expect(shown).toEqual([
       ["Not connected", "Starting Noldova Desktop Sample…"],
       ["Not connected", "Data from an earlier Noldova Desktop Sample", "/home/person/.noldova/desktop"],
@@ -68,8 +65,7 @@ describe("RuntimeStatusComponent", () => {
       ["Not connected", "A newer Noldova Desktop Sample is running", "Noldova Desktop Sample 2.1.0 is using this data folder. Use that Noldova Desktop Sample instead."],
       ["Not connected", "Installing Noldova Desktop Sample 2.1.0"],
       ["Not connected", "Noldova Desktop Sample could not start", "The data folder is read-only."],
-      ["Not connected", "Noldova Desktop Sample could not start"],
-      ["Connected"]
+      ["Not connected", "Noldova Desktop Sample could not start"]
     ]);
   });
 

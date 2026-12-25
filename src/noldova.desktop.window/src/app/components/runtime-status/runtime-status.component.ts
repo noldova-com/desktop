@@ -23,14 +23,12 @@ import { Resources } from "../../../resources.js";
 export class RuntimeStatusComponent {
   private readonly state: Signal<StartupState> = inject(StartupService).state;
 
-  protected readonly status: Signal<string> = computed(() => this.state().isReady ? Resources.runtimeConnected : Resources.runtimeNotConnected);
+  protected readonly status: string = Resources.runtimeNotConnected;
   protected readonly details: Signal<readonly string[]> = computed(() => RuntimeStatusComponent.detailsOf(this.state()).filter(t => t.length > 0));
 
   private static detailsOf(state: StartupState): readonly string[] {
     const [first = String.empty] = state.details;
     switch (state.kind) {
-      case StartupStateKind.Ready:
-        return [];
       case StartupStateKind.PreShellData:
         return [Resources.formatPreShellDataTitle(ProductName.current), first];
       case StartupStateKind.Failed:

@@ -895,6 +895,14 @@ export class ModulePlatformsTests {
   }
 
   @TestMethod
+  public saysThatAModuleLooksForNewerToolsOnlyOnAPlatformThatModuleRunsOn(): void {
+    const read = ["darwin", "linux"].map(t => ModulePlatformsTests.create([], t).hasToolUpdates);
+
+    Assert.areEqual("true,false", read.join(","));
+    Assert.isFalse(ModuleHostFixture.create([ModuleHostFixture.declare("notes", [], null)], new Map()).hasToolUpdates);
+  }
+
+  @TestMethod
   public async saysThisPlatformOnAPlatformWithoutANameAndRunsAModuleThatNamesNone(): Promise<void> {
     const log: string[] = [];
     const host = ModulePlatformsTests.create(log, "freebsd");
@@ -937,7 +945,7 @@ export class ModulePlatformsTests {
   private static create(log: string[], platform: string): ModuleHost {
     return ModuleHostFixture.create([
       new ModuleDeclaration("clock", "0.0.1", "clock", "clock", new Map(), "clock-runtime", new Map([["methods", ["clock.run"]], ["settings", [ModulePlatformsTests.SWITCH]]]),
-        [ModulePlatformsTests.define(ModulePlatformsTests.SWITCH)], null, [], null, false, new Map(), ModulePlatformsTests.SWITCH, ["windows", "macos"]),
+        [ModulePlatformsTests.define(ModulePlatformsTests.SWITCH)], null, [], null, false, new Map(), ModulePlatformsTests.SWITCH, ["windows", "macos"], null, new Map(), true),
       ModuleHostFixture.declare("tasks", ["clock"], "tasks-runtime"),
       new ModuleDeclaration("notes", "0.0.1", "notes", "notes", new Map(), "notes-runtime", new Map([["methods", ["notes.run"]], ["settings", ["notes.mode"]]]),
         [ModulePlatformsTests.define("notes.mode")], null, [], null, false, new Map([["clock", "0.0.1"]]))

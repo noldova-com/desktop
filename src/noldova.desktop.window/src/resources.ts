@@ -320,7 +320,6 @@ export class Resources {
   public static readonly generalPage: string = "General";
   public static readonly dateTimeGroup: string = "Date and time";
   public static readonly runtimeGroup: string = "Runtime";
-  public static readonly runtimeConnected: string = "Connected";
   public static readonly runtimeNotConnected: string = "Not connected";
   public static readonly clockSetting: string = "desktop.clock";
   public static readonly clockTitle: string = "Clock";

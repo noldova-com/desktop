@@ -47,6 +47,7 @@ export class ModuleDeclaration {
   public readonly cliCommands: readonly Readonly<Record<string, unknown>>[];
   public readonly webViews: Readonly<Record<string, unknown>> | null;
   public readonly usesPseudoTerminals: boolean;
+  public readonly looksForToolUpdates: boolean;
   public readonly switchSetting: string | null;
   public readonly platforms: readonly string[] | null;
   public readonly noldovaDesktop: VersionRange | null;
@@ -70,6 +71,7 @@ export class ModuleDeclaration {
     cliCommands: readonly Readonly<Record<string, unknown>>[],
     webViews: Readonly<Record<string, unknown>> | null,
     usesPseudoTerminals: boolean,
+    looksForToolUpdates: boolean,
     switchSetting: string | null,
     platforms: readonly string[] | null,
     noldovaDesktop: VersionRange | null,
@@ -96,6 +98,7 @@ export class ModuleDeclaration {
     this.cliCommands = cliCommands;
     this.webViews = webViews;
     this.usesPseudoTerminals = usesPseudoTerminals;
+    this.looksForToolUpdates = looksForToolUpdates;
     this.switchSetting = switchSetting;
     this.platforms = platforms;
     this.noldovaDesktop = noldovaDesktop;
@@ -194,12 +197,15 @@ export class ModuleDeclaration {
       throw fail(Resources.modulePseudoTerminalsNotBoolean);
     if (usesPseudoTerminals && !parts.includes(Resources.runtimePart))
       throw fail(Resources.modulePseudoTerminalsWithoutRuntime);
+    const looksForToolUpdates = record.has(Resources.toolUpdatesField) ? record.get(Resources.toolUpdatesField) : false;
+    if (!Object.isBoolean(looksForToolUpdates))
+      throw fail(Resources.moduleToolUpdatesNotBoolean);
     const switchSetting = record.has(Resources.switchSettingField) ? ModuleDeclaration.readSwitchSetting(record.get(Resources.switchSettingField), settings.settings, fail) : null;
     const platforms = record.has(Resources.platformsField) ? ModuleDeclaration.readPlatforms(record.get(Resources.platformsField), fail) : null;
     const noldovaDesktop = record.has(Resources.noldovaDesktopField) ? ModuleDeclaration.readNoldovaDesktop(record.get(Resources.noldovaDesktopField), fail) : null;
     return new ModuleDeclaration(
       folder, id, version, displayName, description, parts, dependencyVersions, optionalDependencyVersions, packageName, contributions, menus, settings, cliCommands, webViews, usesPseudoTerminals,
-      switchSetting, platforms, noldovaDesktop, formerNames, isFixture, await RootManifest.readModulePackagePrefixAsync(root));
+      looksForToolUpdates, switchSetting, platforms, noldovaDesktop, formerNames, isFixture, await RootManifest.readModulePackagePrefixAsync(root));
   }
 
   public get file(): string {
@@ -248,6 +254,7 @@ export class ModuleDeclaration {
       cliCommands: [...this.cliCommands],
       ...Object.isNull(this.webViews) ? {} : { webViews: this.webViews },
       ...this.usesPseudoTerminals ? { pseudoTerminals: true } : {},
+      ...this.looksForToolUpdates ? { toolUpdates: true } : {},
       ...Object.isNull(this.switchSetting) ? {} : { switchSetting: this.switchSetting },
       ...Object.isNull(this.platforms) ? {} : { platforms: [...this.platforms] },
       ...Object.isNull(this.noldovaDesktop) ? {} : { noldovaDesktop: this.noldovaDesktop.toString() }

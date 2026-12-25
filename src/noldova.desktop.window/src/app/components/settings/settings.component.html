@@ -67,7 +67,7 @@ LICENSE file in the root directory of this source tree.
     @if (page.isAbout && !isResult) {
       <nol-about />
     }
-    @if (page.isGeneral && !isResult) {
+    @if (page.isGeneral && !isResult && !isRuntimeReady()) {
       <section class="nol-settings-group" [attr.aria-label]="resources.runtimeGroup">
         <h2 class="nol-settings-group-title">{{ resources.runtimeGroup }}</h2>
         <nol-runtime-status />
