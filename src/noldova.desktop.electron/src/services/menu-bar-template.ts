@@ -34,18 +34,21 @@ export class MenuBarTemplate {
     MenuBarTemplate.SEPARATOR, { role: Resources.frontRole }
   ];
 
-  public static build(bar: MenuBar, run: (id: string) => void): MenuItemConstructorOptions[] {
+  public static build(bar: MenuBar, run: (id: string) => void, openAbout: () => void): MenuItemConstructorOptions[] {
     const app = bar.menus.find(t => t.place === Resources.appMenu)?.rows.map(t => MenuBarTemplate.itemOf(t, run)) ?? [];
     const undo = Object.isNull(bar.undo) ? MenuBarTemplate.NATIVE_UNDO : MenuBarTemplate.undoOf(bar.undo, run);
-    return [MenuBarTemplate.appMenu(app), ...bar.menus.filter(t => t.place !== Resources.appMenu).flatMap(t => MenuBarTemplate.menuOf(t, run, undo))];
+    const others = bar.menus.filter(t => t.place !== Resources.appMenu);
+    return [MenuBarTemplate.appMenu(app, openAbout), ...others.flatMap(t => MenuBarTemplate.menuOf(t, run, undo))];
   }
 
-  public static standard(): MenuItemConstructorOptions[] {
-    return [MenuBarTemplate.appMenu([]), MenuBarTemplate.editMenu(Resources.editTitle, [], MenuBarTemplate.NATIVE_UNDO), MenuBarTemplate.windowMenu(Resources.windowTitle, [])];
+  public static standard(openAbout: () => void): MenuItemConstructorOptions[] {
+    const edit = MenuBarTemplate.editMenu(Resources.editTitle, [], MenuBarTemplate.NATIVE_UNDO);
+    return [MenuBarTemplate.appMenu([], openAbout), edit, MenuBarTemplate.windowMenu(Resources.windowTitle, [])];
   }
 
-  private static appMenu(rows: readonly MenuItemConstructorOptions[]): MenuItemConstructorOptions {
-    return { label: Resources.applicationName, submenu: [{ role: Resources.aboutRole }, MenuBarTemplate.SEPARATOR, ...MenuBarTemplate.before(rows, MenuBarTemplate.APP_ITEMS)] };
+  private static appMenu(rows: readonly MenuItemConstructorOptions[], openAbout: () => void): MenuItemConstructorOptions {
+    const about: MenuItemConstructorOptions = { label: Resources.aboutTitle, click: () => openAbout() };
+    return { label: Resources.applicationName, submenu: [about, MenuBarTemplate.SEPARATOR, ...MenuBarTemplate.before(rows, MenuBarTemplate.APP_ITEMS)] };
   }
 
   private static editMenu(title: string, rows: readonly MenuItemConstructorOptions[], undo: MenuItemConstructorOptions): MenuItemConstructorOptions {

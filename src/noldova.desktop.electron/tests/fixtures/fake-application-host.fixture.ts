@@ -125,6 +125,10 @@ export class FakeApplicationHost implements IApplicationHost {
     this.exiting();
   }
 
+  public show(): void {
+    this.calls.push("show");
+  }
+
   public whenReady(): Promise<unknown> {
     return this.readiness.promise;
   }

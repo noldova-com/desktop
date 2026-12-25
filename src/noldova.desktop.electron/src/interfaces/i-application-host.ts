@@ -35,6 +35,7 @@ export interface IApplicationHost {
   quit(): void;
   relaunch(options?: { execPath: string, args: string[] }): void;
   exit(exitCode: number): void;
+  show(): void;
   whenReady(): Promise<unknown>;
   on(event: "second-instance", listener: (event: unknown, argv: string[], workingDirectory: string, additionalData: unknown) => void): unknown;
   on(event: "window-all-closed", listener: () => void): unknown;

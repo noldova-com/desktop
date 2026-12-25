@@ -365,7 +365,7 @@ describe("ShellCommandsService", () => {
     }
   });
 
-  it("opens Settings on About, offered and enabled on Windows and Linux while Settings is registered, and not on macOS", async () => {
+  it("opens Settings on About, offered and enabled on each system while Settings is registered", async () => {
     const pages = TestBed.inject(SettingsPageService);
     const offered: boolean[][] = [];
     for (const platform of ["win32", "linux", "darwin"]) {
@@ -378,7 +378,7 @@ describe("ShellCommandsService", () => {
     const requested = pages.requested();
     layout.setRegistry(new ViewRegistry([], ["notes.note"]));
 
-    expect(offered).toEqual([[true, true], [true, true], [false, false]]);
+    expect(offered).toEqual([[true, true], [true, true], [true, true]]);
     expect([requested, enabled("desktop.openAbout")]).toEqual(["About", false]);
   });
 

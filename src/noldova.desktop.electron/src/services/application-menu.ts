@@ -11,7 +11,7 @@ import type { MainProcessSettings } from "../models/main-process-settings.js";
 import { MenuBarTemplate } from "./menu-bar-template.js";
 
 export class ApplicationMenu {
-  public static install(menu: IMenuHost, settings: MainProcessSettings): void {
-    menu.setApplicationMenu(settings.isMac ? menu.buildFromTemplate(MenuBarTemplate.standard()) : null);
+  public static install(menu: IMenuHost, settings: MainProcessSettings, openAbout: () => void): void {
+    menu.setApplicationMenu(settings.isMac ? menu.buildFromTemplate(MenuBarTemplate.standard(openAbout)) : null);
   }
 }

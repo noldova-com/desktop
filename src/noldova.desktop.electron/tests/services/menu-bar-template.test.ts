@@ -44,12 +44,15 @@ export class MenuBarTemplateTests {
     const file = template[1]?.submenu;
     Assert.isTrue(Array.isArray(file));
     MainProcessStartFixture.click(file[0]);
+    const app = template[0]?.submenu;
+    Assert.isTrue(Array.isArray(app));
+    MainProcessStartFixture.click(app[0]);
     electron.ipcMain.send("desktop:menuBar", MainProcessStartFixture.trustedEvent("darwin"), { menus: [{ place: "desktop.edit", title: "Edit", rows: [command("desktop.edit/notes.edit/0", "Tidy", null, true, "None", false)] }], undo: null });
     const edit = electron.menu.templates.at(-1)?.[1]?.submenu;
 
     Assert.areEqual(JSON.stringify([
       {
-        label: template[0]?.label, submenu: [{ role: "about" }, { type: "separator" },
+        label: template[0]?.label, submenu: [{ label: "About Noldova Desktop Sample" }, { type: "separator" },
           { id: "desktop.app/desktop.settings/0", label: "Settings…", enabled: true, type: "normal", checked: false, accelerator: "Command+,", registerAccelerator: false },
           { type: "separator" }, { role: "services" }, { type: "separator" }, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit" }]
       },
@@ -74,6 +77,8 @@ export class MenuBarTemplateTests {
     ]), JSON.stringify(template));
     Assert.areEqual(JSON.stringify([["desktop:menuCommand", "desktop.file/notes.create/0"]]), JSON.stringify(window.webContents.sent.filter(t => t[0] === "desktop:menuCommand")));
     Assert.areEqual(13, Array.isArray(edit) ? edit.length : 0);
+    Assert.areEqual(JSON.stringify({ name: "desktop.openAbout", arguments: null }),
+      JSON.stringify(await electron.ipcMain.invoke("desktop:takeCommand", MainProcessStartFixture.trustedEvent("darwin"))));
   }
 
   @TestMethod
