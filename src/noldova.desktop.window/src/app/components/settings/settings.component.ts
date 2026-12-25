@@ -120,7 +120,7 @@ export class SettingsComponent {
     const map = this.commands.shortcuts();
     const bindings = this.commands.bindings();
     const paneKeys = this.paneKeys.keys();
-    return this.commands.commands().map(command => {
+    return this.commands.shortcutCommands().map(command => {
       const collision = map.collisions.find(t => t.refused === command.name);
       const chords = map.keysOf(command.name);
       const key = chords.length === 0 ? null : chords.map(t => t.label(this.bridge.platform)).join(Resources.keyListSeparator);
@@ -175,6 +175,7 @@ export class SettingsComponent {
       switched.observe(this.pageList().nativeElement);
       switched.observe(this.pageSelect().nativeElement);
       destroyRef.onDestroy(() => switched.disconnect());
+      effect(() => this.leaveShortcuts(this.matchingShortcuts()), { injector: this.injector });
     });
   }
 
@@ -304,6 +305,12 @@ export class SettingsComponent {
       this.focusPages();
     else
       control.focus();
+  }
+
+  private leaveShortcuts(shown: readonly ShortcutRow[]): void {
+    const row = this.column().nativeElement.querySelector(Resources.focusedShortcutRowSelector);
+    if (shown.length === 0 && !Object.isNull(row))
+      afterNextRender(() => this.focusPages(), { injector: this.injector });
   }
 
   private focusPages(): void {

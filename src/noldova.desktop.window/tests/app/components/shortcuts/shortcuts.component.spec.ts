@@ -99,6 +99,11 @@ describe("ShortcutsComponent", () => {
     await settleAsync();
   }
 
+  function setNeeding(needing: string, names: readonly string[]): void {
+    const always = (): boolean => true;
+    TestBed.inject(CommandService).setCommands(names.map(t => new CommandContribution(t, t, null, null, () => Promise.resolve(null), always, null, always, t === needing)));
+  }
+
   async function settleAsync(): Promise<void> {
     fixture.detectChanges();
     await fixture.whenStable();
@@ -507,6 +512,37 @@ describe("ShortcutsComponent", () => {
       "set desktop.keyBindings {\"notes.newNote\":null}"
     ]);
     expect(errors.map(t => t instanceof Error ? t.message : t)).toEqual(["The runtime refused the value.", "The runtime refused the value."]);
+  });
+
+  for (const [place, names] of [["next", ["clock.openAlarm", "clock.tick", "clock.wind"]], ["previous", ["clock.wind", "clock.tick", "clock.openAlarm"]]] as const) {
+    for (const action of ["Remove the key of", "Reset"]) {
+      it(`moves the focus to the ${place} row's key when ${action} takes away the row of a command that needs arguments`, async () => {
+        await renderAsync("linux", { "clock.openAlarm": "F6" });
+        setNeeding("clock.openAlarm", names);
+        await settleAsync();
+
+        await page.getByRole("button", { name: `${action} clock.openAlarm` }).click();
+        await settleAsync();
+
+        expect(element().querySelector("[data-command='clock.openAlarm']")).toBeNull();
+        expect(document.activeElement).toBe(keyOf("clock.tick"));
+      });
+    }
+  }
+
+  it("moves the focus to the settings pages when the row that goes is the search's only result", async () => {
+    await renderAsync("linux", { "clock.openAlarm": "F6" });
+    setNeeding("clock.openAlarm", ["clock.openAlarm", "clock.tick"]);
+    const field = DomFixture.oneOf(element(), ".nol-settings-search-field", HTMLInputElement);
+    field.value = "clock.openAlarm";
+    field.dispatchEvent(new Event("input"));
+    await settleAsync();
+
+    await page.getByRole("button", { name: "Remove the key of clock.openAlarm" }).click();
+    await settleAsync();
+
+    expect(element().querySelectorAll("[data-command]")).toHaveLength(0);
+    expect(document.activeElement?.closest(".nol-settings-pages, .nol-settings-page-select")).not.toBeNull();
   });
 
   it("records Cmd as Mod and Control as Ctrl on macOS, with the held modifiers as symbols and its own reasons", async () => {

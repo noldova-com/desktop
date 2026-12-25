@@ -9850,7 +9850,8 @@ export interface IModuleSecrets {
    * were asked. While this machine's keyring hasn't answered, the save waits for
    * it, however long that takes; when a later save or remove of the same name is
    * asked meanwhile, only the newest one takes effect, and the earlier ones end as
-   * it does.
+   * it does. On Windows, a save in the first seconds of the app's very first start
+   * takes about 10 seconds, until the key that opens it again is on the disk.
    *
    * @param name The name, `<module>.<member>`.
    * @param value The value, from 1 to 16,384 characters, with no lone
@@ -9862,8 +9863,9 @@ export interface IModuleSecrets {
    * surrogate.
    * @throws {MethodFailureException} asynchronously, as `Unavailable`, when
    * the main process is not connected (`NotConnected`), the app has no device
-   * identity (`NoDevice`), or this machine has no keyring to protect the value
-   * (`Unprotected`); nothing is saved.
+   * identity (`NoDevice`), or this machine has no keyring to protect the value, or
+   * on Windows its key isn't on the disk after 30 seconds (`Unprotected`); nothing
+   * is saved.
    * @throws {MethodFailureException} asynchronously, as `Internal`, when the
    * value can't be written to the disk; the value saved before stays.
    * @example

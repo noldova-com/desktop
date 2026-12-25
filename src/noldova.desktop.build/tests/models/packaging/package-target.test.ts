@@ -48,8 +48,17 @@ export class PackageTargetTests {
   public namesThePackageFilesOfAProduct(): void {
     const macos = new PackageTarget("macos", "x64");
 
-    Assert.areEqual("Sample App-1.2.3-macos-x64.zip", macos.formatFileName("Sample App", "1.2.3", "zip"));
-    Assert.areEqual("Sample App-1.2.3-macos-x64.dmg|Sample App-1.2.3-macos-x64.zip", macos.listFileNames("Sample App", "1.2.3").join("|"));
+    Assert.areEqual("SampleApp-1.2.3-macos-x64.zip", macos.formatFileName("Sample App", "1.2.3", "zip"));
+    Assert.areEqual("SampleApp-1.2.3-macos-x64.dmg|SampleApp-1.2.3-macos-x64.zip", macos.listFileNames("Sample App", "1.2.3").join("|"));
+  }
+
+  @TestMethod
+  public namesReleaseFilesWithTheCharactersGitHubKeepsAndLeavesANameOfThoseAsItIs(): void {
+    const target = new PackageTarget("linux", "arm64");
+    const names = ["TeamRun", "Notes_Pro-2.0", "Noldova Browser", " Noldova  Browser", ".Notes", "Sample & App (2)", "Notes@Work", "Caf\u00e9 Notes"];
+
+    Assert.areEqual("TeamRun|Notes_Pro-2.0|NoldovaBrowser|NoldovaBrowser|Notes|SampleApp2|NotesWork|CafNotes",
+      names.map(t => target.formatFileName(t, "0.0.1", "deb").replace("-0.0.1-linux-arm64.deb", String.empty)).join("|"));
   }
 
   @TestMethod

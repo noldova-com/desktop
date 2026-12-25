@@ -139,6 +139,7 @@ export class MainProcessFixture {
   private readonly mainProcessOutput: string[] = [];
   private isRuntimeEndAccepted: boolean = false;
   private isTraced: boolean = true;
+  private prepareAsync: ((application: ElectronApplication) => Promise<void>) | null = null;
 
   public readonly failures: string[] = [];
   public readonly diagnostics: string[] = [];
@@ -280,6 +281,11 @@ export class MainProcessFixture {
     await this.application.context().tracing.stop();
   }
 
+  public async prepareStartsAsync(prepareAsync: (application: ElectronApplication) => Promise<void>): Promise<void> {
+    this.prepareAsync = prepareAsync;
+    await prepareAsync(this.application);
+  }
+
   public async reopenAsync(): Promise<void> {
     expect(await this.closeAsync(true)).toBe(0);
     await this.startAsync();
@@ -296,7 +302,10 @@ export class MainProcessFixture {
     const child = this.requireProcess();
     const exited = new Promise<unknown>(resolve => child.once("exit", resolve));
     this.killed.add(child.pid ?? 0);
-    child.kill("SIGKILL");
+    if (Object.isNull(this.mainProcessId))
+      child.kill("SIGKILL");
+    else
+      process.kill(this.mainProcessId, "SIGKILL");
     await exited;
     this.electronApplication = null;
     this.page = null;
@@ -776,6 +785,7 @@ export class MainProcessFixture {
     });
     this.electronApplication = application;
     this.childProcess = application.process();
+    await this.prepareAsync?.(application);
     this.watchSignalExit(application.process());
     const launched = application.process().pid;
     await this.recordAsync(Object.isUndefined(launched) ? [] : [launched]);

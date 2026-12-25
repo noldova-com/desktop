@@ -7,6 +7,7 @@
  */
 
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { FileShareResolve, ShellMethods } from "@noldova/desktop.protocol";
 
@@ -22,6 +23,7 @@ import type { RuntimeCaller } from "./runtime-caller.js";
 import { ProtectedStorage } from "./protected-storage.js";
 import { RecycleBin } from "./recycle-bin.js";
 import { SecretAnswerer } from "./secret-answerer.js";
+import { SecretKeyFile } from "./secret-key-file.js";
 import { SharedFileServer } from "./shared-file-server.js";
 import { ShellOpener } from "./shell-opener.js";
 import { TrashAnswerer } from "./trash-answerer.js";
@@ -51,7 +53,8 @@ export class MainProcessServices {
       () => this.engineFolder.readPersonFolder(), t => log.write(t));
     this.commandInstaller = new CommandInstaller(electron.dialog, process.platform, process.execPath, t => options.createPathCommand(t), t => log.write(t));
     this.protectedStorage = new ProtectedStorage(electron.safeStorage, process.platform);
-    this.secrets = new SecretAnswerer(this.protectedStorage, () => device.readAsync(), runtime, t => log.write(t));
+    this.secrets = new SecretAnswerer(this.protectedStorage, new SecretKeyFile(electron.app, process.platform, t => delay(t, undefined, { ref: false })),
+      () => device.readAsync(), runtime, t => log.write(t));
     this.trash = new TrashAnswerer(electron.shell, process.platform, process.diskFiles, new RecycleBin(process.programs, process.env, process.diskFiles), runtime,
       t => log.write(t));
   }

@@ -156,6 +156,24 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   Back and Forward to a restored entry are judged as any other navigation.
 - The main process saves the session two seconds after the page commits a navigation or a person's input, and when the window closes or the app quits.
   It keeps the 50 entries around the current one; a session over 1 MiB keeps only its current page's address, title and scroll position, and a module keeps its 200 last saved sessions.
+- **Passwords and cards are never written.**
+  The text of a page's form fields is kept only while Noldova Desktop knows that no document of that page, its frames included, held a secret; otherwise the entry keeps its address, title and scroll position alone.
+  - A secret is a field with text in it that is or was a password field, says in its `autocomplete` that it takes a password, a one-time code or a card's details, says in its name, id, label or placeholder that it takes a card number or a security code, masks its text, or holds 13 to 19 digits that pass a card number's check, also over several fields in a row; boxes for one character each count as a code.
+    The words for a card number and a security code are known in eleven languages.
+  - A script in a world of its own watches each frame from its start, looks into open shadow roots, and tells the main process only "secret" or "clean", never a text.
+    Before each save the main process asks every frame, so text that a page's script filled in counts too.
+  - A page or frame that a form's POST loaded counts as a secret, since its state holds what was sent.
+    A page that a server sends the form on to with status 303 is loaded by a GET, so it doesn't count.
+  - Where it can't tell, no new text is kept: a frame that doesn't answer within a second, a page that was there before the script, a request it didn't see, such as one a service worker answered, a custom form element whose shadow root is closed, shows no field or button, or holds an editable area, a frame whose window a script used before the frame had loaded, or a frame of the page's own markup that was removed before it answered.
+    Frames that a page's script adds and removes change nothing.
+  - An entry gets its state only from a save made while it was the one on show; once the page is left, only what was judged then is written again.
+    So the last seconds of typing before a page is left, a window closes or the app quits can be missing after a restart.
+  - A page that held a secret once loses the text of all its entries, and what was typed there stays unkept for the view's life.
+    What was kept of it before goes with the next save, which Noldova Desktop makes within seconds of the secret.
+  - A file carries the version of this rule, and the states in a file of an older version are dropped when it is read.
+  - What this can't see: text in any other field can be kept, also when it's a password, or a card number the check doesn't show.
+    A one-time code in one plain field that doesn't say so isn't recognized, nor is a secret that a page's script fills in and takes out again between two saves.
+    What a page itself puts into its address or its `history.state` is kept, as in any browser.
 - A session lives in its profile's folder, encrypted with the system's secret storage, since a page's state can hold what a person typed.
   Where the system protects no secrets, as on a Linux desktop without a keyring, nothing is kept, and the main log says so once; what an earlier start kept stays for a start whose keyring answers.
   A keyring that hasn't answered within 5 seconds counts as none until it answers, so no view and no quit waits longer for it.
@@ -638,6 +656,39 @@ A filter can answer a request with a `WebViewCutAddress`, the request's own addr
   The runtime's log names the module once for each of the two, and again only after it has answered in between.
 - A request goes on, too, while no runtime is connected, before the module registers its filter, and when the runtime doesn't answer within 500 ms, or 1.5 seconds for an injection, which the main process logs the same way.
 
+## The browser a site sees
+
+A web view's pages send the engine's own user agent, which names the app, its version and Electron, such as `… (KHTML, like Gecko) SampleApp/1.2.3 Chrome/156.0.8078.159 Electron/45.8.2 Safari/537.36`.
+A module whose `webViews.json` has `"browser": { "name": "SampleBrowser", "version": "1.2.3" }` presents that browser instead, in the form other Chromium browsers use:
+
+`Mozilla/5.0 (<system>) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<major>.0.0.0 Safari/537.36 SampleBrowser/1.2.3`
+
+| Part | What it is |
+|---|---|
+| `<system>` | What Chrome sends on that system, whatever its version or processor: `Windows NT 10.0; Win64; x64`, `Macintosh; Intel Mac OS X 10_15_7` or `X11; Linux x86_64`. |
+| `<major>` | The first number of the engine's own version, such as `156`. Nothing else of the engine, of Electron or of the app is in it. |
+| `name` | Letters and digits only. |
+| `version` | Numbers with dots between them only. |
+
+- Any other name or version stops the build with a sentence that names the field.
+- The request header, `navigator.userAgent` and `navigator.appVersion` say the same in pages, frames, workers, shared workers and [pop-ups](#pop-ups), and so do the requests for WebSockets and for the files a page downloads.
+- No page and no call of the module's runtime part changes it, and [webViews.json](#webviewsjson) refuses the methods that would.
+  A script the module itself runs in a page can still hide `navigator.userAgent` there, as the page's own can, which changes nothing that is sent.
+- The app's own windows and requests, such as update checks, keep theirs, and so do the views of a module that names no browser.
+- The engine keeps the user agent of pop-ups and of scripts in shared workers once for the whole app.
+  So in an app where several modules open web views and one of them names a browser, the pop-ups and shared workers of all of them present the browser named by the module that last opened a view; everything else keeps to its own module's.
+
+The client hints, `Sec-CH-UA` and the headers beside it and `navigator.userAgentData`, come from the engine and are the same with and without a named browser, as measured on Linux, macOS and Windows with Chromium 156:
+
+| Hint | What it says |
+|---|---|
+| `Sec-CH-UA`, `userAgentData.brands` | `"Not:A-Brand";v="8", "Chromium";v="156"`: the engine's brand and first number, which is the one after `Chrome/` in the user agent. The first entry is the made-up brand that Chromium adds and changes with its versions. |
+| `Sec-CH-UA-Mobile`, `Sec-CH-UA-Platform` | `?0`, and `"Windows"`, `"macOS"` or `"Linux"`. |
+| `getHighEntropyValues` | The engine's full version as `Chromium`, the processor and the system's version, which the user agent leaves out. |
+
+They name neither the app, Electron nor the module's browser, so they never contradict the user agent.
+The engine sends the headers only to a secure origin, `https:` or this computer's own.
+
 ## Privacy
 
 A module whose `webViews.json` says `"privacy": { "settings": true }` sets how its profiles treat the sites that follow a person around, one `WebViewPrivacy` per profile.
@@ -793,7 +844,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 
 ### webViews.json
 
-The file is an object with nine optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; and `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default.
+The file is an object with ten optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default; and `browser`, `{ "name": "<name>", "version": "<version>" }`, the [browser its views present](#the-browser-a-site-sees).
 
 ```json
 {
@@ -818,7 +869,8 @@ The file is an object with nine optional fields: `methods`, each `{ "name": "<Do
   ],
   "events": ["Page.loadEventFired"],
   "filter": { "requests": true, "inject": true, "pages": true },
-  "privacy": { "settings": true, "partitionConnections": true, "script": true, "siteUse": true }
+  "privacy": { "settings": true, "partitionConnections": true, "script": true, "siteUse": true },
+  "browser": { "name": "SampleBrowser", "version": "1.2.3" }
 }
 ```
 
@@ -838,6 +890,7 @@ The file is an object with nine optional fields: `methods`, each `{ "name": "<Do
 | `Input.setInterceptDrags` | It hands the module's runtime part the person's drags, with the paths of files dragged from their disk, and keeps the drop from the page. |
 | `DOM.getFileInfo` | It reads the path on the person's disk of a file the page holds. |
 | `Input.setIgnoreInputEvents` | It makes the page ignore the person's mouse, keyboard and touch input, so the module's runtime part can lock them out of the page. |
+| `Network.setUserAgentOverride`, `Emulation.setUserAgentOverride`, `Emulation.setNavigatorOverrides`, `Network.setExtraHTTPHeaders` | They change the [browser a site sees](#the-browser-a-site-sees), or add headers to every request, that one's among them. |
 | `Target`, `Browser`, `Fetch` and `Security` | Target reaches other pages and sessions; Browser controls the whole engine, its downloads and its permissions; Fetch rewrites and answers requests past the origin check; Security accepts certificate errors. |
 
 - A declared key's `name` is a lowercase letter followed by letters and digits, once in the file; it is what the `Key` event holds.

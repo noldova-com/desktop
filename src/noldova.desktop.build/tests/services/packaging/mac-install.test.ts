@@ -32,7 +32,7 @@ export class MacInstallTests {
     releaseRepository: "example/sample-app",
     installFolder: "Sample Makers"
   };
-  private static readonly FILE: string = "/work/out/Sample App-1.2.3-macos-arm64.pkg";
+  private static readonly FILE: string = "/work/out/SampleApp-1.2.3-macos-arm64.pkg";
   private static readonly FOLDER: string = "/work";
   private static readonly APPLICATION: string = "/Applications/Sample Makers/Sample App.app";
   private static readonly NEIGHBOUR: string = "/Applications/Sample Makers/Smoke Neighbour.app";

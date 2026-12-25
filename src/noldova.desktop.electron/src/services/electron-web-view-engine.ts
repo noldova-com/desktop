@@ -21,12 +21,25 @@ import { ElectronWebViewSession } from "./electron-web-view-session.js";
 import { WebViewAttachGuard } from "./web-view-attach-guard.js";
 
 export class ElectronWebViewEngine implements IWebViewEngine {
+  public readonly engineVersion: string = process.versions.chrome;
+
   private readonly partitions: WeakMap<Session, string> = new WeakMap();
+  private ownUserAgent: string | null = null;
+
+  public get userAgent(): string {
+    this.ownUserAgent ??= app.userAgentFallback;
+    return this.ownUserAgent;
+  }
 
   public readSession(partition: string): IWebViewSession {
     const profile = session.fromPartition(partition, { cache: false });
     this.partitions.set(profile, partition);
     return new ElectronWebViewSession(profile);
+  }
+
+  public setFallbackUserAgent(userAgent: string): void {
+    session.defaultSession.setUserAgent(this.userAgent);
+    app.userAgentFallback = userAgent;
   }
 
   public findGuest(contentsId: number): IWebViewGuest | null {

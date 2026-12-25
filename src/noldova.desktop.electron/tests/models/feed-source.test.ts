@@ -22,10 +22,10 @@ export class FeedSourceTests {
     });
 
     Assert.areEqual(JSON.stringify([
-      [FeedSourceTests.FEED, "latest-windows-x64.yml", "Noldova Desktop Sample-windows-x64.exe", "Noldova Desktop Sample-1.2.3-windows-x64.exe", true],
-      [FeedSourceTests.FEED, "latest-macos-arm64.yml", "Noldova Desktop Sample-macos-arm64.zip", "Noldova Desktop Sample-1.2.3-macos-arm64.zip", true],
-      [FeedSourceTests.FEED, "latest-linux-x64.yml", "Noldova Desktop Sample-linux-x64.AppImage", "Noldova Desktop Sample-1.2.3-linux-x64.AppImage", true],
-      [FeedSourceTests.FEED, "latest-linux-arm64.yml", "Noldova Desktop Sample-linux-arm64.AppImage", "Noldova Desktop Sample-1.2.3-linux-arm64.AppImage", true]
+      [FeedSourceTests.FEED, "latest-windows-x64.yml", "NoldovaDesktopSample-windows-x64.exe", "NoldovaDesktopSample-1.2.3-windows-x64.exe", true],
+      [FeedSourceTests.FEED, "latest-macos-arm64.yml", "NoldovaDesktopSample-macos-arm64.zip", "NoldovaDesktopSample-1.2.3-macos-arm64.zip", true],
+      [FeedSourceTests.FEED, "latest-linux-x64.yml", "NoldovaDesktopSample-linux-x64.AppImage", "NoldovaDesktopSample-1.2.3-linux-x64.AppImage", true],
+      [FeedSourceTests.FEED, "latest-linux-arm64.yml", "NoldovaDesktopSample-linux-arm64.AppImage", "NoldovaDesktopSample-1.2.3-linux-arm64.AppImage", true]
     ]), JSON.stringify(files));
   }
 
@@ -36,8 +36,19 @@ export class FeedSourceTests {
       FeedSource.create(FeedSourceTests.FEED, "Noldova Desktop Sample", String(platform), String(architecture), fetchAsync, true)?.formatReleasedFile("1.2.3"));
 
     Assert.areEqual(JSON.stringify([
-      "Noldova Desktop Sample-1.2.3-linux-x64.deb", "Noldova Desktop Sample-1.2.3-linux-arm64.deb", "Noldova Desktop Sample-1.2.3-windows-x64.exe", "Noldova Desktop Sample-1.2.3-macos-arm64.zip"
+      "NoldovaDesktopSample-1.2.3-linux-x64.deb", "NoldovaDesktopSample-1.2.3-linux-arm64.deb", "NoldovaDesktopSample-1.2.3-windows-x64.exe", "NoldovaDesktopSample-1.2.3-macos-arm64.zip"
     ]), JSON.stringify(files));
+  }
+
+  @TestMethod
+  public namesTheFilesAsTheReleaseDoesWithTheCharactersGitHubKeeps(): void {
+    const fetchAsync = (): Promise<IFeedResponse> => Promise.reject(new Error("offline"));
+    const names = ["TeamRun", "Notes_Pro-2.0", "Noldova Browser", " Noldova  Browser", ".Notes", "Sample & App (2)", "Notes@Work", "Caf\u00e9 Notes"];
+    const sources = names.map(t => FeedSource.create(FeedSourceTests.FEED, t, "linux", "arm64", fetchAsync));
+    const expected = "TeamRun|Notes_Pro-2.0|NoldovaBrowser|NoldovaBrowser|Notes|SampleApp2|NotesWork|CafNotes";
+
+    Assert.areEqual(expected, sources.map(t => t?.formatReleasedFile("0.0.1").replace("-0.0.1-linux-arm64.AppImage", String.empty)).join("|"));
+    Assert.areEqual(expected, sources.map(t => t?.packageFile.replace("-linux-arm64.AppImage", String.empty)).join("|"));
   }
 
   @TestMethod

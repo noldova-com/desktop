@@ -29,6 +29,7 @@ export interface IWebViewSession extends ISpellCheckHost {
   onBeforeRedirect(listener: (redirect: IWebViewRedirect) => void): void;
   onRequestEnded?(listener: (webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean) => void): void;
   on(event: "will-download", listener: (event: IPreventableEvent, item: IWebViewDownloadItem, webContentsId: number | null) => void): unknown;
+  setUserAgent(userAgent: string): void;
   resolveHostAsync(host: string): Promise<readonly string[]>;
   resolveProxyAsync(url: string): Promise<string>;
   readPinnedIconAsync?(url: string, address: string, signal: AbortSignal): Promise<Uint8Array | null>;

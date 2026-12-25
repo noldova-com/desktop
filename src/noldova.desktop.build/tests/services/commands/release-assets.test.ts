@@ -28,10 +28,10 @@ export class ReleaseAssetsTests {
   private static readonly INTERNAL_FEED: string = "https://updates.example.test/sample-app/";
   private static readonly OWN_FEED: string = "https://counted.example.test/";
   private static readonly USAGE: string = "2 Usage: noldova-desktop-build release-assets [--update-feed <https URL, or http URL of localhost, ending in />]\n";
-  private static readonly WRITTEN: string = "0 The release files of linux x64 for 1.2.3:\nSample App-1.2.3-linux-x64.AppImage\nSample App-1.2.3-linux-x64.deb\nSample App-1.2.3-linux-x64.AppImage.sha256\nSample App-1.2.3-linux-x64.deb.sha256\nlatest-linux-x64.yml\n";
+  private static readonly WRITTEN: string = "0 The release files of linux x64 for 1.2.3:\nSampleApp-1.2.3-linux-x64.AppImage\nSampleApp-1.2.3-linux-x64.deb\nSampleApp-1.2.3-linux-x64.AppImage.sha256\nSampleApp-1.2.3-linux-x64.deb.sha256\nlatest-linux-x64.yml\n";
   private static readonly PRODUCT_FILE: string = "_build/package/app/_build/product.json";
-  private static readonly PACKAGE_FILE: string = "_build/package/out/Sample App-1.2.3-linux-x64.AppImage";
-  private static readonly DEBIAN_FILE: string = "_build/package/out/Sample App-1.2.3-linux-x64.deb";
+  private static readonly PACKAGE_FILE: string = "_build/package/out/SampleApp-1.2.3-linux-x64.AppImage";
+  private static readonly DEBIAN_FILE: string = "_build/package/out/SampleApp-1.2.3-linux-x64.deb";
   private static readonly SIGNATURES_FILE: string = "_build/package/update-signatures.json";
 
   @TestMethod
@@ -159,21 +159,21 @@ export class ReleaseAssetsTests {
     await app.writeAppFileAsync(ReleaseAssetsTests.PRODUCT_FILE, JSON.stringify({ updateFeed: ReleaseAssetsTests.PRODUCT_FEED, linuxUpdateKeys: [key] }));
     await app.writeAppFileAsync(ReleaseAssetsTests.PACKAGE_FILE, "package");
     await app.writeAppFileAsync(ReleaseAssetsTests.DEBIAN_FILE, "debian package");
-    const image = ReleaseAssetsTests.sign(signer.privateKey, "Sample App-1.2.3-linux-x64.AppImage", "package");
-    const debian = ReleaseAssetsTests.sign(signer.privateKey, "Sample App-1.2.3-linux-x64.deb", "debian package");
+    const image = ReleaseAssetsTests.sign(signer.privateKey, "SampleApp-1.2.3-linux-x64.AppImage", "package");
+    const debian = ReleaseAssetsTests.sign(signer.privateKey, "SampleApp-1.2.3-linux-x64.deb", "debian package");
 
     const unread = await ReleaseAssetsTests.runAsync(app);
-    await app.writeAppFileAsync(ReleaseAssetsTests.SIGNATURES_FILE, JSON.stringify({ "Sample App-1.2.3-linux-x64.AppImage": image }));
+    await app.writeAppFileAsync(ReleaseAssetsTests.SIGNATURES_FILE, JSON.stringify({ "SampleApp-1.2.3-linux-x64.AppImage": image }));
     const unsigned = await ReleaseAssetsTests.runAsync(app);
-    await app.writeAppFileAsync(ReleaseAssetsTests.SIGNATURES_FILE, JSON.stringify({ "Sample App-1.2.3-linux-x64.AppImage": image, "Sample App-1.2.3-linux-x64.deb": debian }));
+    await app.writeAppFileAsync(ReleaseAssetsTests.SIGNATURES_FILE, JSON.stringify({ "SampleApp-1.2.3-linux-x64.AppImage": image, "SampleApp-1.2.3-linux-x64.deb": debian }));
     const signed = await ReleaseAssetsTests.runAsync(app);
     const metadata = await readFile(path.join(app.path, "_build", "package", "out", "latest-linux-x64.yml"), "utf8");
 
     Assert.isTrue(unread.startsWith(`1 The update signatures ${path.join(app.path, "_build", "package", "update-signatures.json")} could not be read as JSON: `), unread);
-    Assert.areEqual("1 Sample App-1.2.3-linux-x64.deb carries no valid signature by a key the app ships.\n", unsigned);
+    Assert.areEqual("1 SampleApp-1.2.3-linux-x64.deb carries no valid signature by a key the app ships.\n", unsigned);
     Assert.areEqual(ReleaseAssetsTests.WRITTEN, signed);
-    Assert.isTrue(metadata.includes(`  - url: 'Sample App-1.2.3-linux-x64.AppImage'\n    sha512: ${ReleaseAssetsTests.sha512("package")}\n    size: 7\n    signature: ${image}\n`), metadata);
-    Assert.isTrue(metadata.includes(`  - url: 'Sample App-1.2.3-linux-x64.deb'\n    sha512: ${ReleaseAssetsTests.sha512("debian package")}\n    size: 14\n    signature: ${debian}\n`), metadata);
+    Assert.isTrue(metadata.includes(`  - url: 'SampleApp-1.2.3-linux-x64.AppImage'\n    sha512: ${ReleaseAssetsTests.sha512("package")}\n    size: 7\n    signature: ${image}\n`), metadata);
+    Assert.isTrue(metadata.includes(`  - url: 'SampleApp-1.2.3-linux-x64.deb'\n    sha512: ${ReleaseAssetsTests.sha512("debian package")}\n    size: 14\n    signature: ${debian}\n`), metadata);
   }
 
   @TestMethod
