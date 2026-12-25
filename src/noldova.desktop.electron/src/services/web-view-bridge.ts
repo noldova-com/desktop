@@ -31,6 +31,7 @@ import type { WindowRegistry } from "../models/window-registry.js";
 import { Resources } from "../resources.js";
 import type { FileDialogs } from "./file-dialogs.js";
 import type { MainProcessLog } from "./main-process-log.js";
+import type { KeyringNotice } from "./keyring-notice.js";
 import { PageFolderReader } from "./page-folder.reader.js";
 import type { ProtectedStorage } from "./protected-storage.js";
 import type { RuntimeCaller } from "./runtime-caller.js";
@@ -60,7 +61,7 @@ export class WebViewBridge {
   private connection: object | null = null;
 
   public constructor(options: IMainProcessOptions, windows: WindowRegistry, runtime: RuntimeCaller, opener: ShellOpener, engineFolder: WebViewEngineFolder, storage: ProtectedStorage,
-    isReady: () => boolean, fileDialogs: FileDialogs) {
+    isReady: () => boolean, fileDialogs: FileDialogs, keyring: KeyringNotice) {
     this.process = options.process;
     this.windows = windows;
     this.runtime = runtime;
@@ -84,7 +85,7 @@ export class WebViewBridge {
       t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), log, t => windows.find(t)?.appearance,
       (windowId, isFullScreen) => this.fillScreen(windowId, isFullScreen), t => windows.find(t)?.window.getContentBounds().y, this.downloads,
       new WebViewFilterCaller(runtime, log), t => options.spelling.follow(t),
-      this.sessions, t => windows.find(t)?.key, (windowId, request) => files.askAsync(windowId, request), sites);
+      this.sessions, t => windows.find(t)?.key, (windowId, request) => files.askAsync(windowId, request), sites, t => void keyring.noteSiteAsync(t));
   }
 
   public async answerAsync(payload: JsonValue): Promise<void> {

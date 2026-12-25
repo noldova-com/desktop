@@ -41,6 +41,7 @@ export class WebViewHandle implements IOwnedWebView {
   public readonly pageWait: WebViewPageWait;
   public layer: IWebViewLayer<unknown> | null = null;
   public sitesNotice: IWebViewLayer<unknown> | null = null;
+  public keyringNotice: IWebViewLayer<unknown> | null = null;
   public isWanted: boolean = false;
   public isShown: boolean = false;
   public isControlled: boolean = false;

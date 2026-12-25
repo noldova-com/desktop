@@ -698,6 +698,8 @@ export class Resources {
   public static readonly inputSitesHeldKind: string = "SitesHeld";
   public static readonly offersDebianPackageField: string = "offersDebianPackage";
   public static readonly inputSitesLeftKind: string = "SitesLeft";
+  public static readonly inputKeyringLockedKind: string = "KeyringLocked";
+  public static readonly inputKeyringMissingKind: string = "KeyringMissing";
   public static readonly clickDismissal: string = "Click";
   public static readonly escapeDismissal: string = "Escape";
   public static readonly navigationDismissal: string = "Navigation";
@@ -1177,6 +1179,7 @@ export class Resources {
   public static readonly windowsField: string = "windows";
   public static readonly trayCloseHintKey: string = "trayCloseHintShown";
   public static readonly trayIconStateKey: string = "trayIcon";
+  public static readonly keyringStateKey: string = "keyring";
   public static readonly fileNameParameter: string = "fileName";
   public static readonly executablePathParameter: string = "executablePath";
   public static readonly temporarySuffix: string = ".tmp";
@@ -1220,6 +1223,11 @@ export class Resources {
   public static readonly macWindowRestorationDefaults: Readonly<Record<string, boolean>> = { ApplePersistenceIgnoreState: true };
   public static readonly linuxPlatform: string = "linux";
   public static readonly unprotectedStorageBackends: readonly string[] = ["basic_text", "unknown"];
+  public static readonly keyringBusNames: ReadonlyMap<string, string> = new Map([
+    ["gnome_libsecret", "org.freedesktop.secrets"], ["kwallet", "org.kde.kwalletd"], ["kwallet5", "org.kde.kwalletd5"], ["kwallet6", "org.kde.kwalletd6"]
+  ]);
+  public static readonly passwordStoreSwitch: string = "password-store";
+  public static readonly noPasswordStore: string = "basic";
   public static readonly storageProbeText: string = "probe";
   public static readonly fixedKeyMark: string = "v10";
   public static readonly secretKeyFile: string = "Local State";
@@ -1730,6 +1738,10 @@ export class Resources {
   public static readonly programTimeout: number = 5000;
   public static readonly programOutputLimit: number = 65536;
   public static readonly gdbusPath: string = "/usr/bin/gdbus";
+  public static readonly busOwnerQueryArguments: readonly string[] = [
+    "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus", "--method", "org.freedesktop.DBus.NameHasOwner"
+  ];
+  public static readonly busNameUnowned: string = "(false,)";
   public static readonly trayHostQueryArguments: readonly string[] = [
     "call", "--session", "--dest", "org.kde.StatusNotifierWatcher", "--object-path", "/StatusNotifierWatcher",
     "--method", "org.freedesktop.DBus.Properties.Get", "org.kde.StatusNotifierWatcher", "IsStatusNotifierHostRegistered"

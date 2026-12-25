@@ -1052,6 +1052,20 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   A runtime endpoint on a Unix socket has no port, and a view can't reach a socket, so it isn't listed.
 - The app's shortcuts reach the window when the person presses them in a view, and the keys the module declares reach its window part, as [Keys from a view](#keys-from-a-view) says.
 
+## Sign-ins the system can't protect
+
+On Linux, the engine encrypts what sites save, such as sign-ins, with a key from the system's keyring; without the keyring's answer it uses a fixed key, which protects nothing.
+Noldova Desktop then says so in a line above the page, so every app with web views does, and no module has a part in it.
+
+- The line shows with the first site that a view opens in a start, once the keyring has answered, however long the person takes; until then nothing is said.
+  It takes its height from the page and gives it back when the person closes it, and it doesn't show over a page in full screen.
+- **Two cases:** the desktop's keyring runs but gave no key, as when the person didn't unlock it, or the engine found no keyring, as on a desktop it doesn't know, whether or not one runs there.
+  The main process tells them apart by whether the keyring's name has an owner on the session bus, asked with `gdbus`; where it can't ask, a desktop that comes with a keyring counts as one that is locked.
+- Each case shows once, not at every start: the device state keeps the case last seen, and the line shows again only after the case has changed.
+- A person who starts the app with `--password-store=basic` chose to use no keyring, so nothing is said.
+  An app's real-app tests on Linux start with it, so that the line doesn't change what they measure.
+- On macOS and Windows the engine never uses a fixed key, so there is no line.
+
 ## Sites while the sandbox is off
 
 An app opens sites only while the engine's sandbox is on, or when the person started it with the switch that allows them without.

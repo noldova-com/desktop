@@ -1,0 +1,60 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+
+import { KeyringState } from "../enums/keyring-state.js";
+import type { ICommandLineHost } from "../interfaces/i-command-line-host.js";
+import type { IProgramHost } from "../interfaces/i-program-host.js";
+import { Resources } from "../resources.js";
+import type { DeviceState } from "./device-state.js";
+import type { ProtectedStorage } from "./protected-storage.js";
+
+export class KeyringNotice {
+  private readonly storage: ProtectedStorage;
+  private readonly deviceState: DeviceState;
+  private readonly commandLine: ICommandLineHost;
+  private readonly programs: Pick<IProgramHost, "runAsync">;
+  private readonly environment: NodeJS.ProcessEnv;
+  private isSettled: boolean;
+
+  public constructor(platform: string, storage: ProtectedStorage, deviceState: DeviceState, commandLine: ICommandLineHost, programs: Pick<IProgramHost, "runAsync">, environment: NodeJS.ProcessEnv) {
+    this.storage = storage;
+    this.deviceState = deviceState;
+    this.commandLine = commandLine;
+    this.programs = programs;
+    this.environment = environment;
+    this.isSettled = platform !== Resources.linuxPlatform;
+  }
+
+  public async noteSiteAsync(show: (isLocked: boolean) => boolean): Promise<void> {
+    if (this.isSettled)
+      return;
+    this.isSettled = true;
+    if (this.commandLine.getSwitchValue(Resources.passwordStoreSwitch) === Resources.noPasswordStore)
+      return;
+    const state = await this.readAsync();
+    const kept = (await this.deviceState.readAsync())[Resources.keyringStateKey] ?? KeyringState.Protected;
+    if (state === kept)
+      return;
+    if (state === KeyringState.Protected || show(state === KeyringState.Locked))
+      await this.deviceState.rememberAsync(Resources.keyringStateKey, state);
+    else
+      this.isSettled = false;
+  }
+
+  private async readAsync(): Promise<KeyringState> {
+    if (await this.storage.isProtectedAsync())
+      return KeyringState.Protected;
+    const name = Resources.keyringBusNames.get(this.storage.backend);
+    if (Object.isUndefined(name))
+      return KeyringState.Missing;
+    const answer = await this.programs.runAsync(Resources.gdbusPath, [...Resources.busOwnerQueryArguments, name], this.environment).catch(() => null);
+    return answer?.trim() === Resources.busNameUnowned ? KeyringState.Missing : KeyringState.Locked;
+  }
+}

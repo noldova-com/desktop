@@ -1302,6 +1302,10 @@ export class Resources {
   public static readonly webViewCoverStyle: Readonly<Record<string, string>> = { position: "fixed", width: "100%", height: "100%", margin: "0", padding: "0", border: "0" };
   public static readonly webViewFrameStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "block", overflow: "hidden" };
   public static readonly webViewGuestStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "flex", opacity: "0" };
+  public static readonly webViewLineFrameStyle: Readonly<Record<string, string>> = { display: "flex", "flex-direction": "column" };
+  public static readonly webViewLineGuestStyle: Readonly<Record<string, string>> = { position: "relative", flex: "1 1 0", "min-height": "0" };
+  public static readonly webViewSizedGuestStyle: Readonly<Record<string, string>> = { position: "absolute", flex: "none" };
+  public static readonly webViewLineStyle: Readonly<Record<string, string>> = { order: "-1", flex: "none" };
   public static readonly opacityStyle: string = "opacity";
   public static readonly unseenOpacity: string = "0";
   public static readonly webViewLayerStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", overflow: "hidden", "pointer-events": "none" };
@@ -1788,6 +1792,14 @@ export class Resources {
 
   public static formatSitesClosedSettingHint(product: string): string {
     return `To turn the protection on, allow unprivileged user namespaces in your system's settings, then start ${product} again.`;
+  }
+
+  public static formatKeyringMissing(product: string): string {
+    return `${product} found no keyring on this computer, so other programs could read the sign-ins saved here.`;
+  }
+
+  public static formatKeyringLocked(product: string): string {
+    return `Your system's keyring is locked, so other programs could read the sign-ins saved here. Unlock it and start ${product} again.`;
   }
 
   public static formatMoveToApplications(productName: string): string {

@@ -108,6 +108,7 @@ export class WebViewHost {
   private readonly readWindowKey: (windowId: number) => string | undefined;
   private readonly askForFilesAsync: (windowId: number, request: WebViewFileRequest) => Promise<readonly string[]>;
   private readonly sites: SiteGate;
+  private readonly noteSite: (show: (isLocked: boolean) => boolean) => void;
   private readonly views: Map<string, OpenWebView> = new Map();
   private readonly kept: OpenWebView[] = [];
   private readonly expected: OpenWebView[] = [];
@@ -150,7 +151,8 @@ export class WebViewHost {
     store: WebViewSessionStore,
     readWindowKey: (windowId: number) => string | undefined,
     askForFilesAsync: (windowId: number, request: WebViewFileRequest) => Promise<readonly string[]>,
-    sites: SiteGate) {
+    sites: SiteGate,
+    noteSite: (show: (isLocked: boolean) => boolean) => void) {
     this.engine = engine;
     this.check = check;
     this.readDeclarationsAsync = readDeclarationsAsync;
@@ -171,6 +173,7 @@ export class WebViewHost {
     this.readWindowKey = readWindowKey;
     this.askForFilesAsync = askForFilesAsync;
     this.sites = sites;
+    this.noteSite = noteSite;
     engine.watchAttach((windowId, partition) => this.isAttachable(windowId, partition), log,
       (windowId, partition, view) => this.claim(windowId, partition, view), (windowId, contents) => this.restore(windowId, contents));
   }
@@ -868,6 +871,19 @@ export class WebViewHost {
       this.fillScreen(open.windowId, [...this.views.values()].some(t => t.windowId === open.windowId && t.isFullScreen));
     if (!WebViewHost.WINDOW_EVENTS.includes(event.kind))
       this.tellRuntime(event);
+    if (event.kind === WebViewEventKind.State && Resources.webViewSchemes.includes(URL.parse(String(event.details[Resources.addressField]))?.protocol ?? String.empty))
+      this.noteSite(t => this.tellKeyring(open, t));
+  }
+
+  private tellKeyring(open: OpenWebView, isLocked: boolean): boolean {
+    if (!this.views.has(open.info.id))
+      return false;
+    this.sendInput(open.windowId, {
+      [Resources.moduleField]: open.info.module,
+      [Resources.viewField]: open.info.id,
+      [Resources.kindField]: isLocked ? Resources.inputKeyringLockedKind : Resources.inputKeyringMissingKind
+    });
+    return true;
   }
 
   private list(command: WebViewCommand): WebViewAnswered {

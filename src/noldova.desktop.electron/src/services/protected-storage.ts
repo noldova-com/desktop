@@ -22,6 +22,10 @@ export class ProtectedStorage {
     this.answerLimit = answerLimit;
   }
 
+  public get backend(): string {
+    return this.storage.getSelectedStorageBackend();
+  }
+
   public isProtectedAsync(): Promise<boolean> {
     this.asked ??= this.askAsync().finally(() => {
       this.asked = null;
@@ -57,7 +61,7 @@ export class ProtectedStorage {
   private async askAsync(): Promise<boolean> {
     const isLinux = this.platform === Resources.linuxPlatform;
     try {
-      if (!await this.storage.isAsyncEncryptionAvailable() || (isLinux && Resources.unprotectedStorageBackends.includes(this.storage.getSelectedStorageBackend())))
+      if (!await this.storage.isAsyncEncryptionAvailable() || (isLinux && Resources.unprotectedStorageBackends.includes(this.backend)))
         return false;
       const sealed = await this.storage.encryptStringAsync(Resources.storageProbeText);
       return !isLinux || !sealed.toString(Resources.latin1Encoding).startsWith(Resources.fixedKeyMark);

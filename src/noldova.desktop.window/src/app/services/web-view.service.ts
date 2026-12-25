@@ -24,6 +24,7 @@ import type { IWebViewFound } from "../interfaces/i-web-view-found.js";
 import type { IWebViewGuest } from "../interfaces/i-web-view-guest.js";
 import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import type { IWebViewLayer } from "../interfaces/i-web-view-layer.js";
+import { KeyringNoticeComponent } from "../components/keyring-notice/keyring-notice.component.js";
 import { SitesNoticeComponent } from "../components/sites-notice/sites-notice.component.js";
 import { FullScreenPage } from "../models/full-screen-page.js";
 import type { Layout } from "../models/layout/layout.js";
@@ -338,6 +339,10 @@ export class WebViewService {
       this.apply(handle);
       return;
     }
+    if (input.kind === WebViewInputKind.KeyringLocked || input.kind === WebViewInputKind.KeyringMissing) {
+      this.showKeyringNotice(handle, input.kind === WebViewInputKind.KeyringLocked);
+      return;
+    }
     if (input.kind === WebViewInputKind.Refocus) {
       this.refocus(handle);
       return;
@@ -378,6 +383,21 @@ export class WebViewService {
     notice.componentRef.setInput(nameof<SitesNoticeComponent>(t => t.offersDebianPackage), offersDebianPackage);
     handle.sitesNotice = notice;
     this.apply(handle);
+  }
+
+  private showKeyringNotice(handle: WebViewHandle, isLocked: boolean): void {
+    if (!Object.isNull(handle.keyringNotice))
+      return;
+    const notice = new WebViewLayer(handle.frame, KeyringNoticeComponent, handle.injector, this.application, () => {
+      handle.keyringNotice = null;
+      WebViewService.style(handle.frame, Resources.webViewFrameStyle);
+      WebViewService.style(handle.guest, Resources.webViewSizedGuestStyle);
+    }, Resources.webViewLineStyle);
+    notice.componentRef.setInput(nameof<KeyringNoticeComponent>(t => t.isLocked), isLocked);
+    notice.componentRef.instance.closed.subscribe(() => notice.close());
+    handle.keyringNotice = notice;
+    WebViewService.style(handle.frame, Resources.webViewLineFrameStyle);
+    WebViewService.style(handle.guest, Resources.webViewLineGuestStyle);
   }
 
   private dismiss(handle: WebViewHandle, dismissed: IWebViewDismissed): void {
@@ -576,6 +596,7 @@ export class WebViewService {
     this.paneKeys.remove(handle.id);
     handle.layer?.close();
     handle.sitesNotice?.close();
+    handle.keyringNotice?.close();
     handle.frame.remove();
     if (handle.isControlled)
       this.paint(handle.tab);
@@ -604,6 +625,8 @@ export class WebViewService {
     for (const name of Object.keys(Resources.webViewCoverStyle))
       handle.frame.style.removeProperty(name);
     WebViewService.style(handle.frame, Resources.webViewFrameStyle);
+    if (!Object.isNull(handle.keyringNotice))
+      WebViewService.style(handle.frame, Resources.webViewLineFrameStyle);
   }
 
   private static style(element: HTMLElement, properties: Readonly<Record<string, string>>): void {
