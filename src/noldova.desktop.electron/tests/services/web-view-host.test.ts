@@ -152,7 +152,7 @@ export class WebViewHostTests {
     Assert.areEqual(JSON.stringify({ view: { id: "1", module: "browser", pane: WebViewHostTests.PANE, profileKey: "workspace-1" }, partition: WebViewHostTests.PARTITION, keys: [] }),
       JSON.stringify(answer));
     Assert.areEqual(0, electron.webViews.views.length);
-    Assert.areEqual("false,false,false,false,true", [session.checkHandler?.(), session.deviceHandler?.(), session.askPermission(500, "media"), session.askPermission(500, "display-capture"), session.askDisplayMedia(500)].join(","));
+    Assert.areEqual("false,false,false,false,true", [session.checkHandler?.(null, "media"), session.deviceHandler?.(), session.askPermission(500, "media"), session.askPermission(500, "display-capture"), session.askDisplayMedia(500)].join(","));
     Assert.areEqual(JSON.stringify([{ module: "browser", view: "1", kind: "Opened", details: { pane: WebViewHostTests.PANE, profileKey: "workspace-1" } }]),
       JSON.stringify(WebViewHostTests.windowEvents(window)));
   }
@@ -345,6 +345,8 @@ export class WebViewHostTests {
     const read = await session.askPermissionAsync(contents.id, "clipboard-read");
 
     Assert.areEqual("false,true,false,false", [before, after, read, session.askPermission(999, "clipboard-sanitized-write")].join(","));
+    Assert.areEqual("true,false,false,false", [session.checkHandler?.(contents, "clipboard-sanitized-write"), session.checkHandler?.(contents, "clipboard-read"),
+      session.checkHandler?.({ id: 999 }, "clipboard-sanitized-write"), session.checkHandler?.(null, "clipboard-sanitized-write")].join(","));
   }
 
   @TestMethod

@@ -5364,9 +5364,9 @@ export interface IWebViewSession extends ISpellCheckHost {
   /**
    * Answers permission checks.
    *
-   * @param handler Returns whether a permission is granted.
+   * @param handler Receives the page that checks, if any, and the permission, and returns whether it is granted.
    */
-  setPermissionCheckHandler(handler: () => boolean): void;
+  setPermissionCheckHandler(handler: (contents: { readonly id: number } | null, permission: string) => boolean): void;
 
   /**
    * Answers device permission checks, such as for USB or serial devices.

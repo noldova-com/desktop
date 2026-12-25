@@ -88,6 +88,14 @@ function readGotAsync(mainProcess: MainProcessFixture): Promise<string> {
   });
 }
 
+function readStatesAsync(mainProcess: MainProcessFixture): Promise<string> {
+  return mainProcess.application.evaluate(async ({ webContents }) => {
+    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    const all = await Promise.all((first?.mainFrame.framesInSubtree ?? []).map(t => t.executeJavaScript("navigator.permissions.query({ name: \"clipboard-write\" }).then(u => u.state)")));
+    return all.join("|");
+  });
+}
+
 function readClipboardAsync(mainProcess: MainProcessFixture): Promise<string> {
   return mainProcess.application.evaluate(async ({ clipboard }) => (await clipboard.read()).some(t => t.types.includes("image/png")) ? "a picture" : clipboard.readText());
 }
@@ -128,6 +136,7 @@ test.describe("what a page copies", () => {
   test("a page copies nothing after a press in a frame, an agent's click, or while an agent controls it", async ({ mainProcess, server }) => {
     await openAsync(mainProcess, server);
 
+    expect(await readStatesAsync(mainProcess)).toBe("granted|granted");
     await pressAsync(mainProcess, frameLeft + tell);
     await expect.poll(() => readGotAsync(mainProcess)).toBe("NotAllowedError|");
     await expect.poll(() => countRefusalsAsync(mainProcess)).toBe(1);
