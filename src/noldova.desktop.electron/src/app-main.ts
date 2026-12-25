@@ -210,4 +210,5 @@ await MainProcess.startAsync(
   },
   (installation, log) => new UpdateCheckLock(installation.folder, async () => (await presence.stampAsync([[process.pid, Resources.clientName]]))[0] ?? null, t => presence.isRunningAsync(t), log),
   ProductInfo.current.tray,
-  ProductInfo.current.isManyWindows);
+  ProductInfo.current.isManyWindows,
+  !Object.isNull(ProductInfo.current.permissionsModule));

@@ -2244,6 +2244,8 @@ export class Resources {
   public static readonly productTrayItemExpected: string = "one of work, notifications, agents, open, newWindow, doNotDisturb or quit, listed once";
   public static readonly productTrayNewWindowExpected: string = "an item only of an app whose manyWindows is true";
   public static readonly productTrayNewWindowItem: string = "newWindow";
+  public static readonly productTrayAgentsExpected: string = "an item only of an app that names a permissionsModule";
+  public static readonly productTrayAgentsItem: string = "agents";
   public static readonly productTraySeparatorExpected: string = "true, alone in its entry";
   public static readonly productTrayTextExpected: string = "one line of text";
   public static readonly productTrayToggledTextExpected: string = "one line of text, and only on agents or doNotDisturb";

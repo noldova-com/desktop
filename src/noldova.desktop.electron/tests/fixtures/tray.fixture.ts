@@ -62,8 +62,10 @@ export class TrayFixture {
     return { title, open: { name: "clock.open", arguments: { alarm: title } } };
   }
 
-  public async startAsync(moduleUrl: string = MainProcessStartFixture.MODULE_URL, tray: readonly ProductTrayItem[] | null = null, isManyWindows: boolean = false): Promise<void> {
-    await MainProcessStartFixture.startReadyAsync(this.process.platform, this.launcher, this.electron, new FakeDeviceIdentity(), this.process, this.files, moduleUrl, tray, isManyWindows);
+  public async startAsync(moduleUrl: string = MainProcessStartFixture.MODULE_URL, tray: readonly ProductTrayItem[] | null = null, isManyWindows: boolean = false,
+    offersAgentControl: boolean = true): Promise<void> {
+    await MainProcessStartFixture.startReadyAsync(this.process.platform, this.launcher, this.electron, new FakeDeviceIdentity(), this.process, this.files, moduleUrl, tray, isManyWindows,
+      offersAgentControl);
     await Condition.waitAsync(() => this.connection.calls.includes("desktop.readSetting") && this.connection.calls.includes("desktop.agentControl"));
     await setImmediate();
   }

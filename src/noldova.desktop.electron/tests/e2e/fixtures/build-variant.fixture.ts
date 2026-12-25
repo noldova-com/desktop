@@ -38,13 +38,12 @@ export class BuildVariantFixture {
     }
   }
 
-  public static async changeDeclarationsAsync(change: (text: string) => string): Promise<void> {
-    await BuildVariantFixture.restoreAsync();
-    const built = path.join(BuildVariantFixture.BUILD_FOLDER, ...BuildVariantFixture.DECLARATIONS_SEGMENTS);
-    const text = await readFile(built, "utf8");
-    await mkdir(BuildVariantFixture.SWAPPED_FOLDER, { recursive: true });
-    await rename(built, path.join(BuildVariantFixture.SWAPPED_FOLDER, BuildVariantFixture.DECLARATIONS_FILE));
-    await writeFile(built, change(text));
+  public static changeDeclarationsAsync(change: (text: string) => string): Promise<void> {
+    return BuildVariantFixture.changeFileAsync(BuildVariantFixture.DECLARATIONS_SEGMENTS, BuildVariantFixture.DECLARATIONS_FILE, change);
+  }
+
+  public static changeProductAsync(change: (text: string) => string): Promise<void> {
+    return BuildVariantFixture.changeFileAsync([BuildVariantFixture.PRODUCT_FILE], BuildVariantFixture.PRODUCT_FILE, change);
   }
 
   public static async restoreAsync(): Promise<void> {
@@ -56,6 +55,15 @@ export class BuildVariantFixture {
         await rename(swap.kept, swap.built);
       }
     await rm(BuildVariantFixture.SWAPPED_FOLDER, { recursive: true, force: true, maxRetries: 10 });
+  }
+
+  private static async changeFileAsync(segments: readonly string[], kept: string, change: (text: string) => string): Promise<void> {
+    await BuildVariantFixture.restoreAsync();
+    const built = path.join(BuildVariantFixture.BUILD_FOLDER, ...segments);
+    const text = await readFile(built, "utf8");
+    await mkdir(BuildVariantFixture.SWAPPED_FOLDER, { recursive: true });
+    await rename(built, path.join(BuildVariantFixture.SWAPPED_FOLDER, kept));
+    await writeFile(built, change(text));
   }
 
   private static swaps(variant: string): readonly BuildSwap[] {

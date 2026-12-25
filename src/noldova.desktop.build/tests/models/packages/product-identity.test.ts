@@ -258,6 +258,7 @@ export class ProductIdentityTests {
   @TestMethod
   public readsTheTraysEntriesInOrderAndNoneWhenTheAppListsNone(): void {
     const tray = ProductIdentityTests.read({
+      permissionsModule: "permissions",
       tray: [
         { item: "open", text: "Open Sample", icon: "assets/openTemplate.png", iconDark: "data:image/png;base64,REFSSw==" },
         { separator: true },
@@ -306,6 +307,16 @@ export class ProductIdentityTests {
       Assert.areEqual("The root package.json's desktop.product.tray[1].item must be an item only of an app whose manyWindows is true.", refusal.message, JSON.stringify(fields));
     }
     Assert.areEqual("open,newWindow", ProductIdentityTests.read({ tray, manyWindows: true }).tray?.map(t => t.item).join(","));
+  }
+
+  @TestMethod
+  public readsAnAgentsItemOnlyFromAnAppWithAPermissionsModuleAndNamesItsEntry(): void {
+    const tray = [{ item: "open" }, { item: "agents", text: "Pause agents" }];
+
+    const refusal = Assert.throws(() => ProductIdentityTests.read({ tray }), BuildException);
+
+    Assert.areEqual("The root package.json's desktop.product.tray[1].item must be an item only of an app that names a permissionsModule.", refusal.message);
+    Assert.areEqual("open,agents", ProductIdentityTests.read({ tray, permissionsModule: "permissions" }).tray?.map(t => t.item).join(","));
   }
 
   @TestMethod
@@ -406,7 +417,7 @@ export class ProductIdentityTests {
 
   private static refusesTrays(trays: readonly unknown[], field: string, expected: string): void {
     for (const tray of trays) {
-      const refusal = Assert.throws(() => ProductIdentityTests.read({ tray }), BuildException);
+      const refusal = Assert.throws(() => ProductIdentityTests.read({ tray, permissionsModule: "permissions" }), BuildException);
       Assert.areEqual(`The root package.json's desktop.product.${field} must be ${expected}.`, refusal.message, JSON.stringify(tray));
     }
   }

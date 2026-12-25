@@ -55,7 +55,8 @@ export class MainProcessStartFixture {
     moduleUrl: string = MainProcessStartFixture.MODULE_URL,
     updateFeed: string | null = MainProcessStartFixture.LOCAL_FEED,
     tray: readonly ProductTrayItem[] | null = null,
-    isManyWindows: boolean = false): Promise<LaunchSettings[]> {
+    isManyWindows: boolean = false,
+    offersAgentControl: boolean = true): Promise<LaunchSettings[]> {
     const settings: LaunchSettings[] = [];
     await MainProcess.startAsync(electron, process, moduleUrl, (t, installation, log) => {
       settings.push(t);
@@ -65,7 +66,7 @@ export class MainProcessStartFixture {
     }, t => device.readAsync(t), (folder, fileName) => files.create(folder, fileName), t => pathCommand.create(t), recordMainProcessAsync, () => updateFeed, (_, feed, _logs, log) => {
       const updater = createUpdater(log, feed);
       return Object.isNull(updater) ? null : { updater, handoff };
-    }, (_, log) => createUpdateLock(log), tray, isManyWindows);
+    }, (_, log) => createUpdateLock(log), tray, isManyWindows, offersAgentControl);
     return settings;
   }
 
@@ -78,9 +79,10 @@ export class MainProcessStartFixture {
     files: FakeDeviceFiles = new FakeDeviceFiles(),
     moduleUrl: string = MainProcessStartFixture.MODULE_URL,
     tray: readonly ProductTrayItem[] | null = null,
-    isManyWindows: boolean = false): Promise<FakeElectron> {
+    isManyWindows: boolean = false,
+    offersAgentControl: boolean = true): Promise<FakeElectron> {
     await MainProcessStartFixture.startAsync(electron, process, launcher, device, files, undefined, undefined, undefined, undefined, undefined, undefined, moduleUrl, undefined, tray,
-      isManyWindows);
+      isManyWindows, offersAgentControl);
     await MainProcessStartFixture.openAsync(electron);
     await setImmediate();
     return electron;
