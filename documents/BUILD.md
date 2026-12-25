@@ -493,8 +493,10 @@ Before the handoff replaces its files, every process of the installation stops w
   1. asks the person about work in progress, if any, and while they wait reads it again each time a runtime announces a change of its work or disconnects; closing the window that asks answers Cancel, so the restart is cancelled and a Quit held meanwhile goes on;
   2. creates the barrier and asks each runtime to prepare with `desktop.update`, so no new client or program starts until the update is done or given up;
   3. waits up to 6 seconds for every client to save;
+     a runtime that ended before it answered needs no answer, and one that took its place is asked to prepare instead, while one that still runs after its connection closed fails the update with its data directory named;
   4. asks each runtime to stop: after "Stop the work and update", with all its work, also what started since the answer, as quitting does; otherwise only while idle, and when work started since the last look, it removes the barrier, waits until every runtime runs on, and goes back to the first step, where a person who chose to wait sees the new work in the same question;
   5. waits for every runtime, program and terminal host to exit, checked by process id and start time;
+     this check decides, also for a runtime whose connection closed before it answered that it stops;
   6. backs up the databases of every data directory in the record, as [RUNTIME.md](RUNTIME.md) says;
   7. waits for the installation's other main processes to exit, checked the same way;
   8. sets the barrier to `HandedOff` and calls the handoff.

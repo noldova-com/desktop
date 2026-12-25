@@ -8,7 +8,10 @@
 
 import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
-import { FailureCode, ShellMethods, StopPolicy, StopRequest, type UpdateProcess, UpdateReady, UpdateRequest, WorkReport } from "@noldova/desktop.protocol";
+import type { JsonValue } from "@noldova/context.json";
+import {
+  FailureCode, type QualifiedName, type Response, ShellMethods, StopPolicy, StopRequest, type UpdateProcess, UpdateReady, UpdateRequest, WorkReport
+} from "@noldova/desktop.protocol";
 import { BackupSpaceException, ConnectionException, DataDirectory, type Installation, type ProcessPresence, ProcessSettings, UpdateBackup, UpdateBarrier, UpdateBarrierState } from "@noldova/desktop.runtime";
 
 import { QuitChoice } from "../enums/quit-choice.js";
@@ -17,6 +20,7 @@ import { ProcessesNotExitedException } from "../exceptions/processes-not-exited.
 import { UpdateHandoffException } from "../exceptions/update-handoff.exception.js";
 import { UpdateHolderNotFoundException } from "../exceptions/update-holder-not-found.exception.js";
 import { UpdateRefusedException } from "../exceptions/update-refused.exception.js";
+import { UpdateRuntimeNotReachedException } from "../exceptions/update-runtime-not-reached.exception.js";
 import { UpdateSpaceException } from "../exceptions/update-space.exception.js";
 import { UpdateStopFailedUnexpectedlyException } from "../exceptions/update-stop-failed-unexpectedly.exception.js";
 import { UpdateStopException } from "../exceptions/update-stop.exception.js";
@@ -79,7 +83,7 @@ export class UpdateStop {
     try {
       targets.push(...await this.connectAllAsync(await this.installation.listDataDirectoriesAsync()));
       const dataDirectories = new Set(targets.map(t => t.dataDirectory));
-      let work = await this.readWorkAsync(targets);
+      let work = await this.rereadWorkAsync(targets);
       let holder: UpdateProcess;
       let processes: readonly UpdateProcess[];
       for (;;) {
@@ -92,7 +96,7 @@ export class UpdateStop {
         const recorded = await this.installation.listDataDirectoriesAsync();
         recorded.forEach(t => dataDirectories.add(t));
         targets.push(...await this.connectAllAsync(recorded.filter(t => !targets.some(u => u.dataDirectory === t))));
-        processes = (await Promise.all(targets.map(t => this.prepareAsync(t)))).flat();
+        processes = (await Promise.all(targets.map(t => this.prepareOrReplaceAsync(targets, t)))).flat();
         if (await this.stopAllAsync(targets))
           break;
         isHeld = false;
@@ -166,12 +170,16 @@ export class UpdateStop {
   }
 
   private async readWorkAsync(targets: readonly IUpdateTarget[]): Promise<readonly string[]> {
-    return (await Promise.all(targets.map(t => this.readTargetWorkAsync(t)))).flat();
+    return (await Promise.all(targets.map(t => this.readTargetWorkAsync(t).catch((error: unknown) => {
+      if (error instanceof UpdateRuntimeNotReachedException && !t.connection.isConnected)
+        return [];
+      throw error;
+    })))).flat();
   }
 
   private async rereadWorkAsync(targets: IUpdateTarget[]): Promise<readonly string[]> {
     const work = await Promise.all(targets.map(t => this.readTargetWorkAsync(t).catch((error: unknown) => {
-      if (error instanceof ConnectionException)
+      if (error instanceof UpdateRuntimeNotReachedException)
         return null;
       throw error;
     })));
@@ -183,7 +191,7 @@ export class UpdateStop {
   }
 
   private async readTargetWorkAsync(target: IUpdateTarget): Promise<readonly string[]> {
-    const response = await target.connection.callAsync(ShellMethods.work, null, Resources.workQueryTimeout);
+    const response = await UpdateStop.callAsync(target, ShellMethods.work, null, Resources.workQueryTimeout);
     if (!Object.isUndefined(response.failure))
       throw new UpdateRefusedException(target.dataDirectory, response.failure);
     return WorkReport.fromJson(response.payload).descriptions.map(t => Resources.formatUpdateWork(t, target.dataDirectory));
@@ -240,9 +248,36 @@ export class UpdateStop {
     resumed.abort();
   }
 
+  private async prepareOrReplaceAsync(targets: IUpdateTarget[], target: IUpdateTarget): Promise<readonly UpdateProcess[]> {
+    try {
+      return await this.prepareAsync(target);
+    }
+    catch (error) {
+      if (!(error instanceof UpdateRuntimeNotReachedException) || target.connection.isConnected || !await this.hasExitedAsync(target.runtime))
+        throw error;
+    }
+    target.connection.close();
+    const others = await this.connectAllAsync([target.dataDirectory]);
+    targets.splice(targets.indexOf(target), 1, ...others);
+    return (await Promise.all(others.map(t => this.prepareAsync(t)))).flat();
+  }
+
+  private async hasExitedAsync(process: UpdateProcess): Promise<boolean> {
+    try {
+      await this.verifyAsync([process], Resources.updateExitWait);
+      return true;
+    }
+    catch (error) {
+      if (error instanceof ProcessesNotExitedException)
+        return false;
+      throw error;
+    }
+  }
+
   private async prepareAsync(target: IUpdateTarget): Promise<readonly UpdateProcess[]> {
     this.held.set(target.dataDirectory, Promise.withResolvers<void>());
-    const response = await target.connection.callAsync(ShellMethods.update, new UpdateRequest(this.installation.folder).toJson(), Resources.updatePrepareTimeout);
+    const request = new UpdateRequest(this.installation.folder);
+    const response = await UpdateStop.callAsync(target, ShellMethods.update, request.toJson(), Resources.updatePrepareTimeout);
     if (!Object.isUndefined(response.failure))
       throw new UpdateRefusedException(target.dataDirectory, response.failure);
     const ready = UpdateReady.fromJson(response.payload);
@@ -268,8 +303,25 @@ export class UpdateStop {
   }
 
   private async stopAsync(target: IUpdateTarget, policy: StopPolicy): Promise<UpdateRefusedException | null> {
-    const response = await target.connection.callAsync(ShellMethods.stop, new StopRequest(policy).toJson(), Resources.updatePrepareTimeout);
-    return Object.isUndefined(response.failure) ? null : new UpdateRefusedException(target.dataDirectory, response.failure);
+    try {
+      const response = await UpdateStop.callAsync(target, ShellMethods.stop, new StopRequest(policy).toJson(), Resources.updatePrepareTimeout);
+      return Object.isUndefined(response.failure) ? null : new UpdateRefusedException(target.dataDirectory, response.failure);
+    }
+    catch (error) {
+      if (!(error instanceof UpdateRuntimeNotReachedException))
+        throw error;
+      this.log(Resources.formatUpdateStopUnanswered(target.dataDirectory, String(error.cause)));
+      return null;
+    }
+  }
+
+  private static async callAsync(target: IUpdateTarget, method: QualifiedName, payload: JsonValue, timeout: number): Promise<Response> {
+    try {
+      return await target.connection.callAsync(method, payload, timeout);
+    }
+    catch (error) {
+      throw error instanceof ConnectionException ? new UpdateRuntimeNotReachedException(target.dataDirectory, new ExceptionOptions(error)) : error;
+    }
   }
 
   private async verifyAsync(processes: readonly UpdateProcess[], milliseconds: number): Promise<void> {

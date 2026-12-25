@@ -18,7 +18,10 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Failure, FailureCode, Response, UpdateProcess, UpdateReady } from "@noldova/desktop.protocol";
-import { BackupSpaceException, ConnectionClosedException, DataDirectory, FolderCreation, Installation, type IProcessStarter, Migration, ModuleDatabase, RuntimeBuild, UpdateBarrier, UpdateBarrierState, UpdateBarrierStatus } from "@noldova/desktop.runtime";
+import {
+  BackupSpaceException, CallUnansweredException, ConnectionClosedException, DataDirectory, FolderCreation, Installation, type IProcessStarter, Migration,
+  ModuleDatabase, RuntimeBuild, UpdateBarrier, UpdateBarrierState, UpdateBarrierStatus
+} from "@noldova/desktop.runtime";
 import {
   AppImageRestart, DatabasesNotBackedUpException, type IUpdateTarget, InstallerNotHeldException, InstallerUnsignedException, ProcessesNotExitedException,
   QuitChoice, UpdateHolderNotFoundException, UpdateRefusedException, UpdateRuntimeNotReachedException, UpdateSpaceException, UpdateStop, UpdateStopException, UpdateStopFailedUnexpectedlyException,
@@ -564,6 +567,145 @@ export class UpdateStopTests {
   }
 
   @TestMethod
+  public goesOnWhenTheRuntimeEndsBeforeItAnswersTheStop(): Promise<void> {
+    return this.runAsync(async (installation, folder) => {
+      const first = await this.recordAsync(installation, folder, "first");
+      this.presence.running.add(9000);
+      this.dropAt("desktop.stop", first);
+      this.presence.onCheck = t => {
+        if (this.waits.length > 0)
+          this.presence.running.delete(t.processId);
+      };
+
+      const result = await this.create(installation).runAsync("0.3.0", () => Promise.resolve(null));
+
+      Assert.isTrue(result.isHandedOff);
+      Assert.areEqual("250", this.waits.join("|"));
+      Assert.areEqual(`The runtime of ${first} closed or didn't answer when it was asked to stop, so its process decides: ${String(new ConnectionClosedException())}`,
+        this.lines.join("|"));
+    });
+  }
+
+  @TestMethod
+  public namesTheRuntimeThatRunsOnAfterItsConnectionClosedDuringTheStop(): Promise<void> {
+    return this.runAsync(async (installation, folder) => {
+      const first = await this.recordAsync(installation, folder, "first");
+      this.presence.running.add(9000);
+      this.dropAt("desktop.stop", first);
+
+      const failure = await this.failAsync(installation, ProcessesNotExitedException);
+
+      Assert.areEqual("These programs were still running after 28 seconds: runtime 9000.", failure.message);
+      Assert.isFalse(existsSync(installation.barrierFile));
+    });
+  }
+
+  @TestMethod
+  public goesOnWhenARuntimeEndsBeforeItAnswersThatItIsReady(): Promise<void> {
+    return this.runAsync(async (installation, folder) => {
+      const first = await this.recordAsync(installation, folder, "first");
+      const second = await this.recordAsync(installation, folder, "second");
+      this.dropAt("desktop.update", first);
+
+      const result = await this.create(installation, t => t === first && !this.connection(first).isConnected).runAsync("0.3.0", () => Promise.resolve(null));
+
+      Assert.isTrue(result.isHandedOff);
+      Assert.areEqual("desktop.work|desktop.update", this.connection(first).calls.join("|"));
+      Assert.areEqual("desktop.work|desktop.update|desktop.work|desktop.stop", this.connection(second).calls.join("|"));
+    });
+  }
+
+  @TestMethod
+  public preparesTheRuntimeThatHoldsTheTerminalsOfOneThatEnded(): Promise<void> {
+    return this.runAsync(async (installation, folder) => {
+      const first = await this.recordAsync(installation, folder, "first");
+      const ended = this.connection(first);
+      this.dropAt("desktop.update", first, () => {
+        this.connections.delete(first);
+        this.ready(first, [new UpdateProcess(7001, 1500, 1501, "terminal host")]);
+      });
+      this.presence.running.add(7001);
+      this.presence.onCheck = t => {
+        if (this.waits.length > 0)
+          this.presence.running.delete(t.processId);
+      };
+
+      const result = await this.create(installation).runAsync("0.3.0", () => Promise.resolve(null));
+
+      Assert.isTrue(result.isHandedOff);
+      Assert.isTrue(ended.isClosed);
+      Assert.areEqual("desktop.update|desktop.work|desktop.stop", this.connection(first).calls.join("|"));
+      Assert.areEqual("250", this.waits.join("|"));
+      Assert.isTrue(this.presence.checked.includes(7001));
+    });
+  }
+
+  @TestMethod
+  public saysWhichRuntimeCannotBeReachedWhenItRunsOnWithoutAnswering(): Promise<void> {
+    return this.runAsync(async (installation, folder) => {
+      const first = await this.recordAsync(installation, folder, "first");
+      this.presence.running.add(9000);
+      this.dropAt("desktop.update", first);
+      const closed = await this.failAsync(installation, UpdateRuntimeNotReachedException);
+      const waited = this.time;
+      this.connections.clear();
+      const unanswered = new CallUnansweredException("desktop.update");
+      this.connection(first).deferred.set("desktop.update", () => Promise.reject(unanswered));
+      const busy = await this.failAsync(installation, UpdateRuntimeNotReachedException);
+      this.connections.clear();
+      let reads = 0;
+      this.connection(first).deferred.set("desktop.work", () => reads++ === 0
+        ? Promise.resolve(Response.success("r", { descriptions: [], sequence: 0 }))
+        : Promise.reject(unanswered));
+      const unread = await this.failAsync(installation, UpdateRuntimeNotReachedException);
+
+      Assert.areEqual(`Noldova Desktop Sample couldn't reach the runtime of ${first} to stop it for the update.`, closed.message);
+      Assert.areEqual(closed.message, busy.message);
+      Assert.areEqual(unanswered, busy.cause);
+      Assert.areEqual(closed.message, unread.message);
+      Assert.areEqual(10_000, waited);
+      Assert.areEqual(waited, this.time);
+      Assert.isFalse(existsSync(installation.barrierFile));
+    });
+  }
+
+  @TestMethod
+  public failsWhenTheEndedRuntimesProcessCannotBeCheckedOrTheStopFailsForAnotherReason(): Promise<void> {
+    return this.runAsync(async (installation, folder) => {
+      const first = await this.recordAsync(installation, folder, "first");
+      this.dropAt("desktop.update", first);
+      const unreadable = new Error("ps exited with code 1.");
+      this.presence.failure = unreadable;
+      const unchecked = await this.failAsync(installation, UpdateStopFailedUnexpectedlyException);
+      this.presence.failure = null;
+      this.connections.clear();
+      const invalid = new Error("The frame was not valid.");
+      this.connection(first).deferred.set("desktop.stop", () => Promise.reject(invalid));
+      const unstopped = await this.failAsync(installation, UpdateStopFailedUnexpectedlyException);
+
+      Assert.areEqual(unreadable, unchecked.cause);
+      Assert.areEqual(invalid, unstopped.cause);
+    });
+  }
+
+  @TestMethod
+  public goesOnWhenAPreparedRuntimeEndsBeforeItsWorkIsReadAgain(): Promise<void> {
+    return this.runAsync(async (installation, folder) => {
+      const first = await this.recordAsync(installation, folder, "first");
+      let reads = 0;
+      this.connection(first).deferred.set("desktop.work", () => reads++ === 0
+        ? Promise.resolve(Response.success("r", { descriptions: [], sequence: 0 }))
+        : this.drop(first));
+      this.connection(first).deferred.set("desktop.stop", () => this.drop(first));
+
+      const result = await this.create(installation).runAsync("0.3.0", () => Promise.resolve(null));
+
+      Assert.isTrue(result.isHandedOff);
+      Assert.areEqual("desktop.work|desktop.update|desktop.work|desktop.stop", this.connection(first).calls.join("|"));
+    });
+  }
+
+  @TestMethod
   public waitsForARuntimeWhoseStopTakesAsLongAsItsProgramsStopMayTake(): Promise<void> {
     return this.runAsync(async (installation, folder) => {
       const first = await this.recordAsync(installation, folder, "first");
@@ -938,6 +1080,19 @@ export class UpdateStopTests {
       t => this.lines.push(t),
       backUpAsync,
       requireSpaceAsync);
+  }
+
+  private dropAt(method: string, dataDirectory: string, onDrop: () => void = () => undefined): void {
+    this.connection(dataDirectory).deferred.set(method, () => {
+      const dropped = this.drop(dataDirectory);
+      onDrop();
+      return dropped;
+    });
+  }
+
+  private drop(dataDirectory: string): Promise<Response> {
+    this.connection(dataDirectory).close();
+    return Promise.reject(new ConnectionClosedException());
   }
 
   private report(dataDirectory: string, ...readings: (readonly string[])[]): void {
