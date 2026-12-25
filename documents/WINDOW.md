@@ -395,6 +395,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 
 - Settings is a document of Noldova Desktop's own, `desktop.settings`: its pages are General, Appearance, Notifications and Keyboard shortcuts first, then the modules' pages in the order they first appear, and About last; it opens on General, which shows only while it has rows.
   A setting the app hides, since it lacks what the setting's `shownWith` asks for, as [MODULES.md](MODULES.md#settings-and-their-scopes) says, is on no page and in no search, and a page left without settings doesn't show.
+  The same holds for one whose `shownWhile` names an option of another setting that isn't chosen, until it is.
   The search field and every page's content take the full width beside the page list, inside Settings' own margins, at any window width.
   Settings' margin, `--nol-settings-margin`, is the same on both sides: before the page list and the search field, and after the search field and a page's rows, where the content's scrollbar gutter, kept whether the page scrolls or not, lies inside it.
   Where the page list gives way to a select, a page's rows start at the margin too.

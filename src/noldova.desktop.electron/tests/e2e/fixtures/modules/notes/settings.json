@@ -21,6 +21,29 @@
       "scopes": ["notes.folder", "notes.entry"],
       "page": "Notes",
       "group": "Writing"
+    },
+    {
+      "name": "notes.heading",
+      "title": "A new note's heading",
+      "description": "Starts each new note with a heading.",
+      "type": { "kind": "Choice", "options": [{ "value": "None", "title": "No heading" }, { "value": "Own", "title": "My own" }] },
+      "default": "None",
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Notes",
+      "group": "Writing"
+    },
+    {
+      "name": "notes.headingText",
+      "title": "Heading",
+      "description": "The text of my own heading.",
+      "type": { "kind": "Text", "maxLength": 40 },
+      "default": "",
+      "locality": "Shared",
+      "scopes": [],
+      "shownWhile": { "setting": "notes.heading", "value": "Own" },
+      "page": "Notes",
+      "group": "Writing"
     }
   ]
 }

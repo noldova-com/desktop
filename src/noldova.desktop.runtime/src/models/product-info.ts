@@ -95,7 +95,7 @@ export class ProductInfo {
     if (Object.isUndefined(value))
       return definition;
     return new SettingDefinition(definition.name, definition.title, definition.description, definition.type, value, definition.locality, definition.scopes, definition.page, definition.group,
-      definition.shownWith);
+      definition.shownWith, definition.shownWhile);
   }
 
   public hiddenSettings(definitions: readonly SettingDefinition[]): readonly QualifiedName[] {

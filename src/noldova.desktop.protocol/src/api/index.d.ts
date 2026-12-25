@@ -7497,6 +7497,70 @@ export interface IKeyStroke {
 }
 
 /**
+ * The option of another setting a setting shows with, such as a field for an
+ * address that shows only while "A page I choose" is chosen.
+ */
+export declare class SettingMatch {
+  /**
+   * The other setting's name, a choice of the same module.
+   */
+  public readonly setting: QualifiedName;
+
+  /**
+   * The value it must have, one of its options.
+   */
+  public readonly value: string;
+
+  /**
+   * Creates the match.
+   *
+   * @param setting The other setting's name.
+   * @param value The value it must have.
+   *
+   * @example
+   * ```ts
+   * import { QualifiedName, SettingMatch } from "@noldova/desktop.protocol";
+   *
+   * export const match: SettingMatch = new SettingMatch(QualifiedName.parse("notes.start"), "Chosen");
+   * ```
+   */
+  public constructor(setting: QualifiedName, value: string);
+
+  /**
+   * Reads a match from its wire form.
+   *
+   * @param value The untrusted value.
+   * @param path The path a failure reports; `$` by default.
+   * @returns The match.
+   * @throws JsonException synchronously when a field is missing or invalid
+   * or another field is present.
+   *
+   * @example
+   * ```ts
+   * import { SettingMatch } from "@noldova/desktop.protocol";
+   *
+   * export const match: SettingMatch = SettingMatch.fromJson({ setting: "notes.start", value: "Chosen" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): SettingMatch;
+
+  /**
+   * Returns the wire form.
+   *
+   * @returns The `setting` and `value` fields.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { QualifiedName, SettingMatch } from "@noldova/desktop.protocol";
+   *
+   * export const json: JsonObject = new SettingMatch(QualifiedName.parse("notes.start"), "Chosen").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * One option of a choice setting: the value stored and the title people
  * see.
  */
@@ -8056,6 +8120,13 @@ export declare class SettingDefinition {
   public readonly shownWith: SettingCondition | null;
 
   /**
+   * The value of another setting this one shows with, or `null` when it
+   * shows whatever the others are. While the other setting has another
+   * value, this one is hidden from the person and keeps its own value.
+   */
+  public readonly shownWhile: SettingMatch | null;
+
+  /**
    * Creates the definition.
    *
    * @param name The setting's name.
@@ -8072,9 +8143,11 @@ export declare class SettingDefinition {
    * @param group The group on the page; not blank.
    * @param shownWith What the app must have for the setting to show; `null`
    * by default, when it shows in every app.
+   * @param shownWhile The value of another setting it shows with; `null` by
+   * default, when it always shows.
    * @throws ArgumentException synchronously when a text is blank, the type
-   * does not accept the default, or the scopes repeat or are given for a
-   * device setting.
+   * does not accept the default, the scopes repeat or are given for a
+   * device setting, or the setting would show with a value of its own.
    *
    * @example
    * ```ts
@@ -8095,7 +8168,8 @@ export declare class SettingDefinition {
     scopes: readonly QualifiedName[],
     page: string,
     group: string,
-    shownWith?: SettingCondition | null);
+    shownWith?: SettingCondition | null,
+    shownWhile?: SettingMatch | null);
 
   /**
    * Reads a definition from its wire form, the form `settings.json` uses.

@@ -45,7 +45,8 @@ export class SettingsService {
 
   public readonly hiddenNames: Signal<ReadonlySet<string>> = this.hiddenList.asReadonly();
   public readonly knownDefinitions: Signal<readonly SettingDefinition[]> = this.definitionList.asReadonly();
-  public readonly definitions: Signal<readonly SettingDefinition[]> = computed(() => this.definitionList().filter(t => !this.hiddenNames().has(t.name.text)));
+  public readonly definitions: Signal<readonly SettingDefinition[]> = computed(() => this.definitionList().filter(t => this.isShown(t)),
+    { equal: (one, other) => one.length === other.length && one.every((t, index) => t === other[index]) });
   public readonly values: Signal<ReadonlyMap<string, JsonValue>> = this.valueMap.asReadonly();
 
   public constructor() {
@@ -129,11 +130,18 @@ export class SettingsService {
     this.setNames.update(t => new Set(change.isSet ? [...t, name] : [...t].filter(u => u !== name)));
   }
 
+  private isShown(definition: SettingDefinition): boolean {
+    const hidden = this.hiddenNames();
+    const match = definition.shownWhile;
+    return !hidden.has(definition.name.text)
+      && (Object.isNull(match) || (!hidden.has(match.setting.text) && this.valueMap().get(match.setting.text) === match.value));
+  }
+
   private forPlatform(definition: SettingDefinition): SettingDefinition {
     const platform = this.bridge.platform;
     const options = definition.type.options;
     const type = options.length === 0 ? definition.type : SettingType.choice(options.map(t => new SettingOption(t.value, KeyText.format(t.title, platform))));
     return new SettingDefinition(definition.name, KeyText.format(definition.title, platform), KeyText.format(definition.description, platform), type, definition.defaultValue,
-      definition.locality, definition.scopes, definition.page, definition.group, definition.shownWith);
+      definition.locality, definition.scopes, definition.page, definition.group, definition.shownWith, definition.shownWhile);
   }
 }

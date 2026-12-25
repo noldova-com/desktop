@@ -96,6 +96,7 @@ export { SettingChange } from "../models/setting-change.js";
 export { SettingDefinition } from "../models/setting-definition.js";
 export { SettingEntry } from "../models/setting-entry.js";
 export { SettingKey } from "../models/setting-key.js";
+export { SettingMatch } from "../models/setting-match.js";
 export { SettingOption } from "../models/setting-option.js";
 export { SettingScope } from "../models/setting-scope.js";
 export { SettingType } from "../models/setting-type.js";
