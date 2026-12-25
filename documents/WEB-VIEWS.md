@@ -924,6 +924,7 @@ The file is an object with ten optional fields: `methods`, each `{ "name": "<Dom
 - Only a module that declares `webViews.json` beside `module.json`, even with no methods, opens web views.
 - A profile is persistent, its cookies encrypted, and never the default session or another module's.
 - The host refuses, without asking: device and media access, notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers, dropped files, authentication prompts, certificate errors and nested web views; and it keeps real-time media to proxied routes.
+  A connection whose certificate isn't trusted is refused by Electron itself, as it does by default, for a page, a frame, a request, a socket and a pop-up alike; the host only reports it.
   So a page in a view can't download a file unless the view takes downloads, upload one, use the camera, microphone, location or notifications, or sign in through a browser prompt: each such request raises `RequestRefused`, and the module tells the person and offers to open the page in their own browser.
 - A view refuses every file chooser and every dropped file in all of its frames, also those of other sites, and so do its pop-ups; the view raises `RequestRefused` with `fileChooser` for its own, once for each drag over a frame.
   While the person drags a file over the page, the pointer shows that it can't be dropped, and the page isn't told of it.

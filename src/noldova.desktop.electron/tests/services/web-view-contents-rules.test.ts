@@ -29,13 +29,13 @@ export class WebViewContentsRulesTests {
     ];
 
     Assert.areEqual("disable_non_proxied_udp", contents.rtcPolicy);
-    Assert.areEqual("true,true,true,true", prevented.join(","));
-    Assert.areEqual("certificate false,client certificate,login", answers.join(","));
+    Assert.areEqual("true,false,true,true", prevented.join(","));
+    Assert.areEqual("client certificate,login", answers.join(","));
     Assert.areEqual(4, refused.length);
   }
 
   @TestMethod
-  public refusesASocketsCertificateErrorAsAPages(): void {
+  public leavesTheRefusalOfASocketsCertificateToElectronAndTellsOfIt(): void {
     const contents = new FakeWebViewContents(31);
     const refused: string[] = [];
     const answers: boolean[] = [];
@@ -43,8 +43,8 @@ export class WebViewContentsRulesTests {
     WebViewContentsRules.listen(contents, t => refused.push(t));
     const isPrevented = contents.prevent("certificate-error", "wss://example.com/", "net::ERR_CERT_COMMON_NAME_INVALID", {}, (isTrusted: boolean) => answers.push(isTrusted));
 
-    Assert.isTrue(isPrevented);
-    Assert.areEqual("false", answers.join(","));
+    Assert.isFalse(isPrevented);
+    Assert.areEqual(0, answers.length);
     Assert.areEqual(1, refused.length);
   }
 
