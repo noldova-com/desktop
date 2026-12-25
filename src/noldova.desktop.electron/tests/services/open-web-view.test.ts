@@ -1025,6 +1025,31 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(9, 0)
+  @TestData(10, 1)
+  public async ignoresAnotherPressOnTheFieldWhoseFileChooserIsOpenAndRefusesAnotherFields(field: number, refusals: number): Promise<void> {
+    const harness = await OpenWebViewTests.openWithFilesAsync();
+    const chosen = Promise.withResolvers<readonly string[]>();
+    let asked = 0;
+    harness.askForFilesAsync = () => {
+      asked += 1;
+      return chosen.promise;
+    };
+
+    harness.contents.inputInPage("mouseDown");
+    harness.contents.debugger.receive("Page.fileChooserOpened", { ...OpenWebViewTests.CHOOSER, backendNodeId: 9 });
+    await Condition.waitAsync(() => asked === 1);
+    harness.time += 100;
+    harness.contents.inputInPage("mouseDown");
+    harness.contents.debugger.receive("Page.fileChooserOpened", { ...OpenWebViewTests.CHOOSER, backendNodeId: field });
+    await new Promise(resolve => setImmediate(resolve));
+
+    Assert.areEqual(refusals, harness.describe().split("RequestRefused").length - 1);
+    chosen.resolve([]);
+    Assert.areEqual(1, asked);
+  }
+
+  @TestMethod
   public async opensNoFileChooserAndTakesNoDroppedFileWhileAnAgentControlsTheView(): Promise<void> {
     const harness = await OpenWebViewTests.openWithFilesAsync();
     let asked = 0;

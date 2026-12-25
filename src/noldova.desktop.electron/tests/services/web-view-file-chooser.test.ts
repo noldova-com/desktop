@@ -76,6 +76,29 @@ export class WebViewFileChooserTests {
   }
 
   @TestMethod
+  public async knowsWhichFieldItAsksForUntilItHasTheAnswer(): Promise<void> {
+    const waiting = Promise.withResolvers<readonly string[]>();
+    this.askAsync = () => waiting.promise;
+    const chooser = this.create(WebViewFileChooserTests.FIELD, WebViewFileChooserTests.FIELD);
+    const asks = (): string => [
+      chooser.isAskingFor(WebViewFileChooserTests.OPENED, "frame-1"),
+      chooser.isAskingFor(WebViewFileChooserTests.OPENED, String.empty),
+      chooser.isAskingFor({ frameId: "main", mode: "selectSingle", backendNodeId: 10 }, "frame-1"),
+      chooser.isAskingFor({ frameId: "main", mode: "selectSingle" }, "frame-1")
+    ].join(" ");
+    const before = asks();
+
+    const answer = chooser.chooseAsync(this.contents, WebViewFileChooserTests.OPENED, "frame-1", () => true);
+    const during = asks();
+    waiting.resolve(["/chosen/one.txt"]);
+    await answer;
+
+    Assert.areEqual("false false false false", before);
+    Assert.areEqual("true false false false", during);
+    Assert.areEqual(before, asks());
+  }
+
+  @TestMethod
   @TestData(1, 0)
   @TestData(2, 1)
   @TestData(3, 1)

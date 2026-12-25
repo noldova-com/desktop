@@ -932,6 +932,7 @@ Without it, the host refuses every file chooser and every dropped file, as [its 
 - A page gets a file only through the person's own choice, drop or paste, never through anything an agent sends.
   A file chooser opens only on the person's own new press in the view within the last 5 seconds: not on a script's call, a key held down, or input a tool sends.
   One press opens one chooser, and a pop-up's page gets none.
+  Another press on a field whose chooser is open, such as a double click, does nothing and isn't told as refused.
 - The system's window for choosing files opens over the app's window, one at a time for a window, and offers what the page asks for: one file or several, or a folder, and the kinds of files its `accept` names, with "All files" beside them.
   When the page names a kind the host doesn't know, the window offers every file.
 - The page gets the files' names and content, never where they are on the disk; a folder's files also have their places inside it.

@@ -2004,6 +2004,8 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   private openFileChooser(guest: IWebViewContents, params: unknown, sessionId: string): void {
+    if (!this.isControlAsked && this.fileChooser.isAskingFor(params, sessionId))
+      return;
     if (!this.takesFileChooser())
       return this.refuse(Resources.fileChooserRequest);
     const isAllowed = (): boolean => this.isBound(guest) && !guest.isDestroyed() && !this.isClosed && !this.isControlAsked;

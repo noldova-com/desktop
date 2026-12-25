@@ -114,6 +114,27 @@ function answerAsync(mainProcess: MainProcessFixture, filePaths: readonly string
   }, [filePaths, response] as const);
 }
 
+function answerOnceAskedTwiceAsync(mainProcess: MainProcessFixture, filePath: string): Promise<void> {
+  return mainProcess.application.evaluate(({ dialog, webContents }, chosen) => {
+    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    const asked: string[] = [];
+    Reflect.set(globalThis, "askedFor", asked);
+    const twice = new Promise<void>(resolve => {
+      let choosers = 0;
+      first?.debugger.on("message", (_event, method) => {
+        choosers += method === "Page.fileChooserOpened" ? 1 : 0;
+        if (choosers === 2)
+          resolve();
+      });
+    });
+    Reflect.set(dialog, "showOpenDialog", async (_window: unknown, options: unknown) => {
+      asked.push(JSON.stringify(options));
+      await twice;
+      return { canceled: false, filePaths: [chosen] };
+    });
+  }, filePath);
+}
+
 function readAskedAsync(mainProcess: MainProcessFixture): Promise<readonly string[]> {
   return mainProcess.application.evaluate(() => Reflect.get(globalThis, "askedFor"));
 }
@@ -178,6 +199,18 @@ test.describe("files a person gives a page of a module that takes them", () => {
     await expect.poll(() => readGotAsync(mainProcess)).toBe("change one.txt=one;change one.txt=one,two.txt=two;cancel one.txt=one|change two.txt=two");
     expect(await countRefusalsAsync(mainProcess)).toBe(0);
     await mainProcess.checkpointAsync("web-view-uploads");
+  });
+
+  test("a double click on a page's button opens one window for choosing files, and refuses nothing", async ({ mainProcess, folder: root, server }) => {
+    await openAsync(mainProcess, server);
+    await answerOnceAskedTwiceAsync(mainProcess, path.join(root, "one.txt"));
+
+    const [x, y] = await placeAsync(mainProcess, single, 15);
+    await mainProcess.window.mouse.dblclick(x, y);
+
+    await expect.poll(() => readGotAsync(mainProcess)).toBe("change one.txt=one|");
+    expect(await readAskedAsync(mainProcess)).toHaveLength(1);
+    expect(await countRefusalsAsync(mainProcess)).toBe(0);
   });
 
   test("a page gets a folder's files only after the person's yes, and none of a folder with a link out of it", async ({ mainProcess, folder: root, server }) => {
