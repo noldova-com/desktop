@@ -29,7 +29,7 @@ describe("SettingsRowsService", () => {
     const commands = [new CommandContribution("notes.newNote", "New note", null, null, () => Promise.resolve(null)), new CommandContribution("notes.sync", "Sync now", null, null, () => Promise.resolve(null))];
     TestBed.configureTestingModule({
       providers: [
-        { provide: CommandService, useValue: { commands: signal(commands), keyLabel: (name: string) => name === "notes.newNote" ? "Ctrl+Alt+N" : null } },
+        { provide: CommandService, useValue: { shortcutCommands: signal(commands), keyLabel: (name: string) => name === "notes.newNote" ? "Ctrl+Alt+N" : null } },
         { provide: WindowPartHostService, useValue: { settingsPages: signal([new SettingsPageEntry("notes.sync", "Sync", "notes", null, context, null)]) } }
       ]
     });

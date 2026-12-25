@@ -54,6 +54,7 @@ export class CommandService {
 
   public readonly commands: Signal<readonly CommandContribution[]> = computed(() => [...this.shellCommands, ...this.moduleCommands()]);
   public readonly bindings: Signal<KeyBindings> = computed(() => KeyBindings.fromJson(this.bindingsValue()));
+  public readonly shortcutCommands: Signal<readonly CommandContribution[]> = computed(() => this.commands().filter(t => !t.needsArguments || this.bindings().hasKey(t.name)));
   public readonly shortcuts: Signal<ShortcutMap> = computed(() => new ShortcutMap(this.shell.keys(this.bridge.platform), this.commands(), this.bindings().list, this.bridge.platform,
     this.shell.pageFirstKeys(this.bridge.platform), this.shell.partFirstKeys(this.bridge.platform), this.hidden));
 
