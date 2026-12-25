@@ -490,13 +490,14 @@ export class Resources {
   public static readonly subFrameResource: string = "subFrame";
   public static readonly objectResource: string = "object";
   public static readonly documentResources: readonly string[] = [Resources.mainFrameResource, Resources.subFrameResource, Resources.objectResource];
-  public static readonly pdfTypePattern: RegExp = /^\s*application\/pdf\s*(?:;|$)/iu;
+  public static readonly pdfTypePattern: RegExp = /^\s*application\/pdf\s*(?:;[^,]*)?$/iu;
   public static readonly pdfDocumentLimit: number = 64;
   public static readonly pdfViewerOrigin: string = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai";
+  public static readonly unsavedPdfName: string = "noldovaIsUnsaved";
+  public static readonly unsavedPdfExpression: string = `globalThis.${Resources.unsavedPdfName}?.()`;
   public static readonly pdfViewerAddress: string = `${Resources.pdfViewerOrigin}/`;
   public static readonly pdfViewerPage: string = `${Resources.pdfViewerAddress}index.html`;
   public static readonly pdfViewerAddresses: readonly string[] = [Resources.pdfViewerAddress, "chrome://resources/"];
-  public static readonly pdfViewerPrintButton: string = "print";
   public static readonly xhrResource: string = "xhr";
   public static readonly serviceWorkerHeader: string = "Service-Worker";
   public static readonly serviceWorkerScript: string = "script";
@@ -529,6 +530,7 @@ export class Resources {
   public static readonly webViewPrivacyTimeout: number = 2_000;
   public static readonly webViewScriptTimeout: number = 500;
   public static readonly webViewPrintTimeout: number = 2_000;
+  public static readonly unsavedPdfTimeout: number = 2_000;
   public static readonly contentPolicyHeader: string = "content-security-policy";
   public static readonly noDialogsPolicy: string = "sandbox allow-downloads allow-forms allow-orientation-lock allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation allow-top-navigation-to-custom-protocols";
   public static readonly webViewEngineLate: string = "the engine did not answer in time";
@@ -597,6 +599,7 @@ export class Resources {
   public static readonly detachEvent: "detach" = "detach";
   public static readonly webViewReplyNotObject: string = "The engine's reply is not an object.";
   public static readonly sitesClosedReason: string = "Sites don't open in this copy of the app, because the system doesn't let it use the browser's sandbox. Only the person can change that, and the app's window tells them how.";
+  public static readonly unsavedPdf: string = "This PDF has changes the person hasn't saved. Ask them to save it first.";
   public static readonly devicesInUse: string = "This page was allowed to use the camera or microphone. The person has to load it again first.";
   public static readonly focusEmulationRefused: string = "The host owns focus emulation, so a module may not send Emulation.setFocusEmulationEnabled.";
   public static readonly webViewLost: string = "A web view lost its defaults, so it was closed.";
@@ -3187,13 +3190,64 @@ export class Resources {
   };
   defineProperty(globalThis, "print", { value: print, writable: true, enumerable: true, configurable: true });
   defineProperty(Document.prototype, "execCommand", { value: execCommand, writable: true, enumerable: true, configurable: true });
+  ${Resources.formatPdfViewerScript()}
 })()`;
+  }
+
+  public static formatPdfViewerScript(): string {
+    return `if (globalThis.origin === ${JSON.stringify(Resources.pdfViewerOrigin)}) {
+    const saved = new Set();
+    const sumAsync = async parts => {
+      const text = new TextDecoder("latin1").decode(await new Blob(parts).arrayBuffer());
+      const known = text.replace(/\\/ID\\s*\\[(?:[^\\]()<>]|<[^>]*>|\\((?:\\\\.|[^\\\\()])*\\))*\\]/gsu, "");
+      return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(known))).join();
+    };
+    globalThis.${Resources.unsavedPdfName} = async () => {
+      const viewer = document.querySelector("pdf-viewer");
+      if (viewer === null)
+        return false;
+      const isInField = () => ["text", "non-text"].includes(viewer.formFieldFocus_);
+      viewer.shadowRoot.activeElement?.blur();
+      const until = Date.now() + 1000;
+      do
+        await viewer.pluginController_.getSelectedText();
+      while (isInField() && Date.now() < until);
+      if (isInField() || viewer.hasUnsavedEdits_)
+        return true;
+      if (!viewer.hasEdits_)
+        return false;
+      return saved.size === 0 || !saved.has(await sumAsync([(await viewer.pluginController_.save("EDITED")).dataToSave]));
+    };
+    globalThis.showSaveFilePicker = async ({ suggestedName }) => {
+      const parts = [];
+      return {
+        createWritable: async () => ({
+          write: async part => void parts.push(part),
+          close: async () => {
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(new Blob(parts));
+            link.download = suggestedName;
+            link.click();
+            URL.revokeObjectURL(link.href);
+            saved.add(await sumAsync(parts));
+          }
+        })
+      };
+    };
+    const openTabs = () => Object.assign(chrome.tabs ?? {}, { create: ({ url }) => void open(url, "_blank", "noopener") });
+    if (document.readyState === "complete")
+      openTabs();
+    else
+      addEventListener("load", openTabs, { once: true });
+  }`;
   }
 
   public static formatPrintJudgeScript(key: string, isControlled: boolean, host: string | null, suffix: string | null): string {
     return `(() => {
   const isKnown = Object.hasOwn(globalThis, "noldovaPrintRule");
   globalThis.noldovaPrintRule = ${JSON.stringify({ isControlled, host, suffix })};
+  if (globalThis.noldovaPrintRule.isControlled && globalThis.origin === ${JSON.stringify(Resources.pdfViewerOrigin)})
+    document.documentElement?.remove();
   if (isKnown)
     return;
   const key = ${JSON.stringify(key)};
@@ -3213,14 +3267,6 @@ export class Resources {
     event.preventDefault();
     event.relatedTarget.addEventListener(key, judge);
   }, { once: true });
-  if (globalThis.origin === ${JSON.stringify(Resources.pdfViewerOrigin)})
-    addEventListener.call(document, "click", event => {
-      if (!globalThis.noldovaPrintRule.isControlled || !event.composedPath().some(t => t.id === ${JSON.stringify(Resources.pdfViewerPrintButton)}))
-        return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      console.warn(${JSON.stringify(Resources.printRefusedText)});
-    }, true);
   dispatchEvent.call(document, new Event(key + ".ask"));
 })()`;
   }

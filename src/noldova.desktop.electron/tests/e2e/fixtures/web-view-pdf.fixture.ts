@@ -6,6 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mkdir, readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+
 import "@noldova/context.core";
 import { expect } from "@playwright/test";
 
@@ -16,6 +19,7 @@ import { WebViewPrintFixture } from "./web-view-print.fixture.ts";
 export class WebViewPdfFixture {
   public static readonly VIEWER: string = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai";
   private static readonly PAGE: string = "/plain";
+  private static readonly DOWNLOADS: string = "saved";
   private static readonly HEIGHT: string = "400px";
   private static readonly FIND: string = `const find = (root, isWanted) => [...root.querySelectorAll("*")].reduce((found, t) => found ?? (isWanted(t) ? t : t.shadowRoot ? find(t.shadowRoot, isWanted) : null), null);
     const toolbar = find(document, t => t.localName === "viewer-toolbar");`;
@@ -28,8 +32,15 @@ export class WebViewPdfFixture {
     this.pages = pages;
   }
 
-  public static async openAsync(mainProcess: MainProcessFixture): Promise<WebViewPdfFixture> {
-    const documents = new WebViewPdfFixture(mainProcess, await WebViewPrintFixture.openAsync(mainProcess));
+  public static async openSavingAsync(mainProcess: MainProcessFixture): Promise<WebViewPdfFixture> {
+    const folder = path.join(mainProcess.root, WebViewPdfFixture.DOWNLOADS);
+    await mkdir(folder);
+    await mainProcess.application.evaluate(({ app }, place) => app.setPath("downloads", place), folder);
+    return await WebViewPdfFixture.openAsync(mainProcess, "Open the saving page");
+  }
+
+  public static async openAsync(mainProcess: MainProcessFixture, command?: string): Promise<WebViewPdfFixture> {
+    const documents = new WebViewPdfFixture(mainProcess, await WebViewPrintFixture.openAsync(mainProcess, command));
     await documents.openPageAsync();
     await documents.showToolbarAsync();
     return documents;
@@ -43,8 +54,34 @@ export class WebViewPdfFixture {
     return this.pages.loadAsync(WebViewPdfFixture.PAGE);
   }
 
-  public openDocumentAsync(): Promise<void> {
-    return this.pages.loadAsync(PdfDocument.PATH);
+  public openDocumentAsync(place: string = PdfDocument.PATH): Promise<void> {
+    return this.pages.loadAsync(place);
+  }
+
+  public async pressPageAsync(isForNewTab: boolean = false): Promise<void> {
+    await this.mainProcess.window.locator("webview").first().click(isForNewTab ? { modifiers: ["ControlOrMeta"] } : {});
+  }
+
+  public async typeAsync(text: string): Promise<void> {
+    await this.mainProcess.window.keyboard.type(text);
+  }
+
+  public async readSavedAsync(): Promise<ReadonlyMap<string, string>> {
+    const folder = path.join(this.mainProcess.root, WebViewPdfFixture.DOWNLOADS);
+    const names = (await readdir(folder)).filter(t => t.endsWith(".pdf")).sort();
+    return new Map(await Promise.all(names.map(async t => [t, await readFile(path.join(folder, t), "latin1")] as const)));
+  }
+
+  public countPartsAsync(): Promise<readonly unknown[]> {
+    return this.askViewersAsync("document.querySelectorAll(\"*\").length");
+  }
+
+  public readDetailsAsync(kind: string): Promise<readonly string[]> {
+    return this.pages.readDetailsAsync(kind);
+  }
+
+  public acceptMissingRule(): readonly string[] {
+    return this.pages.acceptMissingRule();
   }
 
   public async goBackAsync(): Promise<void> {
@@ -85,12 +122,13 @@ export class WebViewPdfFixture {
     return Number((await this.askViewersAsync("toolbar.viewportZoom"))[0]);
   }
 
-  public pressButtonAsync(id: string, checkAsync: () => Promise<void>): Promise<void> {
-    return this.untilTakenAsync(id, (x, y) => this.mainProcess.window.locator("webview").first().click({ position: { x, y } }), checkAsync);
-  }
-
-  public clickButtonAsAgentAsync(id: string, checkAsync: () => Promise<void>): Promise<void> {
-    return this.untilTakenAsync(id, (x, y) => this.pages.clickAsAgentAsync(x, y), checkAsync);
+  public async pressButtonAsync(id: string, checkAsync: () => Promise<void>): Promise<void> {
+    await expect(async () => {
+      const [x = 0, y = 0] = await this.findButtonAsync(id);
+      expect(x).toBeGreaterThan(0);
+      await this.mainProcess.window.locator("webview").first().click({ position: { x, y } });
+      await checkAsync();
+    }).toPass({ timeout: 20_000 });
   }
 
   public async scrollAsync(distance: number): Promise<void> {
@@ -122,6 +160,14 @@ export class WebViewPdfFixture {
       guest?.copy();
       return clipboard.readText();
     });
+  }
+
+  public readFieldFocusAsync(): Promise<readonly unknown[]> {
+    return this.askViewersAsync("document.querySelector(\"pdf-viewer\").formFieldFocus_");
+  }
+
+  public takeAsync(): Promise<boolean> {
+    return this.pages.succeedsAsync("pages.control", { view: 0, isControlled: true });
   }
 
   public controlAsync(isControlled: boolean): Promise<void> {
@@ -165,16 +211,8 @@ export class WebViewPdfFixture {
     await expect.poll(() => this.pages.readAsync("`${innerHeight}px`")).toBe(WebViewPdfFixture.HEIGHT);
   }
 
-  private async untilTakenAsync(id: string, pressAsync: (x: number, y: number) => Promise<void>, checkAsync: () => Promise<void>): Promise<void> {
-    await expect(async () => {
-      const [x = 0, y = 0] = await this.findButtonAsync(id);
-      await pressAsync(x, y);
-      await checkAsync();
-    }).toPass({ timeout: 20_000 });
-  }
-
   private async findButtonAsync(id: string): Promise<readonly number[]> {
-    const [place] = await this.askViewersAsync(`(({ x, y, width, height }) => [Math.round(x + width / 2), Math.round(y + height / 2)].join(","))(find(document, t => t.localName === "cr-icon-button" && [t.id, t.getAttribute("iron-icon")].includes(${JSON.stringify(id)})).getBoundingClientRect())`);
+    const [place] = await this.askViewersAsync(`(({ x, y, width, height }) => [Math.round(x + width / 2), Math.round(y + height / 2)].join(","))(find(document, t => ["cr-icon-button", "button"].includes(t.localName) && [t.id, t.getAttribute("iron-icon")].includes(${JSON.stringify(id)})).getBoundingClientRect())`);
     return String(place).split(",").map(Number);
   }
 

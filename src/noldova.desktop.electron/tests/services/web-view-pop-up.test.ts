@@ -240,7 +240,11 @@ export class WebViewPopUpTests {
 
     const answer = await popUp.judgeResponseAsync({ ...PopUpHarness.page("https://example.com/"), responseHeaders: { "Content-Type": ["text/html"] } });
     const bare = await popUp.judgeResponseAsync(PopUpHarness.page("https://example.com/", 2));
+    const document = await popUp.judgeResponseAsync({
+      ...PopUpHarness.page("https://example.com/a.pdf", 3), responseHeaders: { "Content-Type": ["application/pdf"] }
+    });
 
+    Assert.areEqual("{\"cancel\":false}", JSON.stringify(document));
     Assert.isFalse(answer.cancel);
     Assert.areEqual(JSON.stringify(WebViewPrintGuard.withoutDialogs({})), JSON.stringify(bare.responseHeaders));
     Assert.areEqual(JSON.stringify(WebViewPrintGuard.withoutDialogs({ "Content-Type": ["text/html"] })), JSON.stringify(answer.responseHeaders));

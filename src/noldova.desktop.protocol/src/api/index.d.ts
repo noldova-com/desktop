@@ -1306,6 +1306,11 @@ export declare enum WebViewFailureKind {
   DevicesInUse = "DevicesInUse",
 
   /**
+   * The view shows a PDF with changes the person hasn't saved, so no agent gets the view until they save it or leave it.
+   */
+  UnsavedPdf = "UnsavedPdf",
+
+  /**
    * The engine refused the call, with its code and message.
    */
   Protocol = "Protocol"

@@ -69,6 +69,58 @@ export class WebViewFrameSessionsTests {
   }
 
   @TestMethod
+  public async asksNoFrameInsideAPdfViewerWhenAnAgentTakesThePageSinceItGoesWithTheViewer(): Promise<void> {
+    const { ADD, PAGE } = WebViewFrameSessionsTests;
+    const attach = (session: string, parent: string): void =>
+      this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: session }, PAGE, parent);
+    const navigate = (session: string, url: string): void => this.sessions.receive(this.guest, "Page.frameNavigated", { frame: { id: session, url } }, PAGE, session);
+    this.printGuard.start(this.guest);
+    await this.attachAsync("viewer");
+    await this.attachAsync("site");
+    navigate("viewer", "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html");
+    navigate("site", "https://example.net/");
+    navigate(String.empty, "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html");
+    attach("inner", "viewer");
+    attach("below", "site");
+    await Condition.waitAsync(() => ["inner", "below"].every(name => this.guest.debugger.framed.filter(t => t === `${name} ${ADD}`).length === 3));
+    this.guest.debugger.framed.splice(0);
+    this.guest.debugger.replies.set(ADD, () => Promise.resolve({ identifier: "2" }));
+
+    const isHeld = await this.printGuard.setControlledAsync(true);
+
+    Assert.isTrue(isHeld);
+    Assert.areEqual("viewer,site,below", this.guest.debugger.framed.filter(t => t.endsWith(ADD)).map(t => t.split(" ")[0]).join(","));
+  }
+
+  @TestMethod
+  public async asksOnlyPdfViewersForChangesThePersonHasntSavedAndTakesNoAnswerForNone(): Promise<void> {
+    const viewer = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html";
+    const asked: string[] = [];
+    let isUnsaved = false;
+    this.guest.debugger.replies.set("Runtime.evaluate", (params, session) => {
+      const isAsked = JSON.stringify(params).includes("noldovaIsUnsaved");
+      if (isAsked)
+        asked.push(`${session}`);
+      return session === "gone" && isAsked ? Promise.reject(new Error("gone")) : Promise.resolve({ result: { value: isUnsaved } });
+    });
+    this.printGuard.start(this.guest);
+    await this.attachAsync("site");
+
+    const isHeldWithout = this.sessions.holdsPdf;
+    const without = await this.sessions.hasUnsavedPdfAsync(this.guest);
+    for (const session of ["gone", "open"]) {
+      await this.attachAsync(session);
+      this.sessions.receive(this.guest, "Page.frameNavigated", { frame: { id: session, url: viewer } }, WebViewFrameSessionsTests.PAGE, session);
+    }
+    const unchanged = await this.sessions.hasUnsavedPdfAsync(this.guest);
+    isUnsaved = true;
+    const changed = await this.sessions.hasUnsavedPdfAsync(this.guest);
+
+    Assert.areEqual("false,false,true,false,true", [isHeldWithout, without, this.sessions.holdsPdf, unchanged, changed].join(","));
+    Assert.areEqual("gone,open,gone,open", asked.join(","));
+  }
+
+  @TestMethod
   public async tellsEverySessionThatIsStillThereWhetherThePageTakesFiles(): Promise<void> {
     this.printGuard.start(this.guest);
     await this.attachAsync("a");

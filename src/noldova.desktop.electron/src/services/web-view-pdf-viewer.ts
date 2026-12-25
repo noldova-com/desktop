@@ -25,6 +25,12 @@ export class WebViewPdfViewer {
     return Resources.pdfViewerAddresses.some(t => request.url.startsWith(t));
   }
 
+  public static isDocument(request: IWebViewRequest): boolean {
+    const wanted = Resources.contentTypeHeader.toLowerCase();
+    const types = Object.entries(request.responseHeaders ?? {}).filter(([name]) => name.toLowerCase() === wanted).flatMap(([, values]) => values);
+    return types.length > 0 && types.every(t => Resources.pdfTypePattern.test(t));
+  }
+
   public noteResponse(request: IWebViewRequest): void {
     const frame = request.frame?.frameTreeNodeId;
     if (Object.isUndefined(frame) || !Resources.documentResources.includes(request.resourceType))
@@ -43,10 +49,5 @@ export class WebViewPdfViewer {
       return false;
     this.documents = this.documents.filter(t => t !== document);
     return true;
-  }
-
-  private static isDocument(request: IWebViewRequest): boolean {
-    return Object.entries(request.responseHeaders ?? {}).some(([name, values]) => name.toLowerCase() === Resources.contentTypeHeader.toLowerCase()
-      && values.some(t => Resources.pdfTypePattern.test(t)));
   }
 }

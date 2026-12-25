@@ -844,7 +844,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 - The host owns focus emulation, so it refuses a module's own `Emulation.setFocusEmulationEnabled`, declared or not, as `NotAllowed` with a message naming that rule, and sends nothing, so a module can't end the host's hold.
   The runtime's `FakeWebViewRelay` refuses it the same way, whatever answer a test gives it.
 - The engine drops key input, the person's and the relay's alike, that a newly loaded page gets before it has drawn its first content, so a module that sends keys right after a navigation first waits for the page to show something, such as its first contentful paint.
-- A relay failure has one kind: `NotOwned`, `NotAllowed`, `ShortcutRefused`, `ClipboardRefused`, `TimedOut`, `TooLarge`, `ViewClosed`, `Crashed`, `ProfileCleared`, `Unavailable`, `DevicesInUse`, or `Protocol` with the engine's code and message; a refusal may carry the host's message naming its rule, never a code; the module maps it onto the shared failures in [TOOLS.md](TOOLS.md#failures).
+- A relay failure has one kind: `NotOwned`, `NotAllowed`, `ShortcutRefused`, `ClipboardRefused`, `TimedOut`, `TooLarge`, `ViewClosed`, `Crashed`, `ProfileCleared`, `Unavailable`, `DevicesInUse`, `UnsavedPdf`, or `Protocol` with the engine's code and message; a refusal may carry the host's message naming its rule, never a code; the module maps it onto the shared failures in [TOOLS.md](TOOLS.md#failures).
 - The runtime's calls reach the main process over its authenticated connection; while that connection is down, they fail as `Unavailable`.
 - A command the main process fails to carry out is answered as `Unavailable`, and the main process log names the module, the action and the error.
 
@@ -1087,13 +1087,21 @@ The person scrolls, zooms, searches, selects and copies in it.
 - A module and its agent read nothing of a PDF from the viewer: neither the page's text nor its accessibility tree holds any of it.
   `document.contentType` of the page is `application/pdf`, so a module can say what the page is.
 - A view an agent controls gets no viewer, and its PDF stays empty until the page is loaded again after the agent let go.
+  A PDF that the person had open before goes as the agent takes the view.
+  With changes the person hasn't saved it stays, and so does the view: `setControlledAsync` fails as `UnsavedPdf` with a message for the agent, until the person saves the PDF or leaves it.
+  The host knows a saved PDF by its content, so changes after a save count again, and a save counts once its download was asked for, also when the person then cancels it.
+  A viewer that doesn't answer the host within 2 seconds counts as unchanged, and one whose field doesn't let go of the cursor within 1 second as changed.
   While such a PDF is the page itself, the view's `State` holds `isPdfHidden`, so the module can say why nothing shows and load the page again afterwards.
-  A PDF can open the print dialog by itself, which the host can't hold back inside the viewer, and [no page of such a view may](#printing).
-  A PDF that the person had open before the agent took the view stays, and its viewer's print button does nothing meanwhile, with a `RequestRefused` of `print`.
-- The viewer's download button follows the view's [download](#downloads) rules.
+  A PDF can open the print dialog by itself or by a button of its own, which the host can't hold back inside the viewer, and [no page of such a view may](#printing).
+- The viewer's download button follows the view's [download](#downloads) rules, also for a form the person filled in, which is saved with what they typed, and for a file attached to the PDF.
+  The engine would save those two with a dialog of its own and then refuse to write, which leaves the chosen file empty, so the host turns them into a download.
+- A link in a PDF follows the rules of a link on a page: a plain click loads its address in the view, or is refused with `NavigationRefused`, and one for a new tab comes as `NewWindowRequested`.
+  A plain click comes with no `LinkPressed`.
 - The viewer's print button opens the system's print dialog.
 - Known limits: a PDF that a server sends without `application/pdf` as its type stays empty when the engine finds out by itself what it is.
   A PDF that prints itself opens the dialog in a person's view without a press, also in a frame of another site.
+  The host's scripts are asked for before the viewer's frame starts, and when the engine takes longer than 2 seconds, they reach the open viewer later.
+  A filled-in form saved before that is saved with the engine's own dialog, which leaves the chosen file empty.
   A very low view shows the PDF without the viewer's toolbar.
 
 ## Printing
@@ -1122,9 +1130,10 @@ The print dialog blocks its page until the person answers it, so the host decide
   In a view an agent controls, such a frame loads without its scripts, and when the engine refuses that too, it stays empty.
   An agent keeps a view in which such a frame starts while it takes the view, since that frame waits for its own rule; a view that holds a frame which loaded with its scripts but without the rule can't be taken by an agent until that frame is gone.
 - While the engine hasn't confirmed the rule, a page that loads gets a `Content-Security-Policy` of `sandbox` that allows everything but dialogs, so the engine itself ignores `print()` in the page and its frames, and the main process logs it.
+  A PDF gets none, since the engine shows no PDF under such a policy.
   Its `alert()` and `confirm()` don't open either, its console says so, and no `RequestRefused` comes; this lasts until the page is loaded again after the rule has arrived.
 - Known limits: a page may still open the dialog when two things come together: the site's own service worker serves it, so its load passes no check of the host and it can't get the policy above, and the engine took longer than 2 seconds to take the rule.
-  A script that runs in an isolated world, such as a module's own, calls the engine's `print` itself, and so does the engine's [PDF viewer](#pdf-files), whose print button the host stops in a view an agent controls.
+  A script that runs in an isolated world, such as a module's own, calls the engine's `print` itself, and so does the engine's [PDF viewer](#pdf-files), which a view an agent controls doesn't have.
   A page can write the console's line itself and so raise a `RequestRefused` of `print` that nobody refused; it opens nothing.
 
 ## Limits

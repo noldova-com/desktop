@@ -1225,6 +1225,31 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async givesNoAgentAViewWithAPdfThePersonChangedUntilItsViewerSaysItIsSavedOrDoesntAnswer(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    const { contents, open } = harness;
+    let answer: Promise<unknown> = Promise.resolve({ result: { value: true } });
+    contents.debugger.replies.set("Runtime.evaluate", params => JSON.stringify(params).includes("noldovaIsUnsaved") ? answer : Promise.resolve({ result: {} }));
+    contents.debugger.receive("Target.attachedToTarget", { sessionId: "viewer" });
+    contents.debugger.receive("Page.frameNavigated", { frame: { id: "viewer", url: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html" } }, "viewer");
+    await OpenWebViewTests.drainAsync();
+
+    const isTaken = await open.setControlledAsync(true);
+    const reasons = [open.hasUnsavedPdf];
+    const isGivenBack = await open.setControlledAsync(false);
+    reasons.push(open.hasUnsavedPdf);
+    answer = Promise.withResolvers<unknown>().promise;
+    const asked = open.setControlledAsync(true);
+    await OpenWebViewTests.drainAsync();
+    harness.waits.elapse(2_000);
+    const isTakenLate = await asked;
+
+    Assert.areEqual("false,true,true", [isTaken, isGivenBack, isTakenLate].join(","));
+    Assert.areEqual("true,false,false", [...reasons, open.hasUnsavedPdf].join(","));
+    Assert.areEqual(1, harness.events.filter(t => t.kind === WebViewEventKind.Controlled).length);
+  }
+
+  @TestMethod
   public async givesNoAgentAViewWhosePageHoldsTheCamera(): Promise<void> {
     const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ permissions: ["Camera"] })).startAsync();
     const { contents, open } = harness;
@@ -2739,23 +2764,29 @@ export class OpenWebViewTests {
     const got = await harness.open.judgeResponseAsync(page);
     const isContentStopped = harness.contents.navigateFrame(`${viewer}/7c0ab6e2`, false, new FakeWebViewFrame(3, "https://example.com", shown), shown);
     const isPagesStopped = harness.contents.navigateFrame(page.url, false, new FakeWebViewFrame(4, "https://example.com", document), document);
-    await answer(3);
+    const before = harness.describe();
     await harness.open.setControlledAsync(true);
-    const reported = harness.describe();
-    const isAgentsAllowed = await OpenWebViewTests.allowsAsync(harness.open, page);
-    const hidden = harness.describe().slice(reported.length);
+    await harness.open.setControlledAsync(true);
+    const taken = harness.describe().slice(before.length);
     harness.contents.show("https://example.com/framed");
-    const shownAgain = harness.describe().slice(reported.length + hidden.length);
+    const shownAgain = harness.describe().slice(before.length + taken.length);
+    const reported = harness.describe();
     const frame = new FakeWebViewFrame(5, "https://example.com", document);
     await harness.open.judgeResponseAsync({
       id: 4, url: "https://example.com/a.pdf", resourceType: "subFrame", frame, statusCode: 200, responseHeaders: { "Content-Type": ["application/pdf"] }
     });
     const isFramedAllowed = await OpenWebViewTests.allowsAsync(harness.open, { ...page, frame: new FakeWebViewFrame(6, "https://example.com", frame) });
+    const framed = harness.describe().slice(reported.length);
+    await answer(3);
+    const isAgentsAllowed = await OpenWebViewTests.allowsAsync(harness.open, page);
+    const hidden = harness.describe().slice(reported.length);
 
-    Assert.isTrue(hidden.startsWith("|State ") && hidden.endsWith(",\"isPdfHidden\":true}"));
+    Assert.areEqual(2, taken.split("\"isPdfHidden\":true}").length);
+    Assert.isTrue(taken.startsWith("|State "));
     Assert.isTrue(shownAgain.startsWith("|State ") && !shownAgain.includes("isPdfHidden"));
     Assert.isFalse(isFramedAllowed);
-    Assert.areEqual(reported.length + hidden.length + shownAgain.length, harness.describe().length);
+    Assert.areEqual(String.empty, framed);
+    Assert.isTrue(hidden.startsWith("|State ") && hidden.endsWith(",\"isPdfHidden\":true}"));
     Assert.areEqual("false,true,false", [early, first, again].join(","));
     Assert.areEqual("{\"cancel\":false}", JSON.stringify(got));
     Assert.areEqual("false,true", [isContentStopped, isPagesStopped].join(","));
@@ -4938,7 +4969,9 @@ export class OpenWebViewTests {
     const { cancel, responseHeaders } = await harness.open.judgeResponseAsync(response);
     const bare = await harness.open.judgeResponseAsync({ ...OpenWebViewTests.CUT_PAGE, resourceType, ip: "93.184.216.34", statusCode: 200 });
     const refused = await harness.open.judgeResponseAsync({ ...response, ip: "10.0.0.5" });
+    const document = await harness.open.judgeResponseAsync({ ...response, responseHeaders: { "Content-Type": ["application/pdf"] } });
 
+    Assert.areEqual("{\"cancel\":false}", JSON.stringify(document));
     const isChanged = expected.includes("responseHeaders");
     Assert.areEqual(expected, JSON.stringify({ cancel, ...Object.isUndefined(responseHeaders) ? {} : { responseHeaders: Object.keys(responseHeaders) } }));
     Assert.areEqual(isChanged, !Object.isUndefined(bare.responseHeaders));

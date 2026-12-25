@@ -482,8 +482,12 @@ export class WebViewHost {
         return new WebViewAnswered(command.call);
       }
       case WebViewAction.SetControlled:
-        return await open.setControlledAsync(command.value === true) ? new WebViewAnswered(command.call)
-          : open.permissions.holdsDevices ? WebViewHost.fail(command.call, WebViewFailureKind.DevicesInUse, Resources.devicesInUse) : WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
+        if (await open.setControlledAsync(command.value === true))
+          return new WebViewAnswered(command.call);
+        if (open.hasUnsavedPdf)
+          return WebViewHost.fail(command.call, WebViewFailureKind.UnsavedPdf, Resources.unsavedPdf);
+        return open.permissions.holdsDevices ? WebViewHost.fail(command.call, WebViewFailureKind.DevicesInUse, Resources.devicesInUse)
+          : WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
       case WebViewAction.LeaveFullScreen:
         open.leaveFullScreen();
         return new WebViewAnswered(command.call);

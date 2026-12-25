@@ -131,7 +131,7 @@ export class WebViewPopUp {
     const contents = this.window.contents;
     this.redirects.delete(request.id);
     const isPage = request.resourceType === Resources.mainFrameResource;
-    const isRuled = isPage ? await this.printGuard.isInPlaceAsync(contents) : true;
+    const isRuled = isPage && !WebViewPdfViewer.isDocument(request) ? await this.printGuard.isInPlaceAsync(contents) : true;
     if (this.isClosed || !await this.reachesAsync(request))
       return { cancel: true };
     await this.filter.injectAsync(request);

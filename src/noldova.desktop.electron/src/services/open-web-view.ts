@@ -120,7 +120,9 @@ export class OpenWebView implements IWebViewPressTarget {
   private readonly focus: WebViewFocusHold;
   private readonly frameCommits: WebViewFrameCommits;
   private readonly pdfViewer: WebViewPdfViewer = new WebViewPdfViewer();
+  private isPdf: boolean = false;
   private isPdfHidden: boolean = false;
+  private isPdfUnsaved: boolean = false;
   private readonly keeper: WebViewSessionKeeper;
   private readonly asked: PromiseWithResolvers<WebViewNavigationPolicy> = Promise.withResolvers();
   private readonly endings: Set<(kind: WebViewFailureKind) => void> = new Set();
@@ -513,6 +515,10 @@ export class OpenWebView implements IWebViewPressTarget {
     return true;
   }
 
+  public get hasUnsavedPdf(): boolean {
+    return this.isPdfUnsaved;
+  }
+
   public setControlledAsync(isControlled: boolean): Promise<boolean> {
     this.controlled = this.controlled.then(() => this.changeControlAsync(isControlled));
     return this.controlled;
@@ -521,12 +527,18 @@ export class OpenWebView implements IWebViewPressTarget {
   private async changeControlAsync(isControlled: boolean): Promise<boolean> {
     if (isControlled && this.permissions.holdsDevices)
       return false;
+    const guest = this.guest;
+    this.isPdfUnsaved = isControlled && !Object.isNull(guest) && this.frameSessions.holdsPdf && await this.readUnsavedPdfAsync(guest);
+    if (this.isPdfUnsaved)
+      return false;
     if (!isControlled)
       this.markControlled(false);
     this.isControlAsked = isControlled;
     if (isControlled)
       this.permissions.noteControl();
     this.takeDrops();
+    if (isControlled && this.isPdf && !this.isPdfHidden)
+      this.hidePdf();
     const isHeld = await this.printGuard.setControlledAsync(isControlled);
     if (isControlled) {
       this.markControlled(isHeld);
@@ -534,6 +546,14 @@ export class OpenWebView implements IWebViewPressTarget {
       this.takeDrops();
     }
     return isHeld;
+  }
+
+  private async readUnsavedPdfAsync(guest: IWebViewContents): Promise<boolean> {
+    const abort = new AbortController();
+    const late = this.waitAsync(Resources.unsavedPdfTimeout, abort.signal).then(() => false, () => false);
+    const isUnsaved = await Promise.race([this.frameSessions.hasUnsavedPdfAsync(guest), late]);
+    abort.abort();
+    return isUnsaved;
   }
 
   private takeDrops(): void {
@@ -719,8 +739,8 @@ export class OpenWebView implements IWebViewPressTarget {
     const guest = this.guest;
     const isRedirect = this.redirects.has(request.id);
     if (this.pdfViewer.takesRequest(request, isRedirect)) {
-      if (this.printGuard.isAgents && Object.isNullOrUndefined(request.frame?.parent?.parent))
-        this.hidePdf();
+      if (Object.isNullOrUndefined(request.frame?.parent?.parent))
+        this.notePdf();
       return { cancel: this.printGuard.isAgents };
     }
     const isPage = request.resourceType === Resources.mainFrameResource;
@@ -766,7 +786,7 @@ export class OpenWebView implements IWebViewPressTarget {
       return { cancel: false };
     this.pdfViewer.noteResponse(request);
     const guest = this.guest;
-    const needsRule = request.resourceType === Resources.mainFrameResource && !Object.isNull(guest);
+    const needsRule = request.resourceType === Resources.mainFrameResource && !Object.isNull(guest) && !WebViewPdfViewer.isDocument(request);
     this.printGuard.endLeave(request.id);
     const ruled = needsRule ? this.printGuard.coversNextPageAsync(guest) : Promise.resolve(true);
     if (!await this.allowsResponseAsync(request, ruled))
@@ -1214,8 +1234,10 @@ export class OpenWebView implements IWebViewPressTarget {
         this.dismissal.releaseKey();
     });
     guest.on(Resources.didNavigateEvent, () => {
-      if (this.isBound(guest))
-        this.isPdfHidden = false;
+      if (!this.isBound(guest))
+        return;
+      this.isPdf = false;
+      this.isPdfHidden = false;
     });
     for (const name of [Resources.didStartLoadingEvent, Resources.didStopLoadingEvent, Resources.didNavigateEvent, Resources.didNavigateInPageEvent, Resources.pageTitleUpdatedEvent] as const)
       guest.on(name, () => {
@@ -2269,6 +2291,12 @@ export class OpenWebView implements IWebViewPressTarget {
       [Resources.canGoForwardField]: guest.canGoForward(),
       ...this.isPdfHidden ? { [Resources.isPdfHiddenField]: true } : {}
     };
+  }
+
+  private notePdf(): void {
+    this.isPdf = true;
+    if (this.printGuard.isAgents)
+      this.hidePdf();
   }
 
   private hidePdf(): void {

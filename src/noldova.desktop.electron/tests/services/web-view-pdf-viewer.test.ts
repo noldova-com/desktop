@@ -32,6 +32,8 @@ export class WebViewPdfViewerTests {
   @TestData("object", "CONTENT-TYPE", "application/pdf", true)
   @TestData("xhr", "Content-Type", "application/pdf", false)
   @TestData("mainFrame", "Content-Type", "application/pdfx", false)
+  @TestData("mainFrame", "Content-Type", "application/pdf, text/html", false)
+  @TestData("mainFrame", "Content-Type", "application/pdf;a=b, text/html", false)
   @TestData("mainFrame", "Content-Type", "text/html", false)
   @TestData("mainFrame", "X-Content-Type", "application/pdf", false)
   public letsTheViewersPageInOnceBelowAFrameThatGotAPdf(resourceType: string, header: string, type: string, isAllowed: boolean): void {
@@ -63,6 +65,15 @@ export class WebViewPdfViewerTests {
 
     Assert.areEqual(new Array(11).fill(false).join(","), refused.join(","));
     Assert.isTrue(this.takesPage());
+  }
+
+  @TestMethod
+  public takesAPageThatNamesASecondTypeForNoPdf(): void {
+    this.answer("mainFrame", { "Content-Type": ["application/pdf", "text/html"] });
+    const inOne = this.takesPage();
+    this.answer("mainFrame", { "Content-Type": ["application/pdf"], "content-type": ["text/html"] });
+
+    Assert.areEqual("false,false", [inOne, this.takesPage()].join(","));
   }
 
   @TestMethod
