@@ -79,6 +79,8 @@ export class MainProcessFixture {
   private static readonly MAC_MOCK_KEYCHAIN: string = "--use-mock-keychain";
   private static readonly NO_SANDBOX: string = "--no-sandbox";
   private static readonly OPEN_SITES: string = "--open-sites-without-sandbox";
+  private static readonly PASSWORD_STORE: string = "--password-store=";
+  private static readonly NO_KEYRING: string = "--password-store=basic";
   private static readonly PLATFORM_LOG_ANNOTATION: string = "platform-log";
   private static readonly DEVICE_FOLDER: string = "device";
   private static readonly ELEVATED_SUFFIX: string = "-elevated";
@@ -781,6 +783,7 @@ export class MainProcessFixture {
         ...MainProcessFixture.LAUNCH_ARGUMENTS,
         ...process.platform === "darwin" ? [MainProcessFixture.MAC_MOCK_KEYCHAIN] : [],
         ...process.platform === "linux" && !this.extraArguments.includes(MainProcessFixture.NO_SANDBOX) ? [MainProcessFixture.OPEN_SITES] : [],
+        ...process.platform === "linux" && !this.extraArguments.some(t => t.startsWith(MainProcessFixture.PASSWORD_STORE)) ? [MainProcessFixture.NO_KEYRING] : [],
         ...this.extraArguments,
         ...startArguments
       ],

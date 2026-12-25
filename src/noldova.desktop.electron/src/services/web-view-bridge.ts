@@ -31,6 +31,7 @@ import type { WindowRegistry } from "../models/window-registry.js";
 import { Resources } from "../resources.js";
 import type { FileDialogs } from "./file-dialogs.js";
 import type { MainProcessLog } from "./main-process-log.js";
+import type { KeyringNotice } from "./keyring-notice.js";
 import { PageFolderReader } from "./page-folder.reader.js";
 import type { ProtectedStorage } from "./protected-storage.js";
 import type { RuntimeCaller } from "./runtime-caller.js";
@@ -44,6 +45,7 @@ import { WebViewFileDialog } from "./web-view-file-dialog.js";
 import { WebViewFilterCaller } from "./web-view-filter-caller.js";
 import { WebViewHost } from "./web-view-host.js";
 import { WebViewOriginCheck } from "./web-view-origin-check.js";
+import { WebViewProfiles } from "./web-view-profiles.js";
 import { WebViewSessionStore } from "./web-view-session-store.js";
 
 export class WebViewBridge {
@@ -60,7 +62,7 @@ export class WebViewBridge {
   private connection: object | null = null;
 
   public constructor(options: IMainProcessOptions, windows: WindowRegistry, runtime: RuntimeCaller, opener: ShellOpener, engineFolder: WebViewEngineFolder, storage: ProtectedStorage,
-    isReady: () => boolean, fileDialogs: FileDialogs) {
+    isReady: () => boolean, fileDialogs: FileDialogs, keyring: KeyringNotice) {
     this.process = options.process;
     this.windows = windows;
     this.runtime = runtime;
@@ -76,7 +78,8 @@ export class WebViewBridge {
       t => webViews.waitAsync(t, new AbortController().signal),
       (windowId, defaultPath) => dialog.askAsync(windowId, defaultPath), (windowId, event) => this.sendEvent(windowId, event),
       t => this.host.tellRuntime(t), log);
-    this.sessions = new WebViewSessionStore(() => join(app.getPath(Resources.sessionDataPath), Resources.partitionsFolder), storage, log);
+    const locateProfiles = (): string => join(app.getPath(Resources.sessionDataPath), Resources.partitionsFolder);
+    this.sessions = new WebViewSessionStore(locateProfiles, storage, log);
     const { sites } = options;
     this.host = new WebViewHost(webViews, new WebViewOriginCheck([], () => this.blockedPorts, sites.isOpen), () => this.readDeclarationsAsync(), options.settings.platform,
       (windowId, event) => this.sendEvent(windowId, event), (windowId, stroke, press) => this.sendShortcut(windowId, stroke, press),
@@ -84,7 +87,9 @@ export class WebViewBridge {
       t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), log, t => windows.find(t)?.appearance,
       (windowId, isFullScreen) => this.fillScreen(windowId, isFullScreen), t => windows.find(t)?.window.getContentBounds().y, this.downloads,
       new WebViewFilterCaller(runtime, log), t => options.spelling.follow(t),
-      this.sessions, t => windows.find(t)?.key, (windowId, request) => files.askAsync(windowId, request), sites);
+      this.sessions, t => windows.find(t)?.key, (windowId, request) => files.askAsync(windowId, request), sites,
+      new WebViewProfiles(locateProfiles, storage, options.settings.platform, log), (isTemporary, show) => void keyring.noteSiteAsync(isTemporary, show),
+      options.process.readLocalAddressModule());
   }
 
   public async answerAsync(payload: JsonValue): Promise<void> {

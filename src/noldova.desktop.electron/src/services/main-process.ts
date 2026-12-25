@@ -72,6 +72,7 @@ import { GraphicsStarts } from "./graphics-starts.js";
 import { InstallFolderMove } from "./install-folder-move.js";
 import { IpcRouter } from "./ipc-router.js";
 import { KeepAwakeController } from "./keep-awake-controller.js";
+import { KeyringNotice } from "./keyring-notice.js";
 import { LaunchPath } from "./launch-path.js";
 import { LauncherEntries } from "./launcher-entries.js";
 import { LayoutKeeper } from "./layout-keeper.js";
@@ -83,8 +84,10 @@ import { MainProcessTray } from "./main-process-tray.js";
 import { MainProcessUpdates } from "./main-process-updates.js";
 import { OpenWindow } from "./open-window.js";
 import type { PathCommand } from "./path-command.js";
+import { PageLanguages } from "./page-languages.js";
 import { QuitControl } from "./quit-control.js";
 import { QuitQuestionBox } from "./quit-question-box.js";
+import { RefusedStart } from "./refused-start.js";
 import { RestartArguments } from "./restart-arguments.js";
 import { RuntimeCaller } from "./runtime-caller.js";
 import { RuntimeEvents } from "./runtime-events.js";
@@ -233,7 +236,8 @@ export class MainProcess {
     });
     this.services = new MainProcessServices(options, this.windows, this.runtime, this.device);
     this.webViews = new WebViewBridge(options, this.windows, this.runtime, this.services.shellOpener,
-      this.services.engineFolder, this.services.protectedStorage, () => this.phase.isReady && !Object.isNull(this.startup.connection), this.services.fileDialogs);
+      this.services.engineFolder, this.services.protectedStorage, () => this.phase.isReady && !Object.isNull(this.startup.connection), this.services.fileDialogs,
+      new KeyringNotice(process.platform, this.services.protectedStorage, this.deviceState, electron.app.commandLine, process.programs, process.env));
     this.controls = new WindowControls(electron.menu, settings, this.windows, options.spelling, t => log.write(t));
     this.layout = new LayoutKeeper(this.windows, this.runtime, this.device, t => log.write(t));
     this.router = new IpcRouter(electron.ipcMain, this.windows, {
@@ -298,6 +302,7 @@ export class MainProcess {
     const timeline = StartupTimeline.take(process.env);
     const recovery = new MainProcessRecovery(electron.app, electron.dialog, process.errorOutput, new DiagnosticRedactor(process.homeFolder));
     TerminalRelaunch.forgetConsole(process);
+    PageLanguages.restore(process.env);
     process.onUncaughtException(t => recovery.receive(t, MainProcessFailureKind.UncaughtException));
     process.onUnhandledRejection(t => recovery.receive(t, MainProcessFailureKind.UnhandledRejection));
     electron.app.setName(Resources.applicationName);
@@ -336,8 +341,12 @@ export class MainProcess {
     if (isElevated)
       log.write(Resources.formatRunningElevated(dataDirectory.root));
     const sites = SiteGate.read(electron.app.commandLine, existsSync);
-    if (!MainProcess.prepareBeforeReady(electron, process, log))
+    const profileFolder = profile ?? userData ?? dataDirectory.profileFolder;
+    const refused = new RefusedStart(electron.app, electron.dialog, process, log, profileFolder);
+    if (!MainProcess.prepareBeforeReady(electron, process, log)) {
+      await refused.endAsync();
       return;
+    }
     timeline.mark(Resources.startupInstanceLockHeld);
     if (await new InstallFolderMove(electron.app, electron.shell, process, log).runAsync(isPackaged, Resources.applicationName, Resources.installFolder))
       return;
@@ -362,7 +371,6 @@ export class MainProcess {
       root => createLauncher(new LaunchSettings(root, launchSettings.executablePath, launchSettings.entryPath, launchSettings.environment, process.platform), installation, t => log.write(t)),
       presence,
       Date.now, delay);
-    const profileFolder = profile ?? userData ?? dataDirectory.profileFolder;
     const languages = process.platform === Resources.macPlatform
       ? []
       : await SpellingDictionaries.installAsync(join(moduleDirectory, ...Resources.repositoryRootSegments, ...Resources.dictionaryFolderSegments), profileFolder, t => log.write(t));
@@ -380,6 +388,7 @@ export class MainProcess {
       taskbar,
       dataDirectory,
       profileFolder,
+      refused,
       deviceFolder,
       isPackaged,
       log,
@@ -411,19 +420,20 @@ export class MainProcess {
     application.run();
   }
 
+  private static addFeature(app: IApplicationHost, name: string, feature: string): void {
+    const features = app.commandLine.getSwitchValue(name);
+    app.commandLine.appendSwitch(name, features.length === 0 ? feature : Resources.formatFeatureList(features, feature));
+  }
+
   private static prepareBeforeReady(electron: IElectron, process: IMainProcessEnvironment, log: MainProcessLog): boolean {
     const app = electron.app;
-    if (MainProcess.readPartitioned(process, log)) {
-      const features = app.commandLine.getSwitchValue(Resources.enableFeaturesSwitch);
-      app.commandLine.appendSwitch(Resources.enableFeaturesSwitch,
-        features.length === 0 ? Resources.partitionConnectionsFeature : Resources.formatFeatureList(features, Resources.partitionConnectionsFeature));
-    }
+    if (MainProcess.readPartitioned(process, log))
+      MainProcess.addFeature(app, Resources.enableFeaturesSwitch, Resources.partitionConnectionsFeature);
+    if (process.platform === Resources.linuxPlatform)
+      MainProcess.addFeature(app, Resources.disableFeaturesSwitch, Resources.secretPortalFeature);
     MainProcess.refuseBluetooth(app);
-    if (!app.requestSingleInstanceLock(new LaunchFolder(AppImageEnvironment.locateStartFolder(process)).toJson())) {
-      log.writeShared(Resources.formatSingleInstanceLockRefused(process.processId));
-      app.quit();
+    if (!app.requestSingleInstanceLock(new LaunchFolder(AppImageEnvironment.locateStartFolder(process)).toJson()))
       return false;
-    }
     app.enableSandbox();
     electron.protocol.registerSchemesAsPrivileged([SharedFileServer.scheme, WindowPageServer.scheme]);
     return true;
@@ -445,15 +455,15 @@ export class MainProcess {
       this.options.log.flush();
       await this.options.log.closeAsync();
       app.exit(Resources.quitExitCode);
-    }, (error: unknown) => this.stayInTerminal(error));
+    }, (error: unknown) => this.stayInTerminalAsync(error));
   }
 
-  private stayInTerminal(error: unknown): void {
+  private async stayInTerminalAsync(error: unknown): Promise<void> {
     this.options.log.write(Resources.formatRelaunchFailed(String(error)));
     if (this.options.electron.app.requestSingleInstanceLock(new LaunchFolder(AppImageEnvironment.locateStartFolder(this.options.process)).toJson()))
       this.listen();
     else
-      this.options.electron.app.quit();
+      await this.options.refused.endAsync();
   }
 
   private listen(): void {
@@ -496,6 +506,7 @@ export class MainProcess {
   private ready(barrier: Promise<boolean>): void {
     const { electron, log } = this.options;
     this.options.timeline.mark(Resources.startupElectronReady);
+    PageLanguages.name(electron.app, this.options.settings.platform, this.options.process.env);
     this.options.spelling.start();
     const session = electron.session.defaultSession;
     ApplicationMenu.install(electron.menu, this.options.settings);
@@ -930,9 +941,7 @@ export class MainProcess {
   }
 
   private static refuseBluetooth(app: IApplicationHost): void {
-    const disabled = app.commandLine.getSwitchValue(Resources.disableBlinkFeaturesSwitch);
-    app.commandLine.appendSwitch(Resources.disableBlinkFeaturesSwitch,
-      disabled.length === 0 ? Resources.webBluetoothFeature : Resources.formatFeatureList(disabled, Resources.webBluetoothFeature));
+    MainProcess.addFeature(app, Resources.disableBlinkFeaturesSwitch, Resources.webBluetoothFeature);
     app.on(Resources.webContentsCreatedEvent, (_event, contents) => contents.on(Resources.selectBluetoothDeviceEvent, (event, _devices, choose) => {
       event.preventDefault();
       choose(String.empty);

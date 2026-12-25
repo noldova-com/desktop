@@ -22,12 +22,25 @@ export class ProtectedStorage {
     this.answerLimit = answerLimit;
   }
 
+  public get backend(): string {
+    return this.storage.getSelectedStorageBackend();
+  }
+
   public isProtectedAsync(): Promise<boolean> {
     this.asked ??= this.askAsync().finally(() => {
       this.asked = null;
       this.limited = null;
     });
     return this.asked;
+  }
+
+  public async readKeyMarkAsync(): Promise<string | null> {
+    try {
+      return await this.storage.isAsyncEncryptionAvailable() ? await this.probeAsync() : null;
+    }
+    catch {
+      return null;
+    }
   }
 
   public isProtectedInTimeAsync(): Promise<boolean> {
@@ -54,13 +67,18 @@ export class ProtectedStorage {
     }
   }
 
+  private async probeAsync(): Promise<string | null> {
+    const sealed = await this.storage.encryptStringAsync(Resources.storageProbeText);
+    const mark = sealed.toString(Resources.latin1Encoding).slice(0, Resources.fixedKeyMark.length);
+    return this.platform === Resources.linuxPlatform && mark === Resources.fixedKeyMark ? null : mark;
+  }
+
   private async askAsync(): Promise<boolean> {
     const isLinux = this.platform === Resources.linuxPlatform;
     try {
-      if (!await this.storage.isAsyncEncryptionAvailable() || (isLinux && Resources.unprotectedStorageBackends.includes(this.storage.getSelectedStorageBackend())))
+      if (!await this.storage.isAsyncEncryptionAvailable() || (isLinux && Resources.unprotectedStorageBackends.includes(this.backend)))
         return false;
-      const sealed = await this.storage.encryptStringAsync(Resources.storageProbeText);
-      return !isLinux || !sealed.toString(Resources.latin1Encoding).startsWith(Resources.fixedKeyMark);
+      return !Object.isNull(await this.probeAsync());
     }
     catch {
       return false;
