@@ -1339,6 +1339,28 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async leavesThePersonsMenuOpenWhenAnAgentIsRefusedForAnUnsavedPdf(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    const { contents, open } = harness;
+    let isUnsaved = true;
+    contents.debugger.replies.set("Runtime.evaluate", params => Promise.resolve({ result: JSON.stringify(params).includes("noldovaIsUnsaved") ? { value: isUnsaved } : {} }));
+    contents.debugger.receive("Target.attachedToTarget", { sessionId: "viewer" });
+    contents.debugger.receive("Page.frameNavigated", { frame: { id: "viewer", url: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html" } }, "viewer");
+    contents.emit("before-mouse-event", {}, { type: "mouseDown", button: "right", x: 4, y: 5 });
+    contents.emit("context-menu", {}, WebViewMenuParamsFixture.create({}, { canCopy: true }));
+    await OpenWebViewTests.drainAsync();
+    const endings: string[] = [];
+
+    for (const next of [true, false]) {
+      isUnsaved = next;
+      const isTaken = await open.setControlledAsync(true);
+      endings.push(`${String(isTaken)} ${harness.inputs.filter(t => t === "MenuEnded").length}`);
+    }
+
+    Assert.areEqual("false 0,true 1", endings.join(","));
+  }
+
+  @TestMethod
   public async givesAnAgentAViewWhosePdfWentBeforeItAnswered(): Promise<void> {
     const harness = await OpenWebViewTests.showAsync();
     const { contents, open } = harness;
