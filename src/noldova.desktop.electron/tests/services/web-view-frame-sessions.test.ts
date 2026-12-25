@@ -88,6 +88,17 @@ export class WebViewFrameSessionsTests {
   }
 
   @TestMethod
+  public async logsAPageItCantTellWhetherItTakesFiles(): Promise<void> {
+    this.guest.debugger.replies.set("Page.getFrameTree", () => Promise.reject(new Error("refused")));
+
+    this.sessions.takeFiles(this.guest, true);
+    await yieldTurn();
+
+    Assert.areEqual(1, this.logs.length);
+    Assert.isTrue(this.logs.join("|").endsWith("Error: refused"), this.logs.join("|"));
+  }
+
+  @TestMethod
   public async logsAFrameItCantStartUnlessItHasGone(): Promise<void> {
     this.printGuard.start(this.guest);
     for (const failure of ["Session with given id not found.", "refused"]) {

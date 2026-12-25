@@ -28,6 +28,7 @@ export class WebViewFileRequestTests {
   @TestMethod
   @TestData("https://example.com:8443", false, "example.com:8443 .txt true false false")
   @TestData("https://example.com", true, "example.com .txt true true false")
+  @TestData("made-up", true, "made-up .txt true true false")
   @TestData("null", false, " .txt true false false")
   @TestData("null", true, " .txt true true true")
   public namesTheSiteThatAsksAndKnowsAFolderWithoutOne(origin: string, wantsFolder: boolean, expected: string): void {
