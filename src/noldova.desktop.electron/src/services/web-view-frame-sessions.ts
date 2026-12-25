@@ -7,13 +7,14 @@
  */
 
 import "@noldova/context.core";
-import { JsonReader } from "@noldova/context.json";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permission-request.js";
 import type { WebViewPrivacyControls } from "../models/web-view-privacy-controls.js";
 import { Resources } from "../resources.js";
 import { WebViewFileRule } from "./web-view-file-rule.js";
+import { WebViewFocusedFrame } from "./web-view-focused-frame.js";
 import { WebViewPressRule } from "./web-view-press-rule.js";
 import type { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
@@ -24,6 +25,8 @@ export class WebViewFrameSessions {
   private readonly printGuard: WebViewPrintGuard;
   private readonly log: (text: string) => void;
   private readonly sessions: Set<string> = new Set();
+  private readonly pdfViewers: Set<string> = new Set();
+  private readonly frames: Map<string, string> = new Map();
   private takesFiles: boolean = false;
 
   public constructor(view: string, privacyGuard: WebViewPrivacyGuard, printGuard: WebViewPrintGuard, log: (text: string) => void) {
@@ -31,6 +34,18 @@ export class WebViewFrameSessions {
     this.privacyGuard = privacyGuard;
     this.printGuard = printGuard;
     this.log = log;
+  }
+
+  public get isEmpty(): boolean {
+    return this.sessions.size === 0;
+  }
+
+  public has(session: string): boolean {
+    return this.sessions.has(session);
+  }
+
+  public findFocusedAsync(guest: IWebViewContents, ended: AbortSignal): Promise<string | undefined> {
+    return WebViewFocusedFrame.findSessionAsync(guest, this.frames, ended);
   }
 
   public takeFiles(guest: IWebViewContents | null, takesFiles: boolean): void {
@@ -45,8 +60,19 @@ export class WebViewFrameSessions {
     return WebViewPressRule.wasPressedAsync(guest, request, [...this.sessions]);
   }
 
+  public get holdsPdf(): boolean {
+    return this.pdfViewers.size > 0;
+  }
+
+  public async hasUnsavedPdfAsync(guest: IWebViewContents): Promise<boolean | null> {
+    const answers = await Promise.all([...this.pdfViewers].map(t => WebViewFrameSessions.isUnsavedAsync(guest, t)));
+    return !answers.includes(true) && answers.includes(null) ? null : answers.includes(true);
+  }
+
   public reset(): void {
     this.sessions.clear();
+    this.pdfViewers.clear();
+    this.frames.clear();
   }
 
   public receive(guest: IWebViewContents, method: string, params: unknown, page: string, session: string): void {
@@ -55,25 +81,33 @@ export class WebViewFrameSessions {
     if (method === Resources.detachedFromTargetEvent) {
       const ended = JsonReader.fromValue(params).readString(Resources.sessionIdField);
       this.sessions.delete(ended);
+      this.pdfViewers.delete(ended);
+      for (const [frame, session] of this.frames)
+        if (session === ended)
+          this.frames.delete(frame);
       this.printGuard.endFrame(ended);
     }
     if (method !== Resources.attachedToTargetEvent)
       return;
     const reader = JsonReader.fromValue(params);
     const target = reader.readString(Resources.sessionIdField);
-    const isWorker = reader.hasField(Resources.targetInfoField) && reader.readObject(Resources.targetInfoField).readString(Resources.typeField) !== Resources.frameTarget;
+    const info = reader.hasField(Resources.targetInfoField) ? reader.readObject(Resources.targetInfoField) : null;
+    const isWorker = !Object.isNull(info) && info.readString(Resources.typeField) !== Resources.frameTarget;
     const isWaiting = reader.hasField(Resources.waitingForDebuggerField) && reader.readBoolean(Resources.waitingForDebuggerField);
     const controls = this.privacyGuard.pageControls;
+    const isInPdf = this.pdfViewers.has(session);
     if (!isWorker)
       this.sessions.add(target);
+    if (!isWorker && !Object.isNull(info) && info.hasField(Resources.targetIdField))
+      this.frames.set(info.readString(Resources.targetIdField), target);
     setImmediate(() => void (isWorker ? this.privacyGuard.startWorkerAsync(guest, controls, target, isWaiting)
-      : this.startAsync(guest, controls, target, page).catch((error: unknown) => this.noteFailure(String(error)))));
+      : this.startAsync(guest, controls, target, page, isInPdf).catch((error: unknown) => this.noteFailure(String(error)))));
   }
 
-  private async startAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, session: string, page: string): Promise<void> {
+  private async startAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, session: string, page: string, isInPdf: boolean): Promise<void> {
     const sent = [guest.debugger.sendCommand(Resources.pageEnableMethod, {}, session), ...this.privacyGuard.startFrame(guest, controls, session)];
     const choosers = WebViewFileRule.refuseChoosersAsync(guest, session);
-    this.printGuard.startFrame(guest, session, page);
+    this.printGuard.startFrame(guest, session, page, isInPdf);
     await Promise.all([...sent, WebViewFileRule.refuseDropsAsync(guest, t => this.noteDrops(t), session), choosers.then(() => this.resumeAsync(guest, session))]);
   }
 
@@ -91,8 +125,26 @@ export class WebViewFrameSessions {
     await guest.debugger.sendCommand(Resources.runIfWaitingMethod, {}, session);
   }
 
+  private static async isUnsavedAsync(guest: IWebViewContents, session: string): Promise<boolean | null> {
+    try {
+      const answer = JsonReader.fromValue(await guest.debugger.sendCommand(Resources.evaluateMethod, {
+        [Resources.expressionField]: Resources.unsavedPdfExpression,
+        [Resources.awaitPromiseField]: true,
+        [Resources.returnByValueField]: true,
+        [Resources.silentField]: true
+      }, session));
+      return answer.readObject(Resources.resultField).readBoolean(Resources.valueField);
+    }
+    catch (error) {
+      return Resources.goneFrameErrors.some(t => String(error).includes(t)) ? false : null;
+    }
+  }
+
   private noteShown(guest: IWebViewContents, params: JsonReader, session?: string): void {
-    const id = params.hasField(Resources.frameField) ? params.readObject(Resources.frameField).toJson()[Resources.idField] : null;
+    const frame: JsonObject = params.hasField(Resources.frameField) ? params.readObject(Resources.frameField).toJson() : {};
+    const id = frame[Resources.idField];
+    if (!Object.isUndefined(session) && String(frame[Resources.urlField]).startsWith(Resources.pdfViewerAddress))
+      this.pdfViewers.add(session);
     if (Object.isString(id))
       void WebViewFileRule.refuseDropsOnPageAsync(guest, t => this.noteDrops(t), id, this.takesFiles, session);
   }

@@ -20302,6 +20302,8 @@ export interface IRuntimeWebViews {
    * `Unavailable`; no agent may act in the view until a later call succeeds.
    * A page the person let use the camera or the microphone keeps the view from every agent until the view loads another page:
    * the call fails as `DevicesInUse`.
+   * A PDF with changes the person hasn't saved keeps it as well, until they save it or leave it: the call fails as `UnsavedPdf`,
+   * also when the PDF doesn't answer in time.
    * For a page that waits for its next page's answer, the call succeeds at once and the rule follows: until it is in, an
    * `Input` call fails as `Unavailable`, and the next page opens no dialogs until it is loaded again.
    *

@@ -338,7 +338,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `Found` | A finished search's `matches` and its 1-based `active` match, 0 when none; only the window part gets it. |
 | `Favicon` | The page's icon as an `image`, a `data:image/png` URL of at most 64 by 64 pixels and 16 KB, or null when the page has none or none of its first four icons can be read; only the window part gets it. Each committed document reports its first result even when the icon is unchanged or absent. Later reports for that document are sent only when the icon changes. The host fetches an HTTP or HTTPS icon without credentials, cookies or redirects. A separate origin must resolve only to public addresses and have a direct route. The host connects to the first checked address with the original host name and TLS checks, without a second lookup. A proxy, an unknown route or a session without `readPinnedIconAsync` skips that candidate. An explicitly allowed local page can use an icon on its own origin. Fetching an icon never permits navigation to its site. The host reads at most 1 MB per candidate within 10 seconds including address and proxy lookup and stops when the page navigates, names another icon or closes. If loading stops after a document commits without an icon report, the host reads that document’s icon links once in an isolated world. The link lookup and image decoding each have a two-second limit. If the page has no icon link and Chromium previously named that origin’s default `/favicon.ico`, the host fetches it again under the same checks. A committed main-frame error page cancels the previous read. The window receives the failed address and `LoadFailed` before the null icon. An error page or a blank page leaves the last default icon address available for a later load of that origin in the same view. A new document, a newer icon report or a closed view invalidates the read. The isolated world decodes raster and SVG icons as images, keeping their aspect ratio. The host checks the resulting PNG's size and dimensions. |
 | `Controlled` | `isControlled`, when the runtime part [marks](#a-controlled-view-keeps-painting) whether an agent controls the view and the mark changes; only the window part gets it. |
-| `State` | The address, the title, whether it is loading, and `canGoBack` and `canGoForward`; sent when the view binds a page already at an address and whenever any of them changes. |
+| `State` | The address, the title, whether it is loading, and `canGoBack` and `canGoForward`, and `isPdfHidden`, true, while the page is a [PDF](#pdf-files) kept empty for an agent; sent when the view binds a page already at an address and whenever any of them changes. |
 | `FullScreen` | `isFullScreen` and the page's `origin`, null for a page without one, as the view's page enters or leaves [full screen](#full-screen). |
 | `LoadFailed` | The address, the engine's code and its description. |
 | `LinkPressed` | The clicked `address` of a permitted same-tab link, as [A link the person pressed](#a-link-the-person-pressed) describes. |
@@ -826,7 +826,14 @@ The runtime part sends its views calls of the window's web engine's debugging pr
   The person's own keys, presses and menus do as before, also while an agent has the page.
   A stated limit: a page's own copy button that uses the older `document.execCommand("copy")` still replaces what the person copied when an agent presses it.
 - A key or text the relay sends, `Input.dispatchKeyEvent` or `Input.insertText`, goes straight to that view's page, whichever page has the person's focus, and the focus stays where it is: the page's focused field takes it and keeps its focus, so it gets no `blur`, and the person's own keys still go where the person's focus is; nothing switches the page's focus state on or off, and a key event that names no key or a type a page doesn't take, or text that is no string, fails as `Protocol`.
-  A key the relay sends reaches only the page's own frame, since the host gives it to the engine through Electron's `sendInputEvent`, which sends it to the page's own frame, so a field focused in a frame of another site doesn't get it, a stated limit (#622).
+  When a frame of another site holds the page's focus, the host finds that frame and sends the key or text to it through the frame's own debugging session, so the frame's focused field takes it.
+  Such a key takes its number from `windowsVirtualKeyCode`, so without it a key such as Enter or Backspace reaches the frame but edits nothing, and the call's `commands`, such as pasting, are left out.
+  Its number must be a whole one from 0 to 255; with another the call fails as `Protocol`.
+  A key up goes where its key went down, and once the page has asked for its next document, keys go to the page's own frame without a search, so the key up of an Enter that loads a page doesn't wait for that page.
+  In a page with such a frame, keys and texts go one after another, each once the one before it was answered or its call ended.
+  A call that ended while it waited, or whose page changed first, is never sent: a text sent while the page loads its next one fails as `Protocol` when that comes, with "The page changed before it took the input."
+  One that was already sent fails with "The page changed before it answered; the input may have been taken."
+  The host also refuses as `ClipboardRefused` a key whose `windowsVirtualKeyCode` pastes, copies or cuts, whatever its `key` says.
 - Any other call the relay sends reaches the page as sent, and the person's focus stays theirs.
   Before each such call, the host turns on `Emulation.setFocusEmulationEnabled` for the page, once until it is released or the page changes, so the page keeps its focus state: it sees no `blur` when the focus leaves it, or between an agent's click and the typing after it, and its field keeps its focus.
   The page reads `document.hasFocus()` as true while the emulation is on.
@@ -861,7 +868,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 - The host owns focus emulation, so it refuses a module's own `Emulation.setFocusEmulationEnabled`, declared or not, as `NotAllowed` with a message naming that rule, and sends nothing, so a module can't end the host's hold.
   The runtime's `FakeWebViewRelay` refuses it the same way, whatever answer a test gives it.
 - The engine drops key input, the person's and the relay's alike, that a newly loaded page gets before it has drawn its first content, so a module that sends keys right after a navigation first waits for the page to show something, such as its first contentful paint.
-- A relay failure has one kind: `NotOwned`, `NotAllowed`, `ShortcutRefused`, `ClipboardRefused`, `TimedOut`, `TooLarge`, `ViewClosed`, `Crashed`, `ProfileCleared`, `Unavailable`, `DevicesInUse`, or `Protocol` with the engine's code and message; a refusal may carry the host's message naming its rule, never a code; the module maps it onto the shared failures in [TOOLS.md](TOOLS.md#failures).
+- A relay failure has one kind: `NotOwned`, `NotAllowed`, `ShortcutRefused`, `ClipboardRefused`, `TimedOut`, `TooLarge`, `ViewClosed`, `Crashed`, `ProfileCleared`, `Unavailable`, `DevicesInUse`, `UnsavedPdf`, or `Protocol` with the engine's code and message; a refusal may carry the host's message naming its rule, never a code; the module maps it onto the shared failures in [TOOLS.md](TOOLS.md#failures).
 - The runtime's calls reach the main process over its authenticated connection; while that connection is down, they fail as `Unavailable`.
 - A command the main process fails to carry out is answered as `Unavailable`, and the main process log names the module, the action and the error.
 
@@ -1157,6 +1164,37 @@ An app opens sites only while the engine's sandbox is on, or when the person sta
 - The [origin check](#the-hosts-defaults) refuses every site's request as well, so an address that reached the engine another way loads nothing.
 - The rest of the app works as always, and so does a view's `about:blank`.
 
+## PDF files
+
+A PDF shows in the engine's own viewer, as the page itself, in a frame or in an embed, and in a page's pop-up.
+The person scrolls, zooms, searches, selects and copies in it.
+
+- The viewer is an extension inside the engine, and the origin check refuses every extension address, so the host lets this one in by a rule of its own.
+  Its one page loads once for each PDF the engine got, as `application/pdf`, only in a frame right below that PDF's, and never by a redirect.
+  A navigation that a page starts to that address is refused before it, from inside a PDF's frame too, and so is a request for it.
+  The viewer's own files, and the engine's `chrome://resources/` files it uses, load only for the viewer's frame.
+- A module and its agent read nothing of a PDF from the viewer: neither the page's text nor its accessibility tree holds any of it.
+  `document.contentType` of the page is `application/pdf`, so a module can say what the page is.
+- A view an agent controls gets no viewer, and its PDF stays empty until the page is loaded again after the agent let go.
+  A PDF that the person had open before goes as the agent takes the view.
+  With changes the person hasn't saved it stays, and so does the view: `setControlledAsync` fails as `UnsavedPdf` with a message for the agent, until the person saves the PDF or leaves it.
+  A PDF shown without the viewer's toolbar, as with `#toolbar=0` in its address, has no save button, so the person can only leave it or load it again.
+  The host knows a saved PDF by its content, so changes after a save count again, and a save counts once its download was asked for, also when the person then cancels it or the view's rule refuses it.
+  A PDF counts as changed while the cursor is in one of its fields, and while its viewer fails or doesn't answer the host within 2 seconds, so nothing typed is lost; the message then says that the PDF didn't answer.
+  A stated limit: a PDF that is encrypted with AES, for a password or for limited permissions, comes out different at each save, so once changed it counts as changed after a save too, until the page is loaded again; the message tells the agent so.
+  While such a PDF is the page itself, the view's `State` holds `isPdfHidden`, so the module can say why nothing shows and load the page again afterwards.
+  A PDF can open the print dialog by itself or by a button of its own, which the host can't hold back inside the viewer, and [no page of such a view may](#printing).
+- The viewer's download button follows the view's [download](#downloads) rules, also for a form the person filled in, which is saved with what they typed, and for a file attached to the PDF.
+  The engine would save those two with a dialog of its own and then refuse to write, which leaves the chosen file empty, so the host turns them into a download.
+- A link in a PDF follows the rules of a link on a page: a plain click loads its address in the view, or is refused with `NavigationRefused`, and one for a new tab comes as `NewWindowRequested`.
+  A plain click comes with no `LinkPressed`.
+- The viewer's print button opens the system's print dialog.
+- Known limits: a PDF that a server sends without `application/pdf` as its type stays empty when the engine finds out by itself what it is.
+  A PDF that prints itself opens the dialog in a person's view without a press, also in a frame of another site.
+  The host's scripts are asked for before the viewer's frame starts, and when the engine takes longer than 2 seconds, they reach the open viewer later.
+  A filled-in form saved before that is saved with the engine's own dialog, which leaves the chosen file empty.
+  A very low view shows the PDF without the viewer's toolbar.
+
 ## Printing
 
 The print dialog blocks its page until the person answers it, so the host decides which page may open it, for every module:
@@ -1183,9 +1221,10 @@ The print dialog blocks its page until the person answers it, so the host decide
   In a view an agent controls, such a frame loads without its scripts, and when the engine refuses that too, it stays empty.
   An agent keeps a view in which such a frame starts while it takes the view, since that frame waits for its own rule; a view that holds a frame which loaded with its scripts but without the rule can't be taken by an agent until that frame is gone.
 - While the engine hasn't confirmed the rule, a page that loads gets a `Content-Security-Policy` of `sandbox` that allows everything but dialogs, so the engine itself ignores `print()` in the page and its frames, and the main process logs it.
+  A PDF gets none, since the engine shows no PDF under such a policy.
   Its `alert()` and `confirm()` don't open either, its console says so, and no `RequestRefused` comes; this lasts until the page is loaded again after the rule has arrived.
 - Known limits: a page may still open the dialog when two things come together: the site's own service worker serves it, so its load passes no check of the host and it can't get the policy above, and the engine took longer than 2 seconds to take the rule.
-  A script that runs in an isolated world, such as a module's own, calls the engine's `print` itself, and so does the print button of the engine's PDF viewer.
+  A script that runs in an isolated world, such as a module's own, calls the engine's `print` itself, and so does the engine's [PDF viewer](#pdf-files), which a view an agent controls doesn't have.
   A page can write the console's line itself and so raise a `RequestRefused` of `print` that nobody refused; it opens nothing.
 
 ## Limits

@@ -76,6 +76,7 @@ import { WebViewFocusHold } from "./web-view-focus-hold.js";
 import { WebViewFormGuard } from "./web-view-form-guard.js";
 import { WebViewFrameCommits } from "./web-view-frame-commits.js";
 import { WebViewFrameSessions } from "./web-view-frame-sessions.js";
+import { WebViewFrameTyping } from "./web-view-frame-typing.js";
 import { WebViewGuestWait } from "./web-view-guest-wait.js";
 import { WebViewKeyInput } from "./web-view-key-input.js";
 import { WebViewMenu } from "./web-view-menu.js";
@@ -86,6 +87,7 @@ import type { WebViewPermissionBook } from "./web-view-permission-book.js";
 import { WebViewPermissionGate } from "./web-view-permission-gate.js";
 import { WebViewPopUpAddresses } from "./web-view-pop-up-addresses.js";
 import type { WebViewPressOrder } from "./web-view-press-order.js";
+import { WebViewPdfViewer } from "./web-view-pdf-viewer.js";
 import { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
 import { WebViewRefusals } from "./web-view-refusals.js";
@@ -117,10 +119,15 @@ export class OpenWebView implements IWebViewPressTarget {
   private readonly openPopUp: (window: IPopUpWindow) => void;
   private readonly sites: SiteGate;
   private readonly frameSessions: WebViewFrameSessions;
+  private readonly frameTyping: WebViewFrameTyping;
   private readonly fileChooser: WebViewFileChooser;
   private readonly commit: WebViewCommit;
   private readonly focus: WebViewFocusHold;
   private readonly frameCommits: WebViewFrameCommits;
+  private readonly pdfViewer: WebViewPdfViewer = new WebViewPdfViewer();
+  private isPdf: boolean = false;
+  private isPdfHidden: boolean = false;
+  private pdfRefusal: string | null = null;
   private readonly keeper: WebViewSessionKeeper;
   private readonly asked: PromiseWithResolvers<WebViewNavigationPolicy> = Promise.withResolvers();
   private readonly endings: Set<(kind: WebViewFailureKind) => void> = new Set();
@@ -288,6 +295,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.sites = sites;
     this.frameSessions = new WebViewFrameSessions(info.id, privacyGuard, printGuard, log);
     this.frameSessions.takeFiles(null, declaration.fileUploads);
+    this.frameTyping = new WebViewFrameTyping(this.frameSessions, () => this.isLeaving, (guest, method, params) => OpenWebView.relayAsync(guest, method, params));
     this.fileChooser = new WebViewFileChooser(info.id, askForFilesAsync, () => this.noteFilesGiven(), log);
     this.permissions = new WebViewPermissionGate(declaration.permissions, permissions,
       () => new WebViewPermissionState(this.readOrigin(), this.isControlAsked, !Object.isNull(this.popUp), this.isPagePressed(), this.pressCount, this.relays),
@@ -438,6 +446,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.refusedPages = new Map();
     this.admittedPages = new Map();
     this.navigationWaits = new Set();
+    this.frameTyping.reset();
     this.mainFrameId = null;
     this.pressedLink = null;
     this.pagePolicies.clear();
@@ -521,6 +530,10 @@ export class OpenWebView implements IWebViewPressTarget {
     return true;
   }
 
+  public get unsavedPdfReason(): string | null {
+    return this.pdfRefusal;
+  }
+
   public setControlledAsync(isControlled: boolean): Promise<boolean> {
     this.controlled = this.controlled.then(() => this.changeControlAsync(isControlled));
     return this.controlled;
@@ -528,6 +541,10 @@ export class OpenWebView implements IWebViewPressTarget {
 
   private async changeControlAsync(isControlled: boolean): Promise<boolean> {
     if (isControlled && this.permissions.holdsDevices)
+      return false;
+    const guest = this.guest;
+    this.pdfRefusal = isControlled && !Object.isNull(guest) && this.frameSessions.holdsPdf ? await this.readPdfRefusalAsync(guest) : null;
+    if (!Object.isNull(this.pdfRefusal))
       return false;
     if (isControlled !== this.isControlAsked)
       this.menu.clear();
@@ -537,6 +554,8 @@ export class OpenWebView implements IWebViewPressTarget {
     if (isControlled)
       this.permissions.noteControl();
     this.takeDrops();
+    if (isControlled && this.isPdf && !this.isPdfHidden)
+      this.hidePdf();
     const isHeld = await this.printGuard.setControlledAsync(isControlled);
     if (isControlled) {
       this.markControlled(isHeld);
@@ -544,6 +563,16 @@ export class OpenWebView implements IWebViewPressTarget {
       this.takeDrops();
     }
     return isHeld;
+  }
+
+  private async readPdfRefusalAsync(guest: IWebViewContents): Promise<string | null> {
+    const abort = new AbortController();
+    const late = this.waitAsync(Resources.unsavedPdfTimeout, abort.signal).then(() => this.frameSessions.holdsPdf ? null : false, () => false);
+    const isUnsaved = await Promise.race([this.frameSessions.hasUnsavedPdfAsync(guest), late]);
+    abort.abort();
+    if (Object.isNull(isUnsaved))
+      return Resources.silentPdf;
+    return isUnsaved ? Resources.unsavedPdf : null;
   }
 
   private takeDrops(): void {
@@ -660,7 +689,7 @@ export class OpenWebView implements IWebViewPressTarget {
     const stroke = method === Resources.dispatchKeyEventMethod ? OpenWebView.readStroke(params) : null;
     if (!Object.isNull(stroke) && this.isShortcut(stroke))
       return OpenWebView.fail(call, WebViewFailureKind.ShortcutRefused);
-    if (Object.isNull(stroke) ? this.pastesSelection(method, params) : WebViewKeyInput.read(params).some(t => WebViewKeyInput.usesClipboard(t)))
+    if (Object.isNull(stroke) ? this.pastesSelection(method, params) : WebViewKeyInput.usesClipboardNumber(params) || WebViewKeyInput.read(params).some(t => WebViewKeyInput.usesClipboard(t)))
       return OpenWebView.fail(call, WebViewFailureKind.ClipboardRefused);
     const relayKey = !Object.isNull(stroke) && Resources.keyDownInputs.includes(String(params[Resources.typeField])) ? stroke : null;
     if (!Object.isNull(relayKey))
@@ -685,7 +714,7 @@ export class OpenWebView implements IWebViewPressTarget {
           if (this.printGuard.isOwed && method.startsWith(Resources.inputDomainPrefix))
             end(WebViewFailureKind.Unavailable);
           else
-            this.relay(guest, call, method, params, finish);
+            this.relay(guest, call, method, params, abort.signal, finish);
         };
         if (method === Resources.dispatchMouseEventMethod)
           this.pressOrder.takeTurn(new WebViewAgentTurn(this, params[Resources.typeField] === Resources.mouseCommandTypes.mouseDown, relay, () => end(WebViewFailureKind.Unavailable)));
@@ -730,6 +759,11 @@ export class OpenWebView implements IWebViewPressTarget {
   public async judgeRequestAsync(request: IWebViewRequest): Promise<IWebViewRequestAnswer> {
     const guest = this.guest;
     const isRedirect = this.redirects.has(request.id);
+    if (this.pdfViewer.takesRequest(request, isRedirect)) {
+      if (Object.isNullOrUndefined(request.frame?.parent?.parent))
+        this.notePdf();
+      return { cancel: this.printGuard.isAgents };
+    }
     const isPage = request.resourceType === Resources.mainFrameResource;
     const isFrame = request.resourceType === Resources.subFrameResource;
     if (isPage && !isRedirect && request.url === Resources.processStartPage)
@@ -770,8 +804,11 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   public async judgeResponseAsync(request: IWebViewRequest): Promise<IWebViewResponseAnswer> {
+    if (WebViewPdfViewer.isOwnRequest(request))
+      return { cancel: false };
+    this.pdfViewer.noteResponse(request);
     const guest = this.guest;
-    const needsRule = request.resourceType === Resources.mainFrameResource && !Object.isNull(guest);
+    const needsRule = request.resourceType === Resources.mainFrameResource && !Object.isNull(guest) && !WebViewPdfViewer.isDocument(request);
     this.printGuard.endLeave(request.id);
     const ruled = needsRule ? this.printGuard.coversNextPageAsync(guest) : Promise.resolve(true);
     if (!await this.allowsResponseAsync(request, ruled))
@@ -1067,7 +1104,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.focus.reset();
   }
 
-  private relay(guest: IWebViewContents, call: number, method: string, params: JsonObject, finish: (answer: WebViewAnswered) => void): void {
+  private relay(guest: IWebViewContents, call: number, method: string, params: JsonObject, ended: AbortSignal, finish: (answer: WebViewAnswered) => void): void {
     const isInput = method.startsWith(Resources.inputDomainPrefix);
     const isPageCall = method !== Resources.insertTextMethod && method !== Resources.dispatchKeyEventMethod;
     const presses = this.countPresses(method, params);
@@ -1091,7 +1128,7 @@ export class OpenWebView implements IWebViewPressTarget {
       this.uncountedInputs += 1;
     if (isPageCall)
       this.startPageCall();
-    const sendAsync = (): Promise<unknown> => this.privacyGuard.absorbs(method) ? Promise.resolve({}) : this.sendRelayedAsync(guest, method, params);
+    const sendAsync = (): Promise<unknown> => this.privacyGuard.absorbs(method) ? Promise.resolve({}) : this.sendRelayedAsync(guest, method, params, ended);
     const sent = isPageCall ? this.holdFocusAsync(guest).then(sendAsync) : sendAsync();
     if (isInput) {
       const settle = this.untilReleased(() => this.settleInput(guest, press, release, isUncounted));
@@ -1110,7 +1147,7 @@ export class OpenWebView implements IWebViewPressTarget {
     const navigated = Promise.withResolvers<void>();
     this.navigationWaits.add(navigated.resolve);
     const pending = (): void => {
-      if (this.isBound(guest) && this.isNavigating && this.isRequested)
+      if (this.isBound(guest) && this.isLeaving)
         navigated.resolve();
     };
     void sent.then(pending, pending);
@@ -1168,6 +1205,15 @@ export class OpenWebView implements IWebViewPressTarget {
     this.isRequested = false;
   }
 
+  private get isLeaving(): boolean {
+    return this.isNavigating && this.isRequested;
+  }
+
+  private noteLeave(): void {
+    if (this.isLeaving)
+      this.frameTyping.noteLeave();
+  }
+
   private signalNavigation(): void {
     const waits = this.navigationWaits;
     this.navigationWaits = new Set();
@@ -1218,6 +1264,12 @@ export class OpenWebView implements IWebViewPressTarget {
       this.releaseWatchedKeysOf(guest);
       if (this.isBound(guest))
         this.dismissal.releaseKey();
+    });
+    guest.on(Resources.didNavigateEvent, () => {
+      if (!this.isBound(guest))
+        return;
+      this.isPdf = false;
+      this.isPdfHidden = false;
     });
     for (const name of [Resources.didStartLoadingEvent, Resources.didStopLoadingEvent, Resources.didNavigateEvent, Resources.didNavigateInPageEvent, Resources.pageTitleUpdatedEvent] as const)
       guest.on(name, () => {
@@ -1278,6 +1330,7 @@ export class OpenWebView implements IWebViewPressTarget {
       this.filtering.noteNavigation(guest);
       this.privacyGuard.noteNavigation(guest);
       this.endNavigation();
+      this.frameTyping.reset();
       this.noteShown(guest, guest.getURL());
       this.menu.clear();
       this.formGuard.noteDocument(guest.getURL());
@@ -1918,6 +1971,8 @@ export class OpenWebView implements IWebViewPressTarget {
   private judgeFrame(guest: IWebViewContents, navigation: IFrameNavigation): void {
     if (!this.isBound(guest))
       return navigation.preventDefault();
+    if (WebViewPdfViewer.allowsNavigation(navigation))
+      return;
     if (!navigation.isMainFrame && this.takesRefusedPage(navigation))
       return;
     const pressed = this.pressedLink;
@@ -1992,6 +2047,7 @@ export class OpenWebView implements IWebViewPressTarget {
     }
     if (this.isBound(guest) && navigation.isMainFrame && !navigation.isSameDocument) {
       this.isNavigating = true;
+      this.noteLeave();
       this.focus.noteStart(guest, navigation.url);
     }
     if (this.isBound(guest) && navigation.isMainFrame && !navigation.isSameDocument && OpenWebView.isSourceDocument(navigation.url))
@@ -2203,7 +2259,9 @@ export class OpenWebView implements IWebViewPressTarget {
     return Object.isNull(sent) ? this.uncountedInputs === 0 && this.pressOrder.hold(this, input) : !sent.takes(input);
   }
 
-  private sendRelayedAsync(guest: IWebViewContents, method: string, params: JsonObject): Promise<unknown> {
+  private sendRelayedAsync(guest: IWebViewContents, method: string, params: JsonObject, ended: AbortSignal): Promise<unknown> {
+    if (method === Resources.insertTextMethod || method === Resources.dispatchKeyEventMethod)
+      return this.frameTyping.sendAsync(guest, method, params, ended);
     const type = method === Resources.dispatchMouseEventMethod
       ? Resources.heldMouseTypes.find(t => Resources.mouseCommandTypes[t] === params[Resources.typeField])
       : undefined;
@@ -2286,8 +2344,20 @@ export class OpenWebView implements IWebViewPressTarget {
       [Resources.titleField]: guest.getTitle(),
       [Resources.isLoadingField]: guest.isLoading(),
       [Resources.canGoBackField]: guest.canGoBack(),
-      [Resources.canGoForwardField]: guest.canGoForward()
+      [Resources.canGoForwardField]: guest.canGoForward(),
+      ...this.isPdfHidden ? { [Resources.isPdfHiddenField]: true } : {}
     };
+  }
+
+  private notePdf(): void {
+    this.isPdf = true;
+    if (this.printGuard.isAgents)
+      this.hidePdf();
+  }
+
+  private hidePdf(): void {
+    this.isPdfHidden = true;
+    this.reportState();
   }
 
   private reportState(): void {
@@ -2326,6 +2396,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.printGuard.reset();
     this.formGuard.reset();
     this.frameSessions.reset();
+    this.frameTyping.reset();
     this.filtering.forgetScripts();
     this.releaseWatchedKeys();
     this.isAttached = false;
@@ -2390,6 +2461,7 @@ export class OpenWebView implements IWebViewPressTarget {
       if (Object.isString(loader))
         this.focus.noteLoader(loader);
       this.isRequested = true;
+      this.noteLeave();
       this.signalNavigation();
     }
   }
@@ -2629,17 +2701,12 @@ export class OpenWebView implements IWebViewPressTarget {
 
   private static async relayAsync(guest: IWebViewContents, method: string, params: JsonObject): Promise<unknown> {
     if (method === Resources.insertTextMethod) {
-      const text = params[Resources.textField];
-      if (!Object.isString(text))
-        throw new Error(Resources.webViewTextUnreadable);
-      await guest.insertText(text);
+      await guest.insertText(WebViewKeyInput.readTyped(params));
       return {};
     }
     if (method !== Resources.dispatchKeyEventMethod)
       return guest.debugger.sendCommand(method, params);
-    const events = WebViewKeyInput.read(params);
-    if (events.length === 0)
-      throw new Error(Resources.webViewKeyUnreadable);
+    const events = WebViewKeyInput.readPressed(params);
     OpenWebView.expectKeys(guest);
     for (const event of events)
       guest.sendInputEvent(event);

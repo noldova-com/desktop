@@ -39,7 +39,7 @@ export class WebViewEvent {
     [WebViewEventKind.Closed]: new Map(),
     [WebViewEventKind.State]: new Map([
       [Resources.addressField, WebViewEvent.TEXT], [Resources.titleField, WebViewEvent.TEXT], [Resources.isLoadingField, WebViewEvent.FLAG],
-      [Resources.canGoBackField, WebViewEvent.FLAG], [Resources.canGoForwardField, WebViewEvent.FLAG]
+      [Resources.canGoBackField, WebViewEvent.FLAG], [Resources.canGoForwardField, WebViewEvent.FLAG], [Resources.isPdfHiddenField, WebViewEvent.FLAG_OR_ABSENT]
     ]),
     [WebViewEventKind.LoadFailed]: new Map([[Resources.addressField, WebViewEvent.TEXT], [Resources.codeField, WebViewEvent.WHOLE], [Resources.descriptionField, WebViewEvent.TEXT]]),
     [WebViewEventKind.LinkPressed]: new Map([[Resources.addressField, WebViewEvent.TEXT]]),

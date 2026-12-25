@@ -38,6 +38,7 @@ import type { IWebViewMouseEvent } from "../../src/interfaces/i-web-view-mouse-e
 import type { IWebViewPermissionRequest } from "../../src/interfaces/i-web-view-permission-request.js";
 import type { IWebViewPointerEvent } from "../../src/interfaces/i-web-view-pointer-event.js";
 import type { IWebViewRequest } from "../../src/interfaces/i-web-view-request.js";
+import type { IWebViewResponseAnswer } from "../../src/interfaces/i-web-view-response-answer.js";
 import { FakeFormPage } from "../fixtures/fake-form-page.fixture.js";
 import { FakePopUpWindow } from "../fixtures/fake-pop-up-window.fixture.js";
 import { FakePreventableEvent } from "../fixtures/fake-preventable-event.fixture.js";
@@ -47,6 +48,7 @@ import { FakeWebViewFilterCaller } from "../fixtures/fake-web-view-filter-caller
 import { FakeWebViewFrame } from "../fixtures/fake-web-view-frame.fixture.js";
 import { FakeWebViewMenuFrame } from "../fixtures/fake-web-view-menu-frame.fixture.js";
 import { FakeWebViewSession } from "../fixtures/fake-web-view-session.fixture.js";
+import { FocusPathFixture } from "../fixtures/focus-path.fixture.js";
 import { HeldPage } from "../fixtures/held-page.fixture.js";
 import { SentDebuggerCommand } from "../fixtures/sent-debugger-command.fixture.js";
 import { WebViewMenuParamsFixture } from "../fixtures/web-view-menu-params.fixture.js";
@@ -258,6 +260,12 @@ export class OpenWebViewTests {
   });
   private static readonly SITE_USE: WebViewDeclaration = WebViewDeclaration.fromJson({ ...OpenWebViewTests.DECLARATION.toJson(), privacy: { siteUse: true } });
   private static readonly TEXT: WebViewDeclaration = WebViewDeclaration.fromJson({ methods: [{ name: "Input.insertText", parameters: { text: { required: true } } }] });
+  private static readonly FRAME_KEYS: WebViewDeclaration = WebViewDeclaration.fromJson({
+    methods: [
+      { name: "Input.dispatchKeyEvent", parameters: { type: {}, key: {}, code: {}, modifiers: {}, windowsVirtualKeyCode: {}, nativeVirtualKeyCode: {} } },
+      { name: "Input.insertText", parameters: { text: { required: true } } }
+    ]
+  });
   private static readonly SCREENSHOT: string = "Page.captureScreenshot";
   private static readonly MOUSE: string = "Input.dispatchMouseEvent";
   private static readonly FOCUS_EMULATION: string = "Emulation.setFocusEmulationEnabled";
@@ -839,6 +847,55 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async refusesAKeyWhoseNumberPastesWhateverItsName(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.FRAME_KEYS).startAsync();
+
+    const answer = await harness.open.sendAsync(8, "Input.dispatchKeyEvent", { type: "keyDown", key: "z", windowsVirtualKeyCode: 86, modifiers: 2 }, 1000);
+
+    Assert.areEqual("8 null ClipboardRefused", OpenWebViewTests.describe(answer));
+    Assert.areEqual(0, harness.contents.inputs.length);
+  }
+
+  @TestMethod
+  public async sendsARelayedKeyAndTextInTurnToTheFrameOfAnotherSiteThatHoldsThePagesFocus(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.FRAME_KEYS).startAsync();
+    const { debugger: target } = harness.contents;
+    target.receive("Target.attachedToTarget", { sessionId: "frame-1", targetInfo: { type: "iframe", targetId: "a" } });
+    FocusPathFixture.install(target, [{ nodeName: "IFRAME", frameId: "a" }]);
+
+    const answers = await Promise.all([
+      harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "rawKeyDown", key: "k", code: "KeyK", nativeVirtualKeyCode: 40 }, 1000),
+      harness.open.sendAsync(2, "Input.insertText", { text: 7 }, 1000),
+      harness.open.sendAsync(3, "Input.dispatchKeyEvent", { type: "keyUp", code: "KeyK" }, 1000),
+      harness.open.sendAsync(4, "Input.insertText", { text: "héllo" }, 1000)
+    ]);
+
+    Assert.areEqual("1 {} none|2 null Protocol|3 null Protocol|4 {} none", answers.map(t => OpenWebViewTests.describe(t)).join("|"));
+    Assert.areEqual("frame-1 Input.dispatchKeyEvent,frame-1 Input.insertText", target.framed.filter(t => t.includes(" Input.")).join(","));
+    Assert.areEqual(JSON.stringify([{ type: "rawKeyDown", key: "k", code: "KeyK" }, { text: "héllo" }]),
+      JSON.stringify(target.sent.filter(t => t.method.startsWith("Input.")).map(t => t.params)));
+    Assert.areEqual("0 0", `${harness.contents.inputs.length} ${harness.contents.texts.length}`);
+  }
+
+  @TestMethod
+  public async sendsARelayedKeyAndTextToThePageItselfWhileItsFocusIsInNoFrameOfAnotherSiteAndAfterThatFrameIsGone(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.FRAME_KEYS).startAsync();
+    const { debugger: target } = harness.contents;
+    target.receive("Target.attachedToTarget", { sessionId: "frame-1", targetInfo: { type: "iframe", targetId: "a" } });
+    FocusPathFixture.install(target, []);
+
+    await harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "rawKeyDown", key: "k", code: "KeyK" }, 1000);
+    await harness.open.sendAsync(2, "Input.insertText", { text: "a" }, 1000);
+    target.receive("Target.detachedFromTarget", { sessionId: "frame-1" });
+    target.sent.splice(0);
+    await harness.open.sendAsync(3, "Input.insertText", { text: "b" }, 1000);
+
+    Assert.areEqual("1 a,b", `${harness.contents.inputs.length} ${harness.contents.texts.join(",")}`);
+    Assert.isFalse(target.methods().includes("Page.getFrameTree"));
+    Assert.isFalse(target.framed.some(t => t.includes(" Input.")));
+  }
+
+  @TestMethod
   public async failsARelayedKeyItsPageCantTakeWithoutSendingAnything(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
 
@@ -1247,6 +1304,55 @@ export class OpenWebViewTests {
     Assert.areEqual("false,false", [await asked, open.permissions.answer("1", WebViewPermissionAnswer.Allow)].join(","));
     Assert.isTrue(harness.describe().includes("PermissionSettled {\"id\":\"1\"}"));
     Assert.areEqual(0, harness.permissions.all.length);
+  }
+
+  @TestMethod
+  public async givesNoAgentAViewWithAPdfThePersonChangedUntilItsViewerSaysItIsSavedAlsoWhenItDoesntAnswerInTime(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    const { contents, open } = harness;
+    let answer: Promise<unknown> = Promise.resolve({ result: { value: true } });
+    contents.debugger.replies.set("Runtime.evaluate", params => JSON.stringify(params).includes("noldovaIsUnsaved") ? answer : Promise.resolve({ result: {} }));
+    contents.debugger.receive("Target.attachedToTarget", { sessionId: "viewer" });
+    contents.debugger.receive("Page.frameNavigated", { frame: { id: "viewer", url: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html" } }, "viewer");
+    await OpenWebViewTests.drainAsync();
+
+    const isTaken = await open.setControlledAsync(true);
+    const reasons = [open.unsavedPdfReason];
+    const isGivenBack = await open.setControlledAsync(false);
+    reasons.push(open.unsavedPdfReason);
+    answer = Promise.withResolvers<unknown>().promise;
+    const asked = open.setControlledAsync(true);
+    await OpenWebViewTests.drainAsync();
+    harness.waits.elapse(2_000);
+    const isTakenLate = await asked;
+    reasons.push(open.unsavedPdfReason);
+    answer = Promise.resolve({ result: { value: false } });
+    const isTakenSaved = await open.setControlledAsync(true);
+    reasons.push(open.unsavedPdfReason);
+
+    Assert.areEqual("false,true,false,true", [isTaken, isGivenBack, isTakenLate, isTakenSaved].join(","));
+    Assert.areEqual(JSON.stringify([
+      "This PDF has changes the person hasn't saved. Ask them to save it first. If they already did, ask them to load the page again.", null,
+      "This PDF didn't answer in time, so it may hold changes the person hasn't saved. Try again, or ask them.", null
+    ]), JSON.stringify(reasons));
+    Assert.areEqual(1, harness.events.filter(t => t.kind === WebViewEventKind.Controlled).length);
+  }
+
+  @TestMethod
+  public async givesAnAgentAViewWhosePdfWentBeforeItAnswered(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    const { contents, open } = harness;
+    const never = Promise.withResolvers<unknown>().promise;
+    contents.debugger.replies.set("Runtime.evaluate", params => JSON.stringify(params).includes("noldovaIsUnsaved") ? never : Promise.resolve({ result: {} }));
+    contents.debugger.receive("Page.frameNavigated", { frame: { id: "viewer", url: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html" } }, "viewer");
+
+    const asked = open.setControlledAsync(true);
+    await OpenWebViewTests.drainAsync();
+    contents.debugger.receive("Target.detachedFromTarget", { sessionId: "viewer" });
+    harness.waits.elapse(2_000);
+
+    Assert.isTrue(await asked);
+    Assert.isNull(open.unsavedPdfReason);
   }
 
   @TestMethod
@@ -2891,6 +2997,54 @@ export class OpenWebViewTests {
     Assert.areEqual("false,true,true,true,true,false,true,true,true,false,true",
       [shown, again, inOther, fromParent, afterParent, onward, afterOnward, otherPage, afterOtherPage, afterSameDocument, afterNextPage].join(","));
     Assert.areEqual(6, new Set([first, second, third, fourth, fifth, sixth]).size);
+  }
+
+  @TestMethod
+  public async letsTheEnginesPdfViewerInBelowAPdfButNotWhenAPageAsksOrAnAgentControlsTheView(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    harness.open.setAllowedOrigins(["https://example.com"]);
+    const viewer = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai";
+    const document = new FakeWebViewFrame(1, "https://example.com");
+    const shown = new FakeWebViewFrame(2, viewer, document);
+    const answer = (id: number): Promise<IWebViewResponseAnswer> => harness.open.judgeResponseAsync({
+      id, url: "https://example.com/a.pdf", resourceType: "mainFrame", frame: document, statusCode: 200, responseHeaders: { "Content-Type": ["application/pdf"] }
+    });
+    const page: IWebViewRequest = { id: 2, url: `${viewer}/index.html`, resourceType: "subFrame", frame: new FakeWebViewFrame(2, "https://example.com", document) };
+
+    const early = await OpenWebViewTests.allowsAsync(harness.open, page);
+    await answer(1);
+    const first = await OpenWebViewTests.allowsAsync(harness.open, page);
+    const again = await OpenWebViewTests.allowsAsync(harness.open, page);
+    const got = await harness.open.judgeResponseAsync(page);
+    const isContentStopped = harness.contents.navigateFrame(`${viewer}/7c0ab6e2`, false, new FakeWebViewFrame(3, "https://example.com", shown), shown);
+    const isPagesStopped = harness.contents.navigateFrame(page.url, false, new FakeWebViewFrame(4, "https://example.com", document), document);
+    const before = harness.describe();
+    await harness.open.setControlledAsync(true);
+    await harness.open.setControlledAsync(true);
+    const taken = harness.describe().slice(before.length);
+    harness.contents.show("https://example.com/framed");
+    const shownAgain = harness.describe().slice(before.length + taken.length);
+    const reported = harness.describe();
+    const frame = new FakeWebViewFrame(5, "https://example.com", document);
+    await harness.open.judgeResponseAsync({
+      id: 4, url: "https://example.com/a.pdf", resourceType: "subFrame", frame, statusCode: 200, responseHeaders: { "Content-Type": ["application/pdf"] }
+    });
+    const isFramedAllowed = await OpenWebViewTests.allowsAsync(harness.open, { ...page, frame: new FakeWebViewFrame(6, "https://example.com", frame) });
+    const framed = harness.describe().slice(reported.length);
+    await answer(3);
+    const isAgentsAllowed = await OpenWebViewTests.allowsAsync(harness.open, page);
+    const hidden = harness.describe().slice(reported.length);
+
+    Assert.areEqual(2, taken.split("\"isPdfHidden\":true}").length);
+    Assert.isTrue(taken.startsWith("|State "));
+    Assert.isTrue(shownAgain.startsWith("|State ") && !shownAgain.includes("isPdfHidden"));
+    Assert.isFalse(isFramedAllowed);
+    Assert.areEqual(String.empty, framed);
+    Assert.isTrue(hidden.startsWith("|State ") && hidden.endsWith(",\"isPdfHidden\":true}"));
+    Assert.areEqual("false,true,false", [early, first, again].join(","));
+    Assert.areEqual("{\"cancel\":false}", JSON.stringify(got));
+    Assert.areEqual("false,true", [isContentStopped, isPagesStopped].join(","));
+    Assert.isFalse(isAgentsAllowed);
   }
 
   @TestMethod
@@ -5203,7 +5357,9 @@ export class OpenWebViewTests {
     const { cancel, responseHeaders } = await harness.open.judgeResponseAsync(response);
     const bare = await harness.open.judgeResponseAsync({ ...OpenWebViewTests.CUT_PAGE, resourceType, ip: "93.184.216.34", statusCode: 200 });
     const refused = await harness.open.judgeResponseAsync({ ...response, ip: "10.0.0.5" });
+    const document = await harness.open.judgeResponseAsync({ ...response, responseHeaders: { "Content-Type": ["application/pdf"] } });
 
+    Assert.areEqual("{\"cancel\":false}", JSON.stringify(document));
     const isChanged = expected.includes("responseHeaders");
     Assert.areEqual(expected, JSON.stringify({ cancel, ...Object.isUndefined(responseHeaders) ? {} : { responseHeaders: Object.keys(responseHeaders) } }));
     Assert.areEqual(isChanged, !Object.isUndefined(bare.responseHeaders));

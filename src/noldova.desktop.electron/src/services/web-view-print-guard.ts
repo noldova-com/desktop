@@ -39,9 +39,9 @@ export class WebViewPrintGuard {
     this.install(guest, new WebViewPrintJudge(), null);
   }
 
-  public startFrame(guest: IWebViewContents, session: string, page: string): void {
+  public startFrame(guest: IWebViewContents, session: string, page: string, isInPdf: boolean = false): void {
     if (this.guest === guest)
-      this.install(guest, new WebViewPrintJudge(WebViewSite.hostOf(page), WebViewSite.suffixOf(page)), session);
+      this.install(guest, new WebViewPrintJudge(WebViewSite.hostOf(page), WebViewSite.suffixOf(page), isInPdf), session);
   }
 
   public endFrame(session: string): void {
@@ -85,7 +85,7 @@ export class WebViewPrintGuard {
       this.mark(isControlled);
     if (Object.isNull(guest))
       return true;
-    const asked = [...this.judges.values()];
+    const asked = [...this.judges.values()].filter(t => !t.isInPdf);
     await this.settleJudgesAsync(asked, this.judges.get(null));
     if (!isControlled)
       return true;
@@ -106,7 +106,7 @@ export class WebViewPrintGuard {
     const guest = this.guest;
     if (Object.isNull(guest))
       return;
-    for (const [session, judge] of this.judges)
+    for (const [session, judge] of [...this.judges].filter(([, t]) => !t.isInPdf))
       this.renew(guest, judge, session);
   }
 

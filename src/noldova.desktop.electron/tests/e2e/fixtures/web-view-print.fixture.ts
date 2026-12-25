@@ -15,6 +15,7 @@ import { type JSHandle, expect } from "@playwright/test";
 import { ServerNotListeningException } from "../exceptions/server-not-listening.exception.ts";
 import type { MainProcessFixture } from "./main-process.fixture.ts";
 import { PageBridgeFixture } from "./page-bridge.fixture.ts";
+import { PdfDocument } from "./pdf-document.ts";
 import { WebViewMenuFixture } from "./web-view-menu.fixture.ts";
 
 export class WebViewPrintFixture {
@@ -56,12 +57,15 @@ export class WebViewPrintFixture {
     }, isOnlyOfFrames);
   }
 
-  public static async openAsync(mainProcess: MainProcessFixture): Promise<WebViewPrintFixture> {
-    const menus = await WebViewMenuFixture.openAsync(mainProcess);
+  public static async openAsync(mainProcess: MainProcessFixture, command?: string): Promise<WebViewPrintFixture> {
+    const menus = await WebViewMenuFixture.openAsync(mainProcess, command);
     const held: ServerResponse[] = [];
     const server = createServer((request, response) => {
+      const document = PdfDocument.find(request.url);
       if (request.url === "/held.png" || request.url === WebViewPrintFixture.HELD_PATH)
         held.push(response);
+      else if (!Object.isNull(document))
+        response.writeHead(200, { "Content-Type": "application/pdf" }).end(document);
       else
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", ...request.url === WebViewPrintFixture.OPEN_PATH ? {} : { "Content-Security-Policy": WebViewPrintFixture.POLICY } })
           .end(WebViewPrintFixture.createPage(request.url ?? String.empty, request.headers.host ?? String.empty));
@@ -107,7 +111,7 @@ export class WebViewPrintFixture {
       void guest.mainFrame.executeJavaScript(`void (location.href = ${JSON.stringify(address)})`).catch(() => undefined);
       await loaded;
     }, [`${origin}${path}`, state === "complete"] as const);
-    await expect.poll(() => this.menus.readAsync("`${location.pathname} ${document.readyState}`")).toBe(`${path} ${state}`);
+    await expect.poll(() => this.menus.readAsync("`${location.pathname}${location.hash} ${document.readyState}`")).toBe(`${path} ${state}`);
   }
 
   public async addOtherFrameAsync(): Promise<string> {
@@ -253,6 +257,14 @@ export class WebViewPrintFixture {
 
   public readRefusedRequestsAsync(): Promise<readonly string[]> {
     return this.menus.readRefusedRequestsAsync();
+  }
+
+  public readDetailsAsync(kind: string): Promise<readonly string[]> {
+    return this.menus.readDetailsAsync(kind);
+  }
+
+  public isPdfHiddenAsync(): Promise<boolean> {
+    return this.menus.isPdfHiddenAsync();
   }
 
   public async readRuntimeEventsAsync(): Promise<string> {

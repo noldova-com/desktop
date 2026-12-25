@@ -11,6 +11,7 @@ import type { WebViewPrintAsk } from "./web-view-print-ask.js";
 export class WebViewPrintJudge {
   public readonly host: string | null;
   public readonly suffix: string | null;
+  public readonly isInPdf: boolean;
   public readonly asks: Set<WebViewPrintAsk> = new Set();
   public script: Promise<string | null> = Promise.resolve(null);
   public wrapper: Promise<string | null | undefined> = Promise.resolve(undefined);
@@ -22,8 +23,9 @@ export class WebViewPrintJudge {
   public hasEarlier: boolean = false;
   public hasRunUnconfirmed: boolean = false;
 
-  public constructor(host: string | null = null, suffix: string | null = null) {
+  public constructor(host: string | null = null, suffix: string | null = null, isInPdf: boolean = false) {
     this.host = host;
     this.suffix = suffix;
+    this.isInPdf = isInPdf;
   }
 }

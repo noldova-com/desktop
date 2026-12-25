@@ -7,7 +7,7 @@
  */
 
 import { setImmediate as yieldTurn } from "node:timers/promises";
-import { runInNewContext } from "node:vm";
+import { type Context, createContext, runInContext, runInNewContext } from "node:vm";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -465,6 +465,132 @@ export class WebViewPrintGuardTests {
 
     Assert.areEqual(isRefused, !isAllowed);
     Assert.areEqual(isRefused ? Resources.printRefusedText : String.empty, texts.join("|"));
+  }
+
+  @TestMethod
+  @TestData("chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai", true, true)
+  @TestData("chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai", false, false)
+  @TestData("https://www.example.com", true, false)
+  public putsThePdfViewerAwayOnceAnAgentControlsThePage(origin: string, isControlled: boolean, isAway: boolean): void {
+    let count = 0;
+    const document = Object.assign(new EventTarget(), { documentElement: { remove: (): void => void (count += 1) } });
+    const page = createContext({ document, origin, console, EventTarget, Event, URL });
+
+    runInContext(Resources.formatPrintJudgeScript("key-1", false, null, null), page);
+    const before = count;
+    runInContext(Resources.formatPrintJudgeScript("key-1", isControlled, null, null), page);
+
+    Assert.areEqual(0, before);
+    Assert.areEqual(isAway ? 1 : 0, count);
+  }
+
+  @TestMethod
+  public takesAPdfViewerThatHasNoDocumentYet(): void {
+    const page = createContext({
+      document: Object.assign(new EventTarget(), { documentElement: null }), origin: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai", console, EventTarget, Event, URL
+    });
+
+    runInContext(Resources.formatPrintJudgeScript("key-1", true, null, null), page);
+
+    Assert.areEqual("true", String(runInContext("noldovaPrintRule.isControlled", page)));
+  }
+
+  @TestMethod
+  @TestData(true, "|open https://example.com/ _blank noopener")
+  @TestData(false, "")
+  public async savesWhatThePdfViewerWritesAsADownloadAndOpensItsNewTabsAsAPageDoes(hasTabs: boolean, opened: string): Promise<void> {
+    const steps: string[] = [];
+    const chrome: Record<string, object> = {};
+    const link = { href: String.empty, download: String.empty, click: (): void => void steps.push(`click ${link.download} ${link.href}`) };
+    const page: Context = createContext({
+      origin: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai", document: { createElement: () => link }, chrome,
+      addEventListener: (name: string, listener: () => void) => page[name] = listener,
+      open: (...values: readonly string[]) => steps.push(`open ${values.join(" ")}`),
+      Blob: class {
+        public readonly text: string;
+
+        public constructor(parts: readonly string[]) {
+          this.text = parts.join("+");
+        }
+
+        public arrayBuffer(): Promise<ArrayBuffer> {
+          return new Blob([this.text]).arrayBuffer();
+        }
+      },
+      TextDecoder, TextEncoder, crypto,
+      URL: { createObjectURL: (t: { readonly text: string }) => `blob:${t.text}`, revokeObjectURL: (t: string) => steps.push(`revoke ${t}`) }
+    });
+
+    runInContext(Resources.formatPdfViewerScript(), page);
+    await runInContext(`(async () => {
+      const file = await (await showSaveFilePicker({ suggestedName: "form.pdf" })).createWritable();
+      await file.write("one");
+      await file.write("two");
+      await file.close();
+      await (await showSaveFilePicker({ suggestedName: "unwritten.pdf" })).createWritable();
+    })()`, page);
+    if (hasTabs)
+      chrome["tabs"] = {};
+    runInContext("load(); chrome.tabs?.create({ url: \"https://example.com/\", active: true })", page);
+
+    Assert.areEqual(`click form.pdf blob:one+two|revoke blob:one+two${opened}`, steps.join("|"));
+  }
+
+  @TestMethod
+  public async tellsAPdfsUnsavedChangesFromASavedPdfByItsContentWithoutItsIdentifier(): Promise<void> {
+    const controller = {
+      text: "form /ID[<01><02>] end",
+      getSelectedText: () => {
+        steps.shift()?.();
+        return Promise.resolve();
+      },
+      save: () => Promise.resolve({ dataToSave: new TextEncoder().encode(controller.text) })
+    };
+    const viewer = { documentDimensions: null, formFieldFocus_: "text", hasEdits_: false, hasUnsavedEdits_: false, pluginController_: controller };
+    const steps: (() => void)[] = [];
+    const shown: (typeof viewer | null)[] = [null];
+    const page = createContext({
+      origin: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai", addEventListener: () => undefined, Blob, TextDecoder, TextEncoder, crypto,
+      document: { querySelector: () => shown.at(-1), createElement: () => ({ click: () => undefined }) },
+      URL: { createObjectURL: () => "blob:1", revokeObjectURL: () => undefined }
+    });
+    const answers: string[] = [];
+    const ask = async (): Promise<unknown> => answers.push(String(await runInContext(Resources.unsavedPdfExpression, page)));
+    runInContext(Resources.formatPdfViewerScript(), page);
+
+    await ask();
+    shown.push(viewer);
+    await ask();
+    Object.assign(viewer, { documentDimensions: {} });
+    await ask();
+    viewer.formFieldFocus_ = "none";
+    await ask();
+    steps.push(() => viewer.hasUnsavedEdits_ = true);
+    await ask();
+    Object.assign(viewer, { hasEdits_: true, hasUnsavedEdits_: false });
+    await ask();
+    await runInContext(`(async () => {
+      const file = await (await showSaveFilePicker({ suggestedName: "form.pdf" })).createWritable();
+      await file.write("form /ID[(a\\\\)]b)<03>] end");
+      await file.close();
+    })()`, page);
+    await ask();
+    controller.text = "other /ID[<01><04>] end";
+    await ask();
+    controller.text = "form /ID[<01><05>] end";
+    viewer.hasUnsavedEdits_ = true;
+    await ask();
+
+    Assert.areEqual("false,false,true,false,true,true,false,true,true", answers.join(","));
+  }
+
+  @TestMethod
+  public leavesThePickerOfEveryOtherPageAlone(): void {
+    const page = createContext({ origin: "https://example.com", showSaveFilePicker: "engine's" });
+
+    runInContext(Resources.formatPdfViewerScript(), page);
+
+    Assert.areEqual("engine's", runInContext("showSaveFilePicker", page));
   }
 
   private rules(): string {

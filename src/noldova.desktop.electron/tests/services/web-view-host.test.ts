@@ -1161,6 +1161,21 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async tellsARuntimePartThatAPdfWithUnsavedChangesTakesNoAgent(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const launcher = new FakeRuntimeLauncher(connection);
+    const [electron] = await WebViewHostTests.startWithAsync(launcher);
+    await WebViewHostTests.openAsync(electron);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    contents.debugger.replies.set("Runtime.evaluate", () => Promise.resolve({ result: { value: true } }));
+    contents.debugger.receive("Page.frameNavigated", { frame: { id: "viewer", url: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html" } }, "viewer");
+
+    const answer = await this.commandAsync(launcher, connection, WebViewAction.SetControlled, "1", true);
+
+    Assert.areEqual("{\"kind\":\"UnsavedPdf\",\"message\":\"This PDF has changes the person hasn't saved. Ask them to save it first. If they already did, ask them to load the page again.\"}", JSON.stringify(answer["failure"]));
+  }
+
+  @TestMethod
   public async tellsARuntimePartThatAPageWithTheCameraTakesNoAgent(): Promise<void> {
     await WebViewHostTests.runWithProfilesAsync(async fake => {
       const connection = new FakeRuntimeConnection();
