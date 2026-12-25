@@ -47,7 +47,8 @@ const host = "127.0.0.1";
 const stillPage = "<!doctype html><title>Still</title><body style=\"margin:0;background:rgb(32,96,160);color:white;font:48px sans-serif\">"
   + "<p style=\"margin:24px\">Still</p></body>";
 const stillStyle = "*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; "
-  + "scroll-behavior: auto !important; scrollbar-width: none !important; }";
+  + "scroll-behavior: auto !important; scrollbar-width: none !important; } "
+  + "[data-fixture-content^=notes-wrapping] { display: none !important; }";
 const pageKey = "document/pages.page/1";
 const noteKey = "document/notes.note/2";
 const lazyKey = "document/notes.note/1";
