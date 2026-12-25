@@ -113,19 +113,19 @@ export class WebViewFormsFixture {
     const [file] = await this.sessions.listAsync();
     if (Object.isUndefined(file))
       return String.empty;
-    return this.mainProcess.application.evaluate(({ app, safeStorage }, name) => {
+    return this.mainProcess.application.evaluate(async ({ app, safeStorage }, name) => {
       const { readFileSync } = process.getBuiltinModule("node:fs");
       const { join } = process.getBuiltinModule("node:path");
-      return safeStorage.decryptString(readFileSync(join(app.getPath("sessionData"), "Partitions", name)));
+      return (await safeStorage.decryptStringAsync(readFileSync(join(app.getPath("sessionData"), "Partitions", name)))).result;
     }, file).catch(() => String.empty);
   }
 
   public async writeFileAsync(text: string): Promise<void> {
     const [file = String.empty] = await this.sessions.listAsync();
-    await this.mainProcess.application.evaluate(({ app, safeStorage }, [name, content]) => {
+    await this.mainProcess.application.evaluate(async ({ app, safeStorage }, [name, content]) => {
       const { writeFileSync } = process.getBuiltinModule("node:fs");
       const { join } = process.getBuiltinModule("node:path");
-      writeFileSync(join(app.getPath("sessionData"), "Partitions", name), safeStorage.encryptString(content));
+      writeFileSync(join(app.getPath("sessionData"), "Partitions", name), await safeStorage.encryptStringAsync(content));
     }, [file, text] as const);
   }
 

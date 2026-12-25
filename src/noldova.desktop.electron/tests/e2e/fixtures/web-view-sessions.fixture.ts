@@ -77,14 +77,14 @@ export class WebViewSessionsFixture {
       return;
     await this.mainProcess.prepareStartsAsync(t => t.evaluate(({ safeStorage }) => {
       const mark = "stand-in:";
-      safeStorage.isEncryptionAvailable = () => true;
+      safeStorage.isAsyncEncryptionAvailable = () => Promise.resolve(true);
       safeStorage.getSelectedStorageBackend = () => "gnome_libsecret";
-      safeStorage.encryptString = text => Buffer.from(mark + Buffer.from(text).toString("base64"));
-      safeStorage.decryptString = sealed => {
+      safeStorage.encryptStringAsync = text => Promise.resolve(Buffer.from(mark + Buffer.from(text).toString("base64")));
+      safeStorage.decryptStringAsync = sealed => {
         const text = sealed.toString();
         if (!text.startsWith(mark))
-          throw new Error("The stand-in store didn't write this.");
-        return Buffer.from(text.slice(mark.length), "base64").toString();
+          return Promise.reject(new Error("The stand-in store didn't write this."));
+        return Promise.resolve({ result: Buffer.from(text.slice(mark.length), "base64").toString(), shouldReEncrypt: false });
       };
     }));
   }
