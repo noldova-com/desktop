@@ -31,6 +31,32 @@ export class PageLanguagesTests {
     Assert.areEqual("unset", PageLanguagesTests.read(platform, listed));
   }
 
+  @TestMethod
+  @TestData(null)
+  @TestData("")
+  @TestData("c")
+  public givesAStartedAppItsEarlierValueBack(earlier: string | null): void {
+    const app = new FakeApplicationHost(true, false);
+    app.systemLanguages = ["c"];
+    const environment: NodeJS.ProcessEnv = Object.isNull(earlier) ? { KEPT: "yes" } : { KEPT: "yes", LANGUAGE: earlier };
+    PageLanguages.name(app, "linux", environment);
+
+    PageLanguages.restore(environment);
+
+    Assert.areEqual(JSON.stringify(Object.isNull(earlier) || earlier.length === 0 ? { KEPT: "yes" } : { KEPT: "yes", LANGUAGE: earlier }), JSON.stringify(environment));
+  }
+
+  @TestMethod
+  public keepsALanguageSetSinceAndOneTheAppNeverSet(): void {
+    const changed: NodeJS.ProcessEnv = { LANGUAGE: "de", NOLDOVA_DESKTOP_EARLIER_LANGUAGE: "" };
+    const own: NodeJS.ProcessEnv = { LANGUAGE: "en_US" };
+
+    PageLanguages.restore(changed);
+    PageLanguages.restore(own);
+
+    Assert.areEqual(JSON.stringify([{ LANGUAGE: "de" }, { LANGUAGE: "en_US" }]), JSON.stringify([changed, own]));
+  }
+
   private static read(platform: string, listed: string): string {
     const app = new FakeApplicationHost(true, false);
     app.systemLanguages = listed.split(",").filter(t => t.length > 0);

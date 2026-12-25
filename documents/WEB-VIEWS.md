@@ -687,7 +687,8 @@ A module whose `webViews.json` has `"browser": { "name": "SampleBrowser", "versi
 `navigator.languages` holds the app's language and then the system's preferred ones, in pages, frames and workers alike.
 On Linux, where the system names no language, as with the locale `C.UTF-8`, `C` or `POSIX`, a page gets `en-US` and `en`, as in other Chromium browsers.
 The engine would list such a locale as a language, such as `c`, so the main process sets `LANGUAGE` to `en_US` for itself then, once its launch settings hold the environment for the runtime.
-A stated limit: a locale with a modifier, such as `sr_RS@latin`, still adds `sr-RS@latin` beside `sr-RS` and `sr`.
+It keeps the earlier value in `NOLDOVA_DESKTOP_EARLIER_LANGUAGE`, and an app started from it, such as after an update, puts that value back before its own launch settings, so the runtime and the terminals never get the change.
+A stated limit: a locale with a modifier, such as `sr_RS@latin`, `de_DE@euro` or `ca_ES@valencia`, still adds a name that is no language tag, such as `sr-RS@latin`, beside `sr-RS` and `sr` (#1341).
 
 The client hints, `Sec-CH-UA` and the headers beside it and `navigator.userAgentData`, come from the engine and are the same with and without a named browser, as measured on Linux, macOS and Windows with Chromium 156:
 

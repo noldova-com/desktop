@@ -1208,6 +1208,7 @@ export class Resources {
   public static readonly languageTagPattern: RegExp = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/;
   public static readonly languageVariable: string = "LANGUAGE";
   public static readonly unnamedLanguage: string = "en_US";
+  public static readonly earlierLanguageVariable: string = "NOLDOVA_DESKTOP_EARLIER_LANGUAGE";
   public static readonly dictionaryFilePattern: RegExp = /^[A-Za-z0-9-]+\.bdic$/;
   public static readonly dictionaryWordPattern: RegExp = /^\S{1,100}$/u;
   public static readonly urlSeparator: string = "/";
