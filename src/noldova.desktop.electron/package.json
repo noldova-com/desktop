@@ -38,10 +38,10 @@
     "tldts": "7.6.8"
   },
   "peerDependencies": {
-    "@noldova/context.core": ">=0.0.20 <0.1.0",
-    "@noldova/context.exceptions": ">=0.0.20 <0.1.0",
-    "@noldova/context.json": ">=0.0.20 <0.1.0",
-    "@noldova/context.text": ">=0.0.20 <0.1.0",
+    "@noldova/context.core": ">=0.0.21 <0.1.0",
+    "@noldova/context.exceptions": ">=0.0.21 <0.1.0",
+    "@noldova/context.json": ">=0.0.21 <0.1.0",
+    "@noldova/context.text": ">=0.0.21 <0.1.0",
     "@types/node": ">=26.6.6 <27.0.0",
     "electron": "44.13.3"
   },
