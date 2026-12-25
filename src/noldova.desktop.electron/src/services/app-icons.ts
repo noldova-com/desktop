@@ -16,20 +16,19 @@ import { Resources } from "../resources.js";
 export class AppIcons {
   private readonly folder: string;
   private readonly platform: string;
-  private readonly theme: IThemeHost;
   private readonly files: ReadonlySet<string>;
-  private isDesktopDark: boolean;
+
+  public readonly theme: IThemeHost;
 
   public constructor(folder: string, platform: string, theme: IThemeHost, files: ReadonlySet<string>) {
     this.folder = folder;
     this.platform = platform;
     this.theme = theme;
     this.files = files;
-    this.isDesktopDark = theme.shouldUseDarkColors;
   }
 
   public get isMenuDark(): boolean {
-    return this.platform === Resources.windowsPlatform ? this.theme.shouldUseDarkColors : this.platform !== Resources.macPlatform && this.readDesktopDark();
+    return this.platform !== Resources.macPlatform && this.theme.shouldUseDarkColors;
   }
 
   public get window(): string {
@@ -59,13 +58,7 @@ export class AppIcons {
   }
 
   private themed(dark: string, light: string): string {
-    const isDark = this.platform === Resources.windowsPlatform ? this.theme.shouldUseDarkColorsForSystemIntegratedUI : this.readDesktopDark();
+    const isDark = this.platform === Resources.windowsPlatform ? this.theme.shouldUseDarkColorsForSystemIntegratedUI : this.theme.shouldUseDarkColors;
     return isDark || !this.files.has(light) ? dark : light;
-  }
-
-  private readDesktopDark(): boolean {
-    if (this.theme.themeSource === Resources.systemThemeSource)
-      this.isDesktopDark = this.theme.shouldUseDarkColors;
-    return this.isDesktopDark;
   }
 }

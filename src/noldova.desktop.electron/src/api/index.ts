@@ -213,6 +213,7 @@ export { MainProcessLog } from "../services/main-process-log.js";
 export { MainProcessRecord } from "../services/main-process-record.js";
 export { DetachedStart } from "../services/detached-start.js";
 export { DeviceFileStore } from "../services/device-file-store.js";
+export { DesktopTheme } from "../services/desktop-theme.js";
 export { DeviceIdentity } from "../services/device-identity.js";
 export { DeviceState } from "../services/device-state.js";
 export { FeedProvider } from "../services/feed-provider.js";

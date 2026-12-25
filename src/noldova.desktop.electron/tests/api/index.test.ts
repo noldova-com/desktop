@@ -47,6 +47,7 @@ export class MainProcessApiTests {
         "DetachedStartRequest",
         "DailyCheckMark",
         "DeviceFileStore",
+        "DesktopTheme",
         "DeviceIdentity",
         "DeviceIdentityException",
         "DeviceState",

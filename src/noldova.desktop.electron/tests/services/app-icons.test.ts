@@ -8,10 +8,13 @@
 
 import { join } from "node:path";
 
+import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
+import { Condition } from "../fixtures/condition.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
+import { FakeDeviceFiles } from "../fixtures/fake-device-files.fixture.js";
 import { FakeDockHost } from "../fixtures/fake-dock-host.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 
@@ -55,18 +58,23 @@ export class AppIconsTests {
   }
 
   @TestMethod
-  public async keepsItsIconOnTheLinuxDesktopsOwnLookWhileTheAppChoosesAnotherForItsPages(): Promise<void> {
+  public async takesItsIconFromTheLinuxDesktopsOwnLookWhenItStartsInALookOfTheAppsOwn(): Promise<void> {
     await MainProcessStartFixture.withIconsAsync(AppIconsTests.LIGHT_ICONS, async (icons, moduleUrl) => {
       const electron = new FakeElectron();
-      const window = MainProcessStartFixture.firstWindow(await MainProcessStartFixture.startReadyAsync("linux", undefined, electron, undefined, undefined, undefined, moduleUrl));
-
       electron.theme.update(false, false);
-      electron.theme.themeSource = "dark";
-      electron.theme.update(true, true);
-      electron.theme.themeSource = "system";
-      electron.theme.update(true, true);
+      const process = new FakeMainProcessEnvironment("linux");
+      const looks = ["(<<uint32 1>>,)\n", "(<<uint32 0>>,)\n"];
+      process.programs.answers = (_file, programArguments) => programArguments.includes("color-scheme") ? Promise.resolve(looks.shift() ?? String.empty) : null;
+      const files = new FakeDeviceFiles();
+      files.appearance.kept = { "desktop.mode": "Dark" };
 
-      Assert.areEqual(JSON.stringify(["icon-light-512.png", "icon-light-512.png", "icon-dark-512.png"].map(t => join(icons, t))), JSON.stringify(window.icons));
+      const window = MainProcessStartFixture.firstWindow(await MainProcessStartFixture.startReadyAsync("linux", undefined, electron, undefined, process, files, moduleUrl));
+      const started = window.icons.at(-1) ?? window.options.icon;
+      process.programs.starts.find(t => t.programArguments.includes("org.freedesktop.portal.Desktop"))?.onOutput("SettingChanged");
+      await Condition.waitAsync(() => window.icons.at(-1) === join(icons, "icon-light-512.png"));
+
+      Assert.areEqual("dark", electron.theme.themeSource);
+      Assert.areEqual(join(icons, "icon-dark-512.png"), started);
     });
   }
 
