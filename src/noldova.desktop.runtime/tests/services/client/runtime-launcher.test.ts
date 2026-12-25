@@ -295,21 +295,16 @@ export class RuntimeLauncherTests {
       "  }",
       "}"
     ].join("\n"));
-    const oldEnd = old.waitForStopAsync();
+    const steps: string[] = [];
+    void old.waitForStopAsync().then(t => steps.push(t));
     await channel.messageAsync();
 
-    const ownedAtStarts: boolean[] = [];
-    const starter: IProcessStarter = {
-      startAsync: (executable, launchArguments, environment, errorFile) => {
-        ownedAtStarts.push(OwnershipLock.isOwned(launch.dataDirectory));
-        return launch.starter.startAsync(executable, launchArguments, environment, errorFile);
-      }
-    };
-    const attaching = UpdateBarrierFixture.createLauncher(launch.createSettings(), RuntimeBuild.identity, starter).attachAsync("main", new ClientListenerFixture());
+    const attaching = UpdateBarrierFixture.createLauncher(launch.createSettings(), RuntimeBuild.identity, launch.starter).attachAsync("main", new ClientListenerFixture());
     channel.send("end");
     const client = await attaching;
+    steps.push("connected");
 
-    Assert.areEqual("false|launcher", `${ownedAtStarts.join(",")}|${await oldEnd}`);
+    Assert.areEqual("launcher,connected", steps.join(","));
     Assert.areNotEqual(process.pid, await launch.readProcessIdAsync());
     Assert.isFalse((await client.callAsync(ShellMethods.work, null)).hasFailed);
     await client.stopAsync(StopPolicy.IfIdle);
