@@ -47,15 +47,18 @@ test.describe("a local address in a browser app", () => {
   });
 
   test("gets nothing from the page that is being left for it", async ({ local }) => {
+    const asked: string[] = [];
     for (let round = 0; round < 5; round++) {
       await local.openForPersonAsync(`${local.siteOrigin}/leave`);
       await expect(local.view).toHaveText("Site");
       await local.openForPersonAsync(`${local.routerOrigin}/home`);
       await expect(local.view).toHaveText("Router");
       await expect.poll(() => parts.filter(t => !local.readAsked().includes(t)), `The parts missing in round ${round}.`).toEqual([]);
+      await expect.poll(() => local.runAsync("document.readyState"), `The page of round ${round} has loaded with its frame.`).toBe("complete");
+      asked.push(...local.takeAsked());
     }
 
-    expect(local.takeAsked().filter(t => t.startsWith("/leave"))).toEqual([]);
+    expect([...asked, ...local.takeAsked()].filter(t => t.startsWith("/leave"))).toEqual([]);
   });
 
   test("stays out of reach of another site's page, which the person's Back still leaves for it", async ({ local }) => {

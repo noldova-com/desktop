@@ -83,7 +83,7 @@ export class MainProcessTests {
     electron.app.isReady = true;
     await started;
 
-    const beforeReady = ["setPath userData", "appendSwitch enable-features", "appendSwitch disable-blink-features", "requestSingleInstanceLock", "enableSandbox"];
+    const beforeReady = ["setPath userData", "appendSwitch enable-features", "appendSwitch disable-features", "appendSwitch disable-blink-features", "requestSingleInstanceLock", "enableSandbox"];
     Assert.areEqual(JSON.stringify(beforeReady),
       JSON.stringify(electron.app.calls.map(t => t.split(" ").slice(0, 2).join(" ")).filter(t => beforeReady.includes(t))));
     Assert.areEqual(2, electron.protocol.schemes.length);
@@ -98,7 +98,7 @@ export class MainProcessTests {
     await electron.app.becomeReadyAsync();
 
     Assert.areEqual(
-      JSON.stringify(["setName Noldova Desktop Sample", "appendSwitch disable-blink-features WebBluetooth", "requestSingleInstanceLock", "quit"]), JSON.stringify(electron.app.calls.filter(t => !t.startsWith("setPath"))));
+      JSON.stringify(["setName Noldova Desktop Sample", "appendSwitch disable-blink-features WebBluetooth", "requestSingleInstanceLock", "exit 0"]), JSON.stringify(electron.app.calls.filter(t => !t.startsWith("setPath"))));
     Assert.areEqual(0, electron.app.count("window-all-closed"));
     Assert.areEqual(0, electron.windows.length);
     Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "Another main process owns this data directory, so this one (1000) quits and asks that one to show its window.").length);
@@ -1610,6 +1610,20 @@ export class MainProcessTests {
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment("linux"));
 
     Assert.areEqual(String.empty, electron.app.calls.filter(t => t.startsWith("appendSwitch enable-features")).join(","));
+  }
+
+  @TestMethod
+  @TestData("linux", "", "appendSwitch disable-features DbusSecretPortal")
+  @TestData("linux", "Own", "appendSwitch disable-features Own,DbusSecretPortal")
+  @TestData("darwin", "", "")
+  @TestData("win32", "", "")
+  public async asksForTheKeyringOnlyOnceOnLinux(platform: string, disabled: string, call: string): Promise<void> {
+    const electron = new FakeElectron(true, true);
+    electron.app.switches.set("disable-features", disabled);
+
+    await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment(platform));
+
+    Assert.areEqual(call, electron.app.calls.filter(t => t.startsWith("appendSwitch disable-features")).join(","));
   }
 
   @TestMethod

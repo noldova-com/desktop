@@ -25,5 +25,6 @@ export interface IWebViewAttachPreferences {
   disableHtmlFullscreenWindowResize?: boolean;
   zoomMode?: string;
   transparent?: boolean;
+  autoplayPolicy?: string;
   noldovaView?: string;
 }

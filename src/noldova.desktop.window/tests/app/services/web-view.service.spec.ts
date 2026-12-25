@@ -1209,6 +1209,58 @@ describe("WebViewService", () => {
     expect([isOnTop, left, again, count(other)]).toEqual([true, 0, 1, 0]);
   });
 
+  it("says in a line above the page that the keyring protects nothing, once, gives the page the rest and all of it again once the person closes the line, and leaves the line out of full screen", async () => {
+    const handle = await openAsync();
+    handle.mount(host);
+    handle.show();
+    const lines = (): readonly HTMLElement[] => [...handle.frame.querySelectorAll<HTMLElement>("[role=status]")];
+    const height = (): number => boxOf(handle.guest)[3] ?? 0;
+    const tell = (kind: WebViewInputKind): void => bridge.publishWebViewInput({ module: "notes", view: handle.id, kind });
+    const full = (isFullScreen: boolean): void => bridge.publishWebViewEvent({ module: "notes", view: handle.id, kind: "FullScreen", details: { isFullScreen, origin: null } });
+    const before = boxOf(handle.guest);
+
+    tell(WebViewInputKind.KeyringLocked);
+    tell(WebViewInputKind.KeyringMissing);
+    TestBed.tick();
+    const line = lines()[0];
+    const beside = [lines().length, line?.textContent.includes("is locked"), height() < (before[3] ?? 0), (line?.getBoundingClientRect().bottom ?? 0) <= handle.guest.getBoundingClientRect().top];
+    const sized = boxOf(handle.guest);
+    full(true);
+    const covering = [handle.guest.getBoundingClientRect().height, line?.getBoundingClientRect().height];
+    full(false);
+    const back = boxOf(handle.guest);
+    line?.querySelector("button")?.click();
+    const after = [lines().length, boxOf(handle.guest)];
+    tell(WebViewInputKind.KeyringMissing);
+    TestBed.tick();
+    const again = lines()[0]?.textContent.includes("found no keyring");
+    handle.close();
+
+    expect(beside).toEqual([1, true, true, true]);
+    expect([covering, back]).toEqual([[innerHeight, 0], sized]);
+    expect([after, again, lines().length]).toEqual([[0, before], true, 0]);
+  });
+
+  it.each([
+    [WebViewInputKind.KeyringLocked, "Your system's keyring is locked, so other programs could read the sign-ins saved here. Unlock it and start Noldova Desktop Sample again."],
+    [WebViewInputKind.KeyringMissing, "Noldova Desktop Sample found no keyring on this computer, so other programs could read the sign-ins saved here."],
+    [WebViewInputKind.SignInsUnread,
+      "Your system's keyring can't be opened. Your saved sign-ins are safe, but you can't use them now, and new ones won't be kept. Unlock the keyring and start Noldova Desktop Sample again."],
+    [WebViewInputKind.KeychainRefused,
+      "Your Keychain can't be opened. Your saved sign-ins are safe, but you can't use them now, and new ones won't be kept. Start Noldova Desktop Sample again and allow it to use the Keychain."]
+  ])("says in the line what %s means for the person", async (kind, text) => {
+    const handle = await openAsync();
+    handle.mount(host);
+    handle.show();
+
+    bridge.publishWebViewInput({ module: "notes", view: handle.id, kind });
+    TestBed.tick();
+    const shown = handle.frame.querySelector("[role=status] p")?.textContent.trim();
+    handle.close();
+
+    expect(shown).toBe(text);
+  });
+
   it("shows the notice of a view that its part hides, until the view leaves the site, but not over another view of the pane that the part shows", async () => {
     const handle = await openAsync();
     const other = await openAsync();

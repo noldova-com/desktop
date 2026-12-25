@@ -53,6 +53,7 @@ export class WebViewAttachGuard {
     preferences.disableHtmlFullscreenWindowResize = true;
     preferences.zoomMode = Resources.webViewZoomMode;
     preferences.transparent = false;
+    preferences.autoplayPolicy = Resources.webViewAutoplayPolicy;
   }
 
   private static viewOf(webPreferences: string | undefined): string | null {

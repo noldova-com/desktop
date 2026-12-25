@@ -91,6 +91,7 @@ import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
 import { WebViewRefusals } from "./web-view-refusals.js";
 import { WebViewSessionKeeper } from "./web-view-session-keeper.js";
 import { WebViewSiteUse } from "./web-view-site-use.js";
+import { WebViewSound } from "./web-view-sound.js";
 
 export class OpenWebView implements IWebViewPressTarget {
   private readonly session: IWebViewSession;
@@ -227,6 +228,7 @@ export class OpenWebView implements IWebViewPressTarget {
   public readonly partition: string;
   public readonly downloads: WebViewDownloadGate;
   public readonly permissions: WebViewPermissionGate;
+  public readonly sound: WebViewSound = new WebViewSound();
 
   public constructor(
     info: WebViewInfo,
@@ -265,7 +267,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.check = check;
     this.local = new WebViewLocalAccess(check, offersLocal);
     this.declaration = declaration;
-    this.siteUse = new WebViewSiteUse(declaration.privacy?.siteUse === true, t => this.emit(WebViewEventKind.PageUsed, { [Resources.originField]: t }));
+    this.siteUse = new WebViewSiteUse(declaration.privacy?.siteUse === true, t => this.emit(WebViewEventKind.PageUsed, { [Resources.originField]: t }), this.sound);
     this.report = report;
     this.isShortcut = isShortcut;
     this.pressShortcut = pressShortcut;
@@ -399,7 +401,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.guest = guest;
     this.pressOrder.forget(this);
     this.mouseReports.clear();
-    this.siteUse.noteDocument(guest.getURL());
+    this.siteUse.noteDocument(guest, guest.getURL());
     const ready = Promise.withResolvers<void>();
     this.pageReady = ready.promise;
     this.isPageReady = false;
@@ -1245,7 +1247,7 @@ export class OpenWebView implements IWebViewPressTarget {
         this.local.endLoad();
         const committed = guest.getURL() === url;
         if (committed) {
-          this.siteUse.forgetDocument();
+          this.siteUse.noteFailure(url);
           this.dismissal.noteNavigation();
           this.reportState();
         }
@@ -1261,7 +1263,7 @@ export class OpenWebView implements IWebViewPressTarget {
     guest.on(Resources.didNavigateEvent, (_event, url) => {
       if (!this.isBound(guest))
         return;
-      this.siteUse.noteDocument(url ?? guest.getURL());
+      this.siteUse.noteDocument(guest, url ?? guest.getURL());
       this.local.noteShown(url ?? guest.getURL());
       this.dismissal.noteNavigation();
       this.pressedLink = null;
