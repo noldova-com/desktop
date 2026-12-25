@@ -60,6 +60,7 @@ import { ErrorText } from "../diagnostics/error-text.js";
 import { StartupTimeline } from "../diagnostics/startup-timeline.js";
 import { DependencyStates } from "./dependency-states.js";
 import { ModuleContext } from "./module-context.js";
+import { ModuleStopNotice } from "./module-stop-notice.js";
 
 export class ModuleHost {
   private readonly declarations: readonly ModuleDeclaration[];
@@ -86,6 +87,7 @@ export class ModuleHost {
   private readonly unavailable: ReadonlySet<string>;
   private readonly platformName: string;
   private readonly noldovaDesktop: string | null;
+  private readonly stopNoticeLimit: number;
   private readonly statuses: Map<string, ModuleStatus> = new Map();
   private readonly activations: ModuleActivation[] = [];
   private readonly madeBackups: string[] = [];
@@ -128,7 +130,8 @@ export class ModuleHost {
     trash: IModuleTrash = new TrashCenter(),
     onDatabaseDamaged: (moduleId: string, damage: DatabaseDamagedException) => void = () => undefined,
     updates: AppUpdates = new AppUpdates(diagnostics),
-    openDailyBackup?: (moduleId: string) => IModuleDailyBackup & Disposable) {
+    openDailyBackup?: (moduleId: string) => IModuleDailyBackup & Disposable,
+    stopNoticeLimit: number = Resources.moduleStopNoticeLimit) {
     this.declarations = declarations;
     this.noldovaDesktop = noldovaDesktop;
     this.progress = progress;
@@ -151,6 +154,7 @@ export class ModuleHost {
     this.trash = trash;
     this.onDatabaseDamaged = onDatabaseDamaged;
     this.openDailyBackup = openDailyBackup;
+    this.stopNoticeLimit = stopNoticeLimit;
     this.appSurface = appSurface;
     this.updates = updates;
     this.unavailable = new Set(declarations.filter(t => !t.runsOn(platform)).map(t => t.id));
@@ -247,6 +251,7 @@ export class ModuleHost {
     for (const activation of [...activations].reverse()) {
       this.tools.close(activation.declaration.id);
       try {
+        using _ = new ModuleStopNotice(activation.declaration, this.diagnostics, this.stopNoticeLimit);
         await activation.part.deactivateAsync();
       }
       catch (error) {

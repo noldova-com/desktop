@@ -16277,6 +16277,7 @@ export declare class ModuleHost {
    * @param updates Whether an update is being prepared, which every module's `updates` reads; a state in which none ever
    * is, by default.
    * @param openDailyBackup Opens the daily backup of a module's database; one that is never made by default.
+   * @param stopNoticeLimit How long a module's stop may take, in milliseconds, before `diagnostics` names it; 5 seconds by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -16319,7 +16320,8 @@ export declare class ModuleHost {
     trash?: IModuleTrash,
     onDatabaseDamaged?: (moduleId: string, damage: DatabaseDamagedException) => void,
     updates?: AppUpdates,
-    openDailyBackup?: (moduleId: string) => IModuleDailyBackup & Disposable);
+    openDailyBackup?: (moduleId: string) => IModuleDailyBackup & Disposable,
+    stopNoticeLimit?: number);
 
   /**
    * Where every module stands, in activation order, as `desktop.modules`
@@ -16492,7 +16494,9 @@ export declare class ModuleHost {
    * then deactivates the active runtime parts in reverse order. Once a part is
    * deactivated, even when its deactivation fails, the programs it started
    * end, without holding up the next part, so the programs of every part end
-   * together; then what it registered is withdrawn.
+   * together; then what it registered is withdrawn. A part's deactivation has
+   * no limit, since it may be saving; one that takes long is named in the
+   * diagnostics.
    *
    * @returns A promise that resolves once every part is deactivated and its programs ended.
    * @throws {AggregateError} Rejected after all parts are deactivated and
