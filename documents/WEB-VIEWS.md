@@ -460,8 +460,8 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
   A stated limit: such a first page has the filter's script of its view's page, not one of its own, and none when a frame of another site than that page's opened it; the filter's requests and styles, and the privacy script, work there all the same.
 - Its title shows its page's origin, never the page's own title.
 - Its page runs sandboxed and with context isolation, with no Node.js, no preload, no developer tools, no spell checker and no `<webview>`, so nothing of the app reaches it.
-- A view and its pop-ups get the same rules from one place: WebRTC goes only through the proxy, where there is one, and a nested view, a certificate error, a client certificate, a sign-in prompt and a file chooser are refused.
-- It refuses a window of its own, a nested view, a certificate error, a client certificate, a sign-in prompt, every permission, full screen included, a download and a file chooser.
+- A view and its pop-ups get the same rules from one place: WebRTC goes only through the proxy, where there is one, and a nested view, a certificate error, a client certificate, a sign-in prompt, a file chooser and a dropped file are refused.
+- It refuses a window of its own, a nested view, a certificate error, a client certificate, a sign-in prompt, every permission, full screen included, a download, a file chooser and a dropped file.
 - The app's shortcuts pressed in it run as in the app's window.
 - The module's [filter](#the-filter) works in it as in its view, and is off for it while it is off for the view: the module is asked under the view's id, with `isPopUp`, about the pop-up's own requests and pages.
 - The main process logs that a view opened a pop-up, and never its address.
@@ -923,8 +923,12 @@ The file is an object with ten optional fields: `methods`, each `{ "name": "<Dom
 - Every view is sandboxed and context-isolated, without a preload, Node.js or the window's protocols, credentials or messages.
 - Only a module that declares `webViews.json` beside `module.json`, even with no methods, opens web views.
 - A profile is persistent, its cookies encrypted, and never the default session or another module's.
-- The host refuses, without asking: device and media access, notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers, authentication prompts, certificate errors and nested web views; and it keeps real-time media to proxied routes.
+- The host refuses, without asking: device and media access, notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers, dropped files, authentication prompts, certificate errors and nested web views; and it keeps real-time media to proxied routes.
   So a page in a view can't download a file unless the view takes downloads, upload one, use the camera, microphone, location or notifications, or sign in through a browser prompt: each such request raises `RequestRefused`, and the module tells the person and offers to open the page in their own browser.
+- A view refuses every file chooser and every dropped file in all of its frames, also those of other sites, and so do its pop-ups; the view raises `RequestRefused` with `fileChooser` for its own, once for each drag over a frame.
+  While the person drags a file over the page, the pointer shows that it can't be dropped, and the page isn't told of it.
+  A drag that starts in the same frame of the page is the page's own and goes through, also when it carries a picture as a file, and so does a picture the person pastes.
+  The host refuses every drop it can, but an app shouldn't count on this refusal as a protection.
 - The origin check runs on every navigation, whoever starts it, history and redirects included, and on every request of the profile, of every kind.
   By default a page or frame may navigate only to one of the view's allowed origins.
   Passing `true` as the third argument to `setAllowedOriginsAsync` also permits public HTTP and HTTPS pages in that view alone, the frames in its pages and their `wss:` WebSockets to public sites included, since a page such as a shop's takes its payment or sign-in frame from another site.

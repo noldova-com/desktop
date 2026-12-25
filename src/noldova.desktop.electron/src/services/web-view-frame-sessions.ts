@@ -6,11 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { WebViewPrivacyControls } from "../models/web-view-privacy-controls.js";
 import { Resources } from "../resources.js";
+import { WebViewFileRule } from "./web-view-file-rule.js";
 import type { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
 
@@ -27,24 +29,27 @@ export class WebViewFrameSessions {
     this.log = log;
   }
 
-  public receive(guest: IWebViewContents, method: string, params: unknown, page: string): void {
+  public receive(guest: IWebViewContents, method: string, params: unknown, page: string, session: string): void {
+    if (method === Resources.frameNavigatedEvent)
+      this.noteShown(guest, JsonReader.fromValue(params), String.isNullOrWhitespace(session) ? undefined : session);
     if (method === Resources.detachedFromTargetEvent)
       this.printGuard.endFrame(JsonReader.fromValue(params).readString(Resources.sessionIdField));
     if (method !== Resources.attachedToTargetEvent)
       return;
     const reader = JsonReader.fromValue(params);
-    const session = reader.readString(Resources.sessionIdField);
+    const target = reader.readString(Resources.sessionIdField);
     const isWorker = reader.hasField(Resources.targetInfoField) && reader.readObject(Resources.targetInfoField).readString(Resources.typeField) !== Resources.frameTarget;
     const isWaiting = reader.hasField(Resources.waitingForDebuggerField) && reader.readBoolean(Resources.waitingForDebuggerField);
     const controls = this.privacyGuard.pageControls;
-    setImmediate(() => void (isWorker ? this.privacyGuard.startWorkerAsync(guest, controls, session, isWaiting)
-      : this.startAsync(guest, controls, session, page).catch((error: unknown) => this.noteFailure(String(error)))));
+    setImmediate(() => void (isWorker ? this.privacyGuard.startWorkerAsync(guest, controls, target, isWaiting)
+      : this.startAsync(guest, controls, target, page).catch((error: unknown) => this.noteFailure(String(error)))));
   }
 
   private async startAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, session: string, page: string): Promise<void> {
     const sent = [guest.debugger.sendCommand(Resources.pageEnableMethod, {}, session), ...this.privacyGuard.startFrame(guest, controls, session)];
+    const choosers = WebViewFileRule.refuseChoosersAsync(guest, session);
     this.printGuard.startFrame(guest, session, page);
-    await Promise.all([...sent, this.resumeAsync(guest, session)]);
+    await Promise.all([...sent, WebViewFileRule.refuseDropsAsync(guest, t => this.noteDrops(t), session), choosers.then(() => this.resumeAsync(guest, session))]);
   }
 
   private async resumeAsync(guest: IWebViewContents, session: string): Promise<void> {
@@ -59,6 +64,16 @@ export class WebViewFrameSessions {
       this.log(Resources.formatWebViewFrameWithoutRule(this.view));
     }
     await guest.debugger.sendCommand(Resources.runIfWaitingMethod, {}, session);
+  }
+
+  private noteShown(guest: IWebViewContents, params: JsonReader, session?: string): void {
+    const id = params.hasField(Resources.frameField) ? params.readObject(Resources.frameField).toJson()[Resources.idField] : null;
+    if (Object.isString(id))
+      void WebViewFileRule.refuseDropsOnPageAsync(guest, t => this.noteDrops(t), id, session);
+  }
+
+  private noteDrops(reason: string): void {
+    this.log(Resources.formatWebViewTakesDrops(this.view, reason));
   }
 
   private noteFailure(reason: string): void {

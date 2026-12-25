@@ -65,6 +65,7 @@ import { WebViewDismissal } from "./web-view-dismissal.js";
 import { WebViewEventCut } from "./web-view-event-cut.js";
 import { WebViewDownloadGate } from "./web-view-download-gate.js";
 import { WebViewFavicon } from "./web-view-favicon.js";
+import { WebViewFileRule } from "./web-view-file-rule.js";
 import { WebViewFiltering } from "./web-view-filtering.js";
 import { WebViewFocusHold } from "./web-view-focus-hold.js";
 import { WebViewFormGuard } from "./web-view-form-guard.js";
@@ -1426,7 +1427,7 @@ export class OpenWebView implements IWebViewPressTarget {
       WebViewContentsRules.attach(guest);
       this.isAttached = true;
       this.formGuard.start(guest);
-      await WebViewContentsRules.startAsync(guest, this.printGuard, this.privacyGuard);
+      await WebViewContentsRules.startAsync(guest, this.printGuard, this.privacyGuard, t => this.log(Resources.formatWebViewTakesDrops(this.info.id, t)));
       if (this.platform !== Resources.macPlatform) {
         await guest.debugger.sendCommand(Resources.addScriptMethod,
           { [Resources.sourceField]: Resources.accessKeyScript, [Resources.worldNameField]: Resources.accessKeyWorld, [Resources.runImmediatelyField]: true });
@@ -2183,11 +2184,12 @@ export class OpenWebView implements IWebViewPressTarget {
 
   private receive(guest: IWebViewContents, method: string, params: unknown, sessionId: string): void {
     this.formGuard.receive(guest, method, params, sessionId);
-    this.frameSessions.receive(guest, method, params, this.committedUrl ?? guest.getURL());
-    if (!String.isNullOrWhitespace(sessionId))
-      return;
-    if (method === Resources.fileChooserOpenedEvent)
+    this.frameSessions.receive(guest, method, params, this.committedUrl ?? guest.getURL(), sessionId);
+    const isDrop = WebViewFileRule.isDrop(method, params);
+    if (isDrop || method === Resources.fileChooserOpenedEvent)
       this.refuse(Resources.fileChooserRequest);
+    if (isDrop || !String.isNullOrWhitespace(sessionId))
+      return;
     const fields = OpenWebView.readObject(params);
     if (Object.isNull(fields))
       return;

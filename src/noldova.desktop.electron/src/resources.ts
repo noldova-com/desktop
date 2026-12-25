@@ -524,6 +524,7 @@ export class Resources {
   public static readonly disableScriptsMethod: string = "Emulation.setScriptExecutionDisabled";
   public static readonly goneDocumentErrors: readonly string[] = ["No frame for given id found", "Frame with the given id was not found", "Could not create isolated world"];
   public static readonly goneFrameErrors: readonly string[] = ["Session with given id not found", "target closed", "No target available", "Inspected target navigated or closed"];
+  public static readonly goneFilePageErrors: readonly string[] = [...Resources.goneFrameErrors, "Cannot find context with specified id", "No frame for given id found"];
   public static readonly willFrameNavigateEvent: "will-frame-navigate" = "will-frame-navigate";
   public static readonly didStopLoadingEvent: "did-stop-loading" = "did-stop-loading";
   public static readonly domReadyEvent: "dom-ready" = "dom-ready";
@@ -691,6 +692,39 @@ export class Resources {
   public static readonly fromPressField: string = "fromPress";
   public static readonly fromLinkField: string = "fromLink";
   public static readonly linkBinding: string = "noldovaNoteLink";
+  public static readonly fileBinding: string = "noldovaNoteFile";
+  public static readonly fileWorld: string = "noldova.files";
+  public static readonly fileDropScript: string = `(() => {
+  let start = null;
+  let source = null;
+  let isTold = false;
+  const isOwn = () => start !== null && !start.defaultPrevented && source.isConnected;
+  const begin = event => {
+    if (!event.isTrusted)
+      return;
+    start = event;
+    source = event.composedPath()[0];
+  };
+  const end = event => {
+    if (!event.isTrusted)
+      return;
+    start = null;
+    isTold = false;
+  };
+  const refuse = event => {
+    if (!event.isTrusted || !event.dataTransfer?.types.includes("Files") || isOwn())
+      return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    event.dataTransfer.dropEffect = "none";
+    if (!isTold)
+      globalThis.noldovaNoteFile?.("");
+    isTold = true;
+  };
+  const listeners = { dragstart: begin, dragend: end, mousedown: end, mousemove: end, mouseup: end, dragenter: refuse, dragover: refuse, dragleave: refuse, drop: refuse };
+  for (const [type, listener] of Object.entries(listeners))
+    addEventListener(type, listener, true);
+})()`;
   public static readonly addBindingMethod: string = "Runtime.addBinding";
   public static readonly removeBindingMethod: string = "Runtime.removeBinding";
   public static readonly bindingCalledEvent: string = "Runtime.bindingCalled";
@@ -3080,6 +3114,10 @@ export class Resources {
 
   public static formatWebViewPopUpNotStarted(view: string, reason: string): string {
     return `Web view ${view} closed before loading anything: its settings could not be set: ${reason}`;
+  }
+
+  public static formatWebViewTakesDrops(view: string, reason: string): string {
+    return `Web view ${view} has a page or a frame that takes dropped files, or tells of none it refuses: ${reason}`;
   }
 
   public static formatWebViewFrameNotStarted(view: string, reason: string): string {
