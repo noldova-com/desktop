@@ -39,7 +39,7 @@ export class WebViewPopUpBoxes {
   }
 
   public leave(): void {
-    this.boxes.leave(false);
+    this.boxes.leave(false, null);
   }
 
   public stay(): void {

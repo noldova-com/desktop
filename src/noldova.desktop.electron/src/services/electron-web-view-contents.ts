@@ -20,6 +20,7 @@ import type { IWebViewKeyEvent } from "../interfaces/i-web-view-key-event.js";
 import type { IWebViewMenuFrame } from "../interfaces/i-web-view-menu-frame.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWindowOpenDetails } from "../interfaces/i-window-open-details.js";
+import { WebViewBoxRequest } from "../models/web-view-box-request.js";
 import { WebViewHistory } from "../models/web-view-history.js";
 import { WebViewMouseCommand } from "../models/web-view-mouse-command.js";
 import type { WindowOpenAnswer } from "../models/window-open-answer.js";
@@ -120,10 +121,7 @@ export class ElectronWebViewContents implements IWebViewContents {
       const kind = Resources.boxKinds.get(dialog.dialogType);
       if (Object.isUndefined(kind))
         return answer(false, String.empty);
-      run({
-        kind, text: dialog.messageText, preset: dialog.defaultPromptText, origin: dialog.frame?.origin ?? null,
-        isMainFrame: dialog.frame?.frameTreeNodeId === this.page.mainFrame.frameTreeNodeId
-      }, answer);
+      run(new WebViewBoxRequest(kind, dialog, this.page.mainFrame.frameTreeNodeId), answer);
     });
   }
 

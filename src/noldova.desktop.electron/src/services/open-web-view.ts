@@ -370,7 +370,7 @@ export class OpenWebView implements IWebViewPressTarget {
 
   public async keepAsync(): Promise<void> {
     const guest = this.guest;
-    this.leaveBoxes(false);
+    this.leaveBoxes(false, null);
     const kept = this.readCommittedHistory();
     if (Object.isNull(guest) || Object.isNull(kept))
       return;
@@ -631,7 +631,7 @@ export class OpenWebView implements IWebViewPressTarget {
     const isAllowed = await this.allowsAsync(url, policy) && this.permits(url, policy);
     const isOvertaken = (): boolean => isOpening && this.isStarted || ask < this.loadedAsk;
     const page = this.guest;
-    const allows = isAllowed && (Object.isNull(page) || isOvertaken() || await this.leavesAsync(page, url, policy));
+    const allows = isAllowed && (Object.isNull(page) || isOvertaken() || await this.leavesAsync(page, url, policy, OpenWebView.readMove(page, url)));
     const guest = this.guest;
     if (!allows || this.isClosed || Object.isNull(guest)) {
       this.endLookup();
@@ -673,7 +673,7 @@ export class OpenWebView implements IWebViewPressTarget {
         const url = contents.getURL();
         if (url.length === 0 || this.isCrashed)
           return OpenWebView.noHistory();
-        const leaves = await this.allowsAsync(url, policy) && await this.leavesAsync(contents, url, policy);
+        const leaves = await this.allowsAsync(url, policy) && await this.leavesAsync(contents, url, policy, null);
         if (this.guest !== contents || contents.isDestroyed())
           return this.actOnNewPageAsync(action, policy);
         if (!leaves)
@@ -1253,6 +1253,10 @@ export class OpenWebView implements IWebViewPressTarget {
       if (this.isBound(guest))
         this.boxes.end();
     });
+    guest.on(Resources.willPreventUnloadEvent, () => {
+      if (this.isBound(guest))
+        this.stayBoxes();
+    });
     guest.setWindowOpenHandler(details => {
       if (!this.isBound(guest))
         return WindowOpenAnswer.denied;
@@ -1407,7 +1411,8 @@ export class OpenWebView implements IWebViewPressTarget {
       this.noteCommitted(guest);
       this.focus.noteStop(guest);
       if (isMainFrame) {
-        this.stayBoxes();
+        if (this.boxes.endsAt(url))
+          this.stayBoxes();
         this.focus.noteMove(guest);
       }
     });
@@ -1930,7 +1935,7 @@ export class OpenWebView implements IWebViewPressTarget {
     const url = guest.readHistoryEntry(offset);
     if (Object.isNull(url))
       return OpenWebView.noHistory();
-    const leaves = await this.allowsAsync(url, policy) && await this.leavesAsync(guest, url, policy);
+    const leaves = await this.allowsAsync(url, policy) && await this.leavesAsync(guest, url, policy, url);
     if (this.guest !== guest || guest.isDestroyed())
       return this.actOnNewPageAsync(action, policy);
     if (!leaves)
@@ -1943,9 +1948,9 @@ export class OpenWebView implements IWebViewPressTarget {
     return OpenWebView.started();
   }
 
-  private async leavesAsync(guest: IWebViewContents, url: string, policy: WebViewNavigationPolicy): Promise<boolean> {
+  private async leavesAsync(guest: IWebViewContents, url: string, policy: WebViewNavigationPolicy, move: string | null): Promise<boolean> {
     if (this.guest === guest) {
-      this.leaveBoxes(!this.isControlAsked);
+      this.leaveBoxes(!this.isControlAsked, move);
       await this.focus.endForLoadAsync(guest, new URL(url).href);
     }
     const isPermitted = this.permits(url, policy);
@@ -1954,6 +1959,11 @@ export class OpenWebView implements IWebViewPressTarget {
       this.focus.noteStop(guest);
     }
     return isPermitted;
+  }
+
+  private static readMove(guest: IWebViewContents, url: string): string | null {
+    const address = new URL(url).href;
+    return address === guest.getURL() ? null : address;
   }
 
   private admits(request: IWebViewRequest, policy: WebViewNavigationPolicy, local: string | null): boolean {
@@ -2179,8 +2189,8 @@ export class OpenWebView implements IWebViewPressTarget {
       window.close();
   }
 
-  private leaveBoxes(isPersons: boolean): void {
-    this.boxes.leave(isPersons);
+  private leaveBoxes(isPersons: boolean, move: string | null): void {
+    this.boxes.leave(isPersons, move);
     this.popUpBoxes?.leave();
   }
 

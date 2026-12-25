@@ -131,7 +131,7 @@ export class WebViewBoxesTests {
   public startsAfreshOnlyWithADocumentThePersonAskedFor(way: string, isAfresh: boolean): void {
     this.silence();
     if (["person", "agent", "refused", "stopped"].includes(way))
-      this.boxes.leave(way !== "agent");
+      this.boxes.leave(way !== "agent", null);
     if (way === "refused")
       this.boxes.stay();
     if (way === "link" || way === "page after link")
@@ -152,7 +152,7 @@ export class WebViewBoxesTests {
   public async answersTheOpenBoxBeforeALoadAndRefusesEveryOtherOneAtOnceUntilTheLoadHasEnded(): Promise<void> {
     this.show();
     this.boxes.noteStart();
-    this.boxes.leave(true);
+    this.boxes.leave(true, null);
     const isAway = this.boxes.isAway;
     for (let index = 0; index < 30; index++)
       this.ask();
@@ -203,7 +203,7 @@ export class WebViewBoxesTests {
       this.refuse();
     const before = this.answers.length;
     if (way === "leave")
-      this.boxes.leave(true);
+      this.boxes.leave(true, null);
     else if (way === "close")
       this.boxes.close();
     else if (way === "end")

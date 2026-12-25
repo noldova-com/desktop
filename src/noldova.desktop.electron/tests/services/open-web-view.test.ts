@@ -3836,10 +3836,11 @@ export class OpenWebViewTests {
   @TestData("stopped")
   @TestData("ended")
   @TestData("in page")
+  @TestData("refused by the page")
   public async showsBoxesAgainWhenThePersonsLoadBringsNoNewPage(way: string): Promise<void> {
     const harness = await OpenWebViewTests.openWithBoxAsync();
     const { contents, open } = harness;
-    await open.navigateAsync("https://example.com/next");
+    await open.navigateAsync(way === "in page" ? "https://example.com/#next" : "https://example.com/next");
     if (way === "stopped") {
       contents.loading = true;
       await open.actAsync(WebViewAction.Stop);
@@ -3850,10 +3851,37 @@ export class OpenWebViewTests {
     }
     if (way === "in page")
       contents.emit("did-navigate-in-page", {}, "https://example.com/#next", true, 7, 1);
+    if (way === "refused by the page")
+      contents.emit("will-prevent-unload");
     const before = harness.boxes.length;
     harness.askBox();
 
     Assert.areEqual(before + 1, harness.boxes.length);
+  }
+
+  @TestMethod
+  @TestData("reload")
+  @TestData("address")
+  @TestData("same address")
+  public async keepsThePersonsLoadWhileThePageMovesWithinItself(way: string): Promise<void> {
+    const harness = await OpenWebViewTests.openWithBoxAsync();
+    const { contents, open } = harness;
+    const own = "https://example.com/";
+    open.answerBox(1, WebViewBoxOutcome.Shown, String.empty, false);
+    open.answerBox(1, WebViewBoxOutcome.Accepted, String.empty, false);
+    harness.askBox();
+    open.answerBox(2, WebViewBoxOutcome.Shown, String.empty, false);
+    open.answerBox(2, WebViewBoxOutcome.Accepted, String.empty, true);
+
+    await (way === "reload" ? open.actAsync(WebViewAction.Reload) : open.navigateAsync(way === "address" ? "https://example.com/next" : own));
+    contents.emit("did-navigate-in-page", {}, own, true, 7, 1);
+    harness.askBox();
+    const whileLeaving = harness.boxes.length;
+    contents.show(way === "address" ? "https://example.com/next" : own);
+    harness.askBox();
+
+    Assert.areEqual("2 3", `${whileLeaving} ${harness.boxes.length}`);
+    Assert.areEqual(true, harness.boxes.at(-1)?.includes("\"offersStop\":false"));
   }
 
   @TestMethod
@@ -3954,6 +3982,7 @@ export class OpenWebViewTests {
 
     harness.askBox();
     harness.contents.cancelBoxes();
+    harness.contents.emit("will-prevent-unload");
 
     Assert.areEqual("false ,false ", harness.answersToBoxes.join(","));
     Assert.areEqual(before, harness.boxes.length);

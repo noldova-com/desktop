@@ -155,6 +155,25 @@ test("Reload, another address and closing the tab work while a box is open, also
   }
 });
 
+test("a page that refuses to be left at Reload or another address stays and still shows its boxes", async ({ mainProcess }) => {
+  await using boxes = await WebViewBoxFixture.openAsync(mainProcess);
+  await boxes.menus.readAsync("void (globalThis.onbeforeunload = event => event.preventDefault(), document.addEventListener(\"click\", () => { globalThis.isPressed = true; }))");
+  await boxes.menus.clickAsync(110, 10, "left");
+  await expect.poll(() => boxes.menus.readAsync("globalThis.isPressed === true")).toBe(true);
+  for (const refusals of [["stays"], ["stays", "stays"]]) {
+    if (refusals.length === 1)
+      await boxes.reloadAsync();
+    else
+      await boxes.navigateAsync("/fields");
+    await expect.poll(() => boxes.readLoadsAsync()).toEqual(refusals);
+    await boxes.startAsync("confirm(\"Save anyway?\")");
+    await boxes.expectBoxAsync(`${boxes.site} asks`, "Save anyway?");
+    await boxes.pressAsync("OK");
+    await boxes.expectAnswerAsync(true);
+  }
+  await boxes.menus.readAsync("void (globalThis.onbeforeunload = null)");
+});
+
 test("a page in full screen leaves it before its box shows", async ({ mainProcess }) => {
   const window = mainProcess.window;
   await using boxes = await WebViewBoxFixture.openAsync(mainProcess);

@@ -44,6 +44,9 @@ export class WebViewBoxFixture {
       guest?.on("did-navigate", (_event, url) => {
         kept.push(new URL(url).pathname);
       });
+      guest?.on("will-prevent-unload", () => {
+        kept.push("stays");
+      });
       return kept;
     });
     const view = await mainProcess.window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view");

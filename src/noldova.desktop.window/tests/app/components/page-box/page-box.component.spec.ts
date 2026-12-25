@@ -185,6 +185,21 @@ describe("PageBoxComponent", () => {
     expect([dialog, ...buttons].every(t => t.left >= page.left && t.right <= page.right && t.top >= page.top && t.bottom <= page.bottom)).toBe(true);
   });
 
+  it("scrolls as a whole in a page too low for its buttons, and keeps a line of the page's words", async () => {
+    host.style.height = "6rem";
+    const element = await renderAsync({ text: "word ".repeat(2000), preset: "Untitled", cancelLabel: "Cancel", offersStop: true });
+    const dialog = DomFixture.one(element, "[role=alertdialog]");
+    const body = DomFixture.one(element, ".nol-page-box-body");
+    const line = Number.parseFloat(getComputedStyle(body).lineHeight);
+    dialog.scrollTop = dialog.scrollHeight;
+    const page = host.getBoundingClientRect();
+    const accept = button(element, "Accept").getBoundingClientRect();
+
+    expect(getComputedStyle(dialog).overflowY).toBe("auto");
+    expect(body.clientHeight).toBeGreaterThanOrEqual(Math.floor(line));
+    expect([accept.top >= page.top, accept.bottom <= page.bottom]).toEqual([true, true]);
+  });
+
   it.each([ThemeMode.Light, ThemeMode.Dark])("paints itself opaque in the theme's colors over the page it dims (%s)", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode, 13);
     const element = await renderAsync();

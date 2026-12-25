@@ -27,6 +27,7 @@ export class WebViewBoxes {
   private isSilenced: boolean = false;
   private isPersonsLoad: boolean = false;
   private isLeaving: boolean = false;
+  private move: string | null = null;
   private isLoading: boolean = false;
   private isClosed: boolean = false;
   private refusals: number = 0;
@@ -92,15 +93,21 @@ export class WebViewBoxes {
     open.answer(false, String.empty);
   }
 
-  public leave(isPersons: boolean): void {
+  public leave(isPersons: boolean, move: string | null): void {
     this.isLeaving = true;
+    this.move = move;
     this.isLoading = false;
     this.isPersonsLoad = isPersons;
     this.end();
   }
 
+  public endsAt(url: string): boolean {
+    return url === this.move;
+  }
+
   public stay(): void {
     this.isLeaving = false;
+    this.move = null;
     this.isLoading = false;
     this.isPersonsLoad = false;
   }
