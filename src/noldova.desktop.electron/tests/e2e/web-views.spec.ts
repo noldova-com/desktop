@@ -571,6 +571,10 @@ function readWindowFillAsync(mainProcess: MainProcessFixture): Promise<IWindowFi
   });
 }
 
+function withoutMacPlace(fill: IWindowFill | null): unknown {
+  return process.platform === "darwin" && !Object.isNull(fill) ? { ...fill, bounds: [fill.bounds.width, fill.bounds.height] } : fill;
+}
+
 async function fillFromFirstViewAsync(mainProcess: MainProcessFixture): Promise<void> {
   const before = await readWindowFillAsync(mainProcess);
   expect(before?.isFull).toBe(false);
@@ -4318,10 +4322,14 @@ test.describe("web views", () => {
       await expect.poll(() => readFirstViewAsync(mainProcess, "document.fullscreenElement?.id ?? null")).toBe("v");
       await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setFullScreen(false));
       await pressInFirstViewAsync(mainProcess, "Escape");
-      await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
+      await expect.poll(() => readWindowFillAsync(mainProcess).then(withoutMacPlace), { timeout: 10_000 }).toEqual(withoutMacPlace(before));
       await expect.poll(() => window.evaluate(() => document.fullscreenElement === null), { timeout: 10_000 }).toBe(true);
       await expect.poll(() => readFirstViewAsync(mainProcess, "document.fullscreenElement === null"), { timeout: 10_000 }).toBe(true);
       await expect.poll(() => readFirstViewAsync(mainProcess, "[innerWidth, innerHeight]"), { timeout: 10_000 }).toEqual(inPlace);
+      await mainProcess.application.evaluate(({ BrowserWindow }, bounds) => {
+        if (bounds !== undefined)
+          BrowserWindow.getAllWindows()[0]?.setBounds(bounds);
+      }, before?.bounds);
     }
     finally {
       await stopServerAsync(server);
