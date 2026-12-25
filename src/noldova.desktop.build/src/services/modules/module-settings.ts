@@ -47,7 +47,7 @@ export class ModuleSettings {
       throw new BuildException(Resources.formatSettingsFileInvalid(file));
     const scopes = contributions.get(Resources.settingScopesKind) ?? [];
     const commands = contributions.get(Resources.commandsKind) ?? [];
-    const checks = new Map<string, (candidate: unknown) => boolean>();
+    const checks = new Map<string, (candidate: unknown, conditions: readonly string[]) => boolean>();
     const failAt = (index: number, problem: string): BuildException =>
       new BuildException(Resources.formatModuleFileProblem(file, Resources.formatIndexedProblem(Resources.settingsKind, index, problem)));
     const definitions = settings.map((t, index) => ModuleSettings.readDefinition(t, (problem: string) => failAt(index, problem), dependencies, scopes, commands, checks));
@@ -82,7 +82,7 @@ export class ModuleSettings {
     dependencies: readonly string[],
     ownScopes: readonly string[],
     commands: readonly string[],
-    checks: Map<string, (candidate: unknown) => boolean>
+    checks: Map<string, (candidate: unknown, conditions: readonly string[]) => boolean>
   ): Readonly<Record<string, unknown>> {
     const record = ModuleSettings.record(value);
     if (Object.isNull(record) || !Resources.settingFields.every(t => record.has(t))
@@ -91,13 +91,14 @@ export class ModuleSettings {
     if (!Resources.settingTextFields.every(t => ModuleSettings.isText(record.get(t))))
       throw fail(Resources.settingTextsBlank);
     const accepts = ModuleSettings.readType(record.get(Resources.typeField), fail, commands);
-    if (!accepts(record.get(Resources.defaultField)))
+    if (!accepts(record.get(Resources.defaultField), Resources.settingConditions))
       throw fail(Resources.settingDefaultInvalid);
+    if (!accepts(record.get(Resources.defaultField), []))
+      throw fail(Resources.settingDefaultConditional);
     const locality = record.get(Resources.localityField);
     if (!Object.isString(locality) || !Resources.settingLocalities.includes(locality))
       throw fail(Resources.settingLocalityInvalid);
-    const shownWith = record.get(Resources.shownWithField);
-    if (record.has(Resources.shownWithField) && !(Object.isString(shownWith) && Resources.settingConditions.includes(shownWith)))
+    if (!ModuleSettings.isCondition(record))
       throw fail(Resources.settingShownWithInvalid);
     const scopes = record.get(Resources.scopesField);
     const isScope = (scope: unknown): boolean => Object.isString(scope) &&
@@ -117,7 +118,11 @@ export class ModuleSettings {
     return Array.isArray(options) && match.has(Resources.valueField) && options.some(t => ModuleSettings.record(t)?.get(Resources.valueField) === match.get(Resources.valueField));
   }
 
-  private static readType(value: unknown, fail: (problem: string) => BuildException, commands: readonly string[]): (candidate: unknown) => boolean {
+  private static readType(
+    value: unknown,
+    fail: (problem: string) => BuildException,
+    commands: readonly string[]
+  ): (candidate: unknown, conditions: readonly string[]) => boolean {
     const record = ModuleSettings.record(value);
     const kind = record?.get(Resources.kindField);
     const fields = kind === Resources.choiceType && record?.has(Resources.dynamicField) === true ? Resources.settingDynamicChoiceFields
@@ -164,18 +169,41 @@ export class ModuleSettings {
     }
   }
 
-  private static readChoice(options: unknown, fail: (problem: string) => BuildException): (candidate: unknown) => boolean {
-    const values = Array.isArray(options) ? options.map(t => {
-      const option = ModuleSettings.record(t);
-      const optionValue = option?.get(Resources.valueField);
-      return option?.size === Resources.settingChoiceOptionFieldCount && (optionValue === String.empty || ModuleSettings.isText(optionValue)) && ModuleSettings.isText(option.get(Resources.titleField)) ? optionValue : null;
-    }) : [];
-    if (values.length === 0 || values.includes(null) || new Set(values).size !== values.length)
+  private static readChoice(options: unknown, fail: (problem: string) => BuildException): (candidate: unknown, conditions: readonly string[]) => boolean {
+    const records = Array.isArray(options) ? options.map(t => ModuleSettings.record(t)) : [];
+    const conditions = new Map<unknown, unknown>();
+    for (const record of records) {
+      if (Object.isNull(record) || !ModuleSettings.isOption(record))
+        throw fail(Resources.settingChoiceInvalid);
+      if (!ModuleSettings.isCondition(record))
+        throw fail(Resources.settingShownWithInvalid);
+      conditions.set(record.get(Resources.valueField), record.get(Resources.shownWithField) ?? null);
+    }
+    if (conditions.size === 0 || conditions.size !== records.length)
       throw fail(Resources.settingChoiceInvalid);
-    return t => values.includes(t);
+    return (t, met) => {
+      const condition = conditions.get(t);
+      return Object.isNull(condition) || (Object.isString(condition) && met.includes(condition));
+    };
   }
 
-  private static readNumber(minimum: unknown, maximum: unknown, step: unknown, isUnlimited: boolean, fail: (problem: string) => BuildException): (candidate: unknown) => boolean {
+  private static isOption(record: ReadonlyMap<string, unknown>): boolean {
+    const value = record.get(Resources.valueField);
+    return record.size === Resources.settingChoiceOptionFields.length + (record.has(Resources.shownWithField) ? 1 : 0)
+      && (value === String.empty || ModuleSettings.isText(value)) && ModuleSettings.isText(record.get(Resources.titleField));
+  }
+
+  private static isCondition(record: ReadonlyMap<string, unknown>): boolean {
+    return !record.has(Resources.shownWithField) || Resources.settingConditions.some(t => t === record.get(Resources.shownWithField));
+  }
+
+  private static readNumber(
+    minimum: unknown,
+    maximum: unknown,
+    step: unknown,
+    isUnlimited: boolean,
+    fail: (problem: string) => BuildException
+  ): (candidate: unknown, conditions: readonly string[]) => boolean {
     if (![minimum, maximum, step].every(t => Object.isNumber(t) && Number.isFinite(t)) || Number(minimum) > Number(maximum) || Number(step) <= 0)
       throw fail(Resources.settingNumberInvalid);
     return t => {
@@ -191,7 +219,12 @@ export class ModuleSettings {
     return Object.isPlainObject(value) ? new Map<string, unknown>(Object.entries(value)) : null;
   }
 
-  private static readList(maxLength: unknown, checked: unknown, split: unknown, fail: (problem: string) => BuildException): (candidate: unknown) => boolean {
+  private static readList(
+    maxLength: unknown,
+    checked: unknown,
+    split: unknown,
+    fail: (problem: string) => BuildException
+  ): (candidate: unknown, conditions: readonly string[]) => boolean {
     const isSplit = Array.isArray(split) && split.every(t => Object.isString(t) && t.length > 0) && new Set(split).size === split.length;
     if (!Number.isInteger(maxLength) || Number(maxLength) <= 0 || checked !== true || !isSplit)
       throw fail(Resources.settingListInvalid);

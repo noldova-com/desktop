@@ -14,7 +14,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { DefaultTheme, SelectOption, type Theme, ThemeMode } from "@noldova/ui.components.angular";
 import type { JsonValue } from "@noldova/context.json";
-import { type SettingDefinition, SettingOption, SettingType } from "@noldova/desktop.protocol";
+import { SettingCondition, type SettingDefinition, SettingOption, SettingType } from "@noldova/desktop.protocol";
 
 import { SettingRowComponent } from "../../../../src/app/components/setting-row/setting-row.component";
 import { SettingNoteAction } from "../../../../src/app/models/setting-note-action";
@@ -214,6 +214,16 @@ describe("SettingRowComponent", () => {
     await userEvent.keyboard("{ArrowLeft}");
 
     expect(changes).toEqual(["Dark", "Light"]);
+  });
+
+  it("leaves an option the app hides out of a choice, and shows the default as chosen while that option is stored", () => {
+    const options = [new SettingOption("Page", "Open a page"), new SettingOption("Close", "Close the window", SettingCondition.BrowserModule, true),
+      new SettingOption("Keep", "Do nothing")];
+    const row = render(SettingsFixture.define("notes.last", "Last note", "What happens then.", SettingType.choice(options), "Keep", "Notes", "Start"),
+      "Close", true);
+    const pills = [...row.querySelectorAll("[role=radio]")];
+
+    expect(pills.map(t => [t.textContent?.trim(), t.getAttribute("aria-checked")])).toEqual([["Open a page", "false"], ["Do nothing", "true"]]);
   });
 
   it("shows a choice of more than four options, or of a single one, as a select", async () => {

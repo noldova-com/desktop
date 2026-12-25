@@ -191,6 +191,10 @@ export class SettingType {
     }
   }
 
+  public hides(value: JsonValue): boolean {
+    return this.options.some(t => t.isHidden && t.value === value);
+  }
+
   public toJson(): JsonObject {
     return {
       [Resources.kindField]: this.kind,

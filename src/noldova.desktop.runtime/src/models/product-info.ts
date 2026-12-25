@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
-import { type QualifiedName, SettingCondition, SettingDefinition } from "@noldova/desktop.protocol";
+import { type QualifiedName, SettingCondition, SettingDefinition, SettingOption, SettingType } from "@noldova/desktop.protocol";
 
 import { ProductFileException } from "../exceptions/product-file.exception.js";
 import { Resources } from "../resources.js";
@@ -104,8 +104,20 @@ export class ProductInfo {
       definition.shownWith, definition.shownWhile);
   }
 
+  public withHiddenOptions(definition: SettingDefinition): SettingDefinition {
+    if (definition.type.options.every(t => this.shows(t.shownWith)))
+      return definition;
+    const type = SettingType.choice(definition.type.options.map(t => new SettingOption(t.value, t.title, t.shownWith, !this.shows(t.shownWith))));
+    return new SettingDefinition(definition.name, definition.title, definition.description, type, definition.defaultValue, definition.locality,
+      definition.scopes, definition.page, definition.group, definition.shownWith, definition.shownWhile);
+  }
+
   public hiddenSettings(definitions: readonly SettingDefinition[]): readonly QualifiedName[] {
-    return definitions.filter(t => !Object.isNull(t.shownWith) && !this.meets(t.shownWith)).map(t => t.name);
+    return definitions.filter(t => !this.shows(t.shownWith)).map(t => t.name);
+  }
+
+  private shows(condition: SettingCondition | null): boolean {
+    return Object.isNull(condition) || this.meets(condition);
   }
 
   private meets(condition: SettingCondition): boolean {
@@ -114,6 +126,8 @@ export class ProductInfo {
         return !Object.isNull(this.permissionsModule);
       case SettingCondition.NoBrowserModule:
         return Object.isNull(this.browserModule);
+      case SettingCondition.BrowserModule:
+        return !Object.isNull(this.browserModule);
     }
   }
 }
