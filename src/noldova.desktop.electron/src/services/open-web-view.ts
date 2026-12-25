@@ -122,7 +122,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private readonly pdfViewer: WebViewPdfViewer = new WebViewPdfViewer();
   private isPdf: boolean = false;
   private isPdfHidden: boolean = false;
-  private isPdfUnsaved: boolean = false;
+  private pdfRefusal: string | null = null;
   private readonly keeper: WebViewSessionKeeper;
   private readonly asked: PromiseWithResolvers<WebViewNavigationPolicy> = Promise.withResolvers();
   private readonly endings: Set<(kind: WebViewFailureKind) => void> = new Set();
@@ -515,8 +515,8 @@ export class OpenWebView implements IWebViewPressTarget {
     return true;
   }
 
-  public get hasUnsavedPdf(): boolean {
-    return this.isPdfUnsaved;
+  public get unsavedPdfReason(): string | null {
+    return this.pdfRefusal;
   }
 
   public setControlledAsync(isControlled: boolean): Promise<boolean> {
@@ -528,8 +528,8 @@ export class OpenWebView implements IWebViewPressTarget {
     if (isControlled && this.permissions.holdsDevices)
       return false;
     const guest = this.guest;
-    this.isPdfUnsaved = isControlled && !Object.isNull(guest) && this.frameSessions.holdsPdf && await this.readUnsavedPdfAsync(guest);
-    if (this.isPdfUnsaved)
+    this.pdfRefusal = isControlled && !Object.isNull(guest) && this.frameSessions.holdsPdf ? await this.readPdfRefusalAsync(guest) : null;
+    if (!Object.isNull(this.pdfRefusal))
       return false;
     if (!isControlled)
       this.markControlled(false);
@@ -548,12 +548,14 @@ export class OpenWebView implements IWebViewPressTarget {
     return isHeld;
   }
 
-  private async readUnsavedPdfAsync(guest: IWebViewContents): Promise<boolean> {
+  private async readPdfRefusalAsync(guest: IWebViewContents): Promise<string | null> {
     const abort = new AbortController();
-    const late = this.waitAsync(Resources.unsavedPdfTimeout, abort.signal).then(() => false, () => false);
+    const late = this.waitAsync(Resources.unsavedPdfTimeout, abort.signal).then(() => this.frameSessions.holdsPdf ? null : false, () => false);
     const isUnsaved = await Promise.race([this.frameSessions.hasUnsavedPdfAsync(guest), late]);
     abort.abort();
-    return isUnsaved;
+    if (Object.isNull(isUnsaved))
+      return Resources.silentPdf;
+    return isUnsaved ? Resources.unsavedPdf : null;
   }
 
   private takeDrops(): void {

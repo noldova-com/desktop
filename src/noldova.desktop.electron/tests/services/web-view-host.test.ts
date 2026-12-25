@@ -1110,7 +1110,7 @@ export class WebViewHostTests {
 
     const answer = await this.commandAsync(launcher, connection, WebViewAction.SetControlled, "1", true);
 
-    Assert.areEqual("{\"kind\":\"UnsavedPdf\",\"message\":\"This PDF has changes the person hasn't saved. Ask them to save it first.\"}", JSON.stringify(answer["failure"]));
+    Assert.areEqual("{\"kind\":\"UnsavedPdf\",\"message\":\"This PDF has changes the person hasn't saved. Ask them to save it first. If they already did, ask them to load the page again.\"}", JSON.stringify(answer["failure"]));
   }
 
   @TestMethod

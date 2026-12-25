@@ -1225,7 +1225,7 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async givesNoAgentAViewWithAPdfThePersonChangedUntilItsViewerSaysItIsSavedOrDoesntAnswer(): Promise<void> {
+  public async givesNoAgentAViewWithAPdfThePersonChangedUntilItsViewerSaysItIsSavedAlsoWhenItDoesntAnswerInTime(): Promise<void> {
     const harness = await OpenWebViewTests.showAsync();
     const { contents, open } = harness;
     let answer: Promise<unknown> = Promise.resolve({ result: { value: true } });
@@ -1235,18 +1235,42 @@ export class OpenWebViewTests {
     await OpenWebViewTests.drainAsync();
 
     const isTaken = await open.setControlledAsync(true);
-    const reasons = [open.hasUnsavedPdf];
+    const reasons = [open.unsavedPdfReason];
     const isGivenBack = await open.setControlledAsync(false);
-    reasons.push(open.hasUnsavedPdf);
+    reasons.push(open.unsavedPdfReason);
     answer = Promise.withResolvers<unknown>().promise;
     const asked = open.setControlledAsync(true);
     await OpenWebViewTests.drainAsync();
     harness.waits.elapse(2_000);
     const isTakenLate = await asked;
+    reasons.push(open.unsavedPdfReason);
+    answer = Promise.resolve({ result: { value: false } });
+    const isTakenSaved = await open.setControlledAsync(true);
+    reasons.push(open.unsavedPdfReason);
 
-    Assert.areEqual("false,true,true", [isTaken, isGivenBack, isTakenLate].join(","));
-    Assert.areEqual("true,false,false", [...reasons, open.hasUnsavedPdf].join(","));
+    Assert.areEqual("false,true,false,true", [isTaken, isGivenBack, isTakenLate, isTakenSaved].join(","));
+    Assert.areEqual(JSON.stringify([
+      "This PDF has changes the person hasn't saved. Ask them to save it first. If they already did, ask them to load the page again.", null,
+      "This PDF didn't answer in time, so it may hold changes the person hasn't saved. Try again, or ask them.", null
+    ]), JSON.stringify(reasons));
     Assert.areEqual(1, harness.events.filter(t => t.kind === WebViewEventKind.Controlled).length);
+  }
+
+  @TestMethod
+  public async givesAnAgentAViewWhosePdfWentBeforeItAnswered(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    const { contents, open } = harness;
+    const never = Promise.withResolvers<unknown>().promise;
+    contents.debugger.replies.set("Runtime.evaluate", params => JSON.stringify(params).includes("noldovaIsUnsaved") ? never : Promise.resolve({ result: {} }));
+    contents.debugger.receive("Page.frameNavigated", { frame: { id: "viewer", url: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html" } }, "viewer");
+
+    const asked = open.setControlledAsync(true);
+    await OpenWebViewTests.drainAsync();
+    contents.debugger.receive("Target.detachedFromTarget", { sessionId: "viewer" });
+    harness.waits.elapse(2_000);
+
+    Assert.isTrue(await asked);
+    Assert.isNull(open.unsavedPdfReason);
   }
 
   @TestMethod

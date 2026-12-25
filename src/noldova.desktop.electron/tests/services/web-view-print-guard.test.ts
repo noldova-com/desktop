@@ -540,13 +540,14 @@ export class WebViewPrintGuardTests {
   public async tellsAPdfsUnsavedChangesFromASavedPdfByItsContentWithoutItsIdentifier(): Promise<void> {
     const controller = {
       text: "form /ID[<01><02>] end",
-      getSelectedText: () => new Promise(resolve => setImmediate(resolve)),
+      getSelectedText: () => {
+        steps.shift()?.();
+        return Promise.resolve();
+      },
       save: () => Promise.resolve({ dataToSave: new TextEncoder().encode(controller.text) })
     };
-    const field = { blur: () => setImmediate(() => Object.assign(viewer, { formFieldFocus_: "none", hasEdits_: true })) };
-    const viewer = {
-      formFieldFocus_: "none", hasEdits_: false, hasUnsavedEdits_: false, shadowRoot: { activeElement: { blur: () => undefined } }, pluginController_: controller
-    };
+    const viewer = { docLength_: 0, formFieldFocus_: "text", hasEdits_: false, hasUnsavedEdits_: false, pluginController_: controller };
+    const steps: (() => void)[] = [];
     const shown: (typeof viewer | null)[] = [null];
     const page = createContext({
       origin: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai", addEventListener: () => undefined, Blob, TextDecoder, TextEncoder, crypto,
@@ -560,7 +561,13 @@ export class WebViewPrintGuardTests {
     await ask();
     shown.push(viewer);
     await ask();
-    Object.assign(viewer, { formFieldFocus_: "text", shadowRoot: { activeElement: field } });
+    viewer.docLength_ = 2;
+    await ask();
+    viewer.formFieldFocus_ = "none";
+    await ask();
+    steps.push(() => viewer.hasUnsavedEdits_ = true);
+    await ask();
+    Object.assign(viewer, { hasEdits_: true, hasUnsavedEdits_: false });
     await ask();
     await runInContext(`(async () => {
       const file = await (await showSaveFilePicker({ suggestedName: "form.pdf" })).createWritable();
@@ -574,7 +581,7 @@ export class WebViewPrintGuardTests {
     viewer.hasUnsavedEdits_ = true;
     await ask();
 
-    Assert.areEqual("false,false,true,false,true,true", answers.join(","));
+    Assert.areEqual("false,false,true,false,true,true,false,true,true", answers.join(","));
   }
 
   @TestMethod

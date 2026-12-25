@@ -93,31 +93,35 @@ export class WebViewFrameSessionsTests {
   }
 
   @TestMethod
-  public async asksOnlyPdfViewersForChangesThePersonHasntSavedAndTakesNoAnswerForNone(): Promise<void> {
+  public async asksOnlyPdfViewersForChangesThePersonHasntSavedAndTakesAFailureForNoAnswerUnlessTheFrameHasGone(): Promise<void> {
     const viewer = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html";
     const asked: string[] = [];
     let isUnsaved = false;
+    let failure = "target closed";
     this.guest.debugger.replies.set("Runtime.evaluate", (params, session) => {
       const isAsked = JSON.stringify(params).includes("noldovaIsUnsaved");
       if (isAsked)
         asked.push(`${session}`);
-      return session === "gone" && isAsked ? Promise.reject(new Error("gone")) : Promise.resolve({ result: { value: isUnsaved } });
+      return session === "gone" && isAsked ? Promise.reject(new Error(failure)) : Promise.resolve(isAsked ? { result: { value: isUnsaved } } : {});
     });
     this.printGuard.start(this.guest);
     await this.attachAsync("site");
 
     const isHeldWithout = this.sessions.holdsPdf;
     const without = await this.sessions.hasUnsavedPdfAsync(this.guest);
-    for (const session of ["gone", "open"]) {
-      await this.attachAsync(session);
+    await this.attachAsync("gone");
+    await this.attachAsync("open");
+    for (const session of ["gone", "open"])
       this.sessions.receive(this.guest, "Page.frameNavigated", { frame: { id: session, url: viewer } }, WebViewFrameSessionsTests.PAGE, session);
-    }
     const unchanged = await this.sessions.hasUnsavedPdfAsync(this.guest);
+    failure = "The script failed.";
+    const failed = await this.sessions.hasUnsavedPdfAsync(this.guest);
+    failure = "target closed";
     isUnsaved = true;
     const changed = await this.sessions.hasUnsavedPdfAsync(this.guest);
 
-    Assert.areEqual("false,false,true,false,true", [isHeldWithout, without, this.sessions.holdsPdf, unchanged, changed].join(","));
-    Assert.areEqual("gone,open,gone,open", asked.join(","));
+    Assert.areEqual("false,false,true,false,true,true", [isHeldWithout, without, this.sessions.holdsPdf, unchanged, Object.isNull(failed), changed].join(","));
+    Assert.areEqual("gone,open,gone,open,gone,open", asked.join(","));
   }
 
   @TestMethod

@@ -1089,8 +1089,9 @@ The person scrolls, zooms, searches, selects and copies in it.
 - A view an agent controls gets no viewer, and its PDF stays empty until the page is loaded again after the agent let go.
   A PDF that the person had open before goes as the agent takes the view.
   With changes the person hasn't saved it stays, and so does the view: `setControlledAsync` fails as `UnsavedPdf` with a message for the agent, until the person saves the PDF or leaves it.
-  The host knows a saved PDF by its content, so changes after a save count again, and a save counts once its download was asked for, also when the person then cancels it.
-  A viewer that doesn't answer the host within 2 seconds counts as unchanged, and one whose field doesn't let go of the cursor within 1 second as changed.
+  The host knows a saved PDF by its content, so changes after a save count again, and a save counts once its download was asked for, also when the person then cancels it or the view's rule refuses it.
+  A PDF counts as changed while the cursor is in one of its fields, and while its viewer fails or doesn't answer the host within 2 seconds, so nothing typed is lost; the message then says that the PDF didn't answer.
+  A stated limit: a PDF that is encrypted with AES, for a password or for limited permissions, comes out different at each save, so once changed it counts as changed after a save too, until the page is loaded again; the message tells the agent so.
   While such a PDF is the page itself, the view's `State` holds `isPdfHidden`, so the module can say why nothing shows and load the page again afterwards.
   A PDF can open the print dialog by itself or by a button of its own, which the host can't hold back inside the viewer, and [no page of such a view may](#printing).
 - The viewer's download button follows the view's [download](#downloads) rules, also for a form the person filled in, which is saved with what they typed, and for a file attached to the PDF.

@@ -133,6 +133,10 @@ test("an agent gets no view with a PDF the person changed until it's saved, also
     }).toPass({ timeout: 20_000 });
     await documents.typeAsync(text);
     expect(await documents.takeAsync()).toBe(false);
+    expect(await documents.readFieldFocusAsync()).toEqual(["text"]);
+    await documents.leaveAsync();
+    await expect.poll(() => documents.readFieldFocusAsync()).toEqual(["none"]);
+    expect(await documents.takeAsync()).toBe(false);
     expect(await documents.readPagesAsync()).toEqual([2]);
     expect(await documents.isHiddenAsync()).toBe(false);
     await documents.pressButtonAsync("save", () => documents.pressButtonAsync("save-edited", () => Promise.resolve()));

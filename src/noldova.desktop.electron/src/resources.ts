@@ -599,7 +599,8 @@ export class Resources {
   public static readonly detachEvent: "detach" = "detach";
   public static readonly webViewReplyNotObject: string = "The engine's reply is not an object.";
   public static readonly sitesClosedReason: string = "Sites don't open in this copy of the app, because the system doesn't let it use the browser's sandbox. Only the person can change that, and the app's window tells them how.";
-  public static readonly unsavedPdf: string = "This PDF has changes the person hasn't saved. Ask them to save it first.";
+  public static readonly unsavedPdf: string = "This PDF has changes the person hasn't saved. Ask them to save it first. If they already did, ask them to load the page again.";
+  public static readonly silentPdf: string = "This PDF didn't answer in time, so it may hold changes the person hasn't saved. Try again, or ask them.";
   public static readonly devicesInUse: string = "This page was allowed to use the camera or microphone. The person has to load it again first.";
   public static readonly focusEmulationRefused: string = "The host owns focus emulation, so a module may not send Emulation.setFocusEmulationEnabled.";
   public static readonly webViewLost: string = "A web view lost its defaults, so it was closed.";
@@ -3204,15 +3205,13 @@ export class Resources {
     };
     globalThis.${Resources.unsavedPdfName} = async () => {
       const viewer = document.querySelector("pdf-viewer");
-      if (viewer === null)
+      if (viewer === null || viewer.docLength_ === 0)
         return false;
-      const isInField = () => ["text", "non-text"].includes(viewer.formFieldFocus_);
-      viewer.shadowRoot.activeElement?.blur();
-      const until = Date.now() + 1000;
-      do
-        await viewer.pluginController_.getSelectedText();
-      while (isInField() && Date.now() < until);
-      if (isInField() || viewer.hasUnsavedEdits_)
+      const isInHand = () => ["text", "non-text"].includes(viewer.formFieldFocus_) || viewer.hasUnsavedEdits_;
+      if (isInHand())
+        return true;
+      await viewer.pluginController_.getSelectedText();
+      if (isInHand())
         return true;
       if (!viewer.hasEdits_)
         return false;

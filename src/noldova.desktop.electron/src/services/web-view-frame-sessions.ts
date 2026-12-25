@@ -50,8 +50,9 @@ export class WebViewFrameSessions {
     return this.pdfViewers.size > 0;
   }
 
-  public async hasUnsavedPdfAsync(guest: IWebViewContents): Promise<boolean> {
-    return (await Promise.all([...this.pdfViewers].map(t => WebViewFrameSessions.isUnsavedAsync(guest, t)))).includes(true);
+  public async hasUnsavedPdfAsync(guest: IWebViewContents): Promise<boolean | null> {
+    const answers = await Promise.all([...this.pdfViewers].map(t => WebViewFrameSessions.isUnsavedAsync(guest, t)));
+    return !answers.includes(true) && answers.includes(null) ? null : answers.includes(true);
   }
 
   public reset(): void {
@@ -103,7 +104,7 @@ export class WebViewFrameSessions {
     await guest.debugger.sendCommand(Resources.runIfWaitingMethod, {}, session);
   }
 
-  private static async isUnsavedAsync(guest: IWebViewContents, session: string): Promise<boolean> {
+  private static async isUnsavedAsync(guest: IWebViewContents, session: string): Promise<boolean | null> {
     try {
       const answer = JsonReader.fromValue(await guest.debugger.sendCommand(Resources.evaluateMethod, {
         [Resources.expressionField]: Resources.unsavedPdfExpression,
@@ -113,8 +114,8 @@ export class WebViewFrameSessions {
       }, session));
       return answer.readObject(Resources.resultField).readBoolean(Resources.valueField);
     }
-    catch {
-      return false;
+    catch (error) {
+      return Resources.goneFrameErrors.some(t => String(error).includes(t)) ? false : null;
     }
   }
 

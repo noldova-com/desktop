@@ -166,6 +166,13 @@ export class WebViewPdfFixture {
     return this.askViewersAsync("document.querySelector(\"pdf-viewer\").formFieldFocus_");
   }
 
+  public async leaveAsync(): Promise<void> {
+    await this.mainProcess.window.locator("webview").first().evaluate(view => {
+      if (view instanceof HTMLElement)
+        view.blur();
+    });
+  }
+
   public takeAsync(): Promise<boolean> {
     return this.pages.succeedsAsync("pages.control", { view: 0, isControlled: true });
   }
