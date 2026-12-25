@@ -39,6 +39,7 @@ export class ModuleDeclaration {
   public readonly platforms: readonly string[] | null;
   public readonly noldovaDesktop: string | null;
   public readonly formerNames: ReadonlyMap<string, readonly string[]>;
+  public readonly looksForToolUpdates: boolean;
   private readonly noldovaDesktopBounds: readonly [string, string] | null;
 
   public constructor(
@@ -58,7 +59,8 @@ export class ModuleDeclaration {
     switchSetting: string | null = null,
     platforms: readonly string[] | null = null,
     noldovaDesktop: string | null = null,
-    formerNames: ReadonlyMap<string, readonly string[]> = new Map()) {
+    formerNames: ReadonlyMap<string, readonly string[]> = new Map(),
+    looksForToolUpdates: boolean = false) {
     if (!Resources.moduleIdPattern.test(id) || id === Resources.reservedModuleId)
       throw new ArgumentException(Resources.moduleIdInvalid, Resources.idParameterName);
     if (WindowsDeviceNames.includes(id))
@@ -112,6 +114,7 @@ export class ModuleDeclaration {
     this.platforms = Object.isNull(platforms) ? null : [...platforms];
     this.noldovaDesktop = noldovaDesktop;
     this.formerNames = new Map([...formerNames].map(([name, formers]) => [name, [...formers]]));
+    this.looksForToolUpdates = looksForToolUpdates;
     this.noldovaDesktopBounds = Object.isNull(range) ? null : [String(range[1]), String(range[2])];
   }
 
@@ -147,7 +150,8 @@ export class ModuleDeclaration {
       ModuleDeclaration.read(Resources.switchSettingField, t => fields.hasField(t) ? fields.readNonBlankString(t) : null),
       ModuleDeclaration.read(Resources.platformsField, t => fields.hasField(t) ? ModuleDeclaration.readNames(fields, t, t) : null),
       ModuleDeclaration.read(Resources.noldovaDesktopField, t => fields.hasField(t) ? fields.readNonBlankString(t) : null),
-      ModuleDeclaration.read(Resources.formerNamesField, t => fields.hasField(t) ? ModuleDeclaration.readFormerNames(fields.readObject(t), t) : new Map<string, readonly string[]>()));
+      ModuleDeclaration.read(Resources.formerNamesField, t => fields.hasField(t) ? ModuleDeclaration.readFormerNames(fields.readObject(t), t) : new Map<string, readonly string[]>()),
+      ModuleDeclaration.read(Resources.toolUpdatesField, t => fields.hasField(t) && fields.readBoolean(t)));
   }
 
   public accepts(dependency: string, version: string): boolean {

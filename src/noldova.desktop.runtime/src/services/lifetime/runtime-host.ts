@@ -769,7 +769,8 @@ export class RuntimeHost implements IIdleParticipant {
     const store = new WindowStateStore(database, this.log.diagnostics);
     this.windowStates = store;
     const moduleSettings = this.modules.settingDefinitions.map(t => ProductInfo.current.withAppDefault(t));
-    const settings = new SettingsService(database, [...ShellSettings.definitionsFor(this.platform), ...moduleSettings], this.log.diagnostics, ProductInfo.current.hiddenSettings(moduleSettings));
+    const shellSettings = ShellSettings.definitionsFor(this.platform, ProductInfo.current, this.modules.hasToolUpdates);
+    const settings = new SettingsService(database, [...shellSettings, ...moduleSettings], this.log.diagnostics, ProductInfo.current.hiddenSettings(moduleSettings));
     KeyBindingMoves.move(settings, this.declarations);
     const changed = this.events.declare(ShellEvents.settingsChanged);
     this.notificationSettings = new NotificationSettings(settings);

@@ -447,13 +447,15 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Inside the page, the component draws its sections with Settings' own classes: a `nol-settings-group` holds an h3 `nol-settings-group-title` and `nol-settings-rows`, whose `nol-setting-row` holds a `nol-setting-row-heading` with its `nol-setting-row-title` and an optional `nol-setting-row-end` at the heading's end, then a `nol-setting-row-description` and a `nol-setting-row-control`.
   A row reaches out past the page's edge by `--nol-settings-edge`, so its title lines up with the page's other content and its hover background spans the content's width; a module page's own element that spans the content's width, such as a section's background, reaches out by the same variable, never by a length of its own.
   A row shows the hover background only while it holds something to click or change, such as a link, a button, a field, a details summary, audio or video with controls, or an element in the tab order; a row that only says something, such as an answer at its end, shows none.
-- General starts with the runtime's state, outside a search: Connected, or Not connected with the startup card's title and reason.
+- While the runtime isn't connected, General starts with the Runtime group, outside a search: Not connected, with the startup card's title and reason.
+  A connected runtime shows no such group.
 - General's Date and time group holds the Clock row and the Time and Date and time formats, `desktop.timeFormat` and `desktop.dateTimeFormat`, as patterns such as `h:mm a` and `MMM d, yyyy, h:mm a`, the defaults.
   The Clock lists 12-hour, then 24-hour, and defaults to 12-hour.
   It isn't stored: it reads 12-hour while the time format has an `h`, `hh` or `a`, choosing a clock sets both formats to its usual shape, and its Reset resets both.
   A format the person stored keeps its shape, but a choice equal to the old 24-hour default isn't kept: a write equal to a default resets rather than stores, so a Clock set to 24-hour while that was the default, or the old patterns typed exactly, now reads 12-hour.
   Beside each format's field, a note shows the time Settings opened at in the text as it is typed, and in the stored format once it is committed or the stored format changes; a blank format goes back to its default.
   Escape in a number or text setting's field puts the stored value back and drops the entry's error, and a format's note goes back to the stored format; with nothing to put back, Escape passes on.
+  A setting's note stands on a line of its own under its control, the kit's `--nol-settings-item-control-gap` below it, or `--nol-space-1` below a checkbox's text.
   A text setting's note stands the kit's `--nol-space-2` gap from its field, on the field text's baseline, and a long one wraps under itself.
   On a row too narrow for 10rem of note beside the field, the whole note goes under it.
 - A number setting whose type has `"display": "slider"` is the kit's slider, named by the setting's title, over its range: the arrow keys move it by the type's step, Page Up and Page Down by ten steps, and Home and End to its ends, and Settings saves each new value.

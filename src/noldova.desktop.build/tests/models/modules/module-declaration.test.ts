@@ -149,6 +149,22 @@ export class ModuleDeclarationTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public acceptsToolUpdatesDeclaredTrueOrFalse(value: boolean): Promise<void> {
+    return ModuleDeclarationTests.assertOutputAsync({ toolUpdates: value }, ["runtime", "window"], ModuleDeclarationTests.NO_PRODUCT);
+  }
+
+  @TestMethod
+  @TestData("\"yes\"")
+  @TestData("1")
+  @TestData("null")
+  public refusesToolUpdatesThatAreNotTrueOrFalse(value: string): Promise<void> {
+    return ModuleDeclarationTests.assertOutputAsync({ toolUpdates: JSON.parse(value) }, ["runtime", "window"],
+      `${ModuleDeclarationTests.DECLARATION}must declare toolUpdates as true or false.\n`);
+  }
+
+  @TestMethod
   public async acceptsOneOfItsOwnBooleanSharedSettingsWithoutScopes(): Promise<void> {
     await using app = await ModuleAppFixture.createAsync(ModuleAppFixture.NEEDED, ModuleAppFixture.NEEDED);
     await app.writeSettingAsync(ModuleDeclarationTests.BOOLEAN, true, "Shared");

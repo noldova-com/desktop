@@ -38,6 +38,7 @@ import { SettingOptionsService } from "../../services/setting-options.service.js
 import { WindowPartHostService } from "../../services/window-part-host.service.js";
 import { SettingsService } from "../../services/settings.service.js";
 import { SpellingService } from "../../services/spelling.service.js";
+import { StartupService } from "../../services/startup.service.js";
 import { UpdateService } from "../../services/update.service.js";
 import { AboutComponent } from "../about/about.component.js";
 import { HighlightedTextComponent } from "../highlighted-text/highlighted-text.component.js";
@@ -85,6 +86,7 @@ export class SettingsComponent {
   private readonly updates: UpdateService = inject(UpdateService);
   private readonly parts: WindowPartHostService = inject(WindowPartHostService);
   private readonly paneKeys: PaneKeysService = inject(PaneKeysService);
+  private readonly startup: StartupService = inject(StartupService);
   private readonly offeredDefinitions: Signal<readonly SettingDefinition[]> = computed(() => {
     const isTrayIconOn = this.settings.values().get(Resources.trayIconSetting) === true;
     const definitions = this.settings.definitions().flatMap(t => t.name.text === Resources.timeFormatSetting ? [this.clock.definition, t]
@@ -109,6 +111,7 @@ export class SettingsComponent {
   protected readonly values: Signal<ReadonlyMap<string, JsonValue>> = computed(() => new Map([...this.settings.values(), [Resources.clockSetting, this.clock.value()]]));
   protected readonly setFlags: Signal<ReadonlyMap<string, Signal<boolean>>> = computed(() =>
     new Map([...this.settings.definitions().map(t => [t.name.text, this.settings.isSet(t.name.text)] as const), [Resources.clockSetting, this.clock.isSet]]));
+  protected readonly isRuntimeReady: Signal<boolean> = computed(() => this.startup.state().isReady);
   protected readonly isSearching: Signal<boolean> = computed(() => this.query().trim().length > 0);
   protected readonly pages: Signal<readonly SettingsPage[]> = computed(() =>
     SettingsPage.pagesOf(this.offeredDefinitions(), Object.isNull(this.gallery) ? [] : [SettingsPage.galleryOf(Resources.galleryPage)], this.parts.settingsPages()));
