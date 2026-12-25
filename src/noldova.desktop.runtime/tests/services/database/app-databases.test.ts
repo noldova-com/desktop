@@ -23,14 +23,15 @@ export class AppDatabasesTests {
   public includesEachDatabaseOfTheAppAndTheFilesSqliteKeepsBesideIt(): Promise<void> {
     return AppDatabasesTests.runAsync(async (databases, directory) => {
       const files = [directory.ownershipDatabase, directory.shellDatabase, path.join(directory.backupsFolder, ".backup-guard"),
-        directory.locateModuleDatabase("notes"), directory.locateModuleDatabase("terminal")].flatMap(t => [t, `${t}-wal`, `${t}-shm`, `${t}-journal`]);
+        directory.locateModuleDatabase("notes"), directory.locateModuleDatabase("terminal"),
+        path.join(directory.locateModuleFolder("terminal"), "history.sqlite")].flatMap(t => [t, `${t}-wal`, `${t}-shm`, `${t}-journal`]);
       const missed: string[] = [];
       for (const file of files) {
         if (!await AppDatabasesTests.askAsync(databases, file))
           missed.push(file);
       }
 
-      Assert.areEqual(20, files.length);
+      Assert.areEqual(24, files.length);
       Assert.areEqual(String.empty, missed.join("|"));
     });
   }
@@ -39,8 +40,9 @@ export class AppDatabasesTests {
   public includesNoOtherFileInTheDataDirectoryOrOutsideIt(): Promise<void> {
     return AppDatabasesTests.runAsync(async (databases, directory) => {
       const folder = directory.locateModuleFolder("notes");
-      const files = [path.join(folder, "picture.png"), path.join(folder, "terminal.sqlite"), path.join(directory.backupsFolder, "notes-1.sqlite"),
+      const files = [path.join(folder, "picture.png"), path.join(folder, "copies", "notes.sqlite"), path.join(directory.backupsFolder, "notes-1.sqlite"),
         path.join(directory.modulesFolder, "loose.txt"), path.join(directory.root, "..", "desktop.sqlite")];
+      await mkdir(path.join(folder, "copies"));
       const included: string[] = [];
       for (const file of files) {
         if (await AppDatabasesTests.askAsync(databases, file))

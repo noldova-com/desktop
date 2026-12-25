@@ -65,7 +65,8 @@ The JSON helpers Protocol needs, the JSON value types and a reader that checks w
   The runtime checks a file the person gives a module before it opens it, and refuses the app's own databases, as [RUNTIME.md](RUNTIME.md#file-grants) says.
 - That check covers only the files a runtime part redeems with a grant.
   A runtime part that opens a file by its path itself, when the person, an agent or a program chose the path, first resolves the file's real path.
-  When that is in the app's data directory, or is a database the part has open itself, it refuses the file or reads it in a program of its own, never in the runtime's process.
+  When that is a database in the app's data directory, another database the part has open, or a file SQLite keeps beside one of them, it refuses the file or reads it in a program of its own, never in the runtime's process.
+  Every other file, also one in the data directory, it may read as before.
 
 ## Secrets
 

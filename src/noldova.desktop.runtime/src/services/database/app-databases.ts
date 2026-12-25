@@ -15,7 +15,6 @@ import "@noldova/context.core";
 import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
-import { FilePresence } from "../files/file-presence.js";
 
 export class AppDatabases {
   private readonly directory: DataDirectory;
@@ -26,22 +25,32 @@ export class AppDatabases {
 
   public async includesAsync(file: BigIntStats): Promise<boolean> {
     const databases = await this.locateAsync();
-    const found = await Promise.all(databases.flatMap(t => Resources.databaseFileSuffixes.map(u => AppDatabases.readAsync(`${t}${u}`))));
+    const found = await Promise.all(databases.flatMap(t => Resources.databaseFileSuffixes.map(u => AppDatabases.unlessMissingAsync(stat(`${t}${u}`, { bigint: true })))));
     return found.some(t => !Object.isNull(t) && t.dev === file.dev && t.ino === file.ino);
   }
 
   private async locateAsync(): Promise<readonly string[]> {
     const { ownershipDatabase, shellDatabase, backupsFolder, modulesFolder } = this.directory;
-    const modules = await FilePresence.unlessMissingAsync(readdir(modulesFolder)) ?? [];
+    const modules = await AppDatabases.listAsync(modulesFolder);
+    const databases = await Promise.all(modules.map(t => AppDatabases.locateInAsync(path.join(modulesFolder, t))));
     return [
       ownershipDatabase, shellDatabase, path.join(backupsFolder, Resources.backupGuardFileName),
-      ...modules.map(t => path.join(modulesFolder, t, `${t}${Resources.moduleDatabaseExtension}`))
+      ...databases.flat()
     ];
   }
 
-  private static async readAsync(file: string): Promise<BigIntStats | null> {
+  private static async locateInAsync(folder: string): Promise<readonly string[]> {
+    const names = await AppDatabases.listAsync(folder);
+    return names.filter(t => t.endsWith(Resources.moduleDatabaseExtension)).map(t => path.join(folder, t));
+  }
+
+  private static async listAsync(folder: string): Promise<readonly string[]> {
+    return await AppDatabases.unlessMissingAsync(readdir(folder)) ?? [];
+  }
+
+  private static async unlessMissingAsync<T>(operation: Promise<T>): Promise<T | null> {
     try {
-      return await stat(file, { bigint: true });
+      return await operation;
     }
     catch (error) {
       if (!SystemErrorCode.isAny(error, Resources.missingPathCodes))
