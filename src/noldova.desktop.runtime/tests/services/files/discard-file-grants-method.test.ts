@@ -16,6 +16,7 @@ import { FailureCode, FileGrant, FileGrantsDiscard } from "@noldova/desktop.prot
 
 import { MethodFailureException } from "../../../src/exceptions/method-failure.exception.js";
 import { RequestContext } from "../../../src/models/request-context.js";
+import { DataDirectory } from "../../../src/services/data-directory/data-directory.js";
 import { ClientClosures } from "../../../src/services/endpoint/client-closures.js";
 import { DiscardFileGrantsMethod } from "../../../src/services/files/discard-file-grants-method.js";
 import { FileGrantTable } from "../../../src/services/files/file-grant-table.js";
@@ -65,7 +66,7 @@ export class DiscardFileGrantsMethodTests {
     const file = path.join(folder.path, "notes.txt");
     await writeFile(file, "kept notes");
     const stats = await lstat(file, { bigint: true });
-    const table = new FileGrantTable(path.join(folder.path, "staged"), new ClientClosures(new TextOutputFixture()));
+    const table = new FileGrantTable(new DataDirectory(folder.path), new ClientClosures(new TextOutputFixture()));
     for (const grant of [DiscardFileGrantsMethodTests.DISCARDED, DiscardFileGrantsMethodTests.KEPT])
       table.issue(1, new FileGrant(grant, file, "notes.txt", "text/plain", Number(stats.size), FileIdentity.of(stats), "notes", 3, 2, 600_000, false));
     try {

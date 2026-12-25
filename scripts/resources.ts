@@ -210,6 +210,7 @@ export class Resources {
     "models/app-image-source.test.js",
     "models/process-launch-command.test.js",
     "models/watched-pseudo-terminal-handle.test.js",
+    "services/database/app-databases.test.js",
     "services/database/daily-judgement-states.test.js",
     "services/database/daily-judgement-stories.test.js",
     "services/database/database-backup.test.js",
