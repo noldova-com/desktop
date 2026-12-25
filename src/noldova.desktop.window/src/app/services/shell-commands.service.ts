@@ -81,6 +81,7 @@ export class ShellCommandsService {
   private readonly updates: UpdateService = inject(UpdateService);
   private readonly notifications: NotificationListService = inject(NotificationListService);
   private readonly hasStatusBar: boolean = inject(BuildTokens.statusBar);
+  private readonly isBrowserApp: boolean = inject(BuildTokens.isBrowserApp);
   private readonly support: SupportService = inject(SupportService);
   private readonly restores: DatabaseRestoreService = inject(DatabaseRestoreService);
   private readonly document: Document = inject(DOCUMENT);
@@ -149,7 +150,7 @@ export class ShellCommandsService {
     this.argumentCommand(Resources.openLinkInAppCommand, Resources.formatOpenLinkInAppTitle(ProductName.current), Resources.openLinkInAppGlyph,
       commandArguments => this.openLinkAsync(commandArguments, LinkPlace.InApp), commandArguments => this.opensInApp(commandArguments), null,
       commandArguments => this.opensInApp(commandArguments)),
-    this.argumentCommand(Resources.openLinkInBrowserCommand, Resources.openLinkInBrowserTitle, Resources.openLinkInBrowserGlyph,
+    this.argumentCommand(Resources.openLinkInBrowserCommand, this.isBrowserApp ? Resources.openLinkInDefaultBrowserTitle : Resources.openLinkInBrowserTitle, Resources.openLinkInBrowserGlyph,
       commandArguments => this.openLinkAsync(commandArguments, LinkPlace.System), commandArguments => !Object.isNull(ShellCommandsService.webUrlOf(commandArguments)), null,
       commandArguments => !Object.isNull(ShellCommandsService.webUrlOf(commandArguments))),
     new CommandContribution(Resources.newWindowCommand, Resources.newWindowTitle, Resources.newWindowGlyph, this.bridge.isManyWindows ? Resources.newWindowKey : null,

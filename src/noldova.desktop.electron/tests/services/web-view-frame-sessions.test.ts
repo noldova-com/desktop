@@ -69,6 +69,36 @@ export class WebViewFrameSessionsTests {
   }
 
   @TestMethod
+  public async tellsEverySessionThatIsStillThereWhetherThePageTakesFiles(): Promise<void> {
+    this.printGuard.start(this.guest);
+    await this.attachAsync("a");
+    await this.attachAsync("b");
+    this.sessions.receive(this.guest, "Target.detachedFromTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE, String.empty);
+    const count = (): number => this.guest.debugger.methods().filter(t => t === "Page.getFrameTree").length;
+
+    this.sessions.takeFiles(this.guest, true);
+    Assert.areEqual("2 b Page.getFrameTree", `${count()} ${this.guest.debugger.framed.filter(t => t.endsWith("Page.getFrameTree")).join(",")}`);
+    this.sessions.reset();
+    this.sessions.takeFiles(this.guest, true);
+    this.sessions.takeFiles(null, true);
+    this.guest.destroyed = true;
+    this.sessions.takeFiles(this.guest, true);
+
+    Assert.areEqual(3, count());
+  }
+
+  @TestMethod
+  public async logsAPageItCantTellWhetherItTakesFiles(): Promise<void> {
+    this.guest.debugger.replies.set("Page.getFrameTree", () => Promise.reject(new Error("refused")));
+
+    this.sessions.takeFiles(this.guest, true);
+    await yieldTurn();
+
+    Assert.areEqual(1, this.logs.length);
+    Assert.isTrue(this.logs.join("|").endsWith("Error: refused"), this.logs.join("|"));
+  }
+
+  @TestMethod
   public async logsAFrameItCantStartUnlessItHasGone(): Promise<void> {
     this.printGuard.start(this.guest);
     for (const failure of ["Session with given id not found.", "refused"]) {

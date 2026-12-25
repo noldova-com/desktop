@@ -169,6 +169,24 @@ export class ModuleWebViewsTests {
   }
 
   @TestMethod
+  public async keepsFileUploadsOnlyWhenTheModuleAllowsThem(): Promise<void> {
+    await using allowing = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ fileUploads: true }) });
+    await using refusing = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ fileUploads: false }) });
+
+    const read = [await ModuleWebViews.readAsync(allowing.path, ModuleWebViewsTests.FOLDER), await ModuleWebViews.readAsync(refusing.path, ModuleWebViewsTests.FOLDER)];
+
+    Assert.areEqual(JSON.stringify([{ methods: [], events: [], fileUploads: true }, { methods: [], events: [] }]), JSON.stringify(read));
+  }
+
+  @TestMethod
+  @TestData("\"yes\"")
+  @TestData("1")
+  @TestData("null")
+  public refusesFileUploadsThatAreNotTrueOrFalse(value: string): Promise<void> {
+    return ModuleWebViewsTests.assertOutputAsync({ fileUploads: JSON.parse(value) }, `${ModuleWebViewsTests.FILE}must say fileUploads as true or false.\n`);
+  }
+
+  @TestMethod
   public async keepsPopUpsOnlyWhenTheModuleAllowsThem(): Promise<void> {
     await using allowing = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ popUps: true }) });
     await using refusing = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ popUps: false }) });
@@ -266,7 +284,7 @@ export class ModuleWebViewsTests {
 
   @TestMethod
   public refusesAnUnknownField(): Promise<void> {
-    return ModuleWebViewsTests.assertOutputAsync({ popups: true }, `${ModuleWebViewsTests.FILE}must be an object with optional methods, events, keys, newWindows, loadingKeys, watchedKeys, filter, privacy, popUps and browser.\n`);
+    return ModuleWebViewsTests.assertOutputAsync({ popups: true }, `${ModuleWebViewsTests.FILE}must be an object with optional methods, events, keys, newWindows, loadingKeys, watchedKeys, filter, privacy, popUps, browser and fileUploads.\n`);
   }
 
   @TestMethod

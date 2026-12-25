@@ -43,6 +43,7 @@ export class ProductInfoTests {
     linuxUpdateKeys: ["first", "second"],
     updateFeed: "https://example.com/feed/",
     permissionsModule: "studio",
+    browserModule: "pages",
     installFolder: "Fixture Works",
     website: "https://fixtureworks.example/studio",
     tray: [
@@ -66,10 +67,10 @@ export class ProductInfoTests {
 
       Assert.areEqual(
         "Fixture Studio|fixture-studio|org.fixtureworks.studio|org.fixtureworks.studio.development|.fixtureworks/studio|Fixture Works/Studio|Fixture Works/Studio Mac|" +
-          "fixtureworks/studio|FIXTURE_STUDIO_DATA_DIR|FIXTURE_STUDIO_CHECKOUT|assets/fixture-icons|CN=Fixture Works, O=Fixture Works, C=US|https://example.com/feed/|studio|Fixture Works|https://fixtureworks.example/studio|1.2.3|abc123",
+          "fixtureworks/studio|FIXTURE_STUDIO_DATA_DIR|FIXTURE_STUDIO_CHECKOUT|assets/fixture-icons|CN=Fixture Works, O=Fixture Works, C=US|https://example.com/feed/|studio|pages|Fixture Works|https://fixtureworks.example/studio|1.2.3|abc123",
         [product.name, product.slug, product.applicationId, product.developmentApplicationId, product.dataFolder, product.windowsDeviceFolder,
           product.macosDeviceFolder, product.linuxDeviceFolder, product.dataDirectoryVariable, product.checkoutVariable, product.icons, product.windowsPublisher, product.updateFeed,
-          product.permissionsModule, product.installFolder, product.website, product.version, product.build].join("|"));
+          product.permissionsModule, product.browserModule, product.installFolder, product.website, product.version, product.build].join("|"));
       Assert.areEqual("first,second", product.linuxUpdateKeys.join());
       Assert.isTrue(product.isManyWindows);
       Assert.isTrue(product.hasWindowOpacity);
@@ -87,9 +88,10 @@ export class ProductInfoTests {
       Assert.isNull(unsigned.windowsPublisher);
       await writeFile(file, JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "linuxUpdateKeys"))));
       Assert.areEqual(0, ProductInfo.read(file).linuxUpdateKeys.length);
-      await writeFile(file, JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "permissionsModule" && key !== "installFolder" && key !== "website" && key !== "tray" && key !== "manyWindows" && key !== "windowOpacity"))));
+      await writeFile(file, JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "permissionsModule" && key !== "browserModule" && key !== "installFolder" && key !== "website" && key !== "tray" && key !== "manyWindows" && key !== "windowOpacity"))));
       Assert.isNull(ProductInfo.read(file).tray);
       Assert.isNull(ProductInfo.read(file).permissionsModule);
+      Assert.isNull(ProductInfo.read(file).browserModule);
       Assert.isNull(ProductInfo.read(file).installFolder);
       Assert.isNull(ProductInfo.read(file).website);
       Assert.isFalse(ProductInfo.read(file).isManyWindows);
@@ -171,6 +173,22 @@ export class ProductInfoTests {
       Assert.areEqual("clock.tools", snapshot.hidden.map(t => t.text).join());
       Assert.areEqual("clock.tools=true true,clock.bell=true false", snapshot.entries.map(t => `${t.name.text}=${String(t.value)} ${t.isSet}`).join());
       Assert.areEqual("false,true", [before, settings.service.read(key)].join());
+    });
+  }
+
+  @TestMethod
+  public hidesASettingThatShowsOnlyWithoutABrowserModuleInAnAppThatNamesOne(): Promise<void> {
+    return ProductInfoTests.runAsync(async file => {
+      await writeFile(file, JSON.stringify(ProductInfoTests.PRODUCT));
+      const browser = ProductInfo.read(file);
+      await writeFile(file, JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "browserModule"))));
+      const other = ProductInfo.read(file);
+      const links = new SettingDefinition(QualifiedName.parse("clock.links"), "Open a link", "Where a link opens.", SettingType.boolean(), true,
+        SettingLocality.Shared, [], "Clock", "Links", SettingCondition.NoBrowserModule);
+      const bell = new SettingDefinition(QualifiedName.parse("clock.bell"), "Bell", "Rings.", SettingType.boolean(), true, SettingLocality.Shared, [], "Clock", "Start");
+
+      Assert.areEqual("clock.links", browser.hiddenSettings([links, bell]).map(t => t.text).join());
+      Assert.areEqual(0, other.hiddenSettings([links, bell]).length);
     });
   }
 

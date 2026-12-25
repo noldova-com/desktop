@@ -327,14 +327,14 @@ export class ModuleSettingsTests {
 
   @TestMethod
   public async keepsTheConditionASettingShowsWithAndRefusesAnUnknownOne(): Promise<void> {
-    const setting = ModuleSettingsTests.define({ shownWith: "PermissionsModule" });
-    await using tree = await SourceTreeFixture.createAsync({ [ModuleSettingsTests.FILE]: JSON.stringify({ settings: [setting] }) });
+    const settings = [ModuleSettingsTests.define({ shownWith: "PermissionsModule" }), ModuleSettingsTests.define({ name: "notes.browser", shownWith: "NoBrowserModule" })];
+    await using tree = await SourceTreeFixture.createAsync({ [ModuleSettingsTests.FILE]: JSON.stringify({ settings }) });
 
-    const read = await ModuleSettings.readAsync(tree.path, ModuleSettingsTests.FOLDER, [], ModuleSettingsTests.contribute([ModuleSettingsTests.NAME]));
+    const read = await ModuleSettings.readAsync(tree.path, ModuleSettingsTests.FOLDER, [], ModuleSettingsTests.contribute([ModuleSettingsTests.NAME, "notes.browser"]));
     const messages = await ModuleSettingsTests.failEachAsync(["Always", null, true, ["PermissionsModule"]].map(t => ModuleSettingsTests.define({ shownWith: t })));
 
-    Assert.areEqual(JSON.stringify([setting]), JSON.stringify(read.settings));
-    Assert.areEqual(ModuleSettingsTests.repeat(4, `${ModuleSettingsTests.FIRST}no shownWith or PermissionsModule.`).join("\n"), messages.join("\n"));
+    Assert.areEqual(JSON.stringify(settings), JSON.stringify(read.settings));
+    Assert.areEqual(ModuleSettingsTests.repeat(4, `${ModuleSettingsTests.FIRST}no shownWith or PermissionsModule or NoBrowserModule.`).join("\n"), messages.join("\n"));
   }
 
   @TestMethod

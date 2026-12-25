@@ -43,6 +43,7 @@ export class BuildProduct {
       icons: product.icons,
       windowsPublisher: null,
       ...Object.isNull(product.permissionsModule) ? {} : { permissionsModule: product.permissionsModule },
+      ...Object.isNull(product.browserModule) ? {} : { browserModule: product.browserModule },
       ...Object.isNull(product.installFolder) ? {} : { installFolder: product.installFolder },
       ...product.isManyWindows ? { [Resources.productManyWindowsField]: true } : {},
       ...product.hasWindowOpacity ? { [Resources.productWindowOpacityField]: true } : {},

@@ -138,6 +138,14 @@ describe("ShellCommandsService", () => {
     expect([command("desktop.openLinkInApp").title, command("desktop.openLinkInBrowser").title]).toEqual(["Open in Noldova Desktop Sample", "Open in your browser"]);
   });
 
+  it("names the person's default browser in a link's menu when the app is a browser itself", () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.isBrowserApp, useValue: true }] });
+    service = TestBed.inject(ShellCommandsService);
+
+    expect(command("desktop.openLinkInBrowser").title).toBe("Open in your default browser");
+  });
+
   it("offers neither open command for a link the system would refuse, one with credentials or over 32768 characters, while a part is the in-app browser", () => {
     const links = TestBed.inject(LinkService);
     links.register({ placeFor: () => LinkPlace.System, openAsync: () => Promise.resolve() }, () => undefined);

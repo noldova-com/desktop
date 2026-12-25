@@ -999,6 +999,7 @@ export class Resources {
   public static readonly spaceKey: string = "Space";
   public static readonly newWindowsField: string = "newWindows";
   public static readonly popUpsField: string = "popUps";
+  public static readonly fileUploadsField: string = "fileUploads";
   public static readonly filterField: string = "filter";
   public static readonly webViewSettingsField: string = "settings";
   public static readonly requestsField: string = "requests";
@@ -1048,6 +1049,7 @@ export class Resources {
   public static readonly modulesField: string = "modules";
   public static readonly productField: string = "product";
   public static readonly permissionsModuleField: string = "permissionsModule";
+  public static readonly browserModuleField: string = "browserModule";
   public static readonly modulesListSection: string = `${Resources.desktopField}.${Resources.modulesField}`;
   public static readonly textType: string = "Text";
   public static readonly numberType: string = "Number";
@@ -1165,7 +1167,7 @@ export class Resources {
     Resources.pageField, Resources.groupField
   ];
   public static readonly settingOptionalFields: readonly string[] = [Resources.shownWithField, Resources.shownWhileField];
-  public static readonly settingConditions: readonly string[] = ["PermissionsModule"];
+  public static readonly settingConditions: readonly string[] = ["PermissionsModule", "NoBrowserModule"];
   public static readonly settingMatchFields: readonly string[] = [Resources.settingField, Resources.valueField];
   public static readonly settingTextFields: readonly string[] = [Resources.titleField, Resources.descriptionField, Resources.pageField, Resources.groupField];
   public static readonly settingLocalities: readonly string[] = [Resources.deviceLocality, Resources.sharedLocality];
@@ -1255,7 +1257,7 @@ export class Resources {
     "Emulation.setNavigatorOverrides", "Network.setExtraHTTPHeaders"
   ];
   public static readonly webViewRefusedDomains: readonly string[] = ["Target", "Browser", "Fetch", "Security"];
-  public static readonly webViewFields: readonly string[] = [Resources.methodsKind, Resources.eventsKind, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField, Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField, Resources.popUpsField, Resources.browserField];
+  public static readonly webViewFields: readonly string[] = [Resources.methodsKind, Resources.eventsKind, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField, Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField, Resources.popUpsField, Resources.browserField, Resources.fileUploadsField];
   public static readonly webViewBrowserFields: readonly string[] = [Resources.nameField, Resources.versionField];
   public static readonly browserNamePattern: RegExp = /^[A-Za-z0-9]+$/;
   public static readonly browserVersionPattern: RegExp = /^[0-9]+(?:\.[0-9]+)*$/;
@@ -1270,7 +1272,7 @@ export class Resources {
   public static readonly webViewStandardPlatforms: string = "Windows and Linux";
   public static readonly webViewMacPlatform: string = "macOS";
   public static readonly webViewFileInvalid: string =
-    `must be an object with optional ${Resources.methodsKind}, ${Resources.eventsKind}, ${Resources.keysField}, ${Resources.newWindowsField}, ${Resources.loadingKeysField}, ${Resources.watchedKeysField}, ${Resources.filterField}, ${Resources.webViewPrivacyField}, ${Resources.popUpsField} and ${Resources.browserField}`;
+    `must be an object with optional ${Resources.methodsKind}, ${Resources.eventsKind}, ${Resources.keysField}, ${Resources.newWindowsField}, ${Resources.loadingKeysField}, ${Resources.watchedKeysField}, ${Resources.filterField}, ${Resources.webViewPrivacyField}, ${Resources.popUpsField}, ${Resources.browserField} and ${Resources.fileUploadsField}`;
   public static readonly webViewMethodRepeated: string = "names a method more than once";
   public static readonly webViewEventsInvalid: string =
     "must list its events once each as a debugging protocol domain, a dot and a name, such as Page.loadEventFired";
@@ -1279,6 +1281,7 @@ export class Resources {
   public static readonly webViewBrowserInvalid: string = `must give ${Resources.browserField} a ${Resources.nameField} and a ${Resources.versionField}, and nothing else`;
   public static readonly webViewBrowserNameInvalid: string = `must give ${Resources.browserField}.${Resources.nameField} letters and digits only, such as SampleBrowser`;
   public static readonly webViewBrowserVersionInvalid: string = `must give ${Resources.browserField}.${Resources.versionField} numbers and dots only, such as 1.2.3`;
+  public static readonly webViewFileUploadsNotBoolean: string = `must say ${Resources.fileUploadsField} as true or false`;
   public static readonly webViewFilterInvalid: string = `must give ${Resources.filterField} ${Resources.requestsField}, ${Resources.injectField} or ${Resources.pagesField}, each as true or false, at least one of them true`;
   public static readonly webViewPrivacyInvalid: string = `must give ${Resources.webViewPrivacyField} ${Resources.webViewSettingsField}, ${Resources.partitionConnectionsField}, ${Resources.siteUseField} or ${Resources.scriptField}, each as true or false, at least one of them true, and ${Resources.scriptField} only with ${Resources.webViewSettingsField}`;
   public static readonly webViewKeysInvalid: string = `must name each of its keys and loading keys once, with at most ${Resources.webViewKeysLimit} names in all`;
@@ -2137,6 +2140,7 @@ export class Resources {
   public static readonly productCategoriesField: string = "categories";
   public static readonly productWindowsSigningField: string = "windowsSigning";
   public static readonly productPermissionsModuleField: string = "permissionsModule";
+  public static readonly productBrowserModuleField: string = "browserModule";
   public static readonly productDescriptionField: string = "description";
   public static readonly productWebsiteField: string = "website";
   public static readonly productReleasesField: string = "releases";
@@ -4044,8 +4048,8 @@ export class Resources {
     return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField, name)} is a value the setting's type in ${file} refuses.`;
   }
 
-  public static formatCatalogPermissionsModuleInvalid(name: unknown): string {
-    return `The root ${Resources.packageManifestFileName}'s ${Resources.desktopField}.${Resources.productField}.${Resources.permissionsModuleField} must be the id of a module in ${Resources.modulesListSection}, not ${JSON.stringify(name)}.`;
+  public static formatCatalogProductModuleInvalid(field: string, name: unknown): string {
+    return `The root ${Resources.packageManifestFileName}'s ${Resources.desktopField}.${Resources.productField}.${field} must be the id of a module in ${Resources.modulesListSection}, not ${JSON.stringify(name)}.`;
   }
 
   public static formatModuleFormerNamesUndeclared(name: string): string {
@@ -4230,6 +4234,10 @@ export class Resources {
 
   public static formatProductStatusBarLine(isShown: boolean): string {
     return `export const productStatusBar: boolean = ${isShown};`;
+  }
+
+  public static formatProductIsBrowserAppLine(isBrowserApp: boolean): string {
+    return `export const productIsBrowserApp: boolean = ${isBrowserApp};`;
   }
 
   public static formatProductHideMacLayoutButtonLine(isHidden: boolean): string {

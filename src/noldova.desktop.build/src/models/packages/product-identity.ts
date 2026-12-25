@@ -61,6 +61,7 @@ export class ProductIdentity {
   public readonly hiddenMenuGroups: readonly string[];
   public readonly hidesMacLayoutButton: boolean;
   public readonly hasStatusBar: boolean;
+  public readonly browserModule: string | null;
 
   public constructor(
     name: string,
@@ -87,7 +88,8 @@ export class ProductIdentity {
     layout: ProductLayout = ProductLayout.NONE,
     hiddenMenuGroups: readonly string[] = [],
     hidesMacLayoutButton: boolean = false,
-    hasStatusBar: boolean = true) {
+    hasStatusBar: boolean = true,
+    browserModule: string | null = null) {
     const titleBarName = titleBar.name;
     const titleBarIcon = titleBar.icon;
     ProductIdentity.require(name.trim().length > 0 && !Resources.productUnsafeNamePattern.test(name), Resources.productNameField, Resources.productNameExpected);
@@ -163,6 +165,7 @@ export class ProductIdentity {
     this.hiddenMenuGroups = [...hiddenMenuGroups];
     this.hidesMacLayoutButton = hidesMacLayoutButton;
     this.hasStatusBar = hasStatusBar;
+    this.browserModule = browserModule;
   }
 
   public static async readAsync(root: string): Promise<ProductIdentity> {
@@ -186,7 +189,6 @@ export class ProductIdentity {
     const categories = ProductIdentity.readRecord(product, Resources.productCategoriesField);
     const about = ProductIdentity.readRecord(product, Resources.productAboutField);
     ProductIdentity.require(!product.hasField(Resources.productAboutField) || !Object.isNull(about), Resources.productAboutField, Resources.productAboutExpected);
-    const permissionsModule = product.hasField(Resources.productPermissionsModuleField) ? product.readValue(Resources.productPermissionsModuleField) : null;
     const tray = ProductIdentity.readTray(product);
     const isManyWindows = ProductIdentity.readFlag(product, Resources.productManyWindowsField, Resources.productManyWindowsExpected);
     const iconsPackage = ProductIdentity.readIconsPackage(product);
@@ -206,7 +208,7 @@ export class ProductIdentity {
       new ProductCategories(ProductIdentity.readText(categories, Resources.macosTarget, Resources.productDefaultMacCategory),
         ProductIdentity.readText(categories, Resources.linuxTarget, Resources.productDefaultLinuxCategory)),
       ProductIdentity.readRecord(product, Resources.productWindowsSigningField)?.toJson() ?? null,
-      Object.isString(permissionsModule) ? permissionsModule : null,
+      ProductIdentity.readModule(product, Resources.productPermissionsModuleField),
       new ProductAbout(ProductIdentity.readOptionalText(about, Resources.productDescriptionField), ProductIdentity.readOptionalText(about, Resources.productWebsiteField),
         ProductIdentity.readOptionalText(about, Resources.productReleasesField), ProductIdentity.readOptionalText(about, Resources.productLicensesField)),
       ProductIdentity.readOptionalText(product, Resources.productUpdateFeedField),
@@ -224,7 +226,8 @@ export class ProductIdentity {
       ProductLayout.read(product),
       ProductIdentity.readHiddenMenuGroups(product),
       ProductIdentity.readFlag(product, Resources.productHideMacLayoutButtonField, Resources.productHideMacLayoutButtonExpected),
-      ProductIdentity.readFlag(product, Resources.productStatusBarField, Resources.productStatusBarExpected, true));
+      ProductIdentity.readFlag(product, Resources.productStatusBarField, Resources.productStatusBarExpected, true),
+      ProductIdentity.readModule(product, Resources.productBrowserModuleField));
   }
 
   public get updateFeed(): string {
@@ -242,6 +245,11 @@ export class ProductIdentity {
   public formatDevelopmentApplicationId(checkout: string): string {
     const hash = createHash(Resources.hashAlgorithm).update(realpathSync(checkout)).digest(Resources.hashEncoding).slice(0, Resources.checkoutHashLength);
     return Resources.formatCheckoutApplicationId(this.developmentApplicationId, hash);
+  }
+
+  private static readModule(product: JsonReader, field: string): string | null {
+    const name = product.hasField(field) ? product.readValue(field) : null;
+    return Object.isString(name) ? name : null;
   }
 
   private static isRelativeFolder(folder: string): boolean {

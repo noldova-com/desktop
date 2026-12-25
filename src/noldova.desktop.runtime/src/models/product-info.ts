@@ -36,6 +36,7 @@ export class ProductInfo {
   public readonly linuxUpdateKeys: readonly string[];
   public readonly updateFeed: string | null;
   public readonly permissionsModule: string | null;
+  public readonly browserModule: string | null;
   public readonly installFolder: string | null;
   public readonly website: string | null;
   public readonly tray: readonly ProductTrayItem[] | null;
@@ -62,6 +63,7 @@ export class ProductInfo {
     this.linuxUpdateKeys = reader.hasField(Resources.linuxUpdateKeysField) ? reader.readStringArray(Resources.linuxUpdateKeysField) : [];
     this.updateFeed = reader.readNullableString(Resources.updateFeedField);
     this.permissionsModule = reader.readOptionalString(Resources.permissionsModuleField) ?? null;
+    this.browserModule = reader.readOptionalString(Resources.browserModuleField) ?? null;
     this.installFolder = reader.readOptionalString(Resources.installFolderField) ?? null;
     this.website = reader.readOptionalString(Resources.websiteField) ?? null;
     this.tray = reader.hasField(Resources.trayField) ? reader.readObjectArray(Resources.trayField).map(t => ProductTrayItem.fromJson(t.toJson(), t.path)) : null;
@@ -99,6 +101,15 @@ export class ProductInfo {
   }
 
   public hiddenSettings(definitions: readonly SettingDefinition[]): readonly QualifiedName[] {
-    return Object.isNull(this.permissionsModule) ? definitions.filter(t => t.shownWith === SettingCondition.PermissionsModule).map(t => t.name) : [];
+    return definitions.filter(t => !Object.isNull(t.shownWith) && !this.meets(t.shownWith)).map(t => t.name);
+  }
+
+  private meets(condition: SettingCondition): boolean {
+    switch (condition) {
+      case SettingCondition.PermissionsModule:
+        return !Object.isNull(this.permissionsModule);
+      case SettingCondition.NoBrowserModule:
+        return Object.isNull(this.browserModule);
+    }
   }
 }

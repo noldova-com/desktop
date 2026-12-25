@@ -2191,6 +2191,23 @@ export interface IWindowPartContext {
   readonly isElevated: boolean;
 
   /**
+   * Whether the app is a web browser itself, since its root `package.json`
+   * names a module in `desktop.product.browserModule`. A part that speaks of
+   * "your browser", or asks which browser to use, words it for the person who
+   * is in one already. It never changes while the window runs.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function openTitle(context: IWindowPartContext): string {
+   *   return context.isBrowserApp ? "Open in your default browser" : "Open in your browser";
+   * }
+   * ```
+   */
+  readonly isBrowserApp: boolean;
+
+  /**
    * Whether the window is translucent now: true while any part's
    * {@link requestTranslucentWindow} holds, or the app's Window opacity is
    * below 100, and the system can draw it, which is Windows 11 with acrylic,
