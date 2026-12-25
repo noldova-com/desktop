@@ -56,6 +56,7 @@ import { WebViewHeldInput } from "../models/web-view-held-input.js";
 import type { WebViewHistory } from "../models/web-view-history.js";
 import { WebViewNavigationPolicy } from "../models/web-view-navigation-policy.js";
 import { WebViewNavigationRequest } from "../models/web-view-navigation-request.js";
+import { WebViewPermissionState } from "../models/web-view-permission-state.js";
 import type { WebViewRefusedPage } from "../models/web-view-refused-page.js";
 import { WebViewSavedSession } from "../models/web-view-saved-session.js";
 import { WindowOpenAnswer } from "../models/window-open-answer.js";
@@ -284,7 +285,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.frameSessions.takeFiles(null, declaration.fileUploads);
     this.fileChooser = new WebViewFileChooser(info.id, askForFilesAsync, log);
     this.permissions = new WebViewPermissionGate(declaration.permissions, permissions,
-      () => ({ origin: this.readOrigin(), isControlled: this.isControlAsked, hasPopUp: !Object.isNull(this.popUp), isPressed: this.isPagePressed(), presses: this.pressCount, relays: this.relays }),
+      () => new WebViewPermissionState(this.readOrigin(), this.isControlAsked, !Object.isNull(this.popUp), this.isPagePressed(), this.pressCount, this.relays),
       t => this.wasFramePressedAsync(t), askSystemAsync, t => this.refuse(t), (kind, details) => this.emit(kind, details), () => this.focusPageAsync());
     const hasRequestEnds = !Object.isUndefined(session.onRequestEnded);
     this.commit = new WebViewCommit(waitAsync, hasRequestEnds);
