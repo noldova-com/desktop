@@ -40,9 +40,12 @@ export class ProfileFolderHost implements IProfileFolderHost {
     }
   }
 
-  public async tryWritingAsync(profile: string): Promise<void> {
+  public async createAsync(profile: string): Promise<void> {
     await mkdir(profile, { recursive: true, mode: Resources.stagedFolderMode });
-    const file = join(profile, Resources.formatProfileTestName(randomUUID()));
+  }
+
+  public async tryWritingAsync(folder: string): Promise<void> {
+    const file = join(folder, Resources.formatProfileTestName(randomUUID()));
     try {
       await writeFile(file, randomBytes(Resources.bytesPerMebibyte), { flag: Resources.createOnlyFlag, mode: Resources.stagedFileMode, flush: true });
     }
@@ -51,8 +54,8 @@ export class ProfileFolderHost implements IProfileFolderHost {
     }
   }
 
-  public async readFreeBytesAsync(profile: string): Promise<number> {
-    const { bavail, bsize } = await statfs(await ProfileFolderHost.findExistingAsync(profile));
+  public async readFreeBytesAsync(folder: string): Promise<number> {
+    const { bavail, bsize } = await statfs(await ProfileFolderHost.findExistingAsync(folder));
     return bavail * bsize;
   }
 

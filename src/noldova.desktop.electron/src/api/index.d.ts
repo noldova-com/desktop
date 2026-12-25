@@ -1288,9 +1288,11 @@ export declare class ProfileFolderHost implements IProfileFolderHost {
 
   public findHolderAsync(profile: string): Promise<ProfileHolder>;
 
-  public tryWritingAsync(profile: string): Promise<void>;
+  public createAsync(profile: string): Promise<void>;
 
-  public readFreeBytesAsync(profile: string): Promise<number>;
+  public tryWritingAsync(folder: string): Promise<void>;
+
+  public readFreeBytesAsync(folder: string): Promise<number>;
 
   public removeAsync(folder: string): Promise<void>;
 }
@@ -1303,7 +1305,7 @@ export declare class RefusedStart {
   /**
    * @param app Electron's `app`.
    * @param dialog Shows the message box.
-   * @param process The main process's own id, the system's temporary folder, and what asks the profile's folder.
+   * @param process The platform, the main process's own id, the system's temporary folder, and what asks the profile's folder.
    * @param log The main process's log.
    * @param profile The profile folder, Electron's `userData`.
    * @example
@@ -1316,15 +1318,15 @@ export declare class RefusedStart {
    * ```
    */
   public constructor(
-    app: Pick<IApplicationHost, "exit" | "quit" | "setPath" | "whenReady">,
+    app: Pick<IApplicationHost, "exit" | "getPath" | "setPath" | "whenReady">,
     dialog: Pick<IDialogHost, "showMessageBox">,
-    process: Pick<IMainProcessEnvironment, "processId" | "profiles" | "temporaryFolder">,
+    process: Pick<IMainProcessEnvironment, "platform" | "processId" | "profiles" | "temporaryFolder">,
     log: Pick<MainProcessLog, "writeShared">,
     profile: string);
 
   /**
-   * Leaves the profile for an empty stand-in at once, so call it in the same step the lock was refused in, then quits when another
-   * instance answers, and otherwise shows why the app can't start and exits.
+   * Leaves the profile for an empty stand-in at once, so call it in the same step the lock was refused in, then exits with code 0 when another
+   * instance answers, and otherwise shows why the app can't start and exits with code 1.
    *
    * @returns A promise that settles once it's known which; the box opens after it, since an app started by its path, as in development, is ready only once the main process's entry has loaded.
    * @example
@@ -2892,7 +2894,7 @@ export interface IApplicationHost {
   /**
    * Reads where a system folder is.
    *
-   * @param name The folder's name; the main process reads `downloads`, where a module's save dialog starts, and `sessionData`, which holds the web views' profiles.
+   * @param name The folder's name; the main process reads `downloads`, where a module's save dialog starts, `sessionData`, which holds the web views' profiles, and `temp`, where Chromium makes the single-instance lock's socket on macOS and Linux.
    * @returns The folder's path.
    * @throws When the system has no such folder.
    * @example
@@ -2904,7 +2906,7 @@ export interface IApplicationHost {
    * }
    * ```
    */
-  getPath(name: "downloads" | "sessionData"): string;
+  getPath(name: "downloads" | "sessionData" | "temp"): string;
 
   /**
    * Claims the single-instance lock.
@@ -7648,36 +7650,52 @@ export interface IProfileFolderHost {
   findHolderAsync(profile: string): Promise<ProfileHolder>;
 
   /**
-   * Writes a small file in the profile folder, creating the folder when it is missing, and removes the file.
+   * Creates the profile folder when it is missing.
    *
    * @param profile The profile folder.
+   * @returns A promise that rejects with the system's error when the folder can't be created.
+   * @example
+   * ```ts
+   * import type { IProfileFolderHost } from "@noldova/desktop.electron";
+   *
+   * export function createAsync(profiles: IProfileFolderHost): Promise<void> {
+   *   return profiles.createAsync("/home/person/.noldova/desktop/main");
+   * }
+   * ```
+   */
+  createAsync(profile: string): Promise<void>;
+
+  /**
+   * Writes a small file in a folder and removes it.
+   *
+   * @param folder The profile folder, or the temporary folder, where the lock's socket goes on macOS and Linux.
    * @returns A promise that rejects with the system's error when the file can't be written.
    * @example
    * ```ts
    * import type { IProfileFolderHost } from "@noldova/desktop.electron";
    *
-   * export function isWritableAsync(profiles: IProfileFolderHost, profile: string): Promise<boolean> {
-   *   return profiles.tryWritingAsync(profile).then(() => true, () => false);
+   * export function isWritableAsync(profiles: IProfileFolderHost, folder: string): Promise<boolean> {
+   *   return profiles.tryWritingAsync(folder).then(() => true, () => false);
    * }
    * ```
    */
-  tryWritingAsync(profile: string): Promise<void>;
+  tryWritingAsync(folder: string): Promise<void>;
 
   /**
-   * Reads how much room the profile's drive has.
+   * Reads how much room a folder's drive has.
    *
-   * @param profile The profile folder, which may be missing.
+   * @param folder The folder, which may be missing.
    * @returns A promise of the free bytes.
    * @example
    * ```ts
    * import type { IProfileFolderHost } from "@noldova/desktop.electron";
    *
-   * export async function hasRoomAsync(profiles: IProfileFolderHost, profile: string): Promise<boolean> {
-   *   return await profiles.readFreeBytesAsync(profile) > 100_000_000;
+   * export async function hasRoomAsync(profiles: IProfileFolderHost, folder: string): Promise<boolean> {
+   *   return await profiles.readFreeBytesAsync(folder) > 100_000_000;
    * }
    * ```
    */
-  readFreeBytesAsync(profile: string): Promise<number>;
+  readFreeBytesAsync(folder: string): Promise<number>;
 
   /**
    * Removes a file, or a folder with all it holds, and ignores a failure.

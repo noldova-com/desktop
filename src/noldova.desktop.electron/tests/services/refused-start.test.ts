@@ -25,16 +25,15 @@ export class RefusedStartTests {
   private readonly process: FakeMainProcessEnvironment = new FakeMainProcessEnvironment("linux", ["/electron/electron", `--user-data-dir=${RefusedStartTests.PROFILE}`]);
 
   @TestMethod
-  @TestData("ENOSPC")
-  @TestData("EDQUOT")
-  public async saysHowMuchToFreeOnAFullDiskAndQuits(code: string): Promise<void> {
+  public async saysHowMuchToFreeOnAFullDiskAndQuits(): Promise<void> {
     this.process.profiles.freeBytes = 1_728_512;
 
     Assert.areEqual(`The disk is full. The drive with ${RefusedStartTests.profile} needs at least 102 MB free, and it has 1 MB now. Free up some space, then open Noldova Desktop Sample again.`,
-      await this.readBoxAsync(ProfileHolder.None, code));
+      await this.readBoxAsync(ProfileHolder.None, "ENOSPC"));
   }
 
   @TestMethod
+  @TestData("EDQUOT", "Your space on the drive with {0} is used up. Free up some space, then open Noldova Desktop Sample again.")
   @TestData("EROFS", "The drive with {0} is read-only. Allow changes on the drive, then open Noldova Desktop Sample again.")
   @TestData("EACCES", "Noldova Desktop Sample has no permission to write in {0}. Allow it to write there, then open Noldova Desktop Sample again.")
   @TestData("EPERM", "Noldova Desktop Sample has no permission to write in {0}. Allow it to write there, then open Noldova Desktop Sample again.")
@@ -44,21 +43,35 @@ export class RefusedStartTests {
   }
 
   @TestMethod
-  @TestData(ProfileHolder.None)
-  @TestData(ProfileHolder.Unknown)
-  public async saysThatItCannotTellWhetherItIsOpenWhenTheProfileTakesAWrite(holder: ProfileHolder): Promise<void> {
-    Assert.areEqual(
-      `It couldn't be told whether Noldova Desktop Sample is already open with ${RefusedStartTests.profile}. Quit any open Noldova Desktop Sample, then open it again.`,
-      await this.readBoxAsync(holder, null));
+  @TestData(ProfileHolder.Unknown, "It couldn't be told whether Noldova Desktop Sample is already open with {0}. Quit any open Noldova Desktop Sample, then open it again.")
+  @TestData(ProfileHolder.None, "The system didn't let Noldova Desktop Sample lock {0}, though no other Noldova Desktop Sample has it open. Open Noldova Desktop Sample again.")
+  public async saysWhetherItCanTellThatItIsOpenWhenBothFoldersTakeAWrite(holder: ProfileHolder, text: string): Promise<void> {
+    Assert.areEqual(text.replace("{0}", RefusedStartTests.profile), await this.readBoxAsync(holder, null));
+  }
+
+  @TestMethod
+  @TestData("ENOSPC", "The disk is full. The drive with {0} needs at least 100 MB free, and it has 0 MB now. Free up some space, then open Noldova Desktop Sample again.")
+  @TestData("ENOENT", "The folder {0} is missing. Create it, then open Noldova Desktop Sample again.")
+  public async namesTheTemporaryFolderWhenItTakesNoWriteForTheLocksSocket(code: string, text: string): Promise<void> {
+    Assert.areEqual(text.replace("{0}", this.electron.app.temporary), await this.readBoxAsync(ProfileHolder.None, code, this.electron.app.temporary));
+  }
+
+  @TestMethod
+  public async leavesTheTemporaryFolderAloneOnWindowsWhereTheLockHasNoSocket(): Promise<void> {
+    const process = new FakeMainProcessEnvironment("win32", ["electron.exe", `--user-data-dir=${RefusedStartTests.PROFILE}`]);
+
+    await this.readBoxAsync(ProfileHolder.Unknown, "ENOENT", this.electron.app.temporary, process);
+
+    Assert.areEqual(`write ${RefusedStartTests.PROFILE}`, process.profiles.calls.filter(t => t.startsWith("write ")).join());
   }
 
   @TestMethod
   public async neverOpensTheProfileWithoutItsLock(): Promise<void> {
     await this.readBoxAsync(ProfileHolder.None, "ENOSPC");
 
-    const standIn = join(this.process.temporaryFolder, "noldova-desktop-1000-profile");
     const calls = this.electron.app.calls;
-    Assert.isTrue(calls.indexOf(`setPath userData ${standIn}`) === calls.indexOf("requestSingleInstanceLock") + 1, calls.join());
+    const standIn = String(calls[calls.indexOf("requestSingleInstanceLock") + 1]).replace("setPath userData ", String.empty);
+    Assert.isTrue(standIn.startsWith(this.process.temporaryFolder) && /noldova-desktop-1000-[\da-f-]{36}-profile$/u.test(standIn), calls.join());
     Assert.areEqual("exit 1", calls.at(-1));
     Assert.areEqual(`remove ${standIn}`, this.process.profiles.calls.at(-1));
     Assert.areEqual(0, this.electron.windows.length);
@@ -66,28 +79,28 @@ export class RefusedStartTests {
   }
 
   @TestMethod
-  public async quitsWithoutAWordOrAWriteWhenAnotherInstanceAnswers(): Promise<void> {
+  public async exitsWithoutAWordOrAWriteWhenAnotherInstanceAnswers(): Promise<void> {
     await MainProcessStartFixture.startAsync(this.electron, this.process);
     await this.electron.app.becomeReadyAsync();
     await setImmediate();
 
-    Assert.areEqual("quit", this.electron.app.calls.at(-1));
+    Assert.areEqual("exit 0", this.electron.app.calls.at(-1));
     Assert.areEqual(0, this.electron.dialog.boxes.length);
-    Assert.areEqual(
-      `find ${RefusedStartTests.profile},remove ${join(this.process.temporaryFolder, "noldova-desktop-1000-profile")}`,
-      this.process.profiles.calls.join());
+    const standIn = String(this.electron.app.calls.find(t => t.startsWith("setPath userData "))).replace("setPath userData ", String.empty);
+    Assert.areEqual(`find ${RefusedStartTests.profile},remove ${standIn}`, this.process.profiles.calls.join());
   }
 
   private static get profile(): string {
     return RefusedStartTests.PROFILE;
   }
 
-  private async readBoxAsync(holder: ProfileHolder, code: string | null): Promise<string> {
-    this.process.profiles.holder = holder;
-    this.process.profiles.writeFailure = Object.isNull(code) ? null : Object.assign(new Error(code), { code });
+  private async readBoxAsync(holder: ProfileHolder, code: string | null, folder: string = RefusedStartTests.PROFILE, process: FakeMainProcessEnvironment = this.process): Promise<string> {
+    process.profiles.holder = holder;
+    if (!Object.isNull(code))
+      process.profiles.writeFailures.set(folder, Object.assign(new Error(code), { code }));
     this.electron.dialog.answers.push(0);
-    const started = MainProcessStartFixture.startAsync(this.electron, this.process);
-    await Condition.waitAsync(() => this.process.errors.includes("so this one shows why and quits"));
+    const started = MainProcessStartFixture.startAsync(this.electron, process);
+    await Condition.waitAsync(() => process.errors.includes("so this one shows why and quits"));
     Assert.areEqual(0, this.electron.dialog.boxes.length);
     await started;
     await this.electron.app.becomeReadyAsync();

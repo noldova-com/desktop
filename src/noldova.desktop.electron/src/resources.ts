@@ -454,6 +454,7 @@ export class Resources {
   public static readonly webViewFormTimeout: number = 1000;
   public static readonly webViewSessionsFolderRemoval: RmOptions = { recursive: true, force: true, maxRetries: 10, retryDelay: 50 };
   public static readonly sessionDataPath: "sessionData" = "sessionData";
+  public static readonly temporaryPath: "temp" = "temp";
   public static readonly partitionsFolder: string = "Partitions";
   public static readonly entriesField: string = "entries";
   public static readonly indexField: string = "index";
@@ -572,6 +573,7 @@ export class Resources {
   public static readonly webViewDownloadRoomFloor: number = 1024 * 1024;
   public static readonly fullDiskErrorCode: string = "ENOSPC";
   public static readonly fullDiskErrorCodes: readonly string[] = ["EDQUOT", "ENOSPC"];
+  public static readonly fullQuotaErrorCode: string = "EDQUOT";
   public static readonly readOnlyErrorCode: string = "EROFS";
   public static readonly startSpaceBytes: number = 100_000_000;
   public static readonly profileSocketLink: string = "SingletonSocket";
@@ -3117,8 +3119,16 @@ export class Resources {
       + ` Free up some space, then open ${Resources.applicationName} again.`;
   }
 
+  public static formatStartOnFullQuota(folder: string): string {
+    return `Your space on the drive with ${folder} is used up. Free up some space, then open ${Resources.applicationName} again.`;
+  }
+
   public static formatStartOnReadOnlyDrive(folder: string): string {
     return `The drive with ${folder} is read-only. Allow changes on the drive, then open ${Resources.applicationName} again.`;
+  }
+
+  public static formatStartWithoutFolder(folder: string): string {
+    return `The folder ${folder} is missing. Create it, then open ${Resources.applicationName} again.`;
   }
 
   public static formatStartWithoutPermission(folder: string): string {
@@ -3135,12 +3145,17 @@ export class Resources {
       + ` Quit any open ${Resources.applicationName}, then open it again.`;
   }
 
+  public static formatProfileLockRefused(folder: string): string {
+    return `The system didn't let ${Resources.applicationName} lock ${folder}, though no other ${Resources.applicationName} has it open.`
+      + ` Open ${Resources.applicationName} again.`;
+  }
+
   public static formatProfileTestName(id: string): string {
     return `write-test-${id}`;
   }
 
-  public static formatStandInProfileName(processId: number): string {
-    return `noldova-desktop-${processId}-profile`;
+  public static formatStandInProfileName(processId: number, id: string): string {
+    return `noldova-desktop-${processId}-${id}-profile`;
   }
 
   public static formatMainProcessLogUnavailable(reason: string): string {

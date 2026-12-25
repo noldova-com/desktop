@@ -13,20 +13,26 @@ export class FakeProfileFolderHost implements IProfileFolderHost {
   public readonly calls: string[] = [];
   public freeBytes: number = 0;
   public holder: ProfileHolder = ProfileHolder.OtherInstance;
-  public writeFailure: Error | null = null;
+  public readonly writeFailures: Map<string, Error> = new Map<string, Error>();
 
   public findHolderAsync(profile: string): Promise<ProfileHolder> {
     this.calls.push(`find ${profile}`);
     return Promise.resolve(this.holder);
   }
 
-  public tryWritingAsync(profile: string): Promise<void> {
-    this.calls.push(`write ${profile}`);
-    return Object.isNull(this.writeFailure) ? Promise.resolve() : Promise.reject(this.writeFailure);
+  public createAsync(profile: string): Promise<void> {
+    this.calls.push(`create ${profile}`);
+    return Promise.resolve();
   }
 
-  public readFreeBytesAsync(profile: string): Promise<number> {
-    this.calls.push(`free ${profile}`);
+  public tryWritingAsync(folder: string): Promise<void> {
+    this.calls.push(`write ${folder}`);
+    const failure = this.writeFailures.get(folder);
+    return failure === undefined ? Promise.resolve() : Promise.reject(failure);
+  }
+
+  public readFreeBytesAsync(folder: string): Promise<number> {
+    this.calls.push(`free ${folder}`);
     return Promise.resolve(this.freeBytes);
   }
 

@@ -52,7 +52,7 @@ test("a start whose profile takes no lock shows why in a message box, leaves the
 
     const shown = output.split("\n").find(t => t.startsWith("BOX "))?.slice(4);
     expect(shown, output).toBeDefined();
-    const reason = process.platform === "win32" ? `already open with ${profile}.` : `has no permission to write in ${profile}.`;
+    const reason = process.platform === "win32" ? `lock ${profile}, though no other Noldova Desktop Sample has it open.` : `has no permission to write in ${profile}.`;
     const told: unknown = JSON.parse(String(shown));
     expect(told).toEqual({ message: "Noldova Desktop Sample could not start", detail: expect.stringContaining(reason), profile: expect.stringContaining(temporary) });
     expect(code, output).toBe(1);

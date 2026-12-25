@@ -10,7 +10,8 @@ import type { ProfileHolder } from "../enums/profile-holder.js";
 
 export interface IProfileFolderHost {
   findHolderAsync(profile: string): Promise<ProfileHolder>;
-  tryWritingAsync(profile: string): Promise<void>;
-  readFreeBytesAsync(profile: string): Promise<number>;
+  createAsync(profile: string): Promise<void>;
+  tryWritingAsync(folder: string): Promise<void>;
+  readFreeBytesAsync(folder: string): Promise<number>;
   removeAsync(folder: string): Promise<void>;
 }

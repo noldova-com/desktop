@@ -83,19 +83,31 @@ export class ProfileFolderHostTests {
     await ProfileFolderHostTests.withFolderAsync(async folder => {
       const profile = join(folder, "data", "main");
 
-      await new ProfileFolderHost(process.platform).tryWritingAsync(profile);
+      const profiles = new ProfileFolderHost(process.platform);
+      await profiles.createAsync(profile);
+      await profiles.tryWritingAsync(profile);
 
       Assert.areEqual(0, (await readdir(profile)).length);
     });
   }
 
   @TestMethod
-  public async rejectsWithTheSystemsErrorWhenTheProfileTakesNoWrite(): Promise<void> {
+  public async rejectsWithTheSystemsErrorAWriteInAMissingFolderWithoutCreatingIt(): Promise<void> {
+    await ProfileFolderHostTests.withFolderAsync(async folder => {
+      const failure = await new ProfileFolderHost(process.platform).tryWritingAsync(join(folder, "missing")).then(() => null, (error: unknown) => error);
+
+      Assert.isTrue(failure instanceof Error && "code" in failure && failure.code === "ENOENT", String(failure));
+      Assert.areEqual(0, (await readdir(folder)).length);
+    });
+  }
+
+  @TestMethod
+  public async rejectsWithTheSystemsErrorWhenTheProfileCannotBeCreated(): Promise<void> {
     await ProfileFolderHostTests.withFolderAsync(async folder => {
       const file = join(folder, "file");
       await writeFile(file, String.empty);
 
-      const failure = await new ProfileFolderHost(process.platform).tryWritingAsync(file).then(() => null, (error: unknown) => error);
+      const failure = await new ProfileFolderHost(process.platform).createAsync(file).then(() => null, (error: unknown) => error);
 
       Assert.isTrue(failure instanceof Error && "code" in failure && failure.code === "EEXIST", String(failure));
       Assert.areEqual("file", (await readdir(folder)).join());
