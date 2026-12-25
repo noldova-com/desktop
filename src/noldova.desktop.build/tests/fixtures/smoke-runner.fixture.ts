@@ -259,6 +259,9 @@ export class SmokeRunnerFixture extends ProcessRunner {
     await writeFile(fuseBinary, SmokeRunnerFixture.createProgram(this.isCookieEncrypted, this.hasFuseWire));
     if (program !== fuseBinary)
       await writeFile(program, Buffer.from(SmokeRunnerFixture.MACH_HEADER));
+    await mkdir(path.join(resources, "licenses"), { recursive: true });
+    for (const name of ["LICENSE.electron.txt", "LICENSES.chromium.html"])
+      await writeFile(path.join(resources, "licenses", name), "license");
     await writeFile(path.join(resources, "app.asar"), SmokeRunnerFixture.createArchive(JSON.stringify({ windowsPublisher: this.publisher })));
   }
 

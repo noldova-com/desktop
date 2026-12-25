@@ -35,6 +35,7 @@ import { DebianFields } from "../packaging/debian-fields.ts";
 import { DebianInstall } from "../packaging/debian-install.ts";
 import type { ISystemInstall } from "../../interfaces/i-system-install.ts";
 import { MacInstall } from "../packaging/mac-install.ts";
+import { EngineLicenses } from "../packaging/engine-licenses.ts";
 import { ExtractedCopy } from "../packaging/extracted-copy.ts";
 import { MountedAppImage } from "../packaging/mounted-app-image.ts";
 import { SmokeAnswer } from "../packaging/smoke-answer.ts";
@@ -193,6 +194,7 @@ export class PackageSmoke {
     this.output.write(Resources.formatOutputLine(await PackagedPublisherCheck.verifyAsync(path.join(installed.resources, Resources.packagedArchiveFile), publisher.length === 0 ? null : publisher)));
     this.output.write(Resources.formatOutputLine(await (Object.isNull(this.contents) ? PackagedUnpackedFiles.verifyAsync(installed.resources, new PackageLayout(this.root).configuration)
       : PackagedUnpackedFiles.verifyListAsync(installed.resources, this.contents.unpackedFiles))));
+    this.output.write(Resources.formatOutputLine(await EngineLicenses.verifyPackagedAsync(installed.resources)));
     this.output.write(Resources.formatOutputLine(await PackagedBundles.verifyAsync(path.join(installed.resources, Resources.packagedArchiveFile))));
     if (!Object.isNull(installed.command))
       await this.requireOnPathAsync(userPath, installed.command, Resources.smokePathHoldsIntro);
