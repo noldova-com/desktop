@@ -51,7 +51,8 @@ export class ModuleWebViews {
       ...newWindows ? { newWindows } : {},
       ...popUps ? { popUps } : {},
       ...top.has(Resources.filterField) ? { filter: ModuleWebViews.readSwitches(top.get(Resources.filterField), Resources.webViewFilterFields, Resources.webViewFilterInvalid, fail) } : {},
-      ...top.has(Resources.webViewPrivacyField) ? { privacy: ModuleWebViews.readPrivacy(top.get(Resources.webViewPrivacyField), fail) } : {}
+      ...top.has(Resources.webViewPrivacyField) ? { privacy: ModuleWebViews.readPrivacy(top.get(Resources.webViewPrivacyField), fail) } : {},
+      ...top.has(Resources.browserField) ? { browser: ModuleWebViews.readBrowser(top.get(Resources.browserField), fail) } : {}
     };
     if (![Resources.keysField, Resources.loadingKeysField, Resources.watchedKeysField].some(t => top.has(t)))
       return { methods, events, ...windows };
@@ -84,6 +85,17 @@ export class ModuleWebViews {
     if (privacy[Resources.scriptField] === true && privacy[Resources.webViewSettingsField] !== true)
       throw fail(Resources.webViewPrivacyInvalid);
     return privacy;
+  }
+
+  private static readBrowser(value: unknown, fail: (problem: string) => BuildException): Readonly<Record<string, unknown>> {
+    const record = ModuleWebViews.readRecord(value, Resources.webViewBrowserFields, fail, Resources.webViewBrowserInvalid);
+    const name = record.get(Resources.nameField);
+    if (!Object.isString(name) || !Resources.browserNamePattern.test(name))
+      throw fail(Resources.webViewBrowserNameInvalid);
+    const version = record.get(Resources.versionField);
+    if (!Object.isString(version) || !Resources.browserVersionPattern.test(version))
+      throw fail(Resources.webViewBrowserVersionInvalid);
+    return { name, version };
   }
 
   private static readKeys(top: ReadonlyMap<string, unknown>, field: string, fail: (problem: string) => BuildException): readonly IWebViewKeyJson[] {

@@ -13,6 +13,7 @@ import { JsonReader, type JsonObject } from "@noldova/context.json";
 import { Resources } from "../resources.js";
 import type { IKeyStroke } from "../interfaces/i-key-stroke.js";
 import { WireContract } from "../services/wire-contract.js";
+import { WebViewBrowser } from "./web-view-browser.js";
 import { WebViewFilterDeclaration } from "./web-view-filter-declaration.js";
 import { WebViewKey } from "./web-view-key.js";
 import { WebViewMethod } from "./web-view-method.js";
@@ -21,7 +22,7 @@ import { WebViewWatchedKey } from "./web-view-watched-key.js";
 
 export class WebViewDeclaration {
   private static readonly FIELDS: readonly string[] = [Resources.methodsField, Resources.eventsField, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField,
-    Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField, Resources.popUpsField];
+    Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField, Resources.popUpsField, Resources.browserField];
 
   public readonly methods: readonly WebViewMethod[];
   public readonly events: readonly string[];
@@ -32,10 +33,12 @@ export class WebViewDeclaration {
   public readonly filter: WebViewFilterDeclaration | null;
   public readonly privacy: WebViewPrivacyDeclaration | null;
   public readonly popUps: boolean;
+  public readonly browser: WebViewBrowser | null;
 
   public constructor(methods: readonly WebViewMethod[] = [], events: readonly string[] = [], keys: readonly WebViewKey[] = [], newWindows: boolean = false,
     loadingKeys: readonly WebViewKey[] = [], watchedKeys: readonly WebViewWatchedKey[] = [],
-    filter: WebViewFilterDeclaration | null = null, privacy: WebViewPrivacyDeclaration | null = null, popUps: boolean = false) {
+    filter: WebViewFilterDeclaration | null = null, privacy: WebViewPrivacyDeclaration | null = null, popUps: boolean = false,
+    browser: WebViewBrowser | null = null) {
     if (new Set(methods.map(t => t.name)).size !== methods.length)
       throw new ArgumentException(Resources.webViewNamesRepeated, Resources.methodsField);
     if (events.some(t => !Resources.webViewMethodPattern.test(t)))
@@ -58,6 +61,7 @@ export class WebViewDeclaration {
     this.filter = filter;
     this.privacy = privacy;
     this.popUps = popUps;
+    this.browser = browser;
   }
 
   public static fromJson(value: unknown, path?: string): WebViewDeclaration {
@@ -72,7 +76,8 @@ export class WebViewDeclaration {
       reader.hasField(Resources.watchedKeysField) ? reader.readObjectArray(Resources.watchedKeysField).map(t => WebViewWatchedKey.fromJson(t.toJson(), t.path)) : [],
       reader.hasField(Resources.filterField) ? WebViewFilterDeclaration.fromJson(reader.readValue(Resources.filterField), Resources.formatFieldPath(reader.path, Resources.filterField)) : null,
       reader.hasField(Resources.webViewPrivacyField) ? WebViewPrivacyDeclaration.fromJson(reader.readValue(Resources.webViewPrivacyField), Resources.formatFieldPath(reader.path, Resources.webViewPrivacyField)) : null,
-      reader.hasField(Resources.popUpsField) ? reader.readBoolean(Resources.popUpsField) : false));
+      reader.hasField(Resources.popUpsField) ? reader.readBoolean(Resources.popUpsField) : false,
+      reader.hasField(Resources.browserField) ? WebViewBrowser.fromJson(reader.readValue(Resources.browserField), Resources.formatFieldPath(reader.path, Resources.browserField)) : null));
   }
 
   public allows(method: string, parameters: unknown): boolean {
@@ -102,7 +107,8 @@ export class WebViewDeclaration {
       ...this.watchedKeys.length > 0 ? { [Resources.watchedKeysField]: this.watchedKeys.map(t => t.toJson()) } : {},
       ...Object.isNull(this.filter) ? {} : { [Resources.filterField]: this.filter.toJson() },
       ...Object.isNull(this.privacy) ? {} : { [Resources.webViewPrivacyField]: this.privacy.toJson() },
-      ...this.popUps ? { [Resources.popUpsField]: true } : {}
+      ...this.popUps ? { [Resources.popUpsField]: true } : {},
+      ...Object.isNull(this.browser) ? {} : { [Resources.browserField]: this.browser.toJson() }
     };
   }
 

@@ -3920,6 +3920,16 @@ export interface IWebViewMenuParams extends IContextMenuParams {
  */
 export interface IWebViewEngine {
   /**
+   * The Chromium version the engine is built from, such as `156.0.8078.159`, whose first number a module's named browser presents.
+   */
+  readonly engineVersion: string;
+
+  /**
+   * The engine's own user agent, as the app started with it, which names the app and Electron.
+   */
+  readonly userAgent: string;
+
+  /**
    * Reads a profile's session, persistent and without an HTTP cache, so every response comes from the network.
    *
    * @param partition The profile's partition, `persist:<module>.<profile key>`.
@@ -3934,6 +3944,22 @@ export interface IWebViewEngine {
    * ```
    */
   readSession(partition: string): IWebViewSession;
+
+  /**
+   * Sets the user agent of pop-ups and of scripts in shared workers, which the engine keeps once for the whole app and not for each session.
+   * The app's own windows and requests keep theirs.
+   *
+   * @param userAgent The user agent.
+   * @example
+   * ```ts
+   * import type { IWebViewEngine } from "@noldova/desktop.electron";
+   *
+   * export function present(engine: IWebViewEngine, userAgent: string): void {
+   *   engine.setFallbackUserAgent(userAgent);
+   * }
+   * ```
+   */
+  setFallbackUserAgent(userAgent: string): void;
 
   /**
    * Finds the page of a `<webview>` a window holds, for the window to attach it to one of its views.
@@ -5516,6 +5542,21 @@ export interface IWebViewSession extends ISpellCheckHost {
    * ```
    */
   openStorageReader?(): IWebViewStorageReader;
+
+  /**
+   * Sets the user agent of every page, frame, worker and request the session starts from now on.
+   *
+   * @param userAgent The user agent.
+   * @example
+   * ```ts
+   * import type { IWebViewSession } from "@noldova/desktop.electron";
+   *
+   * export function present(session: IWebViewSession, userAgent: string): void {
+   *   session.setUserAgent(userAgent);
+   * }
+   * ```
+   */
+  setUserAgent(userAgent: string): void;
 
   /**
    * Reads where the session keeps its data, under which the host keeps the sessions of the profile's web views.

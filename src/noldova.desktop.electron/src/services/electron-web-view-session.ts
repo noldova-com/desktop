@@ -79,6 +79,10 @@ export class ElectronWebViewSession implements IWebViewSession {
     return this.profile.on(event, (download, item, contents) => listener(download, item, new WebViewDownloadSource(contents).contentsId));
   }
 
+  public setUserAgent(userAgent: string): void {
+    this.profile.setUserAgent(userAgent);
+  }
+
   public async resolveHostAsync(host: string): Promise<readonly string[]> {
     return (await this.profile.resolveHost(host)).endpoints.map(t => t.address);
   }

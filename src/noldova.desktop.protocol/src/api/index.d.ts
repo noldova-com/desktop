@@ -4466,6 +4466,70 @@ export declare class WebViewInjection {
 }
 
 /**
+ * The browser a module's web views present to sites, the `browser` of its `webViews.json`: their pages get the user agent other Chromium
+ * browsers send, which ends with this name and version and names neither the app nor Electron.
+ */
+export declare class WebViewBrowser {
+  /**
+   * The product's name, letters and digits only, such as `SampleBrowser`.
+   */
+  public readonly name: string;
+
+  /**
+   * The product's version, numbers and dots only, such as `1.2.3`.
+   */
+  public readonly version: string;
+
+  /**
+   * Creates the browser.
+   *
+   * @param name The product's name, letters and digits only.
+   * @param version The product's version, numbers and dots only, with a number at each end.
+   * @throws ArgumentException synchronously when the name or the version is empty or has another character, or the version starts or ends with a
+   * dot or has two dots in a row.
+   *
+   * @example
+   * ```ts
+   * import { WebViewBrowser } from "@noldova/desktop.protocol";
+   *
+   * export const browser: WebViewBrowser = new WebViewBrowser("SampleBrowser", "1.2.3");
+   * ```
+   */
+  public constructor(name: string, version: string);
+
+  /**
+   * Reads the browser from its wire form.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The browser.
+   * @throws JsonException synchronously when the value is not a valid browser.
+   *
+   * @example
+   * ```ts
+   * import { WebViewBrowser } from "@noldova/desktop.protocol";
+   *
+   * export const browser: WebViewBrowser = WebViewBrowser.fromJson({ name: "SampleBrowser", version: "1.2.3" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewBrowser;
+
+  /**
+   * Writes the browser in its wire form.
+   *
+   * @returns The browser's JSON object.
+   *
+   * @example
+   * ```ts
+   * import { WebViewBrowser } from "@noldova/desktop.protocol";
+   *
+   * export const json = new WebViewBrowser("SampleBrowser", "1.2.3").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * A module's `webViews.json`: the debugging calls its runtime part may send
  * its web views, the events it reads from them, and the keys its pane takes
  * from them. Only a module that declares it opens web views.
@@ -4527,6 +4591,12 @@ export declare class WebViewDeclaration {
   public readonly popUps: boolean;
 
   /**
+   * The browser the module's views present to sites, or `null` when they send
+   * the engine's own user agent, which names the app and Electron.
+   */
+  public readonly browser: WebViewBrowser | null;
+
+  /**
    * Creates the declaration.
    *
    * @param methods The methods; none by default.
@@ -4541,6 +4611,8 @@ export declare class WebViewDeclaration {
    * nothing, by default.
    * @param popUps Whether a page's popup request opens a pop-up window tied to
    * it; `false` by default.
+   * @param browser The browser the module's views present to sites; `null`,
+   * for the engine's own user agent, by default.
    * @throws ArgumentException synchronously when a method or an event is
    * named twice, an event is not a domain, a dot and a name, a key is named
    * twice across `keys` and `loadingKeys`, a platform's key belongs to two of
@@ -4556,7 +4628,8 @@ export declare class WebViewDeclaration {
    * ```
    */
   public constructor(methods?: readonly WebViewMethod[], events?: readonly string[], keys?: readonly WebViewKey[], newWindows?: boolean, loadingKeys?: readonly WebViewKey[],
-    watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null, popUps?: boolean);
+    watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null, popUps?: boolean,
+    browser?: WebViewBrowser | null);
 
   /**
    * Reads a declaration from its wire form; every field is optional.

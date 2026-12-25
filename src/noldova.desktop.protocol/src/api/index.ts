@@ -116,6 +116,7 @@ export { UpdateRequest } from "../models/update-request.js";
 export { UpdateSaved } from "../models/update-saved.js";
 export { WebViewAnswered } from "../models/web-view-answered.js";
 export { WebViewBlockedPorts } from "../models/web-view-blocked-ports.js";
+export { WebViewBrowser } from "../models/web-view-browser.js";
 export { WebViewCommand } from "../models/web-view-command.js";
 export { WebViewContextMenu } from "../models/web-view-context-menu.js";
 export { WebViewCutAddress } from "../models/web-view-cut-address.js";
