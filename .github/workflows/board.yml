@@ -16,6 +16,6 @@ permissions: {}
 jobs:
   board:
     name: Board
-    uses: noldova-com/.github/.github/workflows/add-to-board.yml@3c914f99c74d53420aa73e327522b20a129e1eae # v2.69.0
+    uses: noldova-com/.github/.github/workflows/add-to-board.yml@6aa193b5125dc457282bda7d5d4b4a4d348e9160 # v2.70.0
     secrets:
       board-token: ${{ secrets.ADD_TO_BOARD_TOKEN }}
