@@ -54,6 +54,7 @@ export class IpcRouter {
     ipc.handle(Resources.setUnsavedTextChannel, (event, value) => this.findTrusted(event)?.coordinator.setUnsavedText(value) ?? false);
     ipc.handle(Resources.updateSaveAnswerChannel, (event, requestId, problems) => this.findTrusted(event)?.updateSaves.answer(requestId, problems) ?? false);
     ipc.handle(Resources.quitAnswerChannel, (event, choice) => this.answerQuit(event, choice));
+    ipc.on(Resources.quitShownChannel, event => this.findTrusted(event)?.markQuestionShown());
     ipc.on(Resources.moduleLogChannel, (event, moduleId, message) => owners.textLog.writeModuleLog(this.findTrusted(event), moduleId, message));
     ipc.on(Resources.windowErrorChannel, (event, moduleId, text) => owners.textLog.writeWindowError(this.findTrusted(event), moduleId, text));
     ipc.on(Resources.startupPhaseChannel, (event, phase, at) => owners.textLog.writeStartupPhase(this.findTrusted(event), phase, at));
