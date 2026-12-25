@@ -288,11 +288,12 @@ export class ShellCommandsService {
   }
 
   private openSettings(commandArguments: JsonValue): void {
-    const page = Object.isNull(commandArguments) ? undefined : JsonReader.fromValue(commandArguments).readOptionalString(Resources.pageArgument);
+    const reader = JsonReader.fromValue(commandArguments ?? {});
+    const page = reader.readOptionalString(Resources.pageArgument);
     if (Object.isUndefined(page))
       this.layout.openDocument(ShellDocuments.settingsTab);
     else
-      this.settingsPages.open(page);
+      this.settingsPages.open(page, reader.readOptionalString(Resources.settingArgument));
   }
 
   private tabCommand(name: string, title: string, icon: string, run: (target: TabTarget) => void, isEnabled: (target: TabTarget) => boolean,

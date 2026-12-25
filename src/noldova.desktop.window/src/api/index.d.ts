@@ -2981,8 +2981,9 @@ export interface IWindowPartContext {
    * Runs a command of the module or a dependency, in the window or in the
    * runtime, or Noldova Desktop's `desktop.search`, which opens search under the
    * filter of the source its `source` argument names, `desktop.openSettings`,
-   * which opens Settings on the page its `page` argument names,
-   * `desktop.maximizeDock`, which maximizes or restores the dock its `dock`
+   * which opens Settings on the page its `page` argument names, at the setting
+   * its `setting` argument names, brought into view and marked as one search
+   * finds, or at the page's start without it, `desktop.maximizeDock`, which maximizes or restores the dock its `dock`
    * argument names, the dock of the tab its `tab` argument names, which must
    * be a tab of the module or a dependency, or the dock of the current group,
    * or `desktop.restoreDatabase`, which asks the person whether to restore the

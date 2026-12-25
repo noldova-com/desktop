@@ -434,6 +434,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Until the part registers it, the page shows the kit's spinner, and a page the active part never registered doesn't show; while the module is failed or blocked, or when its component fails to load, which the window reports, the page shows the module's failure card, and while the module is off or unavailable the page doesn't show.
   The settings of the modules that depend on its module and name the page's title as their `page` show after the component, in their groups, as on any page.
   Searching matches the page's title and those settings, and its result opens the page and shows the settings that match; `desktop.openSettings` with `{ "page": <name or title> }` opens Settings on a page.
+  With `"setting": <name>` beside `page`, it opens the page at that setting, brings it into view, marks it as a found one and puts the focus on its control; without `page`, `setting` does nothing.
   A page also gives Settings search the rows it draws itself, so a search finds them as it finds settings.
   The part gives them with its context's `setSettingsRows(page, rows)`, where `page` is a page its module declares and `rows` replaces the page's whole list, an empty list clearing it.
   Each row is a `SettingsRow(id, title, description?)`: `id` is unique on the page, written like a setting's name with the module's prefix, such as `notes.sync.runNow`, and `title` and the optional `description` are the text the row shows.
