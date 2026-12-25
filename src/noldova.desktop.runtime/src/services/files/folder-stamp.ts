@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, readdirSync, type Stats, statSync } from "node:fs";
+import { type BigIntStats, existsSync, readdirSync, statSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 
@@ -37,7 +37,7 @@ export class FolderStamp {
 
   private static readEntry(folder: string, name: string): string {
     try {
-      return FolderStamp.format(name, statSync(path.join(folder, name), { throwIfNoEntry: false }));
+      return FolderStamp.format(name, statSync(path.join(folder, name), { bigint: true, throwIfNoEntry: false }));
     }
     catch (error) {
       return `${name} ${String(error)}`;
@@ -46,15 +46,15 @@ export class FolderStamp {
 
   private static async readEntryAsync(folder: string, name: string): Promise<string> {
     try {
-      return FolderStamp.format(name, await FilePresence.unlessMissingAsync(stat(path.join(folder, name))) ?? undefined);
+      return FolderStamp.format(name, await FilePresence.unlessMissingAsync(stat(path.join(folder, name), { bigint: true })) ?? undefined);
     }
     catch (error) {
       return `${name} ${String(error)}`;
     }
   }
 
-  private static format(name: string, entry: Stats | undefined): string {
-    return `${name} ${String(entry?.ino ?? 0)} ${String(entry?.mtimeMs ?? 0)}`;
+  private static format(name: string, entry: BigIntStats | undefined): string {
+    return `${name} ${String(entry?.ino ?? 0)} ${String(entry?.mtimeNs ?? 0)}`;
   }
 
   private static join(entries: readonly string[]): string {

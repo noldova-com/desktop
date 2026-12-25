@@ -1015,7 +1015,7 @@ export class Resources {
     return `PRAGMA incremental_vacuum(${pages})`;
   }
 
-  public static formatPipeLink(inode: number): string {
+  public static formatPipeLink(inode: bigint): string {
     return `${Resources.pipeLinkPrefix}[${inode}]`;
   }
 

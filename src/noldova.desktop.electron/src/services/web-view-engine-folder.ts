@@ -40,7 +40,7 @@ export class WebViewEngineFolder implements IWebViewEngineFolder {
     if (Object.isNull(this.own))
       return false;
     try {
-      return statSync(this.own).dev !== statSync(this.readPersonFolder()).dev;
+      return statSync(this.own, { bigint: true }).dev !== statSync(this.readPersonFolder(), { bigint: true }).dev;
     }
     catch {
       return false;
@@ -104,8 +104,8 @@ export class WebViewEngineFolder implements IWebViewEngineFolder {
     if (isMissing)
       mkdirSync(folder, { mode: Resources.webViewEngineFolderMode });
     chmodSync(folder, Resources.webViewEngineFolderMode);
-    const { ino, birthtimeMs } = statSync(folder);
-    const prepared = `${ino} ${birthtimeMs}`;
+    const found = statSync(folder, { bigint: true });
+    const prepared = Resources.formatFolderIdentity(found.dev, found.ino, found.birthtimeNs);
     if (isMissing || prepared !== this.prepared)
       this.protection = null;
     this.prepared = prepared;
