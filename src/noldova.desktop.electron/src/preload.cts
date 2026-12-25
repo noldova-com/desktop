@@ -142,6 +142,7 @@ class Preload {
       onFileDialogOpened: (listener: () => void): (() => void) => this.listen("fileDialogOpened", listener),
       onQuitQuestion: (listener: (question: unknown) => void): (() => void) => this.listen("quitQuestion", listener),
       onUpdateFailure: (listener: (reason: string) => void): (() => void) => this.listen("updateFailure", listener),
+      notifyQuitShown: (): void => this.send("quitShown"),
       answerQuit: (choice: string): Promise<boolean> => this.askAsync("quitAnswer", choice),
       readTrayAvailable: (): Promise<unknown> => this.invokeAsync("readTrayAvailable"),
       onTrayAvailable: (listener: (isAvailable: boolean) => void): (() => void) => this.listen("trayAvailable", listener),

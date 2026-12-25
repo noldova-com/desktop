@@ -27,6 +27,18 @@ export class SettingsSnapshotTests {
   }
 
   @TestMethod
+  public namesTheHiddenSettingsOnlyWhenThereAreSome(): void {
+    const mode = SettingsSnapshotTests.MODE;
+    const text = JSON.stringify(new SettingsSnapshot([mode], [], [mode.name]).toJson());
+
+    Assert.isTrue(text.endsWith(",\"entries\":[],\"hidden\":[\"desktop.mode\"]}"), text);
+    Assert.areEqual("desktop.mode", SettingsSnapshot.fromJson(JsonReader.parse(text).toJson()).hidden.map(t => t.text).join(","));
+    Assert.areEqual("{\"definitions\":[],\"entries\":[]}", JSON.stringify(new SettingsSnapshot([], []).toJson()));
+    Assert.areEqual("hidden,hidden", [[mode.name, mode.name], [QualifiedName.parse("desktop.accent")]]
+      .map(t => Assert.throws(() => new SettingsSnapshot([mode], [], t), ArgumentException).parameterName).join(","));
+  }
+
+  @TestMethod
   public refusesRepeatedNamesAndEntriesWithoutADefinition(): void {
     const entry = new SettingEntry(SettingsSnapshotTests.MODE.name, true, true);
 
@@ -38,6 +50,8 @@ export class SettingsSnapshotTests {
   @TestMethod
   @TestData("{\"definitions\":[],\"entries\":[{\"name\":\"desktop.mode\",\"value\":true,\"isSet\":true}]}", "$.entries")
   @TestData("{\"definitions\":[]}", "$.entries")
+  @TestData("{\"definitions\":[],\"entries\":[],\"hidden\":[\"desktop.mode\"]}", "$.hidden")
+  @TestData("{\"definitions\":[],\"entries\":[],\"hidden\":[\"mode\"]}", "$.hidden")
   @TestData("{\"definitions\":[],\"entries\":[],\"device\":\"d1\"}", "$.device")
   public rejectsAWireSnapshotThatIsNotOne(text: string, path: string): void {
     Assert.areEqual(path, Assert.throws(() => SettingsSnapshot.fromJson(JsonReader.parse(text).toJson()), JsonException).path);

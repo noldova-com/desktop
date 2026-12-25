@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
-import { SettingDefinition } from "@noldova/desktop.protocol";
+import { type QualifiedName, SettingCondition, SettingDefinition } from "@noldova/desktop.protocol";
 
 import { ProductFileException } from "../exceptions/product-file.exception.js";
 import { Resources } from "../resources.js";
@@ -94,6 +94,11 @@ export class ProductInfo {
     const value = this.settingDefaults.get(definition.name.text);
     if (Object.isUndefined(value))
       return definition;
-    return new SettingDefinition(definition.name, definition.title, definition.description, definition.type, value, definition.locality, definition.scopes, definition.page, definition.group);
+    return new SettingDefinition(definition.name, definition.title, definition.description, definition.type, value, definition.locality, definition.scopes, definition.page, definition.group,
+      definition.shownWith, definition.shownWhile);
+  }
+
+  public hiddenSettings(definitions: readonly SettingDefinition[]): readonly QualifiedName[] {
+    return Object.isNull(this.permissionsModule) ? definitions.filter(t => t.shownWith === SettingCondition.PermissionsModule).map(t => t.name) : [];
   }
 }

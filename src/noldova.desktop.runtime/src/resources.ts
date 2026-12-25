@@ -1292,6 +1292,7 @@ export class Resources {
   public static readonly fileGrantTaken: string = "The file grant is already given.";
   public static readonly fileGrantUnknown: string = "The file grant is unknown or has ended, or it was given to another module or page.";
   public static readonly grantedFileNotRegular: string = "The granted file is no longer a regular file, so it is not read.";
+  public static readonly grantedFileInUse: string = "The file is one of the app's own databases, so it is not read.";
   public static readonly grantedFileChanged: string = "The granted file changed or was replaced since it was granted, so it is not read.";
   public static readonly fileSharesNotFromApp: string = "Only the app's main process resolves a shared file.";
   public static readonly fileSharesNotFromPage: string = "A runtime part shares a file only while it answers a request from its window's page.";

@@ -17,15 +17,19 @@ import {
   SettingKey,
   SettingKind,
   SettingLocality,
+  SettingMatch,
   SettingOption,
   SettingScope,
   SettingType,
   SettingChange,
+  SettingCondition,
   SettingsSnapshot
 } from "@noldova/desktop.protocol";
 
 import { ActionNotConfirmedException } from "../../../src/app/exceptions/action-not-confirmed.exception";
 import { RuntimeRequestException } from "../../../src/app/exceptions/runtime-request.exception";
+import { SettingCheckService } from "../../../src/app/services/setting-check.service";
+import { SettingNoteService } from "../../../src/app/services/setting-note.service";
 import { SettingsService } from "../../../src/app/services/settings.service";
 import { FailureFixture } from "../../fixtures/failure.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
@@ -87,6 +91,52 @@ describe("SettingsService", () => {
     const [shown, mode, size] = service.definitions();
     expect([shown?.name, shown?.type.kind, shown?.defaultValue, shown?.locality, shown?.page, shown?.group]).toEqual([send, SettingKind.Choice, "mod", SettingLocality.Shared, "Chat", "Composer"]);
     expect([mode?.type, size?.type]).toEqual([definitions[0]?.type, definitions[1]?.type]);
+  });
+
+  it("leaves a hidden setting out of the definitions Settings and its search show, while its value, its changes and what its part gives it stay", async () => {
+    const tools = QualifiedName.parse("notes.tools");
+    const hidden = new SettingDefinition(tools, "Tools", "Lets others read notes.", SettingType.text(10, true), "Off", SettingLocality.Shared, [], "Notes", "Tools", SettingCondition.PermissionsModule);
+    const changes: string[] = [];
+    bridge.responses.set("desktop.settings", { payload: new SettingsSnapshot([hidden, ...definitions], [new SettingEntry(tools, "On", true)], [tools]).toJson() });
+    service.onChanged(t => changes.push(`${t.key.name.text}=${String(t.value)}`));
+
+    await service.loadAsync();
+    const loaded = [service.read("notes.tools"), service.isSet("notes.tools")()];
+    bridge.publishEvent("desktop.settingsChanged", change(tools, "Off"));
+
+    expect(service.definitions().map(t => t.name.text)).toEqual(["desktop.mode", "desktop.panelSize"]);
+    expect([...service.hiddenNames()]).toEqual(["notes.tools"]);
+    expect(service.knownDefinitions().map(t => t.shownWith)).toEqual([SettingCondition.PermissionsModule, null, null]);
+    expect([...loaded, service.read("notes.tools"), ...changes]).toEqual(["On", true, "Off", "notes.tools=Off"]);
+    expect([TestBed.inject(SettingNoteService).isSetting("notes.tools"), TestBed.inject(SettingCheckService).isChecked("notes.tools")]).toEqual([true, true]);
+    bridge.responses.set("desktop.settings", { payload: new SettingsSnapshot([hidden], []).toJson() });
+    await service.loadAsync();
+    expect(service.definitions().map(t => t.name.text)).toEqual(["notes.tools"]);
+  });
+
+  it("shows a setting that goes with another's option only while that one is chosen, at once, and keeps its value and the list while others change", async () => {
+    const start = QualifiedName.parse("notes.start");
+    const page = QualifiedName.parse("notes.page");
+    const options = [new SettingOption("Last", "Last"), new SettingOption("Chosen", "Chosen")];
+    const choice = new SettingDefinition(start, "Start", "What opens.", SettingType.choice(options), "Last", SettingLocality.Shared, [], "Notes", "Start");
+    const chosen = new SettingDefinition(page, "Page", "The page that opens.", SettingType.text(10), "", SettingLocality.Shared, [], "Notes", "Start", null, new SettingMatch(start, "Chosen"));
+    const kept = new SettingEntry(page, "a", true);
+    const names = (): readonly string[] => service.definitions().map(t => t.name.text);
+    bridge.responses.set("desktop.settings", { payload: new SettingsSnapshot([choice, chosen], [new SettingEntry(start, "Last", false), kept]).toJson() });
+
+    await service.loadAsync();
+    const before = names();
+    bridge.publishEvent("desktop.settingsChanged", change(start, "Chosen"));
+    const during = service.definitions();
+    bridge.publishEvent("desktop.settingsChanged", change(page, "b"));
+
+    expect([before, during.map(t => t.name.text), service.read("notes.page")]).toEqual([["notes.start"], ["notes.start", "notes.page"], "b"]);
+    expect(service.definitions()).toBe(during);
+    bridge.publishEvent("desktop.settingsChanged", change(start, "Last", null, false));
+    expect([names(), service.read("notes.page"), service.isSet("notes.page")(), service.knownDefinitions().length]).toEqual([["notes.start"], "b", true, 2]);
+    bridge.responses.set("desktop.settings", { payload: new SettingsSnapshot([choice, chosen], [new SettingEntry(start, "Chosen", true), kept], [start]).toJson() });
+    await service.loadAsync();
+    expect(names()).toEqual([]);
   });
 
   it("asks the runtime to set and reset a value, for the application or a scope", async () => {

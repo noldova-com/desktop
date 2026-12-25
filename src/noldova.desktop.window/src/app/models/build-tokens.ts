@@ -40,4 +40,7 @@ export class BuildTokens {
   public static readonly hideMacLayoutButton: InjectionToken<boolean> = new InjectionToken<boolean>(
     Resources.productHideMacLayoutButtonToken,
     { providedIn: "root", factory: () => false });
+  public static readonly statusBar: InjectionToken<boolean> = new InjectionToken<boolean>(
+    Resources.productStatusBarToken,
+    { providedIn: "root", factory: () => true });
 }

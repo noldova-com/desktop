@@ -22,6 +22,13 @@ describe("CommandContribution", () => {
     expect(new CommandContribution("notes.newNote", "New note", null, null, run).defaultKey).toBeNull();
   });
 
+  it("says it needs arguments only when told so", () => {
+    const always = (): boolean => true;
+
+    expect(new CommandContribution("notes.newNote", "New note", null, null, run).needsArguments).toBe(false);
+    expect(new CommandContribution("notes.openNote", "Open note", null, null, run, always, null, always, true).needsArguments).toBe(true);
+  });
+
   it("refuses an invalid name, a blank title or icon and a default key that is not allowed", () => {
     expect(() => new CommandContribution("newNote", "New note", null, null, run)).toThrowError(ArgumentException);
     expect(() => new CommandContribution("notes.newNote", " ", null, null, run)).toThrowError(ArgumentException);

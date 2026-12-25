@@ -45,7 +45,7 @@ class FuseWireRunner extends SmokeRunnerFixture {
   public override async captureAsync(command: string, commandArguments: readonly string[], directory: string, timeout: number, environment?: NodeJS.ProcessEnv):
     Promise<ProcessResult> {
     const result = await super.captureAsync(command, commandArguments, directory, timeout, environment);
-    if (path.basename(command) === `${SmokeRunnerFixture.PRODUCT_NAME}-1.2.3-linux-x64.AppImage`)
+    if (path.basename(command) === `${SmokeRunnerFixture.FILE_NAME}-1.2.3-linux-x64.AppImage`)
       await writeFile(path.join(directory, "squashfs-root", SmokeRunnerFixture.SLUG), Buffer.concat([Buffer.from("electron-program-"), Resources.electronFuseSentinel, Buffer.from(this.wire)]));
     return result;
   }
@@ -104,7 +104,7 @@ class LastingSmokeRunner extends SmokeRunnerFixture {
 
 @TestClass
 export class PackageSmokeTests {
-  private static readonly APP_IMAGE: string = "_build/package/out/Sample App-1.2.3-linux-x64.AppImage";
+  private static readonly APP_IMAGE: string = "_build/package/out/SampleApp-1.2.3-linux-x64.AppImage";
   private static readonly ELF: Buffer = Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0x02, 0x01, 0x01]);
   private static readonly RENDERER: number = SmokeRunnerFixture.MAIN + 2;
   private static readonly OTHER_USER: string = "noldova-smoke";
@@ -165,7 +165,7 @@ export class PackageSmokeTests {
 
     Assert.areEqual(1, result.exitCode);
     Assert.areEqual(1, runner.captured.length);
-    Assert.isTrue(runner.captured[0]?.startsWith("Sample App-1.2.3-linux-x64.AppImage --appimage-extract") ?? false, runner.captured.join("|"));
+    Assert.isTrue(runner.captured[0]?.startsWith("SampleApp-1.2.3-linux-x64.AppImage --appimage-extract") ?? false, runner.captured.join("|"));
     Assert.areEqual(JSON.stringify(folders.created), JSON.stringify(folders.removed));
     Assert.isFalse(folders.created.some(t => existsSync(t)));
   }
@@ -395,7 +395,7 @@ export class PackageSmokeTests {
 
     Assert.areEqual(0, result.exitCode, result.output);
     Assert.isTrue(result.output.endsWith([Resources.smokeRunningAppEnded, PackageSmokeTests.HELD_REFUSED, Resources.smokeOtherUserSkipped, Resources.smokeUninstalled].join(String.empty)), result.output);
-    Assert.areEqual(2, runner.captured.filter(t => t === `${SmokeRunnerFixture.PRODUCT_NAME}-1.2.3-windows-x64.exe /S`).length, runner.captured.join("\n"));
+    Assert.areEqual(2, runner.captured.filter(t => t === `${SmokeRunnerFixture.FILE_NAME}-1.2.3-windows-x64.exe /S`).length, runner.captured.join("\n"));
     Assert.areEqual(`${path.basename(process.execPath)} -e setTimeout(() => undefined, 600000)`, runner.started[1]);
     Assert.areEqual("SIGKILL", runner.main?.signals.join("|"));
     Assert.areEqual("SIGKILL", runner.held?.signals.join("|"));
@@ -424,7 +424,7 @@ export class PackageSmokeTests {
     await using app = await PackageSmokeTests.createAppAsync();
     await using parent = await PackageSmokeTests.createParentAsync();
     const runner = new SmokeRunnerFixture();
-    runner.answer = name => name === `${SmokeRunnerFixture.PRODUCT_NAME}-1.2.3-windows-x64.exe` && !Object.isNull(runner.main)
+    runner.answer = name => name === `${SmokeRunnerFixture.FILE_NAME}-1.2.3-windows-x64.exe` && !Object.isNull(runner.main)
       ? new ProcessResult(2, String.empty, "Sample App cannot be closed.") : null;
 
     const result = await PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner, ["--running-app"], PackageSmokeTests.windowsEnvironment(parent.path));
@@ -469,7 +469,7 @@ export class PackageSmokeTests {
     Assert.areEqual(1, result.exitCode);
     Assert.isTrue(result.output.endsWith(Resources.formatOutputLine(Resources.formatSmokeDiscoveryNamesNoProcess(path.join(result.data, "discovery", "runtime.json")))),
       result.output);
-    Assert.areEqual(1, runner.captured.filter(t => t === `${SmokeRunnerFixture.PRODUCT_NAME}-1.2.3-windows-x64.exe /S`).length, runner.captured.join("\n"));
+    Assert.areEqual(1, runner.captured.filter(t => t === `${SmokeRunnerFixture.FILE_NAME}-1.2.3-windows-x64.exe /S`).length, runner.captured.join("\n"));
     Assert.areEqual("SIGKILL", runner.main?.signals.join("|"));
     Assert.areEqual("SIGKILL", runner.held?.signals.join("|"));
   }
@@ -615,7 +615,7 @@ export class PackageSmokeTests {
     Assert.areEqual(JSON.stringify([`created ${PackageSmokeTests.ACCOUNT}`, `removed ${PackageSmokeTests.ACCOUNT}`]), JSON.stringify(accounts));
     Assert.isTrue(result.output.endsWith(Resources.formatOutputLine(Resources.formatSmokeOtherAccountNotCreated(PackageSmokeTests.OTHER_USER, 1,
       "The password does not meet the password policy requirements."))), result.output);
-    Assert.isFalse(runner.captured.some(t => t.startsWith(`${SmokeRunnerFixture.PRODUCT_NAME}-1.2.3-windows-x64.exe`)), runner.captured.join("\n"));
+    Assert.isFalse(runner.captured.some(t => t.startsWith(`${SmokeRunnerFixture.FILE_NAME}-1.2.3-windows-x64.exe`)), runner.captured.join("\n"));
   }
 
   @TestMethod
@@ -633,7 +633,7 @@ export class PackageSmokeTests {
     Assert.isTrue(result.output.endsWith(Resources.formatOutputLine(`${Resources.formatSmokeOtherAccountNotCreated(PackageSmokeTests.OTHER_USER, 1,
       "The account already exists.")}${Resources.lineSeparator}${Resources.formatSmokeOtherAccountNotRemoved(PackageSmokeTests.OTHER_USER, 2, "Access is denied.")}`)),
     result.output);
-    Assert.isFalse(runner.captured.some(t => t.startsWith(`${SmokeRunnerFixture.PRODUCT_NAME}-1.2.3-windows-x64.exe`)), runner.captured.join("\n"));
+    Assert.isFalse(runner.captured.some(t => t.startsWith(`${SmokeRunnerFixture.FILE_NAME}-1.2.3-windows-x64.exe`)), runner.captured.join("\n"));
   }
 
   @TestMethod
@@ -984,7 +984,7 @@ export class PackageSmokeTests {
         Resources.formatOutputLine(Resources.packagedModulesNone),
         Resources.formatOutputLine(Resources.formatWindowMainEnded("exited with code 1", Resources.formatWindowUnreported(null), tail))
       ].join(String.empty), PackageSmokeTests.withoutTimes(result.output));
-      Assert.areEqual(`${SmokeRunnerFixture.PRODUCT_NAME}-1.2.3-linux-x64.AppImage --device-dir=${path.join(result.folder, "device")} --data-dir=${result.data}`,
+      Assert.areEqual(`${SmokeRunnerFixture.FILE_NAME}-1.2.3-linux-x64.AppImage --device-dir=${path.join(result.folder, "device")} --data-dir=${result.data}`,
         runner.started.join("|"));
       Assert.isTrue(runner.captured.includes("unshare -Ur true"), runner.captured.join("\n"));
       Assert.areEqual(0, runner.killed.length);
@@ -1060,7 +1060,7 @@ export class PackageSmokeTests {
 
     const result = await PackageSmokeTests.smokeAsync(app, parent.path, "linux", runner, ["--deb", "--no-sandbox"], {}, new RecordingTemporaryFolderFixture(parent.path), processes);
 
-    const file = path.join(app.path, "_build", "package", "out", "Sample App-1.2.3-linux-x64.deb");
+    const file = path.join(app.path, "_build", "package", "out", "SampleApp-1.2.3-linux-x64.deb");
     Assert.areEqual(0, result.exitCode, result.output);
     Assert.areEqual([
       Resources.formatOutputLine(Resources.formatDebianFieldsChecked("Keeps samples", "MIT")),
@@ -1092,7 +1092,7 @@ export class PackageSmokeTests {
     Assert.areEqual(`${SmokeRunnerFixture.SLUG} --device-dir=${path.join(result.folder, "device")} --data-dir=${result.data} --no-sandbox`, runner.started.join("|"));
     Assert.isTrue(runner.captured.includes(`sudo --non-interactive apt-get -o DPkg::Lock::Timeout=60 install --yes ${file}`), runner.captured.join("\n"));
     Assert.areEqual(1, runner.captured.filter(t => t === "sudo --non-interactive apt-get -o DPkg::Lock::Timeout=60 remove --yes sample-app").length);
-    Assert.isFalse(runner.captured.some(t => t.startsWith("unshare") || t.startsWith(`${SmokeRunnerFixture.PRODUCT_NAME}-1.2.3-linux-x64.AppImage`)), runner.captured.join("\n"));
+    Assert.isFalse(runner.captured.some(t => t.startsWith("unshare") || t.startsWith(`${SmokeRunnerFixture.FILE_NAME}-1.2.3-linux-x64.AppImage`)), runner.captured.join("\n"));
     Assert.isFalse(existsSync(runner.debianFolder));
     Assert.isFalse(existsSync(result.folder));
   }
@@ -1208,7 +1208,7 @@ export class PackageSmokeTests {
     Assert.areEqual(1, result.exitCode);
     Assert.isTrue(result.output.includes("installer: refused"), result.output);
     Assert.areEqual(["sudo --non-interactive mkdir -p /Applications/Sample Makers/Smoke Neighbour.app",
-      `sudo --non-interactive installer -pkg ${path.join(app.path, "_build", "package", "out", "Sample App-1.2.3-macos-x64.pkg")} -target /`,
+      `sudo --non-interactive installer -pkg ${path.join(app.path, "_build", "package", "out", "SampleApp-1.2.3-macos-x64.pkg")} -target /`,
       "sudo --non-interactive rm -rf /Applications/Sample Makers/Sample App.app /Applications/Sample Makers/Smoke Neighbour.app",
       "sudo --non-interactive pkgutil --forget com.example.sample"].join("\n"),
     runner.captured.filter(t => t.startsWith("sudo")).join("\n"));
@@ -1452,7 +1452,7 @@ export class PackageSmokeTests {
     ].join(String.empty), PackageSmokeTests.withoutTimes(result.output));
     Assert.areEqual("package", await readFile(path.join(app.path, PackageSmokeTests.APP_IMAGE), "utf8"));
     Assert.isFalse(existsSync(path.join(app.path, `${PackageSmokeTests.APP_IMAGE}.replacement`)));
-    Assert.isTrue(runner.captured.includes(`${SmokeRunnerFixture.PRODUCT_NAME}-1.2.3-linux-x64.AppImage --command-line status --json --device-dir ${path.join(result.folder, "device")} --data-dir ${result.data}`),
+    Assert.isTrue(runner.captured.includes(`${SmokeRunnerFixture.FILE_NAME}-1.2.3-linux-x64.AppImage --command-line status --json --device-dir ${path.join(result.folder, "device")} --data-dir ${result.data}`),
       runner.captured.join("\n"));
     Assert.isFalse(existsSync(result.folder));
   }
@@ -1826,12 +1826,12 @@ export class PackageSmokeTests {
           runner.running.add(PackageSmokeTests.OTHER_APP);
         return new ProcessResult(0, `${String(PackageSmokeTests.OTHER_APP)}\r\n`, String.empty);
       }
-      if (name === `${SmokeRunnerFixture.PRODUCT_NAME}-1.2.3-windows-x64.exe` && runner.running.has(PackageSmokeTests.OTHER_APP) && refuses) {
+      if (name === `${SmokeRunnerFixture.FILE_NAME}-1.2.3-windows-x64.exe` && runner.running.has(PackageSmokeTests.OTHER_APP) && refuses) {
         if (endsOnRefusal)
           runner.running.delete(PackageSmokeTests.OTHER_APP);
         return new ProcessResult(2, String.empty, "Sample App cannot be closed.");
       }
-      if (name === `${SmokeRunnerFixture.PRODUCT_NAME}-1.2.3-windows-x64.exe` && endsOnInstall)
+      if (name === `${SmokeRunnerFixture.FILE_NAME}-1.2.3-windows-x64.exe` && endsOnInstall)
         runner.running.delete(PackageSmokeTests.OTHER_APP);
       if (name === "taskkill.exe")
         runner.running.delete(PackageSmokeTests.OTHER_APP);

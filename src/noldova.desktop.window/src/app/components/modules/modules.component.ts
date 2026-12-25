@@ -105,7 +105,7 @@ export class ModulesComponent {
   }
 
   protected contributionsOf(module: ModuleStatus): readonly ContributionGroup[] {
-    return ModuleOverview.listContributions(module, (kind, name) => this.titleOf(kind, name));
+    return ModuleOverview.listContributions(module, this.settings.hiddenNames(), (kind, name) => this.titleOf(kind, name));
   }
 
   protected programsOf(module: ModuleStatus): readonly ProgramRow[] {
@@ -156,7 +156,7 @@ export class ModulesComponent {
     if (kind === Resources.commandsKind)
       return this.commands.commands().find(t => t.name === name)?.title ?? null;
     if (kind === Resources.settingsKind)
-      return this.settings.definitions().find(t => t.name.text === name)?.title ?? null;
+      return this.settings.knownDefinitions().find(t => t.name.text === name)?.title ?? null;
     return null;
   }
 }

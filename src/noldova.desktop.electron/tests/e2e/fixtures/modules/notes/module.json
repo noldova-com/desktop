@@ -18,7 +18,7 @@
     "placeholders": ["notes.welcome"],
     "statusBarItems": ["notes.count"],
     "topBarActions": ["notes.compose", "notes.back"],
-    "settings": ["notes.start", "notes.wrapsLines"],
+    "settings": ["notes.start", "notes.wrapsLines", "notes.heading", "notes.headingText"],
     "settingScopes": ["notes.folder", "notes.entry"],
     "tools": ["notes_search"],
     "menus": ["notes.templates", "notes.tools", "notes.sortChoice", "notes.tabRow", "notes.main", "notes.second", "notes.spare", "notes.boardMain", "notes.boardMore"]

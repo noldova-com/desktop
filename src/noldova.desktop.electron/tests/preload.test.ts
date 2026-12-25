@@ -23,7 +23,7 @@ export class PreloadTests {
       "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "setUnsavedText", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
       "readLayout", "writeLayout", "request", "cancelRequest", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openBackupsFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onCommandWaiting", "onFileDialogOpened", "onQuitQuestion", "onUpdateFailure",
-      "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "attachWebView",
+      "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "attachWebView",
       "navigateWebView", "actOnWebView", "actOnWebViewMenu", "zoomWebView", "findInWebView", "closeWebView", "checkWebViewPage", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput",
       "releaseWebViewFocus", "pressWebView", "watchWebViewDismissal", "logModule", "logError", "writeStartupPhase"
     ].join(","), Object.keys(api).join(","));
@@ -177,6 +177,7 @@ export class PreloadTests {
 
     PreloadTests.invoke(api["notifyReady"], "ready");
     PreloadTests.invoke(api["notifyAppearance"], "appearance");
+    PreloadTests.invoke(api["notifyQuitShown"]);
     PreloadTests.invoke(api["keepAppearance"], "preferences");
     PreloadTests.invoke(api["keepSpelling"], true, ["en-US"]);
     PreloadTests.invoke(api["setMenuBar"], "menus");
@@ -195,6 +196,7 @@ export class PreloadTests {
     Assert.areEqual(JSON.stringify([
       ["desktop:ready", "ready"],
       ["desktop:appearance", "appearance"],
+      ["desktop:quitShown"],
       ["desktop:keepAppearance", "preferences"],
       ["desktop:spelling", true, ["en-US"]],
       ["desktop:menuBar", "menus"],

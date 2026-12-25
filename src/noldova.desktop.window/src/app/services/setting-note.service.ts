@@ -18,7 +18,7 @@ export class SettingNoteService {
   private readonly notes: WritableSignal<ReadonlyMap<string, SettingNote>> = signal(new Map());
 
   public isSetting(setting: string): boolean {
-    return this.settings.definitions().some(t => t.name.text === setting);
+    return this.settings.knownDefinitions().some(t => t.name.text === setting);
   }
 
   public set(setting: string, note: string | null, action: SettingNoteAction | null): void {

@@ -344,6 +344,9 @@ export class Resources {
   public static readonly typeField: string = "type";
   public static readonly defaultField: string = "default";
   public static readonly localityField: string = "locality";
+  public static readonly shownWithField: string = "shownWith";
+  public static readonly shownWhileField: string = "shownWhile";
+  public static readonly settingField: string = "setting";
   public static readonly scopesField: string = "scopes";
   public static readonly pageField: string = "page";
   public static readonly windowKeyField: string = "windowKey";
@@ -363,6 +366,7 @@ export class Resources {
   public static readonly isSetField: string = "isSet";
   public static readonly definitionsField: string = "definitions";
   public static readonly entriesField: string = "entries";
+  public static readonly hiddenField: string = "hidden";
   public static readonly methodsField: string = "methods";
   public static readonly eventsField: string = "events";
   public static readonly newWindowsField: string = "newWindows";
@@ -376,6 +380,7 @@ export class Resources {
   public static readonly fragmentGroup: string = "fragment";
   public static readonly parameterSeparator: string = "&";
   public static readonly webViewPrivacyField: string = "privacy";
+  public static readonly browserField: string = "browser";
   public static readonly popUpsField: string = "popUps";
   public static readonly webViewSettingsField: string = "settings";
   public static readonly partitionConnectionsField: string = "partitionConnections";
@@ -504,9 +509,12 @@ export class Resources {
     "Page.navigate", "Page.navigateToHistoryEntry", "Page.reload", "Page.setDocumentContent", "Page.resetNavigationHistory",
     "Page.setInterceptFileChooserDialog", "Page.disable", "Page.setDownloadBehavior", "Page.close", "Page.crash",
     "Network.setRequestInterception", "Network.continueInterceptedRequest", "DOM.setFileInputFiles", "Input.dispatchDragEvent",
-    "Input.setInterceptDrags", "DOM.getFileInfo", "Input.setIgnoreInputEvents"
+    "Input.setInterceptDrags", "DOM.getFileInfo", "Input.setIgnoreInputEvents", "Network.setUserAgentOverride", "Emulation.setUserAgentOverride",
+    "Emulation.setNavigatorOverrides", "Network.setExtraHTTPHeaders"
   ];
   public static readonly webViewRefusedDomains: readonly string[] = ["Target", "Browser", "Fetch", "Security"];
+  public static readonly browserNamePattern: RegExp = /^[A-Za-z0-9]+$/;
+  public static readonly browserVersionPattern: RegExp = /^[0-9]+(?:\.[0-9]+)*$/;
   public static readonly webViewKeysLimit: number = 32;
   public static readonly webViewKeyChordsLimit: number = 4;
   public static readonly keysField: string = "keys";
@@ -557,9 +565,11 @@ export class Resources {
   public static readonly settingLabelInvalid: string = "An action's label must not be blank.";
   public static readonly settingDefaultInvalid: string = "A setting's default must be a value its type accepts.";
   public static readonly settingScopesInvalid: string = "A setting's scopes must be distinct, and a device setting takes none.";
+  public static readonly settingShownWhileInvalid: string = "A setting can't show only while it has a value itself.";
   public static readonly settingScopeIdInvalid: string = "A scope's object id must not be blank.";
   public static readonly settingDeviceInvalid: string = "A device, when given, must not be blank.";
   public static readonly settingEntriesInvalid: string = "Settings must be distinct, and each entry must name a defined setting.";
+  public static readonly settingsHiddenInvalid: string = "Hidden settings must be distinct, and each must name a defined setting.";
   public static readonly webViewMethodNameInvalid: string = "A web view's method or event must be a debugging protocol domain, a dot and a name, such as \"Page.captureScreenshot\".";
   public static readonly webViewNamesRepeated: string = "A web view declaration names each method and each event once.";
   public static readonly webViewKeyNameInvalid: string = "A declared key's name must start with a lowercase letter followed by letters and digits.";
@@ -571,6 +581,8 @@ export class Resources {
   public static readonly webViewRuleInvalid: string = "A parameter's rule gives at most one of values, a minimum and maximum, a maxLength and fields.";
   public static readonly webViewValuesInvalid: string = "A parameter's values must be distinct texts, finite numbers or booleans, at least one.";
   public static readonly webViewFilterEmpty: string = "A web view's filter judges requests, judges pages, injects, or does more than one of them.";
+  public static readonly browserNameInvalid: string = "The name of a web view's browser is letters and digits only.";
+  public static readonly browserVersionInvalid: string = "The version of a web view's browser is numbers and dots only.";
   public static readonly webViewPrivacyEmpty: string = "A module's web view privacy sets settings, partitions the network or follows the sites' use.";
   public static readonly webViewPrivacyScriptAlone: string = "A module's web view privacy script needs its settings too.";
   public static readonly webViewPrivacyScriptTooLong: string = "A web view profile's script has at most 1,048,576 characters.";

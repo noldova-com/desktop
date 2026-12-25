@@ -68,6 +68,7 @@ import { WebViewSessionRecord } from "./web-view-session-record.js";
 import type { WebViewSessionStore } from "./web-view-session-store.js";
 import { WebViewSiteUse } from "./web-view-site-use.js";
 import { WebViewStoredSites } from "./web-view-stored-sites.js";
+import { WebViewUserAgent } from "./web-view-user-agent.js";
 
 export class WebViewHost {
   private static readonly MOVES: readonly WebViewAction[] = [WebViewAction.Back, WebViewAction.Forward, WebViewAction.Reload, WebViewAction.Stop];
@@ -173,6 +174,10 @@ export class WebViewHost {
     const partition = Resources.formatWebViewPartition(owner, key);
     this.downloads.keepApart();
     const session = this.readSession(partition);
+    const userAgent = Object.isNull(declaration.browser) ? this.engine.userAgent : WebViewUserAgent.format(declaration.browser, this.platform, this.engine.engineVersion);
+    session.setUserAgent(userAgent);
+    if (!Object.isNull(declaration.browser))
+      this.engine.setFallbackUserAgent(userAgent);
     this.nextId += 1;
     const waitAsync = (milliseconds: number, signal: AbortSignal): Promise<void> => this.engine.waitAsync(milliseconds, signal);
     const clears = this.clearsOf(partition);

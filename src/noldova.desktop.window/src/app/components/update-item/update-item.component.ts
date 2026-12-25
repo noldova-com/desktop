@@ -7,6 +7,7 @@
  */
 
 import { Component, type Signal, inject } from "@angular/core";
+import { TooltipDirective } from "@noldova/ui.components.angular";
 
 import { UpdateAction } from "../../enums/update-action.js";
 import { UpdateStateKind } from "../../enums/update-state-kind.js";
@@ -16,6 +17,7 @@ import { Resources } from "../../../resources.js";
 
 @Component({
   selector: "nol-update-item",
+  imports: [TooltipDirective],
   templateUrl: "./update-item.component.html",
   styleUrl: "./update-item.component.css"
 })

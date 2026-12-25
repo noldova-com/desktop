@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, ElementRef, ErrorHandler, type Signal, type WritableSignal, effect, inject, input, signal } from "@angular/core";
+import { Component, ElementRef, ErrorHandler, Injector, type Signal, type WritableSignal, afterNextRender, effect, inject, input, signal } from "@angular/core";
 
 import "@noldova/context.core";
 import {
@@ -40,6 +40,7 @@ export class ShortcutsComponent {
   private readonly commands: CommandService = inject(CommandService);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+  private readonly injector: Injector = inject(Injector);
   private readonly platform: string = inject(PreloadBridgeService).platform;
   private pending: KeyBindings | null = null;
 
@@ -57,6 +58,7 @@ export class ShortcutsComponent {
 
   public constructor() {
     effect(() => this.settle(this.commands.bindings()));
+    effect(() => this.keepFocus(this.rows()));
   }
 
   private get bindings(): KeyBindings {
@@ -199,6 +201,15 @@ export class ShortcutsComponent {
   private settle(bindings: KeyBindings): void {
     if (this.pending?.isSameAs(bindings) === true)
       this.pending = null;
+  }
+
+  private keepFocus(rows: readonly ShortcutRow[]): void {
+    const shown = [...this.host.nativeElement.querySelectorAll<HTMLElement>(Resources.shortcutRowSelector)];
+    const index = shown.findIndex(t => t.contains(document.activeElement));
+    const names = shown.map(t => t.getAttribute(Resources.commandAttribute));
+    const command = [...names.slice(index), ...names.slice(0, index).reverse()].find(t => rows.some(u => u.name === t));
+    if (index >= 0 && Object.isString(command) && command !== names[index])
+      afterNextRender(() => this.focusKey(command), { injector: this.injector });
   }
 
   private focusKey(command: string): void {

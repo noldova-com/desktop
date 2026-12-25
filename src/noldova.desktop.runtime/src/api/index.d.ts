@@ -3142,8 +3142,8 @@ export declare class FileGrantTable {
   /**
    * Creates the table.
    *
-   * @param stagedFolder The data directory's staged folder, the only folder
-   * whose copies the table deletes.
+   * @param directory The data directory: its staged folder is the only one
+   * whose copies the table deletes, and its databases are never opened.
    * @param closures The closures that end a window's or a connection's grants.
    * @param now The clock, in milliseconds; `performance.now()` by default,
    * so a wall clock set back doesn't keep a grant alive.
@@ -3154,10 +3154,10 @@ export declare class FileGrantTable {
    * ```ts
    * import { ClientClosures, DataDirectory, FileGrantTable } from "@noldova/desktop.runtime";
    *
-   * export const table: FileGrantTable = new FileGrantTable(new DataDirectory("/home/person/.noldova/desktop").stagedFolder, new ClientClosures(process.stderr));
+   * export const table: FileGrantTable = new FileGrantTable(new DataDirectory("/home/person/.noldova/desktop"), new ClientClosures(process.stderr));
    * ```
    */
-  public constructor(stagedFolder: string, closures: ClientClosures, now?: () => number, removeAsync?: (target: string, options: RmOptions) => Promise<void>);
+  public constructor(directory: DataDirectory, closures: ClientClosures, now?: () => number, removeAsync?: (target: string, options: RmOptions) => Promise<void>);
 
   /**
    * The number of live grants.
@@ -3278,8 +3278,9 @@ export declare class FileGrantTable {
    * @throws MethodFailureException asynchronously: as `NotFound` when the
    * grant is unknown or ended, or was given to another module, window or
    * page, which leaves it as it was; as `InvalidParams` when the file is no
-   * longer a regular file; as `Conflict` when it changed or was replaced since
-   * it was granted, or can't be read. Each refusal but the first ends the grant.
+   * longer a regular file, or is one of the app's own databases, which it
+   * doesn't open; as `Conflict` when it changed or was replaced since it was
+   * granted, or can't be read. Each refusal but the first ends the grant.
    *
    * @example
    * ```ts
@@ -9849,7 +9850,8 @@ export interface IModuleSecrets {
    * were asked. While this machine's keyring hasn't answered, the save waits for
    * it, however long that takes; when a later save or remove of the same name is
    * asked meanwhile, only the newest one takes effect, and the earlier ones end as
-   * it does.
+   * it does. On Windows, a save in the first seconds of the app's very first start
+   * takes about 10 seconds, until the key that opens it again is on the disk.
    *
    * @param name The name, `<module>.<member>`.
    * @param value The value, from 1 to 16,384 characters, with no lone
@@ -9861,8 +9863,9 @@ export interface IModuleSecrets {
    * surrogate.
    * @throws {MethodFailureException} asynchronously, as `Unavailable`, when
    * the main process is not connected (`NotConnected`), the app has no device
-   * identity (`NoDevice`), or this machine has no keyring to protect the value
-   * (`Unprotected`); nothing is saved.
+   * identity (`NoDevice`), or this machine has no keyring to protect the value, or
+   * on Windows its key isn't on the disk after 30 seconds (`Unprotected`); nothing
+   * is saved.
    * @throws {MethodFailureException} asynchronously, as `Internal`, when the
    * value can't be written to the disk; the value saved before stays.
    * @example
@@ -12769,6 +12772,25 @@ export declare class ProductInfo {
    * ```
    */
   public withAppDefault(definition: SettingDefinition): SettingDefinition;
+
+  /**
+   * The settings this app hides from the person, since it lacks what they
+   * show with: those that show with a permissions module, while
+   * {@link ProductInfo.permissionsModule} is `null`.
+   *
+   * @param definitions The settings of the app's modules.
+   * @returns The names of the hidden ones.
+   * @example
+   * ```ts
+   * import type { QualifiedName, SettingDefinition } from "@noldova/desktop.protocol";
+   * import { ProductInfo } from "@noldova/desktop.runtime";
+   *
+   * export function hiddenInThisApp(definitions: readonly SettingDefinition[]): readonly QualifiedName[] {
+   *   return ProductInfo.current.hiddenSettings(definitions);
+   * }
+   * ```
+   */
+  public hiddenSettings(definitions: readonly SettingDefinition[]): readonly QualifiedName[];
 }
 
 /**
@@ -15845,6 +15867,8 @@ export declare class SettingsService {
    * migrations.
    * @param definitions Every setting's definition.
    * @param diagnostics Where an ignored stored value is reported.
+   * @param hidden The settings the snapshot marks as hidden from the person;
+   * none by default.
    * @example
    * ```ts
    * import type { ShellDatabase } from "@noldova/desktop.runtime";
@@ -15855,7 +15879,7 @@ export declare class SettingsService {
    * }
    * ```
    */
-  public constructor(database: ShellDatabase, definitions: readonly SettingDefinition[], diagnostics: Writable);
+  public constructor(database: ShellDatabase, definitions: readonly SettingDefinition[], diagnostics: Writable, hidden?: readonly QualifiedName[]);
 
   /**
    * The device this runtime serves, which a module's read of a device
@@ -20023,8 +20047,8 @@ export interface IRuntimeFiles {
    * @returns The open file, which the part closes.
    * @throws MethodFailureException asynchronously, as
    * `FileGrantTable.redeemAsync` says, when the grant is unknown, ended,
-   * another module's or another page's, or the file changed or is no longer a
-   * regular file.
+   * another module's or another page's, or the file changed, is no longer a
+   * regular file or is one of the app's own databases.
    *
    * @example
    * ```ts

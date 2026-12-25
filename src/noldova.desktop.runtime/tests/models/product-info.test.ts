@@ -11,7 +11,7 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { QualifiedName, SettingDefinition, SettingKey, SettingLocality, SettingType, SettingValue } from "@noldova/desktop.protocol";
+import { QualifiedName, SettingCondition, SettingDefinition, SettingKey, SettingLocality, SettingMatch, SettingType, SettingValue } from "@noldova/desktop.protocol";
 import { ProductFileException, ProductInfo, ShellSettings } from "@noldova/desktop.runtime";
 
 import { SettingsFixture } from "../fixtures/settings.fixture.js";
@@ -131,7 +131,7 @@ export class ProductInfoTests {
       await writeFile(file, JSON.stringify({ ...ProductInfoTests.PRODUCT, settingDefaults: { "clock.restoreAtStart": false } }));
       const product = ProductInfo.read(file);
       const restore = new SettingDefinition(QualifiedName.parse("clock.restoreAtStart"), "Restore clocks", "Restores clocks at start.", SettingType.boolean(), true,
-        SettingLocality.Shared, [], "Clock", "Start");
+        SettingLocality.Shared, [], "Clock", "Start", null, new SettingMatch(QualifiedName.parse("clock.start"), "Own"));
       const other = new SettingDefinition(QualifiedName.parse("clock.bell"), "Bell", "Rings.", SettingType.boolean(), true, SettingLocality.Shared, [], "Clock", "Start");
       const key = new SettingKey(restore.name);
       await using settings = await SettingsFixture.createAsync([restore, other].map(t => product.withAppDefault(t)));
@@ -146,6 +146,31 @@ export class ProductInfoTests {
       Assert.areEqual("false,true,true,false", [before, set.value, set.isSet, settings.service.read(key)].join());
       Assert.areEqual(other, product.withAppDefault(other));
       Assert.areEqual(JSON.stringify(restore.toJson()), JSON.stringify({ ...product.withAppDefault(restore).toJson(), default: true }));
+    });
+  }
+
+  @TestMethod
+  public hidesASettingThatShowsWithAPermissionsModuleFromThePersonAloneInAnAppThatNamesNone(): Promise<void> {
+    return ProductInfoTests.runAsync(async file => {
+      await writeFile(file, JSON.stringify({ ...ProductInfoTests.PRODUCT, settingDefaults: { "clock.tools": false } }));
+      const naming = ProductInfo.read(file);
+      await writeFile(file, JSON.stringify(Object.fromEntries(Object.entries({ ...ProductInfoTests.PRODUCT, settingDefaults: { "clock.tools": false } }).filter(([key]) => key !== "permissionsModule"))));
+      const plain = ProductInfo.read(file);
+      const tools = new SettingDefinition(QualifiedName.parse("clock.tools"), "Clock tools", "Lets others set the clock.", SettingType.boolean(), true,
+        SettingLocality.Shared, [], "Clock", "Tools", SettingCondition.PermissionsModule);
+      const bell = new SettingDefinition(QualifiedName.parse("clock.bell"), "Bell", "Rings.", SettingType.boolean(), true, SettingLocality.Shared, [], "Clock", "Start");
+      const definitions = [tools, bell].map(t => plain.withAppDefault(t));
+      const key = new SettingKey(tools.name);
+      await using settings = await SettingsFixture.createAsync(definitions, SettingsFixture.PROCESS_LIMITS, plain.hiddenSettings(definitions));
+
+      const before = settings.service.read(key);
+      settings.service.write(new SettingValue(key, true));
+      const snapshot = settings.service.snapshot(null);
+
+      Assert.areEqual(0, naming.hiddenSettings(definitions).length);
+      Assert.areEqual("clock.tools", snapshot.hidden.map(t => t.text).join());
+      Assert.areEqual("clock.tools=true true,clock.bell=true false", snapshot.entries.map(t => `${t.name.text}=${String(t.value)} ${t.isSet}`).join());
+      Assert.areEqual("false,true", [before, settings.service.read(key)].join());
     });
   }
 

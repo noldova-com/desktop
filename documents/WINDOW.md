@@ -168,7 +168,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A tab the person drops, or moves with the keyboard or a menu, keeps the focus on the tab, in its new place.
   While a tab is dragged, its drop guides stand above every group's content: each group is its own stacking context, so a view's positioned element with a `z-index`, such as a renderer's layer, never covers a guide or takes its pointer.
   Pressing a view's button in a dock's strip with the pointer, when the press shows the view, with instances or without, moves the focus into the view the same way, waiting the same way for a view that shows its focusable element later; a keyboard press on the button, or a press that hides the dock, leaves the focus where it is, except that a keyboard press that opens a dock with no rail, whose strip then goes away, moves the focus to the view's tab.
-  The same holds wherever a control that holds the focus goes away: a setting's Reset moves the focus to its row's control, the one Tab reaches, a search result's Open page to the opened page's first control Tab reaches once the page loads, or to the page list when it has none, unless the person moved the focus or picked or searched for another page meanwhile, and a notification's Dismiss to the next row's Dismiss, else the previous row's, else the popover.
+  The same holds wherever a control that holds the focus goes away: a setting's Reset moves the focus to its row's control, the one Tab reaches, Remove or Reset of a shortcut whose row goes with its key to the next row's key, else the previous row's, else the page list, a search result's Open page to the opened page's first control Tab reaches once the page loads, or to the page list when it has none, unless the person moved the focus or picked or searched for another page meanwhile, and a notification's Dismiss to the next row's Dismiss, else the previous row's, else the popover.
   Escape on a control of a view's toolbar band gives the focus back where it was in the view before it entered the band, while that element is still in the view and can take the focus; otherwise to the view's first control outside the band in the tab order, else to the view's tab.
   It takes the key before the control's own tooltip does, so one press is enough, and leaves it to a control whose menu is open, so the first Escape closes the menu and the next one leaves the band; Escape with a modifier, or while a composition is open, stays with the control.
 - While no document is open, the document group shows the placeholder one window part registers, such as a start page with ways to begin, padded like a document; without a placeholder, it shows the product's name and "No modules" when no view is registered either, and nothing otherwise.
@@ -283,6 +283,16 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The new-tab button and the group's other row commands follow the last tab, and stay in sight at the row's end while it overflows, instead of folding into the overflow list; the tabs scroll only up to them, never under them.
   The search field leaves the row, and the command list still opens with its key and from the menu; in its place the row keeps 6rem of drag region after the group's actions, before the row's own actions and the window's controls, that the tabs never cover, and the empty part of the tab row after the new-tab button drags the window too.
 - An app whose `titleBar` sets `panelActions` to false leaves the Panel actions, the group's menu button and its place in the overflow list, out of the window row's tab group, whichever tab is active; the tab's actions stay on its context menu and in the View menu, and every other group keeps its Panel actions.
+- An app whose `titleBar` sets `leftDock` to false shows no button for the left dock in the window row, and one that sets `navigation` to false shows no Back, Forward and Settings there, as [BUILD.md](BUILD.md#an-apps-inputs) says; each is its own choice.
+  Their commands, keys and menu rows stay, so the dock still opens with its key and Settings from the app's menu on macOS and with its key everywhere; an app that hides the menus too on Windows and Linux offers Settings in a menu of its own module.
+- An app that sets `statusBar` to false, as [BUILD.md](BUILD.md#an-apps-inputs) says, ends the window with the panels' margin instead of the status bar.
+  The window row then shows at its end, before the window's controls, what the bar's own items say, each only while there is something to say: an update, the bell while a notification is unread, and the modules that didn't start.
+  The bell stays while its list is open or it has the focus, and opens its list below it.
+  With nothing unread, Notifications in the View menu shows the bell and opens its list, with Do not disturb in it; an app with a status bar has no such row, since its bell always shows.
+  The row runs `desktop.showNotifications`, "Show notifications" in the command list, which opens the list in every app, from the status bar's bell where there is one.
+  Where the row is too narrow for them beside tabs in the browser style, their text is cut with an ellipsis, shown whole in a tooltip, and the icons stay, so the drag region and the window's controls keep their room.
+  Tabs in the browser style keep their widths while the pointer is over them, so none moves under it as one of these comes or goes: the drag region gives or takes the room down to 2rem, which always stay free for dragging, and only then do the tabs give way; they share the row again once the pointer leaves them or the window is resized.
+  The modules' status bar items show nowhere, and F6 passes over the missing bar.
 - The View menu lists every panel the layout button lists, each view without instances, in the same order and checked while it is open, so opening or closing a panel anywhere changes the check in both.
   They stand under the docks' rows, in a submenu, Panels, or in View itself, as the shared setting `desktop.viewPanels`, Panels in the View menu, chooses: `Submenu`, the default, or `List`.
 - On Windows and Linux the menus show at the start of the window row, as a menu bar or a menu button, or not at all, as the shared setting `desktop.menuBar` chooses.
@@ -331,7 +341,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   These names are public; they are, place by place:
   - `desktop.file`: `desktop.new` and `desktop.close`, and on Windows and Linux `desktop.quit`.
   - `desktop.edit`, on Windows and Linux, since macOS gives its own Edit menu: `desktop.editing`.
-  - `desktop.view`: `desktop.search`, `desktop.modules`, `desktop.docks` with the docks' switches, `desktop.maximizeDock`, `desktop.viewPanels` with the panels, `desktop.bottomDock`, `desktop.groups`, `desktop.viewToolbars` and `desktop.layout`.
+  - `desktop.view`: `desktop.search`, `desktop.modules`, `desktop.notifications`, `desktop.docks` with the docks' switches, `desktop.maximizeDock`, `desktop.viewPanels` with the panels, `desktop.bottomDock`, `desktop.groups`, `desktop.viewToolbars` and `desktop.layout`.
   - `desktop.help`: `desktop.support`, and on Windows and Linux `desktop.updates` and `desktop.about`.
   - The macOS application menu, `desktop.app`: `desktop.updates`, `desktop.settings` and `desktop.commandLine`.
   - `desktop.tab`: `desktop.tabArrange`, `desktop.tabToolbars` and `desktop.tabClose`; its submenus `desktop.tabMoveTo`, `desktop.tabSplit` and `desktop.tabDock`: `desktop.tabDestinations`, `desktop.tabSplitEdges` and `desktop.tabDockSides`.
@@ -395,6 +405,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 ## Settings and modules
 
 - Settings is a document of Noldova Desktop's own, `desktop.settings`: its pages are General, Appearance, Notifications and Keyboard shortcuts first, then the modules' pages in the order they first appear, and About last; it opens on General, which shows only while it has rows.
+  A setting the app hides, since it lacks what the setting's `shownWith` asks for, as [MODULES.md](MODULES.md#settings-and-their-scopes) says, is on no page and in no search, and a page left without settings doesn't show.
+  The same holds for one whose `shownWhile` names an option of another setting that isn't chosen, until it is.
   The search field and every page's content take the full width beside the page list, inside Settings' own margins, at any window width.
   Settings' margin, `--nol-settings-margin`, is the same on both sides: before the page list and the search field, and after the search field and a page's rows, where the content's scrollbar gutter, kept whether the page scrolls or not, lies inside it.
   Where the page list gives way to a select, a page's rows start at the margin too.
@@ -412,7 +424,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The page's component marks each row's element with `data-setting="<id>"`.
   Searching matches a row's title and description, and lists the matching rows under the page's result, at Settings' edge, with the words that match highlighted.
   Opening a row opens the page, scrolls that row into view once the component draws it, and gives it the selected background until the person searches again or picks a page.
-  The window also lists every page's rows for its own search, Keyboard shortcuts' among them: a row for each command, with its title, its name as the id and its key as the description; Settings opened at a row by its id marks it the same way, a command's row in the table too.
+  The window also lists every page's rows for its own search, Keyboard shortcuts' among them: a row for each command the page lists, with its title, its name as the id and its key as the description; Settings opened at a row by its id marks it the same way, a command's row in the table too.
   Inside the page, the component draws its sections with Settings' own classes: a `nol-settings-group` holds an h3 `nol-settings-group-title` and `nol-settings-rows`, whose `nol-setting-row` holds a `nol-setting-row-heading` with its `nol-setting-row-title` and an optional `nol-setting-row-end` at the heading's end, then a `nol-setting-row-description` and a `nol-setting-row-control`.
   A row reaches out past the page's edge by `--nol-settings-edge`, so its title lines up with the page's other content and its hover background spans the content's width; a module page's own element that spans the content's width, such as a section's background, reaches out by the same variable, never by a length of its own.
   A row shows the hover background only while it holds something to click or change, such as a link, a button, a field, a details summary, audio or video with controls, or an element in the tab order; a row that only says something, such as an answer at its end, shows none.
@@ -439,13 +451,17 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   **Show license files** asks the main process to open the `licenses` folder an installed app ships in its resources, its own license and the third-party notices; a development build has none, and About then says the files didn't open.
   On Windows and Linux, `desktop.openAbout`, About with the app's name, is Help's last row and opens Settings on it, enabled while Settings is registered; macOS has its own About in the app's menu, so the command isn't offered there.
   On Windows and Linux, `desktop.quit` is File's last row, Exit on Windows and Quit on Linux, where its key is Ctrl+Q; it quits the app as macOS's own Quit does, asking first about work that still runs and unsaved text, and isn't offered on macOS.
-- Keyboard shortcuts lists every command with its owner and key; each change writes `desktop.keyBindings` whole, in one write.
+- Keyboard shortcuts lists every command with its owner and key, also one that doesn't apply right now; each change writes `desktop.keyBindings` whole, in one write.
+  A command that says it runs only with arguments, with `needsArguments` on its `CommandContribution`, has no row, neither there nor in the window's search, since a key can't give it any.
+  Of Noldova Desktop's own commands, these are the ones that act on what a menu or a control names, such as Hide the toolbar or Move the tab to another group.
+  While the person has a key on such a command, it keeps its row, so the key can be removed.
   Reading `desktop.keyBindings` keeps every valid entry and skips the rest: a value that isn't an object reads as no bindings, and an entry whose command isn't a qualified name or whose key isn't a key chord it can bind or `null` is left out, so one bad entry the person wrote never loses the others.
   Each skipped value or entry goes to the window's error log with its command and the reason, each time the setting is read.
   `desktop.showShortcuts`, Show keyboard shortcuts, `Mod+Slash`, opens Settings on it, enabled while Settings is registered; a focused web view's page keeps its key, as [WEB-VIEWS.md](WEB-VIEWS.md#keys-from-a-view) says.
   While a module has a web view open in the window, a command's row whose key the module declares for its pane says under the key that the module takes it in its pages, such as "Browser takes Ctrl+L in its pages", since the pane gets the key ahead of the command while one of its views has the focus; outside its views the command keeps the key.
 - The window applies the appearance settings as soon as they load and on every change; the main process keeps the device's last appearance and gives it to the window before its first frame, so a restart paints in the chosen theme without a flash.
 - The Modules document shows every module the runtime reports, with what it declares and its state.
+  A setting the app hides is left out of its module's list and count there, and a module's switch keeps its checkbox and label even where the app hides its setting.
   A module's row in its list gives its description on one line, whole in a tooltip while cut; its details give each running program one line, its name, then how long it has run at the row's end before Copy path, with its path, process and start in the row's tooltip and in Copy path's after its action, Copy path or Copied, and each kind of contribution closed with its count until opened, its twistie on the section's left edge and its open list indented to its title by the theme's icon size.
   While a module is failed or blocked, a status bar item opens it; a failed module's views keep their places and say why it didn't start, and nothing retries.
   A view or document whose component fails to load shows its module's failure card in its place, saying its page could not be loaded, and the window reports the failure once; a shell page that fails to load stays empty, and the window reports it once.
@@ -681,6 +697,10 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   With no registration, a timeout still permits closing.
 - A failed save of the layout is logged and closing goes on.
 - Quitting asks the runtime to stop as [RUNTIME.md](RUNTIME.md#work-and-quitting) says, and asks the person first when work is in progress; closing the window that asks answers Cancel, so the app stays open.
+  When the window hasn't shown that question within 5 seconds, such as when its document never leaves a page's full screen, the main process asks it in the operating system's message box, with the same choices.
+  The box goes away without an answer once the window shows the question or no work is left.
+  When the window's page stops or loads again while it shows the question, the new page doesn't have it, so the box asks it 5 seconds later.
+  The question asked before an update stops the work does the same.
 - On Linux and macOS the main process quits this way on SIGTERM and SIGHUP.
 - On Linux a logout, a shutdown or a signal to the app's process group ends all of its processes at once, so its pages can't save or ask any more and Chromium can't start its GPU process again, for which it would crash the app after a few tries.
   When that process fails to start three times within a second, the main process logs it, asks an idle runtime to stop, waits up to 1 second for its answer and exits with 0; a runtime with work in progress goes on.

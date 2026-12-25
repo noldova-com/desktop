@@ -214,6 +214,7 @@ export class WebViewPopUpTests {
     Assert.areEqual(JSON.stringify(WebViewPrintGuard.withoutDialogs({})), JSON.stringify(bare.responseHeaders));
     Assert.areEqual(JSON.stringify(WebViewPrintGuard.withoutDialogs({ "Content-Type": ["text/html"] })), JSON.stringify(answer.responseHeaders));
     Assert.isTrue(harness.logs.includes("Web view 4's pop-up loads a page that opens no dialogs until it is loaded again: the engine has not confirmed the print rule"));
+    Assert.isTrue(harness.logs.includes("Web view 4's pop-up has a page or a frame that takes dropped files, or tells of none it refuses: Error: The engine refused the script."));
   }
 
   @TestMethod

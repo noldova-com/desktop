@@ -77,7 +77,7 @@ export class MainPackageConfigurationsFixture {
           }
         ],
         "icon": "<cwd>/sample-app/assets/icons/icon-dark.ico",
-        "artifactName": "Sample App-1.2.3-windows-x64.${ext}",
+        "artifactName": "SampleApp-1.2.3-windows-x64.${ext}",
         "extraFiles": [
           {
             "from": "<cwd>/sample-app/_build/package/command/sample-app.cmd",
@@ -93,7 +93,7 @@ export class MainPackageConfigurationsFixture {
         "createStartMenuShortcut": false,
         "shortcutName": "Sample App",
         "uninstallDisplayName": "Sample App",
-        "artifactName": "Sample App-1.2.3-windows-x64.${ext}",
+        "artifactName": "SampleApp-1.2.3-windows-x64.${ext}",
         "include": "<cwd>/node_modules/@noldova/desktop.build/assets/installer/installer.nsh"
       }
     },
@@ -167,7 +167,7 @@ export class MainPackageConfigurationsFixture {
           }
         ],
         "icon": "<cwd>/sample-app/assets/icons/icon-dark.ico",
-        "artifactName": "Sample App-1.2.3-windows-arm64.${ext}",
+        "artifactName": "SampleApp-1.2.3-windows-arm64.${ext}",
         "extraFiles": [
           {
             "from": "<cwd>/sample-app/_build/package/command/sample-app.cmd",
@@ -224,7 +224,7 @@ export class MainPackageConfigurationsFixture {
         "createStartMenuShortcut": false,
         "shortcutName": "Sample App",
         "uninstallDisplayName": "Sample App",
-        "artifactName": "Sample App-1.2.3-windows-arm64.${ext}",
+        "artifactName": "SampleApp-1.2.3-windows-arm64.${ext}",
         "include": "<cwd>/node_modules/@noldova/desktop.build/assets/installer/installer.nsh"
       }
     },
@@ -305,7 +305,7 @@ export class MainPackageConfigurationsFixture {
         ],
         "icon": "<cwd>/sample-app/assets/icons/icon-dock-512.png",
         "category": "public.app-category.developer-tools",
-        "artifactName": "Sample App-1.2.3-macos-arm64.${ext}",
+        "artifactName": "SampleApp-1.2.3-macos-arm64.${ext}",
         "extraResources": [
           {
             "from": "<cwd>/sample-app/_build/package/command/sample-app",
@@ -398,7 +398,7 @@ export class MainPackageConfigurationsFixture {
         ],
         "icon": "<cwd>/sample-app/assets/icons/icon-dock-512.png",
         "category": "public.app-category.developer-tools",
-        "artifactName": "Sample App-1.2.3-macos-x64.${ext}",
+        "artifactName": "SampleApp-1.2.3-macos-x64.${ext}",
         "extraResources": [
           {
             "from": "<cwd>/sample-app/_build/package/command/sample-app",
@@ -510,7 +510,7 @@ export class MainPackageConfigurationsFixture {
         "category": "Development",
         "synopsis": "Keeps samples",
         "description": "Sample App keeps samples in order.",
-        "artifactName": "Sample App-1.2.3-linux-x64.${ext}",
+        "artifactName": "SampleApp-1.2.3-linux-x64.${ext}",
         "desktop": {
           "entry": {
             "Name": "Sample App",
@@ -622,7 +622,7 @@ export class MainPackageConfigurationsFixture {
         "category": "Development",
         "synopsis": "Keeps samples",
         "description": "Sample App keeps samples in order.",
-        "artifactName": "Sample App-1.2.3-linux-arm64.${ext}",
+        "artifactName": "SampleApp-1.2.3-linux-arm64.${ext}",
         "desktop": {
           "entry": {
             "Name": "Sample App",

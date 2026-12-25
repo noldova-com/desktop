@@ -20,6 +20,8 @@ import type { ClientClosure } from "../../models/client-closure.js";
 import type { RequestContext } from "../../models/request-context.js";
 import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
+import type { DataDirectory } from "../data-directory/data-directory.js";
+import { AppDatabases } from "../database/app-databases.js";
 import type { ClientClosures } from "../endpoint/client-closures.js";
 import { FileIdentity } from "./file-identity.js";
 
@@ -29,13 +31,15 @@ export class FileGrantTable {
   private readonly grants: Map<string, IIssuedGrant> = new Map();
   private readonly removals: Set<Promise<void>> = new Set();
   private readonly stagedFolder: string;
+  private readonly databases: AppDatabases;
   private readonly now: () => number;
   private readonly removeAsync: (target: string, options: RmOptions) => Promise<void>;
   private timer: NodeJS.Timeout | null = null;
 
-  public constructor(stagedFolder: string, closures: ClientClosures, now: () => number = () => performance.now(),
+  public constructor(directory: DataDirectory, closures: ClientClosures, now: () => number = () => performance.now(),
     removeAsync: (target: string, options: RmOptions) => Promise<void> = rm) {
-    this.stagedFolder = path.resolve(stagedFolder);
+    this.stagedFolder = directory.stagedFolder;
+    this.databases = new AppDatabases(directory);
     this.now = now;
     this.removeAsync = removeAsync;
     closures.listen(t => this.close(t));
@@ -96,8 +100,11 @@ export class FileGrantTable {
 
   private async openAsync(file: FileGrant): Promise<GrantedFile> {
     try {
-      if (!(await lstat(file.path, { bigint: true })).isFile())
+      const found = await lstat(file.path, { bigint: true });
+      if (!found.isFile())
         throw FileGrantTable.fail(FailureCode.InvalidParams, Resources.grantedFileNotRegular);
+      if (await this.databases.includesAsync(found))
+        throw FileGrantTable.fail(FailureCode.InvalidParams, Resources.grantedFileInUse);
       const handle = await open(file.path, FileGrantTable.OPEN_FLAGS);
       if (FileIdentity.of(await handle.stat({ bigint: true })) !== file.identity) {
         await handle.close();

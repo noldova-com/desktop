@@ -1,6 +1,6 @@
 {
   "name": "@noldova/desktop",
-  "version": "0.0.77",
+  "version": "0.0.79",
   "description": "A sample app that shows what Noldova Desktop offers to its modules",
   "desktop": {
     "protocolVersion": 1,

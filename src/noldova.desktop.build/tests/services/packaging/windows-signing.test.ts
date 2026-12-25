@@ -88,7 +88,7 @@ export class WindowsSigningTests {
     const output = await FolderCreation.createTemporaryAsync("windows-signing-");
     try {
       const program = path.join(output, "win-arm64-unpacked", "Sample App.exe");
-      const installer = path.join(output, "Sample App-1.2.3-windows-arm64.exe");
+      const installer = path.join(output, "SampleApp-1.2.3-windows-arm64.exe");
       await FolderFixture.ensureAsync(path.dirname(program));
       await writeFile(program, String.empty);
       const runner = new SigningRunner();

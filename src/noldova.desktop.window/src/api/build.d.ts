@@ -111,6 +111,18 @@ export interface IProductTitleBar {
    * leaves them out of the title bar's tab row, while the new-tab button stays.
    */
   readonly panelActions?: boolean;
+
+  /**
+   * Whether the title bar shows the left dock's button; true, the default.
+   * The dock, its command and its key stay either way.
+   */
+  readonly leftDock?: boolean;
+
+  /**
+   * Whether the title bar shows Back, Forward and Settings; true, the
+   * default. Their commands, keys and menu rows stay either way.
+   */
+  readonly navigation?: boolean;
 }
 
 /**
@@ -206,6 +218,15 @@ export interface IWindowInputs {
    * left out, and on Windows and Linux always.
    */
   readonly hideMacLayoutButton?: boolean;
+
+  /**
+   * Whether the window shows the status bar. The build writes it as
+   * `productStatusBar`, from the app's `desktop.product.statusBar`; the bar
+   * shows when it is left out. Without it, the title bar's end shows the bell
+   * while something is unread, a waiting update and a module that did not
+   * start, and the modules' status bar items show nowhere.
+   */
+  readonly statusBar?: boolean;
 
   /**
    * Where each module with a window part loads it from, in the order the

@@ -65,8 +65,10 @@ import { WebViewDismissal } from "./web-view-dismissal.js";
 import { WebViewEventCut } from "./web-view-event-cut.js";
 import { WebViewDownloadGate } from "./web-view-download-gate.js";
 import { WebViewFavicon } from "./web-view-favicon.js";
+import { WebViewFileRule } from "./web-view-file-rule.js";
 import { WebViewFiltering } from "./web-view-filtering.js";
 import { WebViewFocusHold } from "./web-view-focus-hold.js";
+import { WebViewFormGuard } from "./web-view-form-guard.js";
 import { WebViewFrameCommits } from "./web-view-frame-commits.js";
 import { WebViewFrameSessions } from "./web-view-frame-sessions.js";
 import { WebViewGuestWait } from "./web-view-guest-wait.js";
@@ -101,6 +103,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private readonly filtering: WebViewFiltering;
   private readonly privacyGuard: WebViewPrivacyGuard;
   private readonly printGuard: WebViewPrintGuard;
+  private readonly formGuard: WebViewFormGuard;
   private readonly openPopUp: (window: IPopUpWindow) => void;
   private readonly frameSessions: WebViewFrameSessions;
   private readonly commit: WebViewCommit;
@@ -264,6 +267,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.focus = new WebViewFocusHold(waitAsync);
     this.frameCommits = new WebViewFrameCommits(waitAsync, hasRequestEnds);
     this.keeper = keeper;
+    this.formGuard = new WebViewFormGuard(info.id, !Object.isNull(keeper.name), keeper.saved, waitAsync, log, () => this.noteSessionChange());
     this.saved = keeper.saved;
     this.isSavedPending = !Object.isNull(keeper.saved);
     this.lastInput = undefined;
@@ -332,7 +336,8 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   public saveSession(): void {
-    this.keeper.saveLast(this.readCommittedHistory());
+    const history = this.readCommittedHistory();
+    this.keeper.saveLast(Object.isNull(history) ? null : this.formGuard.keepJudged(history));
   }
 
   public dropSession(): void {
@@ -766,6 +771,7 @@ export class OpenWebView implements IWebViewPressTarget {
       this.keepShownPage(request.id);
       return;
     }
+    this.formGuard.noteAnswer(request);
     if (request.resourceType === Resources.mainFrameResource)
       this.answeredPage = request.id;
     if (Object.isNull(guest) || !guest.isLoading())
@@ -947,6 +953,7 @@ export class OpenWebView implements IWebViewPressTarget {
     const shown = Object.isNull(guest) || guest.isDestroyed() ? null : guest.readHistory();
     const held = [shown, this.kept].filter(t => !Object.isNull(t)).flatMap(t => t.entries.map(u => u.url));
     this.keeper.clear([...this.restored, ...held]);
+    this.formGuard.forget();
     this.end(WebViewFailureKind.ProfileCleared);
     this.endAttachWaits(WebViewFailureKind.ProfileCleared);
   }
@@ -1189,6 +1196,7 @@ export class OpenWebView implements IWebViewPressTarget {
       this.endNavigation();
       this.noteShown(guest, guest.getURL());
       this.menu.clear();
+      this.formGuard.noteDocument(guest.getURL());
       this.noteCommitted(guest);
       this.watchLinks(guest);
       this.endFind();
@@ -1225,6 +1233,7 @@ export class OpenWebView implements IWebViewPressTarget {
       if (isMainFrame && url === this.pressedLink)
         this.pressedLink = null;
       this.menu.noteNavigation(processId, routingId);
+      this.formGuard.noteAddress(guest.getURL());
       this.noteCommitted(guest);
       this.focus.noteStop(guest);
       if (isMainFrame)
@@ -1389,7 +1398,12 @@ export class OpenWebView implements IWebViewPressTarget {
     const scroll = this.findPendingScroll(guest) ?? await this.readScrollAsync(guest);
     try {
       const history = this.guest === guest ? this.readCommittedHistory() : null;
-      return Object.isNull(history) ? null : new WebViewSavedSession(history, scroll);
+      if (Object.isNull(history))
+        return null;
+      const judged = await this.formGuard.judgeAsync(guest, history);
+      if (Object.isNull(judged))
+        this.noteSessionChange();
+      return Object.isNull(judged) ? null : new WebViewSavedSession(judged, scroll);
     }
     catch (error) {
       this.log(Resources.formatWebViewSessionNotRead(this.info.module, this.info.id, String(error)));
@@ -1412,7 +1426,8 @@ export class OpenWebView implements IWebViewPressTarget {
     try {
       WebViewContentsRules.attach(guest);
       this.isAttached = true;
-      await WebViewContentsRules.startAsync(guest, this.printGuard, this.privacyGuard);
+      this.formGuard.start(guest);
+      await WebViewContentsRules.startAsync(guest, this.printGuard, this.privacyGuard, t => this.log(Resources.formatWebViewTakesDrops(this.info.id, t)));
       if (this.platform !== Resources.macPlatform) {
         await guest.debugger.sendCommand(Resources.addScriptMethod,
           { [Resources.sourceField]: Resources.accessKeyScript, [Resources.worldNameField]: Resources.accessKeyWorld, [Resources.runImmediatelyField]: true });
@@ -2138,6 +2153,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private detach(guest: IWebViewContents): void {
     this.privacyGuard.reset();
     this.printGuard.reset();
+    this.formGuard.reset();
     this.filtering.forgetScripts();
     this.releaseWatchedKeys();
     this.isAttached = false;
@@ -2167,11 +2183,13 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   private receive(guest: IWebViewContents, method: string, params: unknown, sessionId: string): void {
-    this.frameSessions.receive(guest, method, params, this.committedUrl ?? guest.getURL());
-    if (!String.isNullOrWhitespace(sessionId))
-      return;
-    if (method === Resources.fileChooserOpenedEvent)
+    this.formGuard.receive(guest, method, params, sessionId);
+    this.frameSessions.receive(guest, method, params, this.committedUrl ?? guest.getURL(), sessionId);
+    const isDrop = WebViewFileRule.isDrop(method, params);
+    if (isDrop || method === Resources.fileChooserOpenedEvent)
       this.refuse(Resources.fileChooserRequest);
+    if (isDrop || !String.isNullOrWhitespace(sessionId))
+      return;
     const fields = OpenWebView.readObject(params);
     if (Object.isNull(fields))
       return;

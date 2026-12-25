@@ -266,7 +266,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.programsEvent = this.events.declare(ShellEvents.programsChanged);
     this.commands = new CommandRegistry(t => commandsChanged.publish(t.toJson()));
     this.webViews = new WebViewCenter(log.diagnostics, this.events.declare(ShellEvents.webViewCommand), this.events.declare(ShellEvents.webViewBlockedPorts));
-    this.grants = new FileGrantTable(lock.dataDirectory.stagedFolder, this.server.closures);
+    this.grants = new FileGrantTable(lock.dataDirectory, this.server.closures);
     this.secrets = new MachineSecretBackend(this.events.declare(ShellEvents.secretCommand));
     this.trash = new TrashCenter(this.events.declare(ShellEvents.trashCommand));
     this.updates = new AppUpdates(log.diagnostics);
@@ -755,7 +755,8 @@ export class RuntimeHost implements IIdleParticipant {
     database.shellSaves.start();
     const store = new WindowStateStore(database, this.log.diagnostics);
     this.windowStates = store;
-    const settings = new SettingsService(database, [...ShellSettings.definitionsFor(this.platform), ...this.modules.settingDefinitions.map(t => ProductInfo.current.withAppDefault(t))], this.log.diagnostics);
+    const moduleSettings = this.modules.settingDefinitions.map(t => ProductInfo.current.withAppDefault(t));
+    const settings = new SettingsService(database, [...ShellSettings.definitionsFor(this.platform), ...moduleSettings], this.log.diagnostics, ProductInfo.current.hiddenSettings(moduleSettings));
     KeyBindingMoves.move(settings, this.declarations);
     const changed = this.events.declare(ShellEvents.settingsChanged);
     this.notificationSettings = new NotificationSettings(settings);

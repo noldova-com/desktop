@@ -139,7 +139,7 @@ export class PackageConfigurationTests {
     Assert.isFalse(json.hasField("forceCodeSigning"));
     Assert.isFalse(windows.hasField("signtoolOptions"));
     Assert.isFalse(windows.hasField("signExts"));
-    Assert.areEqual("Sample App-1.2.3-windows-x64.${ext}", windows.readString("artifactName"));
+    Assert.areEqual("SampleApp-1.2.3-windows-x64.${ext}", windows.readString("artifactName"));
     Assert.areEqual(path.join(PackageConfigurationTests.ROOT, "assets", "icons", "icon-dark.ico"), windows.readString("icon"));
     Assert.areEqual(JSON.stringify([{ target: "nsis", arch: ["x64"] }]), JSON.stringify(windows.readValue("target")));
     Assert.areEqual(JSON.stringify([{ from: path.join(PackageConfigurationTests.ROOT, "_build", "package", "command", "sample-app.cmd"), to: "bin/sample-app.cmd" }]),
@@ -188,7 +188,7 @@ export class PackageConfigurationTests {
       allowRootDirectory: true, scripts: path.join(PackageConfigurationTests.ROOT, "_build", "package", "mac-installer-scripts") }), JSON.stringify(json.readValue("pkg")));
     Assert.areEqual(JSON.stringify([{ target: "pkg", arch: ["arm64"] }, { target: "zip", arch: ["arm64"] }]), JSON.stringify(json.readObject("mac").readValue("target")));
     Assert.isTrue(json.readObject("mac").readBoolean("notarize"));
-    Assert.areEqual("Sample App-1.2.3-macos-arm64.pkg,Sample App-1.2.3-macos-arm64.zip", configuration.fileNames.join(","));
+    Assert.areEqual("SampleApp-1.2.3-macos-arm64.pkg,SampleApp-1.2.3-macos-arm64.zip", configuration.fileNames.join(","));
   }
 
   @TestMethod
@@ -313,7 +313,7 @@ export class PackageConfigurationTests {
 
     Assert.isTrue(json.readObject("electronFuses").readBoolean("enableCookieEncryption"));
     Assert.areEqual("1.0.3", json.readObject("toolsets").readString("appimage"));
-    Assert.areEqual("sample-app|Sample App-1.2.3-linux-arm64.${ext}", `${linux.readString("executableName")}|${linux.readString("artifactName")}`);
+    Assert.areEqual("sample-app|SampleApp-1.2.3-linux-arm64.${ext}", `${linux.readString("executableName")}|${linux.readString("artifactName")}`);
     Assert.areEqual(JSON.stringify({ entry: { Name: "Sample App", StartupWMClass: "com.example.sample" } }), JSON.stringify(linux.readValue("desktop")));
     Assert.isFalse(json.hasField("appImage"));
     Assert.areEqual("Copyright (c) Sample|com.example.sample|Sample App", [json.readString("copyright"), json.readString("appId"), json.readString("productName")].join("|"));
@@ -390,7 +390,7 @@ export class PackageConfigurationTests {
   public namesTheTargetsPackageFiles(): void {
     const configuration = PackageConfigurationTests.create(new PackageTarget("macos", "arm64"), false, null, false);
 
-    Assert.areEqual("Sample App-1.2.3-macos-arm64.dmg,Sample App-1.2.3-macos-arm64.zip", configuration.fileNames.join(","));
+    Assert.areEqual("SampleApp-1.2.3-macos-arm64.dmg,SampleApp-1.2.3-macos-arm64.zip", configuration.fileNames.join(","));
   }
 
   @TestMethod

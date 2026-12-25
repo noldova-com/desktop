@@ -571,6 +571,10 @@ function readWindowFillAsync(mainProcess: MainProcessFixture): Promise<IWindowFi
   });
 }
 
+function withoutMacPlace(fill: IWindowFill | null): unknown {
+  return process.platform === "darwin" && !Object.isNull(fill) ? { ...fill, bounds: [fill.bounds.width, fill.bounds.height] } : fill;
+}
+
 async function fillFromFirstViewAsync(mainProcess: MainProcessFixture): Promise<void> {
   const before = await readWindowFillAsync(mainProcess);
   expect(before?.isFull).toBe(false);
@@ -1100,6 +1104,7 @@ test.describe("web views", () => {
       expect(await requestAsync(window, "pages.navigate", { view: 0, url: `http://localhost:${port}/first` })).toEqual({ kind: "Refused", origin: `http://localhost:${port}` });
       expect(await requestAsync(window, "pages.capture", 0)).toBeGreaterThan(0);
       await expect(view(window, 0)).toHaveText("First page");
+      await mainProcess.checkpointAsync("web-views-first-of-two");
       expect(await requestAsync(window, "pages.events", null)).toEqual(expect.arrayContaining(ids.flatMap(id => [`${id} Opened`, `${id} State`])));
 
       expect(await detachFirstDebuggerAsync(mainProcess)).toBe(true);
@@ -1310,9 +1315,9 @@ test.describe("web views", () => {
       const byTheModule = await takeSentAsync();
 
       expect(["Page.getFrameTree", "Page.createIsolatedWorld", "Runtime.evaluate"].map(t => byTheHost.includes(t))).toEqual([true, true, true]);
-      const linkBinding = `Runtime.addBinding ${JSON.stringify({ name: "noldovaNoteLink", executionContextName: "noldova.linkRecord" })}`;
-      expect(byTheHost.filter(t => t.startsWith("Runtime.") && t !== "Runtime.evaluate" && t !== linkBinding)).toEqual([]);
-      expect(byTheModule.filter(t => t.startsWith("Runtime.") && t !== linkBinding)).toEqual(["Runtime.enable", "Runtime.disable"]);
+      const hostsBindings = [["noldovaNoteLink", "noldova.linkRecord"], ["noldovaNoteFile", "noldova.files"]].map(([name, executionContextName]) => `Runtime.addBinding ${JSON.stringify({ name, executionContextName })}`);
+      expect(byTheHost.filter(t => t.startsWith("Runtime.") && t !== "Runtime.evaluate" && !hostsBindings.includes(t))).toEqual([]);
+      expect(byTheModule.filter(t => t.startsWith("Runtime.") && !hostsBindings.includes(t))).toEqual(["Runtime.enable", "Runtime.disable"]);
     }
     finally {
       await stopServerAsync(server);
@@ -4083,6 +4088,96 @@ test.describe("web views", () => {
     }
   });
 
+  test("a quit while work runs is asked in a message box when the document never leaves a page's full screen, and quits by its answer", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await ClockWorkFixture.beginAsync(mainProcess);
+      await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
+      await fillFromFirstViewAsync(mainProcess);
+      const exit = new FullScreenExitFixture(mainProcess);
+      await exit.holdAsync();
+      await mainProcess.application.evaluate(({ dialog }) => {
+        const asked: string[] = [];
+        globalThis.desktopAskedBoxes = asked;
+        dialog.showMessageBox = (first: unknown, second?: unknown) => {
+          const options = second ?? first;
+          asked.push(typeof options === "object" && options !== null && "message" in options ? String(options.message) : "");
+          return Promise.resolve({ response: asked.length === 1 ? 2 : 1, checkboxChecked: false });
+        };
+      });
+
+      await mainProcess.application.evaluate(({ app }) => app.quit());
+      await exit.waitUntilAskedAsync();
+      await expect.poll(() => mainProcess.application.evaluate(() => globalThis.desktopAskedBoxes), { timeout: 20_000 }).toEqual(["Work is still running"]);
+      expect(await mainProcess.isVisibleAsync()).toBe(true);
+      expect(await window.evaluate(() => document.fullscreenElement?.tagName)).toBe("WEBVIEW");
+      const child = mainProcess.application.process();
+      const ended = new Promise<number | null>(resolve => child.once("exit", resolve));
+      await mainProcess.application.evaluate(({ app }) => app.quit());
+
+      expect(await ended).toBe(0);
+      expect(mainProcess.acceptFailures(/^main: \S+ The window's page didn't show the question about work in progress within 5 s, so a message box asks it\.$/)).toHaveLength(2);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("the message box about a quit goes away without an answer once the window can show the question, so one answer there settles it", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await ClockWorkFixture.beginAsync(mainProcess);
+      await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
+      await fillFromFirstViewAsync(mainProcess);
+      const exit = new FullScreenExitFixture(mainProcess);
+      await exit.holdAsync();
+      await mainProcess.application.evaluate(({ dialog }) => {
+        const asked: string[] = [];
+        globalThis.desktopAskedBoxes = asked;
+        dialog.showMessageBox = (first: unknown, second?: unknown) => {
+          const options = second ?? first;
+          asked.push("opened");
+          return new Promise(resolve => {
+            if (typeof options === "object" && options !== null && "signal" in options && options.signal instanceof AbortSignal)
+              options.signal.addEventListener("abort", () => {
+                asked.push("gone");
+                resolve({ response: 1, checkboxChecked: false });
+              });
+          });
+        };
+      });
+      const readBoxes = (): Promise<string[] | undefined> => mainProcess.application.evaluate(() => globalThis.desktopAskedBoxes);
+      const asking = window.getByRole("dialog", { name: "Work is still running" });
+
+      await mainProcess.application.evaluate(({ app }) => app.quit());
+      await exit.waitUntilAskedAsync();
+      await expect.poll(readBoxes, { timeout: 20_000 }).toEqual(["opened"]);
+      await expect(asking).toHaveCount(0);
+      await exit.releaseAsync();
+      await expect(asking).toBeVisible();
+      await expect.poll(readBoxes).toEqual(["opened", "gone"]);
+      const child = mainProcess.application.process();
+      const ended = new Promise<number | null>(resolve => child.once("exit", resolve));
+      await asking.getByRole("button", { name: "Cancel" }).click();
+      await expect(asking).toHaveCount(0);
+      expect(await mainProcess.isVisibleAsync()).toBe(true);
+      await mainProcess.application.evaluate(({ app }) => app.quit());
+      await expect(asking).toBeVisible();
+      expect(await readBoxes()).toEqual(["opened", "gone"]);
+      await asking.getByRole("button", { name: "Stop the work and quit" }).click();
+
+      expect(await ended).toBe(0);
+      expect(mainProcess.acceptFailures(/^main: \S+ The window's page didn't show the question about work in progress within 5 s, so a message box asks it\.$/)).toHaveLength(1);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   for (const command of [FullScreenCommand.regions, FullScreenCommand.nextTab, FullScreenCommand.closeTab])
     test(`${command.name} runs and moves the focus while the full-screen page hangs`, async ({ mainProcess }) => {
       const window = mainProcess.window;
@@ -4202,7 +4297,10 @@ test.describe("web views", () => {
       await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
       const before = await readWindowFillAsync(mainProcess);
       await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setFullScreen(true));
-      await expect.poll(async () => (await readWindowFillAsync(mainProcess))?.isFull, { timeout: 10_000 }).toBe(true);
+      await expect.poll(async () => {
+        const filled = await readWindowFillAsync(mainProcess);
+        return [filled?.isFull, process.platform === "linux" ? filled?.bounds : null];
+      }, { timeout: 10_000 }).toEqual([true, process.platform === "linux" ? before?.bounds : null]);
       const full = await readWindowFillAsync(mainProcess);
       const inPlace = await readFirstViewAsync(mainProcess, "[innerWidth, innerHeight]");
 
@@ -4224,10 +4322,14 @@ test.describe("web views", () => {
       await expect.poll(() => readFirstViewAsync(mainProcess, "document.fullscreenElement?.id ?? null")).toBe("v");
       await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setFullScreen(false));
       await pressInFirstViewAsync(mainProcess, "Escape");
-      await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
+      await expect.poll(() => readWindowFillAsync(mainProcess).then(withoutMacPlace), { timeout: 10_000 }).toEqual(withoutMacPlace(before));
       await expect.poll(() => window.evaluate(() => document.fullscreenElement === null), { timeout: 10_000 }).toBe(true);
       await expect.poll(() => readFirstViewAsync(mainProcess, "document.fullscreenElement === null"), { timeout: 10_000 }).toBe(true);
       await expect.poll(() => readFirstViewAsync(mainProcess, "[innerWidth, innerHeight]"), { timeout: 10_000 }).toEqual(inPlace);
+      await mainProcess.application.evaluate(({ BrowserWindow }, bounds) => {
+        if (bounds !== undefined)
+          BrowserWindow.getAllWindows()[0]?.setBounds(bounds);
+      }, before?.bounds);
     }
     finally {
       await stopServerAsync(server);

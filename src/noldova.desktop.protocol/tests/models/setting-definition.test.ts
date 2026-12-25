@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { QualifiedName, SettingDefinition, SettingLocality, SettingType } from "@noldova/desktop.protocol";
+import { QualifiedName, SettingCondition, SettingDefinition, SettingLocality, SettingMatch, SettingType } from "@noldova/desktop.protocol";
 
 @TestClass
 export class SettingDefinitionTests {
@@ -34,6 +34,26 @@ export class SettingDefinitionTests {
   }
 
   @TestMethod
+  public carriesTheConditionItShowsWithOnlyWhenItHasOne(): void {
+    const text = SettingDefinitionTests.TEXT.replace("\"group\":\"Composer\"", "\"group\":\"Composer\",\"shownWith\":\"PermissionsModule\"");
+    const definition = SettingDefinition.fromJson(JsonReader.parse(text).toJson());
+
+    Assert.areEqual(SettingCondition.PermissionsModule, definition.shownWith);
+    Assert.areEqual(text, JSON.stringify(definition.toJson()));
+    Assert.isNull(SettingDefinitionTests.create().shownWith);
+  }
+
+  @TestMethod
+  public carriesTheOptionItShowsWithOnlyWhenItHasOne(): void {
+    const text = SettingDefinitionTests.TEXT.replace("\"group\":\"Composer\"", "\"group\":\"Composer\",\"shownWhile\":{\"setting\":\"chat.keys\",\"value\":\"Own\"}");
+    const definition = SettingDefinition.fromJson(JsonReader.parse(text).toJson());
+
+    Assert.areEqual("chat.keys=Own", `${definition.shownWhile?.setting.text ?? String.empty}=${definition.shownWhile?.value ?? String.empty}`);
+    Assert.areEqual(text, JSON.stringify(definition.toJson()));
+    Assert.isNull(SettingDefinitionTests.create().shownWhile);
+  }
+
+  @TestMethod
   public tellsTheScopesThatMayOverrideIt(): void {
     const definition = SettingDefinitionTests.create();
 
@@ -49,14 +69,15 @@ export class SettingDefinitionTests {
     const shared = SettingLocality.Shared;
     const create = (build: () => SettingDefinition): ArgumentException => Assert.throws(build, ArgumentException);
 
-    Assert.areEqual("title,description,page,group,default,scopes,scopes", [
+    Assert.areEqual("title,description,page,group,default,scopes,scopes,shownWhile", [
       create(() => new SettingDefinition(name, " ", "Sends.", type, true, shared, [], "Chat", "Composer")).parameterName,
       create(() => new SettingDefinition(name, "Send", String.empty, type, true, shared, [], "Chat", "Composer")).parameterName,
       create(() => new SettingDefinition(name, "Send", "Sends.", type, true, shared, [], String.empty, "Composer")).parameterName,
       create(() => new SettingDefinition(name, "Send", "Sends.", type, true, shared, [], "Chat", " ")).parameterName,
       create(() => new SettingDefinition(name, "Send", "Sends.", type, "yes", shared, [], "Chat", "Composer")).parameterName,
       create(() => new SettingDefinition(name, "Send", "Sends.", type, true, shared, [SettingDefinitionTests.CONVERSATION, QualifiedName.parse("chat.conversation")], "Chat", "Composer")).parameterName,
-      create(() => new SettingDefinition(name, "Send", "Sends.", type, true, SettingLocality.Device, [SettingDefinitionTests.CONVERSATION], "Chat", "Composer")).parameterName
+      create(() => new SettingDefinition(name, "Send", "Sends.", type, true, SettingLocality.Device, [SettingDefinitionTests.CONVERSATION], "Chat", "Composer")).parameterName,
+      create(() => new SettingDefinition(name, "Send", "Sends.", type, true, shared, [], "Chat", "Composer", null, new SettingMatch(QualifiedName.parse("chat.sendWithEnter"), "On"))).parameterName
     ].join(","));
   }
 
@@ -65,6 +86,11 @@ export class SettingDefinitionTests {
   @TestData("default", "\"yes\"", "$.default")
   @TestData("locality", "\"Everywhere\"", "$.locality")
   @TestData("scopes", "[\"conversation\"]", "$.scopes")
+  @TestData("shownWith", "\"Always\"", "$.shownWith")
+  @TestData("shownWith", "null", "$.shownWith")
+  @TestData("shownWhile", "null", "$.shownWhile")
+  @TestData("shownWhile", "{\"setting\":\"keys\",\"value\":\"Own\"}", "$.shownWhile.setting")
+  @TestData("shownWhile", "{\"setting\":\"chat.sendWithEnter\",\"value\":\"Own\"}", "$.shownWhile")
   @TestData("extra", "1", "$.extra")
   public rejectsAWireDefinitionThatIsNotOne(field: string, value: string, path: string): void {
     const json = { ...JsonReader.parse(SettingDefinitionTests.TEXT).toJson(), [field]: JSON.parse(value) };

@@ -32,5 +32,6 @@ test.describe("a window part from a package of its own", () => {
     await expect(dialog.locator("[data-fixture-content=beacon-signal]")).toHaveText("The beacon's window part came from its own package.");
     const content = await dialog.locator(".nol-view-dialog-content").boundingBox();
     await expectInsideAsync(dialog.locator("[data-fixture-content=beacon-signal]"), content);
+    await mainProcess.checkpointAsync("window-part-package-beacon");
   });
 });

@@ -90,6 +90,16 @@ export class ProductIdentityTests {
   }
 
   @TestMethod
+  public refusesANameThatLeavesNothingToNameTheReleaseFilesFrom(): void {
+    for (const value of ["\u65e5\u672c", "&", "- _"]) {
+      const refusal = Assert.throws(() => ProductIdentityTests.read({ name: value }), BuildException);
+      Assert.areEqual("The root package.json's desktop.product.name must be a name with a letter from A to Z or a digit, since the release files are named from those.", refusal.message,
+        JSON.stringify(value));
+    }
+    Assert.areEqual("\u65e5\u672c 2", ProductIdentityTests.read({ name: "\u65e5\u672c 2" }).name);
+  }
+
+  @TestMethod
   public refusesAPublisherTheGeneratedScriptsWouldRead(): void {
     for (const value of ["Te\"st", "Te\\st", "Te\nst", "Te\rst", "100% Done", "Done!", "Te$t", "Te`st`", " ", String.empty]) {
       const refusal = Assert.throws(() => ProductIdentityTests.read({ publisher: value }), BuildException);
@@ -169,6 +179,24 @@ export class ProductIdentityTests {
       const refusal = Assert.throws(() => ProductIdentityTests.read({ hideMacLayoutButton }), BuildException);
       Assert.areEqual("The root package.json's desktop.product.hideMacLayoutButton must be true or false.", refusal.message, JSON.stringify(hideMacLayoutButton));
     }
+  }
+
+  @TestMethod
+  public keepsTheLeftDockButtonTheNavigationAndTheStatusBarUnlessTheAppLeavesOneOut(): void {
+    const read = [{}, { titleBarLeftDock: false }, { titleBarNavigation: false }, { statusBar: false }, { titleBarLeftDock: true, titleBarNavigation: true, statusBar: true }]
+      .map(fields => ProductIdentityTests.read(fields))
+      .map(t => [t.hasTitleBarLeftDock, t.hasTitleBarNavigation, t.hasStatusBar]);
+
+    Assert.areEqual(JSON.stringify([[true, true, true], [false, true, true], [true, false, true], [true, true, false], [true, true, true]]), JSON.stringify(read));
+  }
+
+  @TestMethod
+  public refusesALeftDockNavigationOrStatusBarValueThatIsNotTrueOrFalse(): void {
+    for (const field of ["titleBarLeftDock", "titleBarNavigation", "statusBar"])
+      for (const value of ["false", 1, 0, null, String.empty, []]) {
+        const refusal = Assert.throws(() => ProductIdentityTests.read({ [field]: value }), BuildException);
+        Assert.areEqual(`The root package.json's desktop.product.${field} must be true or false.`, refusal.message, JSON.stringify(value));
+      }
   }
 
   @TestMethod

@@ -21,7 +21,7 @@ export class SettingOptionsService {
   private readonly supplies: WritableSignal<ReadonlyMap<string, SettingOptionsSupply>> = signal(new Map());
 
   public isDynamic(setting: string): boolean {
-    return this.settings.definitions().some(t => t.name.text === setting && t.type.isDynamic);
+    return this.settings.knownDefinitions().some(t => t.name.text === setting && t.type.isDynamic);
   }
 
   public provide(setting: string, provider: (values: JsonObject) => readonly SettingOption[] | null): () => void {

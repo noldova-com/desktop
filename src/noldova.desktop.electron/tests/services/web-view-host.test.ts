@@ -2273,7 +2273,7 @@ export class WebViewHostTests {
 
     Assert.areEqual(JSON.stringify([{ data: "AAAA" }, { kind: "NotAllowed" }, { kind: "NotAllowed" }, { kind: "ShortcutRefused" }, {}, { kind: "ShortcutRefused" }, {}, { kind: "NotOwned" },
       { kind: "ViewClosed" }]), JSON.stringify(answers));
-    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Emulation.setFocusEmulationEnabled,Page.captureScreenshot", debuggee.methods().join(","));
+    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Emulation.setFocusEmulationEnabled,Page.captureScreenshot", debuggee.methods().join(","));
     Assert.areEqual("keyDown k,keyDown k", WebViewHostTests.view(electron, 0).contents.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
   }
 
@@ -3431,7 +3431,7 @@ export class WebViewHostTests {
 
       Assert.isTrue(isTwin);
       Assert.areEqual("1,0,1,0", [kept, closed, saved, await third.filesAsync()].join(","));
-      Assert.areEqual("restore 0 https://example.com/a state of https://example.com/a", restored.contents.calls[0]);
+      Assert.areEqual("restore 0 https://example.com/a ", restored.contents.calls[0]);
       Assert.areEqual("load https://example.com/home", plain.contents.calls[0]);
       Assert.areEqual("load https://example.com/b", last.contents.calls[0]);
       Assert.areEqual(String.empty, [...first.logs, ...second.logs, ...third.logs].join("|"));
@@ -3624,6 +3624,21 @@ export class WebViewHostTests {
     Assert.areEqual("true", loads.join(","));
     Assert.areEqual("true,true,true,true", [isHeld, isRefused, released, trusted].join(","));
     Assert.areEqual(`1 ${ad} true,1 https://example.com/app.js true`, harness.filterCaller.requests.map(t => `${t.viewId} ${t.url} ${String(t.isPopUp)}`).join(","));
+  }
+
+  @TestMethod
+  public async presentsTheBrowserAModuleNamesAndTheEnginesOwnUserAgentForAModuleThatNamesNone(): Promise<void> {
+    const named = new SessionHostHarness("missing", WebViewHostTests.createDownloads(), WebViewDeclaration.fromJson({ browser: { name: "SampleBrowser", version: "1.2.3" } }));
+    const plain = new SessionHostHarness("missing", WebViewHostTests.createDownloads());
+    const presented: string[] = [];
+
+    for (const harness of [named, plain]) {
+      await harness.openAsync(null);
+      presented.push(harness.engine.readSession(WebViewHostTests.PARTITION).userAgents.join("|"), harness.engine.fallbackUserAgents.join("|"));
+    }
+
+    const userAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36 SampleBrowser/1.2.3";
+    Assert.areEqual([userAgent, userAgent, plain.engine.userAgent, String.empty].join("\n"), presented.join("\n"));
   }
 
   @TestMethod

@@ -31,4 +31,5 @@ test("a tab opened just before the window's page loads again is there after the 
   await expect.poll(() => window.evaluate(() => performance.timeOrigin).catch(() => origin)).not.toBe(origin);
 
   await expect(opened).toBeVisible();
+  await mainProcess.checkpointAsync("layout-reload-tab-kept");
 });

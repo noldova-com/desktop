@@ -9,6 +9,7 @@ LICENSE file in the root directory of this source tree.
 @if (failures()[0]; as first) {
   <button type="button" class="nol-module-failures-item" (click)="open(first.moduleId)">
     <span class="material-symbols-rounded nol-module-failures-icon" aria-hidden="true">{{ resources.moduleFailureGlyph }}</span>
-    <span>{{ resources.formatModulesDidNotStart(failures().length) }}</span>
+    @let text = resources.formatModulesDidNotStart(failures().length);
+    <span class="nol-module-failures-text" data-truncates [nolTooltip]="text" [nolTooltipTruncated]="true">{{ text }}</span>
   </button>
 }
