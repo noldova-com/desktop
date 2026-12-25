@@ -69,7 +69,7 @@ export class WebViewBridge {
     const log = (text: string): void => options.log.write(text);
     const { app, webViews } = options.electron;
     const dialog = new WebViewDownloadDialog(options.electron.dialog, t => windows.find(t));
-    const files = new WebViewFileDialog(options.electron.dialog, t => windows.find(t), fileDialogs, new PageFolderReader(log));
+    const files = new WebViewFileDialog(options.electron.dialog, t => windows.find(t), (open, askAsync) => fileDialogs.askOnceAsync(open, askAsync), new PageFolderReader(log));
     this.downloads = new WebViewDownloadRegistry(opener, new WebViewDownloadMark(options.process, options.process.programs, log),
       { link, open, renameSync, rm, rmSync, rmdir, rmdirSync, stat, statfs, waitSync: SynchronousWait.wait }, t => windows.find(t),
       engineFolder, () => webViews.now(),

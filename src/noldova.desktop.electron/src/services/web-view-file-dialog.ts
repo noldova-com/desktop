@@ -13,20 +13,20 @@ import "@noldova/context.core";
 import type { IDialogHost } from "../interfaces/i-dialog-host.js";
 import type { WebViewFileRequest } from "../models/web-view-file-request.js";
 import { Resources } from "../resources.js";
-import type { FileDialogs } from "./file-dialogs.js";
 import type { OpenWindow } from "./open-window.js";
 import type { PageFolderReader } from "./page-folder-reader.js";
 
 export class WebViewFileDialog {
   private readonly dialog: IDialogHost;
   private readonly findWindow: (windowId: number) => OpenWindow | null;
-  private readonly fileDialogs: FileDialogs;
+  private readonly askOnceAsync: (open: OpenWindow, askAsync: () => Promise<readonly string[]>) => Promise<readonly string[] | null>;
   private readonly folders: PageFolderReader;
 
-  public constructor(dialog: IDialogHost, findWindow: (windowId: number) => OpenWindow | null, fileDialogs: FileDialogs, folders: PageFolderReader) {
+  public constructor(dialog: IDialogHost, findWindow: (windowId: number) => OpenWindow | null,
+    askOnceAsync: (open: OpenWindow, askAsync: () => Promise<readonly string[]>) => Promise<readonly string[] | null>, folders: PageFolderReader) {
     this.dialog = dialog;
     this.findWindow = findWindow;
-    this.fileDialogs = fileDialogs;
+    this.askOnceAsync = askOnceAsync;
     this.folders = folders;
   }
 
@@ -34,7 +34,7 @@ export class WebViewFileDialog {
     const open = this.findWindow(windowId);
     if (Object.isNull(open))
       return [];
-    return await this.fileDialogs.askOnceAsync(open, () => request.isFolder ? this.askForFolderAsync(windowId, request) : this.askForFilesAsync(windowId, request)) ?? [];
+    return await this.askOnceAsync(open, () => request.isFolder ? this.askForFolderAsync(windowId, request) : this.askForFilesAsync(windowId, request)) ?? [];
   }
 
   private async askForFilesAsync(windowId: number, request: WebViewFileRequest): Promise<readonly string[]> {

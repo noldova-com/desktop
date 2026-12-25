@@ -330,6 +330,31 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async asksForAPagesFilesInItsWindowOneChooserAtATime(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ fileUploads: true }) });
+    for (const profile of ["workspace-1", "workspace-2"])
+      await WebViewHostTests.openAsync(electron, WebViewHostTests.PANE, profile);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const views = [0, 1].map(t => WebViewHostTests.view(electron, t).contents);
+    for (const contents of views) {
+      contents.debugger.replies.set("Page.createIsolatedWorld", () => Promise.resolve({ executionContextId: 7 }));
+      contents.debugger.replies.set("DOM.resolveNode", () => Promise.resolve({ object: { objectId: "node" } }));
+      contents.debugger.replies.set("Runtime.callFunctionOn", () => Promise.resolve({ result: { value: { accept: "", multiple: false, wantsFolder: false, origin: "https://example.com" } } }));
+      contents.inputInPage("mouseDown");
+      contents.debugger.receive("Page.fileChooserOpened", { frameId: "main", mode: "selectSingle", backendNodeId: 9 });
+      await Condition.waitAsync(() => electron.dialog.openDialogs.length === 1);
+    }
+    await Condition.waitAsync(() => views[1]?.debugger.methods().filter(t => t === "Runtime.callFunctionOn").length === 2);
+
+    electron.dialog.openDialogs[0]?.answer({ canceled: false, filePaths: ["/chosen/one.txt"] });
+    await Condition.waitAsync(() => views[0]?.debugger.methods().includes("DOM.setFileInputFiles") === true);
+
+    Assert.areEqual(window.id, electron.dialog.openDialogs[0]?.windowId);
+    Assert.areEqual(1, electron.dialog.openDialogs.length);
+    Assert.isFalse(views[1]?.debugger.methods().includes("DOM.setFileInputFiles") === true);
+  }
+
+  @TestMethod
   public async holdsUpTo32ViewsInAPane(): Promise<void> {
     const [electron] = await WebViewHostTests.startAsync();
     for (let count = 0; count < 32; count += 1)

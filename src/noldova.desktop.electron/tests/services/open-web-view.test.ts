@@ -268,6 +268,9 @@ export class OpenWebViewTests {
   });
 
   private static readonly PAGE_CALLS_AND_WINDOWS: WebViewDeclaration = new WebViewDeclaration(OpenWebViewTests.PAGE_CALLS.methods, OpenWebViewTests.PAGE_CALLS.events, [], true);
+  private static readonly FILES: WebViewDeclaration = new WebViewDeclaration(OpenWebViewTests.PAGE_CALLS.methods, OpenWebViewTests.PAGE_CALLS.events, [], false, [], [], null, null, false, true);
+  private static readonly CHOOSER: object = { frameId: "main", mode: "selectSingle", backendNodeId: 9 };
+  private static readonly FILE_REFUSED: string = "RequestRefused {\"request\":\"fileChooser\",\"origin\":\"https://example.com\"}";
   private static readonly NAVIGATIONS: WebViewDeclaration = WebViewDeclaration.fromJson({
     methods: [
       { name: "Input.dispatchMouseEvent", parameters: { type: { required: true }, x: {}, y: {} } },
@@ -979,6 +982,77 @@ export class OpenWebViewTests {
     harness.contents.debugger.receive("Page.fileChooserOpened", { mode: "selectSingle" });
 
     Assert.areEqual("RequestRefused {\"request\":\"fileChooser\",\"origin\":\"https://example.com\"}", harness.describe());
+  }
+
+  @TestMethod
+  public async opensAFileChooserOnlyForTheModulesThatTakeFilesOnThePersonsOwnNewPress(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithFilesAsync();
+    const plain = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS_AND_WINDOWS).startAsync();
+    let asked = 0;
+    harness.askForFilesAsync = () => {
+      asked += 1;
+      return Promise.resolve([]);
+    };
+    const open = async (target: OpenWebViewHarness): Promise<void> => {
+      target.time += 100;
+      target.contents.debugger.receive("Page.fileChooserOpened", OpenWebViewTests.CHOOSER);
+      await new Promise(resolve => setImmediate(resolve));
+    };
+
+    plain.contents.inputInPage("mouseDown");
+    await open(plain);
+    await open(harness);
+    harness.time += 2000;
+    harness.contents.inputInPage("mouseDown");
+    await open(harness);
+    await open(harness);
+    harness.contents.prevent("before-input-event", OpenWebViewTests.input("Enter", "Enter", false, "keyDown", true));
+    await open(harness);
+    harness.time += 2000;
+    harness.contents.inputInPage("mouseDown");
+    await harness.open.sendAsync(1, OpenWebViewTests.MOUSE, { type: "mouseMoved", x: 4, y: 5 }, 1000);
+    await open(harness);
+
+    Assert.areEqual(1, asked);
+    Assert.areEqual(OpenWebViewTests.FILE_REFUSED, plain.describe());
+    Assert.isTrue(harness.describe().startsWith(OpenWebViewTests.FILE_REFUSED), harness.describe());
+  }
+
+  @TestMethod
+  public async opensNoFileChooserAndTakesNoDroppedFileWhileAnAgentControlsTheView(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithFilesAsync();
+    let asked = 0;
+    const chosen = Promise.withResolvers<readonly string[]>();
+    harness.askForFilesAsync = () => {
+      asked += 1;
+      return chosen.promise;
+    };
+    const drops = (): string => harness.contents.debugger.sent.filter(t => t.method === "Runtime.evaluate").map(t => String(Reflect.get(t.params, "expression")))
+      .filter(t => t.startsWith("globalThis.noldovaTakesFiles")).map(t => t.slice(0, 40)).join(" ");
+
+    harness.contents.inputInPage("mouseDown");
+    harness.contents.debugger.receive("Page.fileChooserOpened", OpenWebViewTests.CHOOSER);
+    await Condition.waitAsync(() => asked === 1);
+    await harness.open.setControlledAsync(true);
+    chosen.resolve(["/chosen/one.txt"]);
+    await Condition.waitAsync(() => harness.describe().includes("RequestRefused"));
+    harness.contents.inputInPage("mouseDown");
+    harness.contents.debugger.receive("Page.fileChooserOpened", OpenWebViewTests.CHOOSER);
+    await Condition.waitAsync(() => drops().endsWith("false;"));
+    await harness.open.setControlledAsync(false);
+    await Condition.waitAsync(() => drops().endsWith("true;"));
+
+    Assert.areEqual(1, asked);
+    Assert.isFalse(harness.contents.debugger.methods().includes("DOM.setFileInputFiles"));
+  }
+
+  @TestMethod
+  public async tellsOfADroppedFolder(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithFilesAsync();
+
+    harness.contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteFile", payload: "droppedFolder" });
+
+    Assert.areEqual("RequestRefused {\"request\":\"droppedFolder\",\"origin\":\"https://example.com\"}", harness.describe());
   }
 
   @TestMethod
@@ -6745,6 +6819,17 @@ export class OpenWebViewTests {
     await answering;
     contents.onIsolated = () => Promise.resolve(0);
     return answered;
+  }
+
+  private static async openWithFilesAsync(): Promise<OpenWebViewHarness> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.FILES).startAsync();
+    const { debugger: engine } = harness.contents;
+    harness.contents.url = "https://example.com/form";
+    engine.replies.set("Page.getFrameTree", () => Promise.resolve({ frameTree: { frame: { id: "main" } } }));
+    engine.replies.set("Page.createIsolatedWorld", () => Promise.resolve({ executionContextId: 7 }));
+    engine.replies.set("DOM.resolveNode", () => Promise.resolve({ object: { objectId: "node" } }));
+    engine.replies.set("Runtime.callFunctionOn", () => Promise.resolve({ result: { value: { accept: "", multiple: false, wantsFolder: false, origin: "https://example.com" } } }));
+    return harness;
   }
 
   private static async openWithPopUpsAsync(declaration: WebViewDeclaration = OpenWebViewTests.POP_UPS): Promise<OpenWebViewHarness> {
