@@ -15,6 +15,7 @@ import { ExceptionOptions } from "@noldova/context.exceptions";
 import { JsonReader } from "@noldova/context.json";
 
 import { BuildException } from "../../exceptions/build.exception.ts";
+import { EngineLicenses } from "./engine-licenses.ts";
 import { TextFile } from "../files/text-file.ts";
 import { Resources } from "../../resources.ts";
 
@@ -42,6 +43,7 @@ export class ElectronDistribution {
   public async copyAsync(): Promise<void> {
     const source = path.join(this.root, ...Resources.electronPackageSegments, Resources.electronDistributionFolder);
     const version = path.join(source, Resources.electronVersionFile);
+    await EngineLicenses.verifySourceAsync(source);
     await rm(this.folder, { recursive: true, force: true });
     await cp(source, this.folder, {
       recursive: true,

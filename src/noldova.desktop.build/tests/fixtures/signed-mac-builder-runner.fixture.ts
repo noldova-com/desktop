@@ -39,6 +39,10 @@ export class SignedMacBuilderRunnerFixture extends StandInBuilderRunnerFixture {
     const exitCode = await super.runAsync(command, commandArguments, directory, environment);
     await mkdir(path.join(this.application, "Contents", "Frameworks"), { recursive: true });
     await writeFile(path.join(this.application, "Contents", "Info.plist"), "<plist version=\"1.0\"><dict/></plist>\n");
+    const licenses = path.join(this.application, "Contents", "Resources", "licenses");
+    await mkdir(licenses, { recursive: true });
+    for (const name of ["LICENSE.electron.txt", "LICENSES.chromium.html"])
+      await writeFile(path.join(licenses, name), "license");
     return exitCode;
   }
 

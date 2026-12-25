@@ -50,6 +50,7 @@ export class ElectronDistributionTests {
     await ElectronDistributionTests.writeAsync(folder.path, "node_modules/electron/dist/resources/default_app.asar", "default");
     await ElectronDistributionTests.writeAsync(folder.path, "node_modules/electron/dist/resources/locale.pak", "locale");
     await ElectronDistributionTests.writeAsync(folder.path, "copy/stale", "stale");
+    await ElectronDistributionTests.writeLicensesAsync(folder.path);
     const distribution = new ElectronDistribution(folder.path, path.join(folder.path, "copy"));
 
     await distribution.copyAsync();
@@ -68,6 +69,7 @@ export class ElectronDistributionTests {
     const format = (reasons: string): string => `<plist version="1.0">\n  <dict>\n    <key>CFBundleName</key>\n    <string>Electron</string>\n${reasons}    <key>LSMinimumSystemVersion</key>\n    <string>12.0</string>\n  </dict>\n</plist>\n`;
     const text = format("    <key>NSMicrophoneUsageDescription</key>\n    <string>This app needs access to the microphone</string>\n    <key>NSCameraUsageDescription</key>\n    <string>This app needs access to the camera</string>\n");
     await ElectronDistributionTests.writeAsync(folder.path, plist, text);
+    await ElectronDistributionTests.writeLicensesAsync(folder.path);
     const distribution = new ElectronDistribution(folder.path, path.join(folder.path, "copy"));
     const copy = path.join(distribution.folder, "Electron.app", "Contents", "Info.plist");
 
@@ -80,6 +82,31 @@ export class ElectronDistributionTests {
     const error = await Assert.throwsAsync(() => distribution.copyAsync(), BuildException);
 
     Assert.areEqual(`${copy} still names Electron's own reasons for the camera or the microphone, so the package cannot be built.`, error.message);
+  }
+
+  @TestMethod
+  public async refusesADistributionWithoutALicenseOrWithAnEmptyOneAndKeepsTheEarlierCopy(): Promise<void> {
+    await using folder = await ElectronDistributionTests.createFolderAsync();
+    const distribution = new ElectronDistribution(folder.path, path.join(folder.path, "copy"));
+    await ElectronDistributionTests.writeAsync(folder.path, "copy/earlier", "earlier");
+
+    for (const name of ["LICENSE", "LICENSES.chromium.html"]) {
+      await ElectronDistributionTests.writeLicensesAsync(folder.path);
+      const file = path.join(folder.path, "node_modules", "electron", "dist", name);
+      for (const spoilAsync of [() => writeFile(file, String.empty), () => rm(file)]) {
+        await spoilAsync();
+
+        const error = await Assert.throwsAsync(() => distribution.copyAsync(), BuildException);
+
+        Assert.areEqual(`${file} is missing or empty, so the package would ship without a license text of Electron or Chromium.`, error.message);
+        Assert.isTrue(existsSync(path.join(distribution.folder, "earlier")));
+      }
+    }
+  }
+
+  private static async writeLicensesAsync(folder: string): Promise<void> {
+    for (const name of ["LICENSE", "LICENSES.chromium.html"])
+      await ElectronDistributionTests.writeAsync(folder, `node_modules/electron/dist/${name}`, "license");
   }
 
   private static async writeAsync(folder: string, file: string, text: string): Promise<void> {

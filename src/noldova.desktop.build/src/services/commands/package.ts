@@ -21,6 +21,7 @@ import { RootManifest } from "../../models/packages/root-manifest.ts";
 import { ProductIcons } from "../packages/product-icons.ts";
 import { UpdateFeed } from "../packages/update-feed.ts";
 import { ElectronDistribution } from "../packaging/electron-distribution.ts";
+import { EngineLicenses } from "../packaging/engine-licenses.ts";
 import type { IPackageSigning } from "../../interfaces/i-package-signing.ts";
 import { LinuxSigning } from "../packaging/linux-signing.ts";
 import { MacSigning } from "../packaging/mac-signing.ts";
@@ -159,8 +160,11 @@ export class Package {
       this.output.write(await signing.finishAsync(files));
       this.output.write(Resources.formatSignatures(await signing.verifyAsync(files, product)));
     }
-    for (const folder of (await readdir(layout.output, { withFileTypes: true })).filter(t => t.isDirectory()))
-      this.output.write(Resources.formatOutputLine(await PackagedArchitecture.verifyAsync(path.join(layout.output, folder.name), target.architecture, target.platform)));
+    for (const folder of (await readdir(layout.output, { withFileTypes: true })).filter(t => t.isDirectory() && !t.name.startsWith(Resources.hiddenEntryPrefix))) {
+      const unpacked = path.join(layout.output, folder.name);
+      this.output.write(Resources.formatOutputLine(await PackagedArchitecture.verifyAsync(unpacked, target.architecture, target.platform)));
+      this.output.write(Resources.formatOutputLine(await EngineLicenses.verifyPackagedAsync(EngineLicenses.resourcesOf(unpacked, target.platform, product.name))));
+    }
     if (target.platform === Resources.macosTarget)
       for (const archive of files.filter(t => path.extname(t) === Resources.zipExtension))
         this.output.write(Resources.formatOutputLine(await new MacUpdateArchiveCheck(this.runner, layout.archiveCheck, this.environment).verifyAsync(archive, layout.output, product.name)));
