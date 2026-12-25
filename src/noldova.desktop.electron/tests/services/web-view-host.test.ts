@@ -358,74 +358,81 @@ export class WebViewHostTests {
 
   @TestMethod
   public async asksTheWindowForAPagesPermissionAndRemembersTheAnswer(): Promise<void> {
-    const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ permissions: ["Camera", "Microphone"] }) });
-    await WebViewHostTests.openAsync(electron);
-    const window = MainProcessStartFixture.firstWindow(electron);
-    const event = MainProcessStartFixture.trustedEvent("linux");
-    const { contents } = WebViewHostTests.view(electron, 0);
-    contents.origin = "https://example.com";
-    const session = electron.webViews.session(WebViewHostTests.PARTITION);
-    const camera = { requestingUrl: "https://example.com/", isMainFrame: true, mediaTypes: ["video"] };
-    const request = { requestingUrl: "https://example.com/", isMainFrame: true, mediaTypes: ["video", "audio"] };
-    const answerAsync = (...values: readonly unknown[]): Promise<unknown> => Promise.resolve(electron.ipcMain.invoke("desktop:webViewPermissionAnswer", event, ...values));
+    await WebViewHostTests.runWithProfilesAsync(async fake => {
+      const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ permissions: ["Camera", "Microphone"] }) }, "linux", fake);
+      await WebViewHostTests.openAsync(electron);
+      const window = MainProcessStartFixture.firstWindow(electron);
+      const event = MainProcessStartFixture.trustedEvent("linux");
+      const { contents } = WebViewHostTests.view(electron, 0);
+      contents.origin = "https://example.com";
+      const session = electron.webViews.session(WebViewHostTests.PARTITION);
+      const camera = { requestingUrl: "https://example.com/", isMainFrame: true, mediaTypes: ["video"] };
+      const request = { requestingUrl: "https://example.com/", isMainFrame: true, mediaTypes: ["video", "audio"] };
+      const answerAsync = (...values: readonly unknown[]): Promise<unknown> => Promise.resolve(electron.ipcMain.invoke("desktop:webViewPermissionAnswer", event, ...values));
 
-    const before = session.checkHandler?.({ id: contents.id }, "media", camera);
-    const asked = session.askPermissionAsync(contents.id, "media", request);
-    await Condition.waitAsync(() => WebViewHostTests.windowEvents(window).some(t => JSON.stringify(t).includes("PermissionRequested")));
-    const refused = [await answerAsync("notes", "1", "1", "Allow"), await answerAsync("browser", "1", "1", "Always"), await answerAsync("browser", "1", "9", "Allow")];
-    const isTaken = await answerAsync("browser", "1", "1", "Allow");
+      const before = session.checkHandler?.({ id: contents.id }, "media", camera);
+      const asked = session.askPermissionAsync(contents.id, "media", request);
+      await Condition.waitAsync(() => WebViewHostTests.windowEvents(window).some(t => JSON.stringify(t).includes("PermissionRequested")));
+      const refused = [await answerAsync("notes", "1", "1", "Allow"), await answerAsync("browser", "1", "1", "Always"), await answerAsync("browser", "1", "9", "Allow")];
+      const isTaken = await answerAsync("browser", "1", "1", "Allow");
+      await Condition.waitAsync(() => existsSync(join(fake.app.getPath("sessionData"), "Partitions", "browser.workspace-1", "noldova-web-view-permissions.json")));
 
-    Assert.isTrue(await asked);
-    Assert.areEqual("false,false,false,false,true,true,false,false", [before, ...refused, isTaken, session.checkHandler?.({ id: contents.id }, "media", camera),
-      session.checkHandler?.(null, "media", camera), session.checkHandler?.({ id: contents.id }, "media", { requestingUrl: camera.requestingUrl, isMainFrame: true })].join(","));
-    Assert.areEqual("Camera,Microphone", electron.webViews.systemAsks.join(","));
-    Assert.isFalse(await session.askPermissionAsync(contents.id, "clipboard-read"));
+      Assert.isTrue(await asked);
+      Assert.areEqual("false,false,false,false,true,true,false,false", [before, ...refused, isTaken, session.checkHandler?.({ id: contents.id }, "media", camera),
+        session.checkHandler?.(null, "media", camera), session.checkHandler?.({ id: contents.id }, "media", { requestingUrl: camera.requestingUrl, isMainFrame: true })].join(","));
+      Assert.areEqual("Camera,Microphone", electron.webViews.systemAsks.join(","));
+      Assert.isFalse(await session.askPermissionAsync(contents.id, "clipboard-read"));
+    });
   }
 
   @TestMethod
   public async setsListsAndClearsWhatThePersonChoseForASiteOnlyForAModuleThatDeclaresIt(): Promise<void> {
-    const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ permissions: ["Camera"] }), notes: new WebViewDeclaration() });
-    const event = MainProcessStartFixture.trustedEvent("linux");
-    const callAsync = async (channel: string, ...values: readonly unknown[]): Promise<string> => JSON.stringify(await electron.ipcMain.invoke(`desktop:${channel}`, event, ...values));
-    const choice = { origin: "https://example.com", permission: "Camera", setting: "Block" };
+    await WebViewHostTests.runWithProfilesAsync(async fake => {
+      const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ permissions: ["Camera"] }), notes: new WebViewDeclaration() }, "linux", fake);
+      const event = MainProcessStartFixture.trustedEvent("linux");
+      const callAsync = async (channel: string, ...values: readonly unknown[]): Promise<string> => JSON.stringify(await electron.ipcMain.invoke(`desktop:${channel}`, event, ...values));
+      const choice = { origin: "https://example.com", permission: "Camera", setting: "Block" };
 
-    const refused = [
-      await callAsync("webViewPermissionSet", "notes", "workspace-1", choice), await callAsync("webViewPermissionSet", "other", "workspace-1", choice),
-      await callAsync("webViewPermissionSet", "browser", "../workspace-1", choice), await callAsync("webViewPermissionSet", "browser", 1, choice),
-      await callAsync("webViewPermissionSet", 1, "workspace-1", choice), await callAsync("webViewPermissionSet", "browser", "workspace-1", { ...choice, origin: "ftp://example.com" }),
-      await callAsync("webViewPermissionSet", "browser", "workspace-1", { ...choice, setting: "Maybe" }), await callAsync("webViewPermissionsClear", "notes", "workspace-1", null),
-      await callAsync("webViewPermissionsClear", "browser", "workspace-1", 1)
-    ];
-    const unknown = await callAsync("webViewPermissions", "notes", "workspace-1");
-    const isSet = await callAsync("webViewPermissionSet", "browser", "workspace-1", choice);
-    const listed = await callAsync("webViewPermissions", "browser", "workspace-1");
-    const elsewhere = await callAsync("webViewPermissions", "browser", "workspace-2");
-    await callAsync("webViewPermissionsClear", "browser", "workspace-1", "https://example.net");
-    const kept = await callAsync("webViewPermissions", "browser", "workspace-1");
-    const isCleared = await callAsync("webViewPermissionsClear", "browser", "workspace-1", null);
+      const refused = [
+        await callAsync("webViewPermissionSet", "notes", "workspace-1", choice), await callAsync("webViewPermissionSet", "other", "workspace-1", choice),
+        await callAsync("webViewPermissionSet", "browser", "../workspace-1", choice), await callAsync("webViewPermissionSet", "browser", 1, choice),
+        await callAsync("webViewPermissionSet", 1, "workspace-1", choice), await callAsync("webViewPermissionSet", "browser", "workspace-1", { ...choice, origin: "ftp://example.com" }),
+        await callAsync("webViewPermissionSet", "browser", "workspace-1", { ...choice, setting: "Maybe" }), await callAsync("webViewPermissionsClear", "notes", "workspace-1", null),
+        await callAsync("webViewPermissionsClear", "browser", "workspace-1", 1)
+      ];
+      const unknown = await callAsync("webViewPermissions", "notes", "workspace-1");
+      const isSet = await callAsync("webViewPermissionSet", "browser", "workspace-1", choice);
+      const listed = await callAsync("webViewPermissions", "browser", "workspace-1");
+      const elsewhere = await callAsync("webViewPermissions", "browser", "workspace-2");
+      await callAsync("webViewPermissionsClear", "browser", "workspace-1", "https://example.net");
+      const kept = await callAsync("webViewPermissions", "browser", "workspace-1");
+      const isCleared = await callAsync("webViewPermissionsClear", "browser", "workspace-1", null);
 
-    Assert.areEqual("false", [...new Set(refused)].join(","));
-    Assert.areEqual(`null|true|[${JSON.stringify(choice)}]|[]|[${JSON.stringify(choice)}]|true|[]`,
-      [unknown, isSet, listed, elsewhere, kept, isCleared, await callAsync("webViewPermissions", "browser", "workspace-1")].join("|"));
+      Assert.areEqual("false", [...new Set(refused)].join(","));
+      Assert.areEqual(`null|true|[${JSON.stringify(choice)}]|[]|[${JSON.stringify(choice)}]|true|[]`,
+        [unknown, isSet, listed, elsewhere, kept, isCleared, await callAsync("webViewPermissions", "browser", "workspace-1")].join("|"));
+    });
   }
 
   @TestMethod
   public async refusesAPageWhenTheSystemCannotBeAskedAndAllowsItWhereTheEngineAsksNobody(): Promise<void> {
-    const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ permissions: ["Camera"] }) });
-    const event = MainProcessStartFixture.trustedEvent("linux");
-    await WebViewHostTests.openAsync(electron);
-    const { contents } = WebViewHostTests.view(electron, 0);
-    contents.origin = "https://example.com";
-    const session = electron.webViews.session(WebViewHostTests.PARTITION);
-    const request = { requestingUrl: "https://example.com/", isMainFrame: true, mediaTypes: ["video"] };
-    await electron.ipcMain.invoke("desktop:webViewPermissionSet", event, "browser", "workspace-1", { origin: "https://example.com", permission: "Camera", setting: "Allow" });
+    await WebViewHostTests.runWithProfilesAsync(async fake => {
+      const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ permissions: ["Camera"] }) }, "linux", fake);
+      const event = MainProcessStartFixture.trustedEvent("linux");
+      await WebViewHostTests.openAsync(electron);
+      const { contents } = WebViewHostTests.view(electron, 0);
+      contents.origin = "https://example.com";
+      const session = electron.webViews.session(WebViewHostTests.PARTITION);
+      const request = { requestingUrl: "https://example.com/", isMainFrame: true, mediaTypes: ["video"] };
+      await electron.ipcMain.invoke("desktop:webViewPermissionSet", event, "browser", "workspace-1", { origin: "https://example.com", permission: "Camera", setting: "Allow" });
 
-    electron.webViews.answerSystem = () => Promise.reject(new Error("no answer"));
-    const failed = await session.askPermissionAsync(contents.id, "media", request);
-    Reflect.set(electron.webViews, "askSystemAsync", undefined);
-    const unasked = await session.askPermissionAsync(contents.id, "media", request);
+      electron.webViews.answerSystem = () => Promise.reject(new Error("no answer"));
+      const failed = await session.askPermissionAsync(contents.id, "media", request);
+      Reflect.set(electron.webViews, "askSystemAsync", undefined);
+      const unasked = await session.askPermissionAsync(contents.id, "media", request);
 
-    Assert.areEqual("false,true", [failed, unasked].join(","));
+      Assert.areEqual("false,true", [failed, unasked].join(","));
+    });
   }
 
   @TestMethod
@@ -1155,21 +1162,23 @@ export class WebViewHostTests {
 
   @TestMethod
   public async tellsARuntimePartThatAPageWithTheCameraTakesNoAgent(): Promise<void> {
-    const connection = new FakeRuntimeConnection();
-    const launcher = new FakeRuntimeLauncher(connection);
-    const process = new FakeMainProcessEnvironment("linux");
-    process.webViews = new Map([["browser", WebViewDeclaration.fromJson({ permissions: ["Camera"] })]]);
-    const electron = await MainProcessStartFixture.startReadyAsync("linux", launcher, new FakeElectron(), new FakeDeviceIdentity(), process);
-    await WebViewHostTests.openAsync(electron);
-    const { contents } = WebViewHostTests.view(electron, 0);
-    contents.origin = "https://example.com";
-    await electron.ipcMain.invoke("desktop:webViewPermissionSet", MainProcessStartFixture.trustedEvent("linux"), "browser", "workspace-1", { origin: "https://example.com", permission: "Camera", setting: "Allow" });
+    await WebViewHostTests.runWithProfilesAsync(async fake => {
+      const connection = new FakeRuntimeConnection();
+      const launcher = new FakeRuntimeLauncher(connection);
+      const process = new FakeMainProcessEnvironment("linux");
+      process.webViews = new Map([["browser", WebViewDeclaration.fromJson({ permissions: ["Camera"] })]]);
+      const electron = await MainProcessStartFixture.startReadyAsync("linux", launcher, fake, new FakeDeviceIdentity(), process);
+      await WebViewHostTests.openAsync(electron);
+      const { contents } = WebViewHostTests.view(electron, 0);
+      contents.origin = "https://example.com";
+      await electron.ipcMain.invoke("desktop:webViewPermissionSet", MainProcessStartFixture.trustedEvent("linux"), "browser", "workspace-1", { origin: "https://example.com", permission: "Camera", setting: "Allow" });
 
-    const isGiven = await electron.webViews.session(WebViewHostTests.PARTITION).askPermissionAsync(contents.id, "media", { requestingUrl: "https://example.com/", isMainFrame: true, mediaTypes: ["video"] });
-    const answer = await this.commandAsync(launcher, connection, WebViewAction.SetControlled, "1", true);
+      const isGiven = await electron.webViews.session(WebViewHostTests.PARTITION).askPermissionAsync(contents.id, "media", { requestingUrl: "https://example.com/", isMainFrame: true, mediaTypes: ["video"] });
+      const answer = await this.commandAsync(launcher, connection, WebViewAction.SetControlled, "1", true);
 
-    Assert.isTrue(isGiven);
-    Assert.areEqual("{\"kind\":\"DevicesInUse\",\"message\":\"This page was allowed to use the camera or microphone. The person has to load it again first.\"}", JSON.stringify(answer["failure"]));
+      Assert.isTrue(isGiven);
+      Assert.areEqual("{\"kind\":\"DevicesInUse\",\"message\":\"This page was allowed to use the camera or microphone. The person has to load it again first.\"}", JSON.stringify(answer["failure"]));
+    });
   }
 
   @TestMethod
@@ -4215,6 +4224,18 @@ export class WebViewHostTests {
     const mark = new WebViewDownloadMark(environment, environment.programs, () => undefined);
     return new WebViewDownloadRegistry(opener, mark, { link, open, renameSync, rm, rmSync, rmdir, rmdirSync, stat, statfs, waitSync: () => undefined }, () => null, new FakeWebViewEngineFolder(() => downloadsFolder), () => 0,
       () => Promise.resolve(), () => Promise.resolve(null), () => undefined, () => undefined, () => undefined);
+  }
+
+  private static async runWithProfilesAsync(run: (fake: FakeElectron) => Promise<void>): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const fake = new FakeElectron();
+      fake.app.sessionData = folder;
+      await run(fake);
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
   }
 
   private static async startAsync(declarations: Readonly<Record<string, WebViewDeclaration>> = { browser: WebViewHostTests.DECLARATION }, platform: string = "linux",
