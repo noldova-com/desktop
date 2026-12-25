@@ -11,9 +11,14 @@ import type { INativeUpdater } from "@noldova/desktop.electron";
 export class FakeNativeUpdater implements INativeUpdater {
   public readonly listeners: Map<string, ((...values: unknown[]) => void)[]> = new Map();
   public checks: number = 0;
+  public feed: { readonly url: string; readonly headers: Record<string, string> } | null = null;
   public installs: number = 0;
   public onCheck: (updater: FakeNativeUpdater) => void = t => t.emit("update-downloaded");
   public onInstall: () => void = () => undefined;
+
+  public setFeedURL(options: { readonly url: string; readonly headers: Record<string, string> }): void {
+    this.feed = options;
+  }
 
   public checkForUpdates(): void {
     this.checks++;

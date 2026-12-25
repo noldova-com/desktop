@@ -153,6 +153,7 @@ export { UpdateChangedBeforeHandoffException } from "../exceptions/update-change
 export { UpdateCheckerUnknownException } from "../exceptions/update-checker-unknown.exception.js";
 export { UpdateDownloadInterruptedException } from "../exceptions/update-download-interrupted.exception.js";
 export { UpdateDownloadMismatchException } from "../exceptions/update-download-mismatch.exception.js";
+export { UpdateDownloadSpaceException } from "../exceptions/update-download-space.exception.js";
 export { UpdateException } from "../exceptions/update.exception.js";
 export { UpdateFailedUnexpectedlyException } from "../exceptions/update-failed-unexpectedly.exception.js";
 export { UpdateFeedRedirectedException } from "../exceptions/update-feed-redirected.exception.js";
@@ -240,6 +241,7 @@ export { UpdateTargetConnector } from "../services/update-target-connector.js";
 export { AppImageReplacement } from "../services/app-image-replacement.js";
 export { AppImageHandoff } from "../services/app-image-handoff.js";
 export { InstallerHandoff } from "../services/installer-handoff.js";
+export { SquirrelFeed } from "../services/squirrel-feed.js";
 export { SquirrelHandoff } from "../services/squirrel-handoff.js";
 export { AppImageRestart } from "../services/app-image-restart.js";
 export { DebianHandoff } from "../services/debian-handoff.js";

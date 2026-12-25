@@ -36,6 +36,13 @@ export class UpdateReadyRecordTests {
   }
 
   @TestMethod
+  public keepsEverythingButItsPlaceWhenItsPackageMoves(): void {
+    const record = UpdateReadyRecord.fromJson({ version: "1.3.0", file: "/pending/a.AppImage", sha512: "c2hh", notified: true, signature: "c2ln" });
+
+    Assert.areEqual(JSON.stringify({ version: "1.3.0", file: "/ready/a.AppImage", sha512: "c2hh", notified: true, signature: "c2ln" }), JSON.stringify(record.at("/ready/a.AppImage").toJson()));
+  }
+
+  @TestMethod
   public refusesARecordWithABlankOrMissingField(): void {
     Assert.throws(() => UpdateReadyRecord.fromJson({ version: " ", file: "/a", sha512: "c2hh", notified: false }), JsonException);
     Assert.throws(() => UpdateReadyRecord.fromJson({ version: "1.3.0", file: "/a", sha512: "c2hh" }), JsonException);

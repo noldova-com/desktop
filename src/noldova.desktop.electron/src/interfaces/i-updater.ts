@@ -9,8 +9,12 @@
 export interface IUpdater {
   readonly downloadedFile: string | null;
   formatPackagePath(version: string): string;
+  formatHeldPath(version: string): string;
   readSignature(file: string): string | null;
   checkAsync(): Promise<string | null>;
   downloadAsync(version: string, onProgress: (percent: number) => void): Promise<string>;
+  holdAsync(version: string, file: string): Promise<string>;
+  dropHeldAsync(): Promise<void>;
+  dropPackageAsync(version: string): Promise<void>;
   cancel(): void;
 }

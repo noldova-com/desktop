@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { rm, writeFile } from "node:fs/promises";
+import { rename, rm, stat, statfs, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 import { CancellationToken, type ProgressInfo, type UpdateInfo } from "electron-updater";
@@ -17,6 +17,7 @@ import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { UpdateDownloadInterruptedException } from "../exceptions/update-download-interrupted.exception.js";
 import { UpdateDownloadMismatchException } from "../exceptions/update-download-mismatch.exception.js";
+import { UpdateDownloadSpaceException } from "../exceptions/update-download-space.exception.js";
 import { UpdateFailedUnexpectedlyException } from "../exceptions/update-failed-unexpectedly.exception.js";
 import { UpdateInfoInvalidException } from "../exceptions/update-info-invalid.exception.js";
 import { UpdateNotSignedException } from "../exceptions/update-not-signed.exception.js";
@@ -41,7 +42,9 @@ export class FeedUpdater implements IUpdater {
   private isConfigured: boolean = false;
   private downloaded: string | null = null;
   private checked: UpdateInfo | null = null;
+  private held: string | null = null;
   private readonly pendingFolder: string;
+  private readonly heldFolder: string;
 
   public constructor(
     updater: IAppUpdater,
@@ -59,6 +62,7 @@ export class FeedUpdater implements IUpdater {
     this.verifyAsync = verifyAsync;
     this.log = log;
     this.pendingFolder = join(cacheRoot, cacheFolder, Resources.pendingUpdateFolder);
+    this.heldFolder = join(cacheRoot, cacheFolder, Resources.heldUpdateFolder);
     this.cancellation = undefined;
     updater.autoDownload = false;
     updater.autoInstallOnAppQuit = false;
@@ -90,9 +94,12 @@ export class FeedUpdater implements IUpdater {
     const listener = (info: ProgressInfo): void => onProgress(Math.floor(info.percent));
     const cancellation = new CancellationToken();
     this.cancellation = cancellation;
-    this.downloaded = null;
+    if (this.downloaded !== this.held)
+      this.downloaded = null;
     this.updater.on(Resources.downloadProgressEvent, listener);
     try {
+      if (!Object.isNull(this.held))
+        await this.requireSpaceAsync(version, this.held);
       const [file] = await this.updater.downloadUpdate(cancellation);
       if (Object.isUndefined(file))
         throw new UpdateDownloadInterruptedException();
@@ -119,8 +126,54 @@ export class FeedUpdater implements IUpdater {
     return join(this.pendingFolder, this.source.formatReleasedFile(version));
   }
 
+  public formatHeldPath(version: string): string {
+    return join(this.heldFolder, this.source.formatReleasedFile(version));
+  }
+
+  public async holdAsync(version: string, file: string): Promise<string> {
+    const held = this.formatHeldPath(version);
+    try {
+      if (file !== held) {
+        await rm(this.heldFolder, { recursive: true, force: true });
+        await FolderCreation.createAsync(this.heldFolder);
+        await rename(file, held);
+      }
+    }
+    catch (error) {
+      throw new UpdateFailedUnexpectedlyException(new ExceptionOptions(error));
+    }
+    if (this.downloaded === file)
+      this.downloaded = held;
+    this.held = held;
+    await this.removeFolderAsync(this.pendingFolder);
+    return held;
+  }
+
+  public async dropHeldAsync(): Promise<void> {
+    this.held = null;
+    await this.removeFolderAsync(this.heldFolder);
+  }
+
+  public async dropPackageAsync(version: string): Promise<void> {
+    for (const file of [this.formatPackagePath(version), this.formatHeldPath(version)])
+      await rm(file, { force: true }).catch((error: unknown) => this.log(Resources.formatUpdateNotDeleted(String(error))));
+  }
+
   public cancel(): void {
     this.cancellation?.cancel();
+  }
+
+  private async removeFolderAsync(folder: string): Promise<void> {
+    await rm(folder, { recursive: true, force: true }).catch((error: unknown) => this.log(Resources.formatUpdateNotDeleted(String(error))));
+  }
+
+  private async requireSpaceAsync(version: string, held: string): Promise<void> {
+    const name = this.source.formatReleasedFile(version);
+    const size = this.checked?.files.find(t => t.url === name)?.size ?? 0;
+    const needed = size + (await stat(held)).size;
+    const { bavail, bsize } = await statfs(this.heldFolder);
+    if (bavail * bsize < needed)
+      throw new UpdateDownloadSpaceException(this.heldFolder, needed, bavail * bsize);
   }
 
   private async verifyPublisherAsync(file: string): Promise<void> {
