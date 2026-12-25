@@ -87,6 +87,28 @@ describe("MenuService", () => {
     ]);
   });
 
+  it("keeps a place, its submenus and its choices to the shell's groups and one module's when it is asked for that module's alone", () => {
+    const menus = start(notes, MenuDeclarations.fromJson("tasks", {
+      places: [{ name: "tasks.sizes", title: "Size", shows: "menu" }],
+      groups: [
+        { name: "tasks.file", place: "desktop.file", exclusive: false, items: [{ command: "tasks.add", arguments: {} }, { choice: "tasks.sizes" }, { submenu: "tasks.sizes" }] },
+        { name: "tasks.size", place: "tasks.sizes", exclusive: false, items: [{ command: "tasks.add", arguments: {}, label: "Small" }] },
+        { name: "tasks.template", place: "notes.listItem", exclusive: false, items: [{ command: "tasks.add", arguments: {} }] }
+      ]
+    }), MenuDeclarations.fromJson("clock", {
+      places: [],
+      groups: [{ name: "clock.size", place: "tasks.sizes", exclusive: false, items: [{ command: "notes.newNote", arguments: {}, label: "Large" }] }]
+    }));
+    menus.setActiveModules(["notes", "tasks", "clock"]);
+    const groups = (owner: string | null): readonly string[] => menus.resolve("desktop.file", {}, owner).map(t => t.group).filter(t => !t.startsWith("desktop."));
+
+    expect([groups(null), groups("notes"), groups("tasks")]).toEqual([["notes.create", "tasks.file"], ["notes.create"], ["tasks.file"]]);
+    expect(describeSections(menus.resolve("tasks.sizes", {}, "tasks"))).toEqual([["Small"]]);
+    expect(menus.resolve("tasks.sizes", {}, "tasks").length + menus.resolve("tasks.sizes").length).toBe(3);
+    expect(menus.resolve("desktop.file", {}, "tasks").find(t => t.group === "tasks.file")?.rows.length).toBe(3);
+    expect([menus.findPlace("tasks.sizes", "notes"), menus.findPlace("tasks.sizes", "tasks")?.title]).toEqual([null, "Size"]);
+  });
+
   it("shows a module's group next to the one it names, and leaves out the app's hidden groups, next to which a group still stands", () => {
     const group = (name: string, place: string, anchor: JsonObject): JsonObject =>
       ({ name, place, exclusive: false, items: [{ command: "notes.newNote", arguments: {}, label: name }], ...anchor });

@@ -13,8 +13,8 @@ import { nameof } from "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import {
   AppShortcut, AppShortcutList, CommandRun, type EditAction, FailureCode, FileGrantsDiscard, type IKeyStroke, KeyChord, ShellMethods, type WebViewAction,
-  WebViewDownload, type WebViewDownloadAction, type WebViewDownloadRules, type WebViewDownloads, WebViewEvent, WebViewInfo, WebViewNavigation, type WebViewPane,
-  type WebViewPermissionAnswer, WebViewSitePermission,
+  WebViewDownload, type WebViewDownloadAction, type WebViewDownloadRules, type WebViewDownloads, WebViewEvent, WebViewInfo, type WebViewMenuAction, WebViewNavigation,
+  type WebViewPane, type WebViewPermissionAnswer, WebViewSitePermission,
   type WindowAction
 } from "@noldova/desktop.protocol";
 
@@ -472,6 +472,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     return Object.isNull(answer) ? null : WebViewNavigation.fromJson(answer);
   }
 
+  public actOnWebViewMenuAsync(moduleId: string, view: string, number: number, action: WebViewMenuAction, suggestion?: string): Promise<boolean> {
+    return this.bridge.actOnWebViewMenu(moduleId, view, number, action, suggestion);
+  }
+
   public async actOnWebViewAsync(moduleId: string, view: string, action: WebViewAction): Promise<WebViewNavigation | null> {
     const answer = await this.bridge.actOnWebView(moduleId, view, action);
     return Object.isNull(answer) ? null : WebViewNavigation.fromJson(answer);
@@ -784,6 +788,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.attachWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.navigateWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.actOnWebView))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.actOnWebViewMenu))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.zoomWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.findInWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.closeWebView))) &&

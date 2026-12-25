@@ -16,6 +16,7 @@ import { EditAction, type KeyChord, LinkPolicy, ShellKeys, WindowAction } from "
 import { BottomDockSpan } from "../enums/bottom-dock-span.js";
 import { DockSide } from "../enums/dock-side.js";
 import { LinkPlace } from "../enums/link-place.js";
+import { PageAddress } from "../enums/page-address.js";
 import { PanelEdge } from "../enums/panel-edge.js";
 import { ToolbarMove } from "../enums/toolbar-move.js";
 import { UpdateAction } from "../enums/update-action.js";
@@ -41,6 +42,7 @@ import { Resources } from "../../resources.js";
 import { SearchPaletteService } from "./search-palette.service.js";
 import { DatabaseRestoreService } from "./database-restore.service.js";
 import { DocumentHistoryService } from "./document-history.service.js";
+import { PageMenuService } from "./page-menu.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { EditTargetService } from "./edit-target.service.js";
 import { LinkService } from "./link.service.js";
@@ -72,6 +74,7 @@ export class ShellCommandsService {
   private readonly undo: UndoService = inject(UndoService);
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
   private readonly links: LinkService = inject(LinkService);
+  private readonly pages: PageMenuService = inject(PageMenuService);
   private readonly viewDialogs: ViewDialogService = inject(ViewDialogService);
   private readonly instances: ViewInstancesService = inject(ViewInstancesService);
   private readonly tabFocus: TabFocusService = inject(TabFocusService);
@@ -153,6 +156,12 @@ export class ShellCommandsService {
     this.argumentCommand(Resources.openLinkInBrowserCommand, this.isBrowserApp ? Resources.openLinkInDefaultBrowserTitle : Resources.openLinkInBrowserTitle, Resources.openLinkInBrowserGlyph,
       commandArguments => this.openLinkAsync(commandArguments, LinkPlace.System), commandArguments => !Object.isNull(ShellCommandsService.webUrlOf(commandArguments)), null,
       commandArguments => !Object.isNull(ShellCommandsService.webUrlOf(commandArguments))),
+    ...[...Resources.pageActionCommands].map(([action, name]) => this.argumentCommand(name, String(Resources.pageActionTitles.get(action)), Resources.pageActionGlyphs.get(action) ?? null,
+      commandArguments => this.pages.actAsync(commandArguments, action).then(() => null), commandArguments => this.pages.offersAction(commandArguments, action), null,
+      commandArguments => this.pages.offersAction(commandArguments, action))),
+    ...Object.values(PageAddress).map(kind => this.argumentCommand(Resources.pageAddressCommands[kind], Resources.pageAddressTitles[kind], Resources.pageAddressGlyph,
+      commandArguments => this.pages.copyAddressAsync(commandArguments, kind).then(() => null), commandArguments => this.pages.offersAddress(commandArguments, kind), null,
+      commandArguments => this.pages.offersAddress(commandArguments, kind))),
     new CommandContribution(Resources.newWindowCommand, Resources.newWindowTitle, Resources.newWindowGlyph, this.bridge.isManyWindows ? Resources.newWindowKey : null,
       () => this.bridge.actOnWindowAsync(WindowAction.NewWindow), () => this.bridge.isManyWindows, null, () => this.bridge.isManyWindows),
     new CommandContribution(Resources.searchCommand, Resources.searchTitle, Resources.searchGlyph, null,

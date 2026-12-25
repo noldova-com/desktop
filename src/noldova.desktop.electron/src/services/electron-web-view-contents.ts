@@ -8,7 +8,7 @@
 
 import type { EventEmitter } from "node:events";
 
-import type { NavigationHistory, WebContents } from "electron";
+import { type NavigationHistory, type WebContents, webContents } from "electron";
 
 import type { IFindInPageOptions } from "../interfaces/i-find-in-page-options.js";
 import type { IIsolatedScript } from "../interfaces/i-isolated-script.js";
@@ -62,6 +62,10 @@ export class ElectronWebViewContents implements IWebViewContents {
 
   public isLoading(): boolean {
     return this.page.isLoading();
+  }
+
+  public isLoadingMainFrame(): boolean {
+    return this.page.isLoadingMainFrame();
   }
 
   public isDestroyed(): boolean {
@@ -123,6 +127,25 @@ export class ElectronWebViewContents implements IWebViewContents {
         return answer(false, String.empty);
       run(new WebViewBoxRequest(kind, dialog, this.page.mainFrame.frameTreeNodeId), answer);
     });
+  }
+
+  public sharesProcess(): boolean {
+    const page = this.page.getOSProcessId();
+    const host = this.page.hostWebContents;
+    const others = webContents.getAllWebContents().filter(t => t.id !== this.id && t.id !== host?.id && !t.isDestroyed());
+    return others.some(t => t.mainFrame.framesInSubtree.some(frame => frame.osProcessId === page));
+  }
+
+  public endProcess(): void {
+    const page = this.page.getOSProcessId();
+    if (page <= 0 || page === process.pid)
+      return this.page.forcefullyCrashRenderer();
+    try {
+      process.kill(page, Resources.killSignal);
+    }
+    catch {
+      this.page.forcefullyCrashRenderer();
+    }
   }
 
   public setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenAnswer): void {

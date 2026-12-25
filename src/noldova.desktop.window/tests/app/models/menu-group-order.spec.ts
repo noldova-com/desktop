@@ -51,4 +51,10 @@ describe("MenuGroupOrder", () => {
         .toEqual(["notes.a", "notes.z", "notes.x", "notes.y", name]);
     }
   });
+
+  it("counts a group as part of the one it stands next to, through others too, and one that names none, or one the place doesn't have, as its own", () => {
+    const parts = MenuGroupOrder.partsOf([group("a"), group("x", "notes.a"), group("y", null, "notes.x"), group("b"), group("z", "notes.gone")]);
+
+    expect([...parts]).toEqual([["notes.a", "notes.a"], ["notes.x", "notes.a"], ["notes.y", "notes.a"], ["notes.b", "notes.b"], ["notes.z", "notes.z"]]);
+  });
 });

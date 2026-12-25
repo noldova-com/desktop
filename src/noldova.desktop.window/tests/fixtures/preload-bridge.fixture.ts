@@ -569,6 +569,11 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(this.webViewAnswer);
   }
 
+  public actOnWebViewMenu(moduleId: string, view: string, number: number, action: string, suggestion?: string): Promise<boolean> {
+    this.webViewCalls.push(`menu ${moduleId} ${view} ${number} ${action} ${suggestion ?? "none"}`);
+    return Promise.resolve(true);
+  }
+
   public zoomWebView(moduleId: string, view: string, change: string | number | null): Promise<unknown> {
     this.webViewCalls.push(`zoom ${moduleId} ${view} ${String(change)}`);
     return Promise.resolve(this.webViewZoom);

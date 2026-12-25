@@ -4459,6 +4459,11 @@ export interface IWebViewPointerEvent extends IWebViewInputEvent {
    * The number of presses in a row the button makes, 1 for a single click and 2 for a double click; 0 for a move.
    */
   readonly clickCount?: number;
+
+  /**
+   * The keys held during the event, such as `control`; a mouse event may leave them out.
+   */
+  readonly modifiers?: readonly string[];
 }
 
 /**
@@ -4679,6 +4684,21 @@ export interface IWebViewContents {
   isLoading(): boolean;
 
   /**
+   * Whether a load is replacing the page; a move within the page and a frame that loads don't count.
+   *
+   * @returns True until the new page has loaded, or the load has ended without one.
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function isLeaving(contents: IWebViewContents): boolean {
+   *   return contents.isLoadingMainFrame();
+   * }
+   * ```
+   */
+  isLoadingMainFrame(): boolean;
+
+  /**
    * Whether the page has ended.
    *
    * @returns True once it ended.
@@ -4813,6 +4833,36 @@ export interface IWebViewContents {
    * ```
    */
   takeDialogs(run: (request: IWebViewBoxRequest, answer: (isAccepted: boolean, text: string) => void) => void, cancel: () => void): void;
+
+  /**
+   * Whether another page of the app has a frame in this page's process, so ending the process would end that page too.
+   *
+   * @returns True when another page has.
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function isAlone(contents: IWebViewContents): boolean {
+   *   return !contents.sharesProcess();
+   * }
+   * ```
+   */
+  sharesProcess(): boolean;
+
+  /**
+   * Ends the page's process at once, which lets a page that no longer responds load again.
+   *
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function end(contents: IWebViewContents): void {
+   *   if (!contents.sharesProcess())
+   *     contents.endProcess();
+   * }
+   * ```
+   */
+  endProcess(): void;
 
   /**
    * Answers the page's requests for a new window.

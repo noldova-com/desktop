@@ -22,6 +22,15 @@ export class MenuGroupOrder {
     return [...placed.filter(t => !isLast(t)), ...placed.filter(isLast)];
   }
 
+  public static partsOf(groups: readonly MenuGroup[]): ReadonlyMap<string, string> {
+    return new Map(groups.map(t => [t.name, MenuGroupOrder.rootOf(t, groups).name]));
+  }
+
+  private static rootOf(group: MenuGroup, groups: readonly MenuGroup[]): MenuGroup {
+    const anchor = groups.find(t => t.name === group.anchor);
+    return Object.isUndefined(anchor) ? group : MenuGroupOrder.rootOf(anchor, groups);
+  }
+
   private static blockOf(group: MenuGroup, groups: readonly MenuGroup[]): readonly MenuGroup[] {
     const before = groups.filter(t => t.before === group.name);
     const after = groups.filter(t => t.after === group.name);

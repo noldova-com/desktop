@@ -307,7 +307,7 @@ export class PreloadTests {
       PreloadTests.invoke(api["checkWebViewPage"], "browser", "1", true),
       PreloadTests.invoke(api["navigateWebView"], "browser", "1", "https://example.com/", true, true, true, true),
       PreloadTests.invoke(api["actOnWebView"], "browser", "1", "back"),
-      PreloadTests.invoke(api["actOnWebViewMenu"], "browser", "1", "ReplaceMisspelling", "world"),
+      PreloadTests.invoke(api["actOnWebViewMenu"], "browser", "1", 3, "ReplaceMisspelling", "world"),
       PreloadTests.invoke(api["zoomWebView"], "browser", "1", "in"),
       PreloadTests.invoke(api["findInWebView"], "browser", "1", "next")
     ]);
@@ -362,7 +362,7 @@ export class PreloadTests {
       ["desktop:webViewPageCheck", "browser", "1", true],
       ["desktop:webViewNavigate", "browser", "1", "https://example.com/", true, true, true, true],
       ["desktop:webViewAct", "browser", "1", "back"],
-      ["desktop:webViewMenuAct", "browser", "1", "ReplaceMisspelling", "world"],
+      ["desktop:webViewMenuAct", "browser", "1", 3, "ReplaceMisspelling", "world"],
       ["desktop:webViewZoom", "browser", "1", "in"],
       ["desktop:webViewFind", "browser", "1", "next"]
     ]), JSON.stringify(electron.invoked));

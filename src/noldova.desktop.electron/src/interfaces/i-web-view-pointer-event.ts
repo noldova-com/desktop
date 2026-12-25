@@ -13,4 +13,5 @@ export interface IWebViewPointerEvent extends IWebViewInputEvent {
   readonly y: number;
   readonly button?: string;
   readonly clickCount?: number;
+  readonly modifiers?: readonly string[];
 }

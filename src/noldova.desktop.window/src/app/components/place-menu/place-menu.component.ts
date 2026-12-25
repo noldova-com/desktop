@@ -30,11 +30,12 @@ export class PlaceMenuComponent {
   private readonly errors: ErrorHandler = inject(ErrorHandler);
 
   protected readonly menuCheck: typeof MenuCheck = MenuCheck;
-  protected readonly sections: Signal<readonly MenuSection[]> = computed(() => this.rows() ?? this.menus.resolve(this.place(), this.context()));
+  protected readonly sections: Signal<readonly MenuSection[]> = computed(() => this.rows() ?? this.menus.resolve(this.place(), this.context(), this.owner()));
 
   public readonly place = input<string>(Resources.noPlace);
   public readonly rows = input<readonly MenuSection[] | null>(null);
   public readonly context = input<JsonObject>({});
+  public readonly owner = input<string | null>(null);
   public readonly pressedArguments = input<((shown: JsonObject) => JsonObject) | null>(null);
   public readonly menu: Signal<TemplateRef<unknown>> = viewChild.required<TemplateRef<unknown>>("placeMenu");
 

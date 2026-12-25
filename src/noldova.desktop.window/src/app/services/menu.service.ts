@@ -25,6 +25,7 @@ import { ShellMenus } from "../models/shell-menus.js";
 import { CommandService } from "./command.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { UnknownIconsService } from "./unknown-icons.service.js";
+import { Resources } from "../../resources.js";
 
 @Injectable({ providedIn: "root" })
 export class MenuService {
@@ -68,15 +69,20 @@ export class MenuService {
     return () => this.providers.update(t => t.get(group) === provider ? new Map([...t].filter(u => u[0] !== group)) : t);
   }
 
-  public findPlace(name: string): MenuPlace | null {
-    return this.active().flatMap(t => t.places).find(t => t.name === name) ?? null;
+  public findPlace(name: string, owner: string | null = null): MenuPlace | null {
+    return this.declarationsFor(owner).flatMap(t => t.places).find(t => t.name === name) ?? null;
   }
 
-  public resolve(place: string, context: JsonObject = {}): readonly MenuSection[] {
-    return MenuSection.join(MenuGroupOrder.of(this.active().flatMap(t => t.groups).filter(t => t.place === place))
-      .filter(t => !this.hidden.includes(t.name))
-      .map(t => new MenuSection(t.name, this.itemsOf(t, context).flatMap(u => this.resolveItem(t, u, context))))
-      .filter(t => t.rows.length > 0));
+  public resolve(place: string, context: JsonObject = {}, owner: string | null = null): readonly MenuSection[] {
+    const groups = MenuGroupOrder.of(this.declarationsFor(owner).flatMap(t => t.groups).filter(t => t.place === place));
+    const sections = groups.filter(t => !this.hidden.includes(t.name))
+      .map(t => new MenuSection(t.name, this.itemsOf(t, context).flatMap(u => this.resolveItem(t, u, context, owner))))
+      .filter(t => t.rows.length > 0);
+    return MenuSection.join(sections, place === Resources.pageMenu ? MenuGroupOrder.partsOf(groups) : Resources.joinedMenuGroups);
+  }
+
+  private declarationsFor(owner: string | null): readonly MenuDeclarations[] {
+    return Object.isNull(owner) ? this.active() : this.active().filter(t => t === this.shell || t.moduleId === owner);
   }
 
   private itemsOf(group: MenuGroup, context: JsonObject): readonly MenuItem[] {
@@ -91,13 +97,13 @@ export class MenuService {
     }
   }
 
-  private resolveItem(group: MenuGroup, item: MenuItem, context: JsonObject): readonly (CommandRow | SubmenuRow)[] {
+  private resolveItem(group: MenuGroup, item: MenuItem, context: JsonObject, owner: string | null): readonly (CommandRow | SubmenuRow)[] {
     if (!Object.isNull(item.submenu)) {
-      const place = this.findPlace(item.submenu);
-      return Object.isNull(place) || this.resolve(place.name, context).length === 0 ? [] : [new SubmenuRow(place.name, place.title, place.icon, context, this.countOf(place.name, context))];
+      const place = this.findPlace(item.submenu, owner);
+      return Object.isNull(place) || this.resolve(place.name, context, owner).length === 0 ? [] : [new SubmenuRow(place.name, place.title, place.icon, context, this.countOf(place.name, context))];
     }
     if (!Object.isNull(item.choice))
-      return this.resolveChoice(item.choice, context);
+      return this.resolveChoice(item.choice, context, owner);
     const name = String(item.command);
     const commandArguments = { ...context, ...item.commandArguments };
     const command = this.commands.commands().find(t => t.name === name);
@@ -108,9 +114,9 @@ export class MenuService {
       this.commands.isChecked(name, commandArguments), item.count)];
   }
 
-  private resolveChoice(placeName: string, context: JsonObject): readonly SubmenuRow[] {
-    const place = this.findPlace(placeName);
-    const rows = Object.isNull(place) ? [] : this.resolve(place.name, context).flatMap(t => t.rows);
+  private resolveChoice(placeName: string, context: JsonObject, owner: string | null): readonly SubmenuRow[] {
+    const place = this.findPlace(placeName, owner);
+    const rows = Object.isNull(place) ? [] : this.resolve(place.name, context, owner).flatMap(t => t.rows);
     if (Object.isNull(place) || rows.length === 0)
       return [];
     const checked = rows.find(t => !t.isSubmenu && t.isChecked);
