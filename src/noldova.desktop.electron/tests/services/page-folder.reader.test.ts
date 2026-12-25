@@ -13,7 +13,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { FolderCreation } from "@noldova/desktop.runtime";
 
-import { PageFolderReader } from "../../src/services/page-folder-reader.js";
+import { PageFolderReader } from "../../src/services/page-folder.reader.js";
 
 @TestClass
 export class PageFolderReaderTests {

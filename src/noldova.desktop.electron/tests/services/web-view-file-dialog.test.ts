@@ -15,7 +15,7 @@ import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { WebViewFileRequest } from "../../src/models/web-view-file-request.js";
 import { OpenWindow } from "../../src/services/open-window.js";
-import { PageFolderReader } from "../../src/services/page-folder-reader.js";
+import { PageFolderReader } from "../../src/services/page-folder.reader.js";
 import { WebViewFileDialog } from "../../src/services/web-view-file-dialog.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeCloseGuard } from "../fixtures/fake-close-guard.fixture.js";

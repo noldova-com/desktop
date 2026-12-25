@@ -31,7 +31,7 @@ import type { WindowRegistry } from "../models/window-registry.js";
 import { Resources } from "../resources.js";
 import type { FileDialogs } from "./file-dialogs.js";
 import type { MainProcessLog } from "./main-process-log.js";
-import { PageFolderReader } from "./page-folder-reader.js";
+import { PageFolderReader } from "./page-folder.reader.js";
 import type { ProtectedStorage } from "./protected-storage.js";
 import type { RuntimeCaller } from "./runtime-caller.js";
 import type { ShellOpener } from "./shell-opener.js";

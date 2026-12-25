@@ -14,7 +14,7 @@ import type { IDialogHost } from "../interfaces/i-dialog-host.js";
 import type { WebViewFileRequest } from "../models/web-view-file-request.js";
 import { Resources } from "../resources.js";
 import type { OpenWindow } from "./open-window.js";
-import type { PageFolderReader } from "./page-folder-reader.js";
+import type { PageFolderReader } from "./page-folder.reader.js";
 
 export class WebViewFileDialog {
   private readonly dialog: IDialogHost;
