@@ -516,6 +516,12 @@ A module adds settings only through `settings.json`, whose field `settings` list
 | `scopes` | The setting scopes that may override it, its module's own or a dependency's; a device setting has none. |
 | `page`, `group` | Where Settings shows it; General takes a module's settings after Noldova Desktop's own, while Keyboard shortcuts and About take none. |
 
+A setting may also have `shownWith`, what the app must have for the setting to show, whose only value is `"PermissionsModule"`: the app names a permissions module, as [PERMISSIONS.md](PERMISSIONS.md#answering) says.
+
+- In an app without what a setting's `shownWith` asks for, the setting is hidden from the person, such as a switch for tools whose every call that app denies.
+  The runtime decides it from the app's product file, so the setting never shows for a moment while the window starts.
+  Settings, its search and the window's search leave it out, and a page left without settings doesn't show.
+  Only the person misses it: the setting keeps its value and its default, and the module's parts read it, write it, hear its changes and give it options, checks and notes as for any other.
 - The build refuses a file whose settings differ from those `module.json` declares, and an action whose command the module doesn't declare.
 - An app may give its own default for any of its modules' settings in its root `package.json`'s `desktop.settingDefaults`, by the setting's name, as [BUILD.md](BUILD.md) says, such as an app that shows a module's work in a part of its own and starts that module's restore setting off.
   That default takes the place of the module's own in that app: a part that reads the setting gets it until the person sets a value, the value the person set wins over it, a reset returns to it, and Settings shows it as the setting's default.

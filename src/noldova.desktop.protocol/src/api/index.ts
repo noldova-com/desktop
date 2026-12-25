@@ -15,6 +15,7 @@ export { QuitResult } from "../enums/quit-result.js";
 export { SecretAction } from "../enums/secret-action.js";
 export { SecretFailureKind } from "../enums/secret-failure-kind.js";
 export { SecretFailureReason } from "../enums/secret-failure-reason.js";
+export { SettingCondition } from "../enums/setting-condition.js";
 export { SettingKind } from "../enums/setting-kind.js";
 export { SettingLocality } from "../enums/setting-locality.js";
 export { StopPolicy } from "../enums/stop-policy.js";

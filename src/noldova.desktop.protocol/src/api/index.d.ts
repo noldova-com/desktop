@@ -401,6 +401,17 @@ export declare enum SettingKind {
 }
 
 /**
+ * What an app must have for a module's setting to show in Settings.
+ */
+export declare enum SettingCondition {
+  /**
+   * The app names a permissions module, in its root `package.json`'s
+   * `desktop.product.permissionsModule`.
+   */
+  PermissionsModule = "PermissionsModule"
+}
+
+/**
  * Where a setting's value is kept.
  */
 export declare enum SettingLocality {
@@ -8038,6 +8049,13 @@ export declare class SettingDefinition {
   public readonly group: string;
 
   /**
+   * What the app must have for the setting to show, or `null` when it shows
+   * in every app. An app without it hides the setting from the person, while
+   * its value and what reads it stay as they are.
+   */
+  public readonly shownWith: SettingCondition | null;
+
+  /**
    * Creates the definition.
    *
    * @param name The setting's name.
@@ -8052,6 +8070,8 @@ export declare class SettingDefinition {
    * device setting.
    * @param page The Settings page; not blank.
    * @param group The group on the page; not blank.
+   * @param shownWith What the app must have for the setting to show; `null`
+   * by default, when it shows in every app.
    * @throws ArgumentException synchronously when a text is blank, the type
    * does not accept the default, or the scopes repeat or are given for a
    * device setting.
@@ -8074,7 +8094,8 @@ export declare class SettingDefinition {
     locality: SettingLocality,
     scopes: readonly QualifiedName[],
     page: string,
-    group: string);
+    group: string,
+    shownWith?: SettingCondition | null);
 
   /**
    * Reads a definition from its wire form, the form `settings.json` uses.
@@ -8429,12 +8450,20 @@ export declare class SettingsSnapshot {
   public readonly entries: readonly SettingEntry[];
 
   /**
+   * The defined settings the window leaves out of Settings and its searches,
+   * since the app lacks what they show with.
+   */
+  public readonly hidden: readonly QualifiedName[];
+
+  /**
    * Creates the snapshot.
    *
    * @param definitions The definitions; distinct names.
    * @param entries The entries; distinct, each naming a definition.
-   * @throws ArgumentException synchronously when a name repeats or an entry
-   * names no definition.
+   * @param hidden The settings that don't show; distinct, each naming a
+   * definition, and none by default.
+   * @throws ArgumentException synchronously when a name repeats, or an entry
+   * or a hidden setting names no definition.
    *
    * @example
    * ```ts
@@ -8443,7 +8472,7 @@ export declare class SettingsSnapshot {
    * export const snapshot: SettingsSnapshot = new SettingsSnapshot([], []);
    * ```
    */
-  public constructor(definitions: readonly SettingDefinition[], entries: readonly SettingEntry[]);
+  public constructor(definitions: readonly SettingDefinition[], entries: readonly SettingEntry[], hidden?: readonly QualifiedName[]);
 
   /**
    * Reads a snapshot from its wire form.
@@ -8452,8 +8481,8 @@ export declare class SettingsSnapshot {
    * @param path The path a failure reports; `$` by default.
    * @returns The snapshot.
    * @throws JsonException synchronously when a list is missing, an item is
-   * invalid, a name repeats or an entry names no definition, or another
-   * field is present.
+   * invalid, a name repeats, an entry or a hidden setting names no
+   * definition, or another field is present.
    *
    * @example
    * ```ts
@@ -8467,7 +8496,8 @@ export declare class SettingsSnapshot {
   /**
    * Returns the wire form.
    *
-   * @returns The `definitions` and `entries` fields.
+   * @returns The `definitions` and `entries` fields, and `hidden` when a
+   * setting is.
    *
    * @example
    * ```ts

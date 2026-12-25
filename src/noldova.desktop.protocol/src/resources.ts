@@ -344,6 +344,7 @@ export class Resources {
   public static readonly typeField: string = "type";
   public static readonly defaultField: string = "default";
   public static readonly localityField: string = "locality";
+  public static readonly shownWithField: string = "shownWith";
   public static readonly scopesField: string = "scopes";
   public static readonly pageField: string = "page";
   public static readonly windowKeyField: string = "windowKey";
@@ -363,6 +364,7 @@ export class Resources {
   public static readonly isSetField: string = "isSet";
   public static readonly definitionsField: string = "definitions";
   public static readonly entriesField: string = "entries";
+  public static readonly hiddenField: string = "hidden";
   public static readonly methodsField: string = "methods";
   public static readonly eventsField: string = "events";
   public static readonly newWindowsField: string = "newWindows";
@@ -560,6 +562,7 @@ export class Resources {
   public static readonly settingScopeIdInvalid: string = "A scope's object id must not be blank.";
   public static readonly settingDeviceInvalid: string = "A device, when given, must not be blank.";
   public static readonly settingEntriesInvalid: string = "Settings must be distinct, and each entry must name a defined setting.";
+  public static readonly settingsHiddenInvalid: string = "Hidden settings must be distinct, and each must name a defined setting.";
   public static readonly webViewMethodNameInvalid: string = "A web view's method or event must be a debugging protocol domain, a dot and a name, such as \"Page.captureScreenshot\".";
   public static readonly webViewNamesRepeated: string = "A web view declaration names each method and each event once.";
   public static readonly webViewKeyNameInvalid: string = "A declared key's name must start with a lowercase letter followed by letters and digits.";

@@ -12762,6 +12762,25 @@ export declare class ProductInfo {
    * ```
    */
   public withAppDefault(definition: SettingDefinition): SettingDefinition;
+
+  /**
+   * The settings this app hides from the person, since it lacks what they
+   * show with: those that show with a permissions module, while
+   * {@link ProductInfo.permissionsModule} is `null`.
+   *
+   * @param definitions The settings of the app's modules.
+   * @returns The names of the hidden ones.
+   * @example
+   * ```ts
+   * import type { QualifiedName, SettingDefinition } from "@noldova/desktop.protocol";
+   * import { ProductInfo } from "@noldova/desktop.runtime";
+   *
+   * export function hiddenInThisApp(definitions: readonly SettingDefinition[]): readonly QualifiedName[] {
+   *   return ProductInfo.current.hiddenSettings(definitions);
+   * }
+   * ```
+   */
+  public hiddenSettings(definitions: readonly SettingDefinition[]): readonly QualifiedName[];
 }
 
 /**
@@ -15838,6 +15857,8 @@ export declare class SettingsService {
    * migrations.
    * @param definitions Every setting's definition.
    * @param diagnostics Where an ignored stored value is reported.
+   * @param hidden The settings the snapshot marks as hidden from the person;
+   * none by default.
    * @example
    * ```ts
    * import type { ShellDatabase } from "@noldova/desktop.runtime";
@@ -15848,7 +15869,7 @@ export declare class SettingsService {
    * }
    * ```
    */
-  public constructor(database: ShellDatabase, definitions: readonly SettingDefinition[], diagnostics: Writable);
+  public constructor(database: ShellDatabase, definitions: readonly SettingDefinition[], diagnostics: Writable, hidden?: readonly QualifiedName[]);
 
   /**
    * The device this runtime serves, which a module's read of a device
