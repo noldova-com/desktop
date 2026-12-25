@@ -584,6 +584,10 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     this.webViewKeys.push(keys);
   }
 
+  public openSites(): void {
+    this.webViewCalls.push("open sites");
+  }
+
   public setAppShortcuts(shortcuts: JsonObject): void {
     this.appShortcuts.push(shortcuts);
   }

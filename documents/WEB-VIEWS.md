@@ -929,6 +929,21 @@ The file is an object with nine optional fields: `methods`, each `{ "name": "<Do
   A runtime endpoint on a Unix socket has no port, and a view can't reach a socket, so it isn't listed.
 - The app's shortcuts reach the window when the person presses them in a view, and the keys the module declares reach its window part, as [Keys from a view](#keys-from-a-view) says.
 
+## Sites while the sandbox is off
+
+An app opens sites only while the engine's sandbox is on, or when the person chose it.
+
+- The main process reads once, before it asks Electron for the sandbox, which takes the switch off the command line without turning the sandbox on, whether the app runs with `--no-sandbox`, as an AppImage's launcher starts it where the system refuses the sandbox ([ARCHITECTURE.md](ARCHITECTURE.md#code)).
+- While the sandbox is off, no web view loads an HTTP or HTTPS address, whoever asks: an opening navigation, a kept session, an address the person typed or a link from another program.
+  The navigation waits, and Desktop shows a notice over the view that says why, above the module's own [layer](#layers-over-a-view).
+  Where the system has `dpkg`, the notice offers the app's releases page for the Debian package, which keeps the sandbox on; elsewhere it names the system setting.
+- The person's **Open sites anyway** opens sites in every view and window until the app ends, and the waiting navigations go on.
+  The choice is kept in memory only, so the next start asks again.
+- A runtime part's `navigateAsync`, `actAsync` and `sendAsync` fail as `NotAllowed`, with a message that gives the reason and says that only the person can allow sites, and show no notice.
+  The module API has no call that makes the choice.
+- The [origin check](#the-hosts-defaults) refuses every site's request as well, so an address that reached the engine another way loads nothing.
+- The rest of the app works as always, and so does a view's `about:blank`.
+
 ## Printing
 
 The print dialog blocks its page until the person answers it, so the host decides which page may open it, for every module:
@@ -991,6 +1006,7 @@ The print dialog blocks its page until the person answers it, so the host decide
 ## What fails closed
 
 - An address the check can't judge is refused.
+- While the engine's [sandbox is off](#sites-while-the-sandbox-is-off), no site loads until the person chooses it.
   A request whose host lookup fails, for a name that doesn't exist or while offline, goes on, so the engine shows its own error; if the engine still connects, the address it reaches is judged when the answer arrives.
 - While the main process doesn't know the app's endpoint ports, before the runtime answers them, after a failed read or once the runtime has gone, every loopback port is refused.
 - A page's own top-level `about:srcdoc`, by a link or by `location`, never reaches the check: the engine refuses it itself, loads nothing, and shows its own error page in place of the page; the host reports it as `NavigationRefused`, without a `LoadFailed`.

@@ -3121,6 +3121,22 @@ export interface ICommandLineHost {
    * ```
    */
   getSwitchValue(name: string): string;
+
+  /**
+   * Tells whether Chromium's command line has a switch, such as one the person or a launcher started the application with.
+   *
+   * @param name The switch's name, without its leading dashes.
+   * @returns Whether the switch is there, with or without a value.
+   * @example
+   * ```ts
+   * import type { IApplicationHost } from "@noldova/desktop.electron";
+   *
+   * export function isSandboxOff(app: IApplicationHost): boolean {
+   *   return app.commandLine.hasSwitch("no-sandbox");
+   * }
+   * ```
+   */
+  hasSwitch(name: string): boolean;
 }
 
 /**
@@ -10232,6 +10248,8 @@ export declare class WebViewOriginCheck {
    * default.
    * @param neverAllowedPorts The loopback ports of the app's own endpoints, refused even when an allowed origin names them, or a function
    * read at each check that answers them, or `null` while they are unknown, when every loopback port is refused; none by default.
+   * @param areSitesOpen Whether sites may load at all, read at each check: while it answers `false`, every HTTP, HTTPS and WebSocket address
+   * is refused; always `true` by default.
    * @example
    * ```ts
    * import { WebViewOriginCheck } from "@noldova/desktop.electron";
@@ -10239,7 +10257,8 @@ export declare class WebViewOriginCheck {
    * export const check: WebViewOriginCheck = new WebViewOriginCheck([], () => new Set([4600]));
    * ```
    */
-  public constructor(localOrigins?: readonly string[], neverAllowedPorts?: readonly number[] | (() => ReadonlySet<number> | null));
+  public constructor(localOrigins?: readonly string[], neverAllowedPorts?: readonly number[] | (() => ReadonlySet<number> | null),
+    areSitesOpen?: () => boolean);
 
   /**
    * Classifies an IP address, judging an IPv6 address that carries an IPv4 address, IPv4-mapped, IPv4-compatible or NAT64, as that IPv4

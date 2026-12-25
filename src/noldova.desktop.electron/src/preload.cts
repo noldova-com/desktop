@@ -174,6 +174,7 @@ class Preload {
       keepWebViews: (views: readonly (readonly [string, string])[]): unknown => this.sendSync("webViewKeep", views),
       expectWebView: (moduleId: string, view: string): unknown => this.sendSync("webViewExpect", moduleId, view),
       setWebViewShortcuts: (keys: readonly string[]): void => this.send("webViewShortcuts", keys),
+      openSites: (): void => this.send("webViewSites"),
       setAppShortcuts: (shortcuts: unknown): void => this.send("appShortcuts", shortcuts),
       onWebViewEvent: (listener: (event: unknown) => void): (() => void) => this.listen("webViewEvent", listener),
       onWebViewShortcut: (listener: (stroke: unknown) => void): (() => void) => this.listen("webViewShortcut", listener),

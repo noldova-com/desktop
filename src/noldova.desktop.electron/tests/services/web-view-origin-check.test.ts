@@ -34,6 +34,24 @@ export class WebViewOriginCheckTests {
   }
 
   @TestMethod
+  public refusesEverySiteWhileSitesAreClosedAndReadsThatAtEachCheck(): void {
+    let isOpen = false;
+    const check = new WebViewOriginCheck([], [], () => isOpen);
+    const read = (): string => ["https://example.com/", "http://192.168.1.2:8080/", "wss://example.com/socket"]
+      .map(t => check.allowsRequest(t, WebViewOriginCheckTests.ALLOWED, true)).join(",");
+
+    const closed = read();
+    const navigates = check.allowsNavigation("https://example.com/", [], false, true);
+    const isBlankAllowed = check.allowsNavigation("about:blank", [], false, true);
+    isOpen = true;
+
+    Assert.areEqual("false,false,false", closed);
+    Assert.isFalse(navigates);
+    Assert.isTrue(isBlankAllowed);
+    Assert.areEqual("true,true,true", read());
+  }
+
+  @TestMethod
   public publicSocketsRelaxOnlyTheOriginMatch(): void {
     const check = new WebViewOriginCheck(["https://local.test"], [4200]);
 

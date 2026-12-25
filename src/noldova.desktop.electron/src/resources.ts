@@ -97,6 +97,7 @@ export class Resources {
   public static readonly fileOriginStorageNotList: string = "The window session's file:// localStorage didn't read as a list.";
   public static readonly webViewExpectChannel: string = "desktop:webViewExpect";
   public static readonly webViewShortcutsChannel: string = "desktop:webViewShortcuts";
+  public static readonly webViewSitesChannel: string = "desktop:webViewSites";
   public static readonly appShortcutsChannel: string = "desktop:appShortcuts";
   public static readonly webViewEventChannel: string = "desktop:webViewEvent";
   public static readonly webViewShortcutChannel: string = "desktop:webViewShortcut";
@@ -571,6 +572,7 @@ export class Resources {
   public static readonly webViewChoiceCheckInterval: number = 250;
   public static readonly detachEvent: "detach" = "detach";
   public static readonly webViewReplyNotObject: string = "The engine's reply is not an object.";
+  public static readonly sitesClosedReason: string = "Sites don't open in this copy of the app, because the system doesn't let it use the browser's sandbox. Only the person can allow them, in the app's window.";
   public static readonly focusEmulationRefused: string = "The host owns focus emulation, so a module may not send Emulation.setFocusEmulationEnabled.";
   public static readonly webViewLost: string = "A web view lost its defaults, so it was closed.";
   public static readonly webViewBatchLimit: number = 64;
@@ -677,6 +679,9 @@ export class Resources {
   public static readonly inputRefocusKind: string = "Refocus";
   public static readonly inputTopEdgeKind: string = "TopEdge";
   public static readonly inputDismissedKind: string = "Dismissed";
+  public static readonly inputSitesHeldKind: string = "SitesHeld";
+  public static readonly offersDebianPackageField: string = "offersDebianPackage";
+  public static readonly inputSitesOpenedKind: string = "SitesOpened";
   public static readonly clickDismissal: string = "Click";
   public static readonly escapeDismissal: string = "Escape";
   public static readonly navigationDismissal: string = "Navigation";
@@ -971,6 +976,7 @@ export class Resources {
   public static readonly packagedResourcesFolder: string = "resources";
   public static readonly packageTypeFile: string = "package-type";
   public static readonly debianPackageType: string = "deb";
+  public static readonly debianPackageProgram: string = "/usr/bin/dpkg";
   public static readonly debianInstallerProgram: string = "/usr/bin/pkexec";
   public static readonly debianUpdateInstallerFile: string = "linux-update-install";
   public static readonly debianUpdateArgumentsRefusedCode: number = 64;
@@ -1173,6 +1179,7 @@ export class Resources {
   public static readonly installerArguments: readonly string[] = ["--updated", "/S", "--force-run"];
   public static readonly mainProcessFileSuffix: string = ".desktop";
   public static readonly enableFeaturesSwitch: string = "enable-features";
+  public static readonly noSandboxSwitch: string = "no-sandbox";
   public static readonly ozonePlatformSwitch: string = "ozone-platform";
   public static readonly waylandPlatform: string = "wayland";
   public static readonly partitionConnectionsFeature: string = "PartitionConnectionsByNetworkIsolationKey";
@@ -1304,6 +1311,7 @@ export class Resources {
     webViewShortcut: Resources.webViewShortcutChannel,
     webViewShortcutAnswer: Resources.webViewShortcutAnswerChannel,
     webViewShortcuts: Resources.webViewShortcutsChannel,
+    webViewSites: Resources.webViewSitesChannel,
     webViewZoom: Resources.webViewZoomChannel,
     windowAction: Resources.windowActionChannel,
     windowError: Resources.windowErrorChannel,

@@ -9,7 +9,7 @@
 import { DOCUMENT } from "@angular/common";
 import { ApplicationRef, DestroyRef, ErrorHandler, Injectable, Injector, type Signal, type Type, type WritableSignal, computed, effect, inject, signal, untracked } from "@angular/core";
 
-import "@noldova/context.core";
+import { nameof } from "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import {
   WebViewAction, WebViewDownload, type WebViewDownloadRules, type WebViewDownloads, type WebViewEvent, WebViewEventKind, type WebViewNavigation, type WebViewPane
@@ -23,6 +23,7 @@ import type { IWebViewFound } from "../interfaces/i-web-view-found.js";
 import type { IWebViewGuest } from "../interfaces/i-web-view-guest.js";
 import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import type { IWebViewLayer } from "../interfaces/i-web-view-layer.js";
+import { SitesNoticeComponent } from "../components/sites-notice/sites-notice.component.js";
 import { FullScreenPage } from "../models/full-screen-page.js";
 import type { Layout } from "../models/layout/layout.js";
 import type { Tab } from "../models/layout/tab.js";
@@ -323,6 +324,14 @@ export class WebViewService {
       this.dismiss(handle, input.dismissal);
       return;
     }
+    if (input.kind === WebViewInputKind.SitesHeld) {
+      this.showSitesNotice(handle, input.offersDebianPackage === true);
+      return;
+    }
+    if (input.kind === WebViewInputKind.SitesOpened) {
+      handle.sitesNotice?.close();
+      return;
+    }
     if (input.kind === WebViewInputKind.Refocus) {
       this.refocus(handle);
       return;
@@ -352,6 +361,16 @@ export class WebViewService {
     else if (this.document.activeElement === handle.guest)
       this.giveFocusBack(handle);
     handle.keptFocus = null;
+  }
+
+  private showSitesNotice(handle: WebViewHandle, offersDebianPackage: boolean): void {
+    if (!Object.isNull(handle.sitesNotice))
+      return;
+    const notice = new WebViewLayer(handle.frame, SitesNoticeComponent, handle.injector, this.application, () => {
+      handle.sitesNotice = null;
+    });
+    notice.componentRef.setInput(nameof<SitesNoticeComponent>(t => t.offersDebianPackage), offersDebianPackage);
+    handle.sitesNotice = notice;
   }
 
   private dismiss(handle: WebViewHandle, dismissed: IWebViewDismissed): void {
@@ -535,6 +554,7 @@ export class WebViewService {
     this.handles.delete(handle.id);
     this.paneKeys.remove(handle.id);
     handle.layer?.close();
+    handle.sitesNotice?.close();
     handle.frame.remove();
     if (handle.isControlled)
       this.paint(handle.tab);

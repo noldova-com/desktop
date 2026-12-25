@@ -73,13 +73,14 @@ export class WebViewBridge {
       (windowId, defaultPath) => dialog.askAsync(windowId, defaultPath), (windowId, event) => this.sendEvent(windowId, event),
       t => this.host.tellRuntime(t), log);
     this.sessions = new WebViewSessionStore(() => join(app.getPath(Resources.sessionDataPath), Resources.partitionsFolder), storage, log);
-    this.host = new WebViewHost(webViews, new WebViewOriginCheck([], () => this.blockedPorts), () => this.readDeclarationsAsync(), options.settings.platform,
+    const { sites } = options;
+    this.host = new WebViewHost(webViews, new WebViewOriginCheck([], () => this.blockedPorts, () => sites.isOpen), () => this.readDeclarationsAsync(), options.settings.platform,
       (windowId, event) => this.sendEvent(windowId, event), (windowId, stroke, press) => this.sendShortcut(windowId, stroke, press),
       (windowId, input) => this.windows.sendTo(windowId, Resources.webViewInputChannel, input), isReady,
       t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), log, t => windows.find(t)?.appearance,
       (windowId, isFullScreen) => this.fillScreen(windowId, isFullScreen), t => windows.find(t)?.window.getContentBounds().y, this.downloads,
       new WebViewFilterCaller(runtime, log), t => options.spelling.follow(t),
-      this.sessions, t => windows.find(t)?.key);
+      this.sessions, t => windows.find(t)?.key, sites);
   }
 
   public async answerAsync(payload: JsonValue): Promise<void> {

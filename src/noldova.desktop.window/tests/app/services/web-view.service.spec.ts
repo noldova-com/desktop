@@ -1155,6 +1155,40 @@ describe("WebViewService", () => {
     expect(bridge.webViewCalls.filter(t => !t.startsWith("open"))).toEqual(["close notes 1"]);
   });
 
+  it("says over a view that its sites wait for the person's choice, once, beside a part's own layer, until sites open or the view closes", async () => {
+    const handle = await openAsync(layerInjector());
+    const other = await openAsync();
+    handle.mount(host);
+    handle.show();
+    const count = (of: WebViewHandle): number => of.frame.querySelectorAll(".nol-sites-notice").length;
+    const tell = (of: WebViewHandle, kind: WebViewInputKind): void => bridge.publishWebViewInput({
+      module: "notes", view: of.id, kind, ...kind === WebViewInputKind.SitesHeld ? { offersDebianPackage: true } : {}
+    });
+    tell(handle, WebViewInputKind.SitesOpened);
+
+    tell(handle, WebViewInputKind.SitesHeld);
+    TestBed.tick();
+    const once = count(handle);
+    tell(handle, WebViewInputKind.SitesHeld);
+    tell(other, WebViewInputKind.SitesHeld);
+    const mark = await handle.openLayerAsync(() => Promise.resolve(TestMarkComponent));
+    TestBed.tick();
+    const beside = [count(handle), handle.frame.querySelectorAll(".nol-test-mark").length, handle.frame.textContent.includes("Install the Debian package instead.")];
+    const center = handle.guest.getBoundingClientRect();
+    const top = document.elementFromPoint(center.left + center.width / 2, center.top + 2);
+    const isOnTop = !Object.isNullOrUndefined(top?.closest(".nol-sites-notice"));
+    tell(handle, WebViewInputKind.SitesOpened);
+    const opened = count(handle);
+    mark.close();
+    tell(handle, WebViewInputKind.SitesHeld);
+    TestBed.tick();
+    const again = count(handle);
+    other.close();
+
+    expect([once, beside]).toEqual([1, [1, 1, true]]);
+    expect([isOnTop, opened, again, count(other)]).toEqual([true, 0, 1, 0]);
+  });
+
   it("rejects a layer whose view closed while its component loaded, and leaves none for a component that throws or a load that fails", async () => {
     const handle = await openAsync(layerInjector());
     const failure = new Error("load");

@@ -77,6 +77,7 @@ export class MainProcessFixture {
     "--force-color-profile=srgb"
   ];
   private static readonly MAC_MOCK_KEYCHAIN: string = "--use-mock-keychain";
+  private static readonly NO_SANDBOX: string = "--no-sandbox";
   private static readonly PLATFORM_LOG_ANNOTATION: string = "platform-log";
   private static readonly DEVICE_FOLDER: string = "device";
   private static readonly ELEVATED_SUFFIX: string = "-elevated";
@@ -810,6 +811,8 @@ export class MainProcessFixture {
     await expect.poll(() => this.isVisibleAsync()).toBe(true);
     await this.waitForRuntimeAsync();
     await MainProcessFixture.loadFontsAsync(window);
+    if (process.platform === "linux" && !this.extraArguments.includes(MainProcessFixture.NO_SANDBOX))
+      await PageBridgeFixture.evaluateAsync(window, t => t.openSites());
     await this.recordProcessesAsync();
     if (!Object.isNull(this.viewport))
       await this.applyViewportAsync(this.viewport);

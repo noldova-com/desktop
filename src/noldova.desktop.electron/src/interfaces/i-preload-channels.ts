@@ -93,6 +93,7 @@ export interface IPreloadChannels {
   readonly webViewShortcut: string;
   readonly webViewShortcutAnswer: string;
   readonly webViewShortcuts: string;
+  readonly webViewSites: string;
   readonly webViewZoom: string;
   readonly windowAction: string;
   readonly windowError: string;

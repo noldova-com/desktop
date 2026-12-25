@@ -1,0 +1,22 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<div class="nol-sites-notice">
+  <div class="nol-sites-notice-content">
+    <span class="material-symbols-rounded nol-sites-notice-icon" aria-hidden="true">{{ resources.sitesClosedGlyph }}</span>
+    <h2 class="nol-sites-notice-title">{{ resources.sitesClosedTitle }}</h2>
+    <p class="nol-sites-notice-text">{{ resources.formatSitesClosedReason(productName) }}</p>
+    <p class="nol-sites-notice-text">{{ offersDebianPackage() ? resources.sitesClosedDebianHint : resources.formatSitesClosedSettingHint(productName) }}</p>
+    <div class="nol-sites-notice-actions">
+      @if (offersDebianPackage() && releases; as address) {
+        <button nol-button type="button" (click)="openReleases(address)">{{ resources.getDebianPackage }}</button>
+      }
+      <button nol-button type="button" [variant]="secondary" (click)="openSites()">{{ resources.openSitesAnyway }}</button>
+    </div>
+  </div>
+</div>

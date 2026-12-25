@@ -10,4 +10,5 @@ export interface ICommandLineHost {
   appendSwitch(name: string, value?: string): void;
   removeSwitch(name: string): void;
   getSwitchValue(name: string): string;
+  hasSwitch(name: string): boolean;
 }

@@ -53,6 +53,7 @@ import { WebViewSessionKey } from "../models/web-view-session-key.js";
 import type { WindowAppearance } from "../models/window-appearance.js";
 import { Resources } from "../resources.js";
 import { OpenWebView } from "./open-web-view.js";
+import type { SiteGate } from "./site-gate.js";
 import type { WebViewDownloadRegistry } from "./web-view-download-registry.js";
 import { WebViewEventBacklog } from "./web-view-event-backlog.js";
 import { WebViewFiltering } from "./web-view-filtering.js";
@@ -71,6 +72,7 @@ import { WebViewStoredSites } from "./web-view-stored-sites.js";
 
 export class WebViewHost {
   private static readonly MOVES: readonly WebViewAction[] = [WebViewAction.Back, WebViewAction.Forward, WebViewAction.Reload, WebViewAction.Stop];
+  private static readonly SITE_ACTIONS: readonly WebViewAction[] = [WebViewAction.Navigate, WebViewAction.Send, ...WebViewHost.MOVES];
   private static readonly DOWNLOADS: readonly WebViewDownloads[] = Object.values(WebViewDownloads);
   private static readonly PERMITS: readonly WebViewDownloadPermit[] = Object.values(WebViewDownloadPermit);
   private static readonly RUNTIME_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Protocol, WebViewEventKind.PageUsed];
@@ -95,6 +97,7 @@ export class WebViewHost {
   private readonly followSpelling: (session: ISpellCheckHost) => void;
   private readonly store: WebViewSessionStore;
   private readonly readWindowKey: (windowId: number) => string | undefined;
+  private readonly sites: SiteGate;
   private readonly views: Map<string, OpenWebView> = new Map();
   private readonly kept: OpenWebView[] = [];
   private readonly expected: OpenWebView[] = [];
@@ -134,7 +137,8 @@ export class WebViewHost {
     filterCaller: IWebViewFilterCaller,
     followSpelling: (session: ISpellCheckHost) => void,
     store: WebViewSessionStore,
-    readWindowKey: (windowId: number) => string | undefined) {
+    readWindowKey: (windowId: number) => string | undefined,
+    sites: SiteGate) {
     this.engine = engine;
     this.check = check;
     this.readDeclarationsAsync = readDeclarationsAsync;
@@ -153,6 +157,7 @@ export class WebViewHost {
     this.followSpelling = followSpelling;
     this.store = store;
     this.readWindowKey = readWindowKey;
+    this.sites = sites;
     engine.watchAttach((windowId, partition) => this.isAttachable(windowId, partition), log,
       (windowId, partition, view) => this.claim(windowId, partition, view), (windowId, contents) => this.restore(windowId, contents));
   }
@@ -185,7 +190,7 @@ export class WebViewHost {
       new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, () => this.readWindowTop(windowId),
       new WebViewFiltering(info.id, declaration.filter, this.filterCaller, this.log), allowsInspect, keeper,
       new WebViewPrivacyGuard(info.id, () => this.privacies.get(partition) ?? null, waitAsync, this.log),
-      new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log), t => this.startPopUp(open, session, declaration, t), this.pressOrderOf(windowId));
+      new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log), t => this.startPopUp(open, session, declaration, t), this.pressOrderOf(windowId), this.sites);
     if (this.clearsOf(partition) !== clears)
       open.clearProfile();
     this.views.set(info.id, open);
@@ -378,6 +383,11 @@ export class WebViewHost {
         open.leaveFullScreen();
   }
 
+  public openSites(): boolean {
+    this.sites.open();
+    return true;
+  }
+
   public revokePublicNavigation(): void {
     for (const open of this.views.values()) {
       try {
@@ -413,6 +423,8 @@ export class WebViewHost {
       return WebViewHost.fail(command.call, WebViewFailureKind.ViewClosed);
     if (open.info.module !== command.module)
       return WebViewHost.fail(command.call, WebViewFailureKind.NotOwned);
+    if (!this.sites.isOpen && WebViewHost.SITE_ACTIONS.includes(command.action))
+      return WebViewHost.fail(command.call, WebViewFailureKind.NotAllowed, Resources.sitesClosedReason);
     switch (command.action) {
       case WebViewAction.Navigate: {
         const navigation = await open.navigateAsync(String(command.value));
@@ -868,7 +880,7 @@ export class WebViewHost {
     return new WebViewEvent(open.info.module, open.info.id, kind, details);
   }
 
-  private static fail(call: number, kind: WebViewFailureKind): WebViewAnswered {
-    return new WebViewAnswered(call, null, new WebViewFailure(kind));
+  private static fail(call: number, kind: WebViewFailureKind, message: string | null = null): WebViewAnswered {
+    return new WebViewAnswered(call, null, new WebViewFailure(kind, null, message));
   }
 }
