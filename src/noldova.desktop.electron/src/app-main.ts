@@ -79,7 +79,7 @@ function createHandoff(installation: Installation, updater: IUpdater, verifyAsyn
       return () => clearTimeout(timer);
     }, log, dirname(dirname(dirname(process.execPath))), ProductInfo.current.website);
   if (isDebianPackage)
-    return new DebianHandoff(existsSync(Resources.debianInstallerProgram) ? Resources.debianInstallerProgram : null,
+    return new DebianHandoff(() => existsSync(Resources.debianInstallerProgram) ? Resources.debianInstallerProgram : null,
       DebianHandoff.findUpdateInstaller(join(process.resourcesPath, Resources.debianUpdateInstallerFile)), async (program, args) => {
       await promisify(execFile)(program, [...args]);
     }, verifyReadyAsync);

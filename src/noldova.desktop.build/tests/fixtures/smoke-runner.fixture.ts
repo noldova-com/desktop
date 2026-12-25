@@ -125,6 +125,8 @@ export class SmokeRunnerFixture extends ProcessRunner {
       return SmokeRunnerFixture.succeed("Keeps samples\n Keeps samples\n");
     if (name === "dpkg-deb" && commandArguments.at(-1) === "License")
       return SmokeRunnerFixture.succeed("MIT\n");
+    if (name === "dpkg-deb" && commandArguments.at(-1) === "Recommends")
+      return SmokeRunnerFixture.succeed("libappindicator3-1, pkexec | policykit-1\n");
     if (name === "dpkg-deb")
       return SmokeRunnerFixture.succeed(`${SmokeRunnerFixture.SLUG}\n`);
     if (name === "readlink")

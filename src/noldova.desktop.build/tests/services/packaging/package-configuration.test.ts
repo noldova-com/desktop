@@ -199,7 +199,7 @@ export class PackageConfigurationTests {
       `${json.readObject("linux").readString("synopsis")}|${json.readObject("linux").readString("description")}`);
     const templates = path.join(PackageConfigurationTests.ROOT, "_build", "package", "debian-templates");
 
-    Assert.areEqual(JSON.stringify({ maintainer: "Sample", afterInstall: path.join(templates, "after-install.tpl"), afterRemove: path.join(templates, "after-remove.tpl"),
+    Assert.areEqual(JSON.stringify({ maintainer: "Sample", recommends: ["libappindicator3-1", "pkexec | policykit-1"], afterInstall: path.join(templates, "after-install.tpl"), afterRemove: path.join(templates, "after-remove.tpl"),
       appArmorProfile: path.join(templates, "apparmor-profile.tpl") }), JSON.stringify(json.readValue("deb")));
     Assert.areEqual(JSON.stringify([{ target: "AppImage", arch: ["x64"] }, { target: "deb", arch: ["x64"] }]), JSON.stringify(json.readObject("linux").readValue("target")));
   }
@@ -328,7 +328,7 @@ export class PackageConfigurationTests {
       `${json.readObject("linux").readString("synopsis")}|${json.readObject("linux").readString("description")}`);
     const templates = path.join(PackageConfigurationTests.ROOT, "_build", "package", "debian-templates");
 
-    Assert.areEqual(JSON.stringify({ maintainer: "Sample", afterInstall: path.join(templates, "after-install.tpl"), afterRemove: path.join(templates, "after-remove.tpl"),
+    Assert.areEqual(JSON.stringify({ maintainer: "Sample", recommends: ["libappindicator3-1", "pkexec | policykit-1"], afterInstall: path.join(templates, "after-install.tpl"), afterRemove: path.join(templates, "after-remove.tpl"),
       appArmorProfile: path.join(templates, "apparmor-profile.tpl") }), JSON.stringify(json.readValue("deb")));
     Assert.areEqual(JSON.stringify([{ from: path.join(PackageConfigurationTests.ROOT, "_build", "package", "command", "sample-app"), to: "bin/sample-app" },
       { from: path.join(PackageConfigurationTests.ROOT, "_build", "package", "command", "linux-update-install"), to: "linux-update-install" }]),
