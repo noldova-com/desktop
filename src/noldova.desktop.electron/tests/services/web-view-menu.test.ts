@@ -153,6 +153,41 @@ export class WebViewMenuTests {
   }
 
   @TestMethod
+  public async givesAFieldInAFrameItsFocusBackOnceTheMenuIsLeftAndOnlyForThePersonsLastMenuThere(): Promise<void> {
+    const runAsync = async (isEditable: boolean, change: (menu: WebViewMenu, contents: FakeWebViewContents, frame: FakeWebViewMenuFrame) => void,
+      answer: boolean = true, number: number = 1): Promise<string> => {
+      const menu = new WebViewMenu(new FakeWebViewSession(), false, WebViewMenuTests.neverAsync);
+      const contents = new FakeWebViewContents(1);
+      const page = new FakeWebViewMenuFrame(1, 1);
+      const frame = new FakeWebViewMenuFrame(1, 3, page);
+      contents.focusedFrame = page;
+      menu.show(WebViewMenuParamsFixture.create({ frame, isEditable }));
+      frame.onScript = () => Promise.resolve(answer);
+      change(menu, contents, frame);
+      const isBack = await menu.returnFocusAsync(contents, number);
+      return `${String(isBack)} ${frame.scripts.filter(t => t.includes("preventScroll")).length}`;
+    };
+
+    const answers = [
+      await runAsync(true, () => undefined),
+      await runAsync(true, () => undefined, false),
+      await runAsync(false, () => undefined),
+      await runAsync(true, () => undefined, true, 2),
+      await runAsync(true, menu => menu.clear()),
+      await runAsync(true, menu => menu.noteAgentInput()),
+      await runAsync(true, (_menu, _contents, frame) => frame.moveTo(1, 5)),
+      await runAsync(true, (_menu, contents, frame) => {
+        contents.focusedFrame = frame;
+      }),
+      await runAsync(true, (_menu, contents) => {
+        contents.focusedFrame = null;
+      })
+    ];
+
+    Assert.areEqual("true 1,false 1,false 0,false 0,false 0,false 0,false 0,false 0,false 0", answers.join(","));
+  }
+
+  @TestMethod
   public async answersFalseWhenTheMenusFrameNeverAnswersAndStopsWaitingOnceItDoes(): Promise<void> {
     const waits: string[] = [];
     const signals: AbortSignal[] = [];

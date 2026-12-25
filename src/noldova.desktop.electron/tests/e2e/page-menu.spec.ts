@@ -89,6 +89,30 @@ test.describe("page menus", () => {
     }
   });
 
+  test("after Escape typing goes on in the menu's field, in the page and in a frame of its own or another site", async ({ mainProcess }) => {
+    await using menus = await WebViewMenuFixture.openAsync(mainProcess);
+    await menus.readAsync("document.getElementById(\"field\").focus(); document.getElementById(\"field\").select()");
+    await menus.showAsync(162, 12);
+    await menus.closeAsync();
+    await mainProcess.window.keyboard.type("k");
+    await expect.poll(() => menus.readAsync("document.getElementById(\"field\").value")).toBe("k");
+
+    for (const origin of [menus.origin, menus.otherOrigin]) {
+      const frame = await menus.addFrameAsync(origin);
+      await expect(async () => {
+        expect((await menus.askAsync(12, 12, true)).readString("frame")).toBe(frame);
+      }).toPass({ timeout: 20000 });
+      await menus.readAsync("document.getElementById(\"plain\").select()", frame);
+      await menus.showAsync(12, 12);
+      await menus.closeAsync();
+      await expect.poll(() => menus.readFocusAsync()).toBe(frame);
+      await expect.poll(() => menus.readAsync("document.activeElement?.id", frame)).toBe("plain");
+      await mainProcess.window.keyboard.type("k");
+
+      await expect.poll(() => menus.readAsync("document.getElementById(\"plain\").value", frame)).toBe("k");
+    }
+  });
+
   test("an agent's right click opens no menu, and an open one closes once an agent takes the page", async ({ mainProcess }) => {
     const window = mainProcess.window;
     await using menus = await WebViewMenuFixture.openAsync(mainProcess);

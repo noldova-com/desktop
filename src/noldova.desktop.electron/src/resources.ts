@@ -115,6 +115,7 @@ export class Resources {
   public static readonly webViewPermissionSetChannel: string = "desktop:webViewPermissionSet";
   public static readonly webViewPermissionsClearChannel: string = "desktop:webViewPermissionsClear";
   public static readonly webViewMenuActChannel: string = "desktop:webViewMenuAct";
+  public static readonly webViewMenuLeaveChannel: string = "desktop:webViewMenuLeave";
   public static readonly webViewFindChannel: string = "desktop:webViewFind";
   public static readonly webViewZoomMode: string = "isolated";
   public static readonly webViewAutoplayPolicy: "document-user-activation-required" = "document-user-activation-required";
@@ -1498,6 +1499,7 @@ export class Resources {
     webViewFind: Resources.webViewFindChannel,
     webViewFocusRelease: Resources.webViewFocusReleaseChannel,
     webViewMenuAct: Resources.webViewMenuActChannel,
+    webViewMenuLeave: Resources.webViewMenuLeaveChannel,
     webViewPress: Resources.webViewPressChannel,
     webViewInput: Resources.webViewInputChannel,
     webViewNavigate: Resources.webViewNavigateChannel,

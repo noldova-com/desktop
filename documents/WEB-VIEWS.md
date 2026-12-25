@@ -612,6 +612,8 @@ The host also sends the window part a `ContextMenu` event with the `menu`, a `We
     So when a menu opens on a field in a frame, the host has the frame remember that field, and before the edit it focuses that one again, with its selection as it was.
     For a menu on no field, it focuses only the frame.
     It then checks the menu's frames and the focus again, and only then runs the edit.
+  - When a menu on such a field closes, with Escape or a row, and the view gets the focus back, the host gives that field its focus again, by the menu's number, so typing goes on there.
+    It leaves the focus alone when the person pressed in the page to close the menu, once an agent has sent input to the view since the person asked for it, and once the menu's actions have ended.
   - Whatever is uncertain answers false and edits nothing: a field that is gone, has become read-only, disabled or another type since, such as a password field, or whose selection changed as it got the focus, one inside a shadow root in a frame, and a frame whose whole document is editable through `designMode` or its `<html>` element.
     The same goes for a field the frame was too busy to remember within 1 second, never replaced by an earlier menu's field, and for a frame whose page doesn't answer within 1 second; it then leaves the focus alone, however late it gets to it.
   - A stated limit: the edit goes to the process that shows the menu's frame, so it never reaches another process's page, but a page can still move the focus to another field, or to another frame of the same process, before its process takes the edit.

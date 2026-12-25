@@ -145,6 +145,16 @@ export class WebViewMenu {
     }
   }
 
+  public async returnFocusAsync(guest: IWebViewContents, number: unknown): Promise<boolean> {
+    const shown = this.shown;
+    const own = this.documents.slice(0, 1);
+    if (Object.isNull(shown) || shown.number !== number || !shown.isEditable || this.hasAgentInput || !this.documents.every(t => t.isCurrent))
+      return false;
+    if (WebViewMenu.isFocusIn(guest, own) || !WebViewMenu.isFocusIn(guest, this.documents.slice(-1)))
+      return false;
+    return await this.focusFieldAsync(own, true);
+  }
+
   private noteAsk(isRelayed: boolean): void {
     this.hasAgentInput = isRelayed;
   }

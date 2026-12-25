@@ -280,6 +280,33 @@ describe("PageMenuComponent", () => {
     expect([early, calls, focused, menu()]).toEqual([0, [`notes ${handle.id} 1 ReplaceMisspelling world`], [true], null]);
   });
 
+  it("asks for the focus back in the menu's field once the menu closes, unless the page was pressed or the focus went elsewhere", async () => {
+    const left = (): readonly string[] => bridge.webViewCalls.filter(t => t.startsWith("leave"));
+    const field: JsonObject = { isEditable: true, actions: ["Paste"] };
+    const closeAsync = async (): Promise<void> => {
+      document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true }));
+      await settledAsync();
+    };
+    await askAsync({ ...field, isKeyboard: true });
+    const early = left();
+    await closeAsync();
+    const closed = [left(), menu()];
+    await askAsync({ isKeyboard: true });
+    await closeAsync();
+    await askAsync(field);
+    const watch = Number(bridge.webViewCalls.filter(t => t.startsWith("dismissal")).at(-1)?.split(" ").at(-1));
+    bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: "Dismissed", dismissal: { watch, reason: "Click" } });
+    await settledAsync();
+    const pressedPage = menu();
+    const pages = TestBed.inject(PageMenuService);
+    const shown = pages.shown();
+    handle.guest.blur();
+    await (Object.isNull(shown) ? Promise.reject(new Error("no menu")) : pages.leaveAsync(shown));
+
+    expect([early, closed, pressedPage]).toEqual([[], [[`leave menu notes ${handle.id} 1`], null], null]);
+    expect(left()).toEqual([`leave menu notes ${handle.id} 1`]);
+  });
+
   it("copies an address with the press of its row", async () => {
     await askAsync();
     const before = [...bridge.copied];
