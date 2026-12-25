@@ -4019,19 +4019,19 @@ export class WebViewHostTests {
     const contents = WebViewHostTests.view(electron, 0).contents;
     const other = WebViewHostTests.view(electron, 1).contents;
     const event = MainProcessStartFixture.trustedEvent("linux");
-    const act = (view: unknown, action: unknown, module: string = "browser", sender: IIpcEvent = event): Promise<unknown> =>
-      Promise.resolve(electron.ipcMain.invoke("desktop:webViewMenuAct", sender, module, view, action));
+    const act = (view: unknown, action: unknown, module: string = "browser", sender: IIpcEvent = event, number: number = 1): Promise<unknown> =>
+      Promise.resolve(electron.ipcMain.invoke("desktop:webViewMenuAct", sender, module, view, number, action));
 
     contents.emit("context-menu", {}, WebViewMenuParamsFixture.create({ linkURL: "https://example.com/next", linkText: "Next" }, { canCopy: true }));
     const answers = [
-      await act("1", "Copy"), await act("2", "Copy"), await act("1", "Inspect"), await act("1", "Copy", "notes"), await act("9", "Copy"), await act(1, "Copy"),
-      await act("1", "Copy", "browser", { ...event, senderFrame: null })
+      await act("2", "Copy"), await act("1", "Inspect"), await act("1", "Copy", "notes"), await act("9", "Copy"), await act(1, "Copy"),
+      await act("1", "Copy", "browser", { ...event, senderFrame: null }), await act("1", "Copy", "browser", event, 2), await act("1", "Copy"), await act("1", "Copy")
     ];
     await setImmediate();
 
-    Assert.areEqual("true,false,false,false,false,false,false", answers.join(","));
+    Assert.areEqual("false,false,false,false,false,false,false,true,false", answers.join(","));
     Assert.areEqual("copy|", `${contents.calls.join(",")}|${other.calls.join(",")}`);
-    Assert.areEqual(JSON.stringify([{ module: "browser", view: "1", kind: "ContextMenu", details: { menu: { x: 40, y: 60, isKeyboard: false,
+    Assert.areEqual(JSON.stringify([{ module: "browser", view: "1", kind: "ContextMenu", details: { menu: { number: 1, x: 40, y: 60, isKeyboard: false,
       page: "https://example.com/", link: "https://example.com/next", linkText: "Next", selection: "", isEditable: false,
       suggestions: [], actions: ["Copy"] } } }]),
       JSON.stringify(WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "ContextMenu")));
@@ -4050,7 +4050,7 @@ export class WebViewHostTests {
     const guest = electron.webViews.createGuest(MainProcessStartFixture.firstWindow(electron).webContents.id, WebViewHostTests.PARTITION);
     await WebViewHostTests.attachAsync(electron, opened, guest.contents.id);
     guest.contents.emit("context-menu", {}, WebViewMenuParamsFixture.create());
-    const inspected = await electron.ipcMain.invoke("desktop:webViewMenuAct", event, "browser", opened, "Inspect");
+    const inspected = await electron.ipcMain.invoke("desktop:webViewMenuAct", event, "browser", opened, 1, "Inspect");
 
     Assert.isNull(refused);
     Assert.areEqual(true, inspected);

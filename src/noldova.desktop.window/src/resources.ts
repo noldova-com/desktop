@@ -11,11 +11,12 @@ import type { ConnectedPosition } from "@angular/cdk/overlay";
 
 import "@noldova/context.core";
 import { DockingDirection, type IconName, OverlaySide } from "@noldova/ui.components.angular";
-import { EditAction, ModuleState, NotificationSeverity } from "@noldova/desktop.protocol";
+import { EditAction, ModuleState, NotificationSeverity, WebViewMenuAction } from "@noldova/desktop.protocol";
 
 import { BottomDockSpan } from "./app/enums/bottom-dock-span.js";
 import { ClockChoice } from "./app/enums/clock-choice.js";
 import { DockSide } from "./app/enums/dock-side.js";
+import { PageAddress } from "./app/enums/page-address.js";
 import { PanelEdge } from "./app/enums/panel-edge.js";
 import { SplitAxis } from "./app/enums/split-axis.js";
 import { ToolbarMove } from "./app/enums/toolbar-move.js";
@@ -865,6 +866,100 @@ export class Resources {
   public static readonly copyAsMarkdownGlyph: IconName = "markdown_copy";
   public static readonly selectionLineSlack: number = 4;
   public static readonly menuSelector: string = "[role='menu']";
+  public static readonly pageMenu: string = "desktop.page";
+  public static readonly pageMenuTitle: string = "Page";
+  public static readonly pageLinkGroup: string = "desktop.pageLink";
+  public static readonly pagePictureGroup: string = "desktop.pagePicture";
+  public static readonly pageMediaGroup: string = "desktop.pageMedia";
+  public static readonly pageMediaAddressGroup: string = "desktop.pageMediaAddress";
+  public static readonly pageSpellingGroup: string = "desktop.pageSpelling";
+  public static readonly pageEditingGroup: string = "desktop.pageEditing";
+  public static readonly pageAddressGroup: string = "desktop.pageAddress";
+  public static readonly replacePageWordCommand: string = "desktop.replacePageWord";
+  public static readonly addPageWordCommand: string = "desktop.addPageWord";
+  public static readonly pageActionCommands: ReadonlyMap<WebViewMenuAction, string> = new Map([
+    [WebViewMenuAction.Cut, "desktop.cutInPage"],
+    [WebViewMenuAction.Copy, "desktop.copyInPage"],
+    [WebViewMenuAction.Paste, "desktop.pasteInPage"],
+    [WebViewMenuAction.PasteAndMatchStyle, "desktop.pastePlainInPage"],
+    [WebViewMenuAction.SelectAll, "desktop.selectAllInPage"],
+    [WebViewMenuAction.CopyImage, "desktop.copyPicture"],
+    [WebViewMenuAction.PlayMedia, "desktop.playMedia"],
+    [WebViewMenuAction.PauseMedia, "desktop.pauseMedia"],
+    [WebViewMenuAction.MuteMedia, "desktop.muteMedia"],
+    [WebViewMenuAction.UnmuteMedia, "desktop.unmuteMedia"],
+    [WebViewMenuAction.LoopMedia, "desktop.loopMedia"],
+    [WebViewMenuAction.StopLoopingMedia, "desktop.stopLoopingMedia"],
+    [WebViewMenuAction.ShowMediaControls, "desktop.showMediaControls"],
+    [WebViewMenuAction.HideMediaControls, "desktop.hideMediaControls"],
+    [WebViewMenuAction.ReplaceMisspelling, Resources.replacePageWordCommand],
+    [WebViewMenuAction.AddToDictionary, Resources.addPageWordCommand]
+  ]);
+  public static readonly pageActionTitles: ReadonlyMap<WebViewMenuAction, string> = new Map([
+    [WebViewMenuAction.Cut, "Cut"],
+    [WebViewMenuAction.Copy, "Copy"],
+    [WebViewMenuAction.Paste, "Paste"],
+    [WebViewMenuAction.PasteAndMatchStyle, "Paste as plain text"],
+    [WebViewMenuAction.SelectAll, "Select all"],
+    [WebViewMenuAction.CopyImage, "Copy picture"],
+    [WebViewMenuAction.PlayMedia, "Play"],
+    [WebViewMenuAction.PauseMedia, "Pause"],
+    [WebViewMenuAction.MuteMedia, "Mute"],
+    [WebViewMenuAction.UnmuteMedia, "Unmute"],
+    [WebViewMenuAction.LoopMedia, "Loop"],
+    [WebViewMenuAction.StopLoopingMedia, "Stop looping"],
+    [WebViewMenuAction.ShowMediaControls, "Show controls"],
+    [WebViewMenuAction.HideMediaControls, "Hide controls"],
+    [WebViewMenuAction.ReplaceMisspelling, Resources.replaceMisspellingTitle],
+    [WebViewMenuAction.AddToDictionary, Resources.addToDictionaryTitle]
+  ]);
+  public static readonly pageActionGlyphs: ReadonlyMap<WebViewMenuAction, IconName> = new Map<WebViewMenuAction, IconName>([
+    [WebViewMenuAction.Cut, "content_cut"],
+    [WebViewMenuAction.Copy, "content_copy"],
+    [WebViewMenuAction.Paste, "content_paste"],
+    [WebViewMenuAction.PasteAndMatchStyle, "content_paste_go"],
+    [WebViewMenuAction.SelectAll, "select_all"],
+    [WebViewMenuAction.CopyImage, "image"],
+    [WebViewMenuAction.PlayMedia, "play_arrow"],
+    [WebViewMenuAction.PauseMedia, "pause"],
+    [WebViewMenuAction.MuteMedia, "volume_off"],
+    [WebViewMenuAction.UnmuteMedia, "volume_up"],
+    [WebViewMenuAction.LoopMedia, "repeat"],
+    [WebViewMenuAction.StopLoopingMedia, "repeat_on"],
+    [WebViewMenuAction.ShowMediaControls, "visibility"],
+    [WebViewMenuAction.HideMediaControls, "visibility_off"],
+    [WebViewMenuAction.AddToDictionary, Resources.addToDictionaryGlyph]
+  ]);
+  public static readonly pageFieldActions: readonly WebViewMenuAction[] = [WebViewMenuAction.Cut, WebViewMenuAction.Paste, WebViewMenuAction.PasteAndMatchStyle, WebViewMenuAction.SelectAll];
+  public static readonly pageEditActions: readonly WebViewMenuAction[] = [
+    WebViewMenuAction.Cut, WebViewMenuAction.Copy, WebViewMenuAction.Paste, WebViewMenuAction.PasteAndMatchStyle, WebViewMenuAction.SelectAll
+  ];
+  public static readonly pageMediaActions: readonly WebViewMenuAction[] = [
+    WebViewMenuAction.PlayMedia, WebViewMenuAction.PauseMedia, WebViewMenuAction.MuteMedia, WebViewMenuAction.UnmuteMedia,
+    WebViewMenuAction.LoopMedia, WebViewMenuAction.StopLoopingMedia, WebViewMenuAction.ShowMediaControls, WebViewMenuAction.HideMediaControls
+  ];
+  public static readonly pageAddressCommands: Readonly<Record<PageAddress, string>> = {
+    [PageAddress.Link]: "desktop.copyLinkAddress",
+    [PageAddress.Picture]: "desktop.copyPictureAddress",
+    [PageAddress.Video]: "desktop.copyVideoAddress",
+    [PageAddress.Sound]: "desktop.copySoundAddress",
+    [PageAddress.Page]: "desktop.copyPageAddress"
+  };
+  public static readonly pageAddressTitles: Readonly<Record<PageAddress, string>> = {
+    [PageAddress.Link]: "Copy link address",
+    [PageAddress.Picture]: "Copy picture address",
+    [PageAddress.Video]: "Copy video address",
+    [PageAddress.Sound]: "Copy sound address",
+    [PageAddress.Page]: "Copy page address"
+  };
+  public static readonly pageAddressGlyph: IconName = "link";
+  public static readonly linkArgument: string = "link";
+  public static readonly mediaArgument: string = "media";
+  public static readonly mediaAddressArgument: string = "mediaAddress";
+  public static readonly selectionArgument: string = "selection";
+  public static readonly isEditableArgument: string = "isEditable";
+  public static readonly menuNumberArgument: string = "menuNumber";
+  public static readonly menuField: string = "menu";
   public static readonly lengthArgument: string = "length";
   public static readonly markdownArgument: string = "markdown";
   public static readonly urlArgument: string = "url";

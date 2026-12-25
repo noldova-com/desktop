@@ -7,10 +7,11 @@
  */
 
 import "@noldova/context.core";
-import { EditAction } from "@noldova/desktop.protocol";
+import { EditAction, WebViewMenuAction } from "@noldova/desktop.protocol";
 
 import { BottomDockSpan } from "../enums/bottom-dock-span.js";
 import { DockSide } from "../enums/dock-side.js";
+import { PageAddress } from "../enums/page-address.js";
 import { PanelEdge } from "../enums/panel-edge.js";
 import { ToolbarMove } from "../enums/toolbar-move.js";
 import { MenuDeclarations } from "./menu-declarations.js";
@@ -31,6 +32,7 @@ export class ShellMenus {
     new MenuPlace(Resources.fieldMenu, Resources.fieldMenuTitle, false),
     new MenuPlace(Resources.linkMenu, Resources.linkMenuTitle, false),
     new MenuPlace(Resources.selectionMenu, Resources.selectionMenuTitle, false),
+    new MenuPlace(Resources.pageMenu, Resources.pageMenuTitle, false),
     new MenuPlace(Resources.tabMoveToMenu, Resources.moveToLabel, false, Resources.moveToGlyph),
     new MenuPlace(Resources.tabSplitMenu, Resources.splitLabel, false, Resources.splitGlyph),
     new MenuPlace(Resources.tabDockMenu, Resources.dockLabel, false, Resources.dockGlyph),
@@ -92,6 +94,19 @@ export class ShellMenus {
     ]),
     new MenuGroup(Resources.selectionCopyGroup, Resources.selectionMenu, false,
       [MenuItem.ofCommand(Resources.editCommands[EditAction.Copy]), MenuItem.ofCommand(Resources.copyAsMarkdownCommand)]),
+    new MenuGroup(Resources.pageLinkGroup, Resources.pageMenu, false, [MenuItem.ofCommand(Resources.pageAddressCommands[PageAddress.Link])]),
+    new MenuGroup(Resources.pagePictureGroup, Resources.pageMenu, false, [
+      ...ShellMenus.pageItems([WebViewMenuAction.CopyImage]),
+      MenuItem.ofCommand(Resources.pageAddressCommands[PageAddress.Picture])
+    ]),
+    new MenuGroup(Resources.pageMediaGroup, Resources.pageMenu, false, ShellMenus.pageItems(Resources.pageMediaActions)),
+    new MenuGroup(Resources.pageMediaAddressGroup, Resources.pageMenu, false, [
+      MenuItem.ofCommand(Resources.pageAddressCommands[PageAddress.Video]),
+      MenuItem.ofCommand(Resources.pageAddressCommands[PageAddress.Sound])
+    ]),
+    MenuGroup.dynamic(Resources.pageSpellingGroup, Resources.pageMenu, false),
+    new MenuGroup(Resources.pageEditingGroup, Resources.pageMenu, false, ShellMenus.pageItems(Resources.pageEditActions)),
+    new MenuGroup(Resources.pageAddressGroup, Resources.pageMenu, false, [MenuItem.ofCommand(Resources.pageAddressCommands[PageAddress.Page])]),
     MenuGroup.dynamic(Resources.tabToolbarsGroup, Resources.tabMenu, false),
     new MenuGroup(Resources.tabCloseGroup, Resources.tabMenu, false, [
       MenuItem.ofCommand(Resources.closeTabCommand, {}, Resources.closeTabLabel),
@@ -122,6 +137,10 @@ export class ShellMenus {
     const groups = ShellMenus.of(isMac).groups;
     const shown = new Set(ShellMenus.commandsOf(groups.filter(t => !hidden.includes(t.name))));
     return new Set(ShellMenus.commandsOf(groups.filter(t => hidden.includes(t.name))).filter(t => !shown.has(t)));
+  }
+
+  private static pageItems(actions: readonly WebViewMenuAction[]): readonly MenuItem[] {
+    return [...Resources.pageActionCommands].filter(([action]) => actions.includes(action)).map(([, command]) => MenuItem.ofCommand(command));
   }
 
   private static commandsOf(groups: readonly MenuGroup[]): readonly string[] {

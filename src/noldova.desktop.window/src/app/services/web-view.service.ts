@@ -12,7 +12,7 @@ import { ApplicationRef, DestroyRef, ErrorHandler, Injectable, Injector, type Si
 import { nameof } from "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import {
-  WebViewAction, WebViewDownload, type WebViewDownloadRules, type WebViewDownloads, type WebViewEvent, WebViewEventKind, type WebViewNavigation, type WebViewPane,
+  WebViewAction, WebViewContextMenu, WebViewDownload, type WebViewDownloadRules, type WebViewDownloads, type WebViewEvent, WebViewEventKind, type WebViewNavigation, type WebViewPane,
   WebViewPermissionAnswer
 } from "@noldova/desktop.protocol";
 
@@ -34,6 +34,7 @@ import { CommandService } from "./command.service.js";
 import { LayoutService } from "./layout.service.js";
 import { LiveViewService } from "./live-view.service.js";
 import { MenuBarService } from "./menu-bar.service.js";
+import { PageMenuService } from "./page-menu.service.js";
 import { PaneKeysService } from "./pane-keys.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { TabDragService } from "./tab-drag.service.js";
@@ -51,6 +52,7 @@ export class WebViewService {
   private readonly handles: Map<string, WebViewHandle> = new Map();
   private readonly downloadListeners: Map<string, Set<(download: WebViewDownload) => void>> = new Map();
   private readonly paneKeys: PaneKeysService = inject(PaneKeysService);
+  private readonly pageMenus: PageMenuService = inject(PageMenuService);
   private readonly pressing: Map<number, WebViewHandle> = new Map();
   private shownTabs: ReadonlySet<string> = new Set();
   private isDragging: boolean = false;
@@ -304,6 +306,8 @@ export class WebViewService {
     catch (error) {
       this.errors.handleError(error);
     }
+    if (event.kind === WebViewEventKind.ContextMenu && !handle.isClosed)
+      this.pageMenus.show(handle, WebViewContextMenu.fromJson(event.details[Resources.menuField]));
     if (event.kind === WebViewEventKind.Controlled)
       this.control(handle, event.details[Resources.isControlledField] === true);
     if (event.kind === WebViewEventKind.Closed)
@@ -336,6 +340,10 @@ export class WebViewService {
     if (input.kind === WebViewInputKind.SitesLeft) {
       handle.sitesNotice?.close();
       this.apply(handle);
+      return;
+    }
+    if (input.kind === WebViewInputKind.MenuEnded) {
+      this.pageMenus.end(handle);
       return;
     }
     if (input.kind === WebViewInputKind.Refocus) {
@@ -574,6 +582,7 @@ export class WebViewService {
   private remove(handle: WebViewHandle): void {
     this.handles.delete(handle.id);
     this.paneKeys.remove(handle.id);
+    this.pageMenus.end(handle);
     handle.layer?.close();
     handle.sitesNotice?.close();
     handle.frame.remove();

@@ -698,6 +698,7 @@ export class Resources {
   public static readonly inputSitesHeldKind: string = "SitesHeld";
   public static readonly offersDebianPackageField: string = "offersDebianPackage";
   public static readonly inputSitesLeftKind: string = "SitesLeft";
+  public static readonly inputMenuEndedKind: string = "MenuEnded";
   public static readonly clickDismissal: string = "Click";
   public static readonly escapeDismissal: string = "Escape";
   public static readonly navigationDismissal: string = "Navigation";
@@ -1205,6 +1206,10 @@ export class Resources {
   public static readonly isKeyboardField: string = "isKeyboard";
   public static readonly wordField: string = "word";
   public static readonly suggestionsField: string = "suggestions";
+  public static readonly contextMenuKey: string = "ContextMenu";
+  public static readonly menuFunctionKey: string = "F10";
+  public static readonly secondaryMouseButton: string = "right";
+  public static readonly controlModifiers: readonly string[] = ["control", "ctrl"];
   public static readonly keyboardMenuSource: string = "keyboard";
   public static readonly mouseMenuSource: string = "mouse";
   public static readonly passwordControl: string = "input-password";

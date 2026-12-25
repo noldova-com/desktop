@@ -308,8 +308,8 @@ export class WebViewHost {
     return Object.isNull(open) || Object.isUndefined(move) ? null : open.actAsync(move, open.personPolicy);
   }
 
-  public async actOnMenuAsync(windowId: number, module: unknown, view: unknown, action: unknown, suggestion: unknown): Promise<boolean> {
-    return await this.find(windowId, module, view)?.actOnMenuAsync(action, suggestion) ?? false;
+  public async actOnMenuAsync(windowId: number, module: unknown, view: unknown, number: unknown, action: unknown, suggestion: unknown): Promise<boolean> {
+    return await this.find(windowId, module, view)?.actOnMenuAsync(number, action, suggestion) ?? false;
   }
 
   public zoom(windowId: number, module: unknown, view: unknown, change: unknown): number | null {

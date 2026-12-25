@@ -35,12 +35,12 @@ export class WebViewMenuTests {
       isEditable: true, misspelledWord: "wrold", dictionarySuggestions: ["world", "wold"], selectionText: "wrold", menuSourceType: "keyboard"
     }, { canCopy: true, canPaste: true })).toJson();
 
-    Assert.areEqual(JSON.stringify({ x: 40, y: 60, isKeyboard: false, page: "https://example.com/", link: "https://example.com/next", linkText: "Next",
+    Assert.areEqual(JSON.stringify({ number: 1, x: 40, y: 60, isKeyboard: false, page: "https://example.com/", link: "https://example.com/next", linkText: "Next",
       selection: "", isEditable: false, suggestions: [], actions: [] }), JSON.stringify(link));
-    Assert.areEqual(JSON.stringify({ x: 40, y: 60, isKeyboard: false, page: "https://example.com/", frame: "https://example.com/frame", linkText: "",
+    Assert.areEqual(JSON.stringify({ number: 2, x: 40, y: 60, isKeyboard: false, page: "https://example.com/", frame: "https://example.com/frame", linkText: "",
       media: "Image", mediaAddress: "https://example.com/a.png", selection: "", isEditable: false, suggestions: [],
       actions: ["CopyImage"] }), JSON.stringify(image));
-    Assert.areEqual(JSON.stringify({ x: 40, y: 60, isKeyboard: true, page: "https://example.com/", linkText: "", selection: "wrold", isEditable: true,
+    Assert.areEqual(JSON.stringify({ number: 3, x: 40, y: 60, isKeyboard: true, page: "https://example.com/", linkText: "", selection: "wrold", isEditable: true,
       word: "wrold", suggestions: ["world", "wold"], actions: ["Copy", "Paste", "ReplaceMisspelling", "AddToDictionary"] }), JSON.stringify(field));
   }
 
@@ -94,13 +94,16 @@ export class WebViewMenuTests {
       const menu = new WebViewMenu(new FakeWebViewSession(), false, WebViewMenuTests.neverAsync);
       const contents = new FakeWebViewContents(1);
       const frame = new FakeWebViewMenuFrame(1, 3, new FakeWebViewMenuFrame(1, 2, new FakeWebViewMenuFrame(1, 1)));
-      const shown = menu.show(WebViewMenuParamsFixture.create({ frame, misspelledWord: "wrold", dictionarySuggestions: ["world"] },
-        { canUndo: true, canRedo: true, canCut: true, canCopy: true, canPaste: true, canDelete: true, canSelectAll: true, canEditRichly: true }));
+      const params = WebViewMenuParamsFixture.create({ frame, isEditable: true, misspelledWord: "wrold", dictionarySuggestions: ["world"] },
+        { canUndo: true, canRedo: true, canCut: true, canCopy: true, canPaste: true, canDelete: true, canSelectAll: true, canEditRichly: true });
+      const actions = menu.show(params).actions;
       contents.focusedFrame = place;
 
-      const ran = await Promise.all(shown.actions.filter(t => t !== WebViewMenuAction.AddToDictionary).map(t => menu.actAsync(contents, t, "world")));
+      const ran: boolean[] = [];
+      for (const action of actions.filter(t => t !== WebViewMenuAction.AddToDictionary))
+        ran.push(await menu.actAsync(contents, menu.show(params).number, action, "world"));
 
-      answers.push(`${ran.filter(t => t).length} of ${ran.length}, ${contents.calls.length}, ${frame.scripts.length}`);
+      answers.push(`${ran.filter(t => t).length} of ${ran.length}, ${contents.calls.length}, ${frame.scripts.filter(t => t.includes("preventScroll")).length}`);
     }
 
     Assert.areEqual("9 of 9, 9, 0|0 of 9, 0, 0|0 of 9, 0, 0|0 of 9, 0, 0|0 of 9, 0, 0", answers.join("|"));
@@ -116,13 +119,13 @@ export class WebViewMenuTests {
       const page = new FakeWebViewMenuFrame(1, 1);
       const frame = new FakeWebViewMenuFrame(1, 3, page);
       contents.focusedFrame = page;
-      menu.show(WebViewMenuParamsFixture.create({ frame, isEditable }, { canPaste: true }));
+      const { number } = menu.show(WebViewMenuParamsFixture.create({ frame, isEditable }, { canCopy: true }));
       frame.onScript = () => {
         contents.focusedFrame = frame;
         change(menu, contents, frame);
         return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
       };
-      const hasRun = await menu.actAsync(contents, WebViewMenuAction.Paste, undefined);
+      const hasRun = await menu.actAsync(contents, number, isEditable ? WebViewMenuAction.Paste : WebViewMenuAction.Copy, undefined);
       return `${String(hasRun)} ${contents.calls.length} ${frame.scripts.length}`;
     };
 
@@ -142,10 +145,11 @@ export class WebViewMenuTests {
       await runAsync(true, true, menu => {
         menu.show(WebViewMenuParamsFixture.create({}, { canPaste: true }));
       }),
-      await runAsync(true, true, (_menu, _contents, frame) => frame.moveTo(1, 5))
+      await runAsync(true, true, (_menu, _contents, frame) => frame.moveTo(1, 5)),
+      await runAsync(true, true, menu => menu.noteAgentInput())
     ];
 
-    Assert.areEqual("true 1 2,true 1 1,false 0 1,false 0 2,false 0 2,false 0 2,false 0 2,false 0 2,false 0 2,false 0 2", answers.join(","));
+    Assert.areEqual("true 1 2,true 1 1,false 0 1,false 0 2,false 0 2,false 0 2,false 0 2,false 0 2,false 0 2,false 0 2,false 0 2", answers.join(","));
   }
 
   @TestMethod
@@ -162,12 +166,12 @@ export class WebViewMenuTests {
       const page = new FakeWebViewMenuFrame(1, 1);
       const frame = new FakeWebViewMenuFrame(1, 3, page);
       contents.focusedFrame = page;
-      menu.show(WebViewMenuParamsFixture.create({ frame, isEditable: true }, { canPaste: true }));
+      const { number } = menu.show(WebViewMenuParamsFixture.create({ frame, isEditable: true }, { canPaste: true }));
       frame.onScript = () => {
         contents.focusedFrame = frame;
         return answer;
       };
-      return await menu.actAsync(contents, WebViewMenuAction.Paste, undefined);
+      return await menu.actAsync(contents, number, WebViewMenuAction.Paste, undefined);
     };
 
     const late = await runAsync(() => Promise.resolve(), new Promise(() => undefined));
@@ -191,9 +195,9 @@ export class WebViewMenuTests {
     menu.show(WebViewMenuParamsFixture.create({ frame: page, isEditable: true }));
     menu.show(WebViewMenuParamsFixture.create({ frame }));
     const before = page.scripts.length + frame.scripts.length;
-    menu.show(WebViewMenuParamsFixture.create({ frame, isEditable: true, formControlType: "input-text" }, { canPaste: true }));
+    const { number } = menu.show(WebViewMenuParamsFixture.create({ frame, isEditable: true, formControlType: "input-text" }, { canPaste: true }));
     time = 9_000;
-    await menu.actAsync(contents, WebViewMenuAction.Paste, undefined);
+    await menu.actAsync(contents, number, WebViewMenuAction.Paste, undefined);
 
     Assert.areEqual(0, before);
     const expected = [Resources.formatMenuFieldScript(3, "input-text", 6_000), Resources.formatMenuFocusScript(3, true, 10_000)];
@@ -201,16 +205,18 @@ export class WebViewMenuTests {
   }
 
   @TestMethod
-  public offersTheEditsTheEngineCanDoAndInspectingOnlyWhereItIsAllowed(): void {
+  public offersTheEditsTheEngineCanDoAPasteInEveryFieldAloneAndInspectingOnlyWhereItIsAllowed(): void {
     const all = { canUndo: true, canRedo: true, canCut: true, canCopy: true, canPaste: true, canDelete: true, canSelectAll: true, canEditRichly: true };
     const menu = new WebViewMenu(new FakeWebViewSession(), true, WebViewMenuTests.neverAsync);
 
-    const every = menu.show(WebViewMenuParamsFixture.create({}, all)).actions.join(",");
+    const every = menu.show(WebViewMenuParamsFixture.create({ isEditable: true }, all)).actions.join(",");
     const rich = menu.show(WebViewMenuParamsFixture.create({}, { canEditRichly: true })).actions.join(",");
+    const empty = menu.show(WebViewMenuParamsFixture.create({ isEditable: true })).actions.join(",");
+    const beside = menu.show(WebViewMenuParamsFixture.create({}, { canPaste: true, canEditRichly: true })).actions.join(",");
     const phrase = menu.show(WebViewMenuParamsFixture.create({ misspelledWord: "two words" })).actions.join(",");
 
     Assert.areEqual("Undo,Redo,Cut,Copy,Paste,PasteAndMatchStyle,Delete,SelectAll,Inspect", every);
-    Assert.areEqual("Inspect|Inspect", `${rich}|${phrase}`);
+    Assert.areEqual("Inspect|Paste,Inspect|Inspect|Inspect", `${rich}|${empty}|${beside}|${phrase}`);
   }
 
   @TestMethod
@@ -238,10 +244,12 @@ export class WebViewMenuTests {
   public async runsEachEditOnThePage(): Promise<void> {
     const menu = new WebViewMenu(new FakeWebViewSession(), false, WebViewMenuTests.neverAsync);
     const contents = new FakeWebViewContents(1);
-    const shown = menu.show(WebViewMenuParamsFixture.create({},
-      { canUndo: true, canRedo: true, canCut: true, canCopy: true, canPaste: true, canDelete: true, canSelectAll: true, canEditRichly: true }));
+    const params = WebViewMenuParamsFixture.create({ isEditable: true },
+      { canUndo: true, canRedo: true, canCut: true, canCopy: true, canPaste: true, canDelete: true, canSelectAll: true, canEditRichly: true });
 
-    const answers = await Promise.all(shown.actions.map(t => menu.actAsync(contents, t, undefined)));
+    const answers: boolean[] = [];
+    for (const action of menu.show(params).actions)
+      answers.push(await menu.actAsync(contents, menu.show(params).number, action, undefined));
 
     Assert.areEqual("undo,redo,cut,copy,paste,pasteAndMatchStyle,delete,selectAll", contents.calls.join(","));
     Assert.isTrue(answers.length === 8 && answers.every(t => t));
@@ -252,16 +260,17 @@ export class WebViewMenuTests {
     const session = new FakeWebViewSession();
     const menu = new WebViewMenu(session, false, WebViewMenuTests.neverAsync);
     const contents = new FakeWebViewContents(1);
-    menu.show(WebViewMenuParamsFixture.create({ isEditable: true, misspelledWord: "wrold", dictionarySuggestions: ["world"] }));
+    const act = (action: WebViewMenuAction, suggestion?: string): Promise<boolean> => menu.actAsync(contents,
+      menu.show(WebViewMenuParamsFixture.create({ isEditable: true, misspelledWord: "wrold", dictionarySuggestions: ["world"] })).number, action, suggestion);
 
     const answers = [
-      await menu.actAsync(contents, WebViewMenuAction.ReplaceMisspelling, "world"),
-      await menu.actAsync(contents, WebViewMenuAction.ReplaceMisspelling, "other"),
-      await menu.actAsync(contents, WebViewMenuAction.ReplaceMisspelling, undefined),
-      await menu.actAsync(contents, WebViewMenuAction.AddToDictionary, undefined)
+      await act(WebViewMenuAction.ReplaceMisspelling, "world"),
+      await act(WebViewMenuAction.ReplaceMisspelling, "other"),
+      await act(WebViewMenuAction.ReplaceMisspelling),
+      await act(WebViewMenuAction.AddToDictionary)
     ];
     session.takesWords = false;
-    answers.push(await menu.actAsync(contents, WebViewMenuAction.AddToDictionary, undefined));
+    answers.push(await act(WebViewMenuAction.AddToDictionary));
 
     Assert.areEqual("true,false,false,true,false", answers.join(","));
     Assert.areEqual("replaceMisspelling world", contents.calls.join(","));
@@ -274,19 +283,23 @@ export class WebViewMenuTests {
     const contents = new FakeWebViewContents(1);
     contents.zoomFactor = 2;
     contents.onIsolated = () => Promise.resolve(true);
-    menu.notePress({ type: "mouseDown", x: 40, y: 60 });
-    menu.notePress({ type: "mouseUp", x: 50, y: 70 });
+    const image = WebViewMenuParamsFixture.create({ x: 440, y: 260, mediaType: "image", hasImageContents: true });
+    const video = WebViewMenuParamsFixture.create({ ...WebViewMenuTests.PLAYER, x: 440, y: 260 }, {}, { isPaused: true });
+    menu.notePress({ type: "mouseDown", button: "right", x: 40, y: 60 }, false, false);
+    menu.notePress({ type: "mouseUp", button: "right", x: 50, y: 70 }, false, false);
+    menu.notePress({ type: "mouseDown", button: "left", x: 60, y: 80 }, false, false);
+    menu.notePress({ type: "mouseDown", button: "left", modifiers: ["control"], x: 70, y: 90 }, false, false);
 
-    menu.show(WebViewMenuParamsFixture.create({ x: 440, y: 260, mediaType: "image", hasImageContents: true }));
-    const copied = await menu.actAsync(contents, WebViewMenuAction.CopyImage, undefined);
-    const inspected = await menu.actAsync(contents, WebViewMenuAction.Inspect, undefined);
-    menu.show(WebViewMenuParamsFixture.create({ ...WebViewMenuTests.PLAYER, x: 440, y: 260 }, {}, { isPaused: true }));
-    menu.notePress({ type: "mouseDown", x: 1, y: 2 });
-    const played = await menu.actAsync(contents, WebViewMenuAction.PlayMedia, undefined);
+    const copied = await menu.actAsync(contents, menu.show(image).number, WebViewMenuAction.CopyImage, undefined);
+    const inspected = await menu.actAsync(contents, menu.show(image).number, WebViewMenuAction.Inspect, undefined);
+    const shown = menu.show(video);
+    menu.notePress({ type: "mouseDown", button: "right", x: 1, y: 2 }, false, false);
+    const played = await menu.actAsync(contents, shown.number, WebViewMenuAction.PlayMedia, undefined);
     contents.onIsolated = () => Promise.resolve(false);
-    const gone = await menu.actAsync(contents, WebViewMenuAction.PlayMedia, undefined);
+    menu.notePress({ type: "mouseDown", button: "left", modifiers: ["control"], x: 40, y: 60 }, false, true);
+    const gone = await menu.actAsync(contents, menu.show(video).number, WebViewMenuAction.PlayMedia, undefined);
     contents.onIsolated = () => Promise.reject(new Error("closed"));
-    const failed = await menu.actAsync(contents, WebViewMenuAction.PlayMedia, undefined);
+    const failed = await menu.actAsync(contents, menu.show(video).number, WebViewMenuAction.PlayMedia, undefined);
 
     Assert.areEqual("true,true,true,false,false", [copied, inspected, played, gone, failed].join(","));
     Assert.areEqual("copyImageAt 440 260,inspectElement 440 260", contents.calls.join(","));
@@ -320,10 +333,17 @@ export class WebViewMenuTests {
       const outer = new FakeWebViewMenuFrame(1, 2, page);
       const inner = new FakeWebViewMenuFrame(1, 3, outer);
       const params = { ...WebViewMenuTests.PLAYER, frame: inner, misspelledWord: "wrold" };
-      const shown = menu.show(WebViewMenuParamsFixture.create(params, { canCopy: true }, { isPaused: true }));
-      change(page, outer, inner);
-
-      const ran = await Promise.all(shown.actions.map(t => menu.actAsync(contents, t, undefined)));
+      const ran: boolean[] = [];
+      for (const action of [WebViewMenuAction.Copy, WebViewMenuAction.AddToDictionary, WebViewMenuAction.PlayMedia, WebViewMenuAction.Inspect]) {
+        inner.moveTo(1, 3);
+        outer.moveTo(1, 2);
+        page.moveTo(1, 1);
+        inner.detached = false;
+        outer.destroyed = false;
+        const shown = menu.show(WebViewMenuParamsFixture.create(params, { canCopy: true }, { isPaused: true }));
+        change(page, outer, inner);
+        ran.push(await menu.actAsync(contents, shown.number, action, undefined));
+      }
 
       answers.push(`${ran.filter(t => t).length} ${contents.calls.length + contents.isolated.length + session.spellCalls.length}`);
     }
@@ -345,16 +365,95 @@ export class WebViewMenuTests {
     const menu = new WebViewMenu(new FakeWebViewSession(), false, WebViewMenuTests.neverAsync);
     const contents = new FakeWebViewContents(1);
 
-    const before = await menu.actAsync(contents, WebViewMenuAction.Copy, undefined);
-    menu.show(WebViewMenuParamsFixture.create({}, { canCopy: true }));
+    const before = await menu.actAsync(contents, 1, WebViewMenuAction.Copy, undefined);
+    const { number } = menu.show(WebViewMenuParamsFixture.create({}, { canCopy: true }));
     const refused = [
-      await menu.actAsync(contents, WebViewMenuAction.Inspect, undefined), await menu.actAsync(contents, WebViewMenuAction.Paste, undefined),
-      await menu.actAsync(contents, "copy", undefined)
+      await menu.actAsync(contents, number, WebViewMenuAction.Inspect, undefined), await menu.actAsync(contents, number, WebViewMenuAction.Paste, undefined),
+      await menu.actAsync(contents, number, "copy", undefined)
     ];
     menu.clear();
-    const after = await menu.actAsync(contents, WebViewMenuAction.Copy, undefined);
+    const after = await menu.actAsync(contents, number, WebViewMenuAction.Copy, undefined);
 
     Assert.areEqual("false,false,false,false,false", [before, ...refused, after].join(","));
     Assert.areEqual(0, contents.calls.length);
+  }
+
+  @TestMethod
+  public async runsAnActionOfItsLastMenuAloneAndOnlyOnce(): Promise<void> {
+    const menu = new WebViewMenu(new FakeWebViewSession(), false, WebViewMenuTests.neverAsync);
+    const contents = new FakeWebViewContents(1);
+    const params = WebViewMenuParamsFixture.create({}, { canCopy: true });
+    const old = menu.show(params).number;
+    const last = menu.show(params).number;
+
+    const answers = [
+      await menu.actAsync(contents, old, WebViewMenuAction.Copy, undefined),
+      await menu.actAsync(contents, String(last), WebViewMenuAction.Copy, undefined),
+      await menu.actAsync(contents, last, WebViewMenuAction.Copy, undefined),
+      await menu.actAsync(contents, last, WebViewMenuAction.Copy, undefined)
+    ];
+
+    Assert.areEqual("1,2", `${old},${last}`);
+    Assert.areEqual("false,false,true,false", answers.join(","));
+    Assert.areEqual("copy", contents.calls.join(","));
+  }
+
+  @TestMethod
+  public async tellsThatAnOpenMenuEndedOnceAndNothingForAUsedOne(): Promise<void> {
+    let count = 0;
+    const menu = new WebViewMenu(new FakeWebViewSession(), false, WebViewMenuTests.neverAsync, Date.now, () => {
+      count += 1;
+    });
+    const counts: number[] = [];
+    const clear = (): void => {
+      menu.clear();
+      counts.push(count);
+    };
+
+    clear();
+    menu.show(WebViewMenuParamsFixture.create({}, { canCopy: true }));
+    clear();
+    clear();
+    await menu.actAsync(new FakeWebViewContents(1), menu.show(WebViewMenuParamsFixture.create({}, { canCopy: true })).number, WebViewMenuAction.Copy, undefined);
+    clear();
+
+    Assert.areEqual("0,1,1,1", counts.join(","));
+  }
+
+  @TestMethod
+  public remembersWhoAskedForTheMenuWhateverComesAfter(): void {
+    const menu = new WebViewMenu(new FakeWebViewSession(), false, WebViewMenuTests.neverAsync);
+    const press = (button: string, isRelayed: boolean, isMac: boolean = false, modifiers: readonly string[] = []): void =>
+      menu.notePress({ type: "mouseDown", button, modifiers, x: 1, y: 2 }, isRelayed, isMac);
+    const key = (name: string, shift: boolean, isRelayed: boolean, type: string = "rawKeyDown"): void =>
+      menu.noteKey({ type, key: name, code: name, isAutoRepeat: false, control: false, alt: false, shift, meta: false }, isRelayed);
+    const steps: readonly (() => void)[] = [
+      () => undefined, () => press("right", true), () => key("a", false, false), () => press("left", false), () => press("left", false, false, ["control"]),
+      () => key("F10", false, false), () => key("ContextMenu", false, false, "keyUp"), () => press("left", false, true, ["ctrl"]), () => key("a", false, true),
+      () => press("left", true, true), () => key("F10", true, true), () => key("ContextMenu", false, false), () => menu.noteTouch(true), () => menu.noteTouch(false)
+    ];
+
+    const answers = steps.map(t => {
+      t();
+      return menu.isForPerson ? "person" : "agent";
+    });
+
+    Assert.areEqual("person,agent,agent,agent,agent,agent,agent,person,person,person,agent,person,agent,person", answers.join(","));
+  }
+
+  @TestMethod
+  public async refusesAnEditAloneOnceAnAgentSentInputSinceTheMenuWasAskedFor(): Promise<void> {
+    const menu = new WebViewMenu(new FakeWebViewSession(), true, WebViewMenuTests.neverAsync);
+    const contents = new FakeWebViewContents(1);
+    const actAsync = (action: WebViewMenuAction, isAgentIn: boolean): Promise<boolean> => {
+      menu.notePress({ type: "mouseDown", button: "right", x: 1, y: 2 }, false, false);
+      if (isAgentIn)
+        menu.noteAgentInput();
+      return menu.actAsync(contents, menu.show(WebViewMenuParamsFixture.create({ isEditable: true })).number, action, undefined);
+    };
+
+    const answers = [await actAsync(WebViewMenuAction.Paste, true), await actAsync(WebViewMenuAction.Inspect, true), await actAsync(WebViewMenuAction.Paste, false)];
+
+    Assert.areEqual("false,true,true", answers.join(","));
   }
 }

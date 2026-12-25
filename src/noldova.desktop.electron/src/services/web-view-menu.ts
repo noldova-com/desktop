@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { WebViewContextMenu, WebViewMenuAction, WebViewMenuMedia } from "@noldova/desktop.protocol";
 
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
+import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import type { IWebViewMenuParams } from "../interfaces/i-web-view-menu-params.js";
 import type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-event.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
@@ -36,23 +37,48 @@ export class WebViewMenu {
   private readonly allowsInspect: boolean;
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private readonly clock: () => number;
+  private readonly noteEnd: () => void;
   private count: number = 0;
+  private isUsed: boolean = false;
+  private isAskedByAgent: boolean = false;
+  private hasAgentInput: boolean = false;
   private shown: WebViewContextMenu | null = null;
   private documents: readonly WebViewFrameDocument[] = [];
   private press: IWebViewPointerEvent = WebViewMenu.NO_PRESS;
   private point: IWebViewPointerEvent = WebViewMenu.NO_PRESS;
 
   public constructor(session: IWebViewSession, allowsInspect: boolean, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>,
-    clock: () => number = Date.now) {
+    clock: () => number = Date.now, noteEnd: () => void = () => undefined) {
     this.session = session;
     this.allowsInspect = allowsInspect;
     this.waitAsync = waitAsync;
     this.clock = clock;
+    this.noteEnd = noteEnd;
   }
 
-  public notePress(input: IWebViewPointerEvent): void {
-    if (input.type === Resources.mouseDownType)
-      this.press = input;
+  public get isForPerson(): boolean {
+    return !this.isAskedByAgent;
+  }
+
+  public notePress(input: IWebViewPointerEvent, isRelayed: boolean, isMac: boolean): void {
+    const isControlPress = isMac && input.button === Resources.mainMouseButton && Resources.controlModifiers.some(t => input.modifiers?.includes(t) === true);
+    if (input.type !== Resources.mouseDownType || (input.button !== Resources.secondaryMouseButton && !isControlPress))
+      return;
+    this.press = input;
+    this.noteAsk(isRelayed);
+  }
+
+  public noteTouch(isRelayed: boolean): void {
+    this.noteAsk(isRelayed);
+  }
+
+  public noteKey(input: IWebViewInput, isRelayed: boolean): void {
+    if (Resources.keyDownInputs.includes(input.type) && (input.key === Resources.contextMenuKey || (input.key === Resources.menuFunctionKey && input.shift)))
+      this.noteAsk(isRelayed);
+  }
+
+  public noteAgentInput(): void {
+    this.hasAgentInput = true;
   }
 
   public show(params: IWebViewMenuParams): WebViewContextMenu {
@@ -62,11 +88,12 @@ export class WebViewMenu {
     const frame = params.frameURL === params.pageURL || params.frameURL.length === 0 ? null : params.frameURL;
     const mediaAddress = Object.isNull(media) ? null : WebViewMenu.readAddress(params.srcURL);
     const word = params.misspelledWord.length === 0 || params.formControlType === Resources.passwordControl ? null : params.misspelledWord;
-    const shown = new WebViewContextMenu(params.x, params.y, params.menuSourceType === Resources.keyboardMenuSource, params.pageURL, frame,
+    this.count += 1;
+    this.isUsed = false;
+    const shown = new WebViewContextMenu(this.count, params.x, params.y, params.menuSourceType === Resources.keyboardMenuSource, params.pageURL, frame,
       WebViewMenu.readAddress(params.linkURL), WebViewMenu.cut(params.linkText), media, mediaAddress, WebViewMenu.readSelection(params), params.isEditable,
       word, Object.isNull(word) ? [] : params.dictionarySuggestions, this.documents.length === 0 ? [] : this.listActions(params, frame, word));
     this.shown = shown;
-    this.count += 1;
     if (params.isEditable && this.documents.length > 1)
       for (const own of this.documents.slice(0, 1))
         void own.rememberFieldAsync(this.count, params.formControlType, this.clock() + Resources.menuFocusTimeout);
@@ -74,8 +101,11 @@ export class WebViewMenu {
   }
 
   public clear(): void {
+    const isOpen = !Object.isNull(this.shown) && !this.isUsed;
     this.shown = null;
     this.documents = [];
+    if (isOpen)
+      this.noteEnd();
   }
 
   public noteNavigation(processId: number, routingId: number): void {
@@ -83,11 +113,12 @@ export class WebViewMenu {
       this.clear();
   }
 
-  public async actAsync(guest: IWebViewContents, action: unknown, suggestion: unknown): Promise<boolean> {
+  public async actAsync(guest: IWebViewContents, number: unknown, action: unknown, suggestion: unknown): Promise<boolean> {
     const shown = this.shown;
     const offered = shown?.actions.find(t => t === action);
-    if (Object.isNull(shown) || Object.isUndefined(offered) || !this.documents.every(t => t.isCurrent))
+    if (Object.isNull(shown) || shown.number !== number || this.isUsed || Object.isUndefined(offered) || !this.documents.every(t => t.isCurrent))
       return false;
+    this.isUsed = true;
     const edit = WebViewMenu.EDITS.get(offered);
     if (!Object.isUndefined(edit))
       return await this.editAsync(guest, shown, edit);
@@ -115,15 +146,20 @@ export class WebViewMenu {
     }
   }
 
+  private noteAsk(isRelayed: boolean): void {
+    this.isAskedByAgent = isRelayed;
+    this.hasAgentInput = false;
+  }
+
   private async editAsync(guest: IWebViewContents, shown: WebViewContextMenu, edit: (guest: IWebViewContents) => void): Promise<boolean> {
     const own = this.documents.slice(0, 1);
     const page = this.documents.slice(-1);
-    if (!WebViewMenu.isFocusIn(guest, own) && WebViewMenu.isFocusIn(guest, page)) {
+    if (!this.hasAgentInput && !WebViewMenu.isFocusIn(guest, own) && WebViewMenu.isFocusIn(guest, page)) {
       const isFocused = await this.focusFieldAsync(own, shown.isEditable);
       if (!isFocused || this.shown !== shown || !this.documents.every(t => t.isCurrent))
         return false;
     }
-    if (!WebViewMenu.isFocusIn(guest, own))
+    if (this.hasAgentInput || !WebViewMenu.isFocusIn(guest, own))
       return false;
     edit(guest);
     return true;
@@ -151,8 +187,8 @@ export class WebViewMenu {
       [WebViewMenuAction.Redo, edit.canRedo],
       [WebViewMenuAction.Cut, edit.canCut],
       [WebViewMenuAction.Copy, edit.canCopy],
-      [WebViewMenuAction.Paste, edit.canPaste],
-      [WebViewMenuAction.PasteAndMatchStyle, edit.canPaste && edit.canEditRichly],
+      [WebViewMenuAction.Paste, params.isEditable],
+      [WebViewMenuAction.PasteAndMatchStyle, params.isEditable && edit.canEditRichly],
       [WebViewMenuAction.Delete, edit.canDelete],
       [WebViewMenuAction.SelectAll, edit.canSelectAll],
       [WebViewMenuAction.ReplaceMisspelling, !Object.isNull(word) && params.dictionarySuggestions.length > 0],

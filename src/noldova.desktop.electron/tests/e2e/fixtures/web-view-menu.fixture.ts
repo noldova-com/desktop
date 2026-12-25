@@ -11,7 +11,7 @@ import { createServer, type Server, type ServerResponse } from "node:http";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
-import { type JSHandle, type Page, expect } from "@playwright/test";
+import { type JSHandle, type Locator, type Page, expect } from "@playwright/test";
 
 import { ElementNotVisibleException } from "../exceptions/element-not-visible.exception.ts";
 import { ServerNotListeningException } from "../exceptions/server-not-listening.exception.ts";
@@ -35,6 +35,8 @@ export class WebViewMenuFixture {
     + "<iframe id=\"other\" src=\"/empty\" style=\"position:absolute;left:0;top:200px;width:60px;height:40px;border:0\"></iframe>"
     + "<p id=\"own\" style=\"position:absolute;left:100px;top:0;width:40px;height:24px;margin:0\""
     + " oncontextmenu=\"event.preventDefault(); globalThis.owned = true\">Own</p></body>";
+  private static readonly PICTURE: string = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"96\" height=\"64\"><rect width=\"96\" height=\"64\" fill=\"#bfe3f7\"/>"
+    + "<circle cx=\"74\" cy=\"16\" r=\"8\" fill=\"#f7c948\"/><path d=\"M0 64V44q24-18 48-4t48-6v30z\" fill=\"#5a9e58\"/></svg>";
   private static readonly PAGES: ReadonlyMap<string, string> = new Map([
     ["/menus", WebViewMenuFixture.MENUS],
     ["/player", "<!doctype html><title>Player</title><body style=\"margin:0\">"
@@ -52,6 +54,11 @@ export class WebViewMenuFixture {
     ["/design", "<!doctype html><title>Design</title><script>document.designMode = \"on\";</script>"
       + "<body style=\"margin:0;background:white;font-size:14px\">abcd</body>"],
     ["/body", "<!doctype html><title>Body</title><body contenteditable style=\"margin:0;height:70px;background:white;font-size:14px\">abcd</body>"],
+    ["/garden", "<!doctype html><title>Garden</title><body style=\"margin:0;height:220px;background:white;color:#222;font:14px/20px sans-serif\">"
+      + "<a href=\"/next\" style=\"position:absolute;left:12px;top:10px\">Plants for the shade</a>"
+      + "<a href=\"/next\"><img src=\"/garden.svg\" style=\"position:absolute;left:12px;top:40px;width:96px;height:64px\"></a>"
+      + "<p id=\"words\" style=\"position:absolute;left:124px;top:40px;width:190px;margin:0\">Roses like the morning sun</p>"
+      + "<input id=\"field\" style=\"position:absolute;left:124px;top:76px;width:180px;height:26px;box-sizing:border-box;font-size:14px\"></body>"],
     ["/empty", "<!doctype html><title>Empty</title>"]
   ]);
 
@@ -61,6 +68,7 @@ export class WebViewMenuFixture {
   private readonly window: Page;
   private readonly events: JSHandle<unknown[]>;
   private readonly view: string;
+  private lastNumber: number = 0;
   public readonly origin: string;
   public readonly otherOrigin: string;
 
@@ -105,6 +113,10 @@ export class WebViewMenuFixture {
     this.mainProcess.acceptFailures(/^main: ALSA lib /u);
     this.release();
     await WebViewMenuFixture.stopServerAsync(this.server);
+  }
+
+  public get menu(): Locator {
+    return this.window.locator(".cdk-overlay-container nol-menu.nol-place-menu");
   }
 
   public readAsync(script: string, frame: string | null = null, view: number = 0): Promise<unknown> {
@@ -170,23 +182,51 @@ export class WebViewMenuFixture {
     await (isMouse ? this.clickAsync(x, y) : this.pressAsync(x, y));
     await expect.poll(async () => (await this.readMenusAsync()).length).toBe(count + 1);
     const menu = JsonReader.fromValue((await this.readMenusAsync()).at(-1)?.toJson());
+    this.lastNumber = menu.readInteger("number");
+    await this.closeAsync();
     const edge = await this.readEdgeAsync();
     expect(Math.abs(menu.readInteger("x") - edge.x - x)).toBeLessThanOrEqual(1);
     expect(Math.abs(menu.readInteger("y") - edge.y - y)).toBeLessThanOrEqual(1);
     return menu;
   }
 
+  public async closeAsync(): Promise<void> {
+    await expect(this.menu).toBeVisible();
+    await this.window.keyboard.press("Escape");
+    await expect(this.menu).toHaveCount(0);
+  }
+
+  public async showAsync(x: number, y: number): Promise<readonly string[]> {
+    await this.clickAsync(x, y);
+    await expect(this.menu).toBeVisible();
+    this.lastNumber = (await this.readMenusAsync()).at(-1)?.readInteger("number") ?? 0;
+    return await this.readRowsAsync();
+  }
+
+  public readRowsAsync(): Promise<readonly string[]> {
+    return this.menu.locator(".nol-menu-item-label").allTextContents();
+  }
+
+  public async openGardenAsync(): Promise<void> {
+    await this.window.locator("[data-fixture-content=pages-content]").evaluate(t => t.setAttribute("style", "min-height: 15rem"));
+    await expect.poll(async () => (await this.readEdgeAsync()).height).toBeGreaterThan(220);
+    await PageBridgeFixture.payloadAsync(this.window, "pages.navigate", { view: 0, url: `${this.origin}/garden` });
+    await expect(this.window.locator("[data-fixture-content=pages-view-0]")).toHaveText("Garden");
+    await expect.poll(() => this.readAsync("innerHeight")).toBeGreaterThan(220);
+    await expect.poll(() => this.readAsync("performance.getEntriesByName(\"first-contentful-paint\").length")).toBeGreaterThan(0);
+  }
+
   public actAsync(action: string, suggestion?: string): Promise<boolean> {
-    return PageBridgeFixture.evaluateAsync(this.window, (t, [id, name, word]) => t.actOnWebViewMenu("pages", id, name, word),
-      [this.view, action, suggestion] as const);
+    return PageBridgeFixture.evaluateAsync(this.window, (t, [id, number, name, word]) => t.actOnWebViewMenu("pages", id, number, name, word),
+      [this.view, this.lastNumber, action, suggestion] as const);
   }
 
   public giveFocusAndActAsync(action: string, suggestion?: string): Promise<boolean> {
-    return PageBridgeFixture.evaluateAsync(this.window, (t, [id, name, word]) => {
+    return PageBridgeFixture.evaluateAsync(this.window, (t, [id, number, name, word]) => {
       const [first] = document.querySelectorAll<HTMLElement>("webview");
       first?.focus();
-      return t.actOnWebViewMenu("pages", id, name, word);
-    }, [this.view, action, suggestion] as const);
+      return t.actOnWebViewMenu("pages", id, number, name, word);
+    }, [this.view, this.lastNumber, action, suggestion] as const);
   }
 
   public zoomAsync(factor: number): Promise<unknown> {
@@ -255,6 +295,8 @@ export class WebViewMenuFixture {
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(page);
       else if (request.url === "/dot.png")
         response.writeHead(200, { "Content-Type": "image/png" }).end(WebViewMenuFixture.IMAGE);
+      else if (request.url === "/garden.svg")
+        response.writeHead(200, { "Content-Type": "image/svg+xml" }).end(WebViewMenuFixture.PICTURE);
       else if (request.url === "/tone.wav")
         response.writeHead(200, { "Content-Type": "audio/wav", "Content-Length": WebViewMenuFixture.SOUND.length }).end(WebViewMenuFixture.SOUND);
       else if (request.url === WebViewMenuFixture.HELD_PATH)

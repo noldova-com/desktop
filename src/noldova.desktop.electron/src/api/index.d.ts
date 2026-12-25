@@ -4290,6 +4290,11 @@ export interface IWebViewPointerEvent extends IWebViewInputEvent {
    * The number of presses in a row the button makes, 1 for a single click and 2 for a double click; 0 for a move.
    */
   readonly clickCount?: number;
+
+  /**
+   * The keys held during the event, such as `control`; a mouse event may leave them out.
+   */
+  readonly modifiers?: readonly string[];
 }
 
 /**

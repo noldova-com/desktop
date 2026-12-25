@@ -558,10 +558,12 @@ Without the options below, the window part's choice and the limits above decide 
 
 ## A view's context menu
 
-When the person right-clicks in a view, or presses the context menu key or Shift+F10 there, the host sends the window part a `ContextMenu` event with the `menu`, a `WebViewContextMenu`:
+When the person right-clicks in a view, or presses the context menu key or Shift+F10 there, Noldova Desktop opens a menu at that point, the `desktop.page` menu place, as [WINDOW.md](WINDOW.md#the-boundary) says.
+The host also sends the window part a `ContextMenu` event with the `menu`, a `WebViewContextMenu`:
 
 | Field | Holds |
 |---|---|
+| `number` | The menu's number in its view, from 1; an action names the menu it was chosen in. |
 | `x`, `y` | The point in the window's page, not in the view, in device-independent pixels, whatever the window's or the page's zoom. |
 | `isKeyboard` | Whether the keyboard asked for it. |
 | `page`, `frame` | The page's address, and the frame's when the menu opened in one. |
@@ -572,21 +574,29 @@ When the person right-clicks in a view, or presses the context menu key or Shift
 | `word`, `suggestions` | The misspelled word and the spell checker's suggestions for it; left out in a field that is or was a password, even while the page shows its text. |
 | `actions` | What the host offers to do in the page for this menu, a list of `WebViewMenuAction`. |
 
-- The host sends none when the page shows a menu of its own, or when the menu came from a press or key the runtime part relayed.
+- The host sends none when the page shows a menu of its own, or when an agent asked for the menu.
+  Who asked is who last sent input that asks for one, whatever other input comes before the menu: the right button, Ctrl with the left button on macOS, a touch, the context menu key or Shift+F10.
+- A page can't add, hide or name a row of the menu; only its owner, the module that holds the view, adds rows to it.
 - The actions are:
   - Undo, redo, cut, copy, paste, paste as plain text, delete and select all, each when the engine says it applies.
+    Paste and paste as plain text are offered in every field, so the menu says nothing about what the person copied.
   - `ReplaceMisspelling`, with one of the menu's suggestions, and `AddToDictionary`, which adds the word to the view's profile.
   - `CopyImage` for an image or a canvas.
   - Play, pause, mute, unmute, loop, stop looping, and show or hide the controls, of a video or sound, by a fixed script in a world of its own; only in a menu the mouse asked for, since the script finds the video or sound at the press.
   - `Inspect`, which opens the developer tools, only in a view opened to allow it; none is by default.
-- The host runs an action only when the view's last menu offers it, at that menu's point, for the window and module that hold the view.
+- The host runs an action only when it names the view's last menu by its number and that menu offers it, at that menu's point, for the window and module that hold the view.
+  One menu runs one action; a second one, or one for an earlier menu, answers false.
+  The number protects against a late or repeated action, not against other code in the same window.
   The menu's actions end when the page or the menu's frame, or a frame around it, navigates, within itself too, or goes away, and when the page crashes or is replaced.
+  They end too when an agent takes the view, and when the person takes it back.
+  Noldova Desktop then closes the menu if it is still open.
   The host checks those frames again right before it runs any action; a navigation in another frame, such as an ad's, ends nothing.
 - The engine sends an edit, from undo to select all and `ReplaceMisspelling`, to whichever frame in the window has the keyboard's focus.
   So the host runs one only while the menu's own frame has the focus, and answers false otherwise: with the focus in the window, in another view, or in another frame of the page.
+  It also refuses an edit once an agent has sent input to the view since the person asked for the menu.
   It reads the focus and sends the edit in one step, so no focus change fits between them.
   - A menu the window shows takes the focus out of the view.
-    Once the person chooses, the window part first focuses the view's element, then asks for the action, in the same task: the engine takes the two in that order.
+    Once the person chooses, the window first focuses the view's element, then asks for the action, in the same task: the engine takes the two in that order.
   - That puts the focus on the view's page itself, with the page's focused field as it was.
     When the menu opened in a frame, the engine also takes the focus off that frame's field.
     So when a menu opens on a field in a frame, the host has the frame remember that field, and before the edit it focuses that one again, with its selection as it was.
