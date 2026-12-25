@@ -37,6 +37,7 @@ export class WebViewPermissionGate {
   private isMarked: boolean = false;
   private load: WebViewAskedLoad | null = null;
   private loadControls: number | null = null;
+  private ownIndex: number = 0;
   private hasDevices: boolean = false;
 
   public constructor(declared: readonly WebViewPermission[], book: WebViewPermissionBook, readState: () => IWebViewPermissionState,
@@ -127,16 +128,20 @@ export class WebViewPermissionGate {
     this.loadControls = controls;
   }
 
-  public noteDocument(address: string): void {
+  public noteDocument(address: string, readIndex: () => number): void {
     if (URL.parse(address)?.origin !== this.onceOrigin)
       this.forgetOnce();
     this.leave();
     this.hasDevices = false;
+    if (this.ownIndex > 0 && address !== Resources.blankPage && readIndex() < this.ownIndex)
+      this.isMarked = true;
     if (this.load?.isAt(address) !== true)
       return;
     this.load = null;
-    if (this.loadControls === this.controls && !this.readState().hasPopUp)
-      this.isMarked = false;
+    if (!this.isMarked || this.loadControls !== this.controls || this.readState().hasPopUp)
+      return;
+    this.isMarked = false;
+    this.ownIndex = readIndex();
   }
 
   public noteControl(): void {

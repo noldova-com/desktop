@@ -257,9 +257,10 @@ export class WebViewHost {
     return true;
   }
 
-  public async navigateAsync(windowId: number, module: unknown, view: unknown, url: unknown, isOpening: unknown = false, countsAsPress: unknown = false): Promise<JsonObject | null> {
+  public async navigateAsync(windowId: number, module: unknown, view: unknown, url: unknown, isOpening: unknown = false, countsAsPress: unknown = false,
+    keepsAsking: unknown = false): Promise<JsonObject | null> {
     const open = this.find(windowId, module, view);
-    return Object.isNull(open) || !Object.isString(url) ? null : open.navigateAsync(url, isOpening === true, undefined, countsAsPress === true);
+    return Object.isNull(open) || !Object.isString(url) ? null : open.navigateAsync(url, isOpening === true, undefined, countsAsPress === true, keepsAsking === true);
   }
 
   public setDownloads(windowId: number, module: unknown, view: unknown, downloads: unknown): boolean {

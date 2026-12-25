@@ -93,6 +93,14 @@ async function moveAsync(mainProcess: MainProcessFixture, address: string): Prom
   await waitForPageAsync(mainProcess, address);
 }
 
+async function goBackAsync(mainProcess: MainProcessFixture, address: string): Promise<void> {
+  await mainProcess.application.evaluate(({ webContents }) => {
+    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    first?.navigationHistory.goBack();
+  });
+  await waitForPageAsync(mainProcess, address);
+}
+
 async function waitForPageAsync(mainProcess: MainProcessFixture, address: string): Promise<void> {
   await expect(mainProcess.window.locator("[data-fixture-content=pages-view-0]")).toHaveAttribute("data-address", address);
   await expect(mainProcess.window.locator("[data-fixture-content=pages-view-0]")).toHaveText("Asks");
@@ -260,6 +268,9 @@ test.describe("what a page may use", () => {
     await enterAsync(mainProcess, `${originOf(server)}/typed`);
     await pressAsync(mainProcess, give);
     await expect.poll(() => readGotAsync(mainProcess)).toBe("granted camera");
+    await goBackAsync(mainProcess, `${originOf(server)}/again`);
+    await pressAsync(mainProcess, give);
+    await expect.poll(() => readGotAsync(mainProcess)).toBe("gave up");
     await loadAsync(mainProcess, `${originOf(server)}/last`);
     await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.control", { view: 0, isControlled: true });
 

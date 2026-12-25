@@ -186,8 +186,8 @@ export class WebViewService {
     return !handle.isClosed && await this.bridge.answerWebViewPermissionAsync(handle.moduleId, handle.id, question, answer);
   }
 
-  public async navigateAsync(handle: WebViewHandle, url: string, isOpening: boolean, countsAsPress: boolean): Promise<WebViewNavigation> {
-    return WebViewService.require(handle.isClosed ? null : await this.bridge.navigateWebViewAsync(handle.moduleId, handle.id, url, isOpening, countsAsPress));
+  public async navigateAsync(handle: WebViewHandle, url: string, isOpening: boolean, countsAsPress: boolean, keepsAsking: boolean): Promise<WebViewNavigation> {
+    return WebViewService.require(handle.isClosed ? null : await this.bridge.navigateWebViewAsync(handle.moduleId, handle.id, url, isOpening, countsAsPress, keepsAsking));
   }
 
   public async actAsync(handle: WebViewHandle, action: WebViewAction): Promise<WebViewNavigation> {

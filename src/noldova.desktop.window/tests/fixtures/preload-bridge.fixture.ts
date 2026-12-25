@@ -559,8 +559,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return this.webViewAttached;
   }
 
-  public navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress: boolean): Promise<unknown> {
-    this.webViewCalls.push(`${isOpening ? "open-navigate" : "navigate"} ${moduleId} ${view} ${url}${countsAsPress ? " pressed" : String.empty}`);
+  public navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress: boolean, keepsAsking: boolean): Promise<unknown> {
+    this.webViewCalls.push(`${isOpening ? "open-navigate" : "navigate"} ${moduleId} ${view} ${url}${countsAsPress ? " pressed" : String.empty}${keepsAsking ? " asking" : String.empty}`);
     return Promise.resolve(this.webViewAnswer);
   }
 

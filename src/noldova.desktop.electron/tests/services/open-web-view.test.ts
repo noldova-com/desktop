@@ -1141,11 +1141,12 @@ export class OpenWebViewTests {
   @TestData("between", false)
   @TestData("reload", false)
   @TestData("window", false)
+  @TestData("asking", false)
   public async countsAnEarlierAnswerAgainOnlyOnceTheViewShowsAPageThePersonAskedFor(way: string, expected: boolean): Promise<void> {
     const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ newWindows: true, popUps: true, permissions: ["Camera"] })).startAsync();
     const { contents, open } = harness;
     const next = "https://example.com/next";
-    const goAsync = (countsAsPress: boolean = true): Promise<JsonObject | null> => open.navigateAsync(next, false, undefined, countsAsPress);
+    const goAsync = (countsAsPress: boolean = true): Promise<JsonObject | null> => open.navigateAsync(next, false, undefined, countsAsPress, way === "asking");
     contents.origin = "https://example.com";
     contents.url = "https://example.com/";
     open.setAllowedOrigins(["https://example.com"]);
@@ -1177,6 +1178,32 @@ export class OpenWebViewTests {
     contents.emit("did-navigate", {}, next);
 
     Assert.areEqual(`true,${expected}`, [before, allows()].join(","));
+  }
+
+  @TestMethod
+  public async countsNoEarlierAnswerInAViewThatKeepsAskingOrAPageBeforeThePersonsOwn(): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ permissions: ["Camera"] })).startAsync();
+    const { contents, open } = harness;
+    const counts: boolean[] = [];
+    const show = (url: string, index: number): void => {
+      contents.url = url;
+      contents.index = index;
+      contents.emit("did-navigate", {}, url);
+      counts.push(open.permissions.allows([WebViewPermission.Camera], OpenWebViewTests.PAGE));
+    };
+    contents.origin = "https://example.com";
+    contents.history = ["https://example.com/first", "https://example.com/second"];
+    open.setAllowedOrigins(["https://example.com"]);
+    void harness.permissions.setAsync([new WebViewSitePermission("https://example.com", WebViewPermission.Camera, WebViewPermissionSetting.Allow)]);
+
+    await open.navigateAsync("https://example.com/first", true, undefined, true, true);
+    show("https://example.com/first", 0);
+    await open.navigateAsync("https://example.com/second", false, undefined, true);
+    show("https://example.com/second", 1);
+    show("https://example.com/first", 0);
+    show("https://example.com/second", 1);
+
+    Assert.areEqual("false,true,false,false", counts.join(","));
   }
 
   @TestMethod

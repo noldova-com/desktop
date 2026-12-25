@@ -59,9 +59,13 @@ class GateHarness {
     this.gate.noteControl();
   }
 
-  public load(address: string, controls: number | null = this.gate.controlCount, shown: string = address): void {
+  public load(address: string, controls: number | null = this.gate.controlCount, shown: string = address, index: number = 0): void {
     this.gate.expect(new WebViewAskedLoad(new FakeWebView(7, 3, "persist:browser.workspace-1").contents, address, new WebViewNavigationPolicy([]), 1), controls);
-    this.gate.noteDocument(shown);
+    this.show(shown, index);
+  }
+
+  public show(address: string, index: number = 0): void {
+    this.gate.noteDocument(address, () => index);
   }
 
   public choose(permission: WebViewPermission, setting: WebViewPermissionSetting): void {
@@ -117,15 +121,15 @@ export class WebViewPermissionGateTests {
     harness.gate.answer("1", WebViewPermissionAnswer.AllowOnce);
 
     Assert.isTrue(await asked);
-    harness.gate.noteDocument("https://example.com/next");
+    harness.show("https://example.com/next");
     Assert.isTrue(harness.allows());
     Assert.isFalse(harness.allows([WebViewPermission.Microphone]));
     Assert.isFalse(harness.allows([WebViewPermission.Camera], { requestingUrl: "https://example.net/", isMainFrame: true }));
     harness.choose(WebViewPermission.Camera, WebViewPermissionSetting.Block);
     Assert.isFalse(harness.allows());
     harness.choose(WebViewPermission.Camera, WebViewPermissionSetting.Ask);
-    harness.gate.noteDocument("https://example.net/");
-    harness.gate.noteDocument("https://example.com/");
+    harness.show("https://example.net/");
+    harness.show("https://example.com/");
     Assert.isFalse(harness.allows());
     Assert.areEqual(0, harness.book.all.length);
   }
@@ -138,7 +142,7 @@ export class WebViewPermissionGateTests {
     harness.gate.answer("1", WebViewPermissionAnswer.Dismiss);
 
     Assert.isFalse(await asked);
-    harness.gate.noteDocument("https://example.com/again");
+    harness.show("https://example.com/again");
     Assert.isFalse(await harness.askAsync());
     harness.presses += 1;
     const next = harness.askAsync();
@@ -223,7 +227,7 @@ export class WebViewPermissionGateTests {
     harness.take();
     harness.isControlled = false;
 
-    harness.gate.noteDocument("https://example.com/next");
+    harness.show("https://example.com/next");
     note();
     harness.load("https://example.com/next", null);
     note();
@@ -233,21 +237,49 @@ export class WebViewPermissionGateTests {
     harness.load("https://example.com/next");
     note();
     harness.hasPopUp = false;
-    harness.gate.noteDocument("https://example.com/next");
+    harness.show("https://example.com/next");
     note();
     harness.load("https://example.com/next", harness.gate.controlCount, "https://example.com/other");
     note();
-    harness.gate.noteDocument("https://example.com/next");
+    harness.show("https://example.com/next");
     note();
 
     Assert.areEqual("false,false,false,false,false,false,true", counts.join(","));
   }
 
   @TestMethod
+  public countsNoEarlierAnswerInAPageBeforeThePersonsOwn(): void {
+    const harness = new GateHarness();
+    const counts: boolean[] = [];
+    const showAt = (index: number, address: string = "https://example.com/next"): void => {
+      harness.show(address, index);
+      counts.push(harness.allows());
+    };
+    const loadAt = (index: number): void => {
+      harness.load("https://example.com/next", harness.gate.controlCount, "https://example.com/next", index);
+      counts.push(harness.allows());
+    };
+    harness.choose(WebViewPermission.Camera, WebViewPermissionSetting.Allow);
+    loadAt(3);
+    showAt(1);
+    harness.take();
+    harness.isControlled = false;
+    loadAt(2);
+    showAt(3);
+    showAt(0, "about:blank");
+    showAt(1);
+    showAt(2);
+    loadAt(3);
+    showAt(2);
+
+    Assert.areEqual("true,true,true,true,true,false,false,true,false", counts.join(","));
+  }
+
+  @TestMethod
   public async keepsABlockGivenInAPageAnAgentHasControlledAndTheMarkOfAPageItLoads(): Promise<void> {
     const harness = new GateHarness();
     harness.take();
-    harness.gate.noteDocument("https://example.com/next");
+    harness.show("https://example.com/next");
     harness.isControlled = false;
     harness.choose(WebViewPermission.Camera, WebViewPermissionSetting.Allow);
 
@@ -268,7 +300,7 @@ export class WebViewPermissionGateTests {
     const afterRead = harness.gate.holdsDevices;
     await harness.askAsync();
     const afterCamera = harness.gate.holdsDevices;
-    harness.gate.noteDocument("https://example.com/next");
+    harness.show("https://example.com/next");
 
     Assert.areEqual("false,true,false", [afterRead, afterCamera, harness.gate.holdsDevices].join(","));
   }
@@ -369,7 +401,7 @@ export class WebViewPermissionGateTests {
     const harness = new GateHarness();
     const asked = harness.askAsync();
     await harness.waitForQuestionAsync();
-    harness.gate.noteDocument("https://example.com/next");
+    harness.show("https://example.com/next");
     const isAnswered = harness.gate.answer("1", WebViewPermissionAnswer.Allow);
     harness.wasPressedAsync = () => {
       harness.gate.leave();

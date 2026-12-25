@@ -1230,10 +1230,22 @@ export interface IWebViewNavigateOptions {
    * pressing a link that opens it here, so that a file it leads to, through
    * redirects too, counts as pressed for: one file, until the view goes
    * elsewhere. After an agent controlled the view, what the person allowed the
-   * site counts again only from such an address on. Never set it for an address that a page, a script or an agent
-   * chose; `false` by default.
+   * site counts again only from such an address on, unless
+   * {@link IWebViewNavigateOptions.keepsAsking} is set. Never set it for an
+   * address that a page, a script or an agent chose; `false` by default.
    */
   readonly countsAsPress?: boolean;
+
+  /**
+   * Whether the view counts as one an agent has controlled, also when none did:
+   * what the person allowed the site doesn't count in it until they ask for an
+   * address themselves. Set it when the view takes over from one an agent
+   * controlled, such as for a tab restored after a restart or opened from that
+   * view's page, and for a link pressed in such a page. It wins over
+   * {@link IWebViewNavigateOptions.countsAsPress}, which then counts for a file
+   * only; `false` by default.
+   */
+  readonly keepsAsking?: boolean;
 }
 
 /**

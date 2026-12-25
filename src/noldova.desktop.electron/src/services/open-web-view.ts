@@ -544,7 +544,10 @@ export class OpenWebView implements IWebViewPressTarget {
     this.emit(WebViewEventKind.Controlled, { [Resources.isControlledField]: isControlled });
   }
 
-  public navigateAsync(url: string, isOpening: boolean = false, policy: WebViewNavigationPolicy = this.policy, countsAsPress: boolean = false): Promise<JsonObject | null> {
+  public navigateAsync(url: string, isOpening: boolean = false, policy: WebViewNavigationPolicy = this.policy, countsAsPress: boolean = false,
+    keepsAsking: boolean = false): Promise<JsonObject | null> {
+    if (keepsAsking)
+      this.permissions.noteControl();
     if (!isOpening)
       this.askedCount += 1;
     if (!this.sites.isOpen && Resources.webViewSchemes.includes(URL.parse(url)?.protocol ?? String.empty))
@@ -552,7 +555,7 @@ export class OpenWebView implements IWebViewPressTarget {
     if (!isOpening && url === Resources.blankPage)
       this.leaveSite();
     return this.loadAskedAsync(url, isOpening, policy, isOpening ? this.loadedAsk : this.askedCount, countsAsPress,
-      countsAsPress && !this.isControlAsked ? this.permissions.controlCount : null);
+      countsAsPress && !keepsAsking && !this.isControlAsked ? this.permissions.controlCount : null);
   }
 
   private async loadAskedAsync(url: string, isOpening: boolean, policy: WebViewNavigationPolicy, ask: number,
@@ -1249,7 +1252,7 @@ export class OpenWebView implements IWebViewPressTarget {
       this.documentCount += 1;
       this.refusals.forgetHeld();
       this.downloads.noteDocument(guest.getURL());
-      this.permissions.noteDocument(guest.getURL());
+      this.permissions.noteDocument(guest.getURL(), () => guest.readHistory().index);
       this.sizeWait.end(guest);
       this.endCommits();
       this.filtering.noteNavigation(guest);
