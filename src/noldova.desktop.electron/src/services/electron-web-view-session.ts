@@ -40,7 +40,7 @@ export class ElectronWebViewSession implements IWebViewSession {
     this.profile.setPermissionRequestHandler(handler);
   }
 
-  public setPermissionCheckHandler(handler: () => boolean): void {
+  public setPermissionCheckHandler(handler: (contents: { readonly id: number } | null, permission: string) => boolean): void {
     this.profile.setPermissionCheckHandler(handler);
   }
 

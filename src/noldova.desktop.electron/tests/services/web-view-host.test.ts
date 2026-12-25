@@ -153,7 +153,7 @@ export class WebViewHostTests {
     Assert.areEqual(JSON.stringify({ view: { id: "1", module: "browser", pane: WebViewHostTests.PANE, profileKey: "workspace-1" }, partition: WebViewHostTests.PARTITION, keys: [] }),
       JSON.stringify(answer));
     Assert.areEqual(0, electron.webViews.views.length);
-    Assert.areEqual("false,false,false,false,true", [session.checkHandler?.(), session.deviceHandler?.(), session.askPermission(500, "media"), session.askPermission(500, "display-capture"), session.askDisplayMedia(500)].join(","));
+    Assert.areEqual("false,false,false,false,true", [session.checkHandler?.(null, "media"), session.deviceHandler?.(), session.askPermission(500, "media"), session.askPermission(500, "display-capture"), session.askDisplayMedia(500)].join(","));
     Assert.areEqual(JSON.stringify([{ module: "browser", view: "1", kind: "Opened", details: { pane: WebViewHostTests.PANE, profileKey: "workspace-1" } }]),
       JSON.stringify(WebViewHostTests.windowEvents(window)));
   }
@@ -328,6 +328,26 @@ export class WebViewHostTests {
     Assert.isNull(await WebViewHostTests.openAsync(electron));
     Assert.isNull(await WebViewHostTests.openAsync(electron));
     Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "The modules' web view declarations could not be read, so no web view opens: Error: declarations.json is missing").length);
+  }
+
+  @TestMethod
+  public async letsAPageCopyOnlyAfterThePersonsPress(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    await WebViewHostTests.openAsync(electron);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    contents.debugger.replies.set("Page.getFrameTree", () => Promise.resolve({ frameTree: { frame: { id: "main", url: "https://example.com/" } } }));
+    contents.debugger.replies.set("Page.createIsolatedWorld", () => Promise.resolve({ executionContextId: 7 }));
+    contents.debugger.replies.set("Runtime.evaluate", () => Promise.resolve({ result: { value: true } }));
+
+    const before = await session.askPermissionAsync(contents.id, "clipboard-sanitized-write");
+    contents.inputInPage("mouseDown");
+    const after = await session.askPermissionAsync(contents.id, "clipboard-sanitized-write");
+    const read = await session.askPermissionAsync(contents.id, "clipboard-read");
+
+    Assert.areEqual("false,true,false,false", [before, after, read, session.askPermission(999, "clipboard-sanitized-write")].join(","));
+    Assert.areEqual("true,false,false,false", [session.checkHandler?.(contents, "clipboard-sanitized-write"), session.checkHandler?.(contents, "clipboard-read"),
+      session.checkHandler?.({ id: 999 }, "clipboard-sanitized-write"), session.checkHandler?.(null, "clipboard-sanitized-write")].join(","));
   }
 
   @TestMethod

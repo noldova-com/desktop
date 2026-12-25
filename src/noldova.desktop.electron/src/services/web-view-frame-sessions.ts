@@ -10,9 +10,11 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
+import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permission-request.js";
 import type { WebViewPrivacyControls } from "../models/web-view-privacy-controls.js";
 import { Resources } from "../resources.js";
 import { WebViewFileRule } from "./web-view-file-rule.js";
+import { WebViewPressRule } from "./web-view-press-rule.js";
 import type { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
 
@@ -37,6 +39,10 @@ export class WebViewFrameSessions {
       return;
     for (const session of [undefined, ...this.sessions])
       void WebViewFileRule.changeDropsAsync(guest, t => this.noteDrops(t), takesFiles, session);
+  }
+
+  public wasPressedAsync(guest: IWebViewContents, request: IWebViewPermissionRequest): Promise<boolean> {
+    return WebViewPressRule.wasPressedAsync(guest, request, [...this.sessions]);
   }
 
   public reset(): void {

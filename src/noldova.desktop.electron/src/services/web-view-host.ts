@@ -572,10 +572,14 @@ export class WebViewHost {
         callback(true);
         return;
       }
+      if (permission === Resources.copyPermission && !Object.isNull(open)) {
+        void open.takesCopyAsync(request).then(callback);
+        return;
+      }
       callback(false);
       open?.refuse(Resources.permissionRequest);
     });
-    session.setPermissionCheckHandler(() => false);
+    session.setPermissionCheckHandler((contents, permission) => permission === Resources.copyPermission && !Object.isNull(this.findByContents(contents?.id)));
     session.setDevicePermissionHandler(() => false);
     session.setDisplayMediaRequestHandler((contentsId, refuse) => {
       refuse();

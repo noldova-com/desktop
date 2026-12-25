@@ -134,6 +134,7 @@ export class Resources {
   public static readonly isControlledField: string = "isControlled";
   public static readonly isFullScreenField: string = "isFullScreen";
   public static readonly fullScreenPermission: string = "fullscreen";
+  public static readonly copyPermission: string = "clipboard-sanitized-write";
   public static readonly enterHtmlFullScreenEvent: "enter-html-full-screen" = "enter-html-full-screen";
   public static readonly leaveHtmlFullScreenEvent: "leave-html-full-screen" = "leave-html-full-screen";
   public static readonly escapeKey: string = "Escape";
@@ -729,10 +730,15 @@ export class Resources {
       globalThis.noldovaNoteFile?.(globalThis.noldovaTakesFiles === true ? "droppedFolder" : "");
     isTold = true;
   };
-  const listeners = { dragstart: begin, dragend: end, mousedown: end, mousemove: end, mouseup: end, dragenter: refuse, dragover: refuse, dragleave: refuse, drop: refuse };
+  const press = event => {
+    if (event.isTrusted)
+      globalThis.noldovaPressedAt = performance.now();
+  };
+  const listeners = { pointerdown: press, keydown: press, dragstart: begin, dragend: end, mousedown: end, mousemove: end, mouseup: end, dragenter: refuse, dragover: refuse, dragleave: refuse, drop: refuse };
   for (const [type, listener] of Object.entries(listeners))
     addEventListener(type, listener, true);
 })()`;
+  public static readonly framePressedScript: string = `performance.now() - globalThis.noldovaPressedAt <= ${Resources.recentInputMilliseconds}`;
   public static readonly readFileFieldScript: string = `function () {
   if (!(this instanceof HTMLInputElement) || this.type !== "file" || this.ownerDocument !== document)
     return undefined;

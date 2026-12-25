@@ -297,7 +297,7 @@ While a page has the focus, its clicks and keys go to the page alone, so the win
 - A touch in a frame of another site, such as an embedded video, doesn't end the wait, a stated limit: Electron offers the host no event for it.
 - While the wait lasts, Escape goes to it before a [loading key](#keys-from-a-view) on Escape, such as a browser's Stop.
 - Escape first leaves a page's [full screen](#full-screen), and that press doesn't count.
-  A page can't hold the person's pointer: the host refuses pointer lock as it refuses every permission but full screen.
+  A page can't hold the person's pointer: the host refuses pointer lock as it refuses every permission but full screen and [copying](#copying-from-a-page).
 - A click or key the runtime part sends to the page counts for neither, nor does a script's.
   While a tap gesture the runtime part sent is still on its way, the host can't tell the person's press apart and counts none.
 - The part learns that the person clicked or pressed Escape, not where, and nothing of any other key.
@@ -803,7 +803,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 - The host refuses a call that names a child target's session, and a key input whose keys are one of the app's shortcuts.
 - Input an agent sends never pastes, copies or cuts what the person copied or selected: the host refuses such input from every module as `ClipboardRefused`, and the page gets nothing.
   The person's own keys, presses and menus do as before, also while an agent has the page.
-  A stated limit: a page's own copy button still replaces what the person copied when an agent presses it.
+  A stated limit: a page's own copy button that uses the older `document.execCommand("copy")` still replaces what the person copied when an agent presses it.
 - A key or text the relay sends, `Input.dispatchKeyEvent` or `Input.insertText`, goes straight to that view's page, whichever page has the person's focus, and the focus stays where it is: the page's focused field takes it and keeps its focus, so it gets no `blur`, and the person's own keys still go where the person's focus is; nothing switches the page's focus state on or off, and a key event that names no key or a type a page doesn't take, or text that is no string, fails as `Protocol`.
   A key the relay sends reaches only the page's own frame, since the host gives it to the engine through Electron's `sendInputEvent`, which sends it to the page's own frame, so a field focused in a frame of another site doesn't get it, a stated limit (#622).
 - Any other call the relay sends reaches the page as sent, and the person's focus stays theirs.
@@ -941,6 +941,20 @@ Without it, the host refuses every file chooser and every dropped file, as [its 
 - A dropped file reaches the page, in all of its frames, unless an agent controls the view.
   A dropped folder never does: the view raises `RequestRefused` with `droppedFolder`, and the module tells the person to use the page's own button for folders.
 - While an agent controls the view, a file chooser and a dropped file are refused as in a view that takes none, with `RequestRefused` and `fileChooser`.
+
+## Copying from a page
+
+A page's own copy button works without a question and without a declaration.
+
+- With `navigator.clipboard`, a page's script may put text, HTML the engine cleaned and pictures on the clipboard within 5 seconds of the person's own new press in the view.
+  The press must be in the frame that copies: a press in the page gives a frame in it nothing, and a press in a frame gives the page around it nothing.
+- No agent may control the view, or have sent it input in the last 5 seconds.
+- Raw formats and reading the clipboard stay refused, and so is every such copy in a pop-up.
+- What is refused in the view raises `RequestRefused` with `permission`; a copy refused in a pop-up raises nothing.
+- A page that asks `navigator.permissions` about `clipboard-write` reads `granted`, so it tries; each copy is still judged by these rules.
+- The older `document.execCommand("copy")` asks the host for nothing, so these rules don't reach it, a stated limit.
+- Two frames with the same address, such as two `about:srcdoc` frames, count as one: a press in one also counts for the other, a stated limit.
+- A touch in a frame of another site never counts, since the host gets no event for it, so a copy button there works with a mouse or a key only, a stated limit.
 
 ## The host's defaults
 

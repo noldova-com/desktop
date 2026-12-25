@@ -24,7 +24,7 @@ export class FakeWebViewSession implements IWebViewSession {
   private responseListener: ((request: IWebViewRequest, callback: (response: IWebViewResponseAnswer) => void) => void) | null = null;
   private redirectListener: ((redirect: IWebViewRedirect) => void) | null = null;
   private endedListener: ((webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean) => void) | null = null;
-  public checkHandler: (() => boolean) | null = null;
+  public checkHandler: ((contents: { readonly id: number } | null, permission: string) => boolean) | null = null;
   public deviceHandler: (() => boolean) | null = null;
   public readonly userAgents: string[] = [];
   public readonly addresses: Map<string, readonly string[]> = new Map();
@@ -69,7 +69,7 @@ export class FakeWebViewSession implements IWebViewSession {
     this.permissionHandler = handler;
   }
 
-  public setPermissionCheckHandler(handler: () => boolean): void {
+  public setPermissionCheckHandler(handler: (contents: { readonly id: number } | null, permission: string) => boolean): void {
     this.checkHandler = handler;
   }
 
@@ -212,6 +212,10 @@ export class FakeWebViewSession implements IWebViewSession {
       isGranted = t;
     }, request);
     return isGranted;
+  }
+
+  public askPermissionAsync(contentsId: number, permission: string, request: IWebViewPermissionRequest = { requestingUrl: "https://example.com/", isMainFrame: true }): Promise<boolean> {
+    return new Promise(resolve => this.permissionHandler?.({ id: contentsId }, permission, resolve, request));
   }
 
   public askDisplayMedia(contentsId: number | null): boolean {
