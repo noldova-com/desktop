@@ -130,7 +130,7 @@ export class TerminalRelaunchTests {
     await setImmediate();
 
     Assert.areEqual(0, process.relaunched.length);
-    Assert.areEqual("requestSingleInstanceLock,quit", electron.app.calls.slice(-2).join(","));
+    Assert.areEqual("requestSingleInstanceLock,quit", electron.app.calls.filter(t => !t.startsWith("setPath")).slice(-2).join(","));
   }
 
   @TestMethod
@@ -198,6 +198,7 @@ export class TerminalRelaunchTests {
   }
 
   private static callsAfterTheSandbox(electron: FakeElectron): string[] {
-    return electron.app.calls.slice(electron.app.calls.indexOf("enableSandbox") + 1).filter(t => !t.startsWith("setAppUserModelId ") && !t.startsWith("setDesktopName "));
+    return electron.app.calls.slice(electron.app.calls.indexOf("enableSandbox") + 1)
+      .filter(t => !t.startsWith("setAppUserModelId ") && !t.startsWith("setDesktopName ") && !t.startsWith("setPath "));
   }
 }

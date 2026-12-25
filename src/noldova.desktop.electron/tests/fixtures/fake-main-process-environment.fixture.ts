@@ -17,6 +17,7 @@ import type { IDiskFiles, IMainProcessEnvironment, IMainProcessFiles } from "@no
 
 import { DetachedStart } from "./detached-start.fixture.js";
 import { DiskFilesFixture } from "./disk-files.fixture.js";
+import { FakeProfileFolderHost } from "./fake-profile-folder-host.fixture.js";
 import { FakeProgramHost } from "./fake-program-host.fixture.js";
 import { RelaunchCall } from "./relaunch-call.fixture.js";
 
@@ -52,6 +53,7 @@ export class FakeMainProcessEnvironment implements IMainProcessEnvironment {
   public readonly programs: FakeProgramHost = new FakeProgramHost();
   public files: IMainProcessFiles = { lstat, readlink, realpath, rename: (from: string) => Promise.reject(new Error(`EPERM: ${from}`)), readdir };
   public diskFiles: IDiskFiles = new DiskFilesFixture();
+  public readonly profiles: FakeProfileFolderHost = new FakeProfileFolderHost();
   public readonly presence: ProcessPresence = ProcessPresence.create(process.platform);
   public readonly exceptionListeners: ((error: unknown) => void)[] = [];
   public readonly rejectionListeners: ((reason: unknown) => void)[] = [];

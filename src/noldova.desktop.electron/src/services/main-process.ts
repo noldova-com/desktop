@@ -85,6 +85,7 @@ import { OpenWindow } from "./open-window.js";
 import type { PathCommand } from "./path-command.js";
 import { QuitControl } from "./quit-control.js";
 import { QuitQuestionBox } from "./quit-question-box.js";
+import { RefusedStart } from "./refused-start.js";
 import { RestartArguments } from "./restart-arguments.js";
 import { RuntimeCaller } from "./runtime-caller.js";
 import { RuntimeEvents } from "./runtime-events.js";
@@ -335,8 +336,12 @@ export class MainProcess {
     if (isElevated)
       log.write(Resources.formatRunningElevated(dataDirectory.root));
     const sites = SiteGate.read(electron.app.commandLine, existsSync);
-    if (!MainProcess.prepareBeforeReady(electron, process, log))
+    const profileFolder = profile ?? userData ?? dataDirectory.profileFolder;
+    const refused = new RefusedStart(electron.app, electron.dialog, process, log, profileFolder);
+    if (!MainProcess.prepareBeforeReady(electron, process, log)) {
+      await refused.endAsync();
       return;
+    }
     timeline.mark(Resources.startupInstanceLockHeld);
     if (await new InstallFolderMove(electron.app, electron.shell, process, log).runAsync(isPackaged, Resources.applicationName, Resources.installFolder))
       return;
@@ -361,7 +366,6 @@ export class MainProcess {
       root => createLauncher(new LaunchSettings(root, launchSettings.executablePath, launchSettings.entryPath, launchSettings.environment, process.platform), installation, t => log.write(t)),
       presence,
       Date.now, delay);
-    const profileFolder = profile ?? userData ?? dataDirectory.profileFolder;
     const languages = process.platform === Resources.macPlatform
       ? []
       : await SpellingDictionaries.installAsync(join(moduleDirectory, ...Resources.repositoryRootSegments, ...Resources.dictionaryFolderSegments), profileFolder, t => log.write(t));
@@ -379,6 +383,7 @@ export class MainProcess {
       taskbar,
       dataDirectory,
       profileFolder,
+      refused,
       deviceFolder,
       isPackaged,
       log,
@@ -417,11 +422,8 @@ export class MainProcess {
         features.length === 0 ? Resources.partitionConnectionsFeature : Resources.formatFeatureList(features, Resources.partitionConnectionsFeature));
     }
     MainProcess.refuseBluetooth(app);
-    if (!app.requestSingleInstanceLock(new LaunchFolder(AppImageEnvironment.locateStartFolder(process)).toJson())) {
-      log.writeShared(Resources.formatSingleInstanceLockRefused(process.processId));
-      app.quit();
+    if (!app.requestSingleInstanceLock(new LaunchFolder(AppImageEnvironment.locateStartFolder(process)).toJson()))
       return false;
-    }
     app.enableSandbox();
     electron.protocol.registerSchemesAsPrivileged([SharedFileServer.scheme, WindowPageServer.scheme]);
     return true;
@@ -443,15 +445,15 @@ export class MainProcess {
       this.options.log.flush();
       await this.options.log.closeAsync();
       app.exit(Resources.quitExitCode);
-    }, (error: unknown) => this.stayInTerminal(error));
+    }, (error: unknown) => this.stayInTerminalAsync(error));
   }
 
-  private stayInTerminal(error: unknown): void {
+  private async stayInTerminalAsync(error: unknown): Promise<void> {
     this.options.log.write(Resources.formatRelaunchFailed(String(error)));
     if (this.options.electron.app.requestSingleInstanceLock(new LaunchFolder(AppImageEnvironment.locateStartFolder(this.options.process)).toJson()))
       this.listen();
     else
-      this.options.electron.app.quit();
+      await this.options.refused.endAsync();
   }
 
   private listen(): void {

@@ -571,6 +571,14 @@ export class Resources {
   public static readonly webViewDownloadHeldName: string = "waiting";
   public static readonly webViewDownloadRoomFloor: number = 1024 * 1024;
   public static readonly fullDiskErrorCode: string = "ENOSPC";
+  public static readonly fullDiskErrorCodes: readonly string[] = ["EDQUOT", "ENOSPC"];
+  public static readonly readOnlyErrorCode: string = "EROFS";
+  public static readonly startSpaceBytes: number = 100_000_000;
+  public static readonly profileSocketLink: string = "SingletonSocket";
+  public static readonly windowsProfileLockFile: string = "lockfile";
+  public static readonly profileHeldCodes: readonly string[] = ["EBUSY"];
+  public static readonly profileFreeCodes: readonly string[] = ["ENOENT", "ENOTDIR", "ECONNREFUSED"];
+  public static readonly connectEvent: string = "connect";
   public static readonly windowsZoneStream: string = ":Zone.Identifier";
   public static readonly otherDriveErrorCode: string = "EXDEV";
   public static readonly webViewDownloadFolderPrefix: string = ".download-";
@@ -3093,6 +3101,46 @@ export class Resources {
 
   public static formatSingleInstanceLockRefused(processId: number): string {
     return `Another main process owns this data directory, so this one (${processId}) quits and asks that one to show its window.`;
+  }
+
+  public static get startRefused(): string {
+    return `${Resources.applicationName} could not start`;
+  }
+
+  public static formatStartWithoutLockRefused(detail: string): string {
+    return `Electron refused the single-instance lock and no other main process answers, so this one shows why and quits: ${detail}`;
+  }
+
+  public static formatStartOnFullDisk(folder: string, needed: number, free: number): string {
+    return `The disk is full. The drive with ${folder} needs at least ${Resources.formatWholeMegabytes(Math.ceil(needed / Resources.bytesPerMegabyte))} free, `
+      + `and it has ${Resources.formatWholeMegabytes(Math.floor(free / Resources.bytesPerMegabyte))} now.`
+      + ` Free up some space, then open ${Resources.applicationName} again.`;
+  }
+
+  public static formatStartOnReadOnlyDrive(folder: string): string {
+    return `The drive with ${folder} is read-only. Allow changes on the drive, then open ${Resources.applicationName} again.`;
+  }
+
+  public static formatStartWithoutPermission(folder: string): string {
+    return `${Resources.applicationName} has no permission to write in ${folder}. Allow it to write there, then open ${Resources.applicationName} again.`;
+  }
+
+  public static formatStartWithoutWriting(folder: string, reason: string): string {
+    return `${Resources.applicationName} couldn't write in ${folder}.`
+      + ` Make the folder writable, then open ${Resources.applicationName} again. The system's reason: ${reason}`;
+  }
+
+  public static formatProfileHolderUnknown(folder: string): string {
+    return `It couldn't be told whether ${Resources.applicationName} is already open with ${folder}.`
+      + ` Quit any open ${Resources.applicationName}, then open it again.`;
+  }
+
+  public static formatProfileTestName(id: string): string {
+    return `write-test-${id}`;
+  }
+
+  public static formatStandInProfileName(processId: number): string {
+    return `noldova-desktop-${processId}-profile`;
   }
 
   public static formatMainProcessLogUnavailable(reason: string): string {
