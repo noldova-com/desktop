@@ -192,7 +192,7 @@ export class ShellCommandsService {
       () => this.done(() => this.layout.openDocument(ShellDocuments.modulesTab)),
       () => this.layout.registry().hasDocument(ShellDocuments.modules.name)),
     new CommandContribution(Resources.showNotificationsCommand, Resources.showNotificationsTitle, Resources.notificationsGlyph, null,
-      () => this.done(() => this.notifications.ask()), () => !this.hasStatusBar, null, () => !this.hasStatusBar),
+      () => this.done(() => this.notifications.ask()), () => true, null, () => !this.hasStatusBar),
     new CommandContribution(Resources.showInDialogCommand, Resources.showInDialogTitle, Resources.showInDialogGlyph, null,
       commandArguments => this.showInDialogAsync(commandArguments),
       commandArguments => !Object.isNull(this.shownTabOf(commandArguments))),

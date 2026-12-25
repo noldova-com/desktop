@@ -20,6 +20,7 @@
   app-region: drag;
   user-select: none;
   --nol-window-row-drag: 6rem;
+  --nol-window-row-held-drag: 2rem;
   --nol-window-row-search-width: 27.5rem;
   --nol-window-row-search-minimum: 12rem;
   --nol-window-row-tabs-minimum: 10rem;
@@ -228,13 +229,32 @@
   padding-inline: 0;
 }
 
-:host(.nol-window-row-holding-tabs) .nol-window-row-tabs {
+:host(.nol-window-row-browser-tabs) .nol-window-row-actions {
+  min-width: 0;
+}
+
+:host(.nol-window-row-browser-tabs) .nol-window-row-notices {
   flex: 0 1 auto;
+  min-width: 0;
+}
+
+:host(.nol-window-row-browser-tabs) .nol-window-row-notices > nol-update-item,
+:host(.nol-window-row-browser-tabs) .nol-window-row-notices > nol-module-failures {
+  min-width: 0;
+}
+
+:host(.nol-window-row-browser-tabs) .nol-window-row-action,
+:host(.nol-window-row-browser-tabs) .nol-window-row-notices > nol-notifications {
+  flex: none;
+}
+
+:host(.nol-window-row-holding-tabs) .nol-window-row-tabs {
+  flex: 0 100000 auto;
 }
 
 :host(.nol-window-row-holding-tabs) .nol-window-row-middle {
   flex: 1 1 0;
-  min-width: 0;
+  min-width: var(--nol-window-row-held-drag);
 }
 
 :host(.nol-window-row-browser-tabs) .nol-window-row-search {

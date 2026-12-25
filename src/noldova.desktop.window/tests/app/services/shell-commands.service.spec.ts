@@ -285,9 +285,10 @@ describe("ShellCommandsService", () => {
     expect(command("desktop.openModules").title).toBe("Modules…");
   });
 
-  it("offers Show notifications only without a status bar, whose bell opens the list, and asks for the list", async () => {
+  it("asks for the notifications list with and without a status bar, whose bell opens it, and gives the menus its row only without one", async () => {
     const offered = (name: string): readonly boolean[] => [enabled(name), command(name).isApplicable(null)];
-    const withStatusBar = offered("desktop.showNotifications");
+    await runAsync("desktop.showNotifications");
+    const withStatusBar = [offered("desktop.showNotifications"), TestBed.inject(NotificationListService).isAsked()];
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.statusBar, useValue: false }] });
     layout = await LayoutServiceFixture.prepareAsync(registry, prepared);
@@ -296,7 +297,8 @@ describe("ShellCommandsService", () => {
 
     await runAsync("desktop.showNotifications");
 
-    expect([withStatusBar, offered("desktop.showNotifications"), list.isAsked()]).toEqual([[false, false], [true, true], true]);
+    expect(withStatusBar).toEqual([[true, false], true]);
+    expect([offered("desktop.showNotifications"), list.isAsked()]).toEqual([[true, true], true]);
   });
 
   it("opens a new window through the main process and answers whether it opened", async () => {

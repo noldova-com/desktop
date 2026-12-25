@@ -382,7 +382,7 @@ export class WindowRowComponent {
     const controls = this.controls()?.nativeElement;
     const controlsWidth = Object.isUndefined(controls) ? 0 : controls.getBoundingClientRect().width;
     const inner = this.host.getBoundingClientRect().width - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
-    const room = inner - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - start.getBoundingClientRect().width - end.getBoundingClientRect().width
+    const room = inner - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - start.getBoundingClientRect().width - WindowRowComponent.uncutWidth(end)
       - controlsWidth - Resources.windowRowMinimumDragRem * rem - (this.documentTabs.isEnabled ? Resources.windowRowTabsMinimumRem * rem : 0);
     const bar = this.bar()?.nativeElement;
     const search = this.documentTabs.isBrowserStyle ? 0 : Resources.searchFieldMinimumRem * rem;
@@ -426,5 +426,9 @@ export class WindowRowComponent {
   private static outerWidth(element: HTMLElement): number {
     const style = getComputedStyle(element);
     return element.getBoundingClientRect().width + parseFloat(style.marginLeft) + parseFloat(style.marginRight);
+  }
+
+  private static uncutWidth(element: HTMLElement): number {
+    return [...element.querySelectorAll(Resources.truncatingSelector)].reduce((total, text) => total + text.scrollWidth - text.clientWidth, element.getBoundingClientRect().width);
   }
 }

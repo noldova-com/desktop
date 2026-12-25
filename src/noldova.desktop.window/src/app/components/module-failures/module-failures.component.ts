@@ -9,6 +9,7 @@
 import { Component, type Signal, inject } from "@angular/core";
 
 import "@noldova/context.core";
+import { TooltipDirective } from "@noldova/ui.components.angular";
 
 import type { ModuleFailure } from "../../models/module-failure.js";
 import { ModuleSelectionService } from "../../services/module-selection.service.js";
@@ -17,6 +18,7 @@ import { Resources } from "../../../resources.js";
 
 @Component({
   selector: "nol-module-failures",
+  imports: [TooltipDirective],
   templateUrl: "./module-failures.component.html",
   styleUrl: "./module-failures.component.css"
 })

@@ -148,6 +148,19 @@ describe("NotificationsComponent", () => {
     }
   });
 
+  it("opens its list when asked where the bell always shows, as in the status bar", async () => {
+    const fixture = await NotificationsFixture.renderAsync();
+    const list = TestBed.inject(NotificationListService);
+
+    list.ask();
+    await fixture.whenStable();
+    const opened = [NotificationsFixture.findPopover()?.contains(document.activeElement), list.isAsked()];
+    await userEvent.keyboard("{Escape}");
+    await fixture.whenStable();
+
+    expect([opened, NotificationsFixture.findPopover(), document.activeElement === NotificationsFixture.findItem(fixture)]).toEqual([[true, false], null, true]);
+  });
+
   it("opens its list above it, and below it where the bell stands at the window's top", async () => {
     const fixture = await NotificationsFixture.renderAsync();
     const host = DomFixture.host(fixture);

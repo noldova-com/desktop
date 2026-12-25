@@ -799,6 +799,7 @@ export class Resources {
   public static readonly menuBarLabel: string = "Menus";
   public static readonly menuBarSetting: string = "desktop.menuBar";
   public static readonly menuBarItemSelector: string = "[nol-menu-bar-item]";
+  public static readonly truncatingSelector: string = "[data-truncates]";
   public static readonly windowRowMinimumDragRem: number = 6;
   public static readonly searchFieldMinimumRem: number = 12;
   public static readonly windowRowTabsMinimumRem: number = 10;
