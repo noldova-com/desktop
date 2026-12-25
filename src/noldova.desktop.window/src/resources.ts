@@ -1013,6 +1013,7 @@ export class Resources {
   public static readonly productLayoutToken: string = "The app's places for its modules' views and the docks it starts collapsed";
   public static readonly productHiddenMenuGroupsToken: string = "The shell's menu groups the app hides";
   public static readonly productHideMacLayoutButtonToken: string = "Whether the app hides the layout button on macOS";
+  public static readonly productStatusBarToken: string = "Whether the window shows the status bar";
   public static readonly tabInput: string = "tab";
   public static readonly dockedInput: string = "isDocked";
   public static readonly shownInput: string = "isShown";

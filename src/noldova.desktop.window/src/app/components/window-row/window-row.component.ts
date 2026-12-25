@@ -41,12 +41,16 @@ import { SettingsService } from "../../services/settings.service.js";
 import { TabLabelService } from "../../services/tab-label.service.js";
 import { WindowRowTabsService } from "../../services/window-row-tabs.service.js";
 import { WindowTranslucencyService } from "../../services/window-translucency.service.js";
+import { UpdateService } from "../../services/update.service.js";
+import { ModuleFailuresComponent } from "../module-failures/module-failures.component.js";
+import { NotificationsComponent } from "../notifications/notifications.component.js";
 import { PlaceMenuComponent } from "../place-menu/place-menu.component.js";
+import { UpdateItemComponent } from "../update-item/update-item.component.js";
 import { WindowControlsComponent } from "../window-controls/window-controls.component.js";
 
 @Component({
   selector: "nol-window-row",
-  imports: [IconButtonComponent, MenuBarComponent, MenuBarItemComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, NgTemplateOutlet, PlaceMenuComponent, TooltipDirective, WindowControlsComponent],
+  imports: [IconButtonComponent, MenuBarComponent, MenuBarItemComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, ModuleFailuresComponent, NgTemplateOutlet, NotificationsComponent, PlaceMenuComponent, TooltipDirective, UpdateItemComponent, WindowControlsComponent],
   templateUrl: "./window-row.component.html",
   styleUrl: "./window-row.component.css",
   host: {
@@ -111,6 +115,10 @@ export class WindowRowComponent {
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly titleBar: IProductTitleBar = inject(BuildTokens.titleBar);
+  protected readonly hasLeftDock: boolean = this.titleBar.leftDock ?? true;
+  protected readonly hasNavigation: boolean = this.titleBar.navigation ?? true;
+  protected readonly hasStatusBar: boolean = inject(BuildTokens.statusBar);
+  protected readonly updates: UpdateService = inject(UpdateService);
   protected readonly hasIdentity: boolean = !Object.isNull(this.titleBar.name) || !Object.isNull(this.titleBar.icon);
   protected readonly isIconShown: Signal<boolean> = this.iconShownValue.asReadonly();
   protected readonly isNameShown: Signal<boolean> = this.nameShownValue.asReadonly();

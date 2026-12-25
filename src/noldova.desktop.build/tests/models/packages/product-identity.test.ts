@@ -172,6 +172,24 @@ export class ProductIdentityTests {
   }
 
   @TestMethod
+  public keepsTheLeftDockButtonTheNavigationAndTheStatusBarUnlessTheAppLeavesOneOut(): void {
+    const read = [{}, { titleBarLeftDock: false }, { titleBarNavigation: false }, { statusBar: false }, { titleBarLeftDock: true, titleBarNavigation: true, statusBar: true }]
+      .map(fields => ProductIdentityTests.read(fields))
+      .map(t => [t.hasTitleBarLeftDock, t.hasTitleBarNavigation, t.hasStatusBar]);
+
+    Assert.areEqual(JSON.stringify([[true, true, true], [false, true, true], [true, false, true], [true, true, false], [true, true, true]]), JSON.stringify(read));
+  }
+
+  @TestMethod
+  public refusesALeftDockNavigationOrStatusBarValueThatIsNotTrueOrFalse(): void {
+    for (const field of ["titleBarLeftDock", "titleBarNavigation", "statusBar"])
+      for (const value of ["false", 1, 0, null, String.empty, []]) {
+        const refusal = Assert.throws(() => ProductIdentityTests.read({ [field]: value }), BuildException);
+        Assert.areEqual(`The root package.json's desktop.product.${field} must be true or false.`, refusal.message, JSON.stringify(value));
+      }
+  }
+
+  @TestMethod
   public refusesATitleBarDocumentTabsValueThatIsNotTrueOrFalse(): void {
     for (const titleBarDocumentTabs of ["true", 1, 0, null, String.empty, []]) {
       const refusal = Assert.throws(() => ProductIdentityTests.read({ titleBarDocumentTabs }), BuildException);

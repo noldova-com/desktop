@@ -140,4 +140,31 @@ test.describe("the browser-style document tabs in the window row", () => {
 
     check(await readAsync(mainProcess.window));
   });
+
+  test("leaves out the row's own buttons and the status bar, and shows the bell in the row only until its notifications are read and the focus is elsewhere", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const bell = window.locator("nol-window-row button.nol-notifications-item");
+    await expect(bell.locator(".nol-notifications-count")).toHaveText("3");
+    await expect(window.locator(".nol-window-row-left-dock, .nol-window-row-back, .nol-window-row-forward, .nol-window-row-settings")).toHaveCount(0);
+    await expect(window.locator("nol-status-bar")).toHaveCount(0);
+
+    await bell.click();
+    await expect(window.locator(".nol-notifications-popover .nol-notifications-row")).toHaveCount(3);
+    await expect(bell.locator(".nol-notifications-count")).toHaveCount(0);
+    await window.keyboard.press("Escape");
+    await expect(window.locator(".nol-notifications-popover")).toHaveCount(0);
+    await expect(bell).toBeFocused();
+    await window.locator("[data-fixture-content=notes-list]").click();
+
+    await expect(bell).toHaveCount(0);
+    check(await readAsync(window));
+  });
+
+  test("still opens Settings by its key without the row's button", async ({ mainProcess }) => {
+    await mainProcess.window.locator("[data-fixture-content=notes-list]").click();
+
+    await mainProcess.window.keyboard.press("ControlOrMeta+Comma");
+
+    await expect(mainProcess.window.locator("nol-settings")).toBeVisible();
+  });
 });

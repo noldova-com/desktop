@@ -119,6 +119,20 @@
   align-items: center;
 }
 
+.nol-window-row-notices {
+  display: flex;
+  flex: none;
+  gap: var(--nol-status-bar-item-gap);
+  align-items: center;
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
+  white-space: nowrap;
+}
+
+.nol-window-row-notices > :empty {
+  display: none;
+}
+
 .nol-window-row-elevated {
   flex: none;
   padding-inline: var(--nol-space-2);
@@ -132,6 +146,7 @@
 .nol-window-row-control,
 .nol-window-row-menu,
 .nol-window-row-menu-bar,
+.nol-window-row-notices,
 .nol-window-row-search {
   app-region: no-drag;
 }

@@ -181,6 +181,24 @@ describe("The browser-style document tabs in the window row", () => {
       expect([tabs().querySelector(".nol-tab-group-overflow"), tabs().querySelector(".nol-tab-group-actions nol-tab-row-actions")]).toEqual([null, null]);
     });
 
+  for (const platform of ["win32", "darwin", "linux"])
+    it(`starts the tabs right after the menus or the system's buttons once the app leaves out the row's own buttons, on ${platform}`, async () => {
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: BuildTokens.titleBar, useValue: { ...BuildTokens.noTitleBar, documentTabs: true, tabStyle: "browser", leftDock: false, navigation: false } },
+          { provide: BuildTokens.hiddenMenuGroups, useValue: ["desktop.layoutDocks", "desktop.layoutViews", "desktop.layoutReset"] }
+        ]
+      });
+      await renderAsync(platform, notes(3));
+      const menu = [...row().querySelectorAll(".nol-window-row-menu, .nol-window-row-menu-bar:not(.nol-window-row-menu-bar-folded)")].at(-1);
+      const padded = row().getBoundingClientRect().left + Number.parseFloat(getComputedStyle(row()).paddingLeft);
+      const before = Object.isUndefined(menu) ? padded : menu.getBoundingClientRect().right + Number.parseFloat(getComputedStyle(menu).marginInlineEnd);
+
+      expect([box(".nol-window-row-start").width, row().querySelectorAll(".nol-window-row-start button").length]).toEqual([0, 0]);
+      AppearanceFixture.expectPixels(tabs().getBoundingClientRect().left, before);
+      expectEqualTabs(AppearanceFixture.toPixels(16));
+    });
+
   it("shrinks every tab by the same width to share the row, and overflows only once they are down to 4.5rem, keeping the new-tab button in sight after them", async () => {
     useTitleBar("browser", true);
     await renderAsync("win32", notes(12));
