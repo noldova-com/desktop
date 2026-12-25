@@ -8951,16 +8951,17 @@ export declare class OpenWindow implements IQuitPrompt {
    * @param onQuestion Runs with each question the page is told, and with `null` once it is taken away or the page can't
    * show it.
    * @param onQuestionShown Runs once the page has shown the question.
+   * @param onPageLeft Runs when the page ends or the window loads another, which doesn't hold the question.
    * @example
    * ```ts
    * import type { OpenWindow } from "@noldova/desktop.electron";
    *
    * export function follow(open: OpenWindow, asked: string[]): void {
-   *   open.followQuestion(t => void asked.push(...t?.descriptions ?? []), () => void asked.splice(0));
+   *   open.followQuestion(t => void asked.push(...t?.descriptions ?? []), () => void asked.splice(0), () => void asked.push("The page has gone"));
    * }
    * ```
    */
-  public followQuestion(onQuestion: (question: QuitQuestion | null) => void, onQuestionShown: () => void): void;
+  public followQuestion(onQuestion: (question: QuitQuestion | null) => void, onQuestionShown: () => void, onPageLeft: () => void): void;
 
   /**
    * Notes that the page has shown the question about work in progress.

@@ -4031,6 +4031,59 @@ test.describe("web views", () => {
     }
   });
 
+  test("the message box about a quit goes away without an answer once the window can show the question, so one answer there settles it", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await ClockWorkFixture.beginAsync(mainProcess);
+      await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
+      await fillFromFirstViewAsync(mainProcess);
+      const exit = new FullScreenExitFixture(mainProcess);
+      await exit.holdAsync();
+      await mainProcess.application.evaluate(({ dialog }) => {
+        const asked: string[] = [];
+        globalThis.desktopAskedBoxes = asked;
+        dialog.showMessageBox = (first: unknown, second?: unknown) => {
+          const options = second ?? first;
+          asked.push("opened");
+          return new Promise(resolve => {
+            if (typeof options === "object" && options !== null && "signal" in options && options.signal instanceof AbortSignal)
+              options.signal.addEventListener("abort", () => {
+                asked.push("gone");
+                resolve({ response: 1, checkboxChecked: false });
+              });
+          });
+        };
+      });
+      const readBoxes = (): Promise<string[] | undefined> => mainProcess.application.evaluate(() => globalThis.desktopAskedBoxes);
+      const asking = window.getByRole("dialog", { name: "Work is still running" });
+
+      await mainProcess.application.evaluate(({ app }) => app.quit());
+      await exit.waitUntilAskedAsync();
+      await expect.poll(readBoxes, { timeout: 20_000 }).toEqual(["opened"]);
+      await expect(asking).toHaveCount(0);
+      await exit.releaseAsync();
+      await expect(asking).toBeVisible();
+      await expect.poll(readBoxes).toEqual(["opened", "gone"]);
+      const child = mainProcess.application.process();
+      const ended = new Promise<number | null>(resolve => child.once("exit", resolve));
+      await asking.getByRole("button", { name: "Cancel" }).click();
+      await expect(asking).toHaveCount(0);
+      expect(await mainProcess.isVisibleAsync()).toBe(true);
+      await mainProcess.application.evaluate(({ app }) => app.quit());
+      await expect(asking).toBeVisible();
+      expect(await readBoxes()).toEqual(["opened", "gone"]);
+      await asking.getByRole("button", { name: "Stop the work and quit" }).click();
+
+      expect(await ended).toBe(0);
+      expect(mainProcess.acceptFailures(/^main: \S+ The window's page didn't show the question about work in progress within 5 s, so a message box asks it\.$/)).toHaveLength(1);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   for (const command of [FullScreenCommand.regions, FullScreenCommand.nextTab, FullScreenCommand.closeTab])
     test(`${command.name} runs and moves the focus while the full-screen page hangs`, async ({ mainProcess }) => {
       const window = mainProcess.window;

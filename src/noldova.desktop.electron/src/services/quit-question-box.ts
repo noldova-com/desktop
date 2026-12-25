@@ -36,7 +36,7 @@ export class QuitQuestionBox {
     this.limit = limit;
     this.timer = undefined;
     this.box = undefined;
-    open.followQuestion(t => this.follow(t), () => this.leaveToPage());
+    open.followQuestion(t => this.follow(t), () => this.leaveToPage(), () => this.takeFromPage());
   }
 
   private follow(question: QuitQuestion | null): void {
@@ -47,7 +47,7 @@ export class QuitQuestionBox {
       this.close();
     }
     else if (isFirst)
-      this.timer = setTimeout(() => this.takeOver(), this.limit).unref();
+      this.waitForPage();
     else if (!this.isShownByPage && Object.isUndefined(this.timer) && Object.isUndefined(this.box))
       void this.askAsync(question);
   }
@@ -57,6 +57,17 @@ export class QuitQuestionBox {
       return;
     this.isShownByPage = true;
     this.close();
+  }
+
+  private takeFromPage(): void {
+    if (!this.isShownByPage)
+      return;
+    this.isShownByPage = false;
+    this.waitForPage();
+  }
+
+  private waitForPage(): void {
+    this.timer = setTimeout(() => this.takeOver(), this.limit).unref();
   }
 
   private takeOver(): void {

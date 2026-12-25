@@ -320,15 +320,18 @@ export class OpenWindowTests {
   }
 
   @TestMethod
-  public tellsThatItsPageShowsTheQuestionOnlyToTheOneWhoFollowsIt(): void {
-    const open = new OpenWindow(new FakeMainProcessWindow({}, 1), new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "win32");
+  public tellsThatItsPageShowsTheQuestionOrIsGoneOnlyToTheOneWhoFollowsIt(): void {
+    const window = new FakeMainProcessWindow({}, 1);
+    const open = new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "win32");
     const told: string[] = [];
 
     open.markQuestionShown();
-    open.followQuestion(() => told.push("question"), () => told.push("shown"));
+    window.webContents.goAway("crashed", 1);
+    open.followQuestion(() => told.push("question"), () => told.push("shown"), () => told.push("gone"));
     open.markQuestionShown();
+    window.webContents.goAway("crashed", 1);
 
-    Assert.areEqual("shown", told.join(","));
+    Assert.areEqual("shown,gone", told.join(","));
   }
 
   @TestMethod

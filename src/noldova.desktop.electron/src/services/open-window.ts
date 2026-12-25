@@ -47,6 +47,7 @@ export class OpenWindow implements IQuitPrompt {
   private readonly commands: CommandRun[] = [];
   private onQuestion: (question: QuitQuestion | null) => void = () => undefined;
   private onQuestionShown: () => void = () => undefined;
+  private onPageLeft: () => void = () => undefined;
 
   public readonly window: IMainProcessWindow;
   public readonly key: string;
@@ -90,10 +91,10 @@ export class OpenWindow implements IQuitPrompt {
       if (platform === Resources.macPlatform && this.hasComeBack(input) || hasEnded)
         event.preventDefault();
     });
-    window.webContents.on(Resources.renderProcessGoneEvent, () => this.coordinator.release());
+    window.webContents.on(Resources.renderProcessGoneEvent, () => this.leavePage());
     window.webContents.on(Resources.didStartNavigationEvent, t => {
       if (t.isMainFrame && !t.isSameDocument)
-        this.coordinator.release();
+        this.leavePage();
     });
     window.once(Resources.closedEvent, () => {
       this.painted.resolve(false);
@@ -188,9 +189,10 @@ export class OpenWindow implements IQuitPrompt {
     return isTold;
   }
 
-  public followQuestion(onQuestion: (question: QuitQuestion | null) => void, onQuestionShown: () => void): void {
+  public followQuestion(onQuestion: (question: QuitQuestion | null) => void, onQuestionShown: () => void, onPageLeft: () => void): void {
     this.onQuestion = onQuestion;
     this.onQuestionShown = onQuestionShown;
+    this.onPageLeft = onPageLeft;
   }
 
   public markQuestionShown(): void {
@@ -260,6 +262,11 @@ export class OpenWindow implements IQuitPrompt {
     const contents = this.window.webContents;
     this.log.write(Resources.formatWindowShownUnpainted(milliseconds / Resources.millisecondsPerSecond, contents.isLoading(), contents.isCrashed()));
     this.showNow();
+  }
+
+  private leavePage(): void {
+    this.coordinator.release();
+    this.onPageLeft();
   }
 
   private stopPaintTimer(): void {

@@ -111,10 +111,47 @@ export class QuitQuestionBoxTests {
         asked.open.markQuestionShown();
       else
         asked.open.show(null);
-      await setImmediate();
+      await asked.chooseAsync(1);
+      if (isShown)
+        asked.open.show(new QuitQuestion(["Saving the notes"], false, false));
+      mock.timers.tick(5_000);
 
       Assert.areEqual("true", asked.isAborted);
       Assert.areEqual(0, asked.answers.length);
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public asksOnceWhenThePageThatShowedTheQuestionStopsOrIsLoadedAgain(isCrashed: boolean): void {
+    const asked = new Asked();
+    const leave = (): void => {
+      if (isCrashed)
+        asked.window.webContents.goAway("crashed", 1);
+      asked.window.webContents.startLoading();
+    };
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      leave();
+      mock.timers.tick(5_000);
+      const beforeAnyQuestion = asked.boxes.length;
+      asked.open.show(new QuitQuestion(QuitQuestionBoxTests.WORK, false, false));
+      asked.open.markQuestionShown();
+      mock.timers.tick(5_000);
+      const whileShown = asked.boxes.length;
+      leave();
+      mock.timers.tick(4_999);
+      const early = asked.boxes.length;
+      mock.timers.tick(1);
+      const late = asked.boxes.length;
+      leave();
+      mock.timers.tick(5_000);
+
+      Assert.areEqual("0,0,0,1,1", [beforeAnyQuestion, whileShown, early, late, asked.boxes.length].join(","));
     }
     finally {
       mock.timers.reset();
