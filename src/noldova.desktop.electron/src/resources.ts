@@ -3124,6 +3124,10 @@ export class Resources {
     return `Not everything was saved: ${problems}`;
   }
 
+  public static formatUpdateStopUnanswered(dataDirectory: string, error: string): string {
+    return `The runtime of ${dataDirectory} closed or didn't answer when it was asked to stop, so its process decides: ${error}`;
+  }
+
   public static formatProcessesNotExited(processes: string, seconds: number): string {
     return `These programs were still running after ${seconds} seconds: ${processes}.`;
   }
