@@ -2124,6 +2124,9 @@ export class Resources {
   public static readonly productTrayIconDataPattern: RegExp = /^data:image\/png;base64,\S+$/;
   public static readonly checkoutHashLength: number = 8;
   public static readonly checkoutVariableSuffix: string = "_CHECKOUT";
+  public static readonly productFileNamePattern: RegExp = /[A-Za-z0-9]/;
+  public static readonly productFileNameDroppedPattern: RegExp = /^[^A-Za-z0-9]+|[^A-Za-z0-9._-]/g;
+  public static readonly productFileNameExpected: string = "a name with a letter from A to Z or a digit, since the release files are named from those";
   public static readonly productNameExpected: string = "a name without quotes, backslashes, % ! $ ` # / ? < > : * | [ ] { } or control characters, with no dot or space at its end, "
     + "and not a name Windows reserves, such as CON";
   public static readonly productPublisherExpected: string = "a name without quotes, backslashes, % ! $ ` or line breaks";
@@ -5578,7 +5581,7 @@ export class Resources {
   }
 
   public static formatTargetFileName(productName: string, version: string, platform: string, architecture: string, extension: string): string {
-    return `${productName}-${version}-${platform}-${architecture}.${extension}`;
+    return `${productName.replace(Resources.productFileNameDroppedPattern, String.empty)}-${version}-${platform}-${architecture}.${extension}`;
   }
 
   public static formatTarEntryType(type: string): string {

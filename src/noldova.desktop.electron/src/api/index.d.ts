@@ -11852,8 +11852,10 @@ export declare class FeedSource {
    */
   public readonly channelFile: string;
   /**
-   * The package's name without a version, `<product>-<platform>-<arch>.<ext>`, which a feed whose files carry no version
-   * lists for every version.
+   * The package's name without a version, `<product>-<platform>-<arch>.<ext>` for a source {@link FeedSource.create}
+   * makes, which a feed whose files carry no version lists for every version.
+   * `<product>` is the product's name with only its letters A to Z, digits, `.`, `_` and `-`, from the first letter or
+   * digit on.
    */
   public readonly packageFile: string;
   /**
@@ -11867,7 +11869,8 @@ export declare class FeedSource {
   public readonly timeout: (milliseconds: number) => AbortSignal;
   /**
    * Names the package of a version as the update information lists it and the feed serves it,
-   * `<product>-<version>-<platform>-<arch>.<ext>` for a source {@link FeedSource.create} makes.
+   * `<product>-<version>-<platform>-<arch>.<ext>` for a source {@link FeedSource.create} makes, with the product's name
+   * as in {@link FeedSource.packageFile}.
    */
   public readonly formatReleasedFile: (version: string) => string;
 
@@ -11886,8 +11889,8 @@ export declare class FeedSource {
    * ```ts
    * import { FeedSource } from "@noldova/desktop.electron";
    *
-   * export const source: FeedSource = new FeedSource("http://127.0.0.1:8080/", "latest-linux-x64.yml", "Noldova Desktop Sample-linux-x64.AppImage", (url, signal) => fetch(url, { signal }),
-   *   undefined, version => `Noldova Desktop Sample-${version}-linux-x64.AppImage`);
+   * export const source: FeedSource = new FeedSource("http://127.0.0.1:8080/", "latest-linux-x64.yml", "NoldovaDesktopSample-linux-x64.AppImage", (url, signal) => fetch(url, { signal }),
+   *   undefined, version => `NoldovaDesktopSample-${version}-linux-x64.AppImage`);
    * ```
    */
   public constructor(feed: string, channelFile: string, packageFile: string, fetchAsync: (url: string, signal: AbortSignal) => Promise<IFeedResponse>, timeout?: (milliseconds: number) => AbortSignal,
@@ -11898,7 +11901,8 @@ export declare class FeedSource {
    * package for a copy installed from one, on x64 or ARM64; the feed has 30 seconds to answer.
    *
    * @param feed The product's feed, or `null` for a build that never checks.
-   * @param productName The product's name, which starts the package's name.
+   * @param productName The product's name, which starts the package's name with only its letters A to Z, digits, `.`,
+   * `_` and `-`, from the first letter or digit on: `Noldova Desktop Sample` gives `NoldovaDesktopSample`.
    * @param platform Node's platform, such as `win32`.
    * @param architecture Node's processor, such as `arm64`.
    * @param fetchAsync Fetches a URL anonymously, following redirects, until the signal aborts.
@@ -12325,7 +12329,7 @@ export declare class FeedUpdater implements IUpdater {
    * import { FeedSource, FeedUpdater } from "@noldova/desktop.electron";
    *
    * export const updater: FeedUpdater = new FeedUpdater(new AppImageUpdater(),
-   *   new FeedSource("http://127.0.0.1:8080/", "latest-linux-x64.yml", "Noldova Desktop Sample-linux-x64.AppImage", (url, signal) => fetch(url, { signal })),
+   *   new FeedSource("http://127.0.0.1:8080/", "latest-linux-x64.yml", "NoldovaDesktopSample-linux-x64.AppImage", (url, signal) => fetch(url, { signal })),
    *   "/home/person/.local/state/noldova/desktop/installations/0123456789abcdef", "/home/person/.cache", "noldova-desktop", null, console.error);
    * ```
    */
@@ -12608,7 +12612,7 @@ export declare class UpdateSignatureCheck {
    * import { UpdateSignatureCheck } from "@noldova/desktop.electron";
    *
    * export function hasSignature(info: UpdateInfo): boolean {
-   *   return UpdateSignatureCheck.readSignature(info, "/tmp/Noldova Desktop Sample-1.3.0-linux-x64.AppImage") !== null;
+   *   return UpdateSignatureCheck.readSignature(info, "/tmp/NoldovaDesktopSample-1.3.0-linux-x64.AppImage") !== null;
    * }
    * ```
    */
@@ -12724,7 +12728,7 @@ export declare class UpdateReadyRecord {
    * ```ts
    * import { UpdateReadyRecord } from "@noldova/desktop.electron";
    *
-   * export const record: UpdateReadyRecord = new UpdateReadyRecord("1.3.0", "/tmp/Noldova Desktop Sample-linux-x64.AppImage", "c2hh", false, null);
+   * export const record: UpdateReadyRecord = new UpdateReadyRecord("1.3.0", "/tmp/NoldovaDesktopSample-linux-x64.AppImage", "c2hh", false, null);
    * ```
    */
   public constructor(version: string, file: string, sha512: string, isNotified: boolean, signature: string | null);
@@ -12839,7 +12843,7 @@ export declare class UpdateController {
    * ```ts
    * import { UpdateController } from "@noldova/desktop.electron";
    *
-   * export const hash: Promise<string> = UpdateController.hashFileAsync("/tmp/Noldova Desktop Sample-linux-x64.AppImage");
+   * export const hash: Promise<string> = UpdateController.hashFileAsync("/tmp/NoldovaDesktopSample-linux-x64.AppImage");
    * ```
    */
   public static hashFileAsync(file: string): Promise<string>;

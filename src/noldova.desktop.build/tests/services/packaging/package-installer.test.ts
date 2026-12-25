@@ -446,7 +446,7 @@ export class PackageInstallerTests {
       const program = path.join(installFolder, "Sample App.exe");
       Assert.areEqual(JSON.stringify(new InstalledPackage(program, program, path.join(installFolder, "resources"), path.join(installFolder, "bin", "sample-app.cmd"))),
         JSON.stringify(installed));
-      Assert.areEqual("Sample App-1.2.3-windows-x64.exe /S", runner.calls.join("|"));
+      Assert.areEqual("SampleApp-1.2.3-windows-x64.exe /S", runner.calls.join("|"));
       Assert.areEqual("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\Modules;D:\\Modules", runner.environment?.["PSModulePath"]);
       Assert.isUndefined(runner.environment?.["psmodulepath"]);
     });
@@ -465,8 +465,8 @@ export class PackageInstallerTests {
       Assert.isTrue(isNeighbourThere);
       Assert.areEqual(runner.shortcut, runner.shortcutVariable);
       Assert.isTrue(runner.hadEarlier);
-      Assert.areEqual(JSON.stringify([`Sample App-1.2.3-windows-x64.exe /S /D=${runner.old} (verbatim)`, "Sample App-1.2.3-windows-x64.exe /S", runner.calls[2],
-        `Uninstall Sample App.exe /S _?=${runner.app} (verbatim)`, "Sample App-1.2.3-windows-x64.exe /S", runner.calls[5]]),
+      Assert.areEqual(JSON.stringify([`SampleApp-1.2.3-windows-x64.exe /S /D=${runner.old} (verbatim)`, "SampleApp-1.2.3-windows-x64.exe /S", runner.calls[2],
+        `Uninstall Sample App.exe /S _?=${runner.app} (verbatim)`, "SampleApp-1.2.3-windows-x64.exe /S", runner.calls[5]]),
         JSON.stringify(runner.calls));
       Assert.isTrue((runner.calls[2] ?? String.empty).startsWith("powershell.exe -NoProfile -NonInteractive -EncodedCommand "));
       const script = Buffer.from((runner.calls[2] ?? String.empty).split(" ").at(-1) ?? String.empty, "base64").toString("utf16le");
@@ -841,7 +841,7 @@ export class PackageInstallerTests {
 
       Assert.areEqual(2, result.exitCode);
       Assert.areEqual("Sample App cannot be closed.", result.text);
-      Assert.areEqual("Sample App-1.2.3-windows-x64.exe /S", runner.calls.join("|"));
+      Assert.areEqual("SampleApp-1.2.3-windows-x64.exe /S", runner.calls.join("|"));
       Assert.areEqual("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\Modules;D:\\Modules", runner.environment?.["PSModulePath"]);
     });
   }
@@ -884,7 +884,7 @@ export class PackageInstallerTests {
   @TestMethod
   public async describesWhatAnInstallerThatTimedOutLeft(): Promise<void> {
     await PackageInstallerTests.withFolderAsync(async (folder, installFolder, installer) => {
-      const timeout = new ProcessTimeoutException("Sample App-1.2.3-windows-x64.exe", 120000);
+      const timeout = new ProcessTimeoutException("SampleApp-1.2.3-windows-x64.exe", 120000);
       const runner = new ScriptedRunner(async () => {
         await PackageInstallerTests.writeAsync(path.join(installFolder, "resources", "app.asar"), "asar");
         await PackageInstallerTests.writeAsync(path.join(installFolder, "Sample App.exe"), "app");
@@ -903,7 +903,7 @@ export class PackageInstallerTests {
   @TestMethod
   public async saysWhenAnInstallerThatTimedOutCreatedNothing(): Promise<void> {
     await PackageInstallerTests.withFolderAsync(async (folder, installFolder, installer) => {
-      const timeout = new ProcessTimeoutException("Sample App-1.2.3-windows-x64.exe", 120000);
+      const timeout = new ProcessTimeoutException("SampleApp-1.2.3-windows-x64.exe", 120000);
       const runner = new ScriptedRunner(() => Promise.reject(timeout));
 
       const error = await Assert.throwsAsync(() => installer(runner).installAsync(new PackageTarget("windows", "x64"), PackageInstallerTests.PRODUCT, "1.2.3", folder),
@@ -918,7 +918,7 @@ export class PackageInstallerTests {
   public async looksForTheStoppedInstallersTemporaryFolderInTmpThenTemp(): Promise<void> {
     await PackageInstallerTests.withFolderAsync(async (folder, installFolder) => {
       const local = path.dirname(path.dirname(installFolder));
-      const runner = new ScriptedRunner(() => Promise.reject(new ProcessTimeoutException("Sample App-1.2.3-windows-x64.exe", 120000)));
+      const runner = new ScriptedRunner(() => Promise.reject(new ProcessTimeoutException("SampleApp-1.2.3-windows-x64.exe", 120000)));
       const install = (environment: NodeJS.ProcessEnv): Promise<BuildException> => Assert.throwsAsync(
         () => new PackageInstaller(folder, runner, { LOCALAPPDATA: local, SystemRoot: "C:\\Windows", ...environment })
           .installAsync(new PackageTarget("windows", "x64"), PackageInstallerTests.PRODUCT, "1.2.3", folder), BuildException);
@@ -953,7 +953,7 @@ export class PackageInstallerTests {
       const error = await Assert.throwsAsync(() => installer(runner).installAsync(new PackageTarget("windows", "arm64"), PackageInstallerTests.PRODUCT, "1.2.3", folder),
         BuildException);
 
-      Assert.areEqual("Sample App-1.2.3-windows-arm64.exe /S failed with exit code 2:\nThe installer failed.", error.message);
+      Assert.areEqual("SampleApp-1.2.3-windows-arm64.exe /S failed with exit code 2:\nThe installer failed.", error.message);
     });
   }
 
@@ -984,7 +984,7 @@ export class PackageInstallerTests {
           await PackageInstallerTests.writeAsync(path.join(application, "Contents", "MacOS", "Sample App"), "app");
         return new ProcessResult(0, String.empty, String.empty);
       });
-      const image = path.join(folder, "_build", "package", "out", "Sample App-1.2.3-macos-arm64.dmg");
+      const image = path.join(folder, "_build", "package", "out", "SampleApp-1.2.3-macos-arm64.dmg");
       const mount = path.join(folder, "mount");
 
       const installed = await new PackageInstaller(folder, runner, {}).installAsync(new PackageTarget("macos", "arm64"), PackageInstallerTests.PRODUCT, "1.2.3", folder);
@@ -1002,7 +1002,7 @@ export class PackageInstallerTests {
       const expanded = path.join(folder, "expanded");
       const component = path.join(expanded, "Sample App.pkg");
       const runner = PackageInstallerTests.createExpandingRunner(component, "<pkg-info format-version=\"2\" install-location=\"/Applications/Sample &amp; Makers\" auth=\"root\"/>");
-      const installer = path.join(folder, "_build", "package", "out", "Sample App-1.2.3-macos-arm64.pkg");
+      const installer = path.join(folder, "_build", "package", "out", "SampleApp-1.2.3-macos-arm64.pkg");
 
       const installed = await new PackageInstaller(folder, runner, {}).installAsync(new PackageTarget("macos", "arm64", true), PackageInstallerTests.foldered("Sample & Makers"),
         "1.2.3", folder);
@@ -1023,7 +1023,7 @@ export class PackageInstallerTests {
       const error = await Assert.throwsAsync(() => new PackageInstaller(folder, runner, {}).installAsync(new PackageTarget("macos", "arm64", true),
         PackageInstallerTests.foldered("Sample Makers"), "1.2.3", folder), BuildException);
 
-      Assert.areEqual(`The installer package ${path.join(folder, "_build", "package", "out", "Sample App-1.2.3-macos-arm64.pkg")} installs elsewhere than `
+      Assert.areEqual(`The installer package ${path.join(folder, "_build", "package", "out", "SampleApp-1.2.3-macos-arm64.pkg")} installs elsewhere than `
         + `/Applications/Sample Makers:\n${information}`, error.message);
     });
   }
@@ -1053,7 +1053,7 @@ export class PackageInstallerTests {
         const error = await Assert.throwsAsync(() => new PackageInstaller(folder, runner, {}).installAsync(new PackageTarget("macos", "arm64", true),
           PackageInstallerTests.foldered("Sample Makers"), "1.2.3", folder), BuildException);
 
-        Assert.areEqual(`The installer package ${path.join(folder, "_build", "package", "out", "Sample App-1.2.3-macos-arm64.pkg")} must install only into `
+        Assert.areEqual(`The installer package ${path.join(folder, "_build", "package", "out", "SampleApp-1.2.3-macos-arm64.pkg")} must install only into `
           + "/Applications/Sample Makers on the startup disk, with one <domains enable_anywhere=\"false\" enable_currentUserHome=\"false\" enable_localSystem=\"true\"/> "
           + `in its Distribution, but ${found}.`, error.message, name);
       });
@@ -1103,7 +1103,7 @@ export class PackageInstallerTests {
   @TestMethod
   public async extractsTheLinuxAppImageAfterMakingItExecutable(): Promise<void> {
     await PackageInstallerTests.withFolderAsync(async folder => {
-      const image = path.join(folder, "_build", "package", "out", "Sample App-1.2.3-linux-x64.AppImage");
+      const image = path.join(folder, "_build", "package", "out", "SampleApp-1.2.3-linux-x64.AppImage");
       await PackageInstallerTests.writeAsync(image, "image");
       const extracted = path.join(folder, "squashfs-root");
       const runner = new ScriptedRunner(async () => {
@@ -1114,7 +1114,7 @@ export class PackageInstallerTests {
       const installed = await new PackageInstaller(folder, runner, {}).installAsync(new PackageTarget("linux", "x64"), PackageInstallerTests.PRODUCT, "1.2.3", folder);
 
       Assert.areEqual(JSON.stringify(new InstalledPackage(image, path.join(extracted, "sample-app"), path.join(extracted, "resources"), null)), JSON.stringify(installed));
-      Assert.areEqual("Sample App-1.2.3-linux-x64.AppImage --appimage-extract", runner.calls.join("|"));
+      Assert.areEqual("SampleApp-1.2.3-linux-x64.AppImage --appimage-extract", runner.calls.join("|"));
     });
   }
 

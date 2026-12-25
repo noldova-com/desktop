@@ -25,7 +25,7 @@ import { SmokeRunnerFixture } from "../../fixtures/smoke-runner.fixture.js";
 @TestClass
 export class ReleaseInstallTests {
   private static readonly VERSION: string = "1.2.3-internal.7";
-  private static readonly NAME: string = "Sample App-1.2.3-internal.7-macos-arm64.pkg";
+  private static readonly NAME: string = "SampleApp-1.2.3-internal.7-macos-arm64.pkg";
   private static readonly SHA256: string = createHash("sha256").update("package").digest("hex");
 
   @TestMethod

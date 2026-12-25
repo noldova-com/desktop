@@ -21,9 +21,9 @@ async function runAsync(hosted: boolean, isPackageBuilt: boolean): Promise<{ sta
   await using fakes = await CommandFakesFixture.createAsync({ "npm": "exit 0" });
   const output = path.join(fakes.folder, "_build", "package", "out");
   await mkdir(output, { recursive: true });
-  await writeFile(path.join(output, "Sample App-1.2.3-macos-arm64.dmg"), "image");
+  await writeFile(path.join(output, "SampleApp-1.2.3-macos-arm64.dmg"), "image");
   if (isPackageBuilt)
-    await writeFile(path.join(output, "Sample App-1.2.3-macos-arm64.pkg"), "package");
+    await writeFile(path.join(output, "SampleApp-1.2.3-macos-arm64.pkg"), "package");
   const result = await WorkflowStepFixture.runAsync(SMOKE, fakes.folder, fakes.bin, { RUNNER_OS: "macOS", HOSTED: String(hosted) });
   return { status: result.status, calls: await fakes.readCallsAsync(), output: result.output };
 }

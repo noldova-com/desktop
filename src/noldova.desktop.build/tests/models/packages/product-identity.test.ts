@@ -90,6 +90,16 @@ export class ProductIdentityTests {
   }
 
   @TestMethod
+  public refusesANameThatLeavesNothingToNameTheReleaseFilesFrom(): void {
+    for (const value of ["\u65e5\u672c", "&", "- _"]) {
+      const refusal = Assert.throws(() => ProductIdentityTests.read({ name: value }), BuildException);
+      Assert.areEqual("The root package.json's desktop.product.name must be a name with a letter from A to Z or a digit, since the release files are named from those.", refusal.message,
+        JSON.stringify(value));
+    }
+    Assert.areEqual("\u65e5\u672c 2", ProductIdentityTests.read({ name: "\u65e5\u672c 2" }).name);
+  }
+
+  @TestMethod
   public refusesAPublisherTheGeneratedScriptsWouldRead(): void {
     for (const value of ["Te\"st", "Te\\st", "Te\nst", "Te\rst", "100% Done", "Done!", "Te$t", "Te`st`", " ", String.empty]) {
       const refusal = Assert.throws(() => ProductIdentityTests.read({ publisher: value }), BuildException);

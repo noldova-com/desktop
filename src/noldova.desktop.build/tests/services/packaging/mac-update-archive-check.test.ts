@@ -46,9 +46,9 @@ export class MacUpdateArchiveCheckTests {
   @TestMethod
   public async passesAnArchiveThatExtractsAsThePackagedApp(): Promise<void> {
     await MacUpdateArchiveCheckTests.withOutputAsync(MacUpdateArchiveCheckTests.PACKAGED, async (check, output, runner, work) => {
-      const report = await check.verifyAsync("Sample App-1.0.0-mac.zip", output, "Sample App");
+      const report = await check.verifyAsync("SampleApp-1.0.0-mac.zip", output, "Sample App");
 
-      Assert.areEqual("Sample App-1.0.0-mac.zip: the app extracts with ditto as packaged, 11 entries, with Versions/Current a link in each of its 1 frameworks.", report);
+      Assert.areEqual("SampleApp-1.0.0-mac.zip: the app extracts with ditto as packaged, 11 entries, with Versions/Current a link in each of its 1 frameworks.", report);
       Assert.areEqual("ditto -x -k", runner.calls.join("|"));
       Assert.isTrue(!existsSync(work), work);
     });
@@ -59,7 +59,7 @@ export class MacUpdateArchiveCheckTests {
     await MacUpdateArchiveCheckTests.withOutputAsync({ ...MacUpdateArchiveCheckTests.PACKAGED, isCurrentLinked: false }, async (check, output, _runner, work) => {
       const message = await MacUpdateArchiveCheckTests.messageAsync(check, output);
 
-      Assert.areEqual("The app in Sample App-1.0.0-mac.zip extracts with Versions/Current as no link in Contents/Frameworks/Electron Framework.framework, so its signature "
+      Assert.areEqual("The app in SampleApp-1.0.0-mac.zip extracts with Versions/Current as no link in Contents/Frameworks/Electron Framework.framework, so its signature "
         + "would not hold.", message);
       Assert.isTrue(!existsSync(work), work);
     });
@@ -70,7 +70,7 @@ export class MacUpdateArchiveCheckTests {
     await MacUpdateArchiveCheckTests.withOutputAsync({ ...MacUpdateArchiveCheckTests.PACKAGED, isCurrentLinked: null }, async (check, output) => {
       const message = await MacUpdateArchiveCheckTests.messageAsync(check, output);
 
-      Assert.areEqual("The app in Sample App-1.0.0-mac.zip extracts with Versions/Current as no link in Contents/Frameworks/Electron Framework.framework, so its signature "
+      Assert.areEqual("The app in SampleApp-1.0.0-mac.zip extracts with Versions/Current as no link in Contents/Frameworks/Electron Framework.framework, so its signature "
         + "would not hold.", message);
     });
   }
@@ -80,7 +80,7 @@ export class MacUpdateArchiveCheckTests {
     await MacUpdateArchiveCheckTests.withOutputAsync({ ...MacUpdateArchiveCheckTests.PACKAGED, added: "added" }, async (check, output) => {
       const message = await MacUpdateArchiveCheckTests.messageAsync(check, output);
 
-      Assert.areEqual("The app in Sample App-1.0.0-mac.zip extracts unlike the packaged app in 1 entries:\n"
+      Assert.areEqual("The app in SampleApp-1.0.0-mac.zip extracts unlike the packaged app in 1 entries:\n"
         + "  Contents/Resources/added: missing in the app, file of 5 bytes in the archive", message);
     });
   }
@@ -94,7 +94,7 @@ export class MacUpdateArchiveCheckTests {
       const message = await MacUpdateArchiveCheckTests.messageAsync(check, output);
 
       Assert.areEqual(11, message.split("\n").length, message);
-      Assert.isTrue(message.startsWith("The app in Sample App-1.0.0-mac.zip extracts unlike the packaged app in 12 entries:\n  Contents/extra-00:"), message);
+      Assert.isTrue(message.startsWith("The app in SampleApp-1.0.0-mac.zip extracts unlike the packaged app in 12 entries:\n  Contents/extra-00:"), message);
       Assert.areEqual(1, runner.calls.length);
       Assert.isFalse(existsSync(work));
     });
@@ -106,7 +106,7 @@ export class MacUpdateArchiveCheckTests {
       const message = await MacUpdateArchiveCheckTests.messageAsync(check, output);
 
       Assert.areEqual([
-        "The app in Sample App-1.0.0-mac.zip extracts unlike the packaged app in 3 entries:",
+        "The app in SampleApp-1.0.0-mac.zip extracts unlike the packaged app in 3 entries:",
         "  Contents/MacOS/Sample App: file of 7 bytes in the app, file of 15 bytes in the archive",
         "  Contents/Resources: folder in the app, missing in the archive",
         "  Contents/Resources/helper: file of 6 bytes in the app, missing in the archive"
@@ -121,8 +121,8 @@ export class MacUpdateArchiveCheckTests {
       const two = await MacUpdateArchiveCheckTests.messageAsync(check, output);
       const none = await MacUpdateArchiveCheckTests.messageAsync(check, path.join(output, "mac-universal"));
 
-      Assert.areEqual(`electron-builder left 2 copies of Sample App.app in ${output}, so Sample App-1.0.0-mac.zip has no one app to match.`, two);
-      Assert.areEqual(`electron-builder left 0 copies of Sample App.app in ${path.join(output, "mac-universal")}, so Sample App-1.0.0-mac.zip has no one app to match.`, none);
+      Assert.areEqual(`electron-builder left 2 copies of Sample App.app in ${output}, so SampleApp-1.0.0-mac.zip has no one app to match.`, two);
+      Assert.areEqual(`electron-builder left 0 copies of Sample App.app in ${path.join(output, "mac-universal")}, so SampleApp-1.0.0-mac.zip has no one app to match.`, none);
       Assert.areEqual(0, runner.calls.length);
     });
   }
@@ -149,7 +149,7 @@ export class MacUpdateArchiveCheckTests {
   private static async messageAsync(check: MacUpdateArchiveCheck, output: string): Promise<string> {
     let error: unknown = null;
     try {
-      await check.verifyAsync("Sample App-1.0.0-mac.zip", output, "Sample App");
+      await check.verifyAsync("SampleApp-1.0.0-mac.zip", output, "Sample App");
     }
     catch (thrown) {
       error = thrown;
@@ -165,7 +165,7 @@ export class MacUpdateArchiveCheckTests {
       const output = path.join(folder, "out");
       const work = path.join(folder, "archive-check");
       await MacUpdateArchiveCheckTests.writeAppAsync(path.join(output, "mac-arm64", MacUpdateArchiveCheckTests.BUNDLE), MacUpdateArchiveCheckTests.PACKAGED);
-      await writeFile(path.join(output, "Sample App-1.0.0-mac.zip"), "archive");
+      await writeFile(path.join(output, "SampleApp-1.0.0-mac.zip"), "archive");
       const runner = new ExtractingRunner(extracted);
       await run(new MacUpdateArchiveCheck(runner, work, {}), output, runner, work);
     }
