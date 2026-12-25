@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { QualifiedName, SettingDefinition, SettingLocality, SettingType } from "@noldova/desktop.protocol";
+import { QualifiedName, SettingCondition, SettingDefinition, SettingLocality, SettingType } from "@noldova/desktop.protocol";
 
 @TestClass
 export class SettingDefinitionTests {
@@ -31,6 +31,16 @@ export class SettingDefinitionTests {
     ].join("|"));
     Assert.areEqual("Sends a message when Enter is pressed.", definition.description);
     Assert.areEqual("Boolean", definition.type.kind);
+  }
+
+  @TestMethod
+  public carriesTheConditionItShowsWithOnlyWhenItHasOne(): void {
+    const text = SettingDefinitionTests.TEXT.replace("\"group\":\"Composer\"", "\"group\":\"Composer\",\"shownWith\":\"PermissionsModule\"");
+    const definition = SettingDefinition.fromJson(JsonReader.parse(text).toJson());
+
+    Assert.areEqual(SettingCondition.PermissionsModule, definition.shownWith);
+    Assert.areEqual(text, JSON.stringify(definition.toJson()));
+    Assert.isNull(SettingDefinitionTests.create().shownWith);
   }
 
   @TestMethod
@@ -65,6 +75,8 @@ export class SettingDefinitionTests {
   @TestData("default", "\"yes\"", "$.default")
   @TestData("locality", "\"Everywhere\"", "$.locality")
   @TestData("scopes", "[\"conversation\"]", "$.scopes")
+  @TestData("shownWith", "\"Always\"", "$.shownWith")
+  @TestData("shownWith", "null", "$.shownWith")
   @TestData("extra", "1", "$.extra")
   public rejectsAWireDefinitionThatIsNotOne(field: string, value: string, path: string): void {
     const json = { ...JsonReader.parse(SettingDefinitionTests.TEXT).toJson(), [field]: JSON.parse(value) };

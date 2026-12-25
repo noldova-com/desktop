@@ -35,7 +35,7 @@ describe("ModuleFailureCardComponent", () => {
   function renderOff(): HTMLElement {
     TestBed.configureTestingModule({
       providers: [
-        { provide: SettingsService, useValue: { definitions: signal([]), values: signal(new Map([["clock.enabled", false]])) } },
+        { provide: SettingsService, useValue: { knownDefinitions: signal([]), values: signal(new Map([["clock.enabled", false]])) } },
         { provide: ModuleSwitchService, useValue: {} }
       ]
     });

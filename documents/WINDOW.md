@@ -395,6 +395,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 ## Settings and modules
 
 - Settings is a document of Noldova Desktop's own, `desktop.settings`: its pages are General, Appearance, Notifications and Keyboard shortcuts first, then the modules' pages in the order they first appear, and About last; it opens on General, which shows only while it has rows.
+  A setting the app hides, since it lacks what the setting's `shownWith` asks for, as [MODULES.md](MODULES.md#settings-and-their-scopes) says, is on no page and in no search, and a page left without settings doesn't show.
   The search field and every page's content take the full width beside the page list, inside Settings' own margins, at any window width.
   Settings' margin, `--nol-settings-margin`, is the same on both sides: before the page list and the search field, and after the search field and a page's rows, where the content's scrollbar gutter, kept whether the page scrolls or not, lies inside it.
   Where the page list gives way to a select, a page's rows start at the margin too.
@@ -446,6 +447,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   While a module has a web view open in the window, a command's row whose key the module declares for its pane says under the key that the module takes it in its pages, such as "Browser takes Ctrl+L in its pages", since the pane gets the key ahead of the command while one of its views has the focus; outside its views the command keeps the key.
 - The window applies the appearance settings as soon as they load and on every change; the main process keeps the device's last appearance and gives it to the window before its first frame, so a restart paints in the chosen theme without a flash.
 - The Modules document shows every module the runtime reports, with what it declares and its state.
+  A setting the app hides is left out of its module's list and count there, and a module's switch keeps its checkbox and label even where the app hides its setting.
   A module's row in its list gives its description on one line, whole in a tooltip while cut; its details give each running program one line, its name, then how long it has run at the row's end before Copy path, with its path, process and start in the row's tooltip and in Copy path's after its action, Copy path or Copied, and each kind of contribution closed with its count until opened, its twistie on the section's left edge and its open list indented to its title by the theme's icon size.
   While a module is failed or blocked, a status bar item opens it; a failed module's views keep their places and say why it didn't start, and nothing retries.
   A view or document whose component fails to load shows its module's failure card in its place, saying its page could not be loaded, and the window reports the failure once; a shell page that fails to load stays empty, and the window reports it once.

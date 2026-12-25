@@ -40,9 +40,10 @@ export class ModuleOverview {
     return Object.isNull(module.blockedBy) ? null : this.refer(module.blockedBy);
   }
 
-  public static listContributions(module: ModuleStatus, titleOf: (kind: string, name: string) => string | null): readonly ContributionGroup[] {
+  public static listContributions(module: ModuleStatus, hiddenSettings: ReadonlySet<string>, titleOf: (kind: string, name: string) => string | null): readonly ContributionGroup[] {
+    const isShown = (kind: string, name: string): boolean => kind !== Resources.settingsKind || !hiddenSettings.has(name);
     return Resources.moduleContributionKinds
-      .map(([kind, title]) => new ContributionGroup(kind, title, module.listContributions(kind).map(t => new ContributionRow(t, titleOf(kind, t)))))
+      .map(([kind, title]) => new ContributionGroup(kind, title, module.listContributions(kind).filter(t => isShown(kind, t)).map(t => new ContributionRow(t, titleOf(kind, t)))))
       .filter(t => t.rows.length > 0);
   }
 

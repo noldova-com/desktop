@@ -37,7 +37,7 @@ describe("ModuleSwitchComponent", () => {
     errors = [];
     TestBed.configureTestingModule({
       providers: [
-        { provide: SettingsService, useValue: { definitions: signal([definition]), values } },
+        { provide: SettingsService, useValue: { knownDefinitions: signal([definition]), values } },
         {
           provide: ModuleSwitchService, useValue: {
             setAsync: (name: string, value: JsonValue): Promise<void> => {

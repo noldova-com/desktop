@@ -319,10 +319,22 @@ export class ModuleSettingsTests {
   @TestMethod
   public async refusesASettingWithoutExactlyTheSettingFields(): Promise<void> {
     const withoutGroup = Object.fromEntries(Object.entries(ModuleSettingsTests.define({})).filter(([name]) => name !== "group"));
-    const messages = await ModuleSettingsTests.failEachAsync([1, "notes.enabled", null, withoutGroup, ModuleSettingsTests.define({ hint: "On" })]);
+    const messages = await ModuleSettingsTests.failEachAsync([1, "notes.enabled", null, withoutGroup, ModuleSettingsTests.define({ hint: "On" }), { ...withoutGroup, shownWith: "PermissionsModule" }]);
 
     Assert.areEqual(
-      ModuleSettingsTests.repeat(5, `${ModuleSettingsTests.FIRST}exactly the fields name, title, description, type, default, locality, scopes, page, group.`).join("\n"), messages.join("\n"));
+      ModuleSettingsTests.repeat(6, `${ModuleSettingsTests.FIRST}exactly the fields name, title, description, type, default, locality, scopes, page, group, and optionally shownWith.`).join("\n"), messages.join("\n"));
+  }
+
+  @TestMethod
+  public async keepsTheConditionASettingShowsWithAndRefusesAnUnknownOne(): Promise<void> {
+    const setting = ModuleSettingsTests.define({ shownWith: "PermissionsModule" });
+    await using tree = await SourceTreeFixture.createAsync({ [ModuleSettingsTests.FILE]: JSON.stringify({ settings: [setting] }) });
+
+    const read = await ModuleSettings.readAsync(tree.path, ModuleSettingsTests.FOLDER, [], ModuleSettingsTests.contribute([ModuleSettingsTests.NAME]));
+    const messages = await ModuleSettingsTests.failEachAsync(["Always", null, true, ["PermissionsModule"]].map(t => ModuleSettingsTests.define({ shownWith: t })));
+
+    Assert.areEqual(JSON.stringify([setting]), JSON.stringify(read.settings));
+    Assert.areEqual(ModuleSettingsTests.repeat(4, `${ModuleSettingsTests.FIRST}no shownWith or PermissionsModule.`).join("\n"), messages.join("\n"));
   }
 
   @TestMethod
