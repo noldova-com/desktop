@@ -26,7 +26,7 @@ const test = base.extend<{ local: WebViewLocalFixture; browserModule: string | n
 const parts = ["/data.txt", "/frame", "/from-worker.txt", "/home", "/icon.svg", "/picture.svg", "/script.js", "/socket", "/style.css", "/worker.js"];
 
 test.describe("a local address in a browser app", () => {
-  test("opens with all its parts each time the person opens it, and moves within itself", async ({ local }) => {
+  test("opens with all its parts each time the person opens it, and moves within itself", async ({ local, mainProcess }) => {
     for (let round = 0; round < 10; round++) {
       expect(await local.openForPersonAsync(`${local.routerOrigin}/`)).toEqual({ kind: "Started" });
       await expect(local.view).toHaveText("Router");
@@ -37,8 +37,13 @@ test.describe("a local address in a browser app", () => {
     }
     await local.openForPersonAsync(`${local.routerOrigin}/home`);
     await expect(local.view).toHaveText("Router");
+    await mainProcess.checkpointAsync("web-view-local");
     await local.runAsync("void (location.href = \"/next\")");
     await expect(local.view).toHaveText("Next");
+    local.takeAsked();
+    await local.runAsync("location.reload()");
+    await expect.poll(() => local.readAsked()).toContain("/next");
+    await expect.poll(() => local.runAsync("document.title")).toBe("Next");
   });
 
   test("gets nothing from the page that is being left for it", async ({ local }) => {
@@ -83,8 +88,33 @@ test.describe("a local address in a browser app", () => {
     await expect(local.view).toHaveText("Next");
     await local.openForPersonAsync(`${local.siteOrigin}/`);
     await expect(local.view).toHaveText("Site");
-    expect(await local.goBackForPersonAsync()).toEqual({ kind: "Started" });
+    expect(await local.actForPersonAsync("Back")).toEqual({ kind: "Started" });
     await expect(local.view).toHaveText("Next");
+  });
+
+  test("leaves no address a site's redirect chose in the history, so the person's Reload and Back stay with the site", async ({ local }) => {
+    const page = `${local.siteOrigin}/`;
+    const last = `${local.siteOrigin}/last`;
+    for (const isLink of [false, true]) {
+      await local.openForPersonAsync(page);
+      await expect.poll(() => local.readAddressAsync()).toBe(page);
+      const redirects = local.redirects;
+      if (isLink)
+        await local.runAsync("void (location.href = \"/to-router\")");
+      else
+        await local.openForPersonAsync(`${local.siteOrigin}/to-router`);
+      await expect.poll(() => local.redirects).toBe(redirects + 1);
+      await expect.poll(() => local.readAddressAsync()).toBe(page);
+
+      expect(await local.actForPersonAsync("Reload")).toEqual({ kind: "Started" });
+      await expect.poll(() => local.readAddressAsync()).toBe(page);
+      await local.openForPersonAsync(last);
+      await expect.poll(() => local.readAddressAsync()).toBe(last);
+      expect(await local.actForPersonAsync("Back")).toEqual({ kind: "Started" });
+      await expect.poll(() => local.readAddressAsync()).toBe(page);
+      expect((await local.readHistoryAsync()).filter(t => t.startsWith(local.routerOrigin))).toEqual([]);
+    }
+    expect(local.takeAsked()).toEqual([]);
   });
 });
 

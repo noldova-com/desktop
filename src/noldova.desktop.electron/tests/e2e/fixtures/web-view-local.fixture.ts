@@ -26,6 +26,7 @@ export class WebViewLocalFixture implements AsyncDisposable {
   private readonly router: Server;
   private readonly site: Server;
   private readonly asked: string[] = [];
+  private redirected: number = 0;
 
   private constructor(mainProcess: MainProcessFixture) {
     this.mainProcess = mainProcess;
@@ -71,6 +72,10 @@ export class WebViewLocalFixture implements AsyncDisposable {
     }
   }
 
+  public get redirects(): number {
+    return this.redirected;
+  }
+
   public takeAsked(): readonly string[] {
     return this.asked.splice(0).sort();
   }
@@ -84,9 +89,16 @@ export class WebViewLocalFixture implements AsyncDisposable {
     return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (bridge, [id, address]) => bridge.navigateWebView("pages", id, address, false, true, false, true), [String(view), url] as const);
   }
 
-  public async goBackForPersonAsync(): Promise<unknown> {
+  public async actForPersonAsync(action: "Back" | "Reload"): Promise<unknown> {
     const view = await this.view.getAttribute("data-view");
-    return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (bridge, id) => bridge.actOnWebView("pages", id, "Back"), String(view));
+    return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (bridge, [id, name]) => bridge.actOnWebView("pages", id, name), [String(view), action] as const);
+  }
+
+  public readAddressAsync(): Promise<string | null> {
+    return this.mainProcess.application.evaluate(({ webContents }) => {
+      const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      return first === undefined || first.isLoading() ? null : first.getURL();
+    });
   }
 
   public runAsync(script: string): Promise<unknown> {
@@ -94,6 +106,13 @@ export class WebViewLocalFixture implements AsyncDisposable {
       const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
       return first === undefined ? null : first.executeJavaScript(code);
     }, script);
+  }
+
+  public readHistoryAsync(): Promise<readonly string[]> {
+    return this.mainProcess.application.evaluate(({ webContents }) => {
+      const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      return first === undefined ? [] : first.navigationHistory.getAllEntries().map(t => t.url);
+    });
   }
 
   private serveRouter(request: IncomingMessage, response: ServerResponse): void {
@@ -127,8 +146,10 @@ export class WebViewLocalFixture implements AsyncDisposable {
 
   private serveSite(request: IncomingMessage, response: ServerResponse): void {
     const path = request.url ?? String.empty;
-    if (path === "/to-router")
+    if (path === "/to-router") {
+      this.redirected += 1;
       response.writeHead(302, { Location: `${this.routerOrigin}/from-redirect` }).end();
+    }
     else
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>Site</title><body>Site${path.startsWith("/leave") ? this.formatLeaving(path) : String.empty}</body>`);
   }

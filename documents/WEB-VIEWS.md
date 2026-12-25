@@ -1061,7 +1061,8 @@ A page from the internet still can't reach it.
   The host checks this itself; in every other app the allowed origins alone decide.
 - The window part says so with `handle.navigateAsync(url, { opensLocal: true })`, for an address the person typed, a bookmark or a history row.
   Back, Forward and Reload from the window part count too, for the address in the view's history.
-  A navigation from the runtime part and a restored session never do.
+  An address a refused redirect led to never comes into the history, so they don't open it.
+  A navigation from the runtime part and a restored session never do, so a kept session whose page is a local one isn't restored.
 - It counts for IP addresses and for `localhost` and the names under it, never for another name, a link-local or unspecified address, or a port of the app's own endpoints.
 - It counts for that one load, and then for the page it shows: the page, with its frames and workers of the same origin, may load from that origin and move within it, until the view shows another site.
   The host goes by the origin that sent a request, not by the page the view shows, so a page that is being left gets nothing from it, and neither does a frame from another site, another port of the same host or a pop-up.
