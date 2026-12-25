@@ -48,6 +48,7 @@ import { InstallerHandoff } from "./services/installer-handoff.js";
 import { InstallerStart } from "./services/installer-start.js";
 import { MainProcessRecord } from "./services/main-process-record.js";
 import { MainProcess } from "./services/main-process.js";
+import { MessageBoxButtons } from "./services/message-box-buttons.js";
 import { PathCommand } from "./services/path-command.js";
 import { ProductAppAdapter } from "./services/product-app-adapter.js";
 import { PublisherCheck } from "./services/publisher-check.js";
@@ -109,7 +110,8 @@ await MainProcess.startAsync(
     dialog: {
       showMessageBox: (windowId, options) => {
         const window = Object.isNull(windowId) ? null : BrowserWindow.fromId(windowId);
-        return Object.isNull(window) ? dialog.showMessageBox(options) : dialog.showMessageBox(window, options);
+        const shown = MessageBoxButtons.adapt(options, process.platform);
+        return Object.isNull(window) ? dialog.showMessageBox(shown) : dialog.showMessageBox(window, shown);
       },
       showOpenDialog: (windowId, options) => {
         const window = BrowserWindow.fromId(windowId);

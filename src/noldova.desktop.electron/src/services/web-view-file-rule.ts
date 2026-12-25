@@ -29,7 +29,7 @@ export class WebViewFileRule {
     }
   }
 
-  public static async refuseDropsOnPageAsync(contents: IWebViewContents, note: (reason: string) => void, frame: string, session?: string): Promise<void> {
+  public static async refuseDropsOnPageAsync(contents: IWebViewContents, note: (reason: string) => void, frame: string, takesFiles: boolean, session?: string): Promise<void> {
     try {
       const world = JsonReader.fromValue(await contents.debugger.sendCommand(Resources.createIsolatedWorldMethod,
         { [Resources.frameIdField]: frame, [Resources.worldNameField]: Resources.fileWorld }, session));
@@ -39,7 +39,7 @@ export class WebViewFileRule {
         WebViewFileRule.bindAsync(contents, session),
         contents.debugger.sendCommand(Resources.evaluateMethod, {
           [Resources.contextIdField]: world.readNumber(Resources.executionContextIdField),
-          [Resources.expressionField]: Resources.fileDropScript,
+          [Resources.expressionField]: Resources.formatFilePageScript(takesFiles),
           [Resources.silentField]: true
         }, session)
       ]);
@@ -49,7 +49,44 @@ export class WebViewFileRule {
     }
   }
 
-  public static isDrop(method: string, params: unknown): boolean {
+  public static async changeDropsAsync(contents: IWebViewContents, note: (reason: string) => void, takesFiles: boolean, session?: string): Promise<void> {
+    try {
+      const tree = JsonReader.fromValue(await contents.debugger.sendCommand(Resources.getFrameTreeMethod, {}, session));
+      if (tree.hasField(Resources.frameTreeField))
+        await Promise.all(WebViewFileRule.readFrames(tree.readObject(Resources.frameTreeField)).map(t => WebViewFileRule.changeFrameAsync(contents, note, t, takesFiles, session)));
+    }
+    catch (error) {
+      WebViewFileRule.noteFailure(String(error), Resources.goneFilePageErrors, note);
+    }
+  }
+
+  public static readRefusal(method: string, params: unknown): string | null {
+    if (!WebViewFileRule.isDrop(method, params))
+      return null;
+    return JsonReader.fromValue(params).readString(Resources.payloadField) === Resources.droppedFolderRequest ? Resources.droppedFolderRequest : Resources.fileChooserRequest;
+  }
+
+  private static async changeFrameAsync(contents: IWebViewContents, note: (reason: string) => void, frame: string, takesFiles: boolean, session?: string): Promise<void> {
+    try {
+      const world = JsonReader.fromValue(await contents.debugger.sendCommand(Resources.createIsolatedWorldMethod,
+        { [Resources.frameIdField]: frame, [Resources.worldNameField]: Resources.fileWorld }, session));
+      await contents.debugger.sendCommand(Resources.evaluateMethod, {
+        [Resources.contextIdField]: world.readNumber(Resources.executionContextIdField),
+        [Resources.expressionField]: Resources.formatFilesTakenScript(takesFiles),
+        [Resources.silentField]: true
+      }, session);
+    }
+    catch (error) {
+      WebViewFileRule.noteFailure(String(error), Resources.goneFilePageErrors, note);
+    }
+  }
+
+  private static readFrames(tree: JsonReader): readonly string[] {
+    const inner = tree.hasField(Resources.childFramesField) ? tree.readObjectArray(Resources.childFramesField) : [];
+    return [tree.readObject(Resources.frameField).readString(Resources.idField), ...inner.flatMap(t => WebViewFileRule.readFrames(t))];
+  }
+
+  private static isDrop(method: string, params: unknown): boolean {
     return method === Resources.bindingCalledEvent && JsonReader.fromValue(params).readString(Resources.nameField) === Resources.fileBinding;
   }
 

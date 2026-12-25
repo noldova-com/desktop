@@ -50,6 +50,7 @@ import { HeldWatchedKey } from "../models/held-watched-key.js";
 import { ObservedPreventableEvent } from "../models/observed-preventable-event.js";
 import { ScrollPosition } from "../models/scroll-position.js";
 import { WebViewAgentTurn } from "../models/web-view-agent-turn.js";
+import type { WebViewFileRequest } from "../models/web-view-file-request.js";
 import { WebViewHeldInput } from "../models/web-view-held-input.js";
 import type { WebViewHistory } from "../models/web-view-history.js";
 import { WebViewNavigationPolicy } from "../models/web-view-navigation-policy.js";
@@ -65,6 +66,7 @@ import { WebViewDismissal } from "./web-view-dismissal.js";
 import { WebViewEventCut } from "./web-view-event-cut.js";
 import { WebViewDownloadGate } from "./web-view-download-gate.js";
 import { WebViewFavicon } from "./web-view-favicon.js";
+import { WebViewFileChooser } from "./web-view-file-chooser.js";
 import { WebViewFileRule } from "./web-view-file-rule.js";
 import { WebViewFiltering } from "./web-view-filtering.js";
 import { WebViewFocusHold } from "./web-view-focus-hold.js";
@@ -106,6 +108,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private readonly formGuard: WebViewFormGuard;
   private readonly openPopUp: (window: IPopUpWindow) => void;
   private readonly frameSessions: WebViewFrameSessions;
+  private readonly fileChooser: WebViewFileChooser;
   private readonly commit: WebViewCommit;
   private readonly focus: WebViewFocusHold;
   private readonly frameCommits: WebViewFrameCommits;
@@ -133,6 +136,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private windowRequests: readonly number[] = [];
   private lastInput: number | undefined;
   private lastPress: number | undefined;
+  private lastNewPress: number | undefined;
   private pressRelays: number = 0;
   private readonly popUpAddresses: WebViewPopUpAddresses = new WebViewPopUpAddresses();
   private popUp: IPopUpWindow | null = null;
@@ -195,6 +199,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private watching: Promise<void> = Promise.resolve();
   private isClosed: boolean = false;
   private isControlled: boolean = false;
+  private isControlAsked: boolean = false;
   private controlled: Promise<boolean> = Promise.resolve(true);
   private isFullScreenValue: boolean = false;
   private isFullScreenAllowed: boolean = false;
@@ -236,7 +241,8 @@ export class OpenWebView implements IWebViewPressTarget {
     privacyGuard: WebViewPrivacyGuard,
     printGuard: WebViewPrintGuard,
     openPopUp: (window: IPopUpWindow) => void,
-    pressOrder: WebViewPressOrder) {
+    pressOrder: WebViewPressOrder,
+    askForFilesAsync: (request: WebViewFileRequest) => Promise<readonly string[]>) {
     this.info = info;
     this.windowId = windowId;
     this.partition = partition;
@@ -262,6 +268,8 @@ export class OpenWebView implements IWebViewPressTarget {
     this.openPopUp = openPopUp;
     this.pressOrder = pressOrder;
     this.frameSessions = new WebViewFrameSessions(info.id, privacyGuard, printGuard, log);
+    this.frameSessions.takeFiles(null, declaration.fileUploads);
+    this.fileChooser = new WebViewFileChooser(info.id, askForFilesAsync, log);
     const hasRequestEnds = !Object.isUndefined(session.onRequestEnded);
     this.commit = new WebViewCommit(waitAsync, hasRequestEnds);
     this.focus = new WebViewFocusHold(waitAsync);
@@ -272,6 +280,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.isSavedPending = !Object.isNull(keeper.saved);
     this.lastInput = undefined;
     this.lastPress = undefined;
+    this.lastNewPress = undefined;
     this.lastLinkPress = undefined;
     this.committedUrl = undefined;
     this.search = undefined;
@@ -490,10 +499,20 @@ export class OpenWebView implements IWebViewPressTarget {
   private async changeControlAsync(isControlled: boolean): Promise<boolean> {
     if (!isControlled)
       this.markControlled(false);
+    this.isControlAsked = isControlled;
+    this.takeDrops();
     const isHeld = await this.printGuard.setControlledAsync(isControlled);
-    if (isControlled)
+    if (isControlled) {
       this.markControlled(isHeld);
+      this.isControlAsked = isHeld;
+      this.takeDrops();
+    }
     return isHeld;
+  }
+
+  private takeDrops(): void {
+    if (this.declaration.fileUploads)
+      this.frameSessions.takeFiles(this.guest, !this.isControlAsked);
   }
 
   private markControlled(isControlled: boolean): void {
@@ -1436,6 +1455,7 @@ export class OpenWebView implements IWebViewPressTarget {
         await guest.debugger.sendCommand(enabled.method, enabled.params);
       if (this.isBound(guest) && this.isAttached) {
         this.isReady = true;
+        this.takeDrops();
         for (const go of [...this.attachWaits.keys()])
           go(guest);
       }
@@ -1917,6 +1937,28 @@ export class OpenWebView implements IWebViewPressTarget {
     return true;
   }
 
+  private openFileChooser(guest: IWebViewContents, params: unknown, sessionId: string): void {
+    if (!this.takesFileChooser())
+      return this.refuse(Resources.fileChooserRequest);
+    const isAllowed = (): boolean => this.isBound(guest) && !guest.isDestroyed() && !this.isClosed && !this.isControlAsked;
+    void this.fileChooser.chooseAsync(guest, params, sessionId, isAllowed).then(refused => {
+      this.lastPress = undefined;
+      this.lastNewPress = undefined;
+      if (!Object.isNull(refused) && !this.isClosed)
+        this.refuse(refused);
+    });
+  }
+
+  private takesFileChooser(): boolean {
+    const press = this.lastNewPress;
+    if (!this.declaration.fileUploads || this.isControlAsked || Object.isUndefined(press) || this.now() - press > Resources.recentInputMilliseconds ||
+      this.pressRelays !== this.relays || this.relayedInputs > 0)
+      return false;
+    this.lastPress = undefined;
+    this.lastNewPress = undefined;
+    return true;
+  }
+
   private startPopUp(guest: IWebViewContents, window: IPopUpWindow): void {
     this.popUp = window;
     window.on(Resources.closedEvent, () => {
@@ -2099,6 +2141,7 @@ export class OpenWebView implements IWebViewPressTarget {
         this.downloads.notePress();
       if (Object.isUndefined(input.key) || !Resources.nonActivatingKeys.includes(input.key)) {
         this.lastPress = now;
+        this.lastNewPress = isHeld ? this.lastNewPress : now;
         this.pressCount += isHeld ? 0 : 1;
         this.pressRelays = this.relays;
         this.pressedLink = null;
@@ -2154,6 +2197,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.privacyGuard.reset();
     this.printGuard.reset();
     this.formGuard.reset();
+    this.frameSessions.reset();
     this.filtering.forgetScripts();
     this.releaseWatchedKeys();
     this.isAttached = false;
@@ -2185,10 +2229,12 @@ export class OpenWebView implements IWebViewPressTarget {
   private receive(guest: IWebViewContents, method: string, params: unknown, sessionId: string): void {
     this.formGuard.receive(guest, method, params, sessionId);
     this.frameSessions.receive(guest, method, params, this.committedUrl ?? guest.getURL(), sessionId);
-    const isDrop = WebViewFileRule.isDrop(method, params);
-    if (isDrop || method === Resources.fileChooserOpenedEvent)
-      this.refuse(Resources.fileChooserRequest);
-    if (isDrop || !String.isNullOrWhitespace(sessionId))
+    if (method === Resources.fileChooserOpenedEvent)
+      this.openFileChooser(guest, params, sessionId);
+    const refusedDrop = WebViewFileRule.readRefusal(method, params);
+    if (!Object.isNull(refusedDrop))
+      this.refuse(refusedDrop);
+    if (!Object.isNull(refusedDrop) || !String.isNullOrWhitespace(sessionId))
       return;
     const fields = OpenWebView.readObject(params);
     if (Object.isNull(fields))
