@@ -416,6 +416,7 @@ export class Resources {
   public static readonly addressField: string = "address";
   public static readonly downloadField: string = "download";
   public static readonly menuField: string = "menu";
+  public static readonly numberField: string = "number";
   public static readonly xField: string = "x";
   public static readonly yField: string = "y";
   public static readonly isKeyboardField: string = "isKeyboard";
@@ -609,6 +610,7 @@ export class Resources {
   public static readonly webViewDownloadReasonInvalid: string = "A download carries its reason exactly when it failed.";
   public static readonly webViewDownloadFailureInvalid: string = "A failed download says what stopped it, and beside it only a paused one can.";
   public static readonly webViewDownloadPathInvalid: string = "A completed download carries the path it was saved to.";
+  public static readonly webViewMenuNumberInvalid: string = "A menu's number is a whole number from 1.";
   public static readonly webViewMenuPointInvalid: string = "A menu's point is two whole numbers.";
   public static readonly webViewMenuMediaInvalid: string = "A menu carries a media address only when it opened on an image, a video or other media.";
   public static readonly webViewMenuWordInvalid: string = "A menu's misspelled word must not be empty, and only a menu with one has suggestions.";

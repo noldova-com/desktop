@@ -37,6 +37,7 @@ export interface IWebViewContents {
   getURL(): string;
   getTitle(): string;
   isLoading(): boolean;
+  isLoadingMainFrame(): boolean;
   isDestroyed(): boolean;
   canGoBack(): boolean;
   canGoForward(): boolean;
@@ -49,6 +50,8 @@ export interface IWebViewContents {
   goForward(): void;
   reload(): void;
   stop(): void;
+  sharesProcess(): boolean;
+  endProcess(): void;
   setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenAnswer): void;
   setWebRTCIPHandlingPolicy(policy: "disable_non_proxied_udp"): void;
   getZoomFactor(): number;

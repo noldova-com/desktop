@@ -90,7 +90,7 @@ export class Resources {
   public static readonly settingsPagesKind: string = "settingsPages";
   public static readonly webViewsFileName: string = "webViews.json";
   public static readonly shellMenuPlaces: readonly string[] = ["desktop.file", "desktop.edit", "desktop.view", "desktop.window", "desktop.help", "desktop.tab",
-    "desktop.field", "desktop.link", "desktop.selection", "desktop.layoutMenu"];
+    "desktop.field", "desktop.link", "desktop.selection", "desktop.page", "desktop.layoutMenu"];
   public static readonly shellMenuGroups: ReadonlyMap<string, readonly string[]> = new Map([
     ["desktop.updates", ["desktop.app", "desktop.help"]],
     ["desktop.new", ["desktop.file"]],
@@ -122,6 +122,13 @@ export class Resources {
     ["desktop.fieldEditing", ["desktop.field"]],
     ["desktop.linkOpen", ["desktop.link"]],
     ["desktop.selectionCopy", ["desktop.selection"]],
+    ["desktop.pageLink", ["desktop.page"]],
+    ["desktop.pagePicture", ["desktop.page"]],
+    ["desktop.pageMedia", ["desktop.page"]],
+    ["desktop.pageMediaAddress", ["desktop.page"]],
+    ["desktop.pageSpelling", ["desktop.page"]],
+    ["desktop.pageEditing", ["desktop.page"]],
+    ["desktop.pageAddress", ["desktop.page"]],
     ["desktop.layoutDocks", ["desktop.layoutMenu"]],
     ["desktop.layoutViews", ["desktop.layoutMenu"]],
     ["desktop.layoutReset", ["desktop.layoutMenu"]],
@@ -311,6 +318,8 @@ export class Resources {
   public static readonly electronDistributionFolder: string = "dist";
   public static readonly electronDefaultAppFile: string = "default_app.asar";
   public static readonly electronVersionFile: string = "version";
+  public static readonly engineLicensesVerified: string = "The package holds the license texts of Electron and Chromium.";
+  public static readonly engineLicenses: ReadonlyMap<string, string> = new Map([["LICENSE", "LICENSE.electron.txt"], ["LICENSES.chromium.html", "LICENSES.chromium.html"]]);
   public static readonly windowsPowershellCommand: string = "powershell.exe";
   public static readonly fileHoldersFilesVariable: string = "NOLDOVA_DESKTOP_LEFT_FILES";
   public static readonly fileHoldersFolderVariable: string = "NOLDOVA_DESKTOP_HELD_FOLDER";
@@ -2557,6 +2566,10 @@ export class Resources {
 
   public static formatEntitlementsUnreadable(file: string): string {
     return `${file} has no ${Resources.plistDictionaryEnd} to add the camera's or the microphone's entitlement before, so the package cannot be built.`;
+  }
+
+  public static formatEngineLicenseMissing(file: string): string {
+    return `${file} is missing or empty, so the package would ship without a license text of Electron or Chromium.`;
   }
 
   public static formatElectronReasonsLeft(file: string): string {

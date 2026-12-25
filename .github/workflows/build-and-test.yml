@@ -134,7 +134,7 @@ jobs:
             grep -qvE '^documents/|\.md$|^\.github/workflows/(require-linked-issue|flake-proof|release-npm)\.yml$' <<< "$1"
           }
           has_windows() {
-            grep -qE '^src/noldova\.desktop\.electron/(src/services/(main-process[^/]*|[^/]*(window|tray|taskbar)[^/]*|launch[^/]*|secret[^/]*|protected-storage|terminal-relaunch)|src/models/(window|taskbar)[^/]*|src/enums/tray[^/]*|src/interfaces/i-(tray|window)[^/]*|tests/e2e/(fixtures/.*|(taskbar|window-controls|modules-document|tray-quit|window-state|secrets)\.spec))\.ts$|^\.github/workflows/(build-and-test|end-to-end-specs)\.yml$' <<< "$1"
+            grep -qE '^src/noldova\.desktop\.electron/(src/services/(main-process[^/]*|[^/]*(window|tray|taskbar)[^/]*|launch[^/]*|secret[^/]*|protected-storage|terminal-relaunch|web-view-contents-rules)|src/models/(window|taskbar)[^/]*|src/enums/tray[^/]*|src/interfaces/i-(tray|window)[^/]*|tests/e2e/(fixtures/.*|(taskbar|window-controls|modules-document|tray-quit|window-state|secrets|web-view-certificates)\.spec))\.ts$|^\.github/workflows/(build-and-test|end-to-end-specs)\.yml$' <<< "$1"
           }
           expect_windows() {
             if has_windows "$2"; then got=true; else got=false; fi
@@ -173,6 +173,8 @@ jobs:
           expect_windows true 'src/noldova.desktop.electron/src/services/secret-key-file.ts'
           expect_windows true 'src/noldova.desktop.electron/src/services/protected-storage.ts'
           expect_windows true 'src/noldova.desktop.electron/tests/e2e/secrets.spec.ts'
+          expect_windows true 'src/noldova.desktop.electron/src/services/web-view-contents-rules.ts'
+          expect_windows true 'src/noldova.desktop.electron/tests/e2e/web-view-certificates.spec.ts'
           expect_windows true '.github/workflows/end-to-end-specs.yml'
           expect_windows false 'src/noldova.desktop.electron/src/services/web-view-host.ts'
           expect_windows false 'src/noldova.desktop.electron/src/interfaces/i-web-view-host.ts'
@@ -222,7 +224,7 @@ jobs:
     with:
       targets: ${{ format('[{0}"target":"Windows x64","system":"windows","runner":{1}{2}]', '{', toJSON(needs.versions.outputs.runs-on-windows-x64), '}') }}
       shards: 1
-      specs: taskbar.spec.ts window-controls.spec.ts modules-document.spec.ts tray-quit.spec.ts window-state.spec.ts secrets.spec.ts
+      specs: taskbar.spec.ts window-controls.spec.ts modules-document.spec.ts tray-quit.spec.ts window-state.spec.ts secrets.spec.ts web-view-certificates.spec.ts
 
   all-targets:
     name: ${{ github.event_name == 'workflow_dispatch' && 'All targets (by hand)' || 'All targets' }}

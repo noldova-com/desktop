@@ -158,7 +158,10 @@ describe("ShellCommandsService", () => {
 
   it("says of each command that runs only with arguments that it needs them, so Keyboard shortcuts leaves it out", () => {
     expect(service.commands.filter(t => t.needsArguments).map(t => t.name)).toEqual([
-      "desktop.moveTabToGroup", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser", "desktop.restoreDatabase", "desktop.showInDialog",
+      "desktop.moveTabToGroup", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser",
+      "desktop.cutInPage", "desktop.copyInPage", "desktop.pasteInPage", "desktop.pastePlainInPage", "desktop.selectAllInPage", "desktop.copyPicture", "desktop.playMedia", "desktop.pauseMedia", "desktop.muteMedia", "desktop.unmuteMedia",
+      "desktop.loopMedia", "desktop.stopLoopingMedia", "desktop.showMediaControls", "desktop.hideMediaControls", "desktop.replacePageWord", "desktop.addPageWord", "desktop.copyLinkAddress", "desktop.copyPictureAddress", "desktop.copyVideoAddress", "desktop.copySoundAddress", "desktop.copyPageAddress",
+      "desktop.restoreDatabase", "desktop.showInDialog",
       "desktop.toggleToolbar", "desktop.moveToolbarLeft", "desktop.moveToolbarRight", "desktop.moveToolbarUp", "desktop.moveToolbarDown", "desktop.hideToolbar", "desktop.toggleView"
     ]);
     expect(service.commands.filter(t => t.needsArguments && t.isEnabled(null))).toEqual([]);
@@ -170,7 +173,10 @@ describe("ShellCommandsService", () => {
       "desktop.nextTab", "desktop.previousTab", "desktop.splitTabLeft", "desktop.splitTabRight", "desktop.splitTabUp", "desktop.splitTabDown", "desktop.dockTabLeft", "desktop.dockTabRight",
       "desktop.dockTabBottom", "desktop.moveTabToGroup", "desktop.moveTabToNextGroup", "desktop.moveTabToPreviousGroup", "desktop.focusNextGroup", "desktop.focusPreviousGroup", "desktop.focusNextRegion", "desktop.focusPreviousRegion",
       "desktop.toggleLeftDock", "desktop.toggleRightDock", "desktop.toggleBottomDock", "desktop.maximizeDock", "desktop.undo", "desktop.redo", "desktop.cut",
-      "desktop.copy", "desktop.paste", "desktop.selectAll", "desktop.copyAsMarkdown", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser", "desktop.newWindow", "desktop.search", "desktop.showCommands", "desktop.openSettings", "desktop.showShortcuts", "desktop.openAbout", "desktop.quit",
+      "desktop.copy", "desktop.paste", "desktop.selectAll", "desktop.copyAsMarkdown", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser",
+      "desktop.cutInPage", "desktop.copyInPage", "desktop.pasteInPage", "desktop.pastePlainInPage", "desktop.selectAllInPage", "desktop.copyPicture", "desktop.playMedia", "desktop.pauseMedia", "desktop.muteMedia", "desktop.unmuteMedia",
+      "desktop.loopMedia", "desktop.stopLoopingMedia", "desktop.showMediaControls", "desktop.hideMediaControls", "desktop.replacePageWord", "desktop.addPageWord", "desktop.copyLinkAddress", "desktop.copyPictureAddress", "desktop.copyVideoAddress", "desktop.copySoundAddress", "desktop.copyPageAddress",
+      "desktop.newWindow", "desktop.search", "desktop.showCommands", "desktop.openSettings", "desktop.showShortcuts", "desktop.openAbout", "desktop.quit",
       "desktop.installCommand", "desktop.checkForUpdates",
       "desktop.restartToUpdate", "desktop.openLogFolder", "desktop.openBackupsFolder", "desktop.restoreDatabase", "desktop.copyDetails", "desktop.openModules", "desktop.showNotifications",
       "desktop.showInDialog",
@@ -179,7 +185,7 @@ describe("ShellCommandsService", () => {
       "desktop.focusToolbars", "desktop.goBack", "desktop.goForward", "desktop.toggleView", "desktop.resetLayout", "desktop.spanBottomDock", "desktop.fitBottomDockBetween", "desktop.showAllTabs"
     ]);
     expect(service.commands.every(t => t.title.length > 0)).toBe(true);
-    expect(service.commands.filter(t => Object.isNull(t.icon)).map(t => t.name)).toEqual(["desktop.replaceMisspelling"]);
+    expect(service.commands.filter(t => Object.isNull(t.icon)).map(t => t.name)).toEqual(["desktop.replaceMisspelling", "desktop.replacePageWord"]);
     expect(service.commands.filter(t => !Object.isNull(t.defaultKey)).map(t => [t.name, t.defaultKey?.text])).toEqual([["desktop.newWindow", "Mod+Shift+N"]]);
     expect(command("desktop.keepTab").title).toBe("Keep the tab open");
   });

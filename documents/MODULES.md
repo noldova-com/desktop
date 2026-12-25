@@ -488,7 +488,7 @@ Noldova Desktop registers its own entries, such as the default theme, through th
 
 ### Menus and toolbars
 
-- A menu is a named place: Noldova Desktop's `desktop.file`, `desktop.edit`, `desktop.view`, `desktop.window` and `desktop.help` in the main menu, its tab menu `desktop.tab`, its text field menu `desktop.field`, its web link menu `desktop.link`, its selected text menu `desktop.selection` and the window row's layout menu `desktop.layoutMenu`, and the places a module declares.
+- A menu is a named place: Noldova Desktop's `desktop.file`, `desktop.edit`, `desktop.view`, `desktop.window` and `desktop.help` in the main menu, its tab menu `desktop.tab`, its text field menu `desktop.field`, its web link menu `desktop.link`, its selected text menu `desktop.selection`, its web page menu `desktop.page`, where only the module that holds the page's view adds rows, and the window row's layout menu `desktop.layoutMenu`, and the places a module declares.
 - A module describes its places and groups in `menus.json`, which the build checks:
   - `places`: each place the module declares, with its `title` and what it `shows`: `menu`, the default, for a submenu or a tab row; `menuBar` for a menu of its own in the main menu; or `toolbar`.
     A `menuBar` place's title may mark its access letter with `&`, such as `&Notes`, as [WINDOW.md](WINDOW.md#keys-and-menus) says.
@@ -502,6 +502,7 @@ Noldova Desktop registers its own entries, such as the default theme, through th
 - A module adds groups to its own places, Noldova Desktop's and those of its dependencies, and its items run its own commands and its dependencies'.
   It never adds items to another owner's group.
 - A place shows Noldova Desktop's groups first, then each module's in module order, each group's items in declared order, with separators between groups; an empty place or group is left out.
+  In a web page's menu, `desktop.page`, a group that names another counts as part of it, so no separator stands between the two.
   On Windows and Linux, `desktop.quit` stands last in `desktop.file` and `desktop.about` last in `desktop.help`, after the modules' groups, and a group that asks to stand after one of them stands right before it.
   A group that names another stands right next to it instead, also where the app hides the one it names, and several after or before the same group keep their own order; one whose named group's module is off stands last.
 - A row whose command doesn't apply to its arguments, or that no module registered, is left out, and so is a group left with no rows, with its separator; the row shows once its command registers and goes again when it's withdrawn.

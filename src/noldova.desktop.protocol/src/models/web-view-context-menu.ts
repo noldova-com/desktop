@@ -16,12 +16,13 @@ import { Resources } from "../resources.js";
 import { WireContract } from "../services/wire-contract.js";
 
 export class WebViewContextMenu {
-  private static readonly FIELDS: readonly string[] = [Resources.xField, Resources.yField, Resources.isKeyboardField, Resources.pageField, Resources.frameField,
+  private static readonly FIELDS: readonly string[] = [Resources.numberField, Resources.xField, Resources.yField, Resources.isKeyboardField, Resources.pageField, Resources.frameField,
     Resources.linkField, Resources.linkTextField, Resources.mediaField, Resources.mediaAddressField, Resources.selectionField, Resources.isEditableField,
     Resources.wordField, Resources.suggestionsField, Resources.actionsField];
   private static readonly MEDIA: readonly WebViewMenuMedia[] = Object.values(WebViewMenuMedia);
   private static readonly ACTIONS: readonly WebViewMenuAction[] = Object.values(WebViewMenuAction);
 
+  public readonly number: number;
   public readonly x: number;
   public readonly y: number;
   public readonly isKeyboard: boolean;
@@ -37,9 +38,11 @@ export class WebViewContextMenu {
   public readonly suggestions: readonly string[];
   public readonly actions: readonly WebViewMenuAction[];
 
-  public constructor(x: number, y: number, isKeyboard: boolean, page: string, frame: string | null, link: string | null, linkText: string,
+  public constructor(number: number, x: number, y: number, isKeyboard: boolean, page: string, frame: string | null, link: string | null, linkText: string,
     media: WebViewMenuMedia | null, mediaAddress: string | null, selection: string, isEditable: boolean, word: string | null, suggestions: readonly string[],
     actions: readonly WebViewMenuAction[]) {
+    if (!Number.isSafeInteger(number) || number < 1)
+      throw new ArgumentException(Resources.webViewMenuNumberInvalid, Resources.numberField);
     if (!Number.isSafeInteger(x))
       throw new ArgumentException(Resources.webViewMenuPointInvalid, Resources.xField);
     if (!Number.isSafeInteger(y))
@@ -51,6 +54,7 @@ export class WebViewContextMenu {
     if (new Set(actions).size !== actions.length)
       throw new ArgumentException(Resources.webViewMenuActionsInvalid, Resources.actionsField);
 
+    this.number = number;
     this.x = x;
     this.y = y;
     this.isKeyboard = isKeyboard;
@@ -71,6 +75,7 @@ export class WebViewContextMenu {
     const reader = JsonReader.fromValue(value, path);
     WireContract.requireKnownFields(reader, WebViewContextMenu.FIELDS);
     return WireContract.create(reader, () => new WebViewContextMenu(
+      reader.readInteger(Resources.numberField),
       reader.readInteger(Resources.xField),
       reader.readInteger(Resources.yField),
       reader.readBoolean(Resources.isKeyboardField),
@@ -89,6 +94,7 @@ export class WebViewContextMenu {
 
   public toJson(): JsonObject {
     return {
+      [Resources.numberField]: this.number,
       [Resources.xField]: this.x,
       [Resources.yField]: this.y,
       [Resources.isKeyboardField]: this.isKeyboard,

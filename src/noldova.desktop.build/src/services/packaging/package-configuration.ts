@@ -305,6 +305,7 @@ export class PackageConfiguration {
     const thirdParty = new PackageLayout(this.root).thirdPartyLicenses;
     return [
       { from: path.join(this.root, ...Resources.licenseSegments), to: Resources.formatPackagedLicensePath(Resources.licenseSegments.join(Resources.pathSegmentSeparator)) },
+      ...[...Resources.engineLicenses].map(([source, name]) => ({ from: path.join(this.electronDistribution, source), to: Resources.formatPackagedLicensePath(name) })),
       ...this.assets.list(Resources.fontLicensesSegments).toReversed().filter(t => existsSync(t))
         .map(t => ({ from: t, to: Resources.packagedLicensesFolder, filter: Resources.licenseTextFilter })),
       { from: path.join(this.root, ...Resources.dictionariesSegments), to: Resources.packagedLicensesFolder, filter: Resources.licenseTextFilter },

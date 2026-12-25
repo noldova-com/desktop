@@ -150,6 +150,16 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   When the app's own `IWebViewSession` tells no `isBlocked`, the third value of `onRequestEnded`'s listener after the view's id, the view learns of the drop only once the older page has stopped loading.
   An address a person types or an agent asks for after the restore loads on top of the restored entries, and one that comes before it loads instead of the session, which then isn't restored.
   An address the origin check refuses is answered `Refused` by itself: it takes the place of neither the session nor a waiting opening navigation.
+- A page that stopped responding, such as one in a script that never ends, doesn't hold back what the person asks for: an address that [counts as a press](#who-decides-on-a-download), and a reload, back or forward from the window part.
+  While such a load is under way, the host asks the page every half second whether it still answers.
+  When the page hasn't answered for 2 seconds and has held the load for another half second, the host ends the page's process and starts the load again, once, with the view's history kept and no `Crashed` event.
+  A page that answers is never touched, and neither is one whose next page's server hasn't answered yet, or whose load turns into a download.
+  A page also stays when the load doesn't replace it, as for a move within the page or a page that refuses to be left; when such a page has stopped responding, a move within it waits, while a reload still helps.
+  A page that shares its process with another page of the app, such as its pop-up or a frame of its site in another view, keeps its process, so nothing typed there is lost.
+  The host then asks it before the load, for up to 2 seconds, and only ends the script that runs in that process, which can also be the other page's; when a script of that page never ends again right after, the page stays as it is.
+  It also stays as it is when the other page came to share its process only while the load was under way.
+  A load the runtime part asks for, or the page itself, never ends anything, and without a load nothing is asked or ended.
+  A newer load, a stop, closing the view and the runtime part [taking control](#a-controlled-view-keeps-painting) of it end the asking too.
 - The origin check judges the kept page first, so the runtime part sets the view's allowed origins before either call.
   When the page may not open any more, the asked URL loads instead; when the engine can't restore the entries, the kept page's address loads without them.
   The main log says which.
@@ -558,10 +568,12 @@ Without the options below, the window part's choice and the limits above decide 
 
 ## A view's context menu
 
-When the person right-clicks in a view, or presses the context menu key or Shift+F10 there, the host sends the window part a `ContextMenu` event with the `menu`, a `WebViewContextMenu`:
+When the person right-clicks in a view, or presses the context menu key or Shift+F10 there, Noldova Desktop opens a menu at that point, the `desktop.page` menu place, as [WINDOW.md](WINDOW.md#the-boundary) says.
+The host also sends the window part a `ContextMenu` event with the `menu`, a `WebViewContextMenu`:
 
 | Field | Holds |
 |---|---|
+| `number` | The menu's number in its view, from 1; an action names the menu it was chosen in. |
 | `x`, `y` | The point in the window's page, not in the view, in device-independent pixels, whatever the window's or the page's zoom. |
 | `isKeyboard` | Whether the keyboard asked for it. |
 | `page`, `frame` | The page's address, and the frame's when the menu opened in one. |
@@ -572,21 +584,29 @@ When the person right-clicks in a view, or presses the context menu key or Shift
 | `word`, `suggestions` | The misspelled word and the spell checker's suggestions for it; left out in a field that is or was a password, even while the page shows its text. |
 | `actions` | What the host offers to do in the page for this menu, a list of `WebViewMenuAction`. |
 
-- The host sends none when the page shows a menu of its own, or when the menu came from a press or key the runtime part relayed.
+- The host sends none when the page shows a menu of its own, or when an agent has sent input to the view since the person last asked for a menu, or was sending some as they asked.
+  The person asks with the right button, Ctrl with the left button on macOS, a touch, the context menu key or Shift+F10.
+- A page can't add, hide or name a row of the menu; only its owner, the module that holds the view, adds rows to it.
 - The actions are:
   - Undo, redo, cut, copy, paste, paste as plain text, delete and select all, each when the engine says it applies.
+    Paste and paste as plain text are offered in every field, so the menu says nothing about what the person copied.
   - `ReplaceMisspelling`, with one of the menu's suggestions, and `AddToDictionary`, which adds the word to the view's profile.
   - `CopyImage` for an image or a canvas.
   - Play, pause, mute, unmute, loop, stop looping, and show or hide the controls, of a video or sound, by a fixed script in a world of its own; only in a menu the mouse asked for, since the script finds the video or sound at the press.
   - `Inspect`, which opens the developer tools, only in a view opened to allow it; none is by default.
-- The host runs an action only when the view's last menu offers it, at that menu's point, for the window and module that hold the view.
+- The host runs an action only when it names the view's last menu by its number and that menu offers it, at that menu's point, for the window and module that hold the view.
+  One menu runs one action; a second one, or one for an earlier menu, answers false.
+  The number protects against a late or repeated action, not against other code in the same window.
   The menu's actions end when the page or the menu's frame, or a frame around it, navigates, within itself too, or goes away, and when the page crashes or is replaced.
+  They end too when an agent takes the view, and when the person takes it back.
+  Noldova Desktop then closes the menu if it is still open.
   The host checks those frames again right before it runs any action; a navigation in another frame, such as an ad's, ends nothing.
 - The engine sends an edit, from undo to select all and `ReplaceMisspelling`, to whichever frame in the window has the keyboard's focus.
   So the host runs one only while the menu's own frame has the focus, and answers false otherwise: with the focus in the window, in another view, or in another frame of the page.
+  It also refuses an edit once an agent has sent input to the view since the person asked for the menu.
   It reads the focus and sends the edit in one step, so no focus change fits between them.
   - A menu the window shows takes the focus out of the view.
-    Once the person chooses, the window part first focuses the view's element, then asks for the action, in the same task: the engine takes the two in that order.
+    Once the person chooses, the window first focuses the view's element, then asks for the action, in the same task: the engine takes the two in that order.
   - That puts the focus on the view's page itself, with the page's focused field as it was.
     When the menu opened in a frame, the engine also takes the focus off that frame's field.
     So when a menu opens on a field in a frame, the host has the frame remember that field, and before the edit it focuses that one again, with its selection as it was.

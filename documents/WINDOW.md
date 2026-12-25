@@ -335,6 +335,20 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - When the system refuses the stop key, because another program holds it, a notification says so once per key while the app runs, the tray's Stop agents says the key works only in the app, and the key still works inside the app.
   On Linux under Wayland the main process asks the desktop's GlobalShortcuts portal for the key, on GNOME too, and the portal never tells the app the answer: GNOME asks the person once and KDE Plasma takes the key without asking.
   When the person declined, or the desktop runs no portal, the key works only inside the app and no notice says so, while the tray's Stop agents always works.
+- A web page's menu opens on a right click in a [web view](WEB-VIEWS.md#a-views-context-menu), and with the menu key or Shift+F10 there; it is the `desktop.page` menu place, and Noldova Desktop draws it, so every module's pages have one.
+  It offers what can be done at that point, and a row that can't do anything there is left out, not shown gray:
+  - On a link, Copy link address.
+  - On a picture, Copy picture and Copy picture address; on a video or a sound, its playing, sound and controls, and its address.
+  - On selected text, Copy.
+  - In a text field, up to five suggestions for a misspelled word and Add to dictionary, then Cut, Copy, Paste, Paste as plain text and Select all.
+    Paste is the one exception to the rule above: it shows in every field, since Noldova Desktop doesn't look at what the person copied to decide.
+  - Away from all of these, Copy page address.
+    On macOS a right click on plain text selects the word there, and one on a link its text, as the engine does there, so the menu then offers Copy, and Copy page address only away from text.
+  Where several of them meet, such as a picture that is a link, the menu has the rows of each, the link's first.
+  A line stands only between two different things, such as the link and its picture, or a word's suggestions and the field, and never between Noldova Desktop's rows and the module's for the same one.
+  An address is offered only when `LinkPolicy` allows it, in its normalized form, and what is copied changes only with the person's press.
+  Only the module that holds the view adds rows to the place, also in its submenus; another module's groups there are never asked and never shown.
+  A row gets the `view`, whether the point `isEditable`, and, when there is one, the `page`, `link` and `mediaAddress`, each an address `LinkPolicy` allows, the kind of `media` and the `selection`.
 - Spell checking runs only from the dictionaries the app ships, and never downloads one; on macOS the system chooses the languages.
   Chromium looks for one file name per language, such as `en-US-10-2.bdic`, and a new Electron can ask for a newer one, so an app that moves to it ships the dictionary with that name; with another name nothing is checked on Linux.
 
@@ -351,6 +365,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   - `desktop.field`: `desktop.fieldSpelling` and `desktop.fieldEditing`.
   - `desktop.link`: `desktop.linkOpen`.
   - `desktop.selection`: `desktop.selectionCopy`.
+  - `desktop.page`: `desktop.pageLink`, `desktop.pagePicture`, `desktop.pageMedia`, `desktop.pageMediaAddress`, `desktop.pageSpelling`, `desktop.pageEditing` and `desktop.pageAddress`.
   - `desktop.layoutMenu`: `desktop.layoutDocks`, `desktop.layoutViews` and `desktop.layoutReset`; the window row shows no layout button when the menu has no rows, and none on macOS when the app sets `hideMacLayoutButton`, as [BUILD.md](BUILD.md#an-apps-inputs) says.
   - `desktop.panels`, the View menu's Panels: `desktop.panelList`.
   - `desktop.toolbars`: `desktop.toolbarList`; `desktop.toolbar`: `desktop.toolbarMove`, `desktop.toolbarHide` and `desktop.toolbarsSubmenu`.
@@ -451,7 +466,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Closing the field takes the focus back to the item's Edit, or to Add item; Remove takes it to the next item's Remove, or to Add item after the last.
   An item the module's check refuses keeps the field open with the typed text and the message under the field; a stored item it refuses shows the message under that item, which describes the item's Edit.
 - About shows the app's logo left of its name and version, the icon drawn dark in light mode and the one drawn light in dark mode, then the one-line description the app gives, the platform and processor, the links to the app's website, named by its host, and to its Releases, the update's state, and under Licenses the text the app gives and **Show license files**; it shows only what the app gives in `desktop.product.about`, as [BUILD.md](BUILD.md#an-apps-inputs) says, and its links open in the system's browser through the window's one path for links.
-  **Show license files** asks the main process to open the `licenses` folder an installed app ships in its resources, its own license and the third-party notices; a development build has none, and About then says the files didn't open.
+  **Show license files** asks the main process to open the `licenses` folder an installed app ships in its resources, its own license, those of Electron and Chromium, and the third-party notices; a development build has none, and About then says the files didn't open.
   `desktop.openAbout`, About with the app's name, opens Settings on it, enabled while Settings is registered.
   On Windows and Linux it's Help's last row; on macOS it's the first row of the app's menu, which brings the window used last to the front, also one that's minimized or hidden, and opens a window when none is open.
   On Windows and Linux, `desktop.quit` is File's last row, Exit on Windows and Quit on Linux, where its key is Ctrl+Q; it quits the app as macOS's own Quit does, asking first about work that still runs and unsaved text, and isn't offered on macOS.

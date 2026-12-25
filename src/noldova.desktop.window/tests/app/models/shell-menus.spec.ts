@@ -18,11 +18,22 @@ describe("ShellMenus", () => {
     expect([mac.moduleId, other.moduleId]).toEqual(["desktop", "desktop"]);
     expect(mac.places).toEqual(other.places);
     expect(mac.places.filter(t => t.isMenuBar).map(t => t.name)).toEqual(["desktop.file", "desktop.edit", "desktop.view", "desktop.window", "desktop.help"]);
-    expect(mac.places.length).toBe(17);
+    expect(mac.places.length).toBe(18);
     expect(mac.groups.filter(t => t.place === "desktop.link").map(t => [t.name, t.items.map(u => u.command)]))
       .toEqual([["desktop.linkOpen", ["desktop.openLinkInApp", "desktop.openLinkInBrowser"]]]);
     expect(mac.groups.filter(t => t.place === "desktop.selection").map(t => [t.name, t.items.map(u => u.command)]))
       .toEqual([["desktop.selectionCopy", ["desktop.copy", "desktop.copyAsMarkdown"]]]);
+    expect(mac.groups.filter(t => t.place === "desktop.page").map(t => [t.name, t.isDynamic, t.items.map(u => u.command)])).toEqual([
+      ["desktop.pageLink", false, ["desktop.copyLinkAddress"]],
+      ["desktop.pagePicture", false, ["desktop.copyPicture", "desktop.copyPictureAddress"]],
+      ["desktop.pageMedia", false, ["desktop.playMedia", "desktop.pauseMedia", "desktop.muteMedia", "desktop.unmuteMedia", "desktop.loopMedia", "desktop.stopLoopingMedia",
+        "desktop.showMediaControls", "desktop.hideMediaControls"]],
+      ["desktop.pageMediaAddress", false, ["desktop.copyVideoAddress", "desktop.copySoundAddress"]],
+      ["desktop.pageSpelling", true, []],
+      ["desktop.pageEditing", false, ["desktop.cutInPage", "desktop.copyInPage", "desktop.pasteInPage", "desktop.pastePlainInPage", "desktop.selectAllInPage"]],
+      ["desktop.pageAddress", false, ["desktop.copyPageAddress"]]
+    ]);
+    expect(mac.places.find(t => t.name === "desktop.page")?.isMenuBar).toBe(false);
     expect(mac.places.find(t => t.name === "desktop.field")?.isMenuBar).toBe(false);
     expect(mac.groups.some(t => t.name === "desktop.editing")).toBe(false);
     expect(other.groups.slice(2, -2)).toEqual(mac.groups.slice(1));
@@ -43,7 +54,7 @@ describe("ShellMenus", () => {
         ["desktop.about", ["desktop.openAbout"]]]);
     expect(mac.groups.filter(t => t.place === "desktop.help").map(t => [t.name, t.items.map(u => u.command)])).toEqual([["desktop.support", ["desktop.openLogFolder", "desktop.copyDetails"]]]);
     expect(mac.groups.filter(t => t.isDynamic).map(t => t.name)).toContain("desktop.tabToolbars");
-    expect(mac.groups.filter(t => t.isDynamic).length).toBe(7);
+    expect(mac.groups.filter(t => t.isDynamic).length).toBe(8);
   });
 
   it("puts Maximize or restore the dock in the View menu right after the docks it shows or hides, in a group of its own, under the command's own title", () => {
@@ -89,6 +100,13 @@ describe("ShellMenus", () => {
       ["desktop.modules", ["desktop.view"]],
       ["desktop.new", ["desktop.file"]],
       ["desktop.notifications", ["desktop.view"]],
+      ["desktop.pageAddress", ["desktop.page"]],
+      ["desktop.pageEditing", ["desktop.page"]],
+      ["desktop.pageLink", ["desktop.page"]],
+      ["desktop.pageMedia", ["desktop.page"]],
+      ["desktop.pageMediaAddress", ["desktop.page"]],
+      ["desktop.pagePicture", ["desktop.page"]],
+      ["desktop.pageSpelling", ["desktop.page"]],
       ["desktop.panelList", ["desktop.panels"]],
       ["desktop.quit", ["desktop.file"]],
       ["desktop.search", ["desktop.view"]],

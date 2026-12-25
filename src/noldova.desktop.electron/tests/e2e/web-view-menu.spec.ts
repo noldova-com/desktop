@@ -59,30 +59,39 @@ test.describe("web view menus", () => {
     const readField = (): Promise<unknown> => menus.readAsync("document.getElementById(\"field\").value");
     const readPlain = "document.getElementById(\"plain\").value";
     const focusPlain = "document.getElementById(\"plain\").focus(); document.getElementById(\"plain\").select()";
-    const refusedAsync = async (): Promise<boolean[]> => [await menus.actAsync("Cut"), await menus.actAsync("Delete"), await menus.actAsync("Paste")];
+    const refusedAsync = async (moveFocusAsync: () => Promise<void>): Promise<boolean[]> => {
+      const answers: boolean[] = [];
+      for (const action of ["Cut", "Delete", "Paste"]) {
+        await menus.readAsync("document.getElementById(\"field\").focus(); document.getElementById(\"field\").select()");
+        expect((await menus.askAsync(162, 12)).readStringArray("actions")).toContain(action);
+        await moveFocusAsync();
+        answers.push(await menus.actAsync(action));
+      }
+      return answers;
+    };
     await mainProcess.application.evaluate(({ clipboard }) => clipboard.writeText("secret"));
     await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 1, url: `${menus.origin}/fields` });
     await expect(window.locator("[data-fixture-content=pages-view-1]")).toHaveText("Fields");
-    await menus.readAsync("document.getElementById(\"field\").focus(); document.getElementById(\"field\").select()");
-    expect((await menus.askAsync(162, 12)).readStringArray("actions")).toEqual(expect.arrayContaining(["Cut", "Delete", "Paste"]));
 
-    await menus.focusWindowAsync();
-    expect(await refusedAsync()).toEqual([false, false, false]);
+    expect(await refusedAsync(() => menus.focusWindowAsync())).toEqual([false, false, false]);
 
-    await window.evaluate(() => {
-      const second = document.querySelectorAll<HTMLElement>("webview")[1];
-      second?.style.setProperty("visibility", "visible", "important");
-      second?.focus();
-    });
-    await menus.readAsync(focusPlain, null, 1);
-    await expect.poll(() => menus.readFocusAsync(1)).toBe(`${menus.origin}/fields`);
-    expect(await refusedAsync()).toEqual([false, false, false]);
+    expect(await refusedAsync(async () => {
+      await menus.focusWindowAsync();
+      await window.evaluate(() => {
+        const second = document.querySelectorAll<HTMLElement>("webview")[1];
+        second?.style.setProperty("visibility", "visible", "important");
+        second?.focus();
+      });
+      await menus.readAsync(focusPlain, null, 1);
+      await expect.poll(() => menus.readFocusAsync(1)).toBe(`${menus.origin}/fields`);
+    })).toEqual([false, false, false]);
 
-    await menus.focusWindowAsync();
-    await window.evaluate(() => document.querySelector<HTMLElement>("webview")?.focus());
-    await menus.readAsync(focusPlain, far);
-    await expect.poll(() => menus.readFocusAsync()).toBe(far);
-    expect(await refusedAsync()).toEqual([false, false, false]);
+    expect(await refusedAsync(async () => {
+      await menus.focusWindowAsync();
+      await window.evaluate(() => document.querySelector<HTMLElement>("webview")?.focus());
+      await menus.readAsync(focusPlain, far);
+      await expect.poll(() => menus.readFocusAsync()).toBe(far);
+    })).toEqual([false, false, false]);
 
     expect(await menus.readWindowFieldAsync()).toBe("window");
     expect([await menus.readAsync(readPlain, null, 1), await menus.readAsync(readPlain, far), await readField()]).toEqual(["abcd", "abcd", "size"]);
@@ -253,6 +262,7 @@ test.describe("web view menus", () => {
         const menu = await menus.askAsync(12, 12, true);
         expect([menu.readString("frame"), menu.readBoolean("isEditable")]).toEqual([frame, true]);
       }).toPass({ timeout: 20000 });
+      await menus.showAsync(12, 12);
       expect(await menus.readAsync("document.activeElement.id", frame)).toBe("plain");
       await menus.focusWindowAsync();
       await menus.keepBusyAsync(frame);
@@ -286,6 +296,8 @@ test.describe("web view menus", () => {
 
     await menus.focusWindowAsync();
     expect(await menus.actAsync("ReplaceMisspelling", suggestion)).toBe(false);
+    await menus.askAsync(162, 12);
+    await menus.focusWindowAsync();
     expect(await menus.giveFocusAndActAsync("ReplaceMisspelling", suggestion)).toBe(true);
     await expect.poll(() => menus.readAsync("document.getElementById(\"field\").value")).toBe(`${suggestion} `);
 
